@@ -28,6 +28,7 @@ import (
 	exchangeclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	profileclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/profile"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -95,7 +96,7 @@ type chatArea struct {
 	peer     wire.Context
 	stores   *storageArea
 	owned    *container
-	// The steps look up their owners when called, after startup has wired them.
+	// It looks up its owners when called, after startup has wired them.
 	drain *draincap.Capability
 	// The handoff owner and its binding, set by the handoff step.
 	handoffs *handoffcap.Capability
@@ -209,10 +210,7 @@ func (a *chatArea) openHistory() error {
 				ProfileID:         a.scope.ProfileID,
 				BackendGeneration: a.scope.BackendGeneration,
 				OwnerID:           a.launch.OwnerID,
-			}, &sync.Mutex{}, func() error {
-				_, _, err := qualified.Roots()
-				return err
-			})
+			}, &sync.Mutex{}, profileclient.Client{Qualified: qualified})
 			return err
 		},
 		Empty: func() (err error) {
@@ -311,8 +309,8 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 		Limits: lifecyclerepo.Defaults(),
 	}
 	opened, err := holder.Open(ctx, handoffcap.OpenParams{
-		Opening:    opening,
-		NewAttempt: envelope.NewID,
+		Opening: opening,
+		IDs:     identityclient.New(envelope.NewID),
 		Start: handoff.Start{
 			Mode:                       handoff.StoreMode(a.launch.StoreMode),
 			Binding:                    binding,
@@ -336,7 +334,7 @@ func tabs(state func(func(string) error) error, buildID string, contexts *contin
 		Log:      log.Default(),
 		Gate:     &sync.Mutex{},
 		Contexts: contexts,
-		Ready:    computer.Ready,
+		Setup:    computer,
 	}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(directory)

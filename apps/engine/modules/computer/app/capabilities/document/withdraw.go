@@ -18,7 +18,7 @@ var errApprovalInvalid = errors.New("COMPUTER_APPROVAL_INPUT_INVALID")
 // admission under way has ended or has taken too long.
 func (d *Capability) Withdraw(ctx context.Context) (peerport.DocumentPublisher, error) {
 	d.serve(settings.Served{Kind: settings.ServedNone})
-	operation, err := d.dependencies.NewID()
+	operation, err := d.dependencies.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func (w withdrawn) Publish(ctx context.Context, params peerport.PublishParams) (
 	if err != nil || !derived.Publishable() {
 		return false, err
 	}
-	operation, err := d.dependencies.NewID()
+	operation, err := d.dependencies.IDs.NewID()
 	if err != nil {
 		return false, err
 	}
@@ -76,7 +76,7 @@ func (w withdrawn) Publish(ctx context.Context, params peerport.PublishParams) (
 	}
 	d.serve(served)
 	if d.dependencies.Published != nil {
-		d.dependencies.Published()
+		d.dependencies.Published.Wake()
 	}
 	return true, nil
 }

@@ -56,6 +56,7 @@ import (
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
@@ -433,14 +434,11 @@ func hosted(t *testing.T) *host {
 		t.Fatal(err)
 	}
 	journal := &admissioncap.Profile{
-		Journal: stored,
-		Retire:  stored.Close,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   stored,
+		Standings: taskrepo.Standings{},
 	}
-	limits := budgetcap.New(time.Now, context.WithDeadline)
-	turns, err := turncap.New(providerclient.NewProgress, limits)
+	limits := budgetcap.New(time.Now, systemclock.System{})
+	turns, err := turncap.New(providerclient.Client{}, limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,40 +515,44 @@ func hosted(t *testing.T) *host {
 			See:    true,
 			Create: true,
 		},
-		Clock:        h,
-		WithDeadline: context.WithDeadline,
-		WithTimeout:  context.WithTimeout,
-		Agents:       idle,
-		Daemon:       idle,
-		Discovery:    idle,
-		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
+		Clock:     h,
+		Deadlines: systemclock.System{},
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Lifetime: concealedRetirement(func(ctx context.Context, join func(context.Context) bool) error {
 			err := lifetime.Close(ctx)
 			join(ctx)
 			return err
-		},
-		Open: open,
+		}),
+		Open: concealedOpener(open),
 	})
-	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
-		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
+	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
+		return &capabilityport.HandoffLease{
+			Deadline: time.Now().Add(20 * time.Second),
+			Current:  func(context.Context) error { return nil },
+		}, nil
 	}
 	current := handoffsvc.New(handoffsvc.Deps{
 		Rights: task.HandoffRights{
 			See:    true,
 			Create: true,
 		},
-		Run:          run,
-		Grants:       h,
-		Revisions:    h,
-		Budget:       limits,
-		Clock:        h,
-		WithDeadline: context.WithDeadline,
+		Run:       run,
+		Grants:    h,
+		Revisions: h,
+		Budget:    limits,
+		Clock:     h,
+		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
-			Client:    task.ChatGPT,
-			Project:   taskapprovalpeer.Project(computerapprovalpeer.New(h)),
-			Read:      lease,
-			Write:     lease,
-			Published: func(context.Context) error { return nil },
-			Stopped:   envelope.StopOf,
+			Client: task.ChatGPT,
+			Access: &lent{
+				admit:     taskapprovalpeer.New(computerapprovalpeer.New(h)).AdmitProject,
+				read:      lease,
+				write:     lease,
+				published: func(context.Context) error { return nil },
+				stopped:   envelope.StopOf,
+			},
 		},
 	})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
@@ -719,11 +721,56 @@ func move(t *testing.T, from, to string) {
 	}
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
+}
+
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
 
 type joined struct{}
 
 func (joined) Bound() bool {
 	return true
+}
+
+type concealedOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f concealedOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}
+
+type concealedRetirement func(context.Context, func(context.Context) bool) error
+
+func (f concealedRetirement) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

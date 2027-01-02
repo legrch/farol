@@ -5,6 +5,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Close closes the current slot of exactly the given binding. An original
@@ -25,7 +26,7 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 	}
 	defer s.admission.Leave()
 	if ctx.Err() != nil || acknowledge == nil || s.current == nil || s.current.opened.Endpoint.Binding != cmd.Binding {
-		return "", s.unavailable()
+		return "", workspace.Unavailable()
 	}
 	parent := cmd.OriginalStopParent
 	if parent != "" {
@@ -37,16 +38,16 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 			RuntimeID:           b.RuntimeID,
 			ConnectorGeneration: b.ConnectorGeneration,
 		}) != nil {
-			return "", s.unavailable()
+			return "", workspace.Unavailable()
 		}
 	} else {
 		if s.restriction == nil {
-			return "", s.unavailable()
+			return "", workspace.Unavailable()
 		}
 		// A journal that cannot be read holds no Close: it only takes away, and
 		// what the dead store then does not record is the Close's own failure.
 		if restricted, err := s.restriction.StopRestricted(ctx); err == nil && restricted {
-			return "", s.unavailable()
+			return "", workspace.Unavailable()
 		}
 	}
 	if err := s.root.Claim(cmd.OperationID); err != nil {
@@ -84,7 +85,7 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 		if s.retained != nil {
 			s.retained.background.close()
 		}
-		return "", s.unavailable()
+		return "", workspace.Unavailable()
 	}
 	s.closedParentID, s.closedOperationID, s.closedDigest = parent, cmd.OperationID, digest
 	return disposition, nil

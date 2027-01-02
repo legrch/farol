@@ -78,3 +78,27 @@ type ConnectorJournal interface {
 	WithdrawConnector(context.Context, string) error
 	WithdrawConnectorForStop(context.Context, WithdrawConnectorForStopParams) error
 }
+
+// SlotHome reads each fact from the root when the slot asks for it.
+type SlotHome[A any] interface {
+	Composed() bool
+	Writes() bool
+	Guarded(A) bool
+	Joins(A) bool
+	Routed(A) bool
+	Issues(A) bool
+	Sealed(A) authority.Approval
+	Admit(context.Context, AdmitParams[A]) (Execution, error)
+	Current(context.Context, CurrentParams[A]) error
+}
+
+type AdmitParams[A any] struct {
+	Attachment A
+	Kind       authority.Capability
+}
+
+type CurrentParams[A any] struct {
+	Attachment A
+	Host       connector.Host
+	Inspect    func(bool) error
+}

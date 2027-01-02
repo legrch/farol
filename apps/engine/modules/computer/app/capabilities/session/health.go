@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // HealthResult is a detached presentation value. Recent transport does not
@@ -45,7 +46,7 @@ func (s *Capability[A]) Health(ctx context.Context, binding identity.Binding, ex
 		return s.stoppedHealth(ctx, binding, expectedInstanceID, snapshot)
 	}
 	if !slot.observable(binding) {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	observed, err := s.observer.ObserveHealth(ctx, clientport.ObserveHealthParams[A]{
 		Attachment: slot.attachment,
@@ -69,12 +70,12 @@ func (s *Capability[A]) Health(ctx context.Context, binding identity.Binding, ex
 // slot never answers for its predecessor.
 func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Binding, expectedInstanceID string, snapshot *connection.Sample) (*HealthResult, error) {
 	if s.closed == nil {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	origin := *s.closed
 	if origin.consumed || !origin.ownerStopped || !origin.retired || snapshot != nil || binding != origin.binding ||
 		expectedInstanceID != origin.binding.RuntimeID || s.recoveryDisposition(ctx, origin.recovery(), false) != string(ledger.SettledLedger) {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, clientport.ObserveOwnerStoppedHealthParams[A]{
 		Attachment:         origin.attachment,
@@ -85,7 +86,7 @@ func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Bind
 	}
 	if ctx.Err() != nil || s.closed == nil || s.closed.sequence != origin.sequence || s.current != nil ||
 		s.recoveryDisposition(ctx, origin.recovery(), false) != string(ledger.SettledLedger) {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	return healthResultOf(observed), nil
 }

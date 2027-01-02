@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // A positive Bound marks a proactive poll and limits the whole refresh,
@@ -67,21 +68,21 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		}
 	}()
 	if ctx == nil || ctx.Err() != nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	started = true
 	if !s.enter(ctx, s.effects, poll) {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	defer s.effects.Unlock()
 	if s.retiring || ctx.Err() != nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	if !s.enter(ctx, s.projection, poll) {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	defer s.projection.Unlock()
-	clock := s.clock()
+	clock := s.clock.CurrentClock()
 	var observedAt time.Time
 	var plan *authority.ApprovalRefreshPlan
 	var record *publication.Known
@@ -102,7 +103,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			}
 			if status.Generation != p.Approval.Generation ||
 				!authority.SameApprovalPolicy(*stored, p.Approval) || !stored.ExpiresAt.Equal(p.Expiry()) {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			if !p.Renewable {
 				return nil
@@ -111,9 +112,9 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			observedAt = now
 			fence, err := strconv.ParseUint(p.Publication.Fence, 10, 64)
 			if err != nil {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
-			id := s.identity()
+			id := s.identity.PublicationIdentity()
 			b := authority.ApprovalRefreshBinding{
 				ProfileID:              id.ProfileID,
 				BackendGeneration:      id.BackendGeneration,
@@ -154,7 +155,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 				if snapshot.Participant == nil || snapshot.Approval == nil ||
 					!authority.SameParticipantCeiling(*snapshot.Participant, scope.Seal.Participant) ||
 					!scope.matchesApproval(snapshot.Approval) {
-					return s.unavailable()
+					return workspace.Unavailable()
 				}
 				return s.withRenewalCurrent(ctx, scope, func() error { return nil })
 			},
@@ -164,13 +165,13 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		}
 	}
 	if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
-	operation, err := s.newID()
+	operation, err := s.ids.NewID()
 	if err != nil {
 		return err
 	}
-	if err = s.claims(operation); err != nil {
+	if err = s.claims.Consume(operation); err != nil {
 		return err
 	}
 	claimed = true
@@ -182,14 +183,14 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		Publish: func(publish func() error) error {
 			return s.withRenewalCurrent(ctx, scope, func() error {
 				if s.known != record || !record.Renewable {
-					return s.unavailable()
+					return workspace.Unavailable()
 				}
 				// The folder choices can change without advancing the Store revision.
 				if scope != nil && scope.Projection != nil && !scope.matchesApproval(&plan.Approval) {
-					return s.unavailable()
+					return workspace.Unavailable()
 				}
 				if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-					return s.unavailable()
+					return workspace.Unavailable()
 				}
 				return publish()
 			})
@@ -218,7 +219,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			status.Generation != record.Approval.Generation ||
 			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) ||
 			!record.Renewed(*current) {
-			return s.unavailable()
+			return workspace.Unavailable()
 		}
 		return nil
 	})

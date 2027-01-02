@@ -73,13 +73,13 @@ type TunnelDoctor struct {
 	Check      func(context.Context) error
 }
 
-// TunnelOutcome is what one start is known to have come to.
-type TunnelOutcome string
+// StartStatus is what one start is known to have come to.
+type StartStatus string
 
 const (
-	TunnelReady       TunnelOutcome = "ready"
-	TunnelUnreachable TunnelOutcome = "unreachable"
-	TunnelUnknown     TunnelOutcome = "outcome_unknown"
+	TunnelReady       StartStatus = "ready"
+	TunnelUnreachable StartStatus = "unreachable"
+	TunnelUnknown     StartStatus = "outcome_unknown"
 )
 
 // TunnelEarlierClient is the unknown answer of a start or a Stop where a client
@@ -98,7 +98,7 @@ const (
 // TunnelStarted is the result of one start. HealthURL is set only when ready,
 // Code only otherwise.
 type TunnelStarted struct {
-	Outcome           TunnelOutcome
+	Outcome           StartStatus
 	RuntimeGeneration string
 	HealthURL         string
 	Code              string
@@ -147,4 +147,33 @@ type Tunnel interface {
 	// did not happen: what was reported meanwhile stays unconfirmed. It gives
 	// no admission and ends nothing.
 	Closing(bool)
+}
+
+type TunnelObserver interface {
+	Report(tunnel.Report)
+}
+
+type BuildParams struct {
+	Host     tunnel.Host
+	Observer TunnelObserver
+}
+
+// TunnelFactory checks the lock even before a desktop host has an owner.
+type TunnelFactory interface {
+	TunnelLock
+	Build(BuildParams) (Tunnel, error)
+	Unowned(root string) error
+}
+
+// TunnelLock checks the lock once without waiting or signalling its holder.
+type TunnelLock interface {
+	Held(root string) bool
+}
+
+type RunningBundle interface {
+	Verify(context.Context, VerifyBundleParams) error
+}
+type VerifyBundleParams struct {
+	Directory  string
+	Executable string
 }

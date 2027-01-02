@@ -31,7 +31,7 @@ type recorded[P any] interface {
 type book[P recorded[P]] struct {
 	gate    gate.Gate
 	claims  capabilityport.Claims
-	ready   func() bool
+	ready   capabilityport.Readiness
 	records map[string]P
 	order   []string
 	rested  map[string]P

@@ -21,11 +21,11 @@ var (
 
 func refused() error { return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace") }
 
-func (Unasked) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (Unasked) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	return nil, refused()
 }
 
-func (Unasked) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (Unasked) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	return nil, refused()
 }
 
@@ -33,7 +33,7 @@ func (Unasked) Inspect(context.Context, clientport.ListParams) (*clientport.Dire
 	return nil, refused()
 }
 
-func (Unasked) Search(context.Context, clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (Unasked) Search(context.Context, clientport.SearchParams) (*clientport.SearchResult, error) {
 	return nil, refused()
 }
 

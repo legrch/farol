@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -53,9 +54,13 @@ type testClock struct {
 	ms atomic.Int64
 }
 
-func (c *testClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
+func (c *testClock) Now() time.Time {
+	return time.UnixMilli(c.ms.Load())
+}
 
-func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
+func (c *testClock) advance(d time.Duration) {
+	c.ms.Add(d.Milliseconds())
+}
 
 type fixture struct {
 	issuer  *Capability
@@ -459,19 +464,19 @@ type native struct {
 	reads int
 }
 
-func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads++
 	if n.hook != nil {
 		n.hook()
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:  "fixture",
 		Bytes: 7,
 	}, nil
 }
 
-func (n *native) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
-	return &clientport.ListResponse{Entries: []string{"README.md"}}, nil
+func (n *native) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
+	return &clientport.ListResult{Entries: []string{"README.md"}}, nil
 }
 
 func request() workspacesvc.ReadQuery {
@@ -503,7 +508,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			}
 			s := workspacesvc.New(workspacesvc.Deps{
 				Clock: f.clock,
-				Route: route.Current,
+				Route: computerfixture.Route(route.Current),
 			})
 			out, err := s.Read(context.Background(), request())
 			if n.reads != 1 {
@@ -556,7 +561,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	}
 	s := workspacesvc.New(workspacesvc.Deps{
 		Clock: f.clock,
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	out, err := s.Read(context.Background(), request())
 	if out != nil || n.reads != 0 {
@@ -754,7 +759,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 
 func TestBorrowedIssuerAdmitsOverTheSameCeiling(t *testing.T) {
 	f := newFixture(t)
-	issuer, err := Issue(f.access, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval)
+	issuer, err := issue(f.access, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval)
 	if err != nil || issuer == nil {
 		t.Fatal(issuer, err)
 	}
@@ -784,7 +789,7 @@ func TestBorrowedIssuerAdmitsOverTheSameCeiling(t *testing.T) {
 // A refusal is never a typed nil behind the interface.
 func TestBorrowedIssuerReturnsNoLeaseOrIssuerOnRefusal(t *testing.T) {
 	f := newFixture(t)
-	if issuer, err := Issue(nil, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval); err == nil || issuer != nil {
+	if issuer, err := issue(nil, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval); err == nil || issuer != nil {
 		t.Fatal(issuer, err)
 	}
 	if lease, err := f.issuer.Admit(context.Background(), authority.NetworkUse); err == nil || lease != nil {

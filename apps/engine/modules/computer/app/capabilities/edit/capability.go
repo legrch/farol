@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -21,16 +20,14 @@ var errResultCrossed = errors.New("settings_mutation_result_crossed")
 type Deps struct {
 	Ledger repoport.SettingsLedger
 	// Renew refreshes the current approval.
-	Renew func(context.Context) error
+	Renew capabilityport.Refresher
 	// Engine is asked at every edit and observation, so the owner's identity and
 	// clock are the ones its root holds then.
-	Engine func() capabilityport.SettingsEngine
+	Engine capabilityport.SettingsWriters
 	// Sizes counts the encoded request. It is asked at every edit: an owner that
 	// lost its digester refuses one before the ledger is asked, and still answers
 	// what became of an earlier one.
-	Sizes func() clientport.MutationDigester
-	// Valid accepts an identifier.
-	Valid func(string) bool
+	Sizes capabilityport.SettingsWriters
 }
 
 // Capability is the one owner of the Settings edits over one ledger. Production
@@ -49,7 +46,7 @@ func New(d Deps) *Capability {
 
 // open reports a call that may be judged at all.
 func (e *Capability) open(ctx context.Context) bool {
-	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && e.d.Valid != nil && ctx != nil && ctx.Err() == nil
+	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && ctx != nil && ctx.Err() == nil
 }
 
 func invalid() error {

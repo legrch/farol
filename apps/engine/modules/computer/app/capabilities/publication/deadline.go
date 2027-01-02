@@ -70,7 +70,7 @@ func (s *Capability) enter(ctx context.Context, gate Gate, interruptible bool) b
 // the context; stop ends the watcher, joins it and withdraws the timer, so
 // nothing outlives the caller.
 func (s *Capability) bound(parent context.Context, d time.Duration) (context.Context, func()) {
-	until := s.clock().Now().Add(d)
+	until := s.clock.CurrentClock().Now().Add(d)
 	if earlier, ok := parent.Deadline(); ok && earlier.Before(until) {
 		until = earlier
 	}

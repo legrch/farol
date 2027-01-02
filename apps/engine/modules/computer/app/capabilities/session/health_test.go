@@ -6,9 +6,12 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // healthQuery is what one Health names.
@@ -84,7 +87,7 @@ func TestHealthReturnsTheOwnersRefusalUnchanged(t *testing.T) {
 	h := newHarness(t)
 	h.open("current")
 	h.observer.healthErr = errors.New("owner refused")
-	if _, err := h.health(h.namedHealth()); !errors.Is(err, h.observer.healthErr) || errors.Is(err, errUnavailable) {
+	if _, err := h.health(h.namedHealth()); !errors.Is(err, h.observer.healthErr) || errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal(err)
 	}
 	h.requireAdmissionFree()
@@ -118,7 +121,7 @@ func TestHealthRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 			q := h.namedHealth()
 			arrange(h, &q)
 			h.calls.take()
-			if _, err := h.health(q); !errors.Is(err, errUnavailable) {
+			if _, err := h.health(q); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("answered", err)
 			}
 			for _, call := range h.calls.take() {
@@ -137,12 +140,12 @@ func TestHealthRefusesNilEndedAndCancelledWaitersWithTheServiceRefusal(t *testin
 	h.open("current")
 	h.calls.take()
 	enters0, leaves0 := h.admission.Counts()
-	if _, err := h.healthAt(nil, h.namedHealth()); !errors.Is(err, errUnavailable) {
+	if _, err := h.healthAt(nil, h.namedHealth()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("nil context", err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := h.healthAt(ended, h.namedHealth()); !errors.Is(err, errUnavailable) {
+	if _, err := h.healthAt(ended, h.namedHealth()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("ended context", err)
 	}
 	h.admission.Hold()
@@ -158,7 +161,7 @@ func TestHealthRefusesNilEndedAndCancelledWaitersWithTheServiceRefusal(t *testin
 		t.Fatal("health acted while waiting")
 	}
 	stop()
-	if err := <-done; !errors.Is(err, errUnavailable) {
+	if err := <-done; !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()
@@ -200,7 +203,7 @@ func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 			}
 			h.calls.take()
 			before := h.state()
-			if _, err := h.health(old); !errors.Is(err, errUnavailable) {
+			if _, err := h.health(old); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("the old slot was answered", err)
 			}
 			if len(h.calls.take()) != 0 || !reflect.DeepEqual(before, h.state()) {
@@ -283,14 +286,14 @@ func TestHealthRefusesAnOriginThatCannotAnswerStopped(t *testing.T) {
 		"foreign instance":           {func(h *harness, q *healthQuery) { q.ExpectedInstanceID = "foreign" }, 0},
 		"recovery pending":           {func(h *harness, _ *healthQuery) { h.ports.ledger.disposition = "pending_operation" }, 1},
 		"recovery unknown":           {func(h *harness, _ *healthQuery) { h.ports.ledger.disposition = "operation_unknown" }, 1},
-		"recovery authority unknown": {func(h *harness, _ *healthQuery) { h.ports.approvalErr = errUnavailable }, 0},
+		"recovery authority unknown": {func(h *harness, _ *healthQuery) { h.ports.approvalErr = workspace.Unavailable() }, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			h.ownerStopped()
 			q := h.stoppedQuery()
 			test.arrange(h, &q)
-			if _, err := h.health(q); !errors.Is(err, errUnavailable) {
+			if _, err := h.health(q); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("answered", err)
 			}
 			log := h.calls.take()
@@ -312,14 +315,14 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 		err    error
 		checks int
 	}{
-		"context ended":    {func(_ *harness, cancel context.CancelFunc) { cancel() }, errUnavailable, 1},
-		"origin forgotten": {func(h *harness, _ context.CancelFunc) { h.service.closed = nil }, errUnavailable, 1},
+		"context ended":    {func(_ *harness, cancel context.CancelFunc) { cancel() }, workspace.Unavailable(), 1},
+		"origin forgotten": {func(h *harness, _ context.CancelFunc) { h.service.closed = nil }, workspace.Unavailable(), 1},
 		"origin replaced": {func(h *harness, _ context.CancelFunc) {
 			h.service.closed = &closedSlot[parts]{sequence: h.service.closed.sequence + 1}
-		}, errUnavailable, 1},
-		"slot current":       {func(h *harness, _ context.CancelFunc) { h.service.current = &Slot[parts]{} }, errUnavailable, 1},
-		"recovery pending":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "pending_operation" }, errUnavailable, 2},
-		"recovery unknown":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "operation_unknown" }, errUnavailable, 2},
+		}, workspace.Unavailable(), 1},
+		"slot current":       {func(h *harness, _ context.CancelFunc) { h.service.current = &Slot[parts]{} }, workspace.Unavailable(), 1},
+		"recovery pending":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "pending_operation" }, workspace.Unavailable(), 2},
+		"recovery unknown":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "operation_unknown" }, workspace.Unavailable(), 2},
 		"settled throughout": {func(*harness, context.CancelFunc) {}, nil, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -329,7 +332,7 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 			defer cancel()
 			h.observer.onStopped = func() { test.during(h, cancel) }
 			_, err := h.healthAt(ctx, h.stoppedQuery())
-			if test.err == nil && err != nil || test.err != nil && !errors.Is(err, test.err) {
+			if test.err == nil && err != nil || test.err != nil && !refusal.Is(err, test.err) {
 				t.Fatal(err)
 			}
 			if got := countOf(h.calls.take(), "disposition stopped"); got != test.checks {
@@ -342,7 +345,7 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 		h := newHarness(t)
 		h.ownerStopped()
 		h.observer.stoppedErr = errors.New("owner refused")
-		if _, err := h.health(h.stoppedQuery()); !errors.Is(err, h.observer.stoppedErr) || errors.Is(err, errUnavailable) {
+		if _, err := h.health(h.stoppedQuery()); !errors.Is(err, h.observer.stoppedErr) || errors.As(err, new(*domain.WorkspaceFailure)) {
 			t.Fatal(err)
 		}
 		if got := countOf(h.calls.take(), "disposition stopped"); got != 1 {
@@ -356,12 +359,12 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 func TestHealthDoesNotAnswerAStoppedOriginAfterAnOpenAttempt(t *testing.T) {
 	h := newHarness(t)
 	h.ownerStopped()
-	h.root.claimErr = errUnavailable
+	h.root.claimErr = workspace.Unavailable()
 	if _, err := h.openWith(h.openCommand("refused")); err == nil {
 		t.Fatal("the refused Open succeeded")
 	}
 	h.calls.take()
-	if _, err := h.health(h.stoppedQuery()); !errors.Is(err, errUnavailable) {
+	if _, err := h.health(h.stoppedQuery()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("answered", err)
 	}
 	if countOf(h.calls.take(), "observe stopped stopped*") != 0 {

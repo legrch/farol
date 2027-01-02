@@ -322,14 +322,13 @@ type Owned struct {
 
 // engineDouble is the engine of one command over the given gate and clock.
 func Engine(lock *sync.Mutex, timing *Clock) capabilityport.ProcessEngine {
+	inputs := processInputs{
+		lock:   lock,
+		timing: timing,
+	}
 	return processcap.New(processcap.Deps{
-		Gate: func() gate.Gate {
-			if lock != nil {
-				return lock
-			}
-			return &sync.Mutex{}
-		},
-		Clock: func() clock.Clock { return timing },
+		Gate:  inputs,
+		Clock: inputs,
 	})
 }
 
@@ -571,7 +570,9 @@ type Record[A Attempt] struct {
 	Rested  bool
 }
 
-func NewLedger[A Attempt]() *Ledger[A] { return &Ledger[A]{Records: map[string]*Record[A]{}} }
+func NewLedger[A Attempt]() *Ledger[A] {
+	return &Ledger[A]{Records: map[string]*Record[A]{}}
+}
 
 func (l *Ledger[A]) Admit(_ context.Context, a repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
@@ -627,20 +628,30 @@ func (h Held[A]) Entry(id string) ledger.Entry {
 	return entry
 }
 
-func (h Held[A]) Failure(id string) error { return h.L.Records[id].Failure }
+func (h Held[A]) Failure(id string) error {
+	return h.L.Records[id].Failure
+}
 
 func (h Held[A]) Finish(p repoport.LedgerFinishParams) {
 	r := h.L.Records[p.ID]
 	r.Failure, r.Pending, r.Settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h Held[A]) Fail(p repoport.FailParams) { h.L.Records[p.ID].Failure = p.Err }
+func (h Held[A]) Fail(p repoport.FailParams) {
+	h.L.Records[p.ID].Failure = p.Err
+}
 
-func (h Held[A]) Settle(p repoport.SettleParams) { h.L.Records[p.ID].Settled = p.Settled }
+func (h Held[A]) Settle(p repoport.SettleParams) {
+	h.L.Records[p.ID].Settled = p.Settled
+}
 
-func (h Held[A]) State() *ledger.State { return &h.L.State }
+func (h Held[A]) State() *ledger.State {
+	return &h.L.State
+}
 
-func (h Held[A]) Len() int { return len(h.L.Records) }
+func (h Held[A]) Len() int {
+	return len(h.L.Records)
+}
 
 func (h Held[A]) Attempts() func(func(string, A) bool) {
 	return func(yield func(string, A) bool) {
@@ -696,10 +707,14 @@ func (s Slot) Execution() identity.Execution {
 	}
 }
 
-func (s Slot) Binding() identity.Binding { return identity.Binding{} }
+func (s Slot) Binding() identity.Binding {
+	return identity.Binding{}
+}
 
 func (s Slot) Commands() authority.Commands { return s.Level }
-func (s Slot) Sealed() authority.Approval   { return authority.Approval{Commands: s.Level} }
+func (s Slot) Sealed() authority.Approval {
+	return authority.Approval{Commands: s.Level}
+}
 
 func (s Slot) Routed() bool { return s.Live }
 
@@ -777,3 +792,16 @@ func (p *Publisher) PublishProcessTerminal(context.Context, process.Completion) 
 	p.UnderGate = p.UnderGate || p.L.Load()
 	return p.Digest, p.Err
 }
+
+type processInputs struct {
+	lock   *sync.Mutex
+	timing clock.Clock
+}
+
+func (p processInputs) NewGate() gate.Gate {
+	if p.lock != nil {
+		return p.lock
+	}
+	return &sync.Mutex{}
+}
+func (p processInputs) CurrentClock() clock.Clock { return p.timing }

@@ -5,8 +5,7 @@ package tunnel
 import (
 	"context"
 	"errors"
-	"io/fs"
-	"os"
+
 	"syscall"
 	"time"
 
@@ -43,27 +42,6 @@ func (s *Client) Stop() error {
 		return err
 	}
 	return s.awaitLeft(context.Background())
-}
-
-// Held says that a client, or what it started, holds the lock under root. It
-// asks once, waits for nothing and signals nothing. Where it cannot be asked the
-// lock counts as held.
-func Held(root string) bool {
-	if _, err := os.Lstat(lockFile(root)); errors.Is(err, fs.ErrNotExist) {
-		return false
-	}
-	lock, _ := tryLock(lockFile(root))
-	if lock == nil {
-		return true
-	}
-	_ = lock.Close()
-	return false
-}
-
-// Unowned is the Stop of a backend that has built no supervisor yet: it asks the
-// lock under root as every Stop does.
-func Unowned(root string) error {
-	return supervisor(Config{Root: root}).Stop()
 }
 
 // end sends TERM to the group, waits out the grace period, sends KILL and then

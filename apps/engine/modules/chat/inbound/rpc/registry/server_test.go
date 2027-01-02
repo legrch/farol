@@ -99,7 +99,7 @@ func serveWith(t *testing.T, directory string, newID func() (string, error)) hos
 		t.Fatal(err)
 	}
 	service := registrysvc.New(registrysvc.Deps{
-		Ready:      func(context.Context) bool { return true },
+		Setup:      taskSetup(func(context.Context) bool { return true }),
 		Repository: repository,
 		Lease:      held,
 		Now:        clock.System{}.Now,
@@ -392,4 +392,11 @@ func everyMethod() map[string]string {
 	all := maps.Clone(valid)
 	all["task.context.recover"], all["task.context.delete"] = `{}`, `{"taskId":"gone"}`
 	return all
+}
+
+// taskSetup is Computer's answer about the ChatGPT setup, as a test says.
+type taskSetup func(context.Context) bool
+
+func (s taskSetup) TaskReady(ctx context.Context) bool {
+	return s(ctx)
 }

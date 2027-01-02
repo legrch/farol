@@ -13,6 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
@@ -224,7 +226,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if slot := h.service.current; slot == nil || !slot.startupUncertain {
 			t.Fatal("the failed resume did not leave its startup uncertain slot", slot)
 		}
-		if _, err := h.openWith(h.openCommand("again")); !errors.Is(err, errUnavailable) {
+		if _, err := h.openWith(h.openCommand("again")); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(err)
 		}
 		if log := h.calls.take(); countOf(log, "resume*") != 0 || countOf(log, "publish*") != 0 {
@@ -308,7 +310,7 @@ func TestReopenChecksTheLaunchApproval(t *testing.T) {
 					out, err := h.openWith(h.openCommand("second"))
 					log := h.calls.take()
 					if change == "disabled" {
-						if !errors.Is(err, errUnavailable) || countOf(log, "publish*")+countOf(log, "resume*") != 0 {
+						if !refusal.Is(err, workspace.Unavailable()) || countOf(log, "publish*")+countOf(log, "resume*") != 0 {
 							t.Fatal("disabled approval admitted work", err, log)
 						}
 						return
@@ -332,7 +334,9 @@ type commandGuard struct {
 	closed bool
 }
 
-func (g *commandGuard) Close() { g.closed = true }
+func (g *commandGuard) Close() {
+	g.closed = true
+}
 
 func (g *commandGuard) WithConnectorCurrent(_ context.Context, params capabilityport.WithConnectorCurrentParams) error {
 	inspect := params.Inspect

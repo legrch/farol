@@ -2,12 +2,13 @@ package session
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
@@ -16,7 +17,7 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 		_, err := h.service.CurrentStopBinding(context.Background())
 		return err
 	}
-	if err := query(); !errors.Is(err, errUnavailable) {
+	if err := query(); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("no slot", err)
 	}
 	slot := h.service.install(slotSpec[parts]{
@@ -24,12 +25,12 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 		Owner: h.owner,
 	})
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
-	if err := query(); !errors.Is(err, errUnavailable) {
+	if err := query(); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("uncertain startup", err)
 	}
 	slot.startupUncertain = false
 	slot.opened = connector.Opened{}
-	if err := query(); !errors.Is(err, errUnavailable) {
+	if err := query(); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("no runtime", err)
 	}
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
@@ -43,7 +44,7 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 		t.Fatal("current binding", out, err)
 	}
 	h.service.current.closing = true
-	if err := query(); !errors.Is(err, errUnavailable) {
+	if err := query(); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("closing", err)
 	}
 }
@@ -90,7 +91,7 @@ func TestStopsMapTheOriginalConnectorEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.service.closed = nil
-	if got, err := stops.CurrentStopBinding(context.Background()); !errors.Is(err, errUnavailable) || got != (capabilityport.StopConnectorBinding{}) {
+	if got, err := stops.CurrentStopBinding(context.Background()); !refusal.Is(err, workspace.Unavailable()) || got != (capabilityport.StopConnectorBinding{}) {
 		t.Fatal(got, err)
 	}
 	if err := stops.VerifyOriginalClose(context.Background(), capabilityport.OriginalClose{
@@ -99,7 +100,7 @@ func TestStopsMapTheOriginalConnectorEvidence(t *testing.T) {
 		ReceiptDigest:     "digest",
 		BackendGeneration: "backend",
 		RuntimeID:         "runtime",
-	}); !errors.Is(err, errUnavailable) {
+	}); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 }

@@ -7,7 +7,7 @@ import (
 )
 
 func TestOnlyANewerPushChangesAnything(t *testing.T) {
-	c := New(nil)
+	c := New(confirmed{})
 	if !c.Push(5, host.Snapshot{Fresh: true}) {
 		t.Fatal("first push")
 	}

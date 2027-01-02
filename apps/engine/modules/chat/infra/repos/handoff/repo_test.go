@@ -450,12 +450,21 @@ func (c *consumption) Succeed(_ context.Context, p repoport.SucceedParams) error
 	return nil
 }
 
+// identities answers the identity a test chooses.
+type identities func() (string, error)
+
+func (i identities) NewID() (string, error) {
+	return i()
+}
+
 // consumeOnce opens the successor of the terminated handoff.
 func consumeOnce(s *handoffcap.Capability, ctx context.Context, next handoff.Consumption) (*consumption, error) {
 	out := &consumption{}
 	opened, err := s.Open(ctx, handoffcap.OpenParams{
-		Opening:    out,
-		NewAttempt: func() (string, error) { return next.AttemptID, nil },
+		Opening: out,
+		IDs: identities(func() (string, error) {
+			return next.AttemptID, nil
+		}),
 		Start: handoff.Start{
 			Mode:                       handoff.StoreOpen,
 			Binding:                    next.NextBinding,

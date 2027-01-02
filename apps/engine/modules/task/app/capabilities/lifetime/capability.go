@@ -3,9 +3,9 @@
 package lifetime
 
 import (
-	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -17,8 +17,8 @@ import (
 // handoff call.
 type Capability struct {
 	directory repoport.ScratchDirectory
-	open      func() (capabilityport.Profile, error)
-	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	opener    capabilityport.ProfileOpener
+	deadlines clock.Deadlines
 	now       func() time.Time
 
 	// mu guards the rest.
@@ -48,13 +48,12 @@ type Capability struct {
 
 var _ capabilityport.Lifetime = (*Capability)(nil)
 
-// New opens nothing. timeout is context.WithTimeout and now time.Now,
-// injected because this layer may not reach them.
-func New(directory repoport.ScratchDirectory, open func() (capabilityport.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
+// New opens nothing. The caller supplies deadlines and the wall clock.
+func New(directory repoport.ScratchDirectory, opener capabilityport.ProfileOpener, deadlines clock.Deadlines, now func() time.Time) *Capability {
 	return &Capability{
 		directory: directory,
-		open:      open,
-		timeout:   timeout,
+		opener:    opener,
+		deadlines: deadlines,
 		now:       now,
 		mu:        gate.New(),
 	}

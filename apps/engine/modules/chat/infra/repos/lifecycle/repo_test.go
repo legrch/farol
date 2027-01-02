@@ -544,9 +544,8 @@ func freezeOn(s *lifecyclecap.Capability, ctx context.Context) error {
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
-	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
-		Binding:  binding,
+		Binding:  *c.Admission(),
 		ResultID: resultID,
 	})
 }

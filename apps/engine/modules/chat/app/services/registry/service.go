@@ -27,7 +27,7 @@ type Deps struct {
 	// Repository and Lease are both absent in a run that has no state directory.
 	Repository repoport.Registry
 	Lease      clientport.Lease
-	Ready      peerport.TaskReady
+	Setup      peerport.TaskSetup
 	Now        func() time.Time
 	IDs        clientport.IDs
 	Log        clientport.Log
@@ -79,7 +79,7 @@ func New(parts Deps) *Service {
 }
 
 func (s *Service) ready(ctx context.Context) bool {
-	return s.parts.Ready != nil && s.parts.Ready(ctx)
+	return s.parts.Setup.TaskReady(ctx)
 }
 
 // Task is a live task with its stored conversation address, which the next run

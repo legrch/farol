@@ -44,10 +44,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -59,6 +58,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 const (
@@ -172,14 +172,26 @@ type around struct {
 	unconfirmed *bool
 }
 
-func (around) Facts() host.Facts                                  { return host.Facts{} }
-func (around) Quiet() func()                                      { return func() {} }
-func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
-func (around) Running() bool                                      { return false }
-func (around) State() connector.Process                           { return connector.Process{} }
-func (around) Binding() *identity.Binding                         { return nil }
-func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
-func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
+func (around) Facts() host.Facts {
+	return host.Facts{}
+}
+func (around) Quiet() func() {
+	return func() {}
+}
+func (around) QuietForUpdate() (func(), bool) {
+	return func() {}, true
+}
+func (around) Running() bool { return false }
+func (around) State() connector.Process {
+	return connector.Process{}
+}
+func (around) Binding() *identity.Binding { return nil }
+func (around) StopIdle(context.Context) (bool, error) {
+	return true, nil
+}
+func (a around) HasUnconfirmedStop(context.Context) (bool, error) {
+	return *a.unconfirmed, nil
+}
 func (around) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
@@ -189,7 +201,9 @@ type unconnected struct {
 	capabilityport.ResumeConnector
 }
 
-func (unconnected) State() connector.Process { return connector.Process{} }
+func (unconnected) State() connector.Process {
+	return connector.Process{}
+}
 
 type composed struct {
 	unconfirmed bool
@@ -244,10 +258,8 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        new(sync.Mutex),
-		Revoked:     func() bool { return false },
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Gate:    new(sync.Mutex),
+		Revoked: computerfixture.Revoked(func() bool { return false }),
 	})
 	must(t, err)
 	c.root, err = publicationcap.New(publicationcap.Deps{
@@ -255,28 +267,26 @@ func compose(t *testing.T) *composed {
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(operation string) error {
 				err := claims.Claim(context.Background(), operation)
 				return err
 			}, nil
-		},
+		}),
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorclient.Digest{},
-		Identity: func() authority.PublicationIdentity {
+		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         scope.ProfileID,
 				BackendGeneration: "backend",
 				OwnerID:           scope.OwnerID,
 				ComputerID:        composedComputer,
 			}
-		},
-		Clock:              func() clock.Clock { return accessrepo.Clock{} },
-		Timers:             systemclock.System{},
-		NewID:              envelope.NewID,
-		Unavailable:        workspace.Unavailable,
-		PublicationUnknown: publication.Unknown,
-		Native:             func() bool { return true },
+		}),
+		Clock:  computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
+		Timers: systemclock.System{},
+		IDs:    computerfixture.IDs(envelope.NewID),
+		Native: computerfixture.Native(func() bool { return true }),
 	})
 	must(t, err)
 	d := &desktop{t: t}
@@ -291,10 +301,9 @@ func compose(t *testing.T) *composed {
 		History:     d,
 		Tasks:       d,
 		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		NewID:       func() string { return composedComputer },
-		Hold:        func(ctx context.Context) func() { return booking.HoldSettled(ctx) },
-		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },
+		Deadlines:   systemclock.System{},
+		IDs:         fixtureIDs(func() string { return composedComputer }),
+		Reservation: writerHolds{Capability: &booking.Capability},
 		Now:         func() time.Time { return time.Now().Add(c.later) },
 	})
 	c.owner.Initialize(ctx, false)
@@ -302,7 +311,7 @@ func compose(t *testing.T) *composed {
 		Root:  c.root,
 		Gate:  &sync.Mutex{},
 		Tasks: noTasks{c.file},
-		NewID: envelope.NewID,
+		IDs:   connectorrpc.IDs{},
 		Now:   time.Now,
 	}))
 
@@ -346,21 +355,21 @@ func compose(t *testing.T) *composed {
 	}
 	c.browser = browsecap.New(browsecap.Deps{
 		Publication: c.root,
-		Native:      func() clientport.Folders { return native },
-		Clock:       func() clock.Clock { return accessrepo.Clock{} },
+		Native:      computerfixture.Folders(func() clientport.Folders { return native }),
+		Clock:       computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
 	})
 	c.folders = foldercap.New(foldercap.Deps{
-		Records:     records,
-		Roots:       folderrepo.Roots{},
-		Browser:     c.browser,
-		Connector:   beside,
-		Slot:        c.slot,
-		Authority:   &booking,
-		BuildID:     composedBuild,
-		Home:        house,
-		Now:         time.Now,
-		NewID:       profile.NewID,
-		WithTimeout: context.WithTimeout,
+		Records:   records,
+		Roots:     folderrepo.Roots{},
+		Browser:   c.browser,
+		Connector: beside,
+		Slot:      c.slot,
+		Authority: &booking,
+		BuildID:   composedBuild,
+		Home:      house,
+		Now:       time.Now,
+		IDs:       fixtureIDs(profile.NewID),
+		Deadlines: systemclock.System{},
 	})
 	beside.AuthorityRecords = c.owner
 	booking.Capability = reservationcap.New(reservationcap.Deps{
@@ -380,21 +389,21 @@ func compose(t *testing.T) *composed {
 		Starts:      beside,
 		Session:     beside,
 		Slot:        c.slot,
-		Ended:       func(bool) {},
+		Resume:      idleEvents{},
 		Desktop:     beside,
 		Folders:     c.folders,
-		Commanded:   func(context.Context, bool) {},
+		Connection:  idleEvents{},
 		Now:         time.Now,
-		NewID:       profile.NewID,
+		IDs:         fixtureIDs(profile.NewID),
 	})
 	lease := invocation.Claims()
 	c.window, err = invocation.Open(container.SettingsCalls(c.owner, lease))
 	must(t, err)
 	c.change, err = invocation.Open(container.AuthorityCalls(c.authority, authoritysvc.New(authoritysvc.Deps{
-		Desktop:   beside,
-		Slot:      c.slot,
-		NewID:     profile.NewID,
-		AfterFunc: context.AfterFunc,
+		Desktop: beside,
+		Slot:    c.slot,
+		IDs:     fixtureIDs(profile.NewID),
+		Timers:  connectorclient.Holds{},
 	}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
 	c.resume = resumecap.New(resumecap.Deps{
@@ -836,7 +845,7 @@ type pausedGrant struct {
 
 func (*pausedGrant) OwnerStops() uint64 { return 0 }
 func (*pausedGrant) OwesGuide() bool    { return false }
-func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
+func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideResult {
 	if step.Kind == "commands" {
 		close(p.entered)
 		<-p.release
@@ -893,7 +902,7 @@ func TestCommandConsentOrder(t *testing.T) {
 					Connection: pause,
 					Resume:     pause,
 					BuildID:    composedBuild,
-					NewID:      profile.NewID,
+					IDs:        fixtureIDs(profile.NewID),
 				})
 				started, err := owner.Guide(t.Context(), guidesvc.GuideCommand{Request: choice})
 				must(t, err)
@@ -982,5 +991,38 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	}
 	if current := c.owner.Snapshot(ctx); current.Unread || current.Document.Text("computer.commands") != "none" {
 		t.Fatal("the writer did not adopt the narrower saved choice")
+	}
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
+}
+
+type idleEvents struct{}
+
+func (idleEvents) Ended(bool) {}
+
+func (idleEvents) Moved() {}
+
+func (idleEvents) Observed(string) {}
+
+func (idleEvents) Commanded(context.Context, capabilityport.CommandedParams) {}
+
+type writerHolds struct {
+	Capability **reservationcap.Capability
+	capabilityport.SettingsReservation
+}
+
+func (w writerHolds) HoldSettled(ctx context.Context) func() {
+	return (*w.Capability).HoldSettled(ctx)
+}
+
+func (w writerHolds) HoldPublication(ctx context.Context) *capabilityport.HoldPublicationResult {
+	release, refusal := (*w.Capability).HoldPublication(ctx)
+	return &capabilityport.HoldPublicationResult{
+		Release: release,
+		Refused: refusal,
 	}
 }

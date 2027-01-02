@@ -14,8 +14,8 @@ func (c *Capability) Open() (*capabilityport.HandoffParts, error) {
 }
 
 // build opens the lifetime and starts its reader.
-func (c *Capability) build(open func(launched func()) (capabilityport.HandoffParts, error)) (*capabilityport.HandoffParts, error) {
-	parts, err := open(c.Wake)
+func (c *Capability) build(opener capabilityport.HandoffOpener) (*capabilityport.HandoffParts, error) {
+	parts, err := opener.Open(c.Wake)
 	if err := failed(err, !whole(parts)); err != nil {
 		return nil, err
 	}

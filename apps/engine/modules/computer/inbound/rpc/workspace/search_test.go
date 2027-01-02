@@ -19,6 +19,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -179,18 +180,18 @@ func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*autho
 
 type searchNativeFixture struct {
 	files.Unasked
-	result clientport.SearchResponse
+	result clientport.SearchResult
 	calls  int
 	after  func()
 }
 
-func (w *searchNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *searchNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	panic("unexpected read")
 }
-func (w *searchNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *searchNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	panic("unexpected list")
 }
-func (w *searchNativeFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (w *searchNativeFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResult, error) {
 	w.calls++
 	w.result.Binding = &clientport.DirectoryBinding{
 		Root:         in.Workspace.Root,
@@ -260,7 +261,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *memory
 	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
-	native := &searchNativeFixture{result: clientport.SearchResponse{
+	native := &searchNativeFixture{result: clientport.SearchResult{
 		Matches: []workspace.Match{{
 			Path:      "日本語 with spaces.md",
 			Line:      9007199254740991,
@@ -290,7 +291,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *memory
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: fake.Clock{At: now},
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	method := Search(opened(t))(Serve(service), wire.Context{
 		ProfileId:         "profile",
@@ -323,12 +324,12 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 		t.Fatal("search lost identity/partial state")
 	}
 	// Nothing passed over: the answer carries no counts at all.
-	native.result = clientport.SearchResponse{}
+	native.result = clientport.SearchResult{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = clientport.SearchResponse{
+	native.result = clientport.SearchResult{
 		ScanLimited: true,
 		Unshown: folder.Unshown{
 			TooLarge:     2,

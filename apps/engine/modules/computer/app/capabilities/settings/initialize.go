@@ -37,7 +37,7 @@ func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitt
 	if err != nil {
 		return nil, false, err
 	}
-	first, err := document.Default(s.deps.NewID())
+	first, err := document.Default(s.deps.IDs.NewID())
 	if err != nil {
 		return nil, false, err
 	}
@@ -113,3 +113,6 @@ func (s *Capability) initialize(ctx context.Context, fresh bool) Outcome {
 	}
 	return s.done()
 }
+
+// noFence is a write with nothing of the caller's to ask.
+var noFence repoport.DocumentFence

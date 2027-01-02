@@ -38,9 +38,9 @@ type AuthorityRecordsStopResult struct {
 // AuthorityRecords is the settings document's owner as a change uses it.
 type AuthorityRecords interface {
 	SettingsRecord
-	// Stop writes the stopped document of an original stop in one turn of that
+	// RecordStop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
-	Stop(context.Context, AuthorityRecordsStopParams) *AuthorityRecordsStopResult
+	RecordStop(context.Context, AuthorityRecordsStopParams) *AuthorityRecordsStopResult
 	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
 	Miss(context.Context)
@@ -283,4 +283,20 @@ type Admissions interface {
 	// Facts answers from memory, without a lock of another owner: a drain asks
 	// it inside the settings turn. A Quit is set in it before Quit goes on.
 	Facts() host.Facts
+}
+
+// SettingsReservation shares one authority across reads and publications.
+type SettingsReservation interface {
+	// HoldSettled excludes a change until the withdrawn approval is served again.
+	HoldSettled(context.Context) func()
+	HoldChange(context.Context) func()
+	// HoldPublication refuses a desktop publication while a change owns the authority.
+	HoldPublication(context.Context) *HoldPublicationResult
+	Changing() bool
+}
+
+// HoldPublicationResult carries the refusal code when Release is nil.
+type HoldPublicationResult struct {
+	Release func()
+	Refused string
 }

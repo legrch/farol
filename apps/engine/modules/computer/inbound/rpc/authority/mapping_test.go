@@ -102,3 +102,9 @@ func TestEveryStatusHasItsName(t *testing.T) {
 		}
 	}
 }
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}

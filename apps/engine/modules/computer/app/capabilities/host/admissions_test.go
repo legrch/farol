@@ -8,7 +8,7 @@ import (
 )
 
 func TestAdmissionsReadCurrentFactsBeforeTheSlot(t *testing.T) {
-	c := New(nil)
+	c := New(confirmed{})
 	ask := c.Admissions(func() bool {
 		// A push that arrives now is too late for the facts already sampled.
 		c.Push(1, host.Snapshot{})

@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -42,27 +41,27 @@ func RootOf[R any](root *R) RootID {
 type Deps struct {
 	ID RootID
 	// Identity is the root's identity, which the settings edits are made under.
-	Identity func() authority.PublicationIdentity
+	Identity capabilityport.PublicationIdentity
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
-	Renew     func(context.Context) error
-	Authority func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
+	Renew     capabilityport.Refresher
+	Authority capabilityport.SettingsAuthority
 	// Clock is the root's; Fallback serves a root without one.
-	Clock    func() clock.Clock
+	Clock    clientport.RootClock
 	Fallback clock.Clock
 	// Gate gives each engine a lock of its own.
-	Gate func() gate.Gate
+	Gate capabilityport.GateFactory
 	// Writes are the qualified journal and native owners.
 	Writes capabilityport.MutationOwners
 }
 
 // Complete refuses a root without its own identity, without a function its
 // owner calls later or without one of the write owners.
-func (r *Deps) Complete(valid func(string) bool) error {
+func (r *Deps) Complete() error {
 	if r.ID == (RootID{}) || r.Identity == nil || r.Renew == nil || r.Authority == nil || r.Clock == nil || r.Fallback == nil || r.Gate == nil || !r.Ready() {
 		return storeUnavailable()
 	}
-	if id := r.Identity(); !valid(id.ProfileID) || !valid(id.OwnerID) || !valid(id.ComputerID) {
+	if id := r.Identity.PublicationIdentity(); !identity.OperationID(id.ProfileID) || !identity.OperationID(id.OwnerID) || !identity.OperationID(id.ComputerID) {
 		return storeUnavailable()
 	}
 	return nil
@@ -85,7 +84,7 @@ func (r *Deps) Held() (authority.PublicationIdentity, clock.Clock) {
 	if r.ID == (RootID{}) {
 		return authority.PublicationIdentity{}, nil
 	}
-	return r.Identity(), cmp.Or(r.Clock(), r.Fallback)
+	return r.Identity.PublicationIdentity(), cmp.Or(r.Clock.CurrentClock(), r.Fallback)
 }
 
 // Capability is the engine of one edit over the owners of one root.
@@ -104,7 +103,7 @@ func New(d Deps) *Capability {
 }
 
 func (c *Capability) clock() clock.Clock {
-	return cmp.Or(c.d.Clock(), c.d.Fallback)
+	return cmp.Or(c.d.Clock.CurrentClock(), c.d.Fallback)
 }
 
 func invalid() error {

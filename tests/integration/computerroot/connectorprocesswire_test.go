@@ -34,7 +34,7 @@ type processWireNative struct {
 	cancelIO     func()
 	cancelErr    error
 	cancelStatus process.CancelStatus
-	selection    capabilityport.ShellSelection
+	selection    shellDouble
 }
 
 func (n *processWireNative) selectShell(ctx context.Context, lease capabilityport.Execution, request connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
@@ -87,7 +87,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 	launch.Publication = s.root.approve(access.approval)
 	connectorClose(t, s)
 	n := &processWireNative{connectorProcessNativeDouble: native}
-	s.root.processes = n.selectShell
+	s.root.processes = shellDouble(n.selectShell)
 	connectorOpen(t, s, "wire-open", launch)
 	return s, journal, n, launch
 }
@@ -153,7 +153,7 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 		}
 	}
 	route := *connectorSlotHandle(t, s).Attachment().Route
-	route.BeforeAdmission = nil
+	route.Renewal = nil
 	if _, err := route.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}
@@ -446,13 +446,13 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			s, journal, native, _ := processWireFixtureWithPolicy(t, authority.RootScopedFiles)
 			preparations := 0
-			native.selection = func(ctx context.Context, lease capabilityport.Execution, _ connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+			native.selection = shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				if err := askShellLease(ctx, lease); err != nil {
 					return nil, nil, err
 				}
 				preparations++
 				return nil, nil, tc.err
-			}
+			})
 			out := connectorMutationInvoke(t, s, "computer.process.start", "preparation-operation", processWireStart(t, s))
 			status := "refused"
 			if tc.outcome == "outcome_unknown" {
@@ -788,11 +788,11 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			hold: func(t *testing.T, s *computerConnector, n *processWireNative) {
 				// The start is held in its preparation, so its record is pending.
 				entered, proceed := make(chan struct{}), make(chan struct{})
-				n.selection = func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+				n.selection = shellDouble(func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 					close(entered)
 					<-proceed
 					return nil, nil, errors.New("the held preparation ends")
-				}
+				})
 				in := processWireStart(t, s)
 				finished := beside(func() error {
 					connectorMutationInvoke(t, s, "computer.process.start", "wire-process", in)
@@ -812,9 +812,9 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, n *processWireNative) {
 				// A start refused in its preparation leaves a settled record
 				// without an engine.
-				n.selection = func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+				n.selection = shellDouble(func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 					return nil, nil, errors.New("no preparation")
-				}
+				})
 				if out := connectorMutationInvoke(t, s, "computer.process.start", "wire-process", processWireStart(t, s)); out.Status == "ok" {
 					t.Fatal("start without a preparation")
 				}
@@ -1177,4 +1177,17 @@ func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
 			}
 		})
 	}
+}
+
+type shellDouble func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error)
+
+func (s shellDouble) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	prepared, workspace, err := s(ctx, params.Execution, params.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.SelectShellResult{
+		Prepared:  prepared,
+		Workspace: workspace,
+	}, nil
 }

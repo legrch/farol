@@ -44,7 +44,7 @@ func (l *book[P]) recoveryDisposition(_ context.Context, q recoveryDispositionQu
 func (l *book[P]) disposition(client identity.Client, reserved bool) ledger.Disposition {
 	return ledger.Dispose(ledger.Recovery{
 		Client:   client,
-		Ready:    l.ready(),
+		Ready:    l.ready.Ready(),
 		State:    l.state,
 		Reserved: reserved,
 	}, l.entries)

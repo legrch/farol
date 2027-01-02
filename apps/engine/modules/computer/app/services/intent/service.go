@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -33,25 +34,21 @@ var (
 // Deps are the Service's ports. Effects and State are the root's own
 // gates, Root its publication state and Claim its one claim set. Identity is
 // read when used. Clock times the derived grant; Approvals gives the clock of an
-// account approval, read when one is made. Issue builds the authority of one
-// Send. Route selects the route of one admission; it is called once, before the
-// admission commits.
+// account approval, read when one is made. Execution selects the route once
+// before admission commits and issues authority when the preview is promoted.
 type Deps struct {
 	// Effects and State are each one non-recursive lock.
 	Effects        gate.Gate
 	State          gate.Gate
 	Root           capabilityport.IntentRoot
-	Claim          func(string) error
-	ClaimAdmission func(string) (bool, error)
+	Claim          capabilityport.Operations
+	ClaimAdmission capabilityport.AdmissionClaims
 	Store          repoport.IntentGrants
-	Identity       func() authority.PublicationIdentity
+	Identity       capabilityport.PublicationIdentity
 	Clock          clock.Clock
-	Approvals      func() peerport.IntentClock
-	NewID          func() (string, error)
-	ValidID        func(string) bool
-	Unavailable    func() error
-	Issue          func(repoport.AccessRepository, peerport.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capabilityport.IntentIssuer, error)
-	Route          func(peerport.CurrentTaskAdmission, authority.Participant, authority.Approval) (capabilityport.IntentRoute, error)
+	Approvals      peerport.Approvals
+	IDs            clientport.IDs
+	Execution      capabilityport.IntentExecution
 }
 
 // Service is the read intent owner.
@@ -83,7 +80,7 @@ type preview struct {
 	access     repoport.AccessRepository
 	activation capabilityport.IntentRoot
 	seal       seal
-	issue      func(repoport.AccessRepository, peerport.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capabilityport.IntentIssuer, error)
+	execution  capabilityport.IntentExecution
 
 	account        peerport.IntentAccount
 	accountInput   *Confirmation
@@ -108,7 +105,7 @@ var errDependencies = errors.New("intent: missing dependency")
 // every operation until Attach.
 func New(d Deps) (*Service, error) {
 	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.ClaimAdmission == nil || d.Store == nil || d.Identity == nil ||
-		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
+		d.Clock == nil || d.Approvals == nil || d.IDs == nil || d.Execution == nil {
 		return nil, errDependencies
 	}
 	return &Service{
@@ -139,7 +136,7 @@ func Attach(s *Service, chat peerport.IntentChat) error {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if chat == nil {
-		return s.deps.Unavailable()
+		return workspace.Unavailable()
 	}
 	s.chat = chat
 	return nil
@@ -164,7 +161,7 @@ func Share(s *Service, chat peerport.IntentChat, host ChatHost, root authority.P
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if chat == nil || len(s.captured) != 0 || s.shared != nil {
-		return s.deps.Unavailable()
+		return workspace.Unavailable()
 	}
 	s.shared = chat
 	return nil

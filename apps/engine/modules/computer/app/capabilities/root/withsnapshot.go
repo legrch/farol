@@ -8,5 +8,5 @@ import (
 
 // WithSnapshot reads one participant from the journal.
 func (c *Capability[M]) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
-	return c.d.Journal().WithSnapshot(ctx, params)
+	return c.d.Journal.ConnectorJournal().WithSnapshot(ctx, params)
 }

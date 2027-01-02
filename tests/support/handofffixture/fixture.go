@@ -32,6 +32,7 @@ import (
 	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/id"
 )
 
@@ -103,11 +104,18 @@ type Engine struct {
 	Saved   *Saved
 	Agency  *Agency
 	// Project is the participant's right to the folders.
-	Project capabilityport.ProjectAccess
+	Project Admitting
 	Access  *accesscap.Capability
 	// Observation looks over the saved route, and Effects changes over it.
 	Observation *observationcap.Capability
 	Effects     *effectcap.Capability
+}
+
+// Admitting is a right to the folders that a case writes as a function.
+type Admitting func(context.Context, publication.AgentProject) (bool, error)
+
+func (a Admitting) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return a(ctx, project)
 }
 
 func (e *Engine) Current(context.Context) (*capabilityport.HandoffGrant, error) {
@@ -312,7 +320,7 @@ func (p Proofless) Recheck(_ context.Context, binding task.Binding) error {
 // Turns is what composition hands the lifetime.
 func Turns(t *testing.T) *turncap.Capability {
 	t.Helper()
-	made, err := turncap.New(providerclient.NewProgress, Deadlines())
+	made, err := turncap.New(providerclient.Client{}, Deadlines())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +328,7 @@ func Turns(t *testing.T) *turncap.Capability {
 }
 
 // Deadlines is the real budget over the wall clock.
-func Deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, context.WithDeadline) }
+func Deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, systemclock.System{}) }
 
 // Grant is the saved route every run starts with.
 func Grant() capabilityport.HandoffGrant {
@@ -408,11 +416,8 @@ func (e *Engine) Run(g capabilityport.HandoffGrant) *Engine {
 		origin:   g.Origin,
 	}
 	journal := &admissioncap.Profile{
-		Journal: store,
-		Retire:  store.Close,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   store,
+		Standings: taskrepo.Standings{},
 	}
 	next.Lifetime, err = profilecap.New(profilecap.Deps{
 		OwnerID:           g.Origin.OwnerID,
@@ -508,12 +513,16 @@ func (e *Engine) Bytes() []byte {
 
 // Party is the participant of a slot, asking as caller.
 func (e *Engine) Party(caller capabilityport.HandoffCaller) capabilityport.HandoffParty {
-	return capabilityport.HandoffParty{
-		Client:  task.ChatGPT,
-		Caller:  caller,
-		Project: e.Project,
-		Grants:  e.Saved,
+	by := capabilityport.HandoffParty{
+		Client: task.ChatGPT,
+		Caller: caller,
+		Grants: e.Saved,
 	}
+	// A nil function in the interface would read as a participant with a right.
+	if e.Project != nil {
+		by.Project = e.Project
+	}
+	return by
 }
 
 // Within ends a look after its share of a clock that stands still.

@@ -311,7 +311,7 @@ func (s *Capability) giveUp(decided *document.Object) reverified {
 
 // changed tells the listener, where there is one.
 func (s *Capability) changed() {
-	if s.deps.Changed != nil {
-		s.deps.Changed()
+	if s.deps.Connection != nil {
+		s.deps.Connection.Moved()
 	}
 }

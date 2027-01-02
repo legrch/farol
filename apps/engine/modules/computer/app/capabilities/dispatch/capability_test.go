@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -158,10 +159,10 @@ func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
 	}
 	timers := &fake.Timers{}
 	opener, err := New(Deps{
-		Entry:       members{e},
-		Tools:       tools{e},
-		Timers:      timers,
-		WithTimeout: context.WithTimeout,
+		Entry:     members{e},
+		Tools:     tools{e},
+		Timers:    timers,
+		Deadlines: systemclock.System{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -271,10 +272,10 @@ func pass(session *Session, e *entry, w *work, before func(*Call)) string {
 func TestNewRequiresEveryDependency(t *testing.T) {
 	_, _, opener := opening(t, "")
 	for name, omit := range map[string]func(*Deps){
-		"Entry":       func(d *Deps) { d.Entry = nil },
-		"Tools":       func(d *Deps) { d.Tools = nil },
-		"Timers":      func(d *Deps) { d.Timers = nil },
-		"WithTimeout": func(d *Deps) { d.WithTimeout = nil },
+		"Entry":     func(d *Deps) { d.Entry = nil },
+		"Tools":     func(d *Deps) { d.Tools = nil },
+		"Timers":    func(d *Deps) { d.Timers = nil },
+		"Deadlines": func(d *Deps) { d.Deadlines = nil },
 	} {
 		deps := opener.dependencies
 		omit(&deps)

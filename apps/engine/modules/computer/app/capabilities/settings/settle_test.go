@@ -69,7 +69,7 @@ func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 		s := New(Deps{
 			Documents: w,
 			History:   w,
-			NewID:     func() string { return computerID },
+			IDs:       freshIDs(func() string { return computerID }),
 		})
 		result := s.Initialize(context.Background(), fresh)
 		outcome(t, result, Done, "")

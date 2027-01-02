@@ -22,12 +22,12 @@ type searchNative struct {
 	*native
 	calls      int
 	request    clientport.SearchParams
-	result     *clientport.SearchResponse
+	result     *clientport.SearchResult
 	searchErr  error
 	searchHook func()
 }
 
-func (n *searchNative) Search(ctx context.Context, r clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (n *searchNative) Search(ctx context.Context, r clientport.SearchParams) (*clientport.SearchResult, error) {
 	n.calls++
 	n.ctx = ctx
 	n.request = r
@@ -38,7 +38,7 @@ func (n *searchNative) Search(ctx context.Context, r clientport.SearchParams) (*
 		return nil, n.searchErr
 	}
 	if n.result == nil {
-		n.result = &clientport.SearchResponse{
+		n.result = &clientport.SearchResult{
 			Binding: &clientport.DirectoryBinding{
 				RelativePath: r.RelativePath,
 				Root:         r.Workspace.Root,
@@ -191,11 +191,11 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 		t.Fatal("retried unknown")
 	}
 	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
-	for _, change := range []func(*clientport.SearchResponse){
-		func(o *clientport.SearchResponse) { o.Binding = nil }, func(o *clientport.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *clientport.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *clientport.SearchResponse) { o.Matches[0].Line = 0 }, func(o *clientport.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *clientport.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *clientport.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *clientport.SearchResponse) { o.Matches = make([]workspace.Match, 101) },
+	for _, change := range []func(*clientport.SearchResult){
+		func(o *clientport.SearchResult) { o.Binding = nil }, func(o *clientport.SearchResult) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *clientport.SearchResult) { o.Matches[0].Path = "../escape" }, func(o *clientport.SearchResult) { o.Matches[0].Line = 0 }, func(o *clientport.SearchResult) { o.Matches[0].Text = "secret\nline" }, func(o *clientport.SearchResult) { o.Matches[0].Text = string([]byte{255}) }, func(o *clientport.SearchResult) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *clientport.SearchResult) { o.Matches = make([]workspace.Match, 101) },
 	} {
 		s, _, _, n, _, r := searchFixture(t)
-		n.result = &clientport.SearchResponse{
+		n.result = &clientport.SearchResult{
 			Binding: &clientport.DirectoryBinding{
 				Root:         "/work",
 				RelativePath: ".",
@@ -224,7 +224,7 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/README.md"}
 	r.RelativePath = "README.md"
-	n.result = &clientport.SearchResponse{
+	n.result = &clientport.SearchResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:         "/work",
 			RelativePath: r.RelativePath,
@@ -329,7 +329,7 @@ func TestSearchBounds(t *testing.T) {
 		r.Pattern = tc.pattern
 		n.searchHook = func() {
 			w := n.request.Workspace
-			n.result = &clientport.SearchResponse{
+			n.result = &clientport.SearchResult{
 				Binding: &clientport.DirectoryBinding{
 					RelativePath: ".",
 					Root:         w.Root,
@@ -369,20 +369,20 @@ func (a *searchContractAccess) WithSnapshot(_ context.Context, params repoport.W
 
 type searchContractNative struct {
 	files.Unasked
-	result  *clientport.SearchResponse
+	result  *clientport.SearchResult
 	err     error
 	calls   int
 	hook    func()
 	request clientport.SearchParams
 }
 
-func (*searchContractNative) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (*searchContractNative) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	panic("unexpected read")
 }
-func (*searchContractNative) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (*searchContractNative) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	panic("unexpected list")
 }
-func (n *searchContractNative) Search(_ context.Context, r clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (n *searchContractNative) Search(_ context.Context, r clientport.SearchParams) (*clientport.SearchResult, error) {
 	n.calls++
 	n.request = r
 	if n.hook != nil {
@@ -455,7 +455,7 @@ func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative,
 			TurnID:        "turn",
 		},
 	}
-	n := &searchContractNative{result: &clientport.SearchResponse{
+	n := &searchContractNative{result: &clientport.SearchResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:         "/work",
 			RelativePath: ".",

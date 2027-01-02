@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // Byte store only. No New/native storage, real files, profiles or processes.
@@ -64,7 +65,10 @@ func fixture() (*Repo, *memory, *mutation.State) {
 	}
 	return newRepository(m), m, s
 }
-func (m *memory) check() error { m.checks++; return m.checkErr }
+func (m *memory) check() error {
+	m.checks++
+	return m.checkErr
+}
 
 // keys: this double lists nothing; historyMemory does.
 func (m *memory) read(key string) ([]byte, error) {
@@ -104,7 +108,10 @@ func (m *memory) replace(key string, raw, previous []byte) error {
 	}
 	return m.replaceErr
 }
-func (m *memory) close() error { m.closes++; return m.closeErr }
+func (m *memory) close() error {
+	m.closes++
+	return m.closeErr
+}
 func completed(t *testing.T, s *mutation.State) *mutation.State {
 	t.Helper()
 	r, err := s.Complete(mutation.Receipt{
@@ -338,8 +345,8 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 			Native:   native,
 			Digester: filesystemclient.Digester{},
 		},
-		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() clock.Clock { return watch },
+		Gate:  computerfixture.Gate(func() gate.Gate { return &sync.Mutex{} }),
+		Clock: computerfixture.Clock(func() clock.Clock { return watch }),
 	})
 	edit, err := folder.NewEdit("work", mutation.Write{
 		RelativePath: "note.md",

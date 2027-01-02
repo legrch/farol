@@ -146,10 +146,12 @@ func (f *Repo) Existing() (*document.Object, error) {
 	return parsed(raw)
 }
 
+type Reader struct{}
+
 // SavedComputer is the Computer the document of a state folder names, or none
 // where no document is saved. It reads as Existing does, and answers
 // domain.ErrProfileStorage where there is no state folder.
-func SavedComputer(directory string) (string, error) {
+func (Reader) SavedComputer(directory string) (string, error) {
 	f, err := Open(directory)
 	if err != nil {
 		return "", err

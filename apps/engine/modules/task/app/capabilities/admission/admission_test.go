@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // disk is the journal file of a test as the owner sees it. It counts what the
@@ -390,7 +391,7 @@ func reservationCurrent(t *testing.T, route *Route, want bool) {
 // turnOver is the effect turn of the route, as composition builds one.
 func turnOver(t *testing.T, route *Route, authority peerport.Authority, p clientport.Provider) capabilityport.HandoffTurn {
 	t.Helper()
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	turns, err := turncap.New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		t.Fatal(err)
 	}

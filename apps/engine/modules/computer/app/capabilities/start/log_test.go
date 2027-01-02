@@ -190,10 +190,10 @@ func reporting(now func() time.Time) (*Capability, *kept) {
 	return New(Deps{
 		Log: log,
 		Now: now,
-		RowID: func() string {
+		RowIDs: freshIDs(func() string {
 			next++
 			return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
-		},
+		}),
 	}), log
 }
 
@@ -294,7 +294,7 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 			}
 			var written []row
 			for _, own := range log.rows {
-				observation, ok := audit.Observed(audit.Marshal(own.Event(time.Now())), nil, nil, s.deps.RowID())
+				observation, ok := audit.Observed(audit.Marshal(own.Event(time.Now())), nil, nil, s.deps.RowIDs.NewID())
 				if !ok {
 					t.Fatalf("the log takes no such row: %+v", own)
 				}

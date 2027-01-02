@@ -128,10 +128,10 @@ func TestSavedComputer(t *testing.T) {
 		}
 		return names
 	}
-	if id, err := SavedComputer(root); id != "" || err != nil || len(listed()) != 0 {
+	if id, err := (Reader{}).SavedComputer(root); id != "" || err != nil || len(listed()) != 0 {
 		t.Fatal(id, err, listed())
 	}
-	if id, err := SavedComputer(filepath.Join(root, "absent")); id != "" || err != domain.ErrProfileStorage {
+	if id, err := (Reader{}).SavedComputer(filepath.Join(root, "absent")); id != "" || err != domain.ErrProfileStorage {
 		t.Fatal(id, err)
 	}
 	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
@@ -143,7 +143,7 @@ func TestSavedComputer(t *testing.T) {
 	if err := os.WriteFile(path, document.File(saved), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := SavedComputer(root); id != computer || err != nil {
+	if id, err := (Reader{}).SavedComputer(root); id != computer || err != nil {
 		t.Fatal(id, err)
 	}
 	newer := bytes.Replace(document.File(saved), []byte(`"schema": 1`), []byte(`"schema": 2`), 1)
@@ -151,7 +151,7 @@ func TestSavedComputer(t *testing.T) {
 		if err := os.WriteFile(path, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if id, err := SavedComputer(root); id != "" || err == nil {
+		if id, err := (Reader{}).SavedComputer(root); id != "" || err == nil {
 			t.Fatal(id, err)
 		}
 		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, raw) || len(listed()) != 1 {

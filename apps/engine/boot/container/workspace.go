@@ -1,12 +1,11 @@
 package container
 
 import (
-	"sync"
+	"context"
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
@@ -18,11 +17,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -34,7 +36,7 @@ import (
 
 // WriteOwner gives the writes of one root their owner, with this process's locks
 // and identifiers.
-func WriteOwner(base mutationcap.Deps, grant func(string) error, claims *claimcap.Capability) (*ownercap.Capability, error) {
+func WriteOwner(base mutationcap.Deps, grant computercapabilityport.Operations, claims *claimcap.Capability) (*ownercap.Capability, error) {
 	// Check the pointer before the claims port hides a missing claim set.
 	if err := assembly.Require(assembly.Part{
 		Name:    "the root's claim set",
@@ -42,13 +44,12 @@ func WriteOwner(base mutationcap.Deps, grant func(string) error, claims *claimca
 	}); err != nil {
 		return nil, workspace.Unavailable()
 	}
-	base.Gate = func() gate.Gate { return &sync.Mutex{} }
+	base.Gate = connectorclient.Locks{}
 	return ownercap.New(ownercap.Deps{
 		Root:   base,
 		Claim:  grant,
 		Claims: claims,
-		Valid:  envelope.ValidID,
-		NewID:  envelope.NewID,
+		IDs:    connectorrpc.Operations{},
 	})
 }
 
@@ -56,16 +57,55 @@ func WriteOwner(base mutationcap.Deps, grant func(string) error, claims *claimca
 // turned it on.
 func slotHandoff(transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method], client task.Client) invocation.Group {
 	return HandoffCalls(transfer(taskcapabilityport.HandoffSlot{
-		Client:  client,
-		Project: taskapprovalpeer.Project(computerapprovalpeer.New(parts.Route)),
-		Read:    parts.LendRead,
-		Write:   parts.LendWrite,
-		Published: connectorcap.Lent{
-			Owner:       parts.Owner,
-			Unavailable: workspace.Unavailable,
-		}.Published,
-		Stopped: envelope.StopOf,
+		Client: client,
+		Access: slotAccess{
+			parts:    parts,
+			approval: taskapprovalpeer.New(computerapprovalpeer.New(parts.Route)),
+			lent:     connectorcap.Lent{Owner: parts.Owner},
+		},
 	}))
+}
+
+// slotAccess is the handoff's access to one connector slot, over the owners of
+// that slot.
+type slotAccess struct {
+	parts    *rootcap.Parts[map[string]envelope.Method]
+	approval taskapprovalpeer.Client
+	lent     connectorcap.Lent
+}
+
+func (s slotAccess) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return s.approval.AdmitProject(ctx, project)
+}
+
+func (s slotAccess) LendRead(ctx context.Context) (*taskcapabilityport.HandoffLease, error) {
+	deadline, current, err := s.parts.LendRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &taskcapabilityport.HandoffLease{
+		Deadline: deadline,
+		Current:  current,
+	}, nil
+}
+
+func (s slotAccess) LendWrite(ctx context.Context) (*taskcapabilityport.HandoffLease, error) {
+	deadline, current, err := s.parts.LendWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &taskcapabilityport.HandoffLease{
+		Deadline: deadline,
+		Current:  current,
+	}, nil
+}
+
+func (s slotAccess) Published(ctx context.Context) error {
+	return s.lent.Published(ctx)
+}
+
+func (slotAccess) Stopped(call context.Context) func(context.Context) bool {
+	return envelope.StopOf(call)
 }
 
 // supportOver is the support report over the connector's log and the settings

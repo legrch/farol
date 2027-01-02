@@ -6,21 +6,18 @@ package process
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Deps are what the engine of one command is made of. A function is
-// read at the call.
+// Deps provide the per-command gate and the current clock.
 type Deps struct {
 	// Gate gives each command a lock of its own.
-	// Gate is the lock of one command.
-	Gate func() gate.Gate
+	Gate capabilityport.GateFactory
 	// Clock is the root's.
-	Clock func() clock.Clock
+	Clock clientport.RootClock
 }
 
 // Capability is the engine of one command.

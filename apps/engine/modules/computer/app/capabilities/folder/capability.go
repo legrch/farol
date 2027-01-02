@@ -2,7 +2,7 @@
 // folders: the pick and the add of a folder, its check and verification, its
 // withdrawal when it is gone and the bounded reads of it. The desktop keeps the
 // native pickers and dialogs and the display, and passes what only it knows as
-// Facts.
+// facts.
 //
 // A command reads folders within one bound and then answers without what it did
 // not get: a read of a volume that hangs cannot be cancelled. The bound covers no
@@ -18,8 +18,10 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -38,27 +40,25 @@ type Deps struct {
 	// Authority is held for as long as a withdrawal lasts. Every other change of
 	// what is approved is asked for by its owner, which then holds it.
 	Authority capabilityport.ChangeReservation
-	// Facts is what this process knows of the desktop, as a launch asks it.
-	Facts func() folder.Facts
+	// Desktop is what this process knows of the desktop, as a launch asks it.
+	Desktop capabilityport.FolderDesktop
 	// BuildID is the build this process is.
 	BuildID string
 	// Home is the owner's home, whose credential stores are never approved.
 	Home string
 	// Now keeps its monotonic reading: a pick ends by either clock.
 	Now func() time.Time
-	// NewID names a pick or a folder, in the form the settings file and the window
+	// IDs name a pick or a folder, in the form the settings file and the window
 	// require of one: a version 4 UUID.
-	NewID func() string
-	// WithTimeout is the context function of that name, injected because this
-	// layer may not reach it. It bounds a record write and the reads of folders.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	IDs       clientport.FreshIDs
+	Deadlines clock.Deadlines
 }
 
 // kept is the context of a record write, which is finished whatever becomes of
 // the caller: ended between the save of the document and its serving, it would
 // leave the two apart. The write has its own time limit instead.
 func (s *Capability) kept(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
+	return s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
 // Capability is the one owner of what was picked, added and measured.
@@ -193,7 +193,7 @@ func (s *Capability) hangs(root string) bool {
 // readBound is the bound of the folder reads of one command of the owner. It is not the
 // caller's: a caller that has gone changes nothing of what is found.
 func (s *Capability) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.ReadLimit)
+	return s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), folder.ReadLimit)
 }
 
 // within makes one read of a saved root within the bound of its command. No read

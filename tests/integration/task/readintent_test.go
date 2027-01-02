@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
@@ -30,12 +28,12 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/readintent"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -573,7 +571,9 @@ type readIntentClaimHook struct {
 	hook func()
 }
 
-func (g *readIntentClaimHook) Lock() { g.root.mu.Lock() }
+func (g *readIntentClaimHook) Lock() {
+	g.root.mu.Lock()
+}
 
 func (g *readIntentClaimHook) Unlock() {
 	hook := g.hook
@@ -588,10 +588,9 @@ func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentCl
 	t.Helper()
 	gate := &readIntentClaimHook{root: computer}
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        gate,
-		Revoked:     computer.revoked,
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Gate:    gate,
+		Revoked: computer,
+		Bar:     computer,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -600,26 +599,21 @@ func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentCl
 	return gate
 }
 
-// readIntentAskedClaims gives computer a claim set of its own whose ID check
-// keeps every ID it was asked to claim, which a test reads once the root is
-// revoked and the set can no longer be asked.
+// Record the admission before the root can be marked unknown.
+type admissionRecorder struct {
+	operations *claimcap.Capability
+	asked      []string
+}
+
+func (r *admissionRecorder) AdmitOperation(id string) (bool, error) {
+	r.asked = append(r.asked, id)
+	return r.operations.AdmitOperation(id)
+}
 func readIntentAskedClaims(t *testing.T, computer *ComputerIngress) *[]string {
 	t.Helper()
-	asked := &[]string{}
-	claims, err := claimcap.New(claimcap.Deps{
-		Gate:    &computer.mu,
-		Revoked: computer.revoked,
-		Valid: func(id string) bool {
-			*asked = append(*asked, id)
-			return envelope.ValidID(id)
-		},
-		Unavailable: workspace.Unavailable,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	computer.operations = claims
-	return asked
+	probe := &admissionRecorder{operations: computer.operations}
+	computer.asked = probe
+	return &probe.asked
 }
 
 // The order in which each operation refuses a captured preview, and whether the

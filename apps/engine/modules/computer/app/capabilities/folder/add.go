@@ -48,7 +48,7 @@ func (s *Capability) Add(ctx context.Context, params capabilityport.AddParams) (
 	identity := picked.Identity
 	kept, cancel := s.kept(ctx)
 	defer cancel()
-	newID := s.deps.NewID()
+	newID := s.deps.IDs.NewID()
 	recorded := s.deps.Records.Record(kept, request.Added(settings.AddCommand{
 		WorkspaceID:  newID,
 		Root:         picked.Root,

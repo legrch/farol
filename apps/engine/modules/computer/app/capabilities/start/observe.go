@@ -88,7 +88,7 @@ func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 		if !current() {
 			return
 		}
-		if delay > 0 && s.deps.Wait(ctx, delay) != nil {
+		if delay > 0 && s.deps.Waits.Wait(ctx, delay) != nil {
 			return
 		}
 		if !current() {

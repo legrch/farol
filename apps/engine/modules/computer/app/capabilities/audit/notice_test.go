@@ -58,7 +58,7 @@ func told(t *testing.T, store *memory, now time.Time, commands map[string]time.T
 		Limits:      audit.Kept,
 		Generation:  "generation",
 		Gate:        &sync.Mutex{},
-		Interrupted: func() map[string]time.Time { return commands },
+		Interrupted: interruptedWrites(func() map[string]time.Time { return commands }),
 	})
 	before := len(store.entries)
 	first, err := s.Notice(context.Background())
@@ -173,4 +173,10 @@ func TestALostNoticeIsCountedAsUncertainAndNotWrittenAgain(t *testing.T) {
 	if err != nil || recorded || store.appends != 1 || counted.WriteFailures != 1 || counted.DroppedEntries != 1 || counted.UnrecordedUncertainEntries != 1 {
 		t.Fatal(recorded, err, store.appends, counted)
 	}
+}
+
+type interruptedWrites func() map[string]time.Time
+
+func (f interruptedWrites) UnsettledWrites() map[string]time.Time {
+	return f()
 }

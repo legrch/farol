@@ -12,11 +12,11 @@ import (
 // AcknowledgeResult checks the immutable admission. The journal transition
 // still requires the retained result of this same handle under the owner gate.
 func (c *liveConversation) AcknowledgeResult(ctx context.Context, params capabilityport.AcknowledgeResultParams) error {
-	original, ok := c.Admission()
-	if !ok {
+	original := c.Admission()
+	if original == nil {
 		return domain.ErrLifecycleInvalid
 	}
-	if original != params.Binding {
+	if *original != params.Binding {
 		return domain.ErrTurnCorrelation
 	}
 	return c.acknowledge(ctx, params.ResultID)

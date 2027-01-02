@@ -143,16 +143,16 @@ func (w *world) service() *Capability {
 			Program: "/farol",
 			Command: "computer-mcp",
 		},
-		Root:    func() (string, bool) { return "root", true },
-		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
+		Root:    directory(func() (string, bool) { return "root", true }),
+		Lock:    lockState(func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held }),
 		BuildID: build,
-		RowID:   func() string { return "row" },
+		RowIDs:  freshIDs(func() string { return "row" }),
 		Now:     func() time.Time { return time.Unix(0, 0) },
-		NewID: func() string {
+		IDs: freshIDs(func() string {
 			w.ids++
 			return "id-" + string(rune('a'+w.ids))
-		},
-		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		}),
+		Waits: cancelledWait{},
 	})
 }
 
@@ -711,3 +711,31 @@ func TestTheFenceIsWhatTheLaunchConcluded(t *testing.T) {
 		t.Fatal("not the concluded fence")
 	}
 }
+
+type lockState func(string) bool
+
+func (f lockState) Held(root string) bool {
+	return f(root)
+}
+
+type directory func() (string, bool)
+
+func (f directory) Root() *capabilityport.RootResult {
+	root, known := f()
+	return &capabilityport.RootResult{
+		Directory: root,
+		Known:     known,
+	}
+}
+
+type shippedClient struct {
+	executable *tunnel.Executable
+}
+
+func (s shippedClient) Facts() host.Facts {
+	return host.Facts{Told: &host.Resources{Client: s.executable}}
+}
+
+type cancelledWait struct{}
+
+func (cancelledWait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() }

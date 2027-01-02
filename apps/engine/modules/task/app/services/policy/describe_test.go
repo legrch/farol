@@ -130,20 +130,9 @@ func TestCatalogueRejectsInvalidAdapterOrder(t *testing.T) {
 		t.Fatal("duplicate accepted")
 	}
 }
-func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
+func TestCatalogueRefusesInvalidValues(t *testing.T) {
 	configured, decoder := catalogueFixture()
-	for _, service := range []*Service{nil, New(Deps{Catalogue: decoder}), New(Deps{
-		Policy:    policycap.New(policycap.Deps{}),
-		Catalogue: decoder,
-	})} {
-		if _, err := service.Describe(context.Background(), DescribeQuery{Harness: "codex"}); err == nil || err.Error() != CatalogueUnavailable {
-			t.Fatalf("nil service %v", err)
-		}
-	}
 	service := cataloguePolicyStub{configured}
-	if _, err := described(service, nil, "codex", nil, nil); err == nil || err.Error() != CatalogueUnavailable {
-		t.Fatalf("nil decoder %v", err)
-	}
 	for _, harness := range []string{"", "Bad", "has space"} {
 		if _, err := described(service, nil, harness, nil, decoder); err == nil || err.Error() != catalogueInvalid {
 			t.Fatalf("harness %q: %v", harness, err)

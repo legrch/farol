@@ -281,7 +281,7 @@ func composed(t *testing.T, directory string) (*Service, Deps) {
 		IDs:        identityclient.New(id.Random{}.New),
 		Log:        &lines{},
 		Gate:       &sync.Mutex{},
-		Ready:      func(context.Context) bool { return true },
+		Setup:      taskSetup(func(context.Context) bool { return true }),
 	}
 	return New(parts), parts
 }

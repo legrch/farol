@@ -1,6 +1,10 @@
 package repo
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+import (
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+)
 
 // Audit is the one writer of the operations directory. A failed write may have
 // stored any part of what it was given, so it is never written again.
@@ -32,4 +36,8 @@ type ReadParams struct {
 type SaveCountersParams struct {
 	Writer   string
 	Counters audit.Counters
+}
+
+type InterruptedWrites interface {
+	UnsettledWrites() map[string]time.Time
 }

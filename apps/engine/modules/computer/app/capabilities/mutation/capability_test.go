@@ -67,7 +67,9 @@ func (l *testLease) WithSnapshot(_ context.Context, params repoport.WithSnapshot
 
 type testDigest struct{}
 
-func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
+func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) {
+	return 0, nil
+}
 
 func (testDigest) Digest(in clientport.MutationDigestInput) (string, error) {
 	v := in.Operation.(mutation.Write)
@@ -179,8 +181,8 @@ func over(journal repoport.MutationRepository, native clientport.MutableWorkspac
 			Native:     native,
 			Digester:   digester,
 		},
-		Gate:  func() gate.Gate { return lock },
-		Clock: func() clock.Clock { return now },
+		Gate:  newGateStub(func() gate.Gate { return lock }),
+		Clock: currentClockStub(func() clock.Clock { return now }),
 	})
 }
 
@@ -232,18 +234,18 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 			Native:     f.native,
 			Digester:   ownerDigest{},
 		},
-		Gate: func() gate.Gate { gates++; return &sync.Mutex{} },
-		Identity: func() authority.PublicationIdentity {
+		Gate: newGateStub(func() gate.Gate { gates++; return &sync.Mutex{} }),
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:  "profile",
 				OwnerID:    name,
 				ComputerID: "computer",
 			}
-		},
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+		}),
+		Authority: approvalStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return f.source, refused
-		},
-		Clock:    func() clock.Clock { return now },
+		}),
+		Clock:    currentClockStub(func() clock.Clock { return now }),
 		Fallback: f.clock,
 	})
 	name = "owner"
@@ -262,9 +264,9 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	refused = nil
-	c.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	c.d.Authority = approvalStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return f.source, refused
-	}
+	})
 	out, err := c.Open(context.Background(), capabilityport.SettingsOpenParams{
 		Operation:   "operation",
 		Generation:  7,
@@ -292,20 +294,20 @@ type composingRoot struct {
 func completeRoot() Deps {
 	return Deps{
 		ID: RootOf(&composingRoot{"root"}),
-		Identity: func() authority.PublicationIdentity {
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:  "profile",
 				OwnerID:    "owner",
 				ComputerID: "computer",
 			}
-		},
-		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+		}),
+		Renew: refreshStub(func(context.Context) error { return nil }),
+		Authority: approvalStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
-		},
-		Clock:    func() clock.Clock { return nil },
+		}),
+		Clock:    currentClockStub(func() clock.Clock { return nil }),
 		Fallback: &testClock{time.Unix(1, 0)},
-		Gate:     func() gate.Gate { return nil },
+		Gate:     newGateStub(func() gate.Gate { return nil }),
 		Writes: capabilityport.MutationOwners{
 			Repository: struct {
 				repoport.MutationJournal
@@ -320,18 +322,20 @@ func completeRoot() Deps {
 	}
 }
 
-func named(id string) bool { return id != "" }
+func named(id string) bool {
+	return id != ""
+}
 
 func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	bound := func(profile, owner, computer string) func(*Deps) {
 		return func(r *Deps) {
-			r.Identity = func() authority.PublicationIdentity {
+			r.Identity = publicationIdentityStub(func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{
 					ProfileID:  profile,
 					OwnerID:    owner,
 					ComputerID: computer,
 				}
-			}
+			})
 		}
 	}
 	for name, edit := range map[string]func(*Deps){
@@ -352,12 +356,12 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	} {
 		r := completeRoot()
 		edit(&r)
-		if err := r.Complete(named); err == nil {
+		if err := r.Complete(); err == nil {
 			t.Error(name)
 		}
 	}
 	r := completeRoot()
-	if err := r.Complete(named); err != nil || !r.Ready() {
+	if err := r.Complete(); err != nil || !r.Ready() {
 		t.Fatal("a complete root was refused", err)
 	}
 	for name, edit := range map[string]func(*Deps){
@@ -389,19 +393,19 @@ func TestRootServesOnlyItself(t *testing.T) {
 func TestRootIsReadWhenCalled(t *testing.T) {
 	r := completeRoot()
 	name, now := "owner", clock.Clock(nil)
-	r.Identity = func() authority.PublicationIdentity {
+	r.Identity = publicationIdentityStub(func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{
 			ProfileID:  "profile",
 			OwnerID:    name,
 			ComputerID: "computer",
 		}
-	}
-	r.Clock = func() clock.Clock { return now }
+	})
+	r.Clock = currentClockStub(func() clock.Clock { return now })
 	if id, held := r.Held(); id.OwnerID != "owner" || held != r.Fallback {
 		t.Fatal("a root without a clock", id, held)
 	}
 	name, now = "later", &testClock{time.Unix(2, 0)}
-	if id, held := r.Held(); id != r.Identity() || held != now {
+	if id, held := r.Held(); id != r.Identity.PublicationIdentity() || held != now {
 		t.Fatal("held", id, held)
 	}
 }
@@ -412,4 +416,34 @@ func TestRootlessOwnerHoldsNothing(t *testing.T) {
 	if id, now := r.Held(); !reflect.DeepEqual(id, authority.PublicationIdentity{}) || now != nil {
 		t.Fatal(id, now)
 	}
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type newGateStub func() gate.Gate
+
+func (f newGateStub) NewGate() gate.Gate {
+	return f()
+}
+
+type publicationIdentityStub func() authority.PublicationIdentity
+
+func (f publicationIdentityStub) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type refreshStub func(ctx context.Context) error
+
+func (f refreshStub) Refresh(ctx context.Context) error {
+	return f(ctx)
+}
+
+type approvalStub func(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error)
+
+func (f approvalStub) Approval(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	return f(ctx, v)
 }

@@ -6,29 +6,36 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
+
+type attachment interface {
+	comparable
+	RenewalScopes() *Renewals
+}
+
+// RenewalScopes keeps each slot bound to its own scopes.
+func (r *Renewals) RenewalScopes() *Renewals {
+	return r
+}
 
 // Session is the root's publication as the connector session asks for it: the
 // gate and the approval an Open depends on, and the renewal of the slot whose
 // attachment is A.
-type Session[A comparable] struct {
+type Session[A attachment] struct {
 	Publications *Capability
 	// Waits keeps Claude withdrawal behind a publication until its write settles.
 	// The local guard, commands and launch are closed and no owner waits for Stop.
 	Waits bool
 	// Projection narrows the approval inspected by this slot after renewal.
 	Projection capabilityport.ApprovalProjection
-	// Authority takes the Settings authority of one publication.
-	Authority func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
-	// Slot is the renewal scopes of an attachment that is not the zero one.
-	Slot func(A) *Renewals
 }
 
 // HoldPublication serializes connector IO with publication, admission,
 // renewal and retirement IO.
 func (s Session[A]) HoldPublication(run func() error) error {
 	if run == nil {
-		return s.Publications.unavailable()
+		return workspace.Unavailable()
 	}
 	gate := s.Publications.effects
 	gate.Lock()
@@ -41,7 +48,7 @@ func (s Session[A]) HoldPublication(run func() error) error {
 // busy past the admission limit. Claude waits for the gate before readback.
 func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	if ctx == nil || run == nil {
-		return s.Publications.unavailable()
+		return workspace.Unavailable()
 	}
 	parent := context.WithoutCancel(ctx)
 	gate := s.Publications.effects
@@ -63,13 +70,13 @@ func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context
 
 // SettingsCurrent refuses a publication without current Settings authority.
 func (s Session[A]) SettingsCurrent(ctx context.Context, record identity.Publication) error {
-	if _, err := s.Authority(ctx, record); err != nil {
+	if _, err := s.Publications.Approval(ctx, record); err != nil {
 		return err
 	}
 	// A historical lease alone cannot authorize a refresh.
 	return s.Publications.WithCurrent(ctx, func(held publication.Current) error {
 		if !held.Matches(record) || ctx.Err() != nil {
-			return s.Publications.unavailable()
+			return workspace.Unavailable()
 		}
 		return nil
 	})
@@ -81,7 +88,7 @@ func (s Session[A]) WithApproval(ctx context.Context, params capabilityport.With
 	record := params.Publication
 	inspect := params.Inspect
 
-	current, err := s.Authority(ctx, record)
+	current, err := s.Publications.Approval(ctx, record)
 	if err != nil {
 		return err
 	}
@@ -102,7 +109,7 @@ func (s Session[A]) RefreshApproval(ctx context.Context) error {
 
 // AttachRenewal makes the started slot's renewal its client's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
-	held := s.Slot(attachment)
+	held := attachment.RenewalScopes()
 	renewing{
 		s:       s.Publications,
 		renewal: held.Built,
@@ -115,12 +122,12 @@ func (s Session[A]) AttachRenewal(attachment A) {
 func (s Session[A]) DetachRenewal(attachment A) {
 	var none A
 	if attachment != none {
-		held := s.Slot(attachment)
+		held := attachment.RenewalScopes()
 		s.Publications.detachRenewal(held)
 	}
 }
 
 // Renew is one proactive renewal attempt, bounded to five seconds.
 func (s Session[A]) Renew(ctx context.Context, attachment A) error {
-	return For(s.Publications, s.Slot(attachment).Renewal).renew(ctx)
+	return For(s.Publications, attachment.RenewalScopes().Renewal).renew(ctx)
 }

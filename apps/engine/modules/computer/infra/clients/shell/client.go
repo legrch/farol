@@ -126,7 +126,7 @@ func New(ctx context.Context, config Config, now clock.Clock, state workspace.Ro
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capabilityport.ShellSelection, domain.NativeRefusalReason) {
+func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capabilityport.ShellSelector, domain.NativeRefusalReason) {
 	if config == nil {
 		return nil, domain.RefusalConfinementPolicy
 	}
@@ -142,7 +142,7 @@ func Selection(ctx context.Context, config *Config, now clock.Clock, state works
 		}
 		return nil, domain.RefusalConfinementPolicy
 	}
-	return factory.Select, ""
+	return factory, ""
 }
 
 func bash(support processclient.RootScopedPlatformSupport) (processclient.ExecutablePin, bool) {
@@ -154,16 +154,15 @@ func bash(support processclient.RootScopedPlatformSupport) (processclient.Execut
 	return processclient.ExecutablePin{}, false
 }
 
-// Select consumes the SAME admitted lease. Native preparation happens outside
-// snapshot callbacks and within its original deadline. It neither reserves
-// nor dispatches; the connector process owner does both. Select is a
-// capability.ShellSelection.
-func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, request process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-	refuse := func(err error) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+// Select prepares the admitted lease outside the snapshot callbacks and within
+// its original deadline. The connector process owner reserves and dispatches it.
+func (f *Client) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	lease, request := params.Execution, params.Input
+	refuse := func(err error) (*capabilityport.SelectShellResult, error) {
 		if err == nil {
 			err = ErrUnavailable
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	model := audit.SourceOf(request.Client).ModelID()
 	if model == "" || f == nil || f.clock == nil || f.lifetime == nil || f.valid == nil || f.scratch == nil || f.rootIdentity == nil || f.prepare == nil || f.protectedState == nil || ctx == nil || lease == nil {
@@ -249,7 +248,7 @@ func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, req
 	if f.config.fenced {
 		// Nothing has run, so on this route a refusal keeps no empty directory.
 		keep := refuse
-		refuse = func(err error) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+		refuse = func(err error) (*capabilityport.SelectShellResult, error) {
 			_ = os.Remove(scratch.Path)
 			return keep(err)
 		}
@@ -355,5 +354,8 @@ func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, req
 	if err != nil {
 		return refuse(err)
 	}
-	return selected, observer, nil
+	return &capabilityport.SelectShellResult{
+		Prepared:  selected,
+		Workspace: observer,
+	}, nil
 }

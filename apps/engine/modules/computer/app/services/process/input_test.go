@@ -195,7 +195,7 @@ func TestInputLosesSlotBeforeWrite(t *testing.T) {
 	h, _, pipe := liveFull(t)
 	stale := false
 	h.slot.Stale = &stale
-	h.d.Claim = func(string) error { stale = true; return nil }
+	h.d.Claim = consumeStub(func(string) error { stale = true; return nil })
 	on := For(New(h.d), h.slot, nil)
 	if _, err := on.Input(t.Context(), InputCommand{
 		OperationID:      "operation",

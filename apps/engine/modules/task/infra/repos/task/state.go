@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -40,17 +41,15 @@ type filesystemImage struct {
 	Operations map[string]filesystemOperation
 }
 
-// filesystemOperation is repo.OperationRecord as the image stores it.
+// filesystemOperation is repo.OperationRecord with what the journal released.
 type filesystemOperation struct {
-	// Missing in old records means no native reservation proof. Omit zero keeps
-	// their canonical bytes and intent fingerprints unchanged.
-	Reservation task.NativeReservation `json:",omitzero"`
-	Events      task.EventLog          `json:",omitzero"`
+	Reservation task.NativeReservation
+	Events      task.EventLog
 	Intent      task.Intent
 	Lineage     task.Reference
 	Receipt     task.Receipt
 	Settled     bool
-	Released    task.Released `json:",omitzero"`
+	Released    task.Released
 }
 
 func filesystemStored(op repoport.OperationRecord) filesystemOperation {
@@ -77,6 +76,82 @@ func (o filesystemOperation) operation() repoport.OperationRecord {
 	}
 }
 
+// The journal omits a missing admission, a default client and an unscoped
+// dispatch. Their absence participates in the checksum of every old image.
+type admissionRow struct {
+	Client        string `json:",omitempty"`
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	TurnID        string
+}
+
+type intentRow struct {
+	Admission       admissionRow `json:",omitzero"`
+	OperationID     string
+	TaskID          string
+	Digest          string
+	Action          task.Action
+	Binding         task.Binding
+	Parent          task.Parent
+	Expected        task.Reference
+	ExactDispatchID string `json:",omitzero"`
+}
+
+func storedIntent(i task.Intent) intentRow {
+	return intentRow{
+		Admission:       admissionRow(i.Admission),
+		OperationID:     i.OperationID,
+		TaskID:          i.TaskID,
+		Digest:          i.Digest,
+		Action:          i.Action,
+		Binding:         i.Binding,
+		Parent:          i.Parent,
+		Expected:        i.Expected,
+		ExactDispatchID: i.ExactDispatchID,
+	}
+}
+
+func (i intentRow) value() task.Intent {
+	return task.Intent{
+		Admission:       task.AdmissionBinding(i.Admission),
+		OperationID:     i.OperationID,
+		TaskID:          i.TaskID,
+		Digest:          i.Digest,
+		Action:          i.Action,
+		Binding:         i.Binding,
+		Parent:          i.Parent,
+		Expected:        i.Expected,
+		ExactDispatchID: i.ExactDispatchID,
+	}
+}
+
+type reservationRow struct {
+	OperationID      string
+	Admission        admissionRow
+	Seal             task.NativeSeal
+	DeadlineUnixNano int64
+}
+
+// A missing reservation in old records means no native proof. Omitting zero
+// keeps their canonical bytes unchanged.
+type operationRow struct {
+	Reservation reservationRow `json:",omitzero"`
+	Events      task.EventLog  `json:",omitzero"`
+	Intent      intentRow
+	Lineage     task.Reference
+	Receipt     task.Receipt
+	Settled     bool
+	Released    task.Released `json:",omitzero"`
+}
+
+type executionRow struct {
+	Binding admissionRow
+	State   task.AdmissionState
+}
+
 // filesystemRecord is filesystemImage as it is written: encoding/json cannot see
 // the fields of a task.
 type filesystemRecord struct {
@@ -84,7 +159,7 @@ type filesystemRecord struct {
 	Version    uint8
 	Revision   uint64
 	Tasks      map[string]filesystemTask
-	Operations map[string]filesystemOperation
+	Operations map[string]operationRow
 }
 
 // filesystemTask is repo.Snapshot as the record stores it.
@@ -96,7 +171,7 @@ type filesystemTask struct {
 
 // filesystemRun is task.Stored with its run written inline.
 type filesystemRun struct {
-	Admission task.ExecutionAdmission
+	Admission executionRow
 	ID        string
 	Binding   task.Binding
 	Parent    task.Parent
@@ -107,25 +182,46 @@ func filesystemWritten(image *filesystemImage) filesystemRecord {
 	tasks := make(map[string]filesystemTask, len(image.Tasks))
 	for id, s := range image.Tasks {
 		t := s.Task
-		tasks[id] = filesystemTask{filesystemRun{t.Admission(), t.ID(), t.Binding(), t.Parent(), t.Run()}, s.Revision, s.Pending}
+		tasks[id] = filesystemTask{filesystemRun{executionRow{admissionRow(t.Admission().Binding), t.Admission().State}, t.ID(), t.Binding(), t.Parent(), t.Run()}, s.Revision, s.Pending}
 	}
-	return filesystemRecord{image.ProfileID, image.Version, image.Revision, tasks, image.Operations}
+	operations := make(map[string]operationRow, len(image.Operations))
+	for id, op := range image.Operations {
+		proof := op.Reservation
+		operations[id] = operationRow{
+			Reservation: reservationRow{
+				OperationID:      proof.OperationID,
+				Admission:        admissionRow(proof.Admission),
+				Seal:             proof.Seal,
+				DeadlineUnixNano: proof.DeadlineUnixNano,
+			},
+			Events:   op.Events,
+			Intent:   storedIntent(op.Intent),
+			Lineage:  op.Lineage,
+			Receipt:  op.Receipt,
+			Settled:  op.Settled,
+			Released: op.Released,
+		}
+	}
+	return filesystemRecord{image.ProfileID, image.Version, image.Revision, tasks, operations}
 }
 
 // image refuses a record without its tasks, which the image made here would not
 // show, and a task that Rehydrate refuses.
 func (r filesystemRecord) image() (*filesystemImage, error) {
-	if r.Tasks == nil {
+	if r.Tasks == nil || r.Operations == nil {
 		return nil, domain.ErrUnknown
 	}
 	tasks := make(map[string]repoport.Snapshot, len(r.Tasks))
 	for id, s := range r.Tasks {
 		t, err := task.Rehydrate(task.Stored{
-			Admission: s.Task.Admission,
-			ID:        s.Task.ID,
-			Binding:   s.Task.Binding,
-			Parent:    s.Task.Parent,
-			Run:       s.Task.Run,
+			Admission: task.ExecutionAdmission{
+				Binding: task.AdmissionBinding(s.Task.Admission.Binding),
+				State:   s.Task.Admission.State,
+			},
+			ID:      s.Task.ID,
+			Binding: s.Task.Binding,
+			Parent:  s.Task.Parent,
+			Run:     s.Task.Run,
 		})
 		if err != nil {
 			return nil, domain.ErrUnknown
@@ -136,12 +232,30 @@ func (r filesystemRecord) image() (*filesystemImage, error) {
 			Pending:  s.Pending,
 		}
 	}
+	operations := make(map[string]filesystemOperation, len(r.Operations))
+	for id, op := range r.Operations {
+		proof := op.Reservation
+		operations[id] = filesystemOperation{
+			Reservation: task.NativeReservation{
+				OperationID:      proof.OperationID,
+				Admission:        task.AdmissionBinding(proof.Admission),
+				Seal:             proof.Seal,
+				DeadlineUnixNano: proof.DeadlineUnixNano,
+			},
+			Events:   op.Events,
+			Intent:   op.Intent.value(),
+			Lineage:  op.Lineage,
+			Receipt:  op.Receipt,
+			Settled:  op.Settled,
+			Released: op.Released,
+		}
+	}
 	return &filesystemImage{
 		ProfileID:  r.ProfileID,
 		Version:    r.Version,
 		Revision:   r.Revision,
 		Tasks:      tasks,
-		Operations: r.Operations,
+		Operations: operations,
 	}, nil
 }
 
@@ -326,6 +440,13 @@ func filesystemPending(image *filesystemImage, id string) (filesystemOperation, 
 		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrState
 	}
 	return op, snapshot, nil
+}
+
+// Standings makes the cells that owners of admissions publish into.
+type Standings struct{}
+
+func (Standings) New() clientport.AdmissionStanding {
+	return &Standing{}
 }
 
 // A sender must see the last publication even while the next writer holds the gate.

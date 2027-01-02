@@ -271,24 +271,22 @@ func excludes(d *document.Object) bool {
 // again.
 func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 	ctx := context.Background()
-	stop := func(s *Capability, d *document.Object) Stopped {
-		writer := StopWriter{
-			Settings: s,
+	stop := func(s *Capability, d *document.Object) StopResult {
+		return *s.Stop(ctx, StopParams{
+			Selection: settings.Selection{
+				EffectID:            "e",
+				ExpectedRevision:    d.Count("revision"),
+				ExpectedDigest:      settings.DocumentDigest(d),
+				ComputerGeneration:  d.Count("computer.generation"),
+				ConnectorGeneration: 1,
+				ConsentDigest:       settings.ConsentDigest(d),
+			},
 			Rule: func(d *document.Object) (*document.Object, error) {
 				return d.With("revision", d.Count("revision")+1).With("setup.connect.configured", false), nil
 			},
 			Current: func() bool { return true },
 			Admit:   func(context.Context, journal.StopSettingsPlan) error { return nil },
-		}
-		result := writer.Stop(ctx, settings.Selection{
-			EffectID:            "e",
-			ExpectedRevision:    d.Count("revision"),
-			ExpectedDigest:      settings.DocumentDigest(d),
-			ComputerGeneration:  d.Count("computer.generation"),
-			ConnectorGeneration: 1,
-			ConsentDigest:       settings.ConsentDigest(d),
 		})
-		return *result
 	}
 	for name, row := range map[string]struct {
 		// act is one turn; done says it was admitted.
@@ -451,7 +449,7 @@ func (h *holds) Hold(context.Context) func() {
 
 func restore(t *testing.T, s *Capability, h *holds) Outcome {
 	t.Helper()
-	s.deps.Hold = h.Hold
+	s.deps.Reservation = booking{settled: h.Hold}
 	result := s.Restore(context.Background())
 	if h.held != 0 {
 		t.Fatal(h.held)
@@ -529,7 +527,7 @@ func TestNothingIsPublishedWhileTheAuthorityIsHeld(t *testing.T) {
 	h := &holds{taken: true}
 	before := s.Snapshot(t.Context())
 	outcome(t, restore(t, s, h), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
-	s.deps.Hold = nil
+	s.deps.Reservation = nil
 	if got := s.Restore(t.Context()); got.Status != Refused {
 		t.Fatal("published without a way to take the authority", got)
 	}
@@ -1428,7 +1426,7 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) {
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) {
 		if refusal != "" {
 			return nil, refusal
 		}
@@ -1439,7 +1437,7 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 			}
 			held = false
 		}, ""
-	}
+	}}
 	publish := func(left Left) Outcome {
 		t.Helper()
 		result := s.Publish(t.Context(), left)
@@ -1503,7 +1501,7 @@ const removeSavedFolder = `{"kind":"computer.remove-workspace","workspaceId":"` 
 
 func TestFailedPublicationKeepsAllEvidence(t *testing.T) {
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return nil, codeAuthority }}
 	for _, op := range []request.Operation{
 		{
 			ID:     "attempt",
@@ -1746,7 +1744,7 @@ func TestGrantOnlyUnsettledAdmissionAcrossReplacements(t *testing.T) {
 		},
 	}
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return nil, codeAuthority }}
 	first := s.Publish(t.Context(), Left{Operations: []request.Operation{op}})
 	if first.Withheld || w.served || len(first.Settled) != 0 || first.Code != codeAuthority {
 		t.Fatalf("first replacement: %+v", first)

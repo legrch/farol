@@ -150,15 +150,14 @@ func (slot) Stop() func() { return func() {} }
 func (d *desktop) halts(by connection.Stopper) *connectioncap.StopResult {
 	d.t.Helper()
 	around := connectioncap.New(connectioncap.Deps{
-		Records: d.owner,
-		Starts:  d.service,
-		Resume:  quiet{},
-		Taken:   func() bool { return false },
-		Busy:    func() bool { return false },
-		Desktop: d,
-		Slot:    slot{},
-		Timers:  quiet{},
-		Now:     time.Now,
+		Records:     d.owner,
+		Starts:      d.service,
+		Resume:      quiet{},
+		Reservation: idleReservation{},
+		Desktop:     d,
+		Slot:        slot{},
+		Timers:      quiet{},
+		Now:         time.Now,
 	})
 	defer func() { must(d.t, around.Close(context.Background())) }()
 	return around.Stop(context.Background(), connectioncap.StopCommand{By: by})
@@ -217,3 +216,11 @@ func TestAStopThatDoesNotEndTheStartKeepsItUnknown(t *testing.T) {
 		})
 	}
 }
+
+type idleReservation struct {
+	capabilityport.KeyReservation
+}
+
+func (idleReservation) Changing() bool { return false }
+
+func (slot) Busy() bool { return false }

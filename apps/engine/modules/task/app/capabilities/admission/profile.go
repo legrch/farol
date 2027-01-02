@@ -6,24 +6,19 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Profile adapts one qualified Task journal to the profile lifetime. Retire
-// releases it; a nil Retire leaves nothing to release.
+// Profile adapts one qualified Task journal to the profile lifetime, which
+// closes the journal when it ends.
 type Profile struct {
-	Journal repoport.AdmissionJournal
-	Retire  func() error
-	// NewStanding makes an empty cell for one owner.
-	NewStanding func() clientport.AdmissionStanding
+	Journal repoport.ProfileAdmissions
+	// Standings makes an empty cell for one owner.
+	Standings clientport.AdmissionStandings
 }
 
 func (p *Profile) Owner(taskID string) (capabilityport.ProfileOwner, error) {
-	if p.NewStanding == nil {
-		return nil, domain.ErrUnavailable
-	}
-	owner, err := New(p.Journal, taskID, p.NewStanding())
+	owner, err := New(p.Journal, taskID, p.Standings.New())
 	if err != nil {
 		return nil, err
 	}
@@ -59,10 +54,7 @@ func (p *Profile) FindTask(ctx context.Context, taskID string) (*repoport.Snapsh
 }
 
 func (p *Profile) Close() error {
-	if p.Retire == nil {
-		return nil
-	}
-	return p.Retire()
+	return p.Journal.Close()
 }
 
 // profileOwner is comparable, so its identity is that of the original Owner.

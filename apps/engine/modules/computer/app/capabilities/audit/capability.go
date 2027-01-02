@@ -33,7 +33,7 @@ type Deps struct {
 	Gate gate.Gate
 	// Interrupted names each command that never settled by a key of its own, which
 	// every launch gives it again, and tells when it began.
-	Interrupted func() map[string]time.Time
+	Interrupted repoport.InterruptedWrites
 }
 
 var _ capabilityport.AuditLog = (*Capability)(nil)

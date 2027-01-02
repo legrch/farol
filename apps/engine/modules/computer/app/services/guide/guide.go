@@ -131,7 +131,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			return
 		}
 		if step.Kind == "verify" || step.Kind == "check" {
-			step.CheckID = s.deps.NewID()
+			step.CheckID = s.deps.IDs.NewID()
 		}
 		a.Step, a.WorkspaceID = step.Kind, step.WorkspaceID
 		if !s.begin(r, step) {
@@ -255,7 +255,7 @@ func (s *Service) begin(r *run, step access.Step) bool {
 	return true
 }
 
-func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) capabilityport.GuideOutcome {
+func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) capabilityport.GuideResult {
 	switch step.Kind {
 	case "stop":
 		return s.deps.Connection.StopGuide(ctx)
@@ -269,16 +269,16 @@ func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) c
 }
 
 // check has the folder's ordinary inspection and its record made.
-func (s *Service) check(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
+func (s *Service) check(ctx context.Context, step access.Step) capabilityport.GuideResult {
 	result, err := s.deps.Folder.Check(ctx, capabilityport.FolderCheckParams{
 		WorkspaceID: step.WorkspaceID,
 		CheckID:     step.CheckID,
 		Generation:  step.Generation,
 	})
 	if err != nil || result == nil {
-		return capabilityport.GuideOutcome{Status: "unknown"}
+		return capabilityport.GuideResult{Status: "unknown"}
 	}
-	answer := capabilityport.GuideOutcome{
+	answer := capabilityport.GuideResult{
 		Status: "unknown",
 		Code:   result.Code,
 	}

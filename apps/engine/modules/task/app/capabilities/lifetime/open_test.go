@@ -7,12 +7,13 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testing.T) {
 	directory, lifetime := &working{}, &stalled{}
 	entered, release := make(chan struct{}), make(chan struct{})
-	shared := New(directory, func() (capabilityport.Profile, error) { close(entered); <-release; return lifetime, nil }, context.WithTimeout, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { close(entered); <-release; return lifetime, nil }), systemclock.System{}, time.Now)
 	if _, err := shared.Scratch(context.Background()); err != nil {
 		t.Fatal(err)
 	}

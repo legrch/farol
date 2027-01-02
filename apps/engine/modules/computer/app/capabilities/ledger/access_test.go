@@ -35,7 +35,9 @@ type viewHarness struct {
 }
 
 // Rest: this double stays in memory.
-func (c *carrier) Rest() (*carrier, bool) { return nil, false }
+func (c *carrier) Rest() (*carrier, bool) {
+	return nil, false
+}
 
 func newViewHarness(t *testing.T) *viewHarness {
 	t.Helper()
@@ -66,7 +68,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 		Failure: func(c *carrier) error { held("Failure"); return c.failure },
 		Fail:    func(c *carrier, err error) { held("Fail"); c.failure = err },
 		Settle:  func(c *carrier, settled bool) { held("Settle"); c.settled = settled },
-		Claim: func(id string) error {
+		Claim: consumeStub(func(id string) error {
 			if h.gate.held.Load() {
 				t.Error("claim under the ledger gate")
 			}
@@ -76,7 +78,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 			h.claimed = append(h.claimed, id)
 			err := h.claims.Claim(context.Background(), id)
 			return err
-		},
+		}),
 	})
 	if err != nil {
 		t.Fatal(err)

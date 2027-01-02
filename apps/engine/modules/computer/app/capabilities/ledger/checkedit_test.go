@@ -23,7 +23,7 @@ func TestCheckSettingsEdit(t *testing.T) {
 		if err != nil || out.Refusal != test.want {
 			t.Fatal(name, out, err)
 		}
-		if len(h.asked) != 0 {
+		if h.asked != 0 {
 			t.Fatal(name, "check claimed")
 		}
 	}

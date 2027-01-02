@@ -51,15 +51,15 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	if !s.deps.Root.Active(c.fence) {
 		return nil, domain.IntentRefusal("read_intent_authority_withdrawn")
 	}
-	account, err := c.owner.Account(s.deps.Approvals())
+	account, err := c.owner.Account(s.deps.Approvals.IntentClock())
 	if err != nil {
 		return nil, err
 	}
-	id, err := s.deps.NewID()
+	id, err := s.deps.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
-	if err = s.deps.Claim(cmd.OperationID); err != nil {
+	if err = s.deps.Claim.Consume(cmd.OperationID); err != nil {
 		return nil, err
 	}
 	observed, _ := strconv.ParseUint(in.ObservedAtMillis, 10, 64)

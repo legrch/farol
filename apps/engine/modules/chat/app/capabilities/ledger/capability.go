@@ -46,7 +46,7 @@ var (
 
 // Deps are a Capability's ports; all are required.
 type Deps struct {
-	SaveObservation peerport.SaveObservation
+	Observations peerport.Observations
 	// Gate protects each journal change. A call to Computer runs outside it.
 	Gate    owner.Gate
 	Records repoport.Operations
@@ -80,7 +80,7 @@ type restart struct {
 
 // New is inert: it calls no port.
 func New(parts Deps) (*Capability, error) {
-	if parts.SaveObservation == nil || parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}
 	return &Capability{
@@ -253,7 +253,7 @@ func (c *Capability) observe(ctx context.Context, record operation.Record) error
 	partition := c.partition
 	c.parts.Gate.Unlock()
 
-	err := c.parts.SaveObservation(ctx, peerport.Observation{
+	err := c.parts.Observations.Save(ctx, peerport.Observation{
 		State:     string(record.Result.State),
 		Code:      record.Result.Code,
 		Updated:   record.Updated,

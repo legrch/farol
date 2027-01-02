@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
@@ -18,4 +19,9 @@ type Updater interface {
 	Check(ctx context.Context, offered func(update.Release) bool) (staged bool, err error)
 	Install(ctx context.Context, reopen bool) error
 	Discard()
+}
+
+// Timers starts a timer and returns its channel and stop operation.
+type Timers interface {
+	Timer(time.Duration) (<-chan time.Time, func() bool)
 }

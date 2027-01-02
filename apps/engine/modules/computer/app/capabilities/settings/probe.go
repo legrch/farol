@@ -60,7 +60,7 @@ func (s *Capability) probe(ctx context.Context) {
 	if chosen == nil {
 		return
 	}
-	bounded, done := s.deps.WithTimeout(ctx, probeLimit)
+	bounded, done := s.deps.Deadlines.WithTimeout(ctx, probeLimit)
 	defer done()
 	begun := s.deps.Now()
 	checked, err := s.deps.Codex.Check(bounded, settings.CodexPick{

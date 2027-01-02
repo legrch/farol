@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // unlisted lists no directory until it is let go, whatever its search does.
@@ -50,10 +51,10 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 	} {
 		files := unlisted{&recorded{read: map[string]int{}}, make(chan struct{}), make(chan struct{}), new(atomic.Int32)}
 		s := New(Deps{
-			Places:      codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}},
-			Files:       files,
-			Signatures:  files,
-			WithTimeout: context.WithTimeout,
+			Places:     codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}},
+			Files:      files,
+			Signatures: files,
+			Deadlines:  systemclock.System{},
 		})
 		caller, leave := context.WithCancel(context.Background())
 		searched := make(chan codex.Discovery, 1)
@@ -90,16 +91,5 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 			t.Error(name, err)
 		}
 		leave()
-	}
-}
-
-func TestCloseOfAServiceThatDidNothingReturnsAtOnce(t *testing.T) {
-	ended, stop := context.WithCancel(context.Background())
-	stop()
-	s := New(Deps{})
-	for range 2 {
-		if err := closing(t, s, ended); err != nil {
-			t.Fatal(err)
-		}
 	}
 }

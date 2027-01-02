@@ -255,3 +255,34 @@ type ConnectionPollingParams struct {
 type ConnectionCounters interface {
 	Polling(context.Context, ConnectionPollingParams) (*clientport.ConnectorPolling, error)
 }
+
+type CommandedParams struct {
+	Answered bool
+}
+
+type ConnectionEvents interface {
+	Moved()
+	Commanded(context.Context, CommandedParams)
+}
+
+type SessionEnd interface {
+	Ended(bool)
+}
+
+type ConnectionReservation interface {
+	KeyReservation
+	Changing() bool
+}
+
+type ConnectionSlot interface {
+	Stop() func()
+	Busy() bool
+}
+
+type EarlierClient interface {
+	Earlier() bool
+}
+
+type ClientExit interface {
+	Left(context.Context) error
+}

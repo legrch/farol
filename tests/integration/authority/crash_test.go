@@ -229,7 +229,7 @@ func process(
 	configured := settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: written{file, f},
-		NewID:     func() string { return id("aa") },
+		IDs:       freshIDs(func() string { return id("aa") }),
 	})
 	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
@@ -251,10 +251,10 @@ func process(
 		Starts:      over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Session:     continuity,
 		Slot:        benchSlot{bench: continuity},
-		Ended:       func(bool) {},
+		Resume:      events{},
 		Desktop:     continuity,
 		Now:         clock{}.Now,
-		NewID:       func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
+		IDs:         freshIDs(func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) }),
 	})
 	return continuity.service, stops, held
 }
@@ -273,13 +273,10 @@ func run(t *testing.T, s *authoritycap.Capability, f *fuse, text string) (result
 			died = true
 		}
 	}()
-	result, err = (authoritycap.Writer{
-		Authority: s,
-		Apply: func(context.Context) (connector.Recorded, error) {
-			f.after("apply")
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		},
-	}).Change(context.Background(), authoritycap.ChangeCommand{Command: command})
+	result, err = s.Change(context.Background(), authoritycap.ChangeCommand{Command: command}, func(context.Context) (connector.Recorded, error) {
+		f.after("apply")
+		return connector.Recorded{Status: connector.RecordDone}, nil
+	})
 	must(t, err)
 	return result, false
 }
@@ -437,7 +434,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 			Session:   closable{session{d: desktop}, f},
 			Desktop:   onDesktop{},
 			Log:       unlogged{},
-			RowID:     func() string { return "row" },
+			RowIDs:    freshIDs(func() string { return "row" }),
 			Now:       time.Now,
 		}), lifetime, held
 	}

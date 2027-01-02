@@ -114,7 +114,10 @@ func TestScratchRefusesWithoutLiveLifetime(t *testing.T) {
 
 func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 	var nilFactory *Client
-	if p, w, err := nilFactory.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
+	if p, err := nilFactory.Select(context.Background(), capabilityport.SelectShellParams{
+		Execution: nil,
+		Input:     process.ShellInput{},
+	}); p != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a nil factory selected", err)
 	}
 	f := &Client{
@@ -122,10 +125,13 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 		lifetime: context.Background(),
 		valid:    validID,
 	}
-	if p, w, err := f.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
+	if p, err := f.Select(context.Background(), capabilityport.SelectShellParams{
+		Execution: nil,
+		Input:     process.ShellInput{},
+	}); p != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a factory without native steps selected", err)
 	}
-	var _ capabilityport.ShellSelection = f.Select
+	var _ capabilityport.ShellSelector = f
 	_ = authority.RootIdentity{}
 }
 
@@ -391,11 +397,14 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 
 // selectShell classifies a refused preparation exactly as the process owner does.
 func (s *selecting) selectShell(ctx context.Context, request process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-	prepared, observed, err := s.factory.Select(ctx, s.lease, request)
+	selection, err := s.factory.Select(ctx, capabilityport.SelectShellParams{
+		Execution: s.lease,
+		Input:     request,
+	})
 	if err != nil {
 		return nil, nil, process.Preparation(err, context.DeadlineExceeded, context.Canceled)
 	}
-	return prepared, observed, nil
+	return selection.Prepared, selection.Workspace, nil
 }
 
 func shellFactoryRequest() process.ShellInput {
@@ -433,7 +442,10 @@ func TestTheClientNamesTheInvocationModel(t *testing.T) {
 		f := newSelecting(t)
 		request := shellFactoryRequest()
 		request.Client = caller
-		_, _, err := f.factory.Select(t.Context(), f.lease, request)
+		_, err := f.factory.Select(t.Context(), capabilityport.SelectShellParams{
+			Execution: f.lease,
+			Input:     request,
+		})
 		if f.invocation.ModelID != model || (err == nil) != (model != "") {
 			t.Fatal(caller, f.invocation.ModelID, err)
 		}

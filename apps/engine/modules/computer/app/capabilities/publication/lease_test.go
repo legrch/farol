@@ -12,6 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 var leasePublication = identity.Publication{
@@ -91,8 +93,8 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 			ctx, record := take(h)
 			out, err := h.svc.Lease(ctx, record)
 			// Only an unknown root keeps its refusal untyped.
-			var refusal *domain.PublicationRefusal
-			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
+			var unpublished *domain.PublicationRefusal
+			if out != nil || !refusal.Is(err, workspace.Unavailable()) || errors.As(err, &unpublished) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}
 		})
@@ -178,7 +180,7 @@ func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 			h := newLeasing(t)
 			lease := h.lease(t)
 			change(h)
-			if err := lease.WithCurrent(context.Background(), func(*authority.Approval) error { t.Fatal("inspected"); return nil }); err != errUnavailable {
+			if err := lease.WithCurrent(context.Background(), func(*authority.Approval) error { t.Fatal("inspected"); return nil }); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("accepted", err)
 			}
 		})
@@ -198,20 +200,20 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 		h := newLeasing(t)
 		h.svc.known.Publication = record
 		out, err := h.svc.lease(context.Background(), record)
-		if err != nil || out.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
+		if err != nil || !refusal.Is(out.WithCurrent(context.Background(), inspect), workspace.Unavailable()) || h.ownerReads != 0 {
 			t.Fatal(name, "read", err, h.ownerReads)
 		}
 	}
 	h := newLeasing(t)
 	lease := h.lease(t)
 	for _, err := range []error{lease.WithCurrent(nil, inspect), lease.WithCurrent(dead, inspect), lease.WithCurrent(context.Background(), nil)} {
-		if err != errUnavailable || h.ownerReads != 0 {
+		if !refusal.Is(err, workspace.Unavailable()) || h.ownerReads != 0 {
 			t.Fatal("dead call read the Store", err)
 		}
 	}
 	ctx, end := context.WithCancel(context.Background())
 	h.onOwner = func(context.Context) { end() }
-	if err := lease.WithCurrent(ctx, inspect); err != errUnavailable || h.ownerReads != 1 {
+	if err := lease.WithCurrent(ctx, inspect); !refusal.Is(err, workspace.Unavailable()) || h.ownerReads != 1 {
 		t.Fatal("ended context inspected", err)
 	}
 }
@@ -225,9 +227,8 @@ func TestWithdrawnReceiptCanBePinnedButCannotAuthorizeRefresh(t *testing.T) {
 	if out, err := h.svc.Lease(ctx, leasePublication); err != nil || out == nil {
 		t.Fatal("historical receipt", out, err)
 	}
-	s := Session[string]{
+	s := Session[*Renewals]{
 		Publications: h.svc,
-		Authority:    h.svc.Lease,
 	}
 	if err := s.SettingsCurrent(ctx, leasePublication); err == nil || h.ownerReads != 0 {
 		t.Fatal("withdrawn receipt reached refresh", err, h.ownerReads)

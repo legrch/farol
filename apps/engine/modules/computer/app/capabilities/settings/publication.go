@@ -118,7 +118,7 @@ func (s *Capability) fence(ctx context.Context) error {
 	if s.withdrawn || s.authority == nil {
 		return nil
 	}
-	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	owed, done := s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
 	if _, err := s.withdraw(owed); err != nil {
 		s.cut.err = err

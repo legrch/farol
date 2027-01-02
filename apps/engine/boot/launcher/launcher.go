@@ -8,7 +8,7 @@ import (
 	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	desktopclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/desktop"
 	sparkleclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/sparkle"
-	"github.com/legrch/farol/pkg/clock"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // New uses the bundled backend path as the desktop's location anchor.
@@ -23,8 +23,8 @@ func New(backend string) command.Command {
 		Supervision: supervisesvc.Deps{
 			Updater:   updater,
 			Installed: updater.Installed(),
-			Clock:     clock.System{},
-			Timer:     clock.System{}.Timer,
+			Clock:     systemclock.System{},
+			Timers:    systemclock.System{},
 		},
 	})
 }

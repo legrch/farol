@@ -12,7 +12,7 @@ func TestWatch(t *testing.T) {
 		s := New(Deps{
 			Documents: &world{},
 			History:   &world{},
-			NewID:     func() string { return "" },
+			IDs:       freshIDs(func() string { return "" }),
 		})
 		first := s.Watch(t.Context(), 0)
 		if first.Sequence != 1 || first.Error != codeReadFailed {

@@ -3,6 +3,11 @@ package access
 import (
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func TestSessionStatusReadsTheCurrentStore(t *testing.T) {
@@ -25,4 +30,18 @@ func (currentStore) Status(context.Context) (Status, error) {
 		Generation:      5,
 		ApprovalPresent: true,
 	}, nil
+}
+
+func TestRootReadsCurrentResources(t *testing.T) {
+	var n int
+	r := Root{
+		Clock:     func() clock.Clock { n++; return nil },
+		Native:    func() clientport.Files { n++; return nil },
+		Approvals: func() peerport.IntentClock { n++; return nil },
+		Identity:  func() authority.PublicationIdentity { n++; return authority.PublicationIdentity{} },
+		Claim:     func(string) error { n++; return nil },
+	}
+	if r.CurrentClock() != nil || r.NativeFolders() != nil || r.HasNative() || r.IntentClock() != nil || r.PublicationIdentity() != (authority.PublicationIdentity{}) || r.Consume("id") != nil || r.Files() != nil || n != 7 {
+		t.Fatal(n)
+	}
 }

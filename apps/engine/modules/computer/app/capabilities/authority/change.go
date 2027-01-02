@@ -10,20 +10,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Writer binds one admitted change and its announcement to the same authority.
-type Writer struct {
-	Authority *Capability
-	// Apply makes the change once it is admitted and answers what became of it.
+// writer binds one admitted change and its announcement to the same authority.
+type writer struct {
+	authority *Capability
+	// apply makes the change once it is admitted and answers what became of it.
 	// It runs under the reservation of a command that holds it.
-	Apply func(context.Context) (connector.Recorded, error)
-	// Announce tells the owner of what the change writes that it is about to be
+	apply func(context.Context) (connector.Recorded, error)
+	// announce tells the owner of what the change writes that it is about to be
 	// made, once the command is admitted and before anything is stopped for it.
 	// Where the change is then not made, unmade is called: refused says that the
 	// answer is a refusal, and otherwise nobody knows what became of what was
 	// asked before the change. The code it then returns, where there is one, says
 	// that a restart may give back what was taken away, and is answered in place
 	// of the Stop's own. It may be absent.
-	Announce func(context.Context) (unmade func(refused bool) (code string))
+	announce func(context.Context) (unmade func(refused bool) (code string))
 }
 
 // ChangeCommand is one owner command that asks to change something.
@@ -48,20 +48,28 @@ type ChangeResult struct {
 	capabilityport.Held
 }
 
+// Change holds admission while apply makes the requested change.
+func (s *Capability) Change(ctx context.Context, cmd ChangeCommand, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
+	return (writer{
+		authority: s,
+		apply:     apply,
+	}).Change(ctx, cmd)
+}
+
 // Change admits one command and makes its change. Once admitted it runs to its
 // end whatever becomes of the caller. A desktop that quits admits none.
-func (w Writer) Change(ctx context.Context, cmd ChangeCommand) (*ChangeResult, error) {
+func (w writer) Change(ctx context.Context, cmd ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
 	result.Outcome = w.change(context.WithoutCancel(ctx), cmd, result)
 	return result, nil
 }
 
-func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeResult) (outcome Outcome) {
-	s := w.Authority
+func (w writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeResult) (outcome Outcome) {
+	s := w.authority
 	if s.deps.Records == nil {
 		return s.refused(ctx, codeUnavailable)
 	}
-	if cmd.Command == nil || w.Apply == nil {
+	if cmd.Command == nil || w.apply == nil {
 		return s.refused(ctx, codeInput)
 	}
 	kind := admission.Command(cmd.Command.Text("kind"))
@@ -90,7 +98,7 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 		if unstopped {
 			asked = context.WithValue(ctx, capabilityport.NothingStopped{}, true)
 		}
-		recorded, err := w.Apply(asked)
+		recorded, err := w.apply(asked)
 		if err != nil {
 			return s.unknown(ctx, codeWrite)
 		}
@@ -106,10 +114,10 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 		return s.unknown(ctx, codeWrite)
 	}
 	announce := func() func() {
-		if w.Announce == nil {
+		if w.announce == nil {
 			return func() {}
 		}
-		unmade := w.Announce(ctx)
+		unmade := w.announce(ctx)
 		return func() {
 			if result.Applied {
 				return
@@ -241,14 +249,14 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 }
 
 // byOwner has the change announced and made as the owner's write.
-func (w Writer) byOwner() Writer {
-	apply, announce := w.Apply, w.Announce
+func (w writer) byOwner() writer {
+	apply, announce := w.apply, w.announce
 	mark := func(ctx context.Context) context.Context {
 		return context.WithValue(ctx, capabilityport.ByOwner{}, true)
 	}
-	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
+	w.apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
 	if announce != nil {
-		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
+		w.announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
 	}
 	return w
 }
@@ -270,7 +278,7 @@ func (s *Capability) stopIdle(ctx context.Context) (bool, error) {
 	binding := s.deps.Session.Binding()
 	asked, err := s.deps.Starts.StopIdle(ctx)
 	if asked && err == nil {
-		s.deps.Ended(binding != nil)
+		s.deps.Resume.Ended(binding != nil)
 	}
 	return asked, err
 }
@@ -317,6 +325,6 @@ func (s *Capability) halt(ctx context.Context, halt capabilityport.OriginalHalt)
 	if err != nil {
 		return capabilityport.Halted{}, err
 	}
-	s.deps.Ended(halted.Closure.Closed)
+	s.deps.Resume.Ended(halted.Closure.Closed)
 	return halted, nil
 }

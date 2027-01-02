@@ -20,9 +20,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	systemclock "github.com/legrch/farol/pkg/clock"
+
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The engine normally serves this entry point. The test binary runs the same
@@ -157,9 +158,9 @@ func fullStart(cwd string) processsvc.StartCommand {
 // confirmedStart is an execution nothing has crossed.
 func confirmedStart(context.Context) error { return nil }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capabilityport.ShellSelection {
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capabilityport.ShellSelector {
 	t.Helper()
-	return func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	return shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		var snapshot authority.Snapshot
 		err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
 			ParticipantID: lease.Binding().ParticipantID,
@@ -173,7 +174,7 @@ func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalF
 			KeepStdinOpen: true,
 		}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 		return launch, nil, err
-	}
+	})
 }
 
 func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
@@ -267,9 +268,8 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
 	commands := ownersvc.New(ownersvc.Deps{
-		Commands:    s.Commands(),
-		Valid:       envelope.ValidID,
-		WithTimeout: context.WithTimeout,
+		Commands:  s.Commands(),
+		Deadlines: systemclock.System{},
 	})
 	list, err := commands.List(ctx, ownersvc.ListQuery{})
 	if err != nil || len(list.Commands) != 1 {

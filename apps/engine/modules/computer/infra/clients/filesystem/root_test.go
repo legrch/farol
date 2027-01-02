@@ -140,7 +140,7 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			}
 			var err error
 			if op == "read" {
-				var out *clientport.ReadResponse
+				var out *clientport.ReadResult
 				out, err = w.Read(context.Background(), clientport.ReadParams{
 					Workspace:    d,
 					RelativePath: "AGENTS.md",

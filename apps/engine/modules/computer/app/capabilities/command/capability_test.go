@@ -42,26 +42,27 @@ func newHarness(t *testing.T) *harness {
 	}
 	records := &rootRecords{view: l}
 	h.d = Deps{
-		Writer: func() Writer { return WriterOf(records, h.journal) },
-		Identity: func() clientport.ConnectorIdentity {
+		Writer: writerStub(func() Writer { return WriterOf(records, h.journal) }),
+		Identity: identityStub(func() clientport.ConnectorIdentity {
 			return clientport.ConnectorIdentity{
 				OwnerID:    "owner",
 				ComputerID: "computer",
 				ProfileID:  "profile",
 			}
-		},
-		Clock:    func() clock.Clock { return owned.Clock },
+		}),
+		Clock:    currentClockStub(func() clock.Clock { return owned.Clock }),
 		Timers:   commandfixture.Timers{},
 		Codec:    commandfixture.Measured{},
 		Lifetime: context.Background(),
 		Slots:    make(chan struct{}, 2),
-		Valid:    process.Identifier,
 	}
 	h.c = h.call()
 	return h
 }
 
-func (h *harness) capability() *Capability { return New(h.d) }
+func (h *harness) capability() *Capability {
+	return New(h.d)
+}
 
 func (h *harness) call() *call {
 	c, _ := h.capability().read()
@@ -105,8 +106,8 @@ func (r *rootRecords) Processes() (repoport.Ledger[*Attempt], error) {
 // refusal of its own.
 func rootOver(h *harness, records *rootRecords) *Capability {
 	d := h.d
-	d.Writer = func() Writer { return WriterOf(records, h.journal) }
-	d.Retirement = func() error { return errors.New("retired") }
+	d.Writer = writerStub(func() Writer { return WriterOf(records, h.journal) })
+
 	return New(d)
 }
 
@@ -219,4 +220,28 @@ func (f staged) write(p *Attempt) {
 	if f.AuditDone != nil {
 		p.auditDone = f.AuditDone
 	}
+}
+
+type identityStub func() clientport.ConnectorIdentity
+
+func (f identityStub) Identity() clientport.ConnectorIdentity {
+	return f()
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type writerStub func() Writer
+
+func (f writerStub) CommandWriter() Writer {
+	return f()
+}
+
+type scalarStub struct{}
+
+func (scalarStub) Mask(value string) (string, error) {
+	return value, nil
 }

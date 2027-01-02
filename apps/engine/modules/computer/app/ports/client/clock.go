@@ -1,7 +1,10 @@
 package client
 
 import (
+	"context"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 )
 
 // Timers creates timers and tickers without reading the ambient clock. The
@@ -14,4 +17,28 @@ type Timers interface {
 	// Ticker requires a positive period; like time.NewTicker, implementations
 	// may panic otherwise.
 	Ticker(time.Duration) (<-chan time.Time, func())
+}
+
+type RootClock interface {
+	CurrentClock() clock.Clock
+}
+
+// Waits pauses until a duration elapses or the context ends.
+type Waits interface {
+	Wait(context.Context, time.Duration) error
+}
+
+// TextMask projects one complete scalar before audit text can leave memory.
+type TextMask interface {
+	Mask(string) (string, error)
+}
+
+// HoldTimers ties the release of a slot to the connection that owns it.
+type HoldTimers interface {
+	AfterFunc(context.Context, AfterFuncParams) func() bool
+}
+
+type AfterFuncParams struct {
+	// Release gives the slot back when the connection ends.
+	Release func()
 }

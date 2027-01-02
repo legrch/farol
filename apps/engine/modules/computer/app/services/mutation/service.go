@@ -4,7 +4,6 @@
 package mutation
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -24,16 +23,14 @@ type Deps struct {
 	// Writes are the attempts on the root's operation ledger.
 	Writes capabilityport.Writes
 	// Identity is the root's identity.
-	Identity func() clientport.ConnectorIdentity
+	Identity capabilityport.ConnectorHost
 	// Engine and Digester are the root's write owners; the digester measures a
 	// request.
-	Engine   func() capabilityport.MutationEngine
-	Digester func() clientport.MutationDigester
-	Clock    func() clock.Clock
-	// Valid accepts an operation, call or workspace identifier.
-	Valid func(string) bool
+	Engine   capabilityport.MutationWriters
+	Digester capabilityport.MutationWriters
+	Clock    clientport.RootClock
+
 	// Unavailable is the refusal of a read without a live slot.
-	Unavailable func() error
 }
 
 // Service is the connector mutation operations over one root's ledger.
@@ -64,11 +61,11 @@ func For(c *Service, slot capabilityport.Slot) Slotted {
 // ready is the engine of one call, where the operations have everything they
 // need.
 func (c *Service) ready() (capabilityport.MutationEngine, bool) {
-	if c == nil || c.d.Writes == nil || c.d.Identity == nil || c.d.Clock == nil || c.d.Engine == nil || c.d.Valid == nil || !c.d.Writes.Ready() {
+	if c == nil || c.d.Writes == nil || c.d.Identity == nil || c.d.Clock == nil || c.d.Engine == nil || !c.d.Writes.Ready() {
 		return nil, false
 	}
-	engine := c.d.Engine()
-	return engine, engine != nil && c.d.Clock() != nil
+	engine := c.d.Engine.Engine()
+	return engine, engine != nil && c.d.Clock.CurrentClock() != nil
 }
 
 // settled is a durable terminal result.

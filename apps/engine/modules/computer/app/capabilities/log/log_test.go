@@ -12,6 +12,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -120,10 +121,10 @@ func opened(t *testing.T, o *owner) (*recorder, *fake.Timers, *names) {
 	t.Helper()
 	timers, ids := &fake.Timers{}, &names{}
 	entry := New(Deps{
-		IDs:         ids,
-		Timers:      timers,
-		Clock:       fake.Clock{At: began},
-		WithTimeout: context.WithTimeout,
+		IDs:       ids,
+		Timers:    timers,
+		Clock:     fake.Clock{At: began},
+		Deadlines: systemclock.System{},
 	})
 	j, err := entry.Open(context.Background(), clientport.LogOpenParams{
 		Member:  o,

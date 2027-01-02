@@ -1005,6 +1005,28 @@ func TestContinueExactConcurrentSameOperationHasOneEffect(t *testing.T) {
 	}
 }
 
+// legacyIntent holds the members of an operation published before clients and
+// exact dispatches were named, in their order.
+type legacyIntent struct {
+	Admission   legacyAdmission
+	OperationID string
+	TaskID      string
+	Digest      string
+	Action      task.Action
+	Binding     task.Binding
+	Parent      task.Parent
+	Expected    task.Reference
+}
+
+type legacyAdmission struct {
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	TurnID        string
+}
+
 func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) {
 	s, j, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
@@ -1016,12 +1038,29 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 		t.Fatal(err)
 	}
 	op, _ := j.FindOperation(ctx, req.OperationID)
-	oldIntent := op.Intent
-	oldIntent.Digest = ""
+	old := op.Intent
 	bytes, err := json.Marshal(struct {
-		Intent  task.Intent
+		Intent  legacyIntent
 		Message string
-	}{oldIntent, req.Message})
+	}{
+		Intent: legacyIntent{
+			Admission: legacyAdmission{
+				OwnerID:       old.Admission.OwnerID,
+				SessionID:     old.Admission.SessionID,
+				TaskID:        old.Admission.TaskID,
+				TaskEpoch:     old.Admission.TaskEpoch,
+				ParticipantID: old.Admission.ParticipantID,
+				TurnID:        old.Admission.TurnID,
+			},
+			OperationID: old.OperationID,
+			TaskID:      old.TaskID,
+			Action:      old.Action,
+			Binding:     old.Binding,
+			Parent:      old.Parent,
+			Expected:    old.Expected,
+		},
+		Message: req.Message,
+	})
 	if err != nil || sum(bytes) != op.Intent.Digest {
 		t.Fatal("legacy canonical digest changed", err)
 	}

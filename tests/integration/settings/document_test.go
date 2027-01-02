@@ -286,15 +286,15 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 	}
 	d.file = file
 	d.service = settingscap.New(settingscap.Deps{
-		BuildID:     "build",
-		Documents:   faults{file, d},
-		Held:        file.Held(),
-		Timers:      systemclock.System{},
-		History:     d,
-		Tasks:       d,
-		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		NewID:       func() string { return d.newID },
+		BuildID:   "build",
+		Documents: faults{file, d},
+		Held:      file.Held(),
+		Timers:    systemclock.System{},
+		History:   d,
+		Tasks:     d,
+		Delivery:  true,
+		Deadlines: systemclock.System{},
+		IDs:       fixtureIDs(func() string { return d.newID }),
 	})
 	loaded := d.service.Initialize(ctx, false).Status
 	d.service.Attach(d)
@@ -671,9 +671,8 @@ func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 	}
 	rule := d.rule()
 	var admitted journal.StopSettingsPlan
-	writer := settingscap.StopWriter{
-		Settings: d.service,
-		Current:  func() bool { return true },
+	result := d.service.Stop(ctx, settingscap.StopParams{
+		Selection: selection,
 		Rule: func(held *document.Object) (*document.Object, error) {
 			next, err := rule(held)
 			if err == nil {
@@ -689,8 +688,8 @@ func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 			d.told("intent", "intent")
 			return nil
 		},
-	}
-	result := writer.Stop(ctx, selection)
+		Current: func() bool { return true },
+	})
 	desktops := func(digest *string) {
 		if theirs, ok := digests[*digest]; ok {
 			*digest = theirs

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Amend replaces, in place, what the named publication carries for another
@@ -17,7 +18,7 @@ func (s *Capability) Amend(ctx context.Context, params capabilityport.AmendParam
 	choose := params.Choose
 
 	if ctx == nil || ctx.Err() != nil || choose == nil {
-		return false, s.unavailable()
+		return false, workspace.Unavailable()
 	}
 	s.state.Lock()
 	held := s.known.Clone()

@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -46,7 +45,6 @@ type Capability struct {
 var (
 	_ capabilityport.ConnectorParticipant = (*Capability)(nil)
 	_ peerport.CurrentTaskAdmission       = (*Capability)(nil)
-	_ clientport.ConnectorObserver[*int]  = Session[*int]{}
 )
 
 // New is for trusted root, never a wire handler. It performs no persistence and
@@ -171,22 +169,19 @@ func (c *Capability) withCurrent(ctx context.Context, inspect func(*authority.Bi
 	})
 }
 
-// Session is the participant owner of the slot whose attachment is A, as the
-// connector session observes and verifies it.
-type Session[A comparable] struct {
-	// Owner is the owner of an attachment that is not the zero one, nil while it
-	// holds none.
-	Owner func(A) *Capability
-	// Unavailable refuses a slot without an owner.
-	Unavailable func() error
+type attachment interface {
+	comparable
+	ConnectorOwner() *Capability
 }
 
-var _ clientport.ConnectorObserver[*int] = Session[*int]{}
+// Session is the participant owner of the slot whose attachment is A, as the
+// connector session observes and verifies it.
+type Session[A attachment] struct{}
 
-func (s Session[A]) owner(attachment A) *Capability {
+func (s Session[A]) owner(held A) *Capability {
 	var none A
-	if attachment == none {
+	if held == none {
 		return nil
 	}
-	return s.Owner(attachment)
+	return held.ConnectorOwner()
 }

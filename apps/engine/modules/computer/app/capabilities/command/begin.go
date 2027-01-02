@@ -11,7 +11,7 @@ import (
 // Begin admits one attempt on the root's shared operation ledger, whose claim
 // set claims its ID. A refused claim finishes the admitted record as before the
 // start.
-func (r *Capability) Begin(ctx context.Context, cmd capabilityport.CommandAttempt) (capabilityport.StartedCommand, error) {
+func (r *Capability) Begin(ctx context.Context, cmd capabilityport.CommandAttempt) (capabilityport.StartingAttempt, error) {
 	c, _ := r.read()
 	if !c.ready() {
 		return nil, refuse("PROCESS_UNAVAILABLE")

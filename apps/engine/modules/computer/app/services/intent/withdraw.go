@@ -37,7 +37,7 @@ func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) error {
 	if c.withdrawn {
 		return nil
 	}
-	if err = s.deps.Claim(cmd.OperationID); err != nil {
+	if err = s.deps.Claim.Consume(cmd.OperationID); err != nil {
 		return err
 	}
 	err = c.owner.Withdraw(context.WithoutCancel(ctx))

@@ -325,7 +325,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			}
 		}
 		profiled, ok := owned.profile.Journal().(*admissioncap.Profile)
-		if !ok || profiled.Retire == nil {
+		if !ok {
 			t.Fatal("original native journal composition missing")
 		}
 		held, ok := profiled.Journal.(*taskrepo.Filesystem)

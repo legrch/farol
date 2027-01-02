@@ -10,7 +10,7 @@ import (
 
 func TestLendWriteAdmitsOnTheRouteOfTheSlot(t *testing.T) {
 	refusal := errors.New("refused")
-	parts := &Parts[methods]{Route: &executioncap.Capability{BeforeAdmission: func(context.Context) error { return refusal }}}
+	parts := &Parts[methods]{Route: &executioncap.Capability{Renewal: admissionDouble(func(context.Context) error { return refusal })}}
 	if _, held, err := parts.LendWrite(context.Background()); held != nil || err != refusal {
 		t.Fatal(err)
 	}

@@ -28,12 +28,12 @@ type Workspace struct {
 	After func()
 }
 
-func (w *Workspace) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *Workspace) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:             "test",
 		Bytes:            4,
 		SHA256:           strings.Repeat("a", 64),
@@ -42,12 +42,12 @@ func (w *Workspace) Read(context.Context, clientport.ReadParams) (*clientport.Re
 	}, nil
 }
 
-func (w *Workspace) List(_ context.Context, in clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *Workspace) List(_ context.Context, in clientport.ListParams) (*clientport.ListResult, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
 	}
-	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+	return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 		RelativePath:     in.RelativePath,
 		Root:             in.Workspace.Root,
 		ApprovedRoot:     in.Workspace.ApprovedRoot,
@@ -65,12 +65,12 @@ func (w *Workspace) Inspect(ctx context.Context, r clientport.ListParams) (*clie
 	return out.Binding, nil
 }
 
-func (w *Workspace) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (w *Workspace) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResult, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
 	}
-	return &clientport.SearchResponse{
+	return &clientport.SearchResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:         in.Workspace.Root,
 			RelativePath: in.RelativePath,
@@ -91,16 +91,16 @@ type Settings struct {
 	After    func()
 }
 
-func (*Settings) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (*Settings) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	return nil, errors.New("unexpected read")
 }
 
-func (n *Settings) List(_ context.Context, request clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *Settings) List(_ context.Context, request clientport.ListParams) (*clientport.ListResult, error) {
 	n.Calls++
 	if n.After != nil {
 		n.After()
 	}
-	return &clientport.ListResponse{
+	return &clientport.ListResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:             request.Workspace.Root,
 			ApprovedRoot:     request.Workspace.ApprovedRoot,
@@ -132,12 +132,12 @@ func (n *Settings) Inspect(_ context.Context, request clientport.ListParams) (*c
 	}, nil
 }
 
-func (w *Settings) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (w *Settings) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResult, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
 	}
-	return &clientport.SearchResponse{
+	return &clientport.SearchResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:         in.Workspace.Root,
 			RelativePath: in.RelativePath,

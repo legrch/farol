@@ -25,8 +25,8 @@ func (op filesystemOperation) target(revision uint64) task.Release {
 	i := op.Intent
 	encoded, _ := json.Marshal(struct {
 		Binding   task.Binding
-		Admission task.AdmissionBinding
-	}{i.Binding, i.Admission})
+		Admission admissionRow
+	}{i.Binding, admissionRow(i.Admission)})
 	return task.Release{
 		TaskID:      i.TaskID,
 		OperationID: i.OperationID,

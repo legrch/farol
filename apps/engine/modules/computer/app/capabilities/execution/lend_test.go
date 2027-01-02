@@ -11,7 +11,7 @@ import (
 // A refused admission lends no lease.
 func TestLendRefusesWithItsAdmission(t *testing.T) {
 	refusal := errors.New("refresh refused")
-	route := &Capability{BeforeAdmission: func(context.Context) error { return refusal }}
+	route := &Capability{Renewal: admissionDouble(func(context.Context) error { return refusal })}
 	if deadline, current, err := route.Lend(context.Background(), authority.Read); err != refusal || current != nil || !deadline.IsZero() {
 		t.Fatal("refused admission lent a lease", deadline, err)
 	}

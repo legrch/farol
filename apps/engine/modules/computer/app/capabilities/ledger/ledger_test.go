@@ -76,7 +76,9 @@ func (r *record) Finish(o ledger.Outcome) {
 }
 
 // Rest: this double stays in memory.
-func (r *record) Rest() (*record, bool) { return nil, false }
+func (r *record) Rest() (*record, bool) {
+	return nil, false
+}
 
 // probe is the readiness a ledger reads, guarded by its gate.
 type probe struct {
@@ -86,7 +88,7 @@ type probe struct {
 	t    *testing.T
 }
 
-func (p *probe) port() func() bool {
+func (p *probe) port() readyStub {
 	return func() bool {
 		if p.gate != nil && !p.gate.held.Load() {
 			p.t.Error("readiness read without the ledger gate")
@@ -105,8 +107,8 @@ type harness struct {
 	// onRevoked, when set, runs inside the claim's revocation read.
 	onRevoked func()
 	claims    *claimcap.Capability
-	// asked is every ID the claim set was asked to claim before a revocation.
-	asked  []string
+	// asked counts the operations checked before revocation.
+	asked  int
 	ledger *book[*record]
 	probe  *probe
 }
@@ -125,7 +127,7 @@ func newHarness(t *testing.T) *harness {
 	var err error
 	h.claims, err = claimcap.New(claimcap.Deps{
 		Gate: h.root,
-		Revoked: func() bool {
+		Revoked: revocationStub(func() bool {
 			if !h.root.held.Load() {
 				t.Error("revocation read without the claim gate")
 			}
@@ -135,13 +137,11 @@ func newHarness(t *testing.T) *harness {
 			if h.onRevoked != nil {
 				h.onRevoked()
 			}
+			if !h.revoked {
+				h.asked++
+			}
 			return h.revoked
-		},
-		Valid: func(id string) bool {
-			h.asked = append(h.asked, id)
-			return id != "" && id != "invalid"
-		},
-		Unavailable: func() error { return errUnavailable },
+		}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -167,8 +167,8 @@ func TestNewLedgerRequiresEveryPort(t *testing.T) {
 	h := newHarness(t)
 	ready := h.probe.port()
 	for name, d := range map[string]Deps{
-		"gate":   {Claims: h.claims, Ready: ready},
-		"claims": {Gate: h.gate, Ready: ready},
+		"gate":   {Claims: h.claims, Ready: readyStub(ready)},
+		"claims": {Gate: h.gate, Ready: readyStub(ready)},
 		"ready":  {Gate: h.gate, Claims: h.claims},
 	} {
 		if l, err := newBook[*record](d); !errors.Is(err, errDependencies) || l != nil {

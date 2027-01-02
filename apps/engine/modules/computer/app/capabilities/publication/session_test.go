@@ -15,7 +15,9 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // renewalStore reaches a refresh's currentness check and records its bound.
@@ -49,7 +51,9 @@ type renewalCodec struct {
 
 type renewalClock struct{}
 
-func (renewalClock) Now() time.Time { return time.Now() }
+func (renewalClock) Now() time.Time {
+	return time.Now()
+}
 
 func renewalRoot(t *testing.T, store repoport.Publications) (*Capability, *sync.Mutex) {
 	t.Helper()
@@ -59,18 +63,16 @@ func renewalRoot(t *testing.T, store repoport.Publications) (*Capability, *sync.
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(Gate, func() bool) (func(string) error, error) {
+		Claims: claimsStub(func(Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
-		},
-		Store:              store,
-		Codec:              renewalCodec{},
-		Identity:           func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock:              func() clock.Clock { return renewalClock{} },
-		Timers:             systemclock.System{},
-		NewID:              func() (string, error) { return "id", nil },
-		Unavailable:        func() error { return errors.New("unavailable") },
-		PublicationUnknown: func() error { return errors.New("unknown") },
-		Native:             func() bool { return true },
+		}),
+		Store:    store,
+		Codec:    renewalCodec{},
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity { return authority.PublicationIdentity{} }),
+		Clock:    currentClockStub(func() clock.Clock { return renewalClock{} }),
+		Timers:   systemclock.System{},
+		IDs:      freshIDs(func() (string, error) { return "id", nil }),
+		Native:   hasNativeStub(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -86,15 +88,12 @@ type slotParts struct {
 func slotSession(root *Capability) Session[*slotParts] {
 	return Session[*slotParts]{
 		Publications: root,
-		Slot:         func(p *slotParts) *Renewals { return &p.Renewals },
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
-			return nil, errors.New("foreign publication")
-		},
 	}
 }
 
 func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
-	s := slotSession(nil)
+	root, _ := renewalRoot(t, &renewalStore{})
+	s := slotSession(root)
 	if s.SettingsCurrent(context.Background(), identity.Publication{}) == nil || s.WithApproval(context.Background(), capabilityport.WithApprovalParams{
 		Publication: identity.Publication{},
 		Inspect:     nil,
@@ -189,16 +188,16 @@ func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 
 func TestHoldPublicationRunsUnderTheEffectsGate(t *testing.T) {
 	h := newHarness(t)
-	session := Session[int]{Publications: h.svc}
+	session := Session[*Renewals]{Publications: h.svc}
 	held := false
 	if err := session.HoldPublication(func() error { held = mutexHeld(&h.effects); return nil }); err != nil || !held {
 		t.Fatal(err, held)
 	}
 	refused := errors.New("refused")
-	if err := session.HoldPublication(func() error { return refused }); !errors.Is(err, refused) {
+	if err := session.HoldPublication(func() error { return refused }); !refusal.Is(err, refused) {
 		t.Fatal(err)
 	}
-	if err := session.HoldPublication(nil); !errors.Is(err, errUnavailable) {
+	if err := session.HoldPublication(nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 	if mutexHeld(&h.effects) {
@@ -215,7 +214,7 @@ func TestHoldWithdrawalWaitsForTheEffectsGate(t *testing.T) {
 	cancel()
 	held, done := false, make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
+		done <- Session[*Renewals]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
 			held = mutexHeld(&h.effects)
 			return ctx.Err()
 		})
@@ -238,7 +237,7 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	h.effects.Lock()
 	refused, done := errors.New("refused"), make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
+		done <- Session[*Renewals]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -251,11 +250,11 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	if bound := <-h.timers.armed; bound != readbackBound {
 		t.Fatal("withdrawal bound", bound)
 	}
-	if err := <-done; !errors.Is(err, refused) || !mutexHeld(&h.effects) {
+	if err := <-done; !refusal.Is(err, refused) || !mutexHeld(&h.effects) {
 		t.Fatal(err)
 	}
 	h.effects.Unlock()
-	if err := (Session[int]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !errors.Is(err, errUnavailable) {
+	if err := (Session[*Renewals]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 }
@@ -300,7 +299,7 @@ func TestLocalWithdrawalWaitsForPublicationWrite(t *testing.T) {
 			release: make(chan struct{}),
 		}
 		h.svc.store = store
-		session := Session[int]{
+		session := Session[*Renewals]{
 			Publications: h.svc,
 			Waits:        true,
 		}

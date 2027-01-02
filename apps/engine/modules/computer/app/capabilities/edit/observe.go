@@ -6,6 +6,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -17,7 +18,7 @@ func (e *Capability) Observe(ctx context.Context, params capabilityport.Settings
 	in := params.Observation
 
 	operation, generation := params.Selected.OperationID, params.Selected.ComputerGeneration
-	if !e.open(ctx) || !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !bounded(in.RelativePath, 1, pathBytes) || generation > mutation.MaxSafeInteger {
+	if !e.open(ctx) || !identity.OperationID(operation) || !identity.OperationID(in.WorkspaceID) || !bounded(in.RelativePath, 1, pathBytes) || generation > mutation.MaxSafeInteger {
 		return nil, invalid()
 	}
 	edit := ledger.Edit{
@@ -44,7 +45,7 @@ func (e *Capability) Observe(ctx context.Context, params capabilityport.Settings
 		}
 		// Rejoin observes the exact original identity only. No current write
 		// publication, lease or original mutation text is required.
-		if observer, err = e.d.Engine().Reader(capabilityport.ReaderParams{
+		if observer, err = e.d.Engine.SettingsEngine().Reader(capabilityport.ReaderParams{
 			Operation:  operation,
 			Generation: generation,
 		}); err != nil {

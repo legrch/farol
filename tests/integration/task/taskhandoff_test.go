@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -176,7 +177,7 @@ func TestTaskHandoffCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
 		entered:               make(chan struct{}),
 		release:               make(chan struct{}),
 	}
-	f.profile.journal.Journal = j
+	f.profile.admissions.AdmissionJournal = j
 	done := make(chan task.Receipt, 1)
 	go func() {
 		receipt, _ := f.send(t, context.Background(), task.Create, "create")
@@ -404,7 +405,7 @@ func taskHandoffObserve(t *testing.T, f *taskHandoffFixture) *taskHandoffOrder {
 		t:                t,
 		f:                f,
 	}
-	f.profile.journal.Journal, f.grant.Authority = o, o
+	f.profile.admissions.AdmissionJournal, f.grant.Authority = o, o
 	caller := f.caller
 	f.caller = func(ctx context.Context) error {
 		o.log(ctx, "caller")
@@ -595,7 +596,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	}
 	original := errors.New("controlled-journal-close-unknown")
 	entered, release := make(chan struct{}), make(chan struct{})
-	f.profile.journal.Retire = func() error {
+	f.profile.admissions.close = func() error {
 		if _, err := c.Observe(ctx, clientport.ObserveParams{
 			Binding: f.input.Selection.Binding,
 			At:      reference,
@@ -684,7 +685,7 @@ func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 // with the end of that execution.
 func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{}) {
 	t.Helper()
-	budgets := budgetcap.New(time.Now, context.WithDeadline)
+	budgets := budgetcap.New(time.Now, systemclock.System{})
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
 	budgeted, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
 	if err != nil {
@@ -720,9 +721,9 @@ func (x *taskHandoffExpiry) now() time.Time {
 	return time.Now()
 }
 
-// within answers the execution itself for its deadline, and a real context for
+// WithDeadline answers the execution itself for its deadline, and a real context for
 // every other one.
-func (x *taskHandoffExpiry) within(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
+func (x *taskHandoffExpiry) WithDeadline(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
 	if !at.Equal(x.end) {
 		return context.WithDeadline(parent, at)
 	}
@@ -766,7 +767,7 @@ func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testi
 				AdmissionJournal: f.task.Store,
 				t:                t,
 			}
-			f.profile.journal.Journal = journal
+			f.profile.admissions.AdmissionJournal = journal
 			ctx, end, _ := taskHandoffBudget(t)
 			reference := task.Reference{
 				ThreadID: "thread-exact",
@@ -854,8 +855,8 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				end:  settlement.Add(-2 * time.Second),
 				over: make(chan struct{}),
 			}
-			budgets := budgetcap.New(expiry.now, expiry.within)
-			limited, err := turncap.New(providerclient.NewProgress, budgets)
+			budgets := budgetcap.New(expiry.now, expiry)
+			limited, err := turncap.New(providerclient.Client{}, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -921,4 +922,8 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (*taskHandoffExpiry) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
 }

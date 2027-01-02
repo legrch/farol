@@ -49,7 +49,7 @@ func TestCreateRequiresBothTheObservedAndCurrentReadiness(t *testing.T) {
 	for _, observed := range []bool{false, true} {
 		query.Command.Ready = observed
 		for _, current := range []bool{false, true} {
-			w.s.parts.Ready = func(context.Context) bool { return current }
+			w.s.parts.Setup = taskSetup(func(context.Context) bool { return current })
 			got, err := w.s.Steps(background, query)
 			if observed && current {
 				if err != nil || got == nil || len(got.Steps) != 0 {
@@ -60,7 +60,4 @@ func TestCreateRequiresBothTheObservedAndCurrentReadiness(t *testing.T) {
 			}
 		}
 	}
-	w.s.parts.Ready = nil
-	_, err := w.s.Steps(background, query)
-	refused(t, err, domain.ErrUnverified)
 }

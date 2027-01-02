@@ -8,6 +8,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 type taskBudgetReadTest struct {
@@ -102,7 +103,7 @@ func TestProviderRefusesQualificationEvidenceAfterExecutionExpired(t *testing.T)
 	now := time.Now()
 	ctx := context.WithValue(context.Background(), executionKey{}, now.Add(time.Hour))
 	clock := now
-	budget := New(func() time.Time { return clock }, context.WithDeadline)
+	budget := New(func() time.Time { return clock }, systemclock.System{})
 	qualified := 0
 	wrapped := budget.Provider(&taskBudgetProviderTest{support: func(context.Context) error {
 		qualified++

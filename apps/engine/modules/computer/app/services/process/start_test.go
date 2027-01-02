@@ -22,10 +22,10 @@ import (
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
-func selection(prepared clientport.Prepared, workspace clientport.ObservationWorkspace, err error) capabilityport.ShellSelection {
-	return func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+func selection(prepared clientport.Prepared, workspace clientport.ObservationWorkspace, err error) capabilityport.ShellSelector {
+	return shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return prepared, workspace, err
-	}
+	})
 }
 
 // named is the command of one operation in the slot's mode, over the input the
@@ -73,10 +73,10 @@ func TestStartTakesTheClientOfTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
 	var asked identity.Client
-	selected := func(_ context.Context, _ capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	selected := shellDouble(func(_ context.Context, _ capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		asked = in.Client
 		return nil, nil, errors.New("enough")
-	}
+	})
 	cmd := named(h, "operation")
 	cmd.Input.Client = identity.ClaudeLocal
 	if _, err := For(New(h.d), h.slot, selected).ForStart(confirmed).Start(t.Context(), cmd); err == nil || asked != identity.ChatGPT {
@@ -115,10 +115,10 @@ func TestStartAdmissionOrder(t *testing.T) {
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	frozen := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	frozen := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		h.l.With(func(held repoport.LedgerHeld[*commandcap.Attempt]) { held.State().Reserved = identity.ChatGPT })
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
-	}
+	})
 	_, err := For(New(h.d), h.slot, frozen).ForStart(confirmed).Start(context.Background(), named(h, "operation"))
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || !h.l.Records["operation"].Attempt.Process().Service || !h.l.Records["operation"].Settled {
 		t.Fatal("start entered after a visible freeze", err)
@@ -160,11 +160,11 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	done := make(chan error, ledger.MaximumCommandsPerParticipant)
-	prepare := func(ctx context.Context, _ capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	prepare := shellDouble(func(ctx context.Context, _ capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return nil, nil, ctx.Err()
-	}
+	})
 	for i := range ledger.MaximumCommandsPerParticipant {
 		go func() {
 			_, err := For(c, h.slot, prepare).ForStart(confirmed).Start(ctx, named(h, fmt.Sprint(i)))
@@ -215,9 +215,9 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 			RelativeCwd: "../x",
 		},
 	}
-	on := For(h.c, h.slot, func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	on := For(h.c, h.slot, shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, nil
-	})
+	}))
 	confirm := func(context.Context) error { confirmed++; return nil }
 	shell := on.ForStart(confirm)
 	if _, err := shell.Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
@@ -241,9 +241,9 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 			RelativeCwd: "sub",
 		},
 	}
-	on := For(New(h.d), h.slot, func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	on := For(New(h.d), h.slot, shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
-	}).ForStart(func(context.Context) error { return nil })
+	})).ForStart(func(context.Context) error { return nil })
 	if _, err := on.Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
 	}
@@ -296,15 +296,15 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			}
 			selected := 0
 			commands := &spied{Commands: h.commands}
-			h.d.Filter = func(s string) (string, error) { return s, nil }
+			h.d.Filter = plainAudit{}
 			h.d.Commands = commands
-			on := For(New(h.d), h.slot, func(_ context.Context, l capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+			on := For(New(h.d), h.slot, shellDouble(func(_ context.Context, l capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				selected++
 				if !in.Write || l != f.Lease {
 					t.Fatal("wrong write classification or lease")
 				}
 				return f.Launch, nil, nil
-			}).ForStart(func(context.Context) error { return nil })
+			})).ForStart(func(context.Context) error { return nil })
 			cmd := StartCommand{
 				OperationID: "operation",
 				CallID:      "call",
@@ -369,7 +369,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var selections atomic.Int32
-	shell := For(New(h.d), h.slot, func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	shell := For(New(h.d), h.slot, shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		if selections.Add(1) != 1 || lease != f.Lease {
 			return nil, nil, errors.New("unexpected selection")
 		}
@@ -380,7 +380,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 			return nil, nil, ctx.Err()
 		}
 		return f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil
-	}).ForStart(func(context.Context) error { return nil })
+	})).ForStart(func(context.Context) error { return nil })
 	cmd := StartCommand{
 		OperationID: "operation",
 		CallID:      "call",
@@ -452,7 +452,7 @@ func TestRestrictedCommandDisplay(t *testing.T) {
 			}
 			spy := &spied{Commands: h.commands}
 			h.d.Commands = spy
-			h.d.Filter = func(string) (string, error) { return "filtered", nil }
+			h.d.Filter = fixedAudit("filtered")
 			cmd := named(h, "operation")
 			cmd.Input.Command = "pwd"
 			shell := For(New(h.d), h.slot, selection(f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil)).ForStart(confirmed)
@@ -475,4 +475,17 @@ func TestRestrictedCommandDisplay(t *testing.T) {
 			}
 		})
 	}
+}
+
+type shellDouble func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error)
+
+func (s shellDouble) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	prepared, workspace, err := s(ctx, params.Execution, params.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.SelectShellResult{
+		Prepared:  prepared,
+		Workspace: workspace,
+	}, nil
 }

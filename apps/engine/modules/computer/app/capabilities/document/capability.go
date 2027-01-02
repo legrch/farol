@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -22,8 +23,8 @@ type Deps struct {
 	// Gate is the lock of the served publication, under which nothing is called.
 	Gate      gate.Gate
 	Tasks     peerport.DocumentCarrier
-	Published func()
-	NewID     func() (string, error)
+	Published peerport.PublicationListener
+	IDs       clientport.IDs
 	Now       func() time.Time
 }
 

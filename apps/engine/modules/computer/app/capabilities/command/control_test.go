@@ -145,7 +145,7 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 		p.full, p.inputOpen, p.handle = true, true, "child"
 		h.stage("operation", p, false)
 		c := h.capability()
-		if got, err := c.Find(capabilityport.CommandFindParams{
+		if got, err := c.FindCommand(capabilityport.FindCommandParams{
 			Operation: "operation",
 			Reader: reader{
 				Execution:  h.slot.Lease,
@@ -187,7 +187,7 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 				p.released = &released{}
 				p.service = nil
 			}
-			if got, err := c.Find(capabilityport.CommandFindParams{
+			if got, err := c.FindCommand(capabilityport.FindCommandParams{
 				Operation: "operation",
 				Reader:    asked,
 			}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {

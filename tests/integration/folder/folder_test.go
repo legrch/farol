@@ -39,6 +39,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 const home = "/farol-folders/home"
@@ -477,10 +478,10 @@ func open(t *testing.T, text string) *desktop {
 	d.owner = settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
-		NewID: func() string {
+		IDs: fixtureIDs(func() string {
 			made++
 			return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
-		},
+		}),
 	})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
@@ -495,23 +496,23 @@ func open(t *testing.T, text string) *desktop {
 		return id
 	}
 	d.approved = foldercap.New(foldercap.Deps{
-		Records:     kept,
-		Roots:       d,
-		Browser:     d,
-		Connector:   d,
-		Authority:   free{},
-		Facts:       func() folder.Facts { return d.facts },
-		BuildID:     buildID,
-		Home:        home,
-		WithTimeout: context.WithTimeout,
-		Now:         now,
-		NewID:       newID,
+		Records:   kept,
+		Roots:     d,
+		Browser:   d,
+		Connector: d,
+		Authority: free{},
+		Desktop:   d,
+		BuildID:   buildID,
+		Home:      home,
+		Deadlines: systemclock.System{},
+		Now:       now,
+		IDs:       fixtureIDs(newID),
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
-		Records:     kept,
-		Edits:       d,
-		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
-		WithTimeout: context.WithTimeout,
+		Records:   kept,
+		Edits:     d,
+		Journal:   folderrepo.Repo{Root: filepath.Join(root, "mutations")},
+		Deadlines: systemclock.System{},
 	})
 	return d
 }
@@ -857,4 +858,8 @@ func TestFolderRows(t *testing.T) {
 	if replayed < 100 {
 		t.Fatal("rows are missing", replayed)
 	}
+}
+
+func (d *desktop) LaunchFacts() folder.Facts {
+	return d.facts
 }

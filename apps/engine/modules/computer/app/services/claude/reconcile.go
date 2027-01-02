@@ -122,7 +122,7 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 	}
 	intent := connector.Intent{
 		BuildID:             d.BuildID,
-		RuntimeID:           d.NewID(),
+		RuntimeID:           d.IDs.NewID(),
 		ComputerGeneration:  r.choice.Approval.Generation,
 		ConnectorGeneration: r.choice.Generation,
 	}
@@ -131,8 +131,8 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 		return claude.CodeStartFailed
 	}
 	request := capabilityport.StartSessionOpenParams{
-		RequestID:           d.NewID(),
-		OperationID:         d.NewID(),
+		RequestID:           d.IDs.NewID(),
+		OperationID:         d.IDs.NewID(),
 		RuntimeID:           intent.RuntimeID,
 		ComputerGeneration:  intent.ComputerGeneration,
 		ConnectorGeneration: intent.ConnectorGeneration,

@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/changes"
 )
 
@@ -112,20 +113,20 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 		t.Fatal("no document", name)
 	}
 	return w, New(Deps{
-		WithTimeout: context.WithTimeout,
-		Records:     w,
-		Roots:       w,
-		Browser:     w,
-		Connector:   w,
-		Authority:   w,
-		Facts:       func() folder.Facts { return folder.Facts{} },
-		BuildID:     strings.Repeat("a", 64),
-		Home:        "/farol-folders/home",
-		Now:         func() time.Time { return w.now },
-		NewID: func() string {
+		Deadlines: systemclock.System{},
+		Records:   w,
+		Roots:     w,
+		Browser:   w,
+		Connector: w,
+		Authority: w,
+		Desktop:   desktopFacts(func() folder.Facts { return folder.Facts{} }),
+		BuildID:   strings.Repeat("a", 64),
+		Home:      "/farol-folders/home",
+		Now:       func() time.Time { return w.now },
+		IDs: freshIDs(func() string {
 			w.ids++
 			return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
-		},
+		}),
 	})
 }
 
@@ -331,7 +332,7 @@ func verify(t *testing.T, s *Capability, asked authority.Verification, facts ...
 
 func withdraw(t *testing.T, s *Capability, facts folder.Facts) connector.LaunchWithdrawal {
 	t.Helper()
-	s.deps.Facts = func() folder.Facts { return facts }
+	s.deps.Desktop = desktopFacts(func() folder.Facts { return facts })
 	return s.Withdraw(context.Background())
 }
 
@@ -382,14 +383,14 @@ const hungRoot = "/farol-folders/a"
 // expiring replaces the bound of a command's reads by one the test ends.
 func expiring(s *Capability) <-chan context.CancelFunc {
 	bounds := make(chan context.CancelFunc, 16)
-	s.deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	s.deps.Deadlines = capabilityTimeout(func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 		if limit != folder.ReadLimit {
 			return context.WithTimeout(ctx, limit)
 		}
 		bounded, end := context.WithCancel(ctx)
 		bounds <- end
 		return bounded, end
-	}
+	})
 	return bounds
 }
 
@@ -669,4 +670,26 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	if w.looked.Load() != 1 || w.called("withdraw") != 0 {
 		t.Fatal(w.looked.Load(), w.calls)
 	}
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type desktopFacts func() folder.Facts
+
+func (f desktopFacts) LaunchFacts() folder.Facts {
+	return f()
+}
+
+type capabilityTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f capabilityTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (capabilityTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

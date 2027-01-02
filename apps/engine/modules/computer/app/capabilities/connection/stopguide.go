@@ -8,7 +8,7 @@ import (
 )
 
 // StopGuide stops the connector for a change of the folders.
-func (s *Capability) StopGuide(ctx context.Context) capabilityport.GuideOutcome {
+func (s *Capability) StopGuide(ctx context.Context) capabilityport.GuideResult {
 	result := s.Stop(ctx, StopCommand{By: connection.Change})
 	answer := guideAnswer(result.Outcome)
 	answer.StopNumber = result.StopNumber

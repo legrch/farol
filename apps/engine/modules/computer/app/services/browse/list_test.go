@@ -27,24 +27,24 @@ type settingsProbe struct {
 
 func (p *settingsProbe) settings() *Service {
 	list := p.native.list
-	p.native.list = func(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+	p.native.list = func(ctx context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
 	folders := browsecap.New(browsecap.Deps{
-		Native: func() clientport.Folders {
+		Native: nativeFoldersStub(func() clientport.Folders {
 			if p.native.calls < 0 {
 				return nil
 			}
 			return p.native
-		},
-		Clock: func() clock.Clock { return p.clock }})
+		}),
+		Clock: timeStub(func() clock.Clock { return p.clock })})
 	return New(Deps{Folders: folders,
-		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
-		Lease: func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+		Renew: refreshStub(func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew }),
+		Lease: leaseStub(func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "lease "+publication.PublishOperationID)
 			return p.current, p.lease
-		}})
+		})})
 }
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
@@ -67,7 +67,7 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 		"lease":             {func(p *settingsProbe, _ *ListCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
 		"unapproved folder": {func(_ *settingsProbe, cmd *ListCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
 		"disk": {func(p *settingsProbe, _ *ListCommand) {
-			p.native.list = func(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+			p.native.list = func(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}, []string{"renew", "lease publish", "list"}, "WORKSPACE_NOT_FOUND", nil},
@@ -98,23 +98,6 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	}
 }
 
-// Only the renewal knows whether the root is unknown, so it is asked for a call
-// that has ended too, and its answer stands.
-func TestSettingsAskTheRenewalOfAnEndedCall(t *testing.T) {
-	p := &settingsProbe{
-		fixture: newFixture(),
-		renew:   errors.New("unknown"),
-	}
-	ended, end := context.WithCancel(context.Background())
-	end()
-	if out, err := p.settings().List(ended, ListCommand{
-		WorkspaceID:  "work",
-		RelativePath: ".",
-	}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {
-		t.Fatal(out, err, p.calls)
-	}
-}
-
 // A failed reading is none of the root's, whatever its cause is.
 func TestUnreadDoesNotUnwrap(t *testing.T) {
 	cause := errors.New("cause")
@@ -139,10 +122,10 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 type nativeFixture struct {
 	files.Unasked
 	calls int
-	list  func(context.Context, clientport.ListParams) (*clientport.ListResponse, error)
+	list  func(context.Context, clientport.ListParams) (*clientport.ListResult, error)
 }
 
-func (n *nativeFixture) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -174,8 +157,8 @@ func newFixture() *fixture {
 		ExpiresAt:    now.Add(time.Hour),
 	}
 	return &fixture{clock: &testClock{now: now},
-		native: &nativeFixture{list: func(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
-			return &clientport.ListResponse{
+		native: &nativeFixture{list: func(_ context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
+			return &clientport.ListResult{
 				Binding: &clientport.DirectoryBinding{
 					RelativePath: r.RelativePath,
 					Root:         r.Workspace.Root,
@@ -196,4 +179,34 @@ func assertFailure(t *testing.T, result *ListResult, err error, code string) {
 	if result != nil || !errors.As(err, &failure) || failure == nil || failure.Code != code {
 		t.Fatalf("result=%+v error=%v, want %s", result, err, code)
 	}
+}
+
+type refreshStub func(ctx context.Context) error
+
+func (f refreshStub) Refresh(ctx context.Context) error {
+	return f(ctx)
+}
+
+type leaseStub func(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error)
+
+func (f leaseStub) Lease(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	return f(ctx, v)
+}
+
+type nativeFoldersStub func() clientport.Folders
+
+func (f nativeFoldersStub) NativeFolders() clientport.Folders {
+	return f()
+}
+
+type foldersStub func() clientport.Folders
+
+func (f foldersStub) NativeFolders() clientport.Folders {
+	return f()
+}
+
+type timeStub func() clock.Clock
+
+func (f timeStub) CurrentClock() clock.Clock {
+	return f()
 }

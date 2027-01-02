@@ -21,7 +21,7 @@ func TestOnlyARecordPassesAStandingStopAndTheFence(t *testing.T) {
 	m := joined(t)
 	for i, class := range fencedClasses {
 		if err := m.Serve(ctx, class, false, func(ctx context.Context, under Under) {
-			if under.Stands == nil || under.Stands(ctx) || (under.Ending != nil) != (class == Settling) || (m.fence.giveWay != nil) != (class == Searching) {
+			if !under.Stoppable() || under.Stands(ctx) || (under.Ending != nil) != (class == Settling) || (m.fence.giveWay != nil) != (class == Searching) {
 				t.Error("what the call was told", class, under)
 			}
 		}); err != nil {
@@ -36,7 +36,7 @@ func TestOnlyARecordPassesAStandingStopAndTheFence(t *testing.T) {
 		}
 	}
 	ran := false
-	if err := m.Serve(ctx, Recording, false, func(_ context.Context, under Under) { ran = under.Stands == nil && under.Ending == nil }); err != nil || !ran {
+	if err := m.Serve(ctx, Recording, false, func(_ context.Context, under Under) { ran = !under.Stoppable() && under.Ending == nil }); err != nil || !ran {
 		t.Fatal(ran, err)
 	}
 	m.fence.balanced(t, len(fencedClasses))

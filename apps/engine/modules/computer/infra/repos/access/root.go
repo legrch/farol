@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -39,4 +40,29 @@ type Root struct {
 func (held Root) SessionStatus(ctx context.Context) (uint64, bool, error) {
 	status, err := held.Store().Status(ctx)
 	return status.Generation, status.ApprovalPresent, err
+}
+
+func (held Root) CurrentClock() clock.Clock {
+	return held.Clock()
+}
+func (held Root) NativeFolders() clientport.Folders {
+	return held.Native()
+}
+func (held Root) HasNative() bool {
+	return held.Native() != nil
+}
+func (held Root) IntentClock() peerport.IntentClock {
+	return held.Approvals()
+}
+func (held Root) PublicationIdentity() authority.PublicationIdentity {
+	return held.Identity()
+}
+func (held Root) Consume(operation string) error {
+	return held.Claim(operation)
+}
+func (held Root) Access() repoport.AccessRepository {
+	return held.Store()
+}
+func (held Root) Files() clientport.Files {
+	return held.Native()
 }

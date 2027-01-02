@@ -71,8 +71,8 @@ const (
 
 // Under is what a call can learn of a Stop while it runs.
 type Under struct {
-	// Stands says whether a Stop stands now. A Recording call has none.
-	Stands func(context.Context) bool
+	// stands says whether a Stop stands now. A Recording call has none.
+	stands func(context.Context) bool
 	// Ending is closed at a Stop. Only a Settling call has one.
 	Ending <-chan struct{}
 }
@@ -99,7 +99,7 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 		return domain.ErrLifecycleStopping
 	}
 	run(ctx, Under{
-		Stands: c.stopping,
+		stands: c.stopping,
 		Ending: ending,
 	})
 	if held.Release() != nil {
@@ -189,4 +189,14 @@ func (c *Service) endAtStop(ctx context.Context, raised <-chan struct{}, end fun
 func (c *Service) stopping(ctx context.Context) bool {
 	now, err := c.deps.Root.Observe(ctx)
 	return err != nil || now.Stopping
+}
+
+// Stoppable reports whether the call observes a Stop.
+func (u Under) Stoppable() bool {
+	return u.stands != nil
+}
+
+// Stands asks about a Stop at this point in a stoppable call.
+func (u Under) Stands(ctx context.Context) bool {
+	return u.stands(ctx)
 }

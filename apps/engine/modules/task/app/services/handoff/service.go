@@ -32,9 +32,7 @@ type Deps struct {
 	Budget    capabilityport.Budget
 	Revisions clientport.Revisions
 	Clock     clock.Clock
-	// WithDeadline is context.WithDeadline, injected because this layer may not
-	// reach it.
-	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+	Deadlines clock.Deadlines
 	// Slot is the connector slot that is served.
 	Slot capabilityport.HandoffSlot
 }
@@ -55,8 +53,8 @@ type Service struct {
 
 // New is nil without the right to see, and over a slot that lacks a part.
 func New(d Deps) *Service {
-	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.WithDeadline == nil ||
-		!d.Slot.Client.Valid() || d.Slot.Project == nil || d.Slot.Read == nil || d.Slot.Write == nil || d.Slot.Published == nil || d.Slot.Stopped == nil {
+	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.Deadlines == nil ||
+		!d.Slot.Client.Valid() || d.Slot.Access == nil {
 		return nil
 	}
 	return &Service{d: d}
@@ -115,7 +113,7 @@ func seen[Out any](ctx context.Context, s *Service, ask operation[Out]) (*Out, e
 	window := s.d.Budget.Execution(ctx)
 	reading, cancel := window.Context, window.Cancel
 	defer cancel()
-	return leased(reading, s, s.d.Slot.Read, false, false, ask)
+	return leased(reading, s, s.d.Slot.Access.LendRead, false, false, ask)
 }
 
 // changed admits only methods this launch serves. Only a stop may still be
@@ -137,26 +135,26 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 	defer cancel()
 	// Reading the grant may make the scratch folder, which only a publication that
 	// still names a task may cause.
-	if s.d.Slot.Published(ctx) != nil {
+	if s.d.Slot.Access.Published(ctx) != nil {
 		return nil, domain.ErrUnavailable
 	}
-	return leased(ctx, s, s.d.Slot.Write, true, action != task.Cancel, ask)
+	return leased(ctx, s, s.d.Slot.Access.LendWrite, true, action != task.Cancel, ask)
 }
 
 // leased runs one admitted call under a lease of its slot.
-func leased[Out any](ctx context.Context, s *Service, lease capabilityport.HandoffLease, effect, starts bool, ask operation[Out]) (*Out, error) {
-	deadline, current, err := lease(ctx)
+func leased[Out any](ctx context.Context, s *Service, lend func(context.Context) (*capabilityport.HandoffLease, error), effect, starts bool, ask operation[Out]) (*Out, error) {
+	lease, err := lend(ctx)
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
 	// A Stop of the connector ends what is sent for it at once: the grant may still
 	// stand while the owner's change waits for this call to return.
-	stopped := s.d.Slot.Stopped(ctx)
+	stopped := s.d.Slot.Access.Stopped(ctx)
 	// Codex gets less than the lease, so that what it did can still be told.
-	bounded, release := s.d.WithDeadline(s.d.Budget.Until(ctx, deadline), deadline)
+	bounded, release := s.d.Deadlines.WithDeadline(s.d.Budget.Until(ctx, lease.Deadline), lease.Deadline)
 	defer release()
 	granted := func(ctx context.Context) error {
-		if current(ctx) != nil || s.d.Slot.Published(ctx) != nil {
+		if lease.Current(ctx) != nil || s.d.Slot.Access.Published(ctx) != nil {
 			return domain.ErrUnavailable
 		}
 		return nil
@@ -188,7 +186,7 @@ func leased[Out any](ctx context.Context, s *Service, lease capabilityport.Hando
 	out, err := ask(bounded, call{parts, capabilityport.HandoffParty{
 		Client:  s.d.Slot.Client,
 		Caller:  caller,
-		Project: s.d.Slot.Project,
+		Project: s.d.Slot.Access,
 		Grants:  s.d.Grants,
 	}})
 	// A Stop alone withholds nothing here. The operation answered under it: a
@@ -299,7 +297,7 @@ func (s *Service) looking(ctx context.Context) (context.Context, context.CancelF
 	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-answerBudget).Before(end) {
 		end = deadline.Add(-answerBudget)
 	}
-	return s.d.WithDeadline(ctx, end)
+	return s.d.Deadlines.WithDeadline(ctx, end)
 }
 
 // witnessing is observing for the participant of a slot, who has to control the

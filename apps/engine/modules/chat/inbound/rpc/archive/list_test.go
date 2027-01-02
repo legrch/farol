@@ -45,7 +45,7 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		ProfileID:         "profile",
 		BackendGeneration: "current",
 		OwnerID:           "owner",
-	}, new(testGate), func() error { return nil })
+	}, new(testGate), profileRoot(func() error { return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,4 +88,11 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 	if out, err := methods["chat.retired.read"].Handle(context.Background(), envelope.Request{Body: read}); err != nil || !reflect.DeepEqual(*out, refused) || store.calls != 1 {
 		t.Fatal("closed authority read the archive", out, err)
 	}
+}
+
+// profileRoot is a profile root that answers as a test says.
+type profileRoot func() error
+
+func (r profileRoot) Qualify() error {
+	return r()
 }

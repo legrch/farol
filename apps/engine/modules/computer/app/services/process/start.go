@@ -111,12 +111,12 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	owner := c.d.Identity()
+	host := c.d.Identity.Identity()
 	selected := process.ConnectorScope{
 		ConnectionID:       on.slot.ConnectionID(),
 		Host:               on.slot.Host(),
-		OwnerID:            owner.OwnerID,
-		ComputerID:         owner.ComputerID,
+		OwnerID:            host.OwnerID,
+		ComputerID:         host.ComputerID,
 		CallID:             cmd.CallID,
 		ComputerGeneration: generation,
 		Generation:         callGeneration,
@@ -126,7 +126,15 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	in.Client = selected.Host.Client
-	prepared, workspace, err := on.selected(ctx, lease, in)
+	selection, err := on.selected.Select(ctx, capabilityport.SelectShellParams{
+		Execution: lease,
+		Input:     in,
+	})
+	var launch capabilityport.SelectShellResult
+	if selection != nil {
+		launch = *selection
+	}
+	prepared, workspace := launch.Prepared, launch.Workspace
 	switch {
 	case err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full:
 	case !request.Matches(prepared.Seal()):
@@ -207,7 +215,7 @@ func (c *Service) filter(ctx context.Context, value string) output.CommandExcerp
 	done := make(chan output.CommandExcerpt, 1)
 	go func() {
 		defer func() { <-c.d.Slots }()
-		done <- output.ProjectCommand(value, filter)
+		done <- output.ProjectCommand(value, filter.Mask)
 	}()
 	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
 	defer stop()

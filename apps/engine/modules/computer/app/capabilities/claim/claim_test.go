@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestClaimConsumesEachIDOnce(t *testing.T) {
@@ -14,11 +16,11 @@ func TestClaimConsumesEachIDOnce(t *testing.T) {
 	if err := h.claims.Claim(ctx, "op"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.claims.Claim(ctx, "op"); !errors.Is(err, errUnavailable) {
+	if err := h.claims.Claim(ctx, "op"); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("claimed twice", err)
 	}
-	for _, id := range []string{"", "invalid"} {
-		if err := h.claims.Claim(ctx, id); !errors.Is(err, errUnavailable) {
+	for _, id := range []string{"", "invalid id"} {
+		if err := h.claims.Claim(ctx, id); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal("invalid ID claimed", id)
 		}
 	}
@@ -38,7 +40,7 @@ func TestClaimAfterRevocationRefusesWithoutRecording(t *testing.T) {
 	}
 	h.revoked = true
 	for _, id := range []string{"before", "after"} {
-		if err := h.claims.Claim(ctx, id); !errors.Is(err, errUnavailable) {
+		if err := h.claims.Claim(ctx, id); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal("revoked root claimed", id)
 		}
 	}
@@ -57,24 +59,21 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 		h.revoked = true
 		h.root.Unlock()
 	})
-	if !errors.Is(err, errUnavailable) || h.claims.claimed.Claim("op") != nil {
+	if !refusal.Is(err, workspace.Unavailable()) || h.claims.claimed.Claim("op") != nil {
 		t.Fatal("claim crossed a revocation held under the root gate", err)
 	}
 }
 
 func TestAdmissionBarIsReadInsideTheClaimGate(t *testing.T) {
 	h := newHarness(t)
-	claims := func() *Capability { return h.claims }
 	barred := func() bool {
 		if !h.root.held.Load() {
 			t.Fatal("bar read outside the claim gate")
 		}
 		return true
 	}
-	if AdmissionClaim(nil, barred) != nil || AdmissionClaim(claims, nil) != nil {
-		t.Fatal("incomplete admission claim")
-	}
-	if ok, err := AdmissionClaim(claims, barred)("op"); ok || err != nil {
+	h.claims.bar = barStub(barred)
+	if ok, err := h.claims.AdmitOperation("op"); ok || err != nil {
 		t.Fatal("barred claim", ok, err)
 	}
 	if err := h.claims.Claim(t.Context(), "op"); err != nil {

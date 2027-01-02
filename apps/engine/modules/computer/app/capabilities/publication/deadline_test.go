@@ -87,7 +87,9 @@ type bounds struct {
 	until time.Time
 }
 
-func (b bounds) Deadline() (time.Time, bool) { return b.until, true }
+func (b bounds) Deadline() (time.Time, bool) {
+	return b.until, true
+}
 
 // The reported deadline is the earlier of the parent's and the bound's, as
 // WithTimeout reports it.

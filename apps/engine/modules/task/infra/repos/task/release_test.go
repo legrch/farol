@@ -1,6 +1,8 @@
 package task
 
 import (
+	"encoding/json"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"testing"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -144,5 +146,22 @@ func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
 	}
 	if err := j.RejectUnstarted(t.Context(), a.Snapshot); err != domain.ErrConflict || m.writes != writes+1 {
 		t.Fatal(err)
+	}
+}
+
+func TestReleaseAdmissionBytes(t *testing.T) {
+	for _, want := range []string{
+		`{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""}`,
+		`{"Client":"client","OwnerID":"o","SessionID":"s","TaskID":"t","TaskEpoch":7,"ParticipantID":"p","TurnID":"u"}`,
+	} {
+		var op filesystemOperation
+		if err := json.Unmarshal([]byte(want), &op.Intent.Admission); err != nil {
+			t.Fatal(err)
+		}
+		binding, _ := json.Marshal(op.Intent.Binding)
+		raw := `{"Binding":` + string(binding) + `,"Admission":` + want + `}`
+		if op.target(1).Binding != digest.Of([]byte(raw)) {
+			t.Fatal(raw)
+		}
 	}
 }

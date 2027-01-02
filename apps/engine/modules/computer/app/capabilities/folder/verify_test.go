@@ -325,7 +325,7 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 		}
 		before = w.doc
 		if kind == "verify" {
-			step.CheckID = s.deps.NewID()
+			step.CheckID = s.deps.IDs.NewID()
 			got := must[connector.AuthorityVerified](t)(s.Verify(t.Context(), capabilityport.FolderVerifyParams{
 				Facts: folder.Facts{},
 				Verification: authority.Verification{

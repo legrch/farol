@@ -274,3 +274,9 @@ func beside(also []stated) stated {
 	}
 	return also[0]
 }
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}

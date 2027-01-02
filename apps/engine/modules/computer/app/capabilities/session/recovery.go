@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // closedSlot is the correlation for one successful Close in this backend
@@ -55,7 +56,7 @@ func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*closedSlot[
 		return nil, nil
 	}
 	if s.closed == nil || s.closed.consumed {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	s.closed.consumed = true
 	origin := *s.closed
@@ -64,7 +65,7 @@ func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*closedSlot[
 		origin.binding.ProfileID != id.ProfileID || origin.binding.BackendGeneration != id.BackendGeneration ||
 		origin.binding.BuildID != id.BuildID || origin.ownerID != id.OwnerID || origin.computerID != id.ComputerID ||
 		cmd.ConnectorGeneration != origin.binding.ConnectorGeneration || cmd.RuntimeID == origin.binding.RuntimeID {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	return &origin, nil
 }
@@ -73,14 +74,14 @@ func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*closedSlot[
 // while consent is current and the ledger is settled.
 func (s *Capability[A]) reserveRecovery(ctx context.Context, origin clientport.ConnectorRecoveryOrigin) error {
 	if !s.recoveryAuthority(ctx, origin) {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	current, original := s.originalLedger(origin)
 	if !original {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	if reserved, err := current.ReserveRecovery(ctx, s.client); err != nil || !reserved {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }
@@ -97,7 +98,7 @@ func (s *Capability[A]) checkRecovery(ctx context.Context, origin *closedSlot[A]
 // recheckRecovery rechecks that the reserved ledger is still settled.
 func (s *Capability[A]) recheckRecovery(ctx context.Context, origin clientport.ConnectorRecoveryOrigin) error {
 	if s.recoveryDisposition(ctx, origin, true) != string(ledger.SettledLedger) {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }
@@ -119,7 +120,7 @@ func (s *Capability[A]) recoveryAuthority(ctx context.Context, origin clientport
 		Inspect: func(approval *authority.Approval) error {
 			if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) ||
 				!authority.SameApprovalPolicy(s.closed.approval, *approval) {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			return nil
 		},

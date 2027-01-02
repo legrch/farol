@@ -39,9 +39,9 @@ type Capability struct {
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
 	Clock clock.Clock
-	// BeforeAdmission is the join only trusted composition selects. A fixed
+	// Renewal is the join only trusted composition selects. A fixed
 	// lease never calls it again at disclosure, cancellation or publication.
-	BeforeAdmission func(context.Context) error
+	Renewal capabilityport.AdmissionRenewal
 }
 
 var _ capabilityport.ReadRoute = (*Capability)(nil)
@@ -75,8 +75,8 @@ func NewRoute(access repoport.AccessRepository, current peerport.CurrentTaskAdmi
 	return route, nil
 }
 
-// Issue is New behind the issuer port, over the ceiling's two parts.
-func Issue(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capabilityport.IntentIssuer, error) {
+// issue is New behind the issuer port, over the ceiling's two parts.
+func issue(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capabilityport.IntentIssuer, error) {
 	c, err := New(access, tasks, now, connector.ExecutionCeiling{
 		Participant: participant,
 		Approval:    approval,
@@ -248,8 +248,8 @@ func (c *Capability) admitJoined(ctx context.Context, kind authority.Capability)
 }
 
 func (c *Capability) join(ctx context.Context) error {
-	if c.BeforeAdmission == nil {
+	if c.Renewal == nil {
 		return nil
 	}
-	return c.BeforeAdmission(ctx)
+	return c.Renewal.BeforeAdmission(ctx)
 }

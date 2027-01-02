@@ -311,7 +311,7 @@ func (w *world) parts() Deps {
 		IDs:        w.ids,
 		Log:        w.log,
 		Gate:       &sync.Mutex{},
-		Ready:      func(context.Context) bool { return true },
+		Setup:      taskSetup(func(context.Context) bool { return true }),
 	}
 }
 
@@ -791,4 +791,11 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	if w.disk.owned {
 		t.Fatal("a refused open kept the ownership")
 	}
+}
+
+// taskSetup is Computer's answer about the ChatGPT setup, as a test says.
+type taskSetup func(context.Context) bool
+
+func (s taskSetup) TaskReady(ctx context.Context) bool {
+	return s(ctx)
 }

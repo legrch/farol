@@ -28,7 +28,7 @@ func (j *recorder) Label(ctx context.Context, workspaceID string) string {
 // named is nil where the log did not answer in time, which is not the same as no
 // workspaces.
 func (j *recorder) named(ctx context.Context) map[string]string {
-	bounded, stop := j.deps.WithTimeout(ctx, labelsWithin)
+	bounded, stop := j.deps.Deadlines.WithTimeout(ctx, labelsWithin)
 	defer stop()
 	data, ok := j.ask(bounded, methodLabels, document.New())
 	if !ok {

@@ -107,7 +107,7 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 	if !s.owes() {
 		return s.done()
 	}
-	if s.deps.Hold == nil {
+	if s.deps.Reservation == nil {
 		return s.refused(codeAuthority)
 	}
 	// A Stop that restricts has every publication refused for as long as it
@@ -134,7 +134,7 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		return s.done()
 	}
 	// The authority is taken before the turn, as every change takes them.
-	release := s.deps.Hold(ctx)
+	release := s.deps.Reservation.HoldSettled(ctx)
 	if release == nil {
 		return s.refused(codeAuthority)
 	}
@@ -162,7 +162,7 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 	}
 	// A serving call that ends with its caller reads as a failed one, which is
 	// never made again: it has its own limit instead.
-	bounded, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	bounded, done := s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
 	return s.serve(bounded)
 }

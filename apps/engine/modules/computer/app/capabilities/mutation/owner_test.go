@@ -47,7 +47,9 @@ func (p *ownerSource) WithCurrent(_ context.Context, inspect func(*authority.App
 
 type ownerDigest struct{}
 
-func (ownerDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
+func (ownerDigest) RequestSize(clientport.MutationDigestInput) (int, error) {
+	return 0, nil
+}
 
 func (ownerDigest) Digest(in clientport.MutationDigestInput) (string, error) {
 	if v, ok := in.Operation.(mutation.Write); ok && v.Content == "different" {
@@ -597,16 +599,16 @@ func observe(ctx context.Context, s *ownerService, workspace, path string) (*mut
 // settingsEngine is a capability of a root without a journal or a clock.
 func settingsEngine() *Capability {
 	return New(Deps{
-		Gate:     func() gate.Gate { return &sync.Mutex{} },
+		Gate:     newGateStub(func() gate.Gate { return &sync.Mutex{} }),
 		Fallback: &testClock{time.Unix(1, 0)},
-		Clock:    func() clock.Clock { return nil },
-		Identity: func() authority.PublicationIdentity {
+		Clock:    currentClockStub(func() clock.Clock { return nil }),
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:  "profile",
 				OwnerID:    "owner",
 				ComputerID: "computer",
 			}
-		},
+		}),
 	})
 }
 
@@ -679,10 +681,10 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 		Native:     f.native,
 		Digester:   ownerDigest{},
 	}
-	m.d.Clock = func() clock.Clock { return f.clock }
-	m.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	m.d.Clock = currentClockStub(func() clock.Clock { return f.clock })
+	m.d.Authority = approvalStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return f.source, nil
-	}
+	})
 	execution, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
 		Operation:   "owner-operation",
 		Generation:  7,

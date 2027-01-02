@@ -12,10 +12,9 @@ func TestNewNeedsWhatOpensAndEndsTheLifetime(t *testing.T) {
 		t.Fatal("not composed")
 	}
 	for name, without := range map[string]func(*Deps){
-		"opening":  func(d *Deps) { d.Open = nil },
-		"timeout":  func(d *Deps) { d.WithTimeout = nil },
-		"clock":    func(d *Deps) { d.Clock = nil },
-		"deadline": func(d *Deps) { d.WithDeadline = nil },
+		"opening":   func(d *Deps) { d.Open = nil },
+		"clock":     func(d *Deps) { d.Clock = nil },
+		"deadlines": func(d *Deps) { d.Deadlines = nil },
 	} {
 		d := parts()
 		without(&d)

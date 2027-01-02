@@ -75,7 +75,7 @@ func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	h, p, pipe := liveFull(t)
 	stale, withdraw := false, true
 	h.slot.Stale = &stale
-	h.d.Claim = func(string) error { stale = withdraw; return nil }
+	h.d.Claim = consumeStub(func(string) error { stale = withdraw; return nil })
 	on := For(New(h.d), h.slot, nil)
 	_, err := on.Cancel(t.Context(), CancelCommand{
 		OperationID:       "operation",

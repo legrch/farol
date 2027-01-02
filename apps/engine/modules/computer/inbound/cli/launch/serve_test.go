@@ -74,7 +74,7 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 		ShellLimit: 8,
 		Profiles: func() Profiles {
 			return profilesvc.New(profilesvc.Deps{Profiles: profilerepo.Repo{},
-				Saved: func(string) (string, error) { return s.saved, s.savedErr }})
+				Saved: savedSettings(func(string) (string, error) { return s.saved, s.savedErr })})
 		},
 		Identifier: func(id string) bool { return id != "" && id[0] != '-' },
 		Refuse: func(_ io.Reader, _ io.Writer, code string) error {
@@ -524,4 +524,10 @@ func TestTheServerContextReportsReadsOnTheDiagnostics(t *testing.T) {
 			t.Fatalf("%q", got)
 		}
 	})
+}
+
+type savedSettings func(string) (string, error)
+
+func (f savedSettings) SavedComputer(directory string) (string, error) {
+	return f(directory)
 }

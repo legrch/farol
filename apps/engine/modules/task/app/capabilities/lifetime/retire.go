@@ -102,7 +102,7 @@ func (c *Capability) release() error {
 	if scratching == nil {
 		return told
 	}
-	ctx, cancel := c.timeout(context.Background(), releaseBudget)
+	ctx, cancel := c.deadlines.WithTimeout(context.Background(), releaseBudget)
 	defer cancel()
 	result := make(chan error, 1)
 	done := make(chan struct{})

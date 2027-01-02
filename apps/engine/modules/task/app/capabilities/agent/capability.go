@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -15,8 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 )
 
-// Deps are a Capability's ports and names. WithTimeout is the context
-// function of that name, injected because this layer may not reach it.
+// Deps are a Capability's ports and names.
 type Deps struct {
 	Publication capabilityport.AgentPublication
 	Hosts       capabilityport.CodexSelector
@@ -27,7 +27,7 @@ type Deps struct {
 	ProfileID   string
 	HostID      string
 	Home        string
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Deadlines   clock.Deadlines
 }
 
 // Capability shares one preparation of the agent's Codex among its callers, and
@@ -47,7 +47,7 @@ type Capability struct {
 // lifetime is the engine's: a preparation ends with it.
 func New(lifetime context.Context, d Deps) *Capability {
 	if lifetime == nil || d.Publication == nil || d.Hosts == nil || d.Daemon == nil || d.Connections == nil || d.Folders == nil ||
-		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.WithTimeout == nil {
+		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.Deadlines == nil {
 		return &Capability{}
 	}
 	life, end := context.WithCancel(lifetime)

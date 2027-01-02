@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -26,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -414,7 +414,7 @@ func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
 		Length: 4,
 	}
 	next := uint64(math.MaxUint64)
-	native.result = clientport.ReadResponse{
+	native.result = clientport.ReadResult{
 		Text:  "🌊",
 		Bytes: math.MaxUint64,
 		Page: &workspace.Page{
@@ -647,14 +647,14 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 	selected := first
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: fake.Clock{At: first.now},
-		Route: func() (capabilityport.ReadRoute, error) {
+		Route: computerfixture.Route(func() (capabilityport.ReadRoute, error) {
 			calls++
 			return &checkedRead{
 				Route: selected.route,
 				t:     t,
 				owner: body.OwnerId,
 			}, nil
-		},
+		}),
 	})
 	method := open(t)(Serve(service), wire.Context{
 		ProfileId:         "test",

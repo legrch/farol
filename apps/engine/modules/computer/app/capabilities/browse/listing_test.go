@@ -12,8 +12,8 @@ import (
 func TestTheListingReadsUnderTheLeaseItBrings(t *testing.T) {
 	f := newFixture()
 	c := New(Deps{
-		Native: f.parts,
-		Clock:  f.ticking,
+		Native: nativeFoldersStub(f.parts),
+		Clock:  currentClockStub(f.ticking),
 	})
 	out, err := c.Listing(context.Background(), capabilityport.ListingParams{
 		Lease:        f.service.current,

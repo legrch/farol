@@ -13,16 +13,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // ForGrant selects once, from the connector participant's effective commands.
 // A refusal from either producer never consults the other one.
-func ForGrant(commands authority.Commands, restricted func() capabilityport.ShellSelection, lifetime context.Context, now clock.Clock) capabilityport.ShellSelection {
+func ForGrant(commands authority.Commands, restricted func() capabilityport.ShellSelector, lifetime context.Context, now clock.Clock) capabilityport.ShellSelector {
 	if commands != authority.FullCommands {
 		return restricted()
 	}
@@ -176,69 +174,86 @@ func (a account) workspaceLogin(root, gitBin string) processclient.Login {
 	}
 }
 
-func fullSelection(lifetime context.Context, now clock.Clock, lookup func(context.Context) (account, error)) capabilityport.ShellSelection {
-	return func(ctx context.Context, lease capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-		if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || now == nil || !now.Now().Before(lease.Deadline()) {
-			return nil, nil, ErrUnavailable
-		}
-		ctx, cancel := context.WithDeadline(ctx, lease.Deadline())
-		defer cancel()
-		stop := context.AfterFunc(lifetime, cancel)
-		defer stop()
-		var snapshot authority.Snapshot
-		var root string
-		err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
-			ParticipantID: lease.Binding().ParticipantID,
-			Inspect: func(current authority.Snapshot) error {
-				p, a := current.Participant, current.Approval
-				if p == nil || a == nil || snapshot.Participant != nil || p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
-					return ErrUnavailable
-				}
-				if in.WorkspaceID != "" {
-					folder, ok := authority.FindApproved(*a, in.WorkspaceID)
-					if !ok {
-						return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
-					}
-					root = folder.Root
-				}
-				action := authority.Action{
-					Identity: lease.Binding().Identity,
-					Operation: authority.Operation{
-						Kind:        authority.Shell,
-						WorkspaceID: in.WorkspaceID,
-						Write:       true,
-					},
-				}
-				if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
-					return err
-				}
-				participant, approval := p.Clone(), a.Clone()
-				snapshot = authority.Snapshot{
-					Participant: &participant,
-					Approval:    &approval,
-				}
-				return nil
-			},
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-		if snapshot.Participant == nil {
-			return nil, nil, ErrUnavailable
-		}
-		owner, err := lookup(ctx)
-		if err != nil || ctx.Err() != nil {
-			return nil, nil, ErrUnavailable
-		}
-		if root == "" {
-			root = owner.home
-		}
-		cwd := in.RelativeCwd
-		if !filepath.IsAbs(cwd) {
-			// Leave parent components intact until the filesystem follows symlinks.
-			cwd = root + "/" + cwd
-		}
-		prepared, err := processclient.Full(lifetime, now, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
-		return prepared, nil, err
+type fullShell struct {
+	lifetime context.Context
+	now      clock.Clock
+	lookup   func(context.Context) (account, error)
+}
+
+func fullSelection(lifetime context.Context, now clock.Clock, lookup func(context.Context) (account, error)) capabilityport.ShellSelector {
+	return fullShell{
+		lifetime: lifetime,
+		now:      now,
+		lookup:   lookup,
 	}
+}
+
+func (s fullShell) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	lease, in := params.Execution, params.Input
+	lifetime, now := s.lifetime, s.now
+	if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || now == nil || !now.Now().Before(lease.Deadline()) {
+		return nil, ErrUnavailable
+	}
+	ctx, cancel := context.WithDeadline(ctx, lease.Deadline())
+	defer cancel()
+	stop := context.AfterFunc(lifetime, cancel)
+	defer stop()
+	var snapshot authority.Snapshot
+	var root string
+	err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: lease.Binding().ParticipantID,
+		Inspect: func(current authority.Snapshot) error {
+			p, a := current.Participant, current.Approval
+			if p == nil || a == nil || snapshot.Participant != nil || p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
+				return ErrUnavailable
+			}
+			if in.WorkspaceID != "" {
+				folder, ok := authority.FindApproved(*a, in.WorkspaceID)
+				if !ok {
+					return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
+				}
+				root = folder.Root
+			}
+			action := authority.Action{
+				Identity: lease.Binding().Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Shell,
+					WorkspaceID: in.WorkspaceID,
+					Write:       true,
+				},
+			}
+			if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
+				return err
+			}
+			participant, approval := p.Clone(), a.Clone()
+			snapshot = authority.Snapshot{
+				Participant: &participant,
+				Approval:    &approval,
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if snapshot.Participant == nil {
+		return nil, ErrUnavailable
+	}
+	owner, err := s.lookup(ctx)
+	if err != nil || ctx.Err() != nil {
+		return nil, ErrUnavailable
+	}
+	if root == "" {
+		root = owner.home
+	}
+	cwd := in.RelativeCwd
+	if !filepath.IsAbs(cwd) {
+		// Leave parent components intact until the filesystem follows symlinks.
+		cwd = root + "/" + cwd
+	}
+	prepared, err := processclient.Full(lifetime, now, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.SelectShellResult{Prepared: prepared}, nil
 }

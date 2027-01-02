@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -16,7 +17,10 @@ func (c *Capability) Use(host tunnel.Host) *capabilityport.UseResult {
 		}
 	}
 	if c.owner == nil {
-		owner, err := c.deps.Build(host, c.report)
+		owner, err := c.deps.Factory.Build(clientport.BuildParams{
+			Host:     host,
+			Observer: c.report,
+		})
 		if err != nil {
 			return &capabilityport.UseResult{
 				Code: tunnel.CodeUnusable,

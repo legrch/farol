@@ -46,3 +46,9 @@ type LockParams struct {
 	Exclusive bool
 	Wait      time.Duration
 }
+
+// Predecessor bounds the wait for the store and all later locks together.
+type Predecessor interface {
+	Await(context.Context, time.Duration) (context.Context, error)
+	Held(error) bool
+}

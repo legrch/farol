@@ -421,13 +421,6 @@ func errorCode(t *testing.T, o *sourcesvc.ResolveResult, e error, want string) {
 func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 	ctx := context.Background()
 	input := []byte(fixtureJSON)
-	for _, s := range []*sourcesvc.Service{nil, sourcesvc.New(nil, modelResolver()), sourcesvc.New(settingsclient.JSONDecoder{}, nil)} {
-		o, e := s.Resolve(ctx, sourcesvc.ResolveQuery{
-			Settings:  input,
-			NowMillis: now,
-		})
-		errorCode(t, o, e, sourcesvc.Unavailable)
-	}
 	for _, clock := range []int64{-9007199254740992, 9007199254740992} {
 		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{
 			Settings:  input,

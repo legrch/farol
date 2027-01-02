@@ -10,8 +10,6 @@ import (
 	"testing/synctest"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
@@ -20,10 +18,12 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and notes what it was asked.
@@ -258,10 +258,10 @@ func holds(targetSlot *slotcap.Capability) (reservations, *reservationcap.Capabi
 		Slot:    targetSlot,
 	})
 	return authoritysvc.New(authoritysvc.Deps{
-		Desktop:   still{},
-		Slot:      targetSlot,
-		AfterFunc: context.AfterFunc,
-		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) },
+		Desktop: still{},
+		Slot:    targetSlot,
+		Timers:  connectorclient.Holds{},
+		IDs:     freshIDs(func() string { ids++; return "hold-" + strconv.Itoa(ids) }),
 	}), held
 }
 

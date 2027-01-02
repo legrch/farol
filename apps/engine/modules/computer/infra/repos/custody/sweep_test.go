@@ -1,6 +1,7 @@
 package custody
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -35,4 +36,10 @@ func TestACopyThatStaysIsSaid(t *testing.T) {
 	if _, err := os.Lstat(copied); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type clientExit func(context.Context) error
+
+func (f clientExit) Left(ctx context.Context) error {
+	return f(ctx)
 }

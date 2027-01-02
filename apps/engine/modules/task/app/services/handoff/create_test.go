@@ -275,13 +275,12 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 		},
 		Clock: e,
 		// The pause is that of the reader.
-		WithDeadline: e.Compressed(10 * time.Second),
-		Lifetime:     e.Retire,
-		WithTimeout:  context.WithTimeout,
-		Agents:       idle,
-		Daemon:       idle,
-		Discovery:    idle,
-		Open:         func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil },
+		Deadlines: createDeadline(e.Compressed(10 * time.Second)),
+		Lifetime:  e,
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Open:      createOpener(func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil }),
 	})
 	t.Cleanup(func() {
 		if err := run.Retire(context.Background()); err != nil {
@@ -293,12 +292,12 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 			See:    true,
 			Create: true,
 		},
-		Run:          run,
-		Grants:       grants,
-		Budget:       handofffixture.Deadlines(),
-		Revisions:    e,
-		Clock:        e,
-		WithDeadline: e.Compressed(10 * time.Second),
+		Run:       run,
+		Grants:    grants,
+		Budget:    handofffixture.Deadlines(),
+		Revisions: e,
+		Clock:     e,
+		Deadlines: createDeadline(e.Compressed(10 * time.Second)),
 	}
 	over := func(slot capabilityport.HandoffSlot) *Service {
 		own := d
@@ -341,5 +340,25 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 	}
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
+
+type createDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+
+func (f createDeadline) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return f(ctx, end)
+}
+
+func (createDeadline) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
+type createOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f createOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}

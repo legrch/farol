@@ -63,6 +63,7 @@ type ComputerIngress struct {
 	published  *computerpublicationpeer.Server
 	intents    *intentsvc.Service
 	operations *claimcap.Capability
+	asked      *admissionRecorder
 	claimLog   claimLog
 	route      *executioncap.Holder
 	typed      workspacerpc.Typed
@@ -87,7 +88,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, root)
 	if err != nil {
 		panic(err)
 	}
@@ -153,7 +154,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
-		Route: s.route.Selected,
+		Route: s.route,
 	})
 	return container.ComputerMethods(s.shared(), service, s.typed)
 }
@@ -223,16 +224,18 @@ func shareChat(chat *container.ChatIngress, computer *ComputerIngress) error {
 // that a test gave it.
 type TaskProfile struct {
 	taskcapabilityport.Profile
-	gate     sync.Mutex
-	closed   atomic.Bool
-	peer     wire.Context
-	owner    string
-	chat     *container.ChatIngress
-	journal  *admissioncap.Profile
-	clients  *codexclient.ProfileClients
-	owners   map[string]taskcapabilityport.ProfileOwner
-	routes   map[task.CurrentBinding]*admissioncap.Route
-	original taskclientport.ProfileClient
+	gate    sync.Mutex
+	closed  atomic.Bool
+	peer    wire.Context
+	owner   string
+	chat    *container.ChatIngress
+	journal *admissioncap.Profile
+	// admissions is what journal is over, which a case may replace.
+	admissions *closedJournal
+	clients    *codexclient.ProfileClients
+	owners     map[string]taskcapabilityport.ProfileOwner
+	routes     map[task.CurrentBinding]*admissioncap.Route
+	original   taskclientport.ProfileClient
 	// opened counts the clients that the lifetime asked for.
 	opened int
 	// build composes each turn over a client, so that a test can wrap either.
@@ -278,23 +281,33 @@ func (o observedClients) Open(input taskclientport.OpenParams) (taskclientport.P
 	return client, err
 }
 
+// closedJournal is a journal whose rows and whose end a case answers apart.
+type closedJournal struct {
+	repoport.AdmissionJournal
+	close func() error
+}
+
+func (j *closedJournal) Close() error { return j.close() }
+
 func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repoport.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
+	admissions := &closedJournal{
+		AdmissionJournal: journal,
+		close:            closeJournal,
+	}
 	p := &TaskProfile{
 		peer:  peer,
 		owner: owner,
 		chat:  chat,
 		journal: &admissioncap.Profile{
-			Journal: journal,
-			Retire:  closeJournal,
-			NewStanding: func() taskclientport.AdmissionStanding {
-				return &taskrepo.Standing{}
-			},
+			Journal:   admissions,
+			Standings: taskrepo.Standings{},
 		},
-		clients: clients,
+		admissions: admissions,
+		clients:    clients,
 	}
 	p.owners = make(map[string]taskcapabilityport.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*admissioncap.Route)
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	turns, err := turncap.New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		panic(err)
 	}
@@ -327,4 +340,17 @@ func (s *ComputerIngress) ownChatHost() intentsvc.ChatHost {
 		BackendGeneration: id.BackendGeneration,
 		Owner:             id.OwnerID,
 	}
+}
+
+func (s *ComputerIngress) AdmitOperation(id string) (bool, error) {
+	if s.asked != nil {
+		return s.asked.AdmitOperation(id)
+	}
+	return s.operations.AdmitOperation(id)
+}
+func (s *ComputerIngress) Unknown() bool {
+	return s.revoked()
+}
+func (s *ComputerIngress) AdmissionBarred() bool {
+	return s.root.AdmissionBarred()
 }

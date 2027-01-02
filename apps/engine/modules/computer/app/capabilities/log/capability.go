@@ -7,20 +7,16 @@
 package log
 
 import (
-	"context"
-	"time"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Deps are what a log needs. All are required.
 type Deps struct {
-	IDs    clientport.IDs
-	Timers clientport.Timers
-	Clock  clock.Clock
-	// WithTimeout is context.WithTimeout.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	IDs       clientport.IDs
+	Timers    clientport.Timers
+	Clock     clock.Clock
+	Deadlines clock.Deadlines
 }
 
 // Capability opens the log for each connection.

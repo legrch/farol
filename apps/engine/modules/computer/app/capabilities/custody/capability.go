@@ -44,9 +44,9 @@ type Deps struct {
 	Display   capabilityport.RecoveryDisplay
 	Keys      repoport.CredentialFile
 	Process   capabilityport.ConnectorProcess
-	// Left proves that no client of an earlier core runs. It may wait a bounded
+	// Tunnel proves that no client of an earlier core runs. It may wait a bounded
 	// time for such a client's end.
-	Left func(context.Context) error
+	Tunnel capabilityport.ClientExit
 }
 
 // Capability is the one owner of the connector key.

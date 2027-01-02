@@ -139,11 +139,40 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 	}
 }
 
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
+}
+
 // unasked is a whole composition of the handoff's service that nothing is asked
 // of: its methods are registered and never called.
 func unasked(rights task.HandoffRights) handoffsvc.Deps {
-	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
-		return time.Time{}, nil, domain.ErrUnavailable
+	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
+		return nil, domain.ErrUnavailable
 	}
 	return handoffsvc.Deps{
 		Rights: rights,
@@ -159,15 +188,17 @@ func unasked(rights task.HandoffRights) handoffsvc.Deps {
 		Revisions: struct {
 			clientport.Revisions
 		}{},
-		Clock:        systemclock.System{},
-		WithDeadline: context.WithDeadline,
+		Clock:     systemclock.System{},
+		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
-			Client:    task.ChatGPT,
-			Read:      lease,
-			Write:     lease,
-			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
-			Published: func(context.Context) error { return nil },
-			Stopped:   func(context.Context) func(context.Context) bool { return nil },
+			Client: task.ChatGPT,
+			Access: &lent{
+				admit:     func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
+				read:      lease,
+				write:     lease,
+				published: func(context.Context) error { return nil },
+				stopped:   func(context.Context) func(context.Context) bool { return nil },
+			},
 		},
 	}
 }

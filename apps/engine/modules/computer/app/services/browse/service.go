@@ -3,10 +3,7 @@
 package browse
 
 import (
-	"context"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Deps are the parts of one root as it holds them when a call reads
@@ -16,9 +13,9 @@ type Deps struct {
 	Folders capabilityport.DirectoryBrowser
 	// Renew refreshes the current approval. It alone knows whether the root is
 	// unknown.
-	Renew func(context.Context) error
+	Renew capabilityport.Refresher
 	// Lease takes the approval of exactly one publication.
-	Lease func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
+	Lease capabilityport.Leases
 }
 
 // Service is the owner's listing of a folder under a publication. It creates no

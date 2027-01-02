@@ -61,12 +61,10 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 		for _, step := range c.steps {
 			w, s := newWorld(t, c.document)
 			w.running = c.command.Repairs()
-			s.deps.Shipped = func() *tunnel.Executable {
-				return &tunnel.Executable{
-					Path:   "/shipped",
-					SHA256: build,
-				}
-			}
+			s.deps.Shipped = shippedClient{executable: &tunnel.Executable{
+				Path:   "/shipped",
+				SHA256: build,
+			}}
 			asked := false
 			w.hooks[step] = func() { asked = true; w.foreign() }
 			outcome := run(t, s, c.command)

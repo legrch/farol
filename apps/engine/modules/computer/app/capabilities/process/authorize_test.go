@@ -28,7 +28,7 @@ func TestAuthorizeHoldsAFullCommandToTheCurrentLease(t *testing.T) {
 				read.a.Commands = authority.WorkspaceCommands
 			}
 			inspected := 0
-			err := New(Deps{Clock: func() clock.Clock { return c }}).Authorize(context.Background(), capabilityport.AuthorizeParams{
+			err := New(Deps{Clock: currentClockStub(func() clock.Clock { return c })}).Authorize(context.Background(), capabilityport.AuthorizeParams{
 				Reader:  current,
 				Inspect: func() error { inspected++; return nil },
 			})

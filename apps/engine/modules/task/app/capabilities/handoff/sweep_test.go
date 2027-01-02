@@ -19,8 +19,8 @@ func collecting(t *testing.T, e *handofffixture.Engine, grants capabilityport.Ha
 	t.Helper()
 	d := parts()
 	d.Rights.Create = true
-	d.Clock, d.WithDeadline, d.Lifetime = e, e.Compressed(collectionPause), e.Retire
-	d.Open = func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil }
+	d.Clock, d.Deadlines, d.Lifetime = e, sweepDeadline(e.Compressed(collectionPause)), e
+	d.Open = sweepOpener(func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil })
 	run := New(d)
 	t.Cleanup(func() {
 		if err := run.Retire(context.Background()); err != nil {
@@ -51,14 +51,14 @@ func TestCollectLeavesTheFirstLookToTheCaller(t *testing.T) {
 	e.Created("op")
 	e.Codex.Hang = make(chan struct{}, 1)
 	c := collecting(t, e, saved(t, e))
-	paused, compressed := make(chan struct{}, 8), c.within
-	c.within = func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	paused, compressed := make(chan struct{}, 8), c.deadlines.WithDeadline
+	c.deadlines = sweepDeadline(func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
 		if end.Equal(e.Now().Add(collectionPause)) {
 			paused <- struct{}{}
 			return context.WithCancel(ctx)
 		}
 		return compressed(ctx, end)
-	}
+	})
 	opening(t, c)
 	select {
 	case <-paused:
@@ -132,4 +132,20 @@ func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
 	if w.Looks() != 1 {
 		t.Fatal("polled", w.Looks())
 	}
+}
+
+type sweepDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+
+func (f sweepDeadline) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return f(ctx, end)
+}
+
+func (sweepDeadline) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
+type sweepOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f sweepOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
 }

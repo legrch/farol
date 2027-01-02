@@ -10,12 +10,12 @@ import (
 
 // Capability takes what every turn shares from composition.
 type Capability struct {
-	progress clientport.ProgressFactory
+	progress clientport.ProgressRecorders
 	// budget keeps the provider inside the deadline its caller fixed.
 	budget capabilityport.Budget
 }
 
-func New(progress clientport.ProgressFactory, budget capabilityport.Budget) (*Capability, error) {
+func New(progress clientport.ProgressRecorders, budget capabilityport.Budget) (*Capability, error) {
 	if progress == nil || budget == nil {
 		return nil, domain.ErrUnavailable
 	}

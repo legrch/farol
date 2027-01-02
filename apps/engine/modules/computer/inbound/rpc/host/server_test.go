@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"strconv"
 	"testing"
 
@@ -38,7 +39,7 @@ func methodsOf(t *testing.T, owner *hostcap.Capability) map[string]envelope.Meth
 }
 
 func serve(t *testing.T) *served {
-	owner := hostcap.New(nil)
+	owner := hostcap.New(confirmed{})
 	return &served{
 		t:       t,
 		owner:   owner,
@@ -127,7 +128,7 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 
 // Served in the order they were sent, none behind another.
 func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
-	methods := methodsOf(t, hostcap.New(nil))
+	methods := methodsOf(t, hostcap.New(confirmed{}))
 	if len(methods) != 3 {
 		t.Fatal(methods)
 	}
@@ -141,7 +142,7 @@ func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
 // The operation ID is spent by the call that carried it, though no owner was
 // asked.
 func TestACallerThatLeftReachesNoOwner(t *testing.T) {
-	owner := hostcap.New(nil)
+	owner := hostcap.New(confirmed{})
 	s := &served{
 		t:       t,
 		owner:   owner,
@@ -170,4 +171,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	if held := owner.Facts(); held.Task {
 		t.Fatalf("an owner was reached: %+v", held)
 	}
+}
+
+type confirmed struct{}
+
+func (confirmed) Verify(context.Context, clientport.VerifyBundleParams) error {
+	return nil
 }

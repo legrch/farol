@@ -15,9 +15,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/reflect/protoreflect"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -27,9 +24,12 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // opened binds every method of the service on a registry of its own, as boot does.
@@ -215,13 +215,13 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 // that are doubles.
 type readWorkspace struct {
 	files.Unasked
-	result  clientport.ReadResponse
+	result  clientport.ReadResult
 	err     error
 	calls   int
 	request clientport.ReadParams
 }
 
-func (w *readWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *readWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	w.calls++
 	w.request = r
 	if w.err != nil {
@@ -245,7 +245,7 @@ func (w *readWorkspace) BindReadDiagnostic(params clientport.BindReadDiagnosticP
 // must stop compiling.
 var _ clientport.Workspace = (*readWorkspace)(nil)
 
-func (w *readWorkspace) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *readWorkspace) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	panic("not used")
 }
 
@@ -307,7 +307,7 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*admi
 	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
-	native := &readWorkspace{result: clientport.ReadResponse{
+	native := &readWorkspace{result: clientport.ReadResult{
 		Text:   "🌊",
 		Bytes:  4,
 		SHA256: strings.Repeat("a", 64),
@@ -354,7 +354,7 @@ func contracted(t *testing.T, lease capabilityport.ExecutionAccessRepository, na
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: fake.Clock{At: now},
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	return &admittedService{
 		workspaces: service,

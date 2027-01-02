@@ -208,7 +208,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 			return task.Receipt{}, errors.New("unexpected provider call")
 		},
 	}
-	turns, err := turncap.New(providerclient.NewProgress, taskBudgetTest())
+	turns, err := turncap.New(providerclient.Client{}, taskBudgetTest())
 	if err != nil {
 		t.Fatal(err)
 	}

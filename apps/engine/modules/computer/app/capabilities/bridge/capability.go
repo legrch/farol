@@ -6,10 +6,10 @@
 package bridge
 
 import (
-	"context"
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -56,18 +56,14 @@ type Deps struct {
 	Home clientport.ConnectorHome
 	// Publication is the acknowledged settings publication of one Computer
 	// generation.
-	Publication func(ctx context.Context, generation uint64) (identity.Publication, error)
+	Publication capabilityport.Receipts
 	// LifecycleRoot is the folder the launch contract is written for.
 	LifecycleRoot string
-	// NewID names one close, which the journal of an original stop takes as a UUID
+	// IDs name one close, which the journal of an original stop takes as a UUID
 	// alone.
-	NewID   func() string
-	Digests capabilityport.CloseDigester
-	// Unavailable builds the refusal of a close that names nothing the session
-	// could close.
-	Unavailable func() error
-	// WithTimeout is context.WithTimeout.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	IDs       clientport.FreshIDs
+	Digests   capabilityport.CloseDigester
+	Deadlines clock.Deadlines
 
 	// Closes makes a second close wait for the one under way. State guards what
 	// follows; it is never held over a call of the session.

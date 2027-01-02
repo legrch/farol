@@ -17,10 +17,10 @@ func TestCapabilityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T)
 		ProfileID:         "profile",
 		BackendGeneration: "current",
 		OwnerID:           "owner",
-	}, gate, func() error {
+	}, gate, profileRoot(func() error {
 		qualifications++
 		return nil
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

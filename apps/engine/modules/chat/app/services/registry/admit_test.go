@@ -68,10 +68,10 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 	id := w.admit()
 	saves := w.disk.saves
 	call := func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err }
-	w.s.parts.Ready = func(context.Context) bool {
+	w.s.parts.Setup = taskSetup(func(context.Context) bool {
 		t.Fatal("asked Computer without a lease")
 		return false
-	}
+	})
 	w.lease.busy = true
 	refused(t, call(), errExcluded)
 	w.lease.busy, w.lease.failure = false, errors.New("unsafe")
@@ -158,12 +158,12 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 func TestAdmitRechecksUnderTheLeaseBeforeMakingIdentities(t *testing.T) {
 	w := opened(t)
 	ready := true
-	w.s.parts.Ready = func(context.Context) bool {
+	w.s.parts.Setup = taskSetup(func(context.Context) bool {
 		if !ready && !w.lease.holding() {
 			t.Fatal("checked before taking the lease")
 		}
 		return ready
-	}
+	})
 	query := StepsQuery{conversation.Command{
 		Verb:     conversation.CreateTask,
 		Writable: true,
@@ -179,9 +179,11 @@ func TestAdmitRechecksUnderTheLeaseBeforeMakingIdentities(t *testing.T) {
 	}
 }
 
-func TestAdmitRefusesWithoutComputer(t *testing.T) {
+func TestAdmitRefusesWhereComputerIsNotReady(t *testing.T) {
 	w := opened(t)
-	w.s.parts.Ready = nil
+	w.s.parts.Setup = taskSetup(func(context.Context) bool {
+		return false
+	})
 	_, err := w.s.Admit(background, AdmitCommand{})
 	refused(t, err, domain.ErrUnverified)
 	if w.lease.holding() || w.ids.made != 0 || w.disk.saves != 0 {

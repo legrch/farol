@@ -217,7 +217,7 @@ func (d *desktop) State() connector.Process {
 }
 
 // left is the proof that no client of an earlier core runs.
-func (d *desktop) left(context.Context) error {
+func (d *desktop) Left(context.Context) error {
 	if d.asking != nil {
 		d.asking()
 	}
@@ -268,7 +268,7 @@ func (d *desktop) start() {
 	d.owner = settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
-		NewID:     func() string { return attempt },
+		IDs:       fixtureIDs(func() string { return attempt }),
 	})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
@@ -277,7 +277,7 @@ func (d *desktop) start() {
 		Records:   records{d.owner, d},
 		Keys:      keys{key, d},
 		Process:   d,
-		Left:      d.left,
+		Tunnel:    d,
 	})
 }
 
@@ -534,4 +534,10 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	if got.Status != connector.RecordRefused || slices.Contains(d.events, "key:store") || !slices.Contains(d.events, "begin") {
 		t.Fatal(got, d.events)
 	}
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
 }

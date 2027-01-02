@@ -31,7 +31,7 @@ func (s *Capability) Open(ctx context.Context, in capabilityport.StartSessionOpe
 	if err != nil {
 		return capabilityport.Opened{}, err
 	}
-	bounded, cancel := s.WithTimeout(ctx, openBound)
+	bounded, cancel := s.Deadlines.WithTimeout(ctx, openBound)
 	defer cancel()
 	opened, err := s.Sessions.Open(bounded, request)
 
@@ -72,9 +72,9 @@ func (s *Capability) Open(ctx context.Context, in capabilityport.StartSessionOpe
 // needs settled, unused and exactly its own.
 func (s *Capability) request(ctx context.Context, in capabilityport.StartSessionOpenParams) (connector.OpenCommand, error) {
 	none := connector.OpenCommand{}
-	publishing, cancel := s.WithTimeout(ctx, publishBound)
+	publishing, cancel := s.Deadlines.WithTimeout(ctx, publishBound)
 	defer cancel()
-	current, err := s.Publication(publishing, in.ComputerGeneration)
+	current, err := s.Publication.Acknowledged(publishing, in.ComputerGeneration)
 	if err != nil {
 		var classified interface {
 			Code() string

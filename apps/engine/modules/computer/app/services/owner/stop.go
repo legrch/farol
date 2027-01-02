@@ -22,10 +22,10 @@ type StopResult struct {
 
 // Stop asks the command to end, at most once in its life.
 func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
-	if !s.d.Valid(cmd.OperationID) {
+	if !identity.OperationID(cmd.OperationID) {
 		return nil, &domain.ProcessFailure{Code: "PROCESS_INPUT_INVALID"}
 	}
-	bounded, cancel := s.d.WithTimeout(ctx, 10*time.Second)
+	bounded, cancel := s.d.Deadlines.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ended, err := s.d.Commands.StopOwned(bounded, capabilityport.StopOwnedParams{
 		Client:      cmd.Client,

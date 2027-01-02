@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
@@ -88,7 +89,7 @@ func deliveryUnder(t *testing.T) *deliveryUnderTest {
 		Gate:     f.gate,
 		Store:    f.store,
 		Outcomes: f.outcomes,
-		NewID:    func() (string, error) { return f.mint() },
+		IDs:      receiptIDs(func() (string, error) { return f.mint() }),
 	}
 	var err error
 	if f.Capability, err = New(f.dependencies); err != nil {
@@ -151,7 +152,7 @@ func TestDeliveryRefusesIncompleteDependencies(t *testing.T) {
 		"gate":     func(d *DeliveryDeps) { d.Gate = nil },
 		"store":    func(d *DeliveryDeps) { d.Store = nil },
 		"outcomes": func(d *DeliveryDeps) { d.Outcomes = nil },
-		"ids":      func(d *DeliveryDeps) { d.NewID = nil },
+		"ids":      func(d *DeliveryDeps) { d.IDs = nil },
 	} {
 		d := complete
 		drop(&d)
@@ -484,7 +485,7 @@ func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 	}
 	owner := settingscap.New(settingscap.Deps{
 		Documents: file,
-		NewID:     func() string { return folderA },
+		IDs:       folderIDs(func() string { return folderA }),
 	})
 	out := owner
 	if out.Current(context.Background()) != nil {
@@ -568,7 +569,7 @@ func edits(t *testing.T) (*Capability, *pended) {
 		Gate:     &sync.Mutex{},
 		Store:    port,
 		Outcomes: port,
-		NewID:    func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
+		IDs:      receiptIDs(func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -586,9 +587,9 @@ func commands(t *testing.T, documentText string) (*foldersvc.Service, capability
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
 	owner := foldersvc.New(foldersvc.Deps{
-		WithTimeout: context.WithTimeout,
-		Records:     kept,
-		Edits:       adapter,
+		Deadlines: systemclock.System{},
+		Records:   kept,
+		Edits:     adapter,
 	})
 	return owner, kept, adapter, port
 }
@@ -623,3 +624,13 @@ func (f *deliveryUnderTest) savedOffer() (*capabilityport.FolderOffer, error) {
 	f.outcomes.out = completed(pending)
 	return f.observe(pending)
 }
+
+type folderIDs func() string
+
+func (f folderIDs) NewID() string {
+	return f()
+}
+
+type receiptIDs func() (string, error)
+
+func (f receiptIDs) NewID() (string, error) { return f() }

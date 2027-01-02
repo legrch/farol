@@ -10,7 +10,10 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // Pure concurrency doubles; no filesystem, approval, journal or live admission.
@@ -54,9 +57,13 @@ func (g *attemptGate) Lock() {
 	g.h.fence.Lock()
 }
 
-func (g *attemptGate) TryLock() bool { return g.h.fence.TryLock() }
+func (g *attemptGate) TryLock() bool {
+	return g.h.fence.TryLock()
+}
 
-func (g *attemptGate) Unlock() { g.h.fence.Unlock() }
+func (g *attemptGate) Unlock() {
+	g.h.fence.Unlock()
+}
 
 // The fence is held across inspect, so a withdrawal that reaches the fence
 // during a disclosure waits for it.
@@ -146,11 +153,11 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 		"context": {admission(t, h.svc, fence, new(activationCurrent)), none, ok},
 		"inspect": {admission(t, h.svc, fence, new(activationCurrent)), context.Background(), nil},
 	} {
-		if err := c.a.WithCurrent(c.ctx, c.inspect); !errors.Is(err, errUnavailable) {
+		if err := c.a.WithCurrent(c.ctx, c.inspect); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, err)
 		}
 	}
-	if err := admission(t, h.svc, fence, new(activationCurrent)).WithCurrent(ended, ok); err == nil || errors.Is(err, errUnavailable) {
+	if err := admission(t, h.svc, fence, new(activationCurrent)).WithCurrent(ended, ok); err == nil || errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("ended context", err)
 	}
 }

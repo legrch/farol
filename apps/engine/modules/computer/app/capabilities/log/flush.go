@@ -10,7 +10,7 @@ import (
 
 // Flush has the log owner store every record of this process.
 func (j *recorder) Flush(ctx context.Context, within time.Duration) *clientport.FlushResult {
-	bounded, stop := j.deps.WithTimeout(ctx, within)
+	bounded, stop := j.deps.Deadlines.WithTimeout(ctx, within)
 	defer stop()
 	ok := j.settled(bounded, false)
 	j.mu.Lock()

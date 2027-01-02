@@ -36,7 +36,7 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := c.d.Commands.Find(capabilityport.CommandFindParams{
+	found, err := c.d.Commands.FindCommand(capabilityport.FindCommandParams{
 		Operation: q.OperationID,
 		Reader:    lease,
 	})
@@ -62,7 +62,7 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 // can clear a retained owner, claim a new operation, renew its execution,
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
-func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capabilityport.FoundCommand) (*ReadResult, error) {
+func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capabilityport.FindCommandResult) (*ReadResult, error) {
 	if !c.d.Commands.Ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
 		!c.valid(q.OperationID) || !c.valid(q.Handle) || !q.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -106,7 +106,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 	}
 	var workspace clientport.ObservationWorkspace
 	if !result.Intent.Seal.Full {
-		workspace, err = c.d.Observe(result.Intent.Seal)
+		workspace, err = c.d.Observe.Observe(result.Intent.Seal)
 		if err != nil || workspace == nil {
 			return nil, refuse("PROCESS_UNAVAILABLE")
 		}
@@ -130,7 +130,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Service) stored(ctx context.Context, found *capabilityport.FoundCommand, q ReadQuery) (*ReadResult, error) {
+func (c *Service) stored(ctx context.Context, found *capabilityport.FindCommandResult, q ReadQuery) (*ReadResult, error) {
 	operation, kept, workspace, current := q.OperationID, found.Stored, found.Workspace, found.Reader
 	facts := kept.Facts
 	if workspace == nil && !facts.Intent.Seal.Full {
@@ -205,16 +205,4 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 		return nil, uncertain()
 	}
 	return &ReadResult{Reading: out}, nil
-}
-
-// ObserveOver observes the physical workspace of one original seal through the
-// native observer open builds over that workspace's identity.
-func ObserveOver[W clientport.ObservationWorkspace](open func(clientport.ObservedWorkspace) (W, error)) func(process.Seal) (clientport.ObservationWorkspace, error) {
-	return func(seal process.Seal) (clientport.ObservationWorkspace, error) {
-		return open(clientport.ObservedWorkspace{
-			WorkspaceID:  seal.WorkspaceID,
-			Root:         seal.Root,
-			RootIdentity: seal.RootIdentity,
-		})
-	}
 }

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -76,9 +77,9 @@ type Deps struct {
 	// Reservation is the one holder of a change. It is composed before this one.
 	Reservation capabilityport.AuthorityReservation
 	Session     capabilityport.AuthoritySession
-	// Ended hears that a stop was confirmed, and whether it ended a live
+	// Resume hears that a stop was confirmed, and whether it ended a live
 	// connector: one with an open session, also where its client had died.
-	Ended   func(live bool)
+	Resume  capabilityport.SessionEnd
 	Desktop capabilityport.Admissions
 	// Folders makes what an admitted command of the owner asks of the folders.
 	// What it asks of the settings is made by Records.
@@ -89,17 +90,17 @@ type Deps struct {
 	Codex capabilityport.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.
 	Slot capabilityport.AuthoritySlot
-	// Commanded is told as a command of the owner begins, and as it was answered.
-	Commanded func(ctx context.Context, answered bool)
-	Now       func() time.Time
-	// NewID names an original stop and each of its effects.
-	NewID func() string
-	// Observed takes the log line of a folder that a check of the guide found
+	// Connection is told as a command of the owner begins, and as it was answered.
+	Connection capabilityport.ConnectionEvents
+	Now        func() time.Time
+	// IDs name an original stop and each of its effects.
+	IDs clientport.FreshIDs
+	// Observer takes the log line of a folder that a check of the guide found
 	// changed.
-	Observed func(string)
+	Observer clientport.AuthorityObserver
 	// Runtime names the desktop's runtime to a check of the resume; empty is an
 	// offline one, as is none.
-	Runtime func() string
+	Runtime capabilityport.Admissions
 }
 
 // Capability is the one owner of a change of the Computer's authority.

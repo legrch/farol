@@ -127,12 +127,12 @@ func chatOperations(state func(func(string) error) error, buildID string, area *
 			return err
 		}
 		book, err = ledgercap.New(ledgercap.Deps{
-			SaveObservation: chatobservationpeer.New(computerobservationpeer.New(area)).Save,
-			Gate:            &sync.Mutex{},
-			Records:         records,
-			Lease:           held,
-			Clock:           clockclient.Client{},
-			Log:             log.Default(),
+			Observations: chatobservationpeer.New(computerobservationpeer.New(area)),
+			Gate:         &sync.Mutex{},
+			Records:      records,
+			Lease:        held,
+			Clock:        clockclient.Client{},
+			Log:          log.Default(),
 		})
 		if err != nil {
 			return err

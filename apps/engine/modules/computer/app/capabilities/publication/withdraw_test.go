@@ -1,8 +1,10 @@
 package publication
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestWithdrawAdvancesWithoutAClaim(t *testing.T) {
@@ -12,7 +14,7 @@ func TestWithdrawAdvancesWithoutAClaim(t *testing.T) {
 		t.Fatal(fence, err)
 	}
 	h.svc.activation.Exhausted = true
-	if fence, err := h.svc.Withdraw(); !errors.Is(err, errUnavailable) || fence != 0 {
+	if fence, err := h.svc.Withdraw(); !refusal.Is(err, workspace.Unavailable()) || fence != 0 {
 		t.Fatal(fence, err)
 	}
 }

@@ -107,7 +107,7 @@ func landsUnknown(write func() error, _ repoport.OperationHold) error {
 
 // disk is one profile: its state directory, its clock and what it logged.
 type disk struct {
-	save  peerport.SaveObservation
+	save  observations
 	t     *testing.T
 	state string
 	clock *fixed
@@ -134,12 +134,12 @@ func (d *disk) process() (*Capability, *store) {
 	must(d.t, err)
 	kept := &store{Operations: records}
 	s, err := New(Deps{
-		SaveObservation: d.save,
-		Gate:            &sync.Mutex{},
-		Records:         kept,
-		Lease:           admission,
-		Clock:           d.clock,
-		Log:             d.log,
+		Observations: d.save,
+		Gate:         &sync.Mutex{},
+		Records:      kept,
+		Lease:        admission,
+		Clock:        d.clock,
+		Log:          d.log,
 	})
 	must(d.t, err)
 	return s, kept
@@ -379,14 +379,14 @@ func TestEveryPortIsRequired(t *testing.T) {
 	admission, err := leaseclient.NewAdmission(d.state, "test-build")
 	must(t, err)
 	full := Deps{
-		SaveObservation: savedObservation,
-		Gate:            &sync.Mutex{},
-		Records:         &store{},
-		Lease:           admission,
-		Clock:           d.clock,
-		Log:             d.log,
+		Observations: observations(savedObservation),
+		Gate:         &sync.Mutex{},
+		Records:      &store{},
+		Lease:        admission,
+		Clock:        d.clock,
+		Log:          d.log,
 	}
-	for i, parts := range []Deps{full, full, full, full, full, full} {
+	for i, parts := range []Deps{full, full, full, full, full} {
 		switch i {
 		case 0:
 			parts.Gate = nil
@@ -398,8 +398,6 @@ func TestEveryPortIsRequired(t *testing.T) {
 			parts.Clock = nil
 		case 4:
 			parts.Log = nil
-		case 5:
-			parts.SaveObservation = nil
 		}
 		if s, err := New(parts); s != nil || !errors.Is(err, errDependencies) {
 			t.Error(i, err)
@@ -594,12 +592,12 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		must(t, err)
 		kept := &store{Operations: records}
 		s, err := New(Deps{
-			SaveObservation: savedObservation,
-			Gate:            &sync.Mutex{},
-			Records:         kept,
-			Lease:           c.lease,
-			Clock:           d.clock,
-			Log:             d.log,
+			Observations: observations(savedObservation),
+			Gate:         &sync.Mutex{},
+			Records:      kept,
+			Lease:        c.lease,
+			Clock:        d.clock,
+			Log:          d.log,
 		})
 		must(t, err)
 		_, err = s.Recover(background, capabilityport.RecoverLedgerParams{
@@ -688,7 +686,17 @@ func TestTwoWriters(t *testing.T) {
 	}
 }
 
-func savedObservation(context.Context, peerport.Observation) error { return nil }
+// observations is Computer's writer of page evidence, which answers as a test
+// says.
+type observations func(context.Context, peerport.Observation) error
+
+func (o observations) Save(ctx context.Context, seen peerport.Observation) error {
+	return o(ctx, seen)
+}
+
+func savedObservation(context.Context, peerport.Observation) error {
+	return nil
+}
 
 func TestAFailureSaysWhatMayBeStored(t *testing.T) {
 	for _, refused := range []error{ErrUnavailable, errUnsafe, errCorrupt, errExcluded} {

@@ -78,7 +78,7 @@ func (s *Service) Run(ctx context.Context, _ RunCommand) (*RunResult, error) {
 
 func (s *Service) check(ctx context.Context, next time.Time, orders <-chan struct{}, tell func(update.Status)) bool {
 	for {
-		due, stop := s.deps.Timer(next.Sub(s.deps.Clock.Now()))
+		due, stop := s.deps.Timers.Timer(next.Sub(s.deps.Clock.Now()))
 		select {
 		case <-ctx.Done():
 			stop()

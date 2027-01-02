@@ -76,7 +76,7 @@ type healthTold struct {
 // it and nothing else happens. The log waits for a row only shortly, so a disk
 // that does not answer holds back no start and no stop.
 func (s *Capability) beginRow(ctx context.Context, operation connectorOperation) func(context.Context, connectorEnd) {
-	id, begun := s.deps.RowID(), s.deps.Now()
+	id, begun := s.deps.RowIDs.NewID(), s.deps.Now()
 	s.deps.Log.Write(ctx, audit.Own{
 		Source:  operation.source,
 		Kind:    operation.kind,

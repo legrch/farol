@@ -136,15 +136,15 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type listNativeFixture struct {
 	files.Unasked
-	result clientport.ListResponse
+	result clientport.ListResult
 	calls  int
 	after  func()
 }
 
-func (w *listNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *listNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	panic("unexpected read")
 }
-func (w *listNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *listNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -209,7 +209,7 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *memorygran
 	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
-	native := &listNativeFixture{result: clientport.ListResponse{
+	native := &listNativeFixture{result: clientport.ListResult{
 		Entries:   []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"},
 		Truncated: true,
 	}}
@@ -258,12 +258,12 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 		t.Fatal("list lost identity/partial state")
 	}
 	// Nothing left out: the answer carries no counts at all.
-	native.result = clientport.ListResponse{}
+	native.result = clientport.ListResult{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = clientport.ListResponse{Unshown: folder.Unshown{
+	native.result = clientport.ListResult{Unshown: folder.Unshown{
 		Links:   3,
 		Special: 1,
 	}}

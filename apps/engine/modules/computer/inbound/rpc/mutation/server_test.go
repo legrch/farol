@@ -9,18 +9,16 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a file's content.
@@ -29,7 +27,9 @@ const private = "fixture-private-content"
 type slotStub struct{}
 
 func (slotStub) Background(capabilityport.Execution) capabilityport.Execution { return nil }
-func (slotStub) Host() connector.Host                                         { return connector.Host{} }
+func (slotStub) Host() connector.Host {
+	return connector.Host{}
+}
 func (slotStub) Publication() identity.Publication {
 	return identity.Publication{Generation: "3"}
 }
@@ -53,8 +53,10 @@ func (slotStub) Binding() identity.Binding {
 		ConnectorGeneration: "4",
 	}
 }
-func (slotStub) Commands() authority.Commands                    { return authority.NoCommands }
-func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
+func (slotStub) Commands() authority.Commands { return authority.NoCommands }
+func (slotStub) Sealed() authority.Approval {
+	return authority.Approval{}
+}
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
@@ -80,10 +82,7 @@ func route(t *testing.T) *routed {
 	slot := slotStub{}
 	New(func() mutationsvc.Slotted {
 		r.built++
-		return mutationsvc.For(mutationsvc.New(mutationsvc.Deps{
-			Valid:       envelope.ValidID,
-			Unavailable: workspace.Unavailable,
-		}), slot)
+		return mutationsvc.For(mutationsvc.New(mutationsvc.Deps{}), slot)
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails

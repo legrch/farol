@@ -3,6 +3,7 @@ package capability
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -131,4 +132,12 @@ type FolderOffer struct {
 	Written     *mutation.Receipt
 	// Retention is durable or memory_only.
 	Retention string
+}
+
+type FolderDesktop interface {
+	LaunchFacts() folder.Facts
+}
+
+type Receipts interface {
+	Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error)
 }

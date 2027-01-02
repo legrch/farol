@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -33,6 +32,7 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 const (
@@ -90,7 +90,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	saved := settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: file,
-		NewID:     func() string { return liveEdit },
+		IDs:       fixtureIDs(func() string { return liveEdit }),
 	})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
@@ -118,10 +118,8 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        new(sync.Mutex),
-		Revoked:     func() bool { return false },
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Gate:    new(sync.Mutex),
+		Revoked: computerfixture.Revoked(func() bool { return false }),
 	})
 	must(t, err)
 	c := func(operation string) error {
@@ -133,18 +131,16 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return c, nil
-		},
-		Store:              accessrepo.NewPublication(func() accessrepo.Held { return held }),
-		Codec:              connectorclient.Digest{},
-		Identity:           identity,
-		Clock:              func() clock.Clock { return accessrepo.Clock{} },
-		Timers:             systemclock.System{},
-		NewID:              envelope.NewID,
-		Unavailable:        workspace.Unavailable,
-		PublicationUnknown: publication.Unknown,
-		Native:             func() bool { return true },
+		}),
+		Store:    accessrepo.NewPublication(func() accessrepo.Held { return held }),
+		Codec:    connectorclient.Digest{},
+		Identity: computerfixture.Identity(identity),
+		Clock:    computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
+		Timers:   systemclock.System{},
+		IDs:      computerfixture.IDs(envelope.NewID),
+		Native:   computerfixture.Native(func() bool { return true }),
 	})
 	must(t, err)
 
@@ -164,19 +160,19 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		ID: mutationcap.RootOf(&struct {
 			int
 		}{}),
-		Identity: identity,
-		Renew: func(ctx context.Context) error {
+		Identity: computerfixture.Identity(identity),
+		Renew: computerfixture.Refresh(func(ctx context.Context) error {
 			return root.Refresh(ctx)
-		},
-		Authority: root.Approval,
-		Clock:     func() clock.Clock { return nil },
+		}),
+		Authority: root,
+		Clock:     computerfixture.Clock(func() clock.Clock { return nil }),
 		Fallback:  accessrepo.Clock{},
 		Writes: capabilityport.MutationOwners{
 			Repository: records,
 			Native:     writer,
 			Digester:   filesystemclient.Digester{},
 		},
-	}, c, claims)
+	}, computerfixture.Consume(c), claims)
 	must(t, err)
 
 	fence, err := root.Deactivate(ctx, "withdraw")

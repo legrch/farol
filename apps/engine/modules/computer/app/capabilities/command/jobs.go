@@ -13,7 +13,7 @@ func (r *Capability) Jobs(connection string) []process.Job {
 	if c.d.Ledger == nil {
 		return nil
 	}
-	id := c.d.Identity()
+	id := c.d.Identity.Identity()
 	var jobs []process.Job
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {

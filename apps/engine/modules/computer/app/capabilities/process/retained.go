@@ -19,7 +19,7 @@ import (
 // only under the existing current READ owner's coherent authority.
 func (c *Capability) Retained(params capabilityport.ProcessRetainedParams) (capabilityport.RetainedProcess, error) {
 	result := params.Result.Clone()
-	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, params.Reader, params.Workspace, c.d.Clock())
+	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, params.Reader, params.Workspace, c.d.Clock.CurrentClock())
 	if err != nil {
 		return nil, err
 	}

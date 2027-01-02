@@ -11,7 +11,7 @@ import (
 )
 
 func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
-	c := New(nil)
+	c := New(confirmed{})
 	careful := host.Facts{
 		Closed:      true,
 		Configuring: true,
@@ -33,7 +33,7 @@ func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 }
 
 func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
-	c := New(nil)
+	c := New(confirmed{})
 	if got := c.Facts(); !got.Closed || !got.Configuring || got.Fresh {
 		t.Fatal("not careful before the first push")
 	}
@@ -74,7 +74,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 }
 
 func TestWhatTheTunnelClientIsGivenIsKnownOnceItWasPushed(t *testing.T) {
-	c := New(nil)
+	c := New(confirmed{})
 	if _, _, known := c.Facts().Directories(); known || c.Facts().Shipped() != nil || c.Facts().Runtime() != "" {
 		t.Fatal("known before the first push")
 	}

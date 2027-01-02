@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -11,9 +12,9 @@ import (
 )
 
 type OpenParams struct {
-	Opening    repoport.JournalOpening
-	NewAttempt func() (string, error)
-	Start      handoff.Start
+	Opening repoport.JournalOpening
+	IDs     clientport.IDs
+	Start   handoff.Start
 }
 
 // Open opens this backend's journal after checking the handoff head against the
@@ -36,16 +37,16 @@ func (s *Capability) Open(ctx context.Context, params OpenParams) (*Origin, erro
 		}
 		return nil, nil
 	case handoff.StoreOpen:
-		return s.succeed(ctx, head, params.Opening, params.NewAttempt, params.Start)
+		return s.succeed(ctx, head, params.Opening, params.IDs, params.Start)
 	}
 	return nil, domain.ErrHandoffRefused
 }
 
-func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening repoport.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
+func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening repoport.JournalOpening, ids clientport.IDs, start handoff.Start) (*Origin, error) {
 	if !start.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, domain.ErrHandoffRefused
 	}
-	attempt, err := newAttempt()
+	attempt, err := ids.NewID()
 	if err != nil {
 		return nil, err
 	}

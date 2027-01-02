@@ -33,7 +33,7 @@ func TestDiscloseAsksThePublicationTheFolderAndTheCaller(t *testing.T) {
 	}
 	e.Recheck = nil
 	lost := e.Party(handofffixture.Allowed)
-	lost.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, nil }
+	lost.Project = handofffixture.Admitting(func(context.Context, publication.AgentProject) (bool, error) { return false, nil })
 	if err := e.Access.Disclose(ctx, capabilityport.DiscloseParams{
 		Party: lost,
 		Grant: grant,

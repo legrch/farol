@@ -20,7 +20,7 @@ import (
 )
 
 type preExactIntent struct {
-	Admission   task.AdmissionBinding `json:",omitzero"`
+	Admission   admissionRow `json:",omitzero"`
 	OperationID string
 	TaskID      string
 	Digest      string
@@ -55,7 +55,7 @@ func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
 	old := oldImage{image.ProfileID, image.Version, image.Revision, filesystemWritten(image).Tasks, map[string]oldOperation{}}
 	for id, op := range image.Operations {
 		i := op.Intent
-		old.Operations[id] = oldOperation{op.Reservation, op.Events, preExactIntent{i.Admission, i.OperationID, i.TaskID, i.Digest, i.Action, i.Binding, i.Parent, i.Expected}, op.Lineage, op.Receipt, op.Settled}
+		old.Operations[id] = oldOperation{op.Reservation, op.Events, preExactIntent{admissionRow(i.Admission), i.OperationID, i.TaskID, i.Digest, i.Action, i.Binding, i.Parent, i.Expected}, op.Lineage, op.Receipt, op.Settled}
 	}
 	body, _ := json.Marshal(old)
 	encoded, _ := json.Marshal(struct {
@@ -172,7 +172,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if m.writes != writes || !bytes.Equal(original, m.data) {
 					t.Fatal("reopen repaired or rewrote image")
 				}
-				encoded, _ := json.Marshal(i)
+				encoded, _ := json.Marshal(storedIntent(i))
 				var old preExactIntent
 				decoder := json.NewDecoder(bytes.NewReader(encoded))
 				decoder.DisallowUnknownFields()
@@ -647,4 +647,28 @@ func TestAdmissionClientInJournal(t *testing.T) {
 	row.Task.Admission.Binding.Client = "unknown"
 	record.Tasks["task"] = row
 	check(false)
+}
+
+func TestStoredIntentBytes(t *testing.T) {
+	for _, want := range []string{
+		`{"OperationID":"","TaskID":"","Digest":"","Action":"","Binding":{"Provider":"","ProfileID":"","HostID":"","ProjectID":"","WorkspaceID":"","Project":{"Path":"","Device":"","Inode":"","GitCommonDirectory":""},"Writer":{"Path":"","Device":"","Inode":"","GitCommonDirectory":""},"ModelAlias":"","Model":"","Effort":"","ConfigDigest":""},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}}`,
+		`{"Admission":{"Client":"claude","OwnerID":"owner","SessionID":"s","TaskID":"t","TaskEpoch":7,"ParticipantID":"p","TurnID":"u"},"OperationID":"o","TaskID":"t","Digest":"d","Action":"cancel","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"h","ProjectID":"p","WorkspaceID":"w","Project":{"Path":"","Device":"","Inode":"","GitCommonDirectory":""},"Writer":{"Path":"","Device":"","Inode":"","GitCommonDirectory":""},"ModelAlias":"","Model":"","Effort":"","ConfigDigest":""},"Parent":{"ThreadID":"a","TurnID":"b"},"Expected":{"SessionID":"s","ThreadID":"","TurnID":"","InvocationID":"i"},"ExactDispatchID":"e"}`,
+	} {
+		var value task.Intent
+		if err := json.Unmarshal([]byte(want), &value); err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(storedIntent(value))
+		if err != nil || string(got) != want {
+			t.Fatalf("intent %s, want %s (%v)", got, want, err)
+		}
+	}
+}
+
+func TestStandingsMakeAnEmptyCellForEachOwner(t *testing.T) {
+	first, second := Standings{}.New(), Standings{}.New()
+	first.Store(&task.Standing{ClosedEpoch: 1})
+	if found := second.FindStanding(); found != nil {
+		t.Fatal(found)
+	}
 }

@@ -2,13 +2,14 @@ package session
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // leaveHook is an Admission whose Leave runs after the admission is released,
@@ -57,7 +58,7 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 		"generation": func() (SlotHandle, identity.Execution) { e := mutationExecution; e.Generation = "2"; return slot, e },
 	} {
 		handle, execution := arrange()
-		if err := confirm(handle, execution); !errors.Is(err, errUnavailable) {
+		if err := confirm(handle, execution); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, "confirmed", err)
 		}
 	}
@@ -83,7 +84,7 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 		h.ports.composition = clientport.ConnectorComposition{Write: true}
 		slot := h.openedWith("first", mutationExecution)
 		arrange(h, slot)
-		if err := h.service.confirmMutationSlot(context.Background(), slot, mutationExecution); !errors.Is(err, errUnavailable) {
+		if err := h.service.confirmMutationSlot(context.Background(), slot, mutationExecution); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, "confirmed", err)
 		}
 	}
@@ -102,14 +103,14 @@ func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 	if old.Binding() != current.Binding() || old.Execution() != current.Execution() {
 		t.Fatal("fixture slots differ in more than identity")
 	}
-	if err := h.service.confirmMutationSlot(context.Background(), old, mutationExecution); !errors.Is(err, errUnavailable) {
+	if err := h.service.confirmMutationSlot(context.Background(), old, mutationExecution); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("the closed slot was confirmed", err)
 	}
 	if err := h.service.confirmMutationSlot(context.Background(), current, mutationExecution); err != nil {
 		t.Fatal("the new slot was refused", err)
 	}
 	h.service.current = nil
-	if err := h.service.confirmMutationSlot(context.Background(), (*Slot[parts])(nil), mutationExecution); !errors.Is(err, errUnavailable) {
+	if err := h.service.confirmMutationSlot(context.Background(), (*Slot[parts])(nil), mutationExecution); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("a typed nil handle matched the absent current slot", err)
 	}
 }
@@ -152,7 +153,7 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	if enters, leaves := h.admission.Counts(); enters != 1 || leaves != 1 {
 		t.Fatal("admission not taken and released once", enters, leaves)
 	}
-	if err := service.confirmMutationSlot(context.Background(), slot, mutationExecution); !errors.Is(err, errUnavailable) {
+	if err := service.confirmMutationSlot(context.Background(), slot, mutationExecution); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("closing slot confirmed", err)
 	}
 	if enters, leaves := h.admission.Counts(); enters != 2 || leaves != 2 {
@@ -172,7 +173,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 		"cancelled": ended,
 		"nil":       nilContext,
 	} {
-		if err := confirm(ctx); !errors.Is(err, errUnavailable) {
+		if err := confirm(ctx); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, "context admitted", err)
 		}
 	}
@@ -192,7 +193,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 		t.Fatal("did not wait for the held admission", err)
 	}
 	stop()
-	if err := <-done; !errors.Is(err, errUnavailable) {
+	if err := <-done; !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()

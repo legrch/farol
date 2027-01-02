@@ -123,12 +123,12 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	journal, err := ledgercap.New(ledgercap.Deps{
-		SaveObservation: savedObservation,
-		Gate:            &sync.Mutex{},
-		Records:         records,
-		Lease:           held,
-		Clock:           clockclient.Client{},
-		Log:             silent{},
+		Observations: observations(savedObservation),
+		Gate:         &sync.Mutex{},
+		Records:      records,
+		Lease:        held,
+		Clock:        clockclient.Client{},
+		Log:          silent{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -327,3 +327,11 @@ func TestACallerThatLeftChangesNothing(t *testing.T) {
 }
 
 func savedObservation(context.Context, peerport.Observation) error { return nil }
+
+// observations is Computer's writer of page evidence, which answers as a test
+// says.
+type observations func(context.Context, peerport.Observation) error
+
+func (o observations) Save(ctx context.Context, seen peerport.Observation) error {
+	return o(ctx, seen)
+}

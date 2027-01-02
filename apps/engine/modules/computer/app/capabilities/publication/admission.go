@@ -6,6 +6,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Admission returns an admission that is current only while its exact
@@ -42,7 +43,7 @@ func (a *activated) WithCurrent(ctx context.Context, inspect func(*authority.Bin
 		return errDependencies
 	}
 	if a.current == nil || ctx == nil || inspect == nil {
-		return a.s.unavailable()
+		return workspace.Unavailable()
 	}
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
@@ -50,7 +51,7 @@ func (a *activated) WithCurrent(ctx context.Context, inspect func(*authority.Bin
 	a.s.fence.Lock()
 	defer a.s.fence.Unlock()
 	if !a.s.current(a.fence) {
-		return a.s.unavailable()
+		return workspace.Unavailable()
 	}
 	return a.current.WithCurrent(ctx, inspect)
 }

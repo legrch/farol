@@ -49,11 +49,11 @@ func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testin
 	if slot.Client != task.ChatGPT {
 		t.Fatal("unexpected handoff client", slot.Client)
 	}
-	_, current, err := slot.Read(ctx)
-	if err != nil || current(ctx) != nil || slot.Published(ctx) != nil {
+	read, err := slot.Access.LendRead(ctx)
+	if err != nil || read.Current(ctx) != nil || slot.Access.Published(ctx) != nil {
 		t.Fatal("an approved slot does not read", err)
 	}
-	if _, _, err := slot.Write(ctx); err == nil {
+	if _, err := slot.Access.LendWrite(ctx); err == nil {
 		t.Fatal("a write lease without a writer")
 	}
 	revoked := approval.Clone()
@@ -61,7 +61,7 @@ func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testin
 	revoked.Commands = authority.NoCommands
 	in.store.approval = revoked
 	in.store.PutApproval(revoked)
-	if current(ctx) == nil {
+	if read.Current(ctx) == nil {
 		t.Fatal("the read lease outlived the approval")
 	}
 }

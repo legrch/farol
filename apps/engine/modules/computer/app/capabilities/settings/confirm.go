@@ -13,7 +13,7 @@ import (
 // writer. A later choice can only be confirmed by a call made under that choice.
 // An absent owner records nothing.
 func (s *Capability) Prepare(ctx context.Context, connectorGeneration string) func() {
-	if s == nil || s.deps.HoldConfirmation == nil {
+	if s == nil || s.deps.Reservation == nil {
 		return nil
 	}
 	current := s.Current(ctx)
@@ -29,7 +29,7 @@ func (s *Capability) Prepare(ctx context.Context, connectorGeneration string) fu
 		return nil
 	}
 	return func() {
-		release := s.deps.HoldConfirmation(ctx)
+		release := s.deps.Reservation.HoldChange(ctx)
 		if release == nil {
 			return
 		}

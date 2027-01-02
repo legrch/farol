@@ -114,12 +114,12 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 		return nil, err
 	}
 	writer := settingscap.New(settingscap.Deps{
-		BuildID:     "task-registry",
-		Documents:   file,
-		History:     alone{},
-		Tasks:       alone{},
-		NewID:       func() string { return computer },
-		WithTimeout: context.WithTimeout,
+		BuildID:   "task-registry",
+		Documents: file,
+		History:   alone{},
+		Tasks:     alone{},
+		IDs:       firstComputer(computer),
+		Deadlines: clock.System{},
 	})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
@@ -165,7 +165,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
 	parts := registrysvc.Deps{
-		Ready: func(context.Context) bool { return true },
+		Setup: taskSetup{},
 		Now:   clock.System{}.Now,
 		IDs:   identityclient.New(id.Random{}.New),
 		Log:   log.New(diagnostic, "", 0),
@@ -299,4 +299,18 @@ func main() {
 		received: os.Getenv("TASK_REGISTRY_RECEIVED"),
 	}
 	os.Exit(run(os.Args[1:], set, os.Stdin, os.Stdout, os.Stderr))
+}
+
+type firstComputer string
+
+func (computer firstComputer) NewID() string {
+	return string(computer)
+}
+
+// taskSetup is Computer's answer about the ChatGPT setup, which here always
+// allows a new task.
+type taskSetup struct{}
+
+func (taskSetup) TaskReady(context.Context) bool {
+	return true
 }

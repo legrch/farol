@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"time"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
@@ -23,7 +24,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -124,12 +124,12 @@ func (a *computerArea) settings() *settingsArea {
 
 // The owners below the connection are composed before it and tell it what moved,
 // so each word finds it when it is spoken.
-func (r *container) connectionMoved() {
+func (r *container) Moved() {
 	r.computer().connection.Moved()
 }
 
-func (r *container) connectionCommanded(ctx context.Context, answered bool) {
-	r.computer().connection.Commanded(ctx, answered)
+func (r *container) Commanded(ctx context.Context, params capabilityport.CommandedParams) {
+	r.computer().connection.Commanded(ctx, params.Answered)
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,
@@ -192,7 +192,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		}
 		// The empty writer has no published choice while Settings starts.
 		owners.slotSettings.Capability = &settingscap.Capability{}
-		deps := SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, &owners.slotSettings, owners.store, owners.store, dial)
+		deps := SlotDeps(identity.ChatGPT, journal, nil, &owners.slotSettings, owners.store, owners.store, dial)
 		link, err := NewConnectorSlot(shared, deps)
 		if err != nil {
 			_ = shared.Close(nil)
@@ -230,7 +230,7 @@ func NewLocalConnector(shared *ConnectorParts, members socket.Sessions, grants g
 	if err != nil {
 		return nil, err
 	}
-	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, journal, projection, connector.LaunchPolicy, nil, nil, restriction, dial))
+	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, journal, projection, nil, nil, restriction, dial))
 }
 
 // stopOwner is the root-selected Go owner over the native boot reader. No
@@ -249,4 +249,8 @@ func (a *computerArea) stopOwner() *stopcap.Capability {
 			},
 		)
 	})
+}
+
+func (c *computerOwners) UnsettledWrites() map[string]time.Time {
+	return c.mutationStore.UnsettledWrites()
 }

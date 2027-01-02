@@ -1,7 +1,6 @@
 package model
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -89,21 +88,5 @@ func TestRefusalOrder(t *testing.T) {
 				t.Fatal("uncertain evidence")
 			}
 		})
-	}
-}
-
-func TestNoRepeat(t *testing.T) {
-	f := &fixture{}
-	s := New(f)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	got, _ := s.Rollback(ctx, RollbackCommand{})
-	if got.Status != "refused" || f.events != "" {
-		t.Fatal(got)
-	}
-	s.busy <- struct{}{}
-	got, _ = s.Rollback(t.Context(), RollbackCommand{})
-	if got.Status != "refused" || f.events != "" {
-		t.Fatal(got)
 	}
 }

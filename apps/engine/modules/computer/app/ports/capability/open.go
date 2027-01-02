@@ -4,6 +4,7 @@ import (
 	"context"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -98,4 +99,25 @@ type ConnectorParts[A, S any] interface {
 	Start(context.Context, ConnectorStartParams[A]) (clientport.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error
+}
+
+type ShellResult struct {
+	Selection ShellSelector
+	Reason    domain.NativeRefusalReason
+}
+type ShellSource interface {
+	Shell() ShellResult
+}
+type Slots[A any] interface {
+	Sessions() A
+}
+type LockFactory[G any] interface {
+	NewGuard() G
+}
+type Lifetimes[T any] interface {
+	Cancel(*T)
+	Settle(*T) error
+}
+type LogCloser interface {
+	Close()
 }

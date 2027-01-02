@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -38,9 +39,9 @@ type Session struct {
 	tools  capabilityport.ToolRegistry
 	settle func(context.Context)
 	timers clientport.Timers
-	// withTimeout bounds what the tools finish.
-	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
-	ctx         context.Context
+	// deadlines bound how long the tools can take to settle.
+	deadlines clock.Deadlines
+	ctx       context.Context
 
 	// serving ends when no call may start any more; end ends it.
 	serving context.Context
@@ -138,7 +139,7 @@ func (s *Session) Leave() Departure {
 			drained = false
 		}
 	}
-	settling, stop := s.withTimeout(s.ctx, settleWithin)
+	settling, stop := s.deadlines.WithTimeout(s.ctx, settleWithin)
 	s.settle(settling)
 	stop()
 	s.mu.Lock()

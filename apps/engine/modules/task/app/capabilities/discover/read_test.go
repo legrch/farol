@@ -9,6 +9,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // stuck holds one step of one path as a call on a dead file system does: it
@@ -99,10 +100,10 @@ func (h *stuck) Inspect(ctx context.Context, path string) codex.Inspection {
 
 func searching(p codex.Places, h *stuck, c *clocks) *Capability {
 	return New(Deps{
-		Places:      p,
-		Files:       h,
-		Signatures:  h,
-		WithTimeout: c.with,
+		Places:     p,
+		Files:      h,
+		Signatures: h,
+		Deadlines:  readTimeout(c.with),
 	})
 }
 
@@ -224,10 +225,10 @@ func TestDiscoverEndsWithItsCallerWhileAReadHangs(t *testing.T) {
 	ctx, closing := context.WithCancel(context.Background())
 	h := hung(t, slow(), "inspect", "/slow", closing)
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       h,
-		Signatures:  h,
-		WithTimeout: context.WithTimeout,
+		Places:     places("", "x86"),
+		Files:      h,
+		Signatures: h,
+		Deadlines:  systemclock.System{},
 	})
 	result := answered(t, ctx, s, h)
 	// Nothing more is read for a caller that has gone.
@@ -248,10 +249,10 @@ func (panicking) Resolve(string) *clientport.ResolveResult {
 func TestDiscoverKeepsThePanicOfAReadItWaitsFor(t *testing.T) {
 	r := one(signed)
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       panicking{r},
-		Signatures:  r,
-		WithTimeout: context.WithTimeout,
+		Places:     places("", "x86"),
+		Files:      panicking{r},
+		Signatures: r,
+		Deadlines:  systemclock.System{},
 	})
 	defer func() {
 		if recover() != "resolve" {
@@ -259,4 +260,14 @@ func TestDiscoverKeepsThePanicOfAReadItWaitsFor(t *testing.T) {
 		}
 	}()
 	_, _ = s.Discover(context.Background())
+}
+
+type readTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f readTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (readTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

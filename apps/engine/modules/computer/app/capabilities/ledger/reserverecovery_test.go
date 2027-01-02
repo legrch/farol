@@ -17,7 +17,7 @@ func TestRecoveryReservationBeforeAdmission(t *testing.T) {
 	refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
 	var records int
 	under(h.ledger, func() { records = len(h.ledger.records) })
-	if err != nil || refusal != ledger.Reserved || admission != nil || records != 0 || len(h.asked) != 0 {
+	if err != nil || refusal != ledger.Reserved || admission != nil || records != 0 || h.asked != 0 {
 		t.Fatal(refusal, err)
 	}
 }

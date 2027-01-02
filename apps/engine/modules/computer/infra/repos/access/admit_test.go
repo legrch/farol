@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -29,7 +27,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
@@ -42,7 +42,7 @@ type discoveryNative struct {
 	hook        func(kind, path string)
 }
 
-func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("instruction read is ranged")
@@ -61,7 +61,7 @@ func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListParams) 
 	}
 	return out, err
 }
-func (n *discoveryNative) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *discoveryNative) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	panic("discovery must inspect the directory without enumerating children")
 }
 
@@ -95,7 +95,7 @@ func leasedWorkspace(t *testing.T, f stateFixture, lease capabilityport.Executio
 	}
 	s := workspacesvc.New(workspacesvc.Deps{
 		Clock: f.clock,
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	return s
 }
@@ -477,7 +477,7 @@ type leaseNative struct {
 	reads int
 }
 
-func (n *leaseNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *leaseNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads++
 	out, err := n.Workspace.Read(ctx, r)
 	if n.hook != nil {

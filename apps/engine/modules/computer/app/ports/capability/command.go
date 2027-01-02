@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-type CommandFindParams struct {
+type FindCommandParams struct {
 	Operation string
 	Reader    ProcessReader
 }
@@ -30,9 +30,9 @@ type Commands interface {
 	Ready() bool
 	// Begin admits one attempt and claims its operation ID. A refused claim
 	// finishes the attempt before the start.
-	Begin(context.Context, CommandAttempt) (StartedCommand, error)
-	// Find is the operation as one look at the ledger answers it to Reader.
-	Find(CommandFindParams) (*FoundCommand, error)
+	Begin(context.Context, CommandAttempt) (StartingAttempt, error)
+	// FindCommand is the operation as one look at the ledger answers it to Reader.
+	FindCommand(FindCommandParams) (*FindCommandResult, error)
 	// Control claims the cancellation of the operation for Slot, unless its
 	// child already exited.
 	Control(ControlParams) (CommandControl, error)
@@ -62,8 +62,8 @@ type RunParams struct {
 	KeepOpen  bool
 }
 
-// StartedCommand is the live attempt while it starts.
-type StartedCommand interface {
+// StartingAttempt is the live attempt while it starts.
+type StartingAttempt interface {
 	// Originate keeps the original scope and answers the journal's reservation
 	// for it. A refusal finishes the attempt before the start.
 	Originate(process.ConnectorScope) (repoport.ProcessReservation, error)
@@ -74,8 +74,8 @@ type StartedCommand interface {
 	Run(ctx context.Context, run RunParams) (handle string, err error)
 }
 
-// FoundCommand is one operation as a read finds it.
-type FoundCommand struct {
+// FindCommandResult is one operation as a read finds it.
+type FindCommandResult struct {
 	Reader  FencedReader
 	Journal repoport.ProcessJournal
 	// Process and Workspace are the live command, where it is neither missing
@@ -86,12 +86,12 @@ type FoundCommand struct {
 	// no attempt.
 	Missing bool
 	// Stored is a command whose output is in the journal only.
-	Stored *StoredCommand
+	Stored *StoredProcess
 }
 
-// StoredCommand is what an attempt keeps of a published result whose output it
+// StoredProcess is what an attempt keeps of a published result whose output it
 // no longer holds.
-type StoredCommand struct {
+type StoredProcess struct {
 	Facts       process.Completion
 	State       process.State
 	Publication string

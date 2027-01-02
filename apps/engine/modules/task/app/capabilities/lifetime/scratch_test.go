@@ -9,12 +9,13 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	directory, lifetime := &working{}, &ending{}
 	opens := 0
-	shared := New(directory, func() (capabilityport.Profile, error) { opens++; return lifetime, nil }, context.WithTimeout, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { opens++; return lifetime, nil }), systemclock.System{}, time.Now)
 	var both sync.WaitGroup
 	for range 8 {
 		both.Add(1)

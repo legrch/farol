@@ -35,6 +35,7 @@ import (
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -171,10 +172,10 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		Documents:   files,
 		History:     store,
 		Tasks:       tasks,
-		NewID:       func() string { return writtenComputer },
+		IDs:         fixtureIDs(func() string { return writtenComputer }),
 		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		Publication: unconnected.HoldPublication,
+		Deadlines:   systemclock.System{},
+		Reservation: taskHolds{unconnected},
 	})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
@@ -182,6 +183,10 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
 	if !writer.Attach(served) {
 		t.Fatal("not bound")
+	}
+	// Only the explicit publications below may retry the controlled reads.
+	if err := writer.StopOwnWork(ctx); err != nil {
+		t.Fatal(err)
 	}
 	methods := settingsMethods(t, writer, invocation.Claims())
 	// answer is one publication asked over the wire, window what the window is
@@ -313,10 +318,10 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		Documents:   files,
 		History:     store,
 		Tasks:       tasks,
-		NewID:       func() string { return writtenComputer },
+		IDs:         fixtureIDs(func() string { return writtenComputer }),
 		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		Publication: unconnected.HoldPublication,
+		Deadlines:   systemclock.System{},
+		Reservation: taskHolds{unconnected},
 	})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
@@ -480,4 +485,22 @@ func shownText(t *testing.T, encoded *string) string {
 		t.Fatal(err)
 	}
 	return string(text)
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
+}
+
+type taskHolds struct {
+	*reservationcap.Capability
+}
+
+func (h taskHolds) HoldPublication(ctx context.Context) *capabilityport.HoldPublicationResult {
+	release, refusal := h.Capability.HoldPublication(ctx)
+	return &capabilityport.HoldPublicationResult{
+		Release: release,
+		Refused: refusal,
+	}
 }

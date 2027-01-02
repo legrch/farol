@@ -29,6 +29,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	holding "github.com/legrch/farol/tests/support/admission"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -115,11 +116,11 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	}
 	// The profile has no mutation owner or shell, as on a read-only launch.
 	shared := container.NewConnectorShared(ctx, s.root.shared(), s.root.root, s.root.typed,
-		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
-		func() computercapabilityport.ShellSelection { return nil },
+		computerfixture.Writer(func() writecap.Writer { return writecap.Writer{} }), computerfixture.Commands(func() commandcap.Writer { return commandcap.Writer{} }),
+		func() computercapabilityport.ShellSelector { return nil },
 		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, p.store.clock, systemclock.System{})
 	var err error
-	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(journal), start))
+	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, nil, nil, holding.Restriction(journal), start))
 	if err != nil {
 		t.Fatal(err)
 	}

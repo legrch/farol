@@ -84,12 +84,10 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 				w, s := newWorld(t, c.document)
 				w.running = c.command.Repairs()
 				maps.Copy(w.answers, c.answers)
-				s.deps.Shipped = func() *tunnel.Executable {
-					return &tunnel.Executable{
-						Path:   "/shipped",
-						SHA256: build,
-					}
-				}
+				s.deps.Shipped = shippedClient{executable: &tunnel.Executable{
+					Path:   "/shipped",
+					SHA256: build,
+				}}
 				return w, s
 			}
 			w, s := world()
@@ -219,4 +217,10 @@ func TestResumeStartIntents(t *testing.T) {
 			t.Errorf("%+v: intent %d", test, got)
 		}
 	}
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
 }

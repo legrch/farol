@@ -172,7 +172,7 @@ func (s *Capability) proof(state *lifecycle.State) capabilityport.LaunchState {
 		Stop:     state.Stops(),
 	}}
 	if confirmed, ok := state.Proof(); ok {
-		result.Proof = &capabilityport.StopProof{
+		result.Proof = &capabilityport.ProvenStop{
 			Lifetime:    s.id,
 			Stop:        confirmed.Stop,
 			Preparation: confirmed.Preparation,

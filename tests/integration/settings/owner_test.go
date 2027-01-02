@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 type ownerRoot struct {
@@ -52,42 +53,40 @@ func ownerWrites() capabilityport.MutationOwners {
 // ownerInputs is one complete root, its claim set and the write owners.
 type ownerInputs struct {
 	mutationcap.Deps
-	Claim  func(string) error
+	Claim  capabilityport.Operations
 	Claims *claimcap.Capability
 }
 
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        &sync.Mutex{},
-		Revoked:     func() bool { return false },
-		Valid:       func(string) bool { return true },
-		Unavailable: workspace.Unavailable,
+		Gate:    &sync.Mutex{},
+		Revoked: computerfixture.Revoked(func() bool { return false }),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return ownerInputs{Deps: mutationcap.Deps{
 		ID: mutationcap.RootOf(&ownerRoot{"root"}),
-		Identity: func() authority.PublicationIdentity {
+		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:  "profile",
 				OwnerID:    "owner",
 				ComputerID: "computer",
 			}
-		},
-		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+		}),
+		Renew: computerfixture.Refresh(func(context.Context) error { return nil }),
+		Authority: computerfixture.Approval(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
-		},
-		Clock:    func() clock.Clock { return nil },
+		}),
+		Clock:    computerfixture.Clock(func() clock.Clock { return nil }),
 		Fallback: ownerClock{time.Unix(1, 0)},
 		Writes:   ownerWrites(),
 	},
-		Claim: func(id string) error {
+		Claim: computerfixture.Consume(func(id string) error {
 			err := claims.Claim(context.Background(), id)
 			return err
-		},
+		}),
 		Claims: claims}
 }
 
@@ -101,12 +100,12 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"clock":     func(d *ownerInputs) { d.Clock = nil },
 		"fallback":  func(d *ownerInputs) { d.Fallback = nil },
 		"profile": func(d *ownerInputs) {
-			d.Identity = func() authority.PublicationIdentity {
+			d.Identity = computerfixture.Identity(func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{
 					OwnerID:    "owner",
 					ComputerID: "computer",
 				}
-			}
+			})
 		},
 		"repository": func(d *ownerInputs) { d.Writes.Repository = nil },
 		"native":     func(d *ownerInputs) { d.Writes.Native = nil },
@@ -187,19 +186,19 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	d := ownerDependencies(t)
 	name, now := "owner", clock.Clock(nil)
-	d.Identity = func() authority.PublicationIdentity {
+	d.Identity = computerfixture.Identity(func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{
 			ProfileID:  "profile",
 			OwnerID:    name,
 			ComputerID: "computer",
 		}
-	}
-	d.Clock = func() clock.Clock { return now }
+	})
+	d.Clock = computerfixture.Clock(func() clock.Clock { return now })
 	var requested identity.Publication
-	d.Authority = func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	d.Authority = computerfixture.Approval(func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
-	}
+	})
 	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
@@ -232,8 +231,8 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	d := ownerDependencies(t)
 	renewed, claimed := 0, 0
-	d.Renew = func(context.Context) error { renewed++; return nil }
-	d.Claim = func(string) error { claimed++; return nil }
+	d.Renew = computerfixture.Refresh(func(context.Context) error { renewed++; return nil })
+	d.Claim = computerfixture.Consume(func(string) error { claimed++; return nil })
 	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
@@ -258,8 +257,8 @@ type exchangeStore struct {
 func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 	d := ownerDependencies(t)
 	renewed, claimed := 0, 0
-	d.Renew = func(context.Context) error { renewed++; return nil }
-	d.Claim = func(string) error { claimed++; return nil }
+	d.Renew = computerfixture.Refresh(func(context.Context) error { renewed++; return nil })
+	d.Claim = computerfixture.Consume(func(string) error { claimed++; return nil })
 	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
@@ -321,13 +320,13 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 		t.Fatal("retirement left the ledger open", admitted.Refusal, err)
 	}
 	d = ownerDependencies(t)
-	d.Identity = func() authority.PublicationIdentity {
+	d.Identity = computerfixture.Identity(func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{
 			ProfileID:  "00000000-0000-4000-8000-000000000001",
 			OwnerID:    "owner",
 			ComputerID: "00000000-0000-4000-8000-000000000002",
 		}
-	}
+	})
 	complete, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)

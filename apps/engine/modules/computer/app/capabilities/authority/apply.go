@@ -41,7 +41,7 @@ func (s *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	if cmd.Codex != nil {
 		return result, s.choose(ctx, cmd, result)
 	}
-	writer, change, read := s.read(ctx, cmd, result)
+	turn, change, read := s.read(ctx, cmd, result)
 	if !read {
 		result.Status, result.Code = Refused, codeInput
 		return result, nil
@@ -56,9 +56,9 @@ func (s *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	// of a folder also writes when it fails and before it has succeeded, so it is no
 	// such write.
 	if cmd.Verify == nil {
-		writer = writer.byOwner()
+		turn = turn.byOwner()
 	}
-	return result, writer.admitted(ctx, change, result)
+	return result, turn.admitted(ctx, change, result)
 }
 
 // choose has the Codex of one command checked and saves what was found under
@@ -104,16 +104,16 @@ func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *Apply
 		result.Status = Done
 		return nil
 	}
-	writer := Writer{
-		Authority: s,
-		Apply:     checked.Apply,
-		Announce:  checked.Announce,
+	turn := writer{
+		authority: s,
+		apply:     checked.Apply,
+		announce:  checked.Announce,
 	}
 	// The record of a failure is not the owner's write; see Apply.
 	if checked.Found != nil {
-		writer = writer.byOwner()
+		turn = turn.byOwner()
 	}
-	if err := writer.admitted(ctx, ChangeCommand{Command: parsed}, result); err != nil {
+	if err := turn.admitted(ctx, ChangeCommand{Command: parsed}, result); err != nil {
 		return err
 	}
 	if result.Status == Done {
@@ -123,9 +123,9 @@ func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *Apply
 }
 
 // admitted makes the change of one command and answers it.
-func (w Writer) admitted(ctx context.Context, cmd ChangeCommand, result *ApplyResult) error {
-	w.Authority.deps.Commanded(ctx, false)
-	defer w.Authority.deps.Commanded(ctx, true)
+func (w writer) admitted(ctx context.Context, cmd ChangeCommand, result *ApplyResult) error {
+	w.authority.deps.Connection.Commanded(ctx, capabilityport.CommandedParams{Answered: false})
+	defer w.authority.deps.Connection.Commanded(ctx, capabilityport.CommandedParams{Answered: true})
 	changed, err := w.Change(ctx, cmd)
 	if err != nil {
 		return err
@@ -138,18 +138,18 @@ func (w Writer) admitted(ctx context.Context, cmd ChangeCommand, result *ApplyRe
 // read reads one command; false where it is none. A command names what is admitted
 // and recorded in the stop's journal, and the change beside it what is then
 // written, so both have to say the same. The owner of the folders fills result.
-func (s *Capability) read(ctx context.Context, cmd ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
+func (s *Capability) read(ctx context.Context, cmd ApplyCommand, result *ApplyResult) (writer, ChangeCommand, bool) {
 	command, ok := request.Effect(cmd).Validate()
 	if !ok {
-		return Writer{}, ChangeCommand{}, false
+		return writer{}, ChangeCommand{}, false
 	}
-	writer := Writer{Authority: s}
+	turn := writer{authority: s}
 	out := ChangeCommand{Command: command}
 	switch {
 	case cmd.Add != nil:
-		writer.Apply = s.add(*cmd.Add, result)
+		turn.apply = s.add(*cmd.Add, result)
 	case cmd.Verify != nil:
-		writer.Apply = s.verify(*cmd.Verify, result)
+		turn.apply = s.verify(*cmd.Verify, result)
 	default:
 		change := *cmd.Change
 		// The guide already classified its steps. For a direct command the
@@ -161,12 +161,12 @@ func (s *Capability) read(ctx context.Context, cmd ApplyCommand, result *ApplyRe
 		out.reduceCommands = change.ReduceOnly
 		owned, err := request.Owned(change, s.deps.BuildID)
 		if err != nil {
-			return Writer{}, ChangeCommand{}, false
+			return writer{}, ChangeCommand{}, false
 		}
-		writer.Apply = s.recording(owned)
-		writer.Announce = func(ctx context.Context) func(bool) string { return s.deps.Records.Announce(ctx, owned) }
+		turn.apply = s.recording(owned)
+		turn.announce = func(ctx context.Context) func(bool) string { return s.deps.Records.Announce(ctx, owned) }
 	}
-	return writer, out, true
+	return turn, out, true
 }
 
 // recording makes one change of the settings once it is admitted.

@@ -22,7 +22,7 @@ func (c *Capability) Settle(ctx context.Context) {
 		changes := c.changes.drained()
 		c.mu.Unlock()
 		began := c.clock.Now()
-		wait, cancel := c.within(ctx, began.Add(c.patience))
+		wait, cancel := c.deadlines.WithDeadline(ctx, began.Add(c.patience))
 		defer cancel()
 		c.settled = gate.Wait(wait, changes)
 		c.left = c.total - c.clock.Now().Sub(began)

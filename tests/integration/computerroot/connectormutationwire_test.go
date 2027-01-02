@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // Actual registered wire handlers and Go owners; the endpoint, filesystem and
@@ -1205,19 +1206,18 @@ func unranMutation(t *testing.T, s *computerConnector, path string) *writecap.At
 	t.Helper()
 	l := new(refusingLedger)
 	deps, _, _ := chatMutationDependencies()
-	writes := writecap.New(writecap.Deps{Writer: func() writecap.Writer {
+	writes := writecap.New(writecap.Deps{Writer: computerfixture.Writer(func() writecap.Writer {
 		return writecap.Writer{
 			Records: refusingRecords{ledger: l},
 			Joined:  true,
 		}
-	}})
+	})})
 	c := mutationsvc.New(mutationsvc.Deps{
 		Writes:   writes,
-		Valid:    envelope.ValidID,
-		Identity: func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{} },
-		Digester: func() clientport.MutationDigester { return deps.Digester },
-		Clock:    s.root.publicationClock,
-		Engine:   func() capabilityport.MutationEngine { return mutationcap.New(mutationcap.Deps{}) },
+		Identity: computerfixture.Connector(func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{} }),
+		Digester: computerfixture.Digester(func() clientport.MutationDigester { return deps.Digester }),
+		Clock:    computerfixture.Clock(s.root.publicationClock),
+		Engine:   computerfixture.Engine(func() capabilityport.MutationEngine { return mutationcap.New(mutationcap.Deps{}) }),
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{

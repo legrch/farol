@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
@@ -23,11 +24,11 @@ func (s *Capability) Lease(ctx context.Context, record identity.Publication) (ca
 
 func (s *Capability) lease(ctx context.Context, record identity.Publication) (*lease, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, s.disclosed(false, s.unavailable())
+		return nil, s.disclosed(false, workspace.Unavailable())
 	}
 	p, unknown := s.snapshot()
 	if unknown || p == nil || p.Publication != record {
-		return nil, s.disclosed(false, s.unavailable())
+		return nil, s.disclosed(false, workspace.Unavailable())
 	}
 	return &lease{
 		root:        s,
@@ -57,7 +58,7 @@ var _ capabilityport.CurrentOwnerApproval = (*lease)(nil)
 func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
 	s := l.root
 	if ctx == nil || ctx.Err() != nil || inspect == nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	// A renewal publishes to the same Store, then acknowledges its current
 	// projection under this barrier. Never expose an unacknowledged new expiry.
@@ -65,32 +66,32 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	defer s.projection.RUnlock()
 	fence, err := strconv.ParseUint(l.publication.Fence, 10, 64)
 	if err != nil || fence == 0 {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	published, err := strconv.ParseUint(l.publication.StoreRevision, 10, 64)
 	if err != nil || published == 0 {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return s.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
 		return s.WithCurrent(ctx, func(held publication.Current) error {
-			named := s.identity()
+			named := s.identity.PublicationIdentity()
 			if !held.Matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
 				current.OwnerID != named.OwnerID || current.ComputerID != named.ComputerID ||
 				status.Generation != l.approval.Generation ||
 				!authority.SameApprovalPolicy(*current, l.approval) ||
 				!current.ExpiresAt.Equal(held.Known.Expiry()) || ctx.Err() != nil {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			if status.Revision < held.Known.RefreshCount {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			// Only acknowledged expiry-only commits are transparent to a fixed
 			// Settings lease. Every other Store revision still invalidates it.
 			revision := status.Revision - held.Known.RefreshCount
 			if l.observed && l.revision != revision {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			l.revision, l.observed = revision, true
 			copy := current.Clone()

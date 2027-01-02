@@ -77,3 +77,12 @@ type MutationObserveParams struct {
 type MutationObserver interface {
 	Observe(context.Context, MutationObserveParams) (*mutation.ConnectorOutcome, error)
 }
+
+type SettingsWriters interface {
+	SettingsEngine() SettingsEngine
+	Sizes() clientport.MutationDigester
+}
+type MutationWriters interface {
+	Engine() MutationEngine
+	Digester() clientport.MutationDigester
+}

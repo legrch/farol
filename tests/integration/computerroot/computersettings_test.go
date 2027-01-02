@@ -635,7 +635,7 @@ type settingsScriptedNative struct {
 	failure error
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {

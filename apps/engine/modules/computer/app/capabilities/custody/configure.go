@@ -99,7 +99,7 @@ func (c *Capability) configure(ctx context.Context, binding *connector.KeyBindin
 
 // absent proves that no client runs, not even one an earlier core left.
 func (c *Capability) absent(ctx context.Context, state connector.Process) bool {
-	return !state.Running && !state.Unresolved && c.deps.Left != nil && c.deps.Left(ctx) == nil
+	return !state.Running && !state.Unresolved && c.deps.Tunnel != nil && c.deps.Tunnel.Left(ctx) == nil
 }
 
 // retunnel saves the tunnel beside the key that is already there.

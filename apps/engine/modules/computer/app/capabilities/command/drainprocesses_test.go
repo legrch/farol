@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -11,14 +12,15 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
-	retired := errors.New("retired")
+	retired := mutation.ProcessRetirement()
 	h := newHarness(t)
-	h.d.Retirement = func() error { return retired }
+
 	c := h.capability()
 	done := make(chan struct{})
 	close(done)
@@ -33,7 +35,7 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 		Origin:         commandfixture.Scope(),
 		CollectionDone: done,
 	}.Attempt(), false)
-	if err := c.DrainProcesses(context.Background()); !errors.Is(err, retired) || !h.l.State.Frozen {
+	if err := c.DrainProcesses(context.Background()); !reflect.DeepEqual(err, retired) || !h.l.State.Frozen {
 		t.Fatal("unsettled process passed retirement", err)
 	}
 	h.l.State.Retired = errors.New("earlier")
@@ -45,7 +47,7 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 func TestDrainFencesAProcessWithoutACollector(t *testing.T) {
 	h := newHarness(t)
 	h.stage("operation", staged{Origin: commandfixture.Scope()}.Attempt(), true)
-	if err := h.capability().DrainProcesses(context.Background()); commandfixture.FailureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" || h.l.State.Retired == nil {
+	if err := h.capability().DrainProcesses(context.Background()); !reflect.DeepEqual(err, mutation.ProcessRetirement()) || h.l.State.Retired == nil {
 		t.Fatal("collector-less process passed retirement", err)
 	}
 }
@@ -146,11 +148,11 @@ func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 }
 
 func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
-	root := New(Deps{Valid: func(string) bool { return true }})
+	root := New(Deps{})
 	if err := root.DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}
-	if c, err := root.read(); err != nil || c.d.Ledger != nil || c.d.Journal != nil || c.d.Valid == nil {
+	if c, err := root.read(); err != nil || c.d.Ledger != nil || c.d.Journal != nil {
 		t.Fatal(c.d, err)
 	}
 }
@@ -162,7 +164,7 @@ func TestAnUnreadableLedgerCannotDrain(t *testing.T) {
 		"no view": {},
 	} {
 		root := rootOver(h, records)
-		if err := root.DrainProcesses(context.Background()); err == nil || err.Error() != "retired" {
+		if err := root.DrainProcesses(context.Background()); err == nil || !reflect.DeepEqual(err, mutation.ProcessRetirement()) {
 			t.Fatal(name, "an unreadable ledger was reported drained", err)
 		}
 	}
@@ -186,7 +188,7 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 	}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	if err := root.DrainProcesses(bounded); err == nil || err.Error() != "retired" {
+	if err := root.DrainProcesses(bounded); err == nil || !reflect.DeepEqual(err, mutation.ProcessRetirement()) {
 		t.Fatal("a running command was drained", err)
 	}
 	// Nor does it publish a child's result.

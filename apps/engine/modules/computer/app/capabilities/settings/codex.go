@@ -67,7 +67,7 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 		}
 		canonical := ""
 		if s.deps.CodexFiles != nil {
-			look, done := s.deps.WithTimeout(ctx, lookLimit)
+			look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)
 			canonical = s.deps.CodexFiles.Canonical(look, pick.Path)
 			done()
 		}
@@ -125,7 +125,7 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 	if s.deps.Codex == nil {
 		return settings.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
 	}
-	bounded, done := s.deps.WithTimeout(ctx, choiceLimit)
+	bounded, done := s.deps.Deadlines.WithTimeout(ctx, choiceLimit)
 	defer done()
 	var found settings.Checked
 	var refused *settings.SchemaRefusal
@@ -146,7 +146,7 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 	}
 	// Nothing ends the reading of a file on a volume that hangs. What it comes to
 	// is read by nobody, and nothing runs after it.
-	ending, ended := s.deps.WithTimeout(context.WithoutCancel(ctx), endLimit)
+	ending, ended := s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), endLimit)
 	defer ended()
 	select {
 	case <-over:
@@ -161,7 +161,7 @@ func (s *Capability) missing(ctx context.Context) string {
 	if saved == "" || s.deps.CodexFiles == nil {
 		return ""
 	}
-	look, done := s.deps.WithTimeout(ctx, lookLimit)
+	look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)
 	defer done()
 	if !s.deps.CodexFiles.Missing(look, saved) {
 		return ""

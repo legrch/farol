@@ -47,6 +47,11 @@ type AdmissionStanding interface {
 	Store(*task.Standing)
 }
 
+// AdmissionStandings makes the empty cell of one owner.
+type AdmissionStandings interface {
+	New() AdmissionStanding
+}
+
 // ProfileFlag is an atomic boolean that never waits for the profile gate.
 type ProfileFlag interface {
 	Load() bool

@@ -7,7 +7,6 @@ import (
 	chatconversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	recoveryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -15,7 +14,6 @@ import (
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
-	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
@@ -203,10 +201,6 @@ func (r *container) begin(ctx context.Context, initial, drained bool, start func
 	if err != nil {
 		return err
 	}
-	before := lifecyclecap.Predecessor{
-		Root:   computer.Path,
-		Await:  accessrepo.Await,
-		HeldBy: descriptor.HeldBy,
-	}
+	before := accessrepo.Predecessor{Root: computer.Path}
 	return r.launch.lifetime.Relaunch(ctx, before, initial, drained, start, r.settleStop)
 }

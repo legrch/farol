@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -303,9 +304,9 @@ func (n *discoveryWorkspace) Inspect(ctx context.Context, r clientport.ListParam
 	return out.Binding, nil
 }
 
-func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	n.lists++
-	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+	return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
 		Root:             r.Workspace.Root,
 		ApprovedRoot:     r.Workspace.ApprovedRoot,
@@ -313,11 +314,11 @@ func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListParams) (*
 		ApprovedPhysical: discoveryWitness,
 	}}, nil
 }
-func (n *discoveryWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *discoveryWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads++
 	switch r.RelativePath {
 	case "AGENTS.md":
-		return &clientport.ReadResponse{
+		return &clientport.ReadResult{
 			Text:             "🌊",
 			Bytes:            4,
 			SHA256:           strings.Repeat("a", 64),
@@ -589,7 +590,7 @@ func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
 	route := &workspacefixture.Route{}
 	unleased := workspacesvc.New(workspacesvc.Deps{
 		Clock: fake.Clock{},
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	for _, found := range discoveries(t) {
 		calls := 0

@@ -9,7 +9,6 @@ import (
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
@@ -49,7 +48,7 @@ func NewChatIngress(chat *lifecyclecap.Capability, peer wire.Context, holder str
 		BackendGeneration: peer.BackendGeneration,
 		OwnerID:           holder,
 		Resolver:          selectioncap.New(),
-		Owners:            approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
+		Owners:            approvalcap.Owners{},
 		Consent:           consentcap.New(modelclient.Client{}),
 		Clock:             systemclock.System{},
 		IDs:               identityclient.New(envelope.NewID),

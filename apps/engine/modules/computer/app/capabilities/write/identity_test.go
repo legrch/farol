@@ -8,7 +8,7 @@ import (
 
 func TestIdentityIsReadWhenCalled(t *testing.T) {
 	owner := "first"
-	c := New(Deps{Identity: func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: owner} }})
+	c := New(Deps{Identity: identityStub(func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: owner} })})
 	owner = "later"
 	if c.Identity().OwnerID != "later" {
 		t.Fatal(c.Identity())

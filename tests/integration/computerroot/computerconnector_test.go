@@ -45,6 +45,7 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/socket"
 	holding "github.com/legrch/farol/tests/support/admission"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -67,9 +68,9 @@ func composeConnector(ctx context.Context, composed *ComputerIngress, journal co
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
 func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers clientport.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error), originalStop repoport.OriginalStopValidator, restriction repoport.StopRestriction) (*computerConnector, error) {
-	shared := container.NewConnectorShared(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
+	shared := container.NewConnectorShared(ctx, composed.shared(), composed.root, composed.typed, computerfixture.Writer(composed.lateEdits), computerfixture.Commands(composed.lateCommands), composed.lateShell,
 		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, now, timers)
-	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, nil, originalStop, holding.Restriction(restriction), start))
+	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, nil, originalStop, holding.Restriction(restriction), start))
 	if err != nil {
 		return nil, err
 	}
@@ -1420,10 +1421,10 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	var launched computercapabilityport.ConnectorLaunch
 	access.onPublish = func(launch computercapabilityport.ConnectorLaunch) { launched = launch }
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
@@ -1866,9 +1867,9 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	host := []string{
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
@@ -2286,9 +2287,9 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	got := routeRefusals("host", s.Methods())
 	got = append(got, routeRefusals("ingress", s.root.Methods())...)
 	connectorOpen(t, s, "open", in)
@@ -2342,10 +2343,10 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+				s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
-				}
+				})
 			}
 			access.onPublish = func(launch computercapabilityport.ConnectorLaunch) {
 				// Full commands need no restricted shell.

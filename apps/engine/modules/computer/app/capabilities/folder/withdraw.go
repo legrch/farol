@@ -31,7 +31,7 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 		return out
 	}
 	defer release()
-	facts := s.deps.Facts()
+	facts := s.deps.Desktop.LaunchFacts()
 	state, shown := s.state(ctx)
 	if !shown {
 		out.Status, out.Code = connector.RecordRefused, folder.CodeUnavailable
@@ -39,7 +39,7 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	}
 	// The looks end with the caller, so that a Quit does not wait for a volume that
 	// hangs: a folder that was not measured keeps its check.
-	waiting, stop := s.deps.WithTimeout(ctx, folder.ReadLimit)
+	waiting, stop := s.deps.Deadlines.WithTimeout(ctx, folder.ReadLimit)
 	defer stop()
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
@@ -141,7 +141,7 @@ func (s *Capability) lookAt(ctx context.Context, folders []snapshot.Workspace) m
 			continue
 		}
 		looks[w.WorkspaceID] = s.measure(w.Root)
-		alone, stop := s.deps.WithTimeout(ctx, lookAlone)
+		alone, stop := s.deps.Deadlines.WithTimeout(ctx, lookAlone)
 		looks[w.WorkspaceID].ended(alone)
 		stop()
 	}

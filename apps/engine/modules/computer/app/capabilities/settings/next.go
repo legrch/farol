@@ -34,7 +34,7 @@ func (s *Capability) Next(ctx context.Context, after uint64, settled bool) *Awai
 // authority works outside the owner's turn, so it is looked for before the read and
 // after it.
 func (s *Capability) behindChanges(ctx context.Context) *Awaited {
-	changing := func() bool { return s.deps.Changing != nil && s.deps.Changing() }
+	changing := func() bool { return s.deps.Reservation != nil && s.deps.Reservation.Changing() }
 	if changing() {
 		return &Awaited{Unsettled: true}
 	}

@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -30,7 +31,7 @@ func (s *Service) Acquire(_ context.Context, cmd AcquireCommand) (*AcquireResult
 	if release == nil {
 		return result, nil
 	}
-	result.Status, result.Code, result.ID = connector.RecordDone, "", s.deps.NewID()
+	result.Status, result.Code, result.ID = connector.RecordDone, "", s.deps.IDs.NewID()
 	s.keep(cmd.Connection, result.ID, release)
 	return result, nil
 }
@@ -60,5 +61,5 @@ func (s *Service) keep(connection context.Context, id string, release func()) {
 	s.names.Lock()
 	defer s.names.Unlock()
 	s.named[id] = taken
-	taken.forget = s.deps.AfterFunc(connection, func() { s.end(id, taken.connection) })
+	taken.forget = s.deps.Timers.AfterFunc(connection, clientport.AfterFuncParams{Release: func() { s.end(id, taken.connection) }})
 }

@@ -867,10 +867,9 @@ func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        probe,
-		Revoked:     root.revoked,
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Gate:    probe,
+		Revoked: root,
+		Bar:     root,
 	})
 	if err != nil {
 		t.Fatal(err)

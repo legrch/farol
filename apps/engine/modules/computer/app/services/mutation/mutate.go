@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -32,7 +33,7 @@ type MutateResult struct {
 func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult, error) {
 	c := on.c
 	engines, ready := c.ready()
-	if !ready || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
+	if !ready || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !identity.OperationID(cmd.OperationID) || !identity.OperationID(cmd.CallID) {
 		return nil, mutation.InvalidRequest()
 	}
 	request := cmd.Request
@@ -43,7 +44,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	// Without a digester nothing can measure the request, nor run it.
 	var digester clientport.MutationDigester
 	if c.d.Digester != nil {
-		digester = c.d.Digester()
+		digester = c.d.Digester.Digester()
 	}
 	if digester == nil {
 		return nil, mutation.InvalidRequest()
@@ -63,7 +64,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if err != nil || callGeneration > mutation.MaxSafeInteger {
 		return nil, mutation.InvalidRequest()
 	}
-	operation, id := cmd.OperationID, c.d.Identity()
+	operation, id := cmd.OperationID, c.d.Identity.Identity()
 	h := on.slot.Host()
 	if !h.Client.Valid() {
 		return nil, mutation.InvalidRequest()

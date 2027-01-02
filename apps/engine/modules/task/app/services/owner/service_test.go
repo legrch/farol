@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -57,6 +58,35 @@ func (e *engine) owner(ways capabilityport.HandoffOwners) *Service { return serv
 // switchedOff takes everything from the connector: no right and no route.
 func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
+}
+
 // connector is the connector's service of the same run, over a slot that may ask
 // everything: it makes the tasks an owner is told of.
 func (e *engine) connector() *handoffsvc.Service {
@@ -65,8 +95,11 @@ func (e *engine) connector() *handoffsvc.Service {
 
 func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 	end := time.Now().Add(time.Hour)
-	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
-		return end, handofffixture.Allowed, nil
+	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
+		return &capabilityport.HandoffLease{
+			Deadline: end,
+			Current:  handofffixture.Allowed,
+		}, nil
 	}
 	return handoffsvc.New(handoffsvc.Deps{
 		Rights: task.HandoffRights{
@@ -80,22 +113,24 @@ func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 		Revisions: e,
 		Clock:     e,
 		// The engine's clock stands still, so a look ends after its share of it.
-		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
+		Deadlines: serviceDeadline(func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
 			if until.Equal(end) {
 				return context.WithCancel(ctx)
 			}
 			return e.Within(ctx, until)
-		},
+		}),
 		Slot: capabilityport.HandoffSlot{
-			Client:    client,
-			Read:      lease,
-			Write:     lease,
-			Published: handofffixture.Allowed,
-			Project: func(ctx context.Context, project publication.AgentProject) (bool, error) {
-				return e.Project(ctx, project)
-			},
-			Stopped: func(context.Context) func(context.Context) bool {
-				return func(context.Context) bool { return false }
+			Client: client,
+			Access: &lent{
+				admit: func(ctx context.Context, project publication.AgentProject) (bool, error) {
+					return e.Project(ctx, project)
+				},
+				read:      lease,
+				write:     lease,
+				published: handofffixture.Allowed,
+				stopped: func(context.Context) func(context.Context) bool {
+					return func(context.Context) bool { return false }
+				},
 			},
 		},
 	})
@@ -367,25 +402,24 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capabilityport.Hand
 	e := handofffixture.Start(t)
 	s := &running{}
 	s.lifetime = handoffcap.New(handoffcap.Deps{
-		Rights:       rights,
-		Clock:        wall{},
-		WithDeadline: context.WithDeadline,
-		Open: func(func()) (capabilityport.HandoffParts, error) {
+		Rights:    rights,
+		Clock:     wall{},
+		Deadlines: systemclock.System{},
+		Open: serviceOpener(func(func()) (capabilityport.HandoffParts, error) {
 			s.opens++
 			if s.opening != nil {
 				return capabilityport.HandoffParts{}, s.opening
 			}
 			return e.Ports(e.Saved, func() {}), nil
-		},
-		WithTimeout: context.WithTimeout,
-		Agents:      idle,
-		Daemon:      idle,
-		Discovery:   idle,
-		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
+		}),
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Lifetime: serviceRetirement(func(ctx context.Context, join func(context.Context) bool) error {
 			s.retired.Add(1)
 			join(ctx)
 			return nil
-		},
+		}),
 	})
 	s.Service = New(Deps{
 		Run:    s.lifetime,
@@ -396,8 +430,12 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capabilityport.Hand
 	return s
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
@@ -435,4 +473,26 @@ func owners(taskID string) task.ExecutionAdmission {
 		},
 		State: task.AdmissionClosed,
 	}
+}
+
+type serviceDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+
+func (f serviceDeadline) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return f(ctx, end)
+}
+
+func (serviceDeadline) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
+type serviceOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f serviceOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}
+
+type serviceRetirement func(context.Context, func(context.Context) bool) error
+
+func (f serviceRetirement) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

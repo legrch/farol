@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // The limit question waits behind the session's work for limitBound at most: a
@@ -16,8 +18,8 @@ func TestTheLimitQuestionIsBounded(t *testing.T) {
 			return nil, ctx.Err()
 		}}
 		s := New(Deps{
-			Sessions:    sessions,
-			WithTimeout: context.WithTimeout,
+			Sessions:  sessions,
+			Deadlines: systemclock.System{},
 		})
 		began := time.Now()
 		if reached := s.LimitReached(context.Background()); reached != nil || time.Since(began) != limitBound {

@@ -14,7 +14,7 @@ import (
 // launch contract.
 func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) capabilityport.ConnectionAnswer {
 	deps := a.s.deps
-	runtimeID := deps.NewID()
+	runtimeID := deps.IDs.NewID()
 	a.effected = true
 	if !a.permitted() {
 		return a.withdrawn()
@@ -29,8 +29,8 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 		return a.end(domain.ErrConnectorStart)
 	}
 	request := capabilityport.StartSessionOpenParams{
-		RequestID:           deps.NewID(),
-		OperationID:         deps.NewID(),
+		RequestID:           deps.IDs.NewID(),
+		OperationID:         deps.IDs.NewID(),
 		RuntimeID:           runtimeID,
 		ComputerGeneration:  held.Computer.Generation,
 		ConnectorGeneration: held.Connector.Generation,

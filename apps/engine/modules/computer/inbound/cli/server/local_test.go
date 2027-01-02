@@ -153,12 +153,12 @@ func (e *localEngine) Join(_ context.Context, digest string) error {
 func (e *localEngine) opener(t *testing.T) *dispatchcap.Capability {
 	t.Helper()
 	opener, err := dispatchcap.New(dispatchcap.Deps{
-		Entry:       e,
-		Current:     e,
-		Root:        "/local",
-		Tools:       tools{engine: e.engine},
-		Timers:      clock.System{},
-		WithTimeout: context.WithTimeout,
+		Entry:     e,
+		Current:   e,
+		Root:      "/local",
+		Tools:     tools{engine: e.engine},
+		Timers:    clock.System{},
+		Deadlines: clock.System{},
 	})
 	if err != nil {
 		t.Fatal(err)

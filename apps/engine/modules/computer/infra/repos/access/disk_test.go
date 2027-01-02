@@ -253,8 +253,15 @@ func TestOpenDiskConstructorFailureClosesOnlyAcquiredDescriptions(t *testing.T) 
 
 func TestAwaitAnswersAContextAlsoWhereNoStoreStands(t *testing.T) {
 	before := context.Background()
-	ctx, err := Await(before, t.TempDir(), time.Second)
+	ctx, err := (Predecessor{Root: t.TempDir()}).Await(before, time.Second)
 	if err != nil || ctx == before {
 		t.Fatal(ctx, err)
+	}
+}
+
+func TestOnlyAContendedLockNamesAPredecessor(t *testing.T) {
+	before := Predecessor{}
+	if before.Held(nil) || before.Held(errors.New("other")) || !before.Held(fmt.Errorf("lock: %w", unix.EWOULDBLOCK)) {
+		t.Fatal("wrong predecessor")
 	}
 }

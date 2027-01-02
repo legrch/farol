@@ -12,7 +12,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -24,20 +24,18 @@ type Deps struct {
 	// Engine is the engine of each command.
 	Engine capabilityport.ProcessEngine
 	// Identity is the root's.
-	Identity func() clientport.ConnectorIdentity
+	Identity capabilityport.ConnectorHost
 	// Claim claims an operation ID in the root's one claim set.
-	Claim func(string) error
+	Claim capabilityport.Operations
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
-	Observe func(process.Seal) (clientport.ObservationWorkspace, error)
+	Observe clientport.ObservationSource
 	// Filter projects audit text; nil makes audit text unavailable.
-	Filter output.Filter
+	Filter clientport.TextMask
 	Timers clientport.Timers
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}
-	// Valid accepts an operation or handle identifier.
-	Valid func(string) bool
 }
 
 // Service is the connector process operations over one root's commands.
@@ -57,11 +55,11 @@ type Slotted struct {
 	c    *Service
 	slot capabilityport.Slot
 	// selected is the qualified shell producer of Shell, nil for none.
-	selected capabilityport.ShellSelection
+	selected capabilityport.ShellSelector
 }
 
 // For binds the slot and the shell the operations of one request run on.
-func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSelection) Slotted {
+func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSelector) Slotted {
 	return Slotted{
 		c:        c,
 		slot:     slot,
@@ -71,11 +69,11 @@ func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSele
 
 // slot reports a ready slot of this root.
 func (c *Service) slot(slot capabilityport.Slot) bool {
-	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
+	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity.Identity().ProfileID
 }
 
 func (c *Service) valid(id string) bool {
-	return c != nil && c.d.Valid != nil && c.d.Valid(id)
+	return c != nil && identity.OperationID(id)
 }
 
 func identifier(v string) bool {
@@ -114,14 +112,14 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 	if lease == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	identity := c.d.Identity()
+	host := c.d.Identity.Identity()
 	return &readLease{
 		Execution: lease,
 		scope: process.ReadScope{
 			ConnectionID:       on.slot.ConnectionID(),
 			Host:               on.slot.Host(),
-			OwnerID:            identity.OwnerID,
-			ComputerID:         identity.ComputerID,
+			OwnerID:            host.OwnerID,
+			ComputerID:         host.ComputerID,
 			ComputerGeneration: generation,
 		},
 	}, nil

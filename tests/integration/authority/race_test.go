@@ -216,13 +216,11 @@ func composed(t *testing.T) *around {
 	}
 	a := &around{racing: &racing{}}
 	a.saved = settingscap.New(settingscap.Deps{
-		BuildID:   buildID,
-		Documents: file,
-		NewID:     name,
-		Tasks:     unselected{},
-		Publication: func(ctx context.Context) (func(), string) {
-			return a.reservation.HoldPublication(ctx)
-		},
+		BuildID:     buildID,
+		Documents:   file,
+		IDs:         freshIDs(name),
+		Tasks:       unselected{},
+		Reservation: authorityHolds{area: a},
 	})
 	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
@@ -245,11 +243,11 @@ func composed(t *testing.T) *around {
 		Starts:      &a.stops,
 		Session:     world,
 		Slot:        s,
-		Ended:       func(bool) {},
+		Resume:      events{},
 		Desktop:     world,
-		Commanded:   func(context.Context, bool) {},
+		Connection:  events{},
 		Now:         time.Now,
-		NewID:       name,
+		IDs:         freshIDs(name),
 	})
 	a.records = a.saved
 	a.stops.Capability = startcap.New(startcap.Deps{
@@ -266,8 +264,8 @@ func composed(t *testing.T) *around {
 		Log:         unlogged{},
 		BuildID:     buildID,
 		Now:         time.Now,
-		NewID:       name,
-		RowID:       name,
+		IDs:         freshIDs(name),
+		RowIDs:      freshIDs(name),
 	})
 	return a
 }
@@ -411,19 +409,16 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(lead)
-			change, _ = (authoritycap.Writer{
-				Authority: changes,
-				Apply: func(ctx context.Context) (connector.Recorded, error) {
-					world.set(func() {
-						world.changing = true
-						if world.serving || world.running {
-							world.crossed = append(world.crossed, "a change beside a served connector")
-						}
-					})
-					defer world.set(func() { world.changing = false })
-					return saved.Record(ctx, rename), error(nil)
-				},
-			}).Change(ctx, authoritycap.ChangeCommand{Command: command})
+			change, _ = changes.Change(ctx, authoritycap.ChangeCommand{Command: command}, func(ctx context.Context) (connector.Recorded, error) {
+				world.set(func() {
+					world.changing = true
+					if world.serving || world.running {
+						world.crossed = append(world.crossed, "a change beside a served connector")
+					}
+				})
+				defer world.set(func() { world.changing = false })
+				return saved.Record(ctx, rename), error(nil)
+			})
 		})
 		both.Go(func() {
 			<-gun
@@ -465,4 +460,17 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 // lateStops is the owner of the starts, composed after the owner that asks it.
 type lateStops struct {
 	*startcap.Capability
+}
+
+type authorityHolds struct {
+	capabilityport.SettingsReservation
+	area *around
+}
+
+func (h authorityHolds) HoldPublication(ctx context.Context) *capabilityport.HoldPublicationResult {
+	release, refusal := h.area.reservation.HoldPublication(ctx)
+	return &capabilityport.HoldPublicationResult{
+		Release: release,
+		Refused: refusal,
+	}
 }

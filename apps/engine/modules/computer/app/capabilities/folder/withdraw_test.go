@@ -95,11 +95,11 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
 	delete(w.disk, "/farol-folders/c")
 	var bounds []time.Duration
-	s.deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	s.deps.Deadlines = withdrawTimeout(func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 		bounds = append(bounds, limit)
 		// Every bound, a fortieth of its length.
 		return context.WithTimeout(ctx, limit/40)
-	}
+	})
 	for range 2 {
 		answered := make(chan *connector.LaunchWithdrawal, 1)
 		go func() {
@@ -149,7 +149,7 @@ func TestAWithdrawalHoldsTheAuthorityToItsEnd(t *testing.T) {
 		}
 	}
 	w.writing = func() { held("written") }
-	s.deps.Facts = func() folder.Facts { held("asked"); return folder.Facts{} }
+	s.deps.Desktop = desktopFacts(func() folder.Facts { held("asked"); return folder.Facts{} })
 	result := s.Withdraw(context.Background())
 	if !result.Withdrawn || w.called("withdraw") != 1 || w.holding != 0 {
 		t.Fatalf("%+v %v held %d", result, w.calls, w.holding)
@@ -168,7 +168,7 @@ func TestNothingIsLookedAtWhileAnotherHoldsTheAuthority(t *testing.T) {
 	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
 	delete(w.disk, "/farol-folders/a")
 	w.taken = true
-	s.deps.Facts = func() folder.Facts { t.Error("asked"); return folder.Facts{} }
+	s.deps.Desktop = desktopFacts(func() folder.Facts { t.Error("asked"); return folder.Facts{} })
 	result := s.Withdraw(context.Background())
 	expect(t, connector.Outcome{
 		Status: result.Status,
@@ -186,7 +186,7 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 	delete(w.disk, "/farol-folders/a")
 	w.linked["/farol-folders/c"] = true
 	facts := folder.Facts{Closed: true}
-	s.deps.Facts = func() folder.Facts { return facts }
+	s.deps.Desktop = desktopFacts(func() folder.Facts { return facts })
 	for _, want := range []connector.LaunchWithdrawal{
 		{Status: connector.RecordRefused, Code: folder.CodeAuthority, Drifts: []folder.Drift{folder.Unmeasured}, Vanished: 2},
 		{
@@ -202,4 +202,14 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 		}
 		facts.Closed = false
 	}
+}
+
+type withdrawTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f withdrawTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (withdrawTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

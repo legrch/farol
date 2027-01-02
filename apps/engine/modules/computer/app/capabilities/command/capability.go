@@ -15,7 +15,7 @@ import (
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Records is the part of the root's operation ledger its commands use.
@@ -66,25 +66,21 @@ func (w Writer) view() (repoport.Ledger[*Attempt], error) {
 // Deps are what the attempts of one root's commands are made of. A
 // function is read when it is called.
 type Deps struct {
-	Writer func() Writer
+	Writer capabilityport.CommandSource[Writer]
 	// Identity is the root's, asked only where a ledger is there.
-	Identity func() clientport.ConnectorIdentity
-	Clock    func() clock.Clock
+	Identity capabilityport.ConnectorHost
+	Clock    clientport.RootClock
 	Timers   clientport.Timers
 	// Lifetime is the backend lifetime: collection and publication of an
 	// original child outlive every request. No end is read after it.
 	Lifetime context.Context
 	// Filter projects audit text; nil makes audit text unavailable.
-	Filter output.Filter
+	Filter clientport.TextMask
 	// Codec measures audit details; nil withholds every text.
 	Codec clientport.AuditCodec
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}
-	// Valid accepts an operation or handle identifier.
-	Valid func(string) bool
-	// Retirement is the refusal a failed drain leaves on the ledger.
-	Retirement func() error
 }
 
 // Capability is the attempts of the commands over what one root holds.
@@ -122,7 +118,7 @@ type bound struct {
 func (r *Capability) read() (*call, error) {
 	var w Writer
 	if r.d.Writer != nil {
-		w = r.d.Writer()
+		w = r.d.Writer.CommandWriter()
 	}
 	view, err := w.view()
 	if err != nil || view == nil {
@@ -132,7 +128,7 @@ func (r *Capability) read() (*call, error) {
 		Deps:    r.d,
 		Ledger:  view,
 		Journal: w.Repository,
-		Clock:   r.d.Clock(),
+		Clock:   r.d.Clock.CurrentClock(),
 	}}, nil
 }
 
@@ -142,7 +138,7 @@ func (c *call) ready() bool {
 }
 
 func (c *call) valid(id string) bool {
-	return c.d.Valid != nil && c.d.Valid(id)
+	return identity.OperationID(id)
 }
 
 func refuse(code string) error {

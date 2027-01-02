@@ -7,9 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
+type Factory struct{}
+
 // Build makes the tunnel owner of the host the desktop named, with this
 // executable as the group's anchor.
-func Build(host tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
+func (Factory) Build(params clientport.BuildParams) (clientport.Tunnel, error) {
+	host := params.Host
+	var report func(tunnel.Report)
+	if params.Observer != nil {
+		report = params.Observer.Report
+	}
 	self, err := Executable()
 	if err != nil {
 		return nil, err

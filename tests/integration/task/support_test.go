@@ -35,12 +35,12 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:             "test",
 		Bytes:            4,
 		SHA256:           strings.Repeat("a", 64),
@@ -49,12 +49,12 @@ func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadParams) 
 	}, nil
 }
 
-func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListParams) (*clientport.ListResult, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+	return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 		RelativePath:     in.RelativePath,
 		Root:             in.Workspace.Root,
 		ApprovedRoot:     in.Workspace.ApprovedRoot,
@@ -118,12 +118,12 @@ func writeHeld(m *sync.RWMutex) bool {
 	return true
 }
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResult, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &clientport.SearchResponse{
+	return &clientport.SearchResult{
 		Binding: &clientport.DirectoryBinding{
 			Root:         in.Workspace.Root,
 			RelativePath: in.RelativePath,

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // Before any call built an owner a client may still have been left, so a Stop
@@ -13,11 +12,7 @@ import (
 func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	left := errors.New("held")
 	stopping := New(Deps{
-		Build: func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error) {
-			t.Error("an owner was built")
-			return nil, errors.New("built")
-		},
-		UnownedAt: func(string) error { return left },
+		Factory: unowned(func(string) error { return left }),
 	})
 	t.Cleanup(func() { _ = stopping.Shutdown(func() {}) })
 	if err := stopping.Stop(); !errors.Is(err, left) {
@@ -32,4 +27,18 @@ func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	if err := stopping.Left(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type unowned func(string) error
+
+func (u unowned) Unowned(root string) error {
+	return u(root)
+}
+
+func (unowned) Held(string) bool {
+	return false
+}
+
+func (unowned) Build(clientport.BuildParams) (clientport.Tunnel, error) {
+	panic("unexpected build")
 }

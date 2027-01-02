@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Confirmation is the session as the edits and the commands of one slot ask
@@ -43,10 +44,10 @@ func (s *Capability[A]) confirmMutationSlot(ctx context.Context, named SlotHandl
 	current := s.current
 	// A typed nil handle is not nil, so the current slot is checked first.
 	if current == nil || named == nil || named != SlotHandle(current) || current.closing || current.startupUncertain || current.opened.Execution != execution {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	if composition := s.home.Composition(); !composition.Write || composition.Foreign {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }

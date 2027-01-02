@@ -206,17 +206,17 @@ func TestHaltProbesOnlyAKnownHostWithAResolvedTunnel(t *testing.T) {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.unresolved = true, test.unresolved
 		asked, probed := false, false
-		s.deps.Root = func() (string, bool) {
+		s.deps.Root = directory(func() (string, bool) {
 			asked = true
 			return "root", test.known
-		}
-		s.deps.Held = func(root string) bool {
+		})
+		s.deps.Lock = lockState(func(root string) bool {
 			probed = true
 			if root != "root" {
 				t.Fatalf("unexpected root %q", root)
 			}
 			return false
-		}
+		})
 		_, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision))
 		if end != haltConfirmed || asked == test.unresolved || probed != test.probed ||
 			len(w.orders) != 1 || w.orders[0].ClientGone != test.probed {

@@ -6,6 +6,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Close closes the session within its own bound, so that a second close does not
@@ -40,7 +41,7 @@ func (s *Capability) Close(ctx context.Context, order capabilityport.CloseOrder)
 // prove that nothing of it is live. No session is named afterwards, and no
 // recovery starts from it.
 func (s *Capability) settle(ctx context.Context, clientGone bool) error {
-	bounded, cancel := s.WithTimeout(ctx, closeBound)
+	bounded, cancel := s.Deadlines.WithTimeout(ctx, closeBound)
 	defer cancel()
 	if err := s.Sessions.Settle(bounded, clientGone); err != nil {
 		return errCloseUnconfirmed
@@ -65,7 +66,7 @@ func (s *Capability) close(ctx context.Context, order capabilityport.CloseOrder)
 	case current == nil:
 		return none, nil
 	}
-	operation := s.NewID()
+	operation := s.IDs.NewID()
 	closed, digest, err := s.acknowledged(ctx, operation, *current, order)
 
 	s.State.Lock()
@@ -107,9 +108,9 @@ func (s *Capability) acknowledged(ctx context.Context, operation string, current
 		return digest, err
 	}
 	if !command.Shaped() {
-		return connector.CloseReceipt{}, "", s.Unavailable()
+		return connector.CloseReceipt{}, "", workspace.Unavailable()
 	}
-	bounded, cancel := s.WithTimeout(ctx, closeBound)
+	bounded, cancel := s.Deadlines.WithTimeout(ctx, closeBound)
 	defer cancel()
 	if _, err := s.Sessions.Close(bounded, capabilityport.StartSessionsCloseParams{
 		Command:     command,

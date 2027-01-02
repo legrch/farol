@@ -56,24 +56,24 @@ func (c *Capability) collect(ctx context.Context, parts *capabilityport.HandoffP
 			return
 		case <-c.wake:
 		}
-		window, end := c.within(ctx, c.clock.Now().Add(collectionWindow))
+		window, end := c.deadlines.WithDeadline(ctx, c.clock.Now().Add(collectionWindow))
 		for window.Err() == nil {
 			// The caller that woke the reader asks first. A look of the reader
 			// would hold the turnstile and leave that caller with saved progress.
-			wait, resume := c.within(window, c.clock.Now().Add(collectionPause))
+			wait, resume := c.deadlines.WithDeadline(window, c.clock.Now().Add(collectionPause))
 			woken := false
 			select {
 			case <-wait.Done():
 			case <-c.wake:
 				woken = true
 				end()
-				window, end = c.within(ctx, c.clock.Now().Add(collectionWindow))
+				window, end = c.deadlines.WithDeadline(ctx, c.clock.Now().Add(collectionWindow))
 			}
 			resume()
 			if woken || window.Err() != nil {
 				continue
 			}
-			read, cancel := c.within(window, c.clock.Now().Add(collectionRead))
+			read, cancel := c.deadlines.WithDeadline(window, c.clock.Now().Add(collectionRead))
 			out, err := parts.Observation.Sweep(read, capabilityport.SweepParams{
 				After: after,
 				Kept:  kept,

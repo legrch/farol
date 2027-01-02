@@ -26,6 +26,13 @@ type AdmissionJournal interface {
 	Release(context.Context, ReleaseParams) (uint64, error)
 }
 
+// ProfileAdmissions is the admission journal of one profile lifetime, which
+// ends with that lifetime.
+type ProfileAdmissions interface {
+	AdmissionJournal
+	Close() error
+}
+
 type ReleaseParams struct {
 	// Owner is the ID of the owner whose selection Target is.
 	Owner  string

@@ -7,6 +7,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // DrainProcesses drains the connector process operations for a native
@@ -20,7 +21,7 @@ import (
 func (r *Capability) DrainProcesses(ctx context.Context) error {
 	c, err := r.read()
 	if err != nil {
-		return c.retirement()
+		return mutation.ProcessRetirement()
 	}
 	if c.d.Ledger == nil {
 		return nil
@@ -30,7 +31,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 			held.State().Frozen = true
 			if held.State().Retired == nil {
-				held.State().Retired = c.retirement()
+				held.State().Retired = mutation.ProcessRetirement()
 			}
 			err = held.State().Retired
 		})
@@ -165,14 +166,6 @@ func verifyDrain(held repoport.LedgerHeld[*Attempt], owner identity.Client) bool
 		}
 	}
 	return true
-}
-
-// retirement is the refusal a failed drain leaves on the ledger.
-func (c *call) retirement() error {
-	if c.d.Retirement == nil {
-		return uncertain()
-	}
-	return c.d.Retirement()
 }
 
 // stopForDrain serializes with connector cancellation and collection. A

@@ -24,7 +24,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func expect(t *testing.T, result *clientport.TunnelStarted, err error, outcome clientport.TunnelOutcome, code string) {
+func expect(t *testing.T, result *clientport.TunnelStarted, err error, outcome clientport.StartStatus, code string) {
 	t.Helper()
 	must(t, err)
 	if result == nil || result.Outcome != outcome || result.Code != code || len(result.RuntimeGeneration) != 64 ||

@@ -14,10 +14,9 @@
 package host
 
 import (
-	"context"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
@@ -29,8 +28,8 @@ var (
 
 // Capability is the one owner of the desktop's facts.
 type Capability struct {
-	// recheck confirms the running bundle before a connector start.
-	recheck func(context.Context, string, string) error
+	// bundle confirms the running bundle before a connector start.
+	bundle clientport.RunningBundle
 	// mu guards the rest.
 	mu gate.Lock
 	// pushed: a first push was taken. counter is that of the newest one.
@@ -45,11 +44,10 @@ type Capability struct {
 	quiet int
 }
 
-// New composes the owner. Nothing is known until the first push. recheck may be
-// nil, which confirms nothing further.
-func New(recheck func(context.Context, string, string) error) *Capability {
+// New composes the owner. Nothing is known until the first push.
+func New(bundle clientport.RunningBundle) *Capability {
 	return &Capability{
-		recheck: recheck,
+		bundle:  bundle,
 		mu:      gate.New(),
 		entries: map[string]host.Kind{},
 	}

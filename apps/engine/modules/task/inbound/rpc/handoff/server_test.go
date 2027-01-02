@@ -18,13 +18,14 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 const head = "0123456789012345678901234567890123456789"
 
-func deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, context.WithDeadline) }
+func deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, systemclock.System{}) }
 
 func call(t *testing.T, methods map[string]envelope.Method, name, operation string, body, into any) *envelope.Outcome {
 	t.Helper()

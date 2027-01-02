@@ -27,7 +27,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -54,19 +53,6 @@ type Records interface {
 	Settle(context.Context) connector.Recorded
 }
 
-// slot is the connector's slot, where no check begins that could send until the
-// release of a Stop.
-type slot interface {
-	Stop() (release func())
-}
-
-// desktop is what only the desktop knows, from memory.
-type desktop interface {
-	// Facts.Configuring reports a command of the window that was not answered
-	// yet.
-	Facts() host.Facts
-}
-
 // Deps are the owners around the connection.
 type Deps struct {
 	Records     Records
@@ -78,17 +64,14 @@ type Deps struct {
 	Starts      capabilityport.ConnectionStarts
 	Resume      capabilityport.ConnectionResume
 	Keys        capabilityport.ConnectionKeys
-	Reservation capabilityport.KeyReservation
+	Reservation capabilityport.ConnectionReservation
 	// Folders is asked once before the start of a launch.
 	Folders capabilityport.LaunchFolders
-	Slot    slot
-	// Taken reports a holder of the reservation, Busy one of the slot.
-	Taken func() bool
-	Busy  func() bool
+	Slot    capabilityport.ConnectionSlot
 	// Earlier reports that a client this process does not own holds the client's
 	// lock.
-	Earlier func() bool
-	Desktop desktop
+	Earlier capabilityport.EarlierClient
+	Desktop capabilityport.Admissions
 	Timers  clientport.Timers
 	// BuildID is the build this process is.
 	BuildID string
@@ -237,8 +220,8 @@ func answered(answer capabilityport.ConnectionAnswer) connection.Outcome {
 }
 
 // guideAnswer is what a command of the folder flow is answered.
-func guideAnswer(out connection.Outcome) capabilityport.GuideOutcome {
-	answer := capabilityport.GuideOutcome{
+func guideAnswer(out connection.Outcome) capabilityport.GuideResult {
+	answer := capabilityport.GuideResult{
 		Status: "unknown",
 		Code:   out.Code,
 	}

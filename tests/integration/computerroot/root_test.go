@@ -66,7 +66,7 @@ type ComputerIngress struct {
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *SettingsMutationIngress
-	processes capabilityport.ShellSelection
+	processes capabilityport.ShellSelector
 	// records, when set, is the ledger the connector's writer names in place of
 	// the mutation owner's own.
 	records writecap.Records
@@ -147,7 +147,7 @@ func (s *ComputerIngress) lateCommands() commandcap.Writer {
 	return s.mutations.owned().CommandWriter()
 }
 
-func (s *ComputerIngress) lateShell() capabilityport.ShellSelection { return s.processes }
+func (s *ComputerIngress) lateShell() capabilityport.ShellSelector { return s.processes }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	// The listing is a typed group of its own.
@@ -157,7 +157,7 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
-		Route: s.route.Selected,
+		Route: s.route,
 	})
 	methods := container.ComputerMethods(s.shared(), service, s.typed)
 	maps.Copy(methods, typed)

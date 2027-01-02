@@ -138,7 +138,7 @@ func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *
 		{"", "/work/repo/.git", workspace, false, false},
 		{"/other/.git", "/work/repo/.git", workspace, false, true},
 	} {
-		project := taskapprovalpeer.Project(computerapprovalpeer.New(agentAnswer{c.answer, c.commands}))
+		project := taskapprovalpeer.New(computerapprovalpeer.New(agentAnswer{c.answer, c.commands})).AdmitProject
 		got, err := project(context.Background(), publication.AgentProject{
 			OwnerID:            "owner",
 			Generation:         1,

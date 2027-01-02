@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	computerprobepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
@@ -27,7 +28,6 @@ import (
 	taskprobepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // carrying is the owner of the tasks as a publication asks it: it keeps what the
@@ -109,24 +109,24 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
 	next := settingscap.New(settingscap.Deps{
-		BuildID:     "build",
-		Documents:   c.file,
-		Held:        c.file.Held(),
-		Timers:      systemclock.System{},
-		History:     d,
-		Tasks:       d,
-		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		NewID:       func() string { return composedComputer },
-		Now:         time.Now,
-		Codex:       computerprobepeer.Client{Task: taskprobepeer.New(probesvc.New(probesvc.Deps{Probe: client}))},
+		BuildID:   "build",
+		Documents: c.file,
+		Held:      c.file.Held(),
+		Timers:    systemclock.System{},
+		History:   d,
+		Tasks:     d,
+		Delivery:  true,
+		Deadlines: systemclock.System{},
+		IDs:       fixtureIDs(func() string { return composedComputer }),
+		Now:       time.Now,
+		Codex:     computerprobepeer.Client{Task: taskprobepeer.New(probesvc.New(probesvc.Deps{Probe: client}))},
 	})
 	next.Initialize(t.Context(), false)
 	next.Attach(documentcap.New(documentcap.Deps{
 		Root:  c.root,
 		Gate:  &sync.Mutex{},
 		Tasks: tasks,
-		NewID: envelope.NewID,
+		IDs:   connectorrpc.IDs{},
 		Now:   time.Now,
 	}))
 	next.Enable(t.Context(), true)

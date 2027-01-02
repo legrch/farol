@@ -2,17 +2,14 @@
 package owner
 
 import (
-	"context"
-	"time"
-
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Deps are the ports of the owner's commands.
 type Deps struct {
-	Commands    capabilityport.OwnedCommands
-	Valid       func(string) bool
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Commands  capabilityport.OwnedCommands
+	Deadlines clock.Deadlines
 }
 
 // Service lists and stops the commands for the owner. It asks for no

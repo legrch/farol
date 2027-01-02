@@ -21,7 +21,7 @@ func TestCapabilityAdmissionRefusals(t *testing.T) {
 		}
 	}
 	t.Run("after close", func(t *testing.T) {
-		a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
+		a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { return nil }))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +31,7 @@ func TestCapabilityAdmissionRefusals(t *testing.T) {
 	})
 	t.Run("after lifetime ends", func(t *testing.T) {
 		life, stop := context.WithCancel(context.Background())
-		a, err := New(life, scope, new(testGate), func() error { return nil })
+		a, err := New(life, scope, new(testGate), profileRoot(func() error { return nil }))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func TestCapabilityAdmissionRefusals(t *testing.T) {
 		unavailable(t, l, err)
 	})
 	t.Run("nil request context", func(t *testing.T) {
-		a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
+		a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { return nil }))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestCapabilityAdmissionRefusals(t *testing.T) {
 		unavailable(t, l, err)
 	})
 	t.Run("ended request context", func(t *testing.T) {
-		a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
+		a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { return nil }))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,12 +66,12 @@ func TestCapabilityAdmissionRefusals(t *testing.T) {
 	t.Run("qualification fails at admission", func(t *testing.T) {
 		boom := errors.New("root changed")
 		failing := false
-		a, err := New(context.Background(), scope, new(testGate), func() error {
+		a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error {
 			if failing {
 				return boom
 			}
 			return nil
-		})
+		}))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -114,7 +114,7 @@ type SocketMethods struct {
 	Edits   MethodGroup
 	// Selected is the shell selected when it is asked and the group of the
 	// commands over it. Without a shell the group is not asked.
-	Selected func() (capabilityport.ShellSelection, MethodGroup)
+	Selected func() (capabilityport.ShellSelector, MethodGroup)
 	Log      MethodGroup
 }
 
@@ -155,4 +155,11 @@ func (s SocketMethods) Merge() (map[string]envelope.Method, error) {
 		return nil, err
 	}
 	return methods, nil
+}
+
+// Operations mints opaque IDs as the desktop wire spells them.
+type Operations struct{}
+
+func (Operations) NewID() (string, error) {
+	return envelope.NewID()
 }

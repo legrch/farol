@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // AdmitCommand asks for one preview of a fresh Task and Turn. Digest is that of
@@ -47,19 +48,19 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	fence, revision, named := proposed.fence, proposed.revision, proposed.identity
 	approval, admission, participantID := proposed.approval, proposed.admission, proposed.participantID
 	if s.deps.Root.Withdrawing() {
-		return nil, refused(s.deps.Unavailable())
+		return nil, refused(workspace.Unavailable())
 	}
-	allowed, err := s.deps.ClaimAdmission(cmd.OperationID)
+	allowed, err := s.deps.ClaimAdmission.AdmitOperation(cmd.OperationID)
 	if err != nil {
 		return nil, err
 	}
 	if !allowed {
-		return nil, refused(s.deps.Unavailable())
+		return nil, refused(workspace.Unavailable())
 	}
 	// A withdrawal that does not wait for this admission may have come since the
 	// checks: nothing was sent yet.
 	if !s.deps.Root.Inactive(fence) {
-		return nil, refused(s.deps.Unavailable())
+		return nil, refused(workspace.Unavailable())
 	}
 	s.deps.State.Lock()
 	s.tasks[cmd.TaskID] = true
@@ -118,10 +119,14 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, errAdmissionUnknown
 	}
-	route, err := s.deps.Route(s.deps.Root.Admission(capabilityport.AdmissionParams{
-		Fence:   fence,
-		Current: admitted,
-	}), *participant, approval)
+	route, err := s.deps.Execution.Route(capabilityport.ComposeParams{
+		Current: s.deps.Root.Admission(capabilityport.AdmissionParams{
+			Fence:   fence,
+			Current: admitted,
+		}),
+		Participant: *participant,
+		Approval:    approval,
+	})
 	if err != nil {
 		s.deps.Root.Poison()
 		return nil, err
@@ -152,7 +157,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 			retained := receipt
 			c.admission = &retained
 			c.issuer, c.clock = route.Issuer, route.Clock
-			c.access, c.activation, c.issue = route.Access, s.deps.Root, s.deps.Issue
+			c.access, c.activation, c.execution = route.Access, s.deps.Root, s.deps.Execution
 			c.seal = seal{
 				participant: participant.Clone(),
 				approval:    approval.Clone(),
@@ -191,30 +196,30 @@ type proposal struct {
 // holds Effects.
 func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, error) {
 	if s.chat == nil || s.deps.Root.Retiring() || ctx == nil || ctx.Err() != nil {
-		return nil, s.deps.Unavailable()
+		return nil, workspace.Unavailable()
 	}
 	s.deps.State.Lock()
 	known := s.deps.Root.Known()
 	duplicate := s.tasks[cmd.TaskID] || s.turns[cmd.TurnID]
 	s.deps.State.Unlock()
 	if known == nil || known.Publication != cmd.Publication || duplicate {
-		return nil, s.deps.Unavailable()
+		return nil, workspace.Unavailable()
 	}
 	approval := known.Approval
 	fence, _ := strconv.ParseUint(cmd.Publication.Fence, 10, 64)
 	revision, _ := strconv.ParseUint(cmd.Publication.StoreRevision, 10, 64)
 	if !s.deps.Root.Inactive(fence) {
-		return nil, s.deps.Unavailable()
+		return nil, workspace.Unavailable()
 	}
-	policy, ok := authority.ReadOnly(approval, cmd.WorkspaceIDs, s.deps.ValidID)
+	policy, ok := authority.ReadOnly(approval, cmd.WorkspaceIDs, identity.OperationID)
 	if !ok {
-		return nil, s.deps.Unavailable()
+		return nil, workspace.Unavailable()
 	}
-	participantID, err := s.deps.NewID()
+	participantID, err := s.deps.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
-	authorityID, err := s.deps.NewID()
+	authorityID, err := s.deps.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -223,9 +228,9 @@ func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, err
 	// create a stranded live Chat membership. Store.Admit rechecks at commit.
 	before, err := s.deps.Store.Status(ctx)
 	if err != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != approval.Generation {
-		return nil, s.deps.Unavailable()
+		return nil, workspace.Unavailable()
 	}
-	named := s.deps.Identity()
+	named := s.deps.Identity.PublicationIdentity()
 	admission := authority.Admission{
 		Identity: authority.Identity{
 			OwnerID:   named.OwnerID,

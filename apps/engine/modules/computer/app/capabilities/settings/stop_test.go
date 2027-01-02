@@ -15,43 +15,42 @@ func TestAStopIsRefusedUntilItsIntentAndUnknownAfter(t *testing.T) {
 	}
 	for name, row := range map[string]struct {
 		revision uint64
-		fail     func(*world, *StopWriter)
+		fail     func(*world, *StopParams)
 		status   Status
 		order    string
 	}{
-		"committed":     {1, func(*world, *StopWriter) {}, Done, "intent save"},
-		"another state": {2, func(*world, *StopWriter) {}, Refused, ""},
-		"not current":   {1, func(_ *world, c *StopWriter) { c.Current = func() bool { return false } }, Refused, ""},
-		"nothing to stop": {1, func(_ *world, c *StopWriter) {
+		"committed":     {1, func(*world, *StopParams) {}, Done, "intent save"},
+		"another state": {2, func(*world, *StopParams) {}, Refused, ""},
+		"not current":   {1, func(_ *world, c *StopParams) { c.Current = func() bool { return false } }, Refused, ""},
+		"nothing to stop": {1, func(_ *world, c *StopParams) {
 			c.Rule = func(d *document.Object) (*document.Object, error) { return d, nil }
 		}, Refused, ""},
-		"lost intent": {1, func(w *world, c *StopWriter) {
+		"lost intent": {1, func(w *world, c *StopParams) {
 			c.Admit = func(context.Context, journal.StopSettingsPlan) error { return errPort }
 		}, Unknown, ""},
-		"not written": {1, func(w *world, _ *StopWriter) { w.save = errPort }, Refused, "intent"},
-		"lost write":  {1, func(w *world, _ *StopWriter) { w.submit = errPort }, Unknown, "intent save"},
+		"not written": {1, func(w *world, _ *StopParams) { w.save = errPort }, Refused, "intent"},
+		"lost write":  {1, func(w *world, _ *StopParams) { w.submit = errPort }, Unknown, "intent save"},
 	} {
 		s, w := open(t, verified(t))
 		d := w.file
-		command := settings.Selection{
-			EffectID:            "e",
-			ExpectedRevision:    row.revision,
-			ExpectedDigest:      settings.DocumentDigest(d),
-			ComputerGeneration:  1,
-			ConnectorGeneration: 1,
-			ConsentDigest:       settings.ConsentDigest(d),
-		}
-		writer := StopWriter{
-			Settings: s,
-			Rule:     stopped,
-			Current:  func() bool { return true },
+		params := StopParams{
+			Selection: settings.Selection{
+				EffectID:            "e",
+				ExpectedRevision:    row.revision,
+				ExpectedDigest:      settings.DocumentDigest(d),
+				ComputerGeneration:  1,
+				ConnectorGeneration: 1,
+				ConsentDigest:       settings.ConsentDigest(d),
+			},
+			Rule:    stopped,
+			Current: func() bool { return true },
 			Admit: func(context.Context, journal.StopSettingsPlan) error {
 				w.asked = append(w.asked, "intent")
 				return nil
 			},
 		}
-		row.fail(w, &writer)
-		result := writer.Stop(context.Background(), command)
+		row.fail(w, &params)
+		result := s.Stop(context.Background(), params)
 		if order := w.order(); result.Status != row.status || order != row.order {
 			t.Error(name, result.Status, order)
 		}

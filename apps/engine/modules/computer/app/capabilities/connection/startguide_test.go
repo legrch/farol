@@ -50,7 +50,7 @@ func TestGuideDisconnectDuringStartWithdrawsIt(t *testing.T) {
 	s := serve(t, w)
 	g := s
 	before := g.OwnerStops()
-	result := make(chan capabilityport.GuideOutcome, 1)
+	result := make(chan capabilityport.GuideResult, 1)
 	go func() { result <- g.StartGuide(ctx, before) }()
 	<-w.starting
 	s.Stop(ctx, StopCommand{By: connection.Owner})

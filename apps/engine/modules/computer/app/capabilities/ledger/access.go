@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -24,7 +25,7 @@ type accessors[P recorded[P], A comparable] struct {
 	Settle func(P, bool)
 	// Claim claims an operation ID in the root's one claim set, the root's
 	// claim set.
-	Claim func(string) error
+	Claim capabilityport.Operations
 }
 
 // view is one ledger as the owner of attempt kind A reaches it: it
@@ -62,7 +63,7 @@ func (v *view[P, A]) Admit(_ context.Context, cmd repoport.LedgerAdmission[A]) (
 	if refusal != ledger.Admitted {
 		return refusal, nil
 	}
-	return ledger.Admitted, v.a.Claim(cmd.OperationID)
+	return ledger.Admitted, v.a.Claim.Consume(cmd.OperationID)
 }
 
 // decide runs Decide and inserts the admitted record in one critical section.

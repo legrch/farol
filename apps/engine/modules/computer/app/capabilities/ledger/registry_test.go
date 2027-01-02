@@ -75,13 +75,13 @@ func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
 		Claims: h.claims,
 		Ready:  h.probe.port(),
 	},
-		func(id string) error {
+		consumeStub(func(id string) error {
 			if h.gate.held.Load() {
 				t.Error("view claimed under the ledger gate")
 			}
 			*viewed = append(*viewed, id)
 			return nil
-		})
+		}))
 	if err != nil {
 		t.Fatal(err)
 	}

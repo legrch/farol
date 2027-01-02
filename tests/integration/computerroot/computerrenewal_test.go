@@ -787,7 +787,6 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			}
 			publicationcap.Session[*publicationcap.Renewals]{
 				Publications: s.root.root,
-				Slot:         func(held *publicationcap.Renewals) *publicationcap.Renewals { return held },
 			}.
 				AttachRenewal(&publicationcap.Renewals{Built: &other})
 			store.clock.now = store.approval.ExpiresAt

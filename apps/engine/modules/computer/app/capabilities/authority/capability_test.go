@@ -123,7 +123,7 @@ func (w *world) Miss(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
-func (w *world) Stop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
+func (w *world) RecordStop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	lost := connector.Recorded{
 		Status: connector.RecordUnknown,
 		Code:   codeWrite,
@@ -404,14 +404,14 @@ func open(t *testing.T) (*Capability, *world) {
 		Lifecycle:  w,
 		Starts:     w,
 		Session:    w,
-		Ended:      func(bool) {},
+		Resume:     endings(func(bool) {}),
 		Desktop:    w,
 		Folders:    w,
 		Codex:      &program{w: w},
 		Slot:       targetSlot,
-		Commanded:  func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
+		Connection: commands(func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) }),
 		Now:        func() time.Time { return time.Unix(0, 0) },
-		NewID:      func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+		IDs:        freshIDs(func() string { ids++; return fmt.Sprintf("id-%d", ids) }),
 	}), w
 }
 
@@ -476,8 +476,34 @@ func TestEveryAnswerShowsTheSettings(t *testing.T) {
 		}
 	}
 	s.deps.Records = nil
-	result, err := (Writer{Authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
+	result, err := (writer{authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
 	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
 		t.Fatal(result, err)
 	}
 }
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type observations func(string)
+
+func (f observations) Observed(line string) {
+	f(line)
+}
+
+type endings func(bool)
+
+func (f endings) Ended(live bool) {
+	f(live)
+}
+
+type commands func(context.Context, bool)
+
+func (f commands) Commanded(ctx context.Context, p capabilityport.CommandedParams) {
+	f(ctx, p.Answered)
+}
+
+func (commands) Moved() {}

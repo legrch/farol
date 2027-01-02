@@ -157,9 +157,9 @@ func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
 		ctx := context.Background()
 		s, p := started(t)
 		published := s.Publication
-		s.Publication = func(ctx context.Context, _ uint64) (identity.Publication, error) {
+		s.Publication = receipts(func(ctx context.Context, _ uint64) (identity.Publication, error) {
 			return identity.Publication{}, unending(ctx)
-		}
+		})
 		began := time.Now()
 		_, err := s.Open(ctx, startRequest("open", "first"))
 		if failed := openFailure(t, err); failed.Unknown || failed.Classified || p.count("publish") != 0 {
@@ -213,7 +213,7 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 		},
 	}
 	s.Sessions = sessions
-	publication, _ := s.Publication(ctx, 3)
+	publication, _ := s.Publication.Acknowledged(ctx, 3)
 	request := startRequest("operation", "before")
 	request.ConnectorGeneration = 9007199254740993
 	root := "/profile/launch"

@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -27,7 +28,7 @@ type ReadParams struct {
 	Range        *workspace.Range
 }
 
-type ReadResponse struct {
+type ReadResult struct {
 	Text   string
 	Bytes  uint64
 	SHA256 string
@@ -68,7 +69,7 @@ type DirectoryBinding struct {
 	WritableByOthers bool
 }
 
-type ListResponse struct {
+type ListResult struct {
 	Binding   *DirectoryBinding
 	Entries   []string
 	Truncated bool
@@ -79,10 +80,10 @@ type ListResponse struct {
 // browsing share. Inspect checks a selected physical directory without listing
 // its contents: it proves access and binding, not a stable directory snapshot.
 type Reader interface {
-	Read(context.Context, ReadParams) (*ReadResponse, error)
-	List(context.Context, ListParams) (*ListResponse, error)
+	Read(context.Context, ReadParams) (*ReadResult, error)
+	List(context.Context, ListParams) (*ListResult, error)
 	Inspect(context.Context, ListParams) (*DirectoryBinding, error)
-	Search(context.Context, SearchParams) (*SearchResponse, error)
+	Search(context.Context, SearchParams) (*SearchResult, error)
 }
 
 type BindReadDiagnosticParams struct {
@@ -134,4 +135,11 @@ type ReadDiagnosticSnapshot struct {
 	ComputerGeneration uint64
 	Mode               authority.Mode
 	Descriptor         Descriptor
+}
+
+type FoldersSource interface {
+	NativeFolders() Folders
+}
+type ObservationSource interface {
+	Observe(process.Seal) (ObservationWorkspace, error)
 }

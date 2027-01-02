@@ -7,9 +7,12 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // held reports whether the admission is taken by an operation.
@@ -50,7 +53,9 @@ type leaseDouble struct {
 	verifier *verifierDouble
 }
 
-func (l leaseDouble) Binding() authority.Binding { return authority.Binding{} }
+func (l leaseDouble) Binding() authority.Binding {
+	return authority.Binding{}
+}
 
 // WithSnapshot is read once for each final disclosure.
 func (l leaseDouble) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
@@ -211,7 +216,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t)
 			handle := row.prepare(c)
-			if out, err := c.observe(handle); !errors.Is(err, errUnavailable) || out != nil {
+			if out, err := c.observe(handle); !refusal.Is(err, workspace.Unavailable()) || out != nil {
 				t.Fatal(out, err)
 			}
 			if handle != nil {
@@ -233,7 +238,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t)
 			row.prepare(c)
-			if out, err := c.observe(c.slot()); err == nil || errors.Is(err, errUnavailable) || out != nil {
+			if out, err := c.observe(c.slot()); err == nil || errors.As(err, new(*domain.WorkspaceFailure)) || out != nil {
 				t.Fatal(out, err)
 			}
 			requireCalls(t, c.calls.take(), append([]string{"prepare 7 held=false"}, row.calls...)...)
@@ -252,7 +257,7 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	}
 	current := c.slot()
 	c.calls.take()
-	if out, err := c.observe(old); !errors.Is(err, errUnavailable) || out != nil {
+	if out, err := c.observe(old); !refusal.Is(err, workspace.Unavailable()) || out != nil {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take(), "prepare 7 held=false")

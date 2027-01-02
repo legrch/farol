@@ -5,6 +5,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 var _ capabilityport.IntentRoot = (*Capability)(nil)
@@ -16,7 +17,7 @@ func (s *Capability) WithCurrent(_ context.Context, inspect func(publication.Cur
 		return errDependencies
 	}
 	if inspect == nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	s.fence.Lock()
 	defer s.fence.Unlock()

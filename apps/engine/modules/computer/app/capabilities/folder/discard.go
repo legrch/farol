@@ -17,7 +17,7 @@ type DiscardResult struct {
 
 // Discard refuses over a closed desktop, and then nothing changes.
 func (s *Capability) Discard(context.Context, DiscardCommand) (*DiscardResult, error) {
-	if s.deps.Facts().Closed {
+	if s.deps.Desktop.LaunchFacts().Closed {
 		return &DiscardResult{connector.Declined(folder.CodeAuthority)}, nil
 	}
 	s.mu.Lock()

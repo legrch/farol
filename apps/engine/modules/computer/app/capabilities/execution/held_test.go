@@ -1,7 +1,6 @@
 package execution
 
 import (
-	"errors"
 	"reflect"
 	"sync"
 	"testing"
@@ -10,7 +9,6 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // An unknown root serves no route even while one is installed. The route and the
@@ -19,10 +17,10 @@ import (
 func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	var gate sync.Mutex
 	unknown, held := false, false
-	holder := NewHolder(&gate, func() bool {
+	holder := NewHolder(&gate, uncertaintyDouble(func() bool {
 		held = !gate.TryLock()
 		return unknown
-	})
+	}))
 	refused := func(step string) {
 		t.Helper()
 		if out, err := holder.Selected(); out != nil || !reflect.DeepEqual(err, unavailable()) {
@@ -65,14 +63,23 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	}
 }
 
+type absentRoot struct {
+	read bool
+}
+
+func (r *absentRoot) Access() repoport.AccessRepository {
+	r.read = true
+	return nil
+}
+func (*absentRoot) Files() clientport.Files { return nil }
+
 func TestAdmissionReadsTheRootOnlyWhenAsked(t *testing.T) {
-	called := false
-	refused := errors.New("route refused")
-	admit := Admission(nil, func() repoport.AccessRepository { called = true; return nil }, func() clientport.Files { return nil }, nil, func(error) error { return refused })
-	if called {
+	root := &absentRoot{}
+	routes := Routes{Root: root}
+	if root.read {
 		t.Fatal("read during construction")
 	}
-	if got, err := admit(nil, authority.Participant{}, authority.Approval{}); err != refused || got.Install != nil || !called {
+	if got, err := routes.Route(capabilityport.ComposeParams{}); err == nil || got.Install != nil || !root.read {
 		t.Fatal(got, err)
 	}
 }

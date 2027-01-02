@@ -90,22 +90,34 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	}
 }
 
-func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
+func (h mutationHeld) Failure(id string) error {
+	return h.l.records[id].failure
+}
 
 func (h mutationHeld) Finish(p repoport.LedgerFinishParams) {
 	r := h.l.records[p.ID]
 	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h mutationHeld) Fail(p repoport.FailParams) { h.l.records[p.ID].failure = p.Err }
+func (h mutationHeld) Fail(p repoport.FailParams) {
+	h.l.records[p.ID].failure = p.Err
+}
 
-func (h mutationHeld) Settle(p repoport.SettleParams) { h.l.records[p.ID].settled = p.Settled }
+func (h mutationHeld) Settle(p repoport.SettleParams) {
+	h.l.records[p.ID].settled = p.Settled
+}
 
-func (h mutationHeld) State() *ledger.State { return &h.l.state }
+func (h mutationHeld) State() *ledger.State {
+	return &h.l.state
+}
 
-func (h mutationHeld) Len() int { return len(h.l.records) }
+func (h mutationHeld) Len() int {
+	return len(h.l.records)
+}
 
-func (h mutationHeld) Entries() ledger.Entries { return func(func(ledger.Entry) bool) {} }
+func (h mutationHeld) Entries() ledger.Entries {
+	return func(func(ledger.Entry) bool) {}
+}
 
 func (h mutationHeld) Attempts() func(func(string, *writecap.Attempt) bool) {
 	return func(func(string, *writecap.Attempt) bool) {}
@@ -136,13 +148,19 @@ func (s *mutationSlot) Publication() identity.Publication {
 	return identity.Publication{Generation: "7"}
 }
 
-func (s *mutationSlot) Execution() identity.Execution { return identity.Execution{Generation: "90"} }
+func (s *mutationSlot) Execution() identity.Execution {
+	return identity.Execution{Generation: "90"}
+}
 
-func (s *mutationSlot) Binding() identity.Binding { return identity.Binding{} }
+func (s *mutationSlot) Binding() identity.Binding {
+	return identity.Binding{}
+}
 
 func (s *mutationSlot) Commands() authority.Commands { return authority.NoCommands }
 
-func (s *mutationSlot) Sealed() authority.Approval { return authority.Approval{} }
+func (s *mutationSlot) Sealed() authority.Approval {
+	return authority.Approval{}
+}
 
 func (s *mutationSlot) Routed() bool { return s.ready }
 
@@ -176,8 +194,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 		Identity: identityOf("owner"),
 		Engine:   engineOf(f.engine(testDigest{})),
 		Digester: digesterOf(testDigest{}),
-		Clock:    func() clock.Clock { return f.clock },
-		Valid:    func(v string) bool { return v != "" && v != "bad id" },
+		Clock:    currentClockStub(func() clock.Clock { return f.clock }),
 	}
 	return &mutationHarness{
 		f: f,
@@ -192,7 +209,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	}
 }
 
-func identityOf(owner string) func() clientport.ConnectorIdentity {
+func identityOf(owner string) identityStub {
 	return func() clientport.ConnectorIdentity {
 		return clientport.ConnectorIdentity{
 			OwnerID:    owner,
@@ -202,11 +219,11 @@ func identityOf(owner string) func() clientport.ConnectorIdentity {
 	}
 }
 
-func engineOf(engine capabilityport.MutationEngine) func() capabilityport.MutationEngine {
+func engineOf(engine capabilityport.MutationEngine) engineStub {
 	return func() capabilityport.MutationEngine { return engine }
 }
 
-func digesterOf(digester clientport.MutationDigester) func() clientport.MutationDigester {
+func digesterOf(digester clientport.MutationDigester) digestStub {
 	return func() clientport.MutationDigester { return digester }
 }
 
@@ -441,7 +458,9 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 	}
 }
 
-func (s *mutationSlot) ConnectionID() string { return s.Host().ConnectionID() }
+func (s *mutationSlot) ConnectionID() string {
+	return s.Host().ConnectionID()
+}
 
 // An attempt whose engine was refused holds no engine at all, so the journal is
 // known to hold nothing of it.

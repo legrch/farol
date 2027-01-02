@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
@@ -26,7 +24,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
 )
 
 // These fixtures use real, disposable native state/filesystem/processes. The
@@ -36,8 +36,14 @@ type stateClock struct {
 	ms atomic.Int64
 }
 
-func (c *stateClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
-func newClock() *stateClock          { c := &stateClock{}; c.ms.Store(1700000000000); return c }
+func (c *stateClock) Now() time.Time {
+	return time.UnixMilli(c.ms.Load())
+}
+func newClock() *stateClock {
+	c := &stateClock{}
+	c.ms.Store(1700000000000)
+	return c
+}
 
 var testBinding = Binding{
 	ProfileID:  "disposable-profile",
@@ -394,7 +400,7 @@ type observedWorkspace struct {
 	after func()
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	v, err := w.Workspace.Read(ctx, r)
 	if err == nil && w.after != nil {
 		w.after()
@@ -427,7 +433,7 @@ func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, nativ
 	}
 	svc := workspacesvc.New(workspacesvc.Deps{
 		Clock: f.clock,
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	return svc.Read(ctx, workspacesvc.ReadQuery{
 		WorkspaceID:  "work",

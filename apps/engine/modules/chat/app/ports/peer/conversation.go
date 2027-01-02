@@ -13,5 +13,7 @@ type ObserveResult struct {
 	Changed <-chan struct{}
 }
 
-// TaskReady asks whether the saved ChatGPT setup allows a new task now.
-type TaskReady func(context.Context) bool
+// TaskSetup answers whether the saved ChatGPT setup allows a new task now.
+type TaskSetup interface {
+	TaskReady(context.Context) bool
+}

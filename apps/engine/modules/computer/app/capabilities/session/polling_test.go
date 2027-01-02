@@ -8,8 +8,11 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // pollingSample is what one Polling names.
@@ -86,7 +89,7 @@ func TestPollingReturnsTheOwnersRefusalUnchanged(t *testing.T) {
 	h := newHarness(t)
 	h.open("current")
 	h.observer.pollingErr = errors.New("owner refused")
-	if _, err := h.polling(h.namedPolling()); !errors.Is(err, h.observer.pollingErr) || errors.Is(err, errUnavailable) {
+	if _, err := h.polling(h.namedPolling()); !errors.Is(err, h.observer.pollingErr) || errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal(err)
 	}
 	h.requireAdmissionFree()
@@ -124,7 +127,7 @@ func TestPollingRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 			q := h.namedPolling()
 			arrange(h, &q)
 			h.calls.take()
-			if _, err := h.polling(q); !errors.Is(err, errUnavailable) {
+			if _, err := h.polling(q); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("answered", err)
 			}
 			if countOf(h.calls.take(), "observe polling current*") != 0 {
@@ -140,12 +143,12 @@ func TestPollingRefusesNilAndEndedContextsWithTheServiceRefusal(t *testing.T) {
 	h.open("current")
 	h.calls.take()
 	enters0, leaves0 := h.admission.Counts()
-	if _, err := h.pollingAt(nil, h.namedPolling()); !errors.Is(err, errUnavailable) {
+	if _, err := h.pollingAt(nil, h.namedPolling()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("nil context", err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := h.pollingAt(ended, h.namedPolling()); !errors.Is(err, errUnavailable) {
+	if _, err := h.pollingAt(ended, h.namedPolling()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("ended context", err)
 	}
 	if enters, leaves := h.admission.Counts(); enters != enters0 || leaves != leaves0 || len(h.calls.take()) != 0 {
@@ -176,7 +179,7 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 	}
 	h.calls.take()
 	before := h.state()
-	if _, err := h.polling(old); !errors.Is(err, errUnavailable) {
+	if _, err := h.polling(old); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("the old slot was answered", err)
 	}
 	if len(h.calls.take()) != 0 || !reflect.DeepEqual(before, h.state()) {

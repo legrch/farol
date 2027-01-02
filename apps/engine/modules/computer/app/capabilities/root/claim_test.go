@@ -10,13 +10,13 @@ func TestClaimConsumesTheOperationInTheClaimSet(t *testing.T) {
 	refused := errors.New("claimed")
 	var claimed []string
 	d := newFixture(t).dependencies()
-	d.Claim = func(operation string) error {
+	d.Claim = consumeStub(func(operation string) error {
 		if slices.Contains(claimed, operation) {
 			return refused
 		}
 		claimed = append(claimed, operation)
 		return nil
-	}
+	})
 	c := New(d)
 	if err := c.Claim("open"); err != nil {
 		t.Fatal(err)

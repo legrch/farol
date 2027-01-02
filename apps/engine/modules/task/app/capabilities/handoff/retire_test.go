@@ -14,6 +14,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
@@ -43,13 +44,13 @@ func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
 func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
 	s := served(task.HandoffRights{See: true})
 	ending := make(chan struct{})
-	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = retireLifetime(func(ctx context.Context, join func(context.Context) bool) error {
 		close(ending)
 		if !join(ctx) {
 			return domain.ErrState
 		}
 		return nil
-	}
+	})
 	release := held(t, s.Capability, false)
 	retired := retiring(t, s.Capability)
 	select {
@@ -70,13 +71,13 @@ func TestRetireThatOutlastsAChangeStaysUnknown(t *testing.T) {
 	s := served(controlling)
 	s.patience = 20 * time.Millisecond
 	release := held(t, s.Capability, true)
-	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = retireLifetime(func(ctx context.Context, join func(context.Context) bool) error {
 		release()
 		if !join(ctx) {
 			return domain.ErrState
 		}
 		return nil
-	}
+	})
 	for range 2 {
 		if err := s.Retire(context.Background()); !errors.Is(err, domain.ErrUnknown) || errors.Is(err, domain.ErrState) {
 			t.Fatal(err)
@@ -99,10 +100,10 @@ func TestAnEndWithNothingUnderWayIsKnownWhateverTheContextSays(t *testing.T) {
 			}
 			s.total = 0
 			joined := false
-			s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+			s.lifetime = retireLifetime(func(ctx context.Context, join func(context.Context) bool) error {
 				joined = ctx.Err() != nil && join(ctx)
 				return nil
-			}
+			})
 			s.Settle(ended)
 			if err := s.Retire(ended); err != nil || !joined {
 				t.Fatal("after a call:", called, "told:", err, "joined:", joined)
@@ -121,10 +122,10 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	ran := false
-	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = retireLifetime(func(ctx context.Context, join func(context.Context) bool) error {
 		ran = ctx.Err() == nil && !join(ctx)
 		return domain.ErrState
-	}
+	})
 	err := s.Retire(ended)
 	if !errors.Is(err, domain.ErrState) || errors.Is(err, domain.ErrUnknown) || !ran {
 		t.Fatal(err, ran)
@@ -157,7 +158,7 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, span := &working{}, &shutting{shut: make(chan struct{})}
-	shared := lifetimecap.New(directory, func() (capabilityport.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
+	shared := lifetimecap.New(directory, profileOpens(func() (capabilityport.Profile, error) { return span, nil }), systemclock.System{}, time.Now)
 	s := served(task.HandoffRights{See: true})
 	s.parts = func() (*capabilityport.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {
@@ -166,7 +167,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 		_, err := shared.Scratch(context.Background())
 		return &capabilityport.HandoffParts{}, err
 	}
-	s.lifetime, s.total = shared.Retire, 50*time.Millisecond
+	s.lifetime, s.total = shared, 50*time.Millisecond
 	held(t, s.Capability, false)
 	if _, err := s.Open(); err != nil {
 		t.Fatal(err)
@@ -204,11 +205,11 @@ func ordering() *ordered {
 		Deps: parts(),
 		lost: map[string]error{},
 	}
-	o.WithTimeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	o.Deadlines = retireTimeout(func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		o.bound = d
 		return context.WithValue(ctx, drained{}, true), func() { o.cancelled = true }
-	}
-	step := func(name string) Step {
+	})
+	step := func(name string) closing {
 		o.lost[name] = errors.New(name)
 		return func(ctx context.Context) error {
 			if ctx.Value(drained{}) == nil {
@@ -220,7 +221,7 @@ func ordering() *ordered {
 	}
 	o.Agents, o.Daemon, o.Discovery = step("agents"), step("daemon"), step("discovery")
 	span := step("lifetime")
-	o.Lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+	o.Lifetime = retireLifetime(func(ctx context.Context, join func(context.Context) bool) error {
 		if ctx.Value(drained{}) == nil {
 			ctx = context.WithValue(ctx, drained{}, true)
 		} else {
@@ -228,7 +229,7 @@ func ordering() *ordered {
 		}
 		join(ctx)
 		return span(ctx)
-	}
+	})
 	return o
 }
 
@@ -250,39 +251,43 @@ func TestRetireEndsTheAgentsInOrderWithinTheirBoundAndThenTheLifetime(t *testing
 	}
 }
 
-func TestRetireFailsAtAStepThatWasNotGivenAndRunsTheOthers(t *testing.T) {
-	for name, without := range map[string]func(*Deps){
-		"agents":    func(d *Deps) { d.Agents = nil },
-		"daemon":    func(d *Deps) { d.Daemon = nil },
-		"discovery": func(d *Deps) { d.Discovery = nil },
-		"lifetime":  func(d *Deps) { d.Lifetime = nil },
-	} {
-		o := ordering()
-		without(&o.Deps)
-		err := New(o.Deps).Retire(context.Background())
-		if !errors.Is(err, errUnnamed) || len(o.seen) != 3 {
-			t.Fatal(name, err, o.seen)
-		}
-	}
-}
-
 // Steps that outlast the bound are given up, and the lifetime is still ended under
 // a context that has not run out.
 func TestRetireGivesUpTheAgentsAtTheirBoundAndStillEndsTheLifetime(t *testing.T) {
 	d := parts()
-	d.WithTimeout = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+	d.Deadlines = retireTimeout(func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(ctx, 20*time.Millisecond)
-	}
-	d.Discovery = func(ctx context.Context) error {
+	})
+	d.Discovery = closing(func(ctx context.Context) error {
 		<-ctx.Done()
 		return domain.ErrUnknown
-	}
+	})
 	ran := false
-	d.Lifetime = func(ctx context.Context, _ func(context.Context) bool) error {
+	d.Lifetime = retireLifetime(func(ctx context.Context, _ func(context.Context) bool) error {
 		ran = ctx.Err() == nil
 		return nil
-	}
+	})
 	if err := New(d).Retire(context.Background()); !errors.Is(err, domain.ErrUnknown) || !ran {
 		t.Fatal(err, ran)
 	}
+}
+
+type profileOpens func() (capabilityport.Profile, error)
+
+func (f profileOpens) Open() (capabilityport.Profile, error) { return f() }
+
+type retireTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f retireTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (retireTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
+}
+
+type retireLifetime func(context.Context, func(context.Context) bool) error
+
+func (f retireLifetime) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

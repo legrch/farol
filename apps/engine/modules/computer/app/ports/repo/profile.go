@@ -32,3 +32,7 @@ type OpenedProfile struct {
 	Create    bool
 	Mutations bool
 }
+
+type SavedSettings interface {
+	SavedComputer(directory string) (string, error)
+}

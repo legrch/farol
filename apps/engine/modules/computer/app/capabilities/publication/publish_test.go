@@ -13,6 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 type selection struct {
@@ -181,7 +183,9 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 	}
 }
 
-func unavailable(err error) bool { return errors.Is(err, errUnavailable) }
+func unavailable(err error) bool {
+	return refusal.Is(err, workspace.Unavailable())
+}
 
 func syntax(err error) bool {
 	var e *strconv.NumError
@@ -211,12 +215,21 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 	}{
 		"known store refusal": {edit: func(h *harness) { h.updateErr = refused }, want: refused},
 		"unknown store":       {edit: func(h *harness) { h.updateErr = errUnknownIO }, want: errUnknownIO, poison: true},
-		"status error":        {edit: func(h *harness) { h.statusErr = errStatus }, want: errPubUnknown, poison: true},
-		"status revision":     {edit: func(h *harness) { h.status.Revision = 6 }, want: errPubUnknown, poison: true},
-		"status generation":   {edit: func(h *harness) { h.status.Generation = 4 }, want: errPubUnknown, poison: true},
+		"status error": {edit: func(h *harness) { h.statusErr = errStatus },
+			want:   publication.Unknown(),
+			poison: true,
+		},
+		"status revision": {edit: func(h *harness) { h.status.Revision = 6 },
+			want:   publication.Unknown(),
+			poison: true,
+		},
+		"status generation": {edit: func(h *harness) { h.status.Generation = 4 },
+			want:   publication.Unknown(),
+			poison: true,
+		},
 		"status absent": {
 			edit:   func(h *harness) { h.status.ApprovalPresent = false },
-			want:   errPubUnknown,
+			want:   publication.Unknown(),
 			poison: true,
 		},
 		"digest": {edit: func(h *harness) { h.digestErr = digest }, want: digest, poison: true},
@@ -225,7 +238,7 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 				h.statusErr = nil
 				h.afterClaim = func() { h.svc.activation.Revision++ }
 			},
-			want:   errPubUnknown,
+			want:   publication.Unknown(),
 			poison: true,
 		},
 	} {
@@ -236,7 +249,7 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 				Operation: "op",
 				Prepare:   prepare,
 			})
-			if out != (identity.Publication{}) || !errors.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !refusal.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.svc.known, h.claimed)
 			}
 		})
@@ -266,7 +279,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 				Operation: "again",
 				Prepare:   again,
 			})
-			if out != (identity.Publication{}) || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !refusal.Is(err, workspace.Unavailable()) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
 			}
 			if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil); err == nil || len(h.claimed) != 1 {
@@ -279,10 +292,8 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 func TestPublishRefusesStatusBeforeClaim(t *testing.T) {
 	for _, last := range []bool{false, true} {
 		h, prepare := publishable(t)
-		want := errStatus
 		if last {
 			h.beforeWrite.Revision = math.MaxUint64
-			want = errUnavailable
 		} else {
 			h.beforeWrite = nil
 			h.statusErr = errStatus
@@ -291,7 +302,11 @@ func TestPublishRefusesStatusBeforeClaim(t *testing.T) {
 			Operation: "op",
 			Prepare:   prepare,
 		})
-		if !errors.Is(err, want) || len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 1 || h.svc.unknown {
+		refused := errors.Is(err, errStatus)
+		if last {
+			refused = refusal.Is(err, workspace.Unavailable())
+		}
+		if !refused || len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 1 || h.svc.unknown {
 			t.Fatal(err, h.claimed, h.updates, h.statuses, h.svc.unknown)
 		}
 	}

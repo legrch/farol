@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 const documentComputer = "00000000-0000-4000-8000-000000000001"
@@ -85,9 +86,13 @@ func (r *root) UpdateApproval(_ context.Context, p repoport.ApprovalParams) erro
 	return nil
 }
 
-func (r *root) Now() time.Time { return time.Time{} }
+func (r *root) Now() time.Time {
+	return time.Time{}
+}
 
-func (r *root) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
+func (r *root) ApprovalDigest(authority.Approval) (string, error) {
+	return "digest", nil
+}
 
 func (r *root) claim(operation string) error {
 	if r.afterClaim != nil {
@@ -135,7 +140,9 @@ type stuckRoot struct {
 	capabilityport.DocumentPublication
 }
 
-func (stuckRoot) Withdraw() (uint64, error) { return 0, errUnavailable }
+func (stuckRoot) Withdraw() (uint64, error) {
+	return 0, errUnavailable
+}
 
 func (d *documented) Carry(_ context.Context, params peerport.CarryParams) (any, error) {
 	facts := params.Facts
@@ -160,20 +167,18 @@ func newDocumented(t *testing.T) *documented {
 		ComputerID: documentComputer,
 	}
 	owner, err := publicationcap.New(publicationcap.Deps{
-		Effects:            &d.effects,
-		Projection:         &sync.RWMutex{},
-		Fence:              &sync.Mutex{},
-		State:              &sync.Mutex{},
-		Claims:             func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
-		Store:              d.root,
-		Codec:              d.root,
-		Identity:           func() authority.PublicationIdentity { return d.identity },
-		Clock:              func() clock.Clock { return d.root },
-		Timers:             systemclock.System{},
-		NewID:              func() (string, error) { return "renewal", nil },
-		Unavailable:        func() error { return errUnavailable },
-		PublicationUnknown: publication.Unknown,
-		Native:             func() bool { return true },
+		Effects:    &d.effects,
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
+		Claims:     computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil }),
+		Store:      d.root,
+		Codec:      d.root,
+		Identity:   computerfixture.Identity(func() authority.PublicationIdentity { return d.identity }),
+		Clock:      computerfixture.Clock(func() clock.Clock { return d.root }),
+		Timers:     systemclock.System{},
+		IDs:        computerfixture.IDs(func() (string, error) { return "renewal", nil }),
+		Native:     computerfixture.Native(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +190,7 @@ func newDocumented(t *testing.T) *documented {
 		Gate:  &sync.Mutex{},
 		Tasks: d,
 		Now:   func() time.Time { return d.at },
-		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID },
+		IDs:   operationIDs(func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }),
 	})
 	return d
 }
@@ -208,12 +213,12 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
 	d := newDocumented(t)
 	wakes := 0
-	d.dependencies.Published = func() {
+	d.dependencies.Published = listener(func() {
 		if d.Served().Publication == nil {
 			t.Fatal("woke before publication")
 		}
 		wakes++
-	}
+	})
 	saved := kept(t, bound)
 	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 1 {
 		t.Fatal(done, err, wakes)
@@ -235,4 +240,16 @@ func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
 	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 3 {
 		t.Fatal(done, err, wakes)
 	}
+}
+
+type operationIDs func() (string, error)
+
+func (f operationIDs) NewID() (string, error) {
+	return f()
+}
+
+type listener func()
+
+func (f listener) Wake() {
+	f()
 }

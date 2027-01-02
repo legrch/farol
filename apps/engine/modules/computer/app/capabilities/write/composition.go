@@ -7,7 +7,8 @@ import clientport "github.com/legrch/farol/apps/engine/modules/computer/app/port
 // build. A ledger of another root refuses every Open.
 func (c *Capability) Composition() clientport.ConnectorComposition {
 	w := c.writer()
-	shell, reason := c.d.Shell()
+	selected := c.d.Shell.Shell()
+	shell, reason := selected.Selection, selected.Reason
 	if shell != nil {
 		reason = ""
 	}

@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -21,7 +19,6 @@ import (
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -29,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/custody"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -40,6 +38,7 @@ import (
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
@@ -54,8 +53,8 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
+	"github.com/legrch/netgex/rpc"
 )
 
 // operationsLog is the log of this launch's state directory, with the reading
@@ -68,7 +67,7 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		Limits:      audit.Kept,
 		Generation:  a.generation,
 		Gate:        &sync.Mutex{},
-		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() },
+		Interrupted: a.owned.computer(),
 	}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
@@ -141,36 +140,32 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks := taskReaders()
 	area.writer = settingscap.New(settingscap.Deps{
-		Claude:      settingscap.NewClaude(area.launch.OwnerID, heldStore(r.computer().ingress.held), &atomic.Pointer[settingscap.Choices]{}),
-		Documents:   files,
-		Held:        files.Held(),
-		Timers:      systemclock.System{},
-		History:     r.computer().store,
-		Stops:       r.computer().store,
-		Tasks:       tasks,
-		Leases:      leases,
-		NewID:       func() string { return area.launch.ComputerID },
-		Delivery:    area.launch.SettingsMutations,
-		WithTimeout: context.WithTimeout,
+		Claude:    settingscap.NewClaude(area.launch.OwnerID, heldStore(r.computer().ingress.held), &atomic.Pointer[settingscap.Choices]{}),
+		Documents: files,
+		Held:      files.Held(),
+		Timers:    systemclock.System{},
+		History:   r.computer().store,
+		Stops:     r.computer().store,
+		Tasks:     tasks,
+		Leases:    leases,
+		IDs:       area,
+		Delivery:  area.launch.SettingsMutations,
+		Deadlines: systemclock.System{},
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
-		Hold:             func(ctx context.Context) func() { return r.computer().reserving.HoldSettled(ctx) },
-		Now:              time.Now,
-		HoldConfirmation: func(ctx context.Context) func() { return r.computer().reserving.HoldChange(ctx) },
-		Codex:            computerprobepeer.Client{Task: taskprobepeer.New(codexCheck(directory))},
-		CodexFiles:       filesystemclient.Codex{},
-		Refusals:         r.computer().log,
-		BuildID:          r.buildID,
-		Publication:      func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
-		// A settled read of the settings waits for a change under way too.
-		Changing: func() bool { return r.computer().reserving.Changing() },
+		Reservation: &r.computer().reserving,
+		Now:         time.Now,
+		Codex:       computerprobepeer.Client{Task: taskprobepeer.New(codexCheck(directory))},
+		CodexFiles:  filesystemclient.Codex{},
+		Refusals:    r.computer().log,
+		BuildID:     r.buildID,
 	})
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
 	area.writer.Initialize(ctx, fresh)
 	// connect: the authority of the approval the writer publishes.
 	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
-		func() { r.task().handoff.Wake() })
+		r)
 	area.writer.Attach(served)
 	r.computer().slotSettings.Capability = area.writer
 	// The settings' claim set is apart from the root's, which refuses everything once
@@ -194,14 +189,14 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 		Display:   area.writer,
 		Keys:      keys,
 		Process:   &r.computer().starting,
-		Left:      r.computer().tunnel.Left,
+		Tunnel:    r.computer().tunnel,
 	})
 	return nil
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
 // own, and selects it; a launch without usable support selects no Shell.
-func (a *settingsArea) readShell() (capabilityport.ShellSelection, domain.NativeRefusalReason) {
+func (a *settingsArea) readShell() (capabilityport.ShellSelector, domain.NativeRefusalReason) {
 	computer := a.stores.computer
 	host := shellclient.Host(a.launch.Shell, shellclient.Launch{
 		ChildLaunchID:     a.launch.ChildLaunchID,
@@ -216,8 +211,8 @@ func (a *settingsArea) readShell() (capabilityport.ShellSelection, domain.Native
 func SettingsReads(root *publicationcap.Capability, browsing *browsecap.Capability) *browsesvc.Service {
 	return browsesvc.New(browsesvc.Deps{
 		Folders: browsing,
-		Renew:   root.Refresh,
-		Lease:   root.Approval,
+		Renew:   root,
+		Lease:   root,
 	})
 }
 
@@ -226,8 +221,8 @@ func SettingsReads(root *publicationcap.Capability, browsing *browsecap.Capabili
 func Browsing(held accessrepo.Root, root *publicationcap.Capability) *browsecap.Capability {
 	return browsecap.New(browsecap.Deps{
 		Publication: root,
-		Native:      func() clientport.Folders { return held.Native() },
-		Clock:       held.Clock,
+		Native:      held,
+		Clock:       held,
 	})
 }
 
@@ -307,25 +302,25 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	owners := newAuthority(r, directory, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Deps{
-		Records:     records,
-		Roots:       folderrepo.Roots{},
-		Browser:     browser,
-		Connector:   r.computer().tunnel,
-		Facts:       owners.launchFacts,
-		BuildID:     r.buildID,
-		Home:        area.launch.Home,
-		Now:         time.Now,
-		NewID:       profile.NewID,
-		WithTimeout: context.WithTimeout,
-		Slot:        r.computer().slot,
-		Authority:   &r.computer().reserving,
+		Records:   records,
+		Roots:     folderrepo.Roots{},
+		Browser:   browser,
+		Connector: r.computer().tunnel,
+		Desktop:   owners,
+		BuildID:   r.buildID,
+		Home:      area.launch.Home,
+		Now:       time.Now,
+		IDs:       profilerepo.Repo{},
+		Deadlines: systemclock.System{},
+		Slot:      r.computer().slot,
+		Authority: &r.computer().reserving,
 	})
 	owners.commands = foldersvc.New(foldersvc.Deps{
 		Records: records,
 		Edits:   r.computer().settingsDelivery,
 		// The desktop's own journal of the edits it admitted before this core did.
-		Journal:     folderrepo.New(directory),
-		WithTimeout: context.WithTimeout,
+		Journal:   folderrepo.New(directory),
+		Deadlines: systemclock.System{},
 	})
 	area.launch.Model(func(build, home string) {
 		target := config.Path(build, home, directory)
@@ -337,13 +332,13 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 // SettingsDocuments serves the approval of the saved settings at a root, with
 // what one publication carries for Task over source. published is told of each
 // acknowledged publication.
-func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
+func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, source publicationpeer.Resolver, published peerport.PublicationListener) *documentcap.Capability {
 	return documentcap.New(documentcap.Deps{
 		Root:      root,
 		Gate:      new(sync.Mutex),
 		Tasks:     TaskCarrier(held.Identity().ProfileID, source),
 		Published: published,
-		NewID:     envelope.NewID,
+		IDs:       connectorrpc.IDs{},
 		Now:       time.Now,
 	})
 }
@@ -353,13 +348,13 @@ func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, so
 func SettingsMutations(held accessrepo.Root, root *publicationcap.Capability, claimSet *claimcap.Capability, writes capabilityport.MutationOwners) (*ownercap.Capability, error) {
 	return WriteOwner(mutationcap.Deps{
 		ID:        mutationcap.RootOf(root),
-		Identity:  held.Identity,
-		Renew:     root.Refresh,
-		Authority: root.Approval,
-		Clock:     held.Clock,
+		Identity:  held,
+		Renew:     root,
+		Authority: root,
+		Clock:     held,
 		Fallback:  accessrepo.Clock{},
 		Writes:    writes,
-	}, held.Claim, claimSet)
+	}, held, claimSet)
 }
 
 // SettingsCalls is the settings document, where this launch has its owner. claim spends
@@ -391,4 +386,12 @@ func CustodyCalls(keeper *custodycap.Capability, state func(context.Context) (*c
 			return []map[string]envelope.Method{envelope.When(keeper != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, spend) })}
 		},
 	}
+}
+
+func (a *settingsArea) NewID() string {
+	return a.launch.ComputerID
+}
+
+func (r *container) Wake() {
+	r.task().handoff.Wake()
 }

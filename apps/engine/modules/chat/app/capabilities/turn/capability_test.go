@@ -132,7 +132,9 @@ type paged struct {
 	handle string
 }
 
-func (l paged) Admission() (turn.TurnBinding, bool) { return turn.TurnBinding{TurnID: l.handle}, true }
+func (l paged) Admission() *turn.TurnBinding {
+	return &turn.TurnBinding{TurnID: l.handle}
+}
 
 func (l paged) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
 	p := l.page

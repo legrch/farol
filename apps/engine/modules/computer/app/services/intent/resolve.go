@@ -65,7 +65,7 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 	if ctx.Err() != nil {
 		return nil, domain.IntentRefusal("read_intent_selection_expired")
 	}
-	if err = s.deps.Claim(cmd.OperationID); err != nil {
+	if err = s.deps.Claim.Consume(cmd.OperationID); err != nil {
 		return nil, err
 	}
 	out := *capture

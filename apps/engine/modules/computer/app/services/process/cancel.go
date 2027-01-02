@@ -58,7 +58,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 			return nil, err
 		}
 	}
-	if err := c.d.Claim(cmd.CancelOperationID); err != nil {
+	if err := c.d.Claim.Consume(cmd.CancelOperationID); err != nil {
 		control.End(false)
 		return nil, err
 	}

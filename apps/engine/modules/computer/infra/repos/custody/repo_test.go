@@ -356,7 +356,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				Records:   records,
 				Keys:      keys,
 				Process:   records,
-				Left:      func(context.Context) error { return nil },
+				Tunnel:    clientExit(func(context.Context) error { return nil }),
 			})
 			typed := connector.NewSecret(c.typed)
 			out := s.Change(context.Background(), capabilityport.ChangeParams{

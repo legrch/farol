@@ -21,7 +21,7 @@ func TestRecoveryReservationHoldsTheLedger(t *testing.T) {
 	if reserve(t, h) {
 		t.Fatal("ledger reserved twice")
 	}
-	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Reserved || admission != nil || len(h.asked) != 0 {
+	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Reserved || admission != nil || h.asked != 0 {
 		t.Fatal("reserved ledger admitted an edit", refusal, err)
 	}
 	if err := h.ledger.releaseRecovery(ctx, releaseRecoveryCommand{Client: identity.ChatGPT}); err != nil {

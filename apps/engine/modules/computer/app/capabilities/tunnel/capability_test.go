@@ -165,13 +165,13 @@ func serve(t *testing.T) *served {
 		owner: &owner{},
 		judge: &judge{},
 	}
-	s.Capability = New(Deps{Build: func(got tunnel.Host, _ func(tunnel.Report)) (clientport.Tunnel, error) {
+	s.Capability = New(Deps{Factory: tunnelBuild(func(got tunnel.Host, _ func(tunnel.Report)) (clientport.Tunnel, error) {
 		if got != at {
 			return nil, errors.New("another host")
 		}
 		s.builds++
 		return s.owner, nil
-	}})
+	})})
 	s.Judge(s.judge)
 	t.Cleanup(func() { _ = s.Shutdown(func() {}) })
 	return s
@@ -220,7 +220,7 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 		Home: private,
 		Temp: private,
 	}
-	held := New(Deps{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
+	held := New(Deps{Factory: tunnelBuild(func(tunnelHost tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
 		return tunnelclient.New(tunnelclient.Config{
 			Root:   tunnelHost.Root,
 			Home:   tunnelHost.Home,
@@ -228,7 +228,7 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 			Anchor: []string{"/no/anchor"},
 			Report: report,
 		})
-	}})
+	})})
 	t.Cleanup(func() { _ = held.Shutdown(func() {}) })
 	// Before an owner is built the desktop's sample is of a runtime that does not
 	// answer, and so is a start's.
@@ -269,3 +269,11 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	late, err := ownerOf(held, at)
 	refused("after the close", err, late)
 }
+
+type tunnelBuild func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error)
+
+func (f tunnelBuild) Build(p clientport.BuildParams) (clientport.Tunnel, error) {
+	return f(p.Host, p.Observer.Report)
+}
+func (tunnelBuild) Held(string) bool     { return false }
+func (tunnelBuild) Unowned(string) error { return nil }

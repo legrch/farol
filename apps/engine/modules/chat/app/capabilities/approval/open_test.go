@@ -3,14 +3,12 @@ package approval
 import (
 	"context"
 	"errors"
-	"sync"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 type ownerClock struct{}
@@ -19,7 +17,7 @@ func (ownerClock) NowMillis() uint64 { return 1 }
 
 func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	ctx := context.Background()
-	owners := Owners{Gate: func() owner.Gate { return &sync.Mutex{} }}
+	owners := Owners{}
 	scope := account.Scope{
 		ProfileID:         "profile",
 		BackendGeneration: "backend",
@@ -39,6 +37,9 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	})
 	if err != nil || first == second {
 		t.Fatal("two conversations shared one owner", err)
+	}
+	if first.(*Capability).gate == second.(*Capability).gate {
+		t.Fatal("two conversations shared one lock")
 	}
 	refused, err := first.Approve(ctx, capabilityport.ApproveParams{
 		ApprovalID:       "approval",

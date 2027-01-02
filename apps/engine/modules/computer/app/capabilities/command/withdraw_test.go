@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,6 +11,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -72,7 +74,7 @@ func (e scopedEngine) Capture(ctx context.Context) (*process.Completion, error) 
 	return out, err
 }
 
-func commandEngine(t *testing.T, start capabilityport.StartedCommand, cmd capabilityport.CommandAttempt, job commandfixture.Owned) capabilityport.Process {
+func commandEngine(t *testing.T, start capabilityport.StartingAttempt, cmd capabilityport.CommandAttempt, job commandfixture.Owned) capabilityport.Process {
 	t.Helper()
 	scope := commandfixture.Scope()
 	scope.Host = cmd.Owner.Host()
@@ -251,7 +253,9 @@ func TestWithdrawKeepsAnUnknownStopForRetirement(t *testing.T) {
 		if !p.cancelUnknown || child.calls != 1 || h.l.State.Frozen || h.l.State.Retired != nil || h.l.State.Draining {
 			t.Fatal("withdrawal lost the unknown stop or retired the ledger")
 		}
-		commandfixture.Unknown(t, c.DrainProcesses(t.Context()))
+		if err := c.DrainProcesses(t.Context()); !reflect.DeepEqual(err, mutation.ProcessRetirement()) {
+			t.Fatal("retirement hid the uncertainty", err)
+		}
 		if !h.l.State.Frozen || h.l.State.Retired == nil || child.calls != 1 {
 			t.Fatal("retirement lost the earlier uncertainty or repeated the stop")
 		}

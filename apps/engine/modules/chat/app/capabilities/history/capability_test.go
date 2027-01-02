@@ -9,12 +9,20 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // testGate is the dedicated per-owner serialization the composition injects.
 type testGate struct {
 	sync.Mutex
+}
+
+// profileRoot is a profile root that answers as a test says.
+type profileRoot func() error
+
+func (r profileRoot) Qualify() error {
+	return r()
 }
 
 func TestCapabilityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
@@ -26,12 +34,12 @@ func TestCapabilityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
 		OwnerID:           "owner",
 	}
 	qualified := true
-	a, err := New(ctx, scope, new(testGate), func() error {
+	a, err := New(ctx, scope, new(testGate), profileRoot(func() error {
 		if !qualified {
 			return errors.New("root changed")
 		}
 		return nil
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +76,7 @@ func TestCapabilityPinsCurrentOwnerWithoutExecutionAuthority(t *testing.T) {
 		ProfileID:         "profile",
 		BackendGeneration: "next",
 		OwnerID:           "other",
-	}, new(testGate), func() error { return nil })
+	}, new(testGate), profileRoot(func() error { return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,12 +98,12 @@ func TestCapabilityChecksCancellationBeforeAndAfterInspection(t *testing.T) {
 				ProfileID:         "profile",
 				BackendGeneration: "current",
 				OwnerID:           "owner",
-			}, new(testGate), func() error {
+			}, new(testGate), profileRoot(func() error {
 				if !physical {
 					return errors.New("root crossed")
 				}
 				return nil
-			})
+			}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +143,9 @@ func TestCapabilityConstructorRefusesInvalidInput(t *testing.T) {
 	defer stop()
 	ended, end := context.WithCancel(context.Background())
 	end()
-	ok := func() error { return nil }
+	ok := profileRoot(func() error {
+		return nil
+	})
 	gate := new(testGate)
 	with := func(edit func(*capabilityport.HistoryReadScope)) capabilityport.HistoryReadScope {
 		s := good
@@ -147,7 +157,7 @@ func TestCapabilityConstructorRefusesInvalidInput(t *testing.T) {
 		lifetime context.Context
 		scope    capabilityport.HistoryReadScope
 		gate     owner.Gate
-		qualify  func() error
+		root     clientport.ProfileRoot
 	}{
 		{"nil lifetime", nil, good, gate, ok},
 		{"ended lifetime", ended, good, gate, ok},
@@ -159,11 +169,10 @@ func TestCapabilityConstructorRefusesInvalidInput(t *testing.T) {
 		{"owner with NUL", live, with(func(s *capabilityport.HistoryReadScope) { s.OwnerID = "a\x00b" }), gate, ok},
 		{"profile too long", live, with(func(s *capabilityport.HistoryReadScope) { s.ProfileID = strings.Repeat("a", 121) }), gate, ok},
 		{"nil gate", live, good, nil, ok},
-		{"nil qualify", live, good, gate, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a, err := New(c.lifetime, c.scope, c.gate, c.qualify)
+			a, err := New(c.lifetime, c.scope, c.gate, c.root)
 			if a != nil || err == nil || err.Error() != "chat_history_authority_invalid" {
 				t.Fatal("invalid construction was admitted", a, err)
 			}
@@ -171,14 +180,14 @@ func TestCapabilityConstructorRefusesInvalidInput(t *testing.T) {
 	}
 	t.Run("qualify failure", func(t *testing.T) {
 		boom := errors.New("root changed")
-		a, err := New(live, good, new(testGate), func() error { return boom })
+		a, err := New(live, good, new(testGate), profileRoot(func() error { return boom }))
 		if a != nil || !errors.Is(err, boom) {
 			t.Fatal("failed qualification was admitted", a, err)
 		}
 	})
 	t.Run("qualified at construction", func(t *testing.T) {
 		calls := 0
-		a, err := New(live, good, new(testGate), func() error { calls++; return nil })
+		a, err := New(live, good, new(testGate), profileRoot(func() error { calls++; return nil }))
 		if err != nil || a == nil || calls != 1 {
 			t.Fatal("construction did not qualify exactly once", a, err, calls)
 		}
@@ -194,7 +203,7 @@ func TestCapabilityQualificationFailureBeforeAndAfterInspection(t *testing.T) {
 	boom := errors.New("root changed")
 	for _, failAt := range []int{1, 2} {
 		calls, armed := 0, false
-		a, err := New(context.Background(), scope, new(testGate), func() error {
+		a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error {
 			if !armed {
 				return nil
 			}
@@ -203,7 +212,7 @@ func TestCapabilityQualificationFailureBeforeAndAfterInspection(t *testing.T) {
 				return boom
 			}
 			return nil
-		})
+		}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +237,7 @@ func TestCapabilityRequestEndingDuringInspectionIsUnavailable(t *testing.T) {
 		BackendGeneration: "current",
 		OwnerID:           "owner",
 	}
-	a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
+	a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +261,7 @@ func TestCapabilityCopiesShareRevocation(t *testing.T) {
 			ProfileID:         "profile",
 			BackendGeneration: "current",
 			OwnerID:           "owner",
-		}, new(testGate), func() error { return nil })
+		}, new(testGate), profileRoot(func() error { return nil }))
 		if err != nil {
 			t.Fatal(err)
 		}

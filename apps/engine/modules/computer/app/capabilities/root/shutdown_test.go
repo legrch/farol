@@ -11,11 +11,11 @@ func TestShutdownSettlesWithinFiveSeconds(t *testing.T) {
 	d := newFixture(t).dependencies()
 	var bound time.Duration
 	cancelled := false
-	d.WithTimeout = func(parent context.Context, within time.Duration) (context.Context, context.CancelFunc) {
+	d.Deadlines = deadlineStub(func(parent context.Context, within time.Duration) (context.Context, context.CancelFunc) {
 		bound = within
 		ctx, cancel := context.WithCancel(parent)
 		return ctx, func() { cancelled = true; cancel() }
-	}
+	})
 	c, o, _ := opened(t, d)
 	if err := c.Shutdown(func() { o.ended = append(o.ended, "log") }); err != nil || !slices.Equal(o.ended, []string{"log", "session"}) {
 		t.Fatal(err, o.ended)

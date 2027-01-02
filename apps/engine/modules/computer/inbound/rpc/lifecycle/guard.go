@@ -72,7 +72,7 @@ type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error
 func guarded(bind Bind, class lifecyclesvc.Class, next handler) handler {
 	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
 		serving := bind(func(ctx context.Context, under lifecyclesvc.Under) {
-			if under.Stands != nil {
+			if under.Stoppable() {
 				ctx = envelope.WithStop(ctx, under.Stands)
 			}
 			if under.Ending != nil {

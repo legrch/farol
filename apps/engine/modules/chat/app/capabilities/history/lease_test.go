@@ -15,7 +15,7 @@ func TestCapabilityWithCurrentRefusesUnusableLease(t *testing.T) {
 		BackendGeneration: "current",
 		OwnerID:           "owner",
 	}
-	a, err := New(context.Background(), scope, new(testGate), func() error { return nil })
+	a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestCapabilityQualifiesAroundInspection(t *testing.T) {
 		OwnerID:           "owner",
 	}
 	var order []string
-	a, err := New(context.Background(), scope, new(testGate), func() error { order = append(order, "qualify"); return nil })
+	a, err := New(context.Background(), scope, new(testGate), profileRoot(func() error { order = append(order, "qualify"); return nil }))
 	if err != nil {
 		t.Fatal(err)
 	}

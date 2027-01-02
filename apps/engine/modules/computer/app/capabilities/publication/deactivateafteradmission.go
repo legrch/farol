@@ -3,6 +3,8 @@ package publication
 import (
 	"context"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // DeactivateAfterAdmission is Deactivate for a change of the settings document,
@@ -14,7 +16,7 @@ import (
 // withdrawal. It withdraws whatever happens. The caller does not hold that gate.
 func (s *Capability) DeactivateAfterAdmission(ctx context.Context, operation string) (uint64, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return 0, s.unavailable()
+		return 0, workspace.Unavailable()
 	}
 	s.bar()
 	s.fence.Lock()

@@ -21,15 +21,15 @@ type LaunchState struct {
 	Revision connector.StartRevision
 	// Proof is the acknowledgement of the newest Stop, nil where there is none:
 	// a marker, a restart or an older Stop cannot make one.
-	Proof       *StopProof
+	Proof       *ProvenStop
 	Stopping    bool
 	Unconfirmed bool
 	Interrupted bool
 	Raised      <-chan struct{}
 }
 
-// StopProof names the owner's lifetime and the Stop and preparation it proved.
-type StopProof struct {
+// ProvenStop names the owner's lifetime and the Stop and preparation it proved.
+type ProvenStop struct {
 	Lifetime    string
 	Stop        int
 	Preparation int

@@ -26,18 +26,15 @@ var (
 	_ capabilityport.TunnelOwner      = (*Capability)(nil)
 )
 
-// Build makes the one tunnel owner of a backend.
-type Build func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error)
+type listener func(tunnel.Report)
+
+func (l listener) Report(report tunnel.Report) {
+	l(report)
+}
 
 // Deps are what the tunnel's owner is composed over.
 type Deps struct {
-	Build Build
-	// Held reports that a client, or what it started, holds the client's lock in
-	// the folder. It looks once, waits for nothing and signals nothing.
-	Held func(root string) bool
-	// UnownedAt is the Stop before any owner was built: a client that was left
-	// may live even then. It ends nothing. Nil asks nothing.
-	UnownedAt func(root string) error
+	Factory clientport.TunnelFactory
 }
 
 // Capability holds one backend's tunnel owner.
@@ -53,7 +50,7 @@ type Capability struct {
 	host  tunnel.Host
 	judge capabilityport.TunnelJudge
 	// report takes the reports of the owner built.
-	report func(tunnel.Report)
+	report clientport.TunnelObserver
 	// stops counts the Stops received.
 	stops uint64
 	shut  bool
@@ -68,7 +65,7 @@ type Capability struct {
 func New(deps Deps) *Capability {
 	return &Capability{
 		deps:      deps,
-		report:    func(tunnel.Report) {},
+		report:    listener(func(tunnel.Report) {}),
 		mutex:     gate.New(),
 		snapshots: gate.New(),
 	}
@@ -110,7 +107,7 @@ func (c *Capability) named() (clientport.Tunnel, error) {
 // unowned asks about the client's folder before the first start.
 func (c *Capability) unowned() error {
 	host, _ := c.hosted()
-	return c.deps.UnownedAt(host.Root)
+	return c.deps.Factory.Unowned(host.Root)
 }
 
 // sampled reads one probe of the runtime the caller supervises. The probe asked

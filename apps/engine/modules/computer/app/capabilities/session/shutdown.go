@@ -11,7 +11,7 @@ import (
 // never hands its participant to the next one. An earlier unacknowledged
 // revocation is reported, never retried.
 func (s *Capability[A]) Shutdown(ctx context.Context) error {
-	s.cancel()
+	s.cancel.CancelLifetime()
 	if err := s.enter(ctx); err != nil {
 		return err
 	}

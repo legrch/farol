@@ -88,3 +88,7 @@ type DocumentLease interface {
 	Verify(context.Context) bool
 	Release(context.Context)
 }
+
+type PublicationListener interface {
+	Wake()
+}

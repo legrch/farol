@@ -7,6 +7,7 @@ import (
 	"time"
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -104,14 +105,33 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 func confirming(t *testing.T, hold func(context.Context) func(), now func() time.Time) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
+	var reservation capabilityport.SettingsReservation
+	if hold != nil {
+		reservation = confirmation{hold: hold}
+	}
 	owner := settingscap.New(settingscap.Deps{
-		Documents:        file,
-		History:          file,
-		NewID:            func() string { return "00000000-0000-4000-8000-000000000001" },
-		HoldConfirmation: hold,
-		Now:              now,
+		Documents:   file,
+		History:     file,
+		IDs:         freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
+		Reservation: reservation,
+		Now:         now,
 	})
 	owner.Initialize(t.Context(), false)
 	owner.Record(t.Context(), request.Tunnel("tunnel_fixture"))
 	return owner, file
+}
+
+type confirmation struct {
+	capabilityport.SettingsReservation
+	hold func(context.Context) func()
+}
+
+func (c confirmation) HoldChange(ctx context.Context) func() {
+	return c.hold(ctx)
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
 }

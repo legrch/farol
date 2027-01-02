@@ -297,7 +297,7 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 func TestReadRangeOfALargeFile(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	read := func(name string, offset uint64, length uint32) (*clientport.ReadResponse, error) {
+	read := func(name string, offset uint64, length uint32) (*clientport.ReadResult, error) {
 		return w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: name,

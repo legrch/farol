@@ -16,11 +16,11 @@ type searchFileOwnerDouble struct {
 	calls    int
 	ctx      context.Context
 	request  clientport.SearchParams
-	response *clientport.SearchResponse
+	response *clientport.SearchResult
 	err      error
 }
 
-func (d *searchFileOwnerDouble) Search(ctx context.Context, request clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (d *searchFileOwnerDouble) Search(ctx context.Context, request clientport.SearchParams) (*clientport.SearchResult, error) {
 	d.calls++
 	d.ctx, d.request = ctx, request
 	return d.response, d.err
@@ -55,7 +55,7 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 				RelativePath: "selected",
 				Pattern:      "Farol",
 			}
-			chosen.response = &clientport.SearchResponse{}
+			chosen.response = &clientport.SearchResult{}
 			result, err := owners.Search(ctx, request)
 			if err != nil || result != chosen.response || chosen.calls != 1 || unused.calls != 0 || chosen.ctx != ctx || !reflect.DeepEqual(chosen.request, request) {
 				t.Fatal("search lost policy, request, context or result")

@@ -80,7 +80,7 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	return response, nil
 }
 
-func validSearchResult(result *clientport.SearchResponse, q SearchQuery, d clientport.Descriptor) bool {
+func validSearchResult(result *clientport.SearchResult, q SearchQuery, d clientport.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != q.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > workspace.MaxMatches {
 		return false
 	}

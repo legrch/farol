@@ -53,7 +53,7 @@ func keeping(t *testing.T, kept *contexts) host {
 		t.Fatal(err)
 	}
 	service := registrysvc.New(registrysvc.Deps{
-		Ready:      func(context.Context) bool { return true },
+		Setup:      taskSetup(func(context.Context) bool { return true }),
 		Repository: repository,
 		Lease:      held,
 		Now:        clock.System{}.Now,

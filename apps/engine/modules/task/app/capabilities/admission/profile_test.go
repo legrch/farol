@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -14,10 +14,8 @@ import (
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	p := &Profile{
-		Journal: j,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   j,
+		Standings: taskrepo.Standings{},
 	}
 	if o, err := p.Owner(""); o != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(o, err)
@@ -45,25 +43,31 @@ func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	}
 }
 
-func TestProfileRetiresOnlyWhatItWasGiven(t *testing.T) {
-	if err := (&Profile{}).Close(); err != nil {
-		t.Fatal(err)
-	}
+// closedJournal counts the ends of a journal.
+type closedJournal struct {
+	repoport.ProfileAdmissions
+	closes int
+	err    error
+}
+
+func (j *closedJournal) Close() error {
+	j.closes++
+	return j.err
+}
+
+func TestProfileClosesItsJournalAndTellsWhatThatSaid(t *testing.T) {
 	unknown := errors.New("release unknown")
-	calls := 0
-	p := &Profile{Retire: func() error { calls++; return unknown }}
-	if err := p.Close(); err != unknown || calls != 1 {
-		t.Fatal(err, calls)
+	journal := &closedJournal{err: unknown}
+	if err := (&Profile{Journal: journal}).Close(); err != unknown || journal.closes != 1 {
+		t.Fatal(err, journal.closes)
 	}
 }
 
 func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	j, m := filesystemFixture(t)
 	p := &Profile{
-		Journal: j,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   j,
+		Standings: taskrepo.Standings{},
 	}
 	if p.Unreadable() {
 		t.Fatal("fresh journal unreadable")
@@ -79,10 +83,8 @@ func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
 	var profile capabilityport.ProfileJournal = &Profile{
-		Journal: j,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   j,
+		Standings: taskrepo.Standings{},
 	}
 	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)

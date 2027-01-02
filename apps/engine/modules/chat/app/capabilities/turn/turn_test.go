@@ -47,7 +47,10 @@ func scriptedAdmission(binding turn.TurnBinding) *scriptedLive {
 	return &scriptedLive{state: conversation.State{Binding: binding}}
 }
 
-func (l *scriptedLive) Admission() (turn.TurnBinding, bool) { return l.state.Binding, true }
+func (l *scriptedLive) Admission() *turn.TurnBinding {
+	binding := l.state.Binding
+	return &binding
+}
 
 func (l *scriptedLive) run(ctx context.Context, call string) error {
 	if l.step != nil {
@@ -570,9 +573,8 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capabilityport.LiveConver
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
-	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
-		Binding:  binding,
+		Binding:  *c.Admission(),
 		ResultID: resultID,
 	})
 }

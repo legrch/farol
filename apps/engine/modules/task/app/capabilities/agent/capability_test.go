@@ -247,13 +247,13 @@ func (w *world) dependencies() agentcap.Deps {
 		HostID:      "host",
 		Home:        home,
 		// The test says when the time of a preparation is over.
-		WithTimeout: func(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
+		Deadlines: capabilityTimeout(func(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(parent)
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.budget, w.expired = budget, cancel
 			return ctx, cancel
-		},
+		}),
 	}
 }
 
@@ -275,7 +275,7 @@ func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
 		"profile":     func(d *agentcap.Deps) { d.ProfileID = "" },
 		"host":        func(d *agentcap.Deps) { d.HostID = "" },
 		"home":        func(d *agentcap.Deps) { d.Home = "" },
-		"timeout":     func(d *agentcap.Deps) { d.WithTimeout = nil },
+		"timeout":     func(d *agentcap.Deps) { d.Deadlines = nil },
 	} {
 		d := w.dependencies()
 		drop(&d)
@@ -332,4 +332,14 @@ func TestFactsThatRefuseTouchNoHost(t *testing.T) {
 			t.Error(name, prepared, listed, w.calls)
 		}
 	}
+}
+
+type capabilityTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f capabilityTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (capabilityTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

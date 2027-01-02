@@ -35,7 +35,7 @@ func (c *Capability) end(ctx context.Context) error {
 		return nil
 	}
 	// The end of the lifetime is not cut short by the wait for the changes.
-	bounded, stop := c.within(context.WithoutCancel(ctx), c.clock.Now().Add(c.left))
+	bounded, stop := c.deadlines.WithDeadline(context.WithoutCancel(ctx), c.clock.Now().Add(c.left))
 	defer stop()
 	var unfinished error
 	if !c.settled {
@@ -49,14 +49,11 @@ func (c *Capability) end(ctx context.Context) error {
 // search for Codex, all within agentDrain. The lifetime is ended under ctx, also
 // where that end was not confirmed.
 func (c *Capability) dismantle(ctx context.Context, join func(context.Context) bool) error {
-	drain, cancel := c.bounded(ctx, agentDrain)
+	drain, cancel := c.deadlines.WithTimeout(ctx, agentDrain)
 	defer cancel()
-	agents := c.agents.run(drain)
-	daemon := c.daemon.run(drain)
-	discovery := c.discovery.run(drain)
-	lifetime := errUnnamed
-	if c.lifetime != nil {
-		lifetime = c.lifetime(ctx, join)
-	}
+	agents := c.agents.Close(drain)
+	daemon := c.daemon.Close(drain)
+	discovery := c.discovery.Close(drain)
+	lifetime := c.lifetime.Retire(ctx, join)
 	return errors.Join(agents, daemon, discovery, lifetime)
 }

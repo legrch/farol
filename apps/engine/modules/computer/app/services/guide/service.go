@@ -5,6 +5,7 @@ package guide
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
@@ -15,7 +16,7 @@ type Deps struct {
 	Connection capabilityport.GuideConnection
 	Resume     capabilityport.GuideResume
 	BuildID    string
-	NewID      func() string
+	IDs        clientport.FreshIDs
 }
 
 type run struct {

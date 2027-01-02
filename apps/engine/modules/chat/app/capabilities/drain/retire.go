@@ -16,26 +16,23 @@ func (c *Capability) Retire(ctx context.Context) (repoport.CleanRetirement, erro
 		return nil, err
 	}
 	err := inOrder(ctx,
-		d.Publication.Freeze,
-		d.History.Revoke,
-		d.Delivery.Freeze,
-		d.Processes.Drain,
-		d.Mutations.Retire,
+		d.Computer.FreezePublication,
+		d.Chat.RevokeHistory,
+		d.Computer.FreezeDelivery,
+		d.Computer.DrainProcesses,
+		d.Computer.RetireMutations,
 		// No context is written after this, or nothing is retired.
-		d.Contexts.Seal,
-		d.Chat.Freeze,
+		d.Chat.SealContexts,
+		d.Chat.FreezeAdmissions,
 	)
 	if err != nil {
 		return nil, err
 	}
-	if d.Chat.Retire == nil {
-		return nil, errUnnamed
-	}
-	retired, err := d.Chat.Retire(ctx)
+	retired, err := d.Chat.RetireJournal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := inOrder(ctx, d.Browser.Quiesce, d.Settings.Retire); err != nil {
+	if err := inOrder(ctx, d.Chat.QuiesceBrowser, d.Computer.RetireSettings); err != nil {
 		return nil, err
 	}
 	return retired, nil
@@ -46,16 +43,16 @@ func (c *Capability) Retire(ctx context.Context) (repoport.CleanRetirement, erro
 // would write to is frozen. Its steps are not bound by the caller.
 func (c *Capability) closeOwnWork() error {
 	d, ctx := c.deps, context.Background()
-	if err := d.Handoff.Retire.run(ctx); err != nil {
+	if err := d.Task.RetireHandoff(ctx); err != nil {
 		return err
 	}
 	if err := errors.Join(
-		d.Guide.Seal.run(ctx),
-		d.Local.Stop.run(ctx),
-		d.Connection.Close.run(ctx),
-		d.Guide.Close.run(ctx),
+		d.Computer.SealGuide(ctx),
+		d.Computer.StopLocalConnector(ctx),
+		d.Computer.CloseConnection(ctx),
+		d.Computer.CloseGuide(ctx),
 	); err != nil {
 		return err
 	}
-	return d.Settings.StopOwnWork.run(ctx)
+	return d.Computer.StopSettingsWork(ctx)
 }

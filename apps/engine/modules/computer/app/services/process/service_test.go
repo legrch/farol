@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -35,7 +36,9 @@ type records struct {
 	l *commandfixture.Ledger[*commandcap.Attempt]
 }
 
-func (r records) Processes() (repoport.Ledger[*commandcap.Attempt], error) { return r.l, nil }
+func (r records) Processes() (repoport.Ledger[*commandcap.Attempt], error) {
+	return r.l, nil
+}
 
 func newConnectorHarness(t *testing.T) *connectorHarness {
 	t.Helper()
@@ -61,22 +64,20 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 	}
 	slots := make(chan struct{}, 2)
 	h.owner = commandcap.Deps{
-		Writer:   func() commandcap.Writer { return commandcap.WriterOf(records{l}, h.journal) },
-		Identity: identity,
-		Clock:    func() clock.Clock { return owned.Clock },
+		Writer:   commandWriterStub(func() commandcap.Writer { return commandcap.WriterOf(records{l}, h.journal) }),
+		Identity: identityStub(identity),
+		Clock:    testClockPort(func() clock.Clock { return owned.Clock }),
 		Timers:   commandfixture.Timers{},
 		Codec:    commandfixture.Measured{},
 		Lifetime: t.Context(),
 		Slots:    slots,
-		Valid:    identifier,
 	}
 	h.d = Deps{
 		Engine:   commandfixture.Engine(nil, owned.Clock),
-		Identity: identity,
-		Claim:    func(id string) error { l.Claims = append(l.Claims, id); return l.Claim },
+		Identity: identityStub(identity),
+		Claim:    consumeStub(func(id string) error { l.Claims = append(l.Claims, id); return l.Claim }),
 		Timers:   commandfixture.Timers{},
 		Slots:    slots,
-		Valid:    identifier,
 	}
 	h.compose()
 	return h
@@ -101,7 +102,7 @@ func (h *connectorHarness) stage(operation string, p *commandcap.Attempt, settle
 
 // admit admits one pending attempt through the commands. Its claim is not one
 // of the claims a test counts.
-func (h *connectorHarness) admit(t *testing.T, operation, participant string, full bool) capabilityport.StartedCommand {
+func (h *connectorHarness) admit(t *testing.T, operation, participant string, full bool) capabilityport.StartingAttempt {
 	t.Helper()
 	claims := len(h.l.Claims)
 	started, err := h.commands.Begin(t.Context(), capabilityport.CommandAttempt{
@@ -194,7 +195,7 @@ type ended struct {
 	unknown bool
 }
 
-func (s *spied) Begin(ctx context.Context, attempt capabilityport.CommandAttempt) (capabilityport.StartedCommand, error) {
+func (s *spied) Begin(ctx context.Context, attempt capabilityport.CommandAttempt) (capabilityport.StartingAttempt, error) {
 	s.begun = attempt
 	return s.Commands.Begin(ctx, attempt)
 }
@@ -228,7 +229,7 @@ func (i spiedInput) End(params capabilityport.CommandEndParams) {
 }
 
 func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
-	c := New(Deps{Valid: identifier})
+	c := New(Deps{})
 	ctx := context.Background()
 	slot := &commandfixture.Slot{
 		Live:   true,
@@ -254,7 +255,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel without ports")
 	}
-	if err := commandcap.New(commandcap.Deps{Valid: identifier}).DrainProcesses(ctx); err != nil {
+	if err := commandcap.New(commandcap.Deps{}).DrainProcesses(ctx); err != nil {
 		t.Fatal("drain without a ledger has nothing to do")
 	}
 }
@@ -268,16 +269,16 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.d.Observe = func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") })
 	h.journal = nil
 	c := New(h.d)
 	if c.d.Commands.Ready() {
 		t.Fatal("ready without a journal")
 	}
 	handle := "h"
-	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	selected := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, nil
-	}
+	})
 	for name, tc := range map[string]struct {
 		call func() error
 		code string
@@ -326,4 +327,53 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err := h.commands.DrainProcesses(bounded); err == nil {
 		t.Fatal("a running command was drained", err)
 	}
+}
+
+type identityStub func() clientport.ConnectorIdentity
+
+func (f identityStub) Identity() clientport.ConnectorIdentity {
+	return f()
+}
+
+type consumeStub func(id string) error
+
+func (f consumeStub) Consume(id string) error {
+	return f(id)
+}
+
+type observeStub func(seal process.Seal) (clientport.ObservationWorkspace, error)
+
+func (f observeStub) Observe(seal process.Seal) (clientport.ObservationWorkspace, error) {
+	return f(seal)
+}
+
+type commandWriterStub func() commandcap.Writer
+
+func (f commandWriterStub) CommandWriter() commandcap.Writer {
+	return f()
+}
+
+type testClockPort func() clock.Clock
+
+func (f testClockPort) CurrentClock() clock.Clock {
+	return f()
+}
+
+type testGatePort func() gate.Gate
+
+func (f testGatePort) NewGate() gate.Gate {
+	return f()
+}
+
+type plainAudit struct{}
+
+func (plainAudit) Mask(value string) (string, error) {
+	return value, nil
+}
+
+// fixedAudit answers the same text for every command.
+type fixedAudit string
+
+func (f fixedAudit) Mask(string) (string, error) {
+	return string(f), nil
 }

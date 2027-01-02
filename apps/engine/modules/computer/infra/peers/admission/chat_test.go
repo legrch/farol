@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -73,10 +74,16 @@ func (f *sourceFixture[T]) fail(err error) {
 func (f *sourceFixture[T]) protocol(calls int, swallow bool) {
 	f.callbacks, f.swallow = calls, swallow
 }
-func (f *sourceFixture[T]) after(err error)       { f.afterError = err }
-func (f *sourceFixture[T]) onEntry(before func()) { f.before = before }
-func (f *sourceFixture[T]) mutex() *sync.Mutex    { return &f.gate }
-func (f *sourceFixture[T]) calls() int            { return f.entries }
+func (f *sourceFixture[T]) after(err error) {
+	f.afterError = err
+}
+func (f *sourceFixture[T]) onEntry(before func()) {
+	f.before = before
+}
+func (f *sourceFixture[T]) mutex() *sync.Mutex {
+	return &f.gate
+}
+func (f *sourceFixture[T]) calls() int { return f.entries }
 
 type control interface {
 	absent()
@@ -325,12 +332,12 @@ func (f *workspaceFixture) observe() {
 		f.afterFirst()
 	}
 }
-func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	f.observe()
 	if r.Workspace.Root != "/work" {
 		f.t.Fatal("foreign descriptor")
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:             "fixture rules",
 		Bytes:            13,
 		SHA256:           strings.Repeat("a", 64),
@@ -338,9 +345,9 @@ func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadParams) (*cl
 		ApprovedPhysical: testWitness,
 	}, nil
 }
-func (f *workspaceFixture) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (f *workspaceFixture) List(_ context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	f.observe()
-	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+	return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
 		Root:             r.Workspace.Root,
 		ApprovedRoot:     r.Workspace.ApprovedRoot,
@@ -465,7 +472,7 @@ func readonly(t *testing.T, operation string) readFixture {
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: clock,
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	return readFixture{f, access, clock, leased, lease, native, service}
 }

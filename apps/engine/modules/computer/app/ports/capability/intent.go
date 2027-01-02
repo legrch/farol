@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -28,7 +29,7 @@ type IntentRoot interface {
 	// the root state gate.
 	Known() *publication.Known
 	// Unknown is the root's uncertainty; the caller holds the root state gate.
-	Unknown() bool
+	Uncertainty
 	// Retiring is the root's retirement; the caller holds the effects gate.
 	Retiring() bool
 	Inactive(uint64) bool
@@ -52,4 +53,24 @@ type IntentRoute struct {
 	Issuer  IntentIssuer
 	Clock   clock.Clock
 	Install func()
+}
+
+type ComposeParams struct {
+	Current     peerport.CurrentTaskAdmission
+	Participant authority.Participant
+	Approval    authority.Approval
+}
+type IssueParams struct {
+	ComposeParams
+	Access repoport.AccessRepository
+	Clock  clock.Clock
+}
+type IntentExecution interface {
+	Issue(IssueParams) (IntentIssuer, error)
+	Route(ComposeParams) (IntentRoute, error)
+}
+
+type ExecutionRoot interface {
+	Access() repoport.AccessRepository
+	Files() clientport.Files
 }
