@@ -1,0 +1,255 @@
+[
+  {
+    "name": "absent",
+    "valid": true
+  },
+  {
+    "name": "enabled with no folders",
+    "valid": true,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "ordered choices",
+    "valid": true,
+    "claude": {
+      "generation": 9007199254740991,
+      "enabled": false,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001",
+          "access": "read"
+        },
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000002",
+          "access": "write"
+        }
+      ],
+      "commands": "workspace"
+    }
+  },
+  {
+    "name": "null",
+    "valid": false,
+    "claude": null
+  },
+  {
+    "name": "missing generation",
+    "valid": false,
+    "claude": {
+      "enabled": true,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "missing enabled",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "missing folders",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "commands": "none"
+    }
+  },
+  {
+    "name": "missing commands",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": []
+    }
+  },
+  {
+    "name": "zero generation",
+    "valid": false,
+    "claude": {
+      "generation": 0,
+      "enabled": true,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "unsafe generation",
+    "valid": false,
+    "claude": {
+      "generation": 9007199254740992,
+      "enabled": true,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "fraction",
+    "valid": false,
+    "claude": {
+      "generation": 1.5,
+      "enabled": true,
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "string flag",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": "true",
+      "folders": [],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "unknown field",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [],
+      "commands": "none",
+      "extra": 1
+    }
+  },
+  {
+    "name": "full commands",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [],
+      "commands": "full"
+    }
+  },
+  {
+    "name": "verification commands",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [],
+      "commands": "verification"
+    }
+  },
+  {
+    "name": "null folders",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": null,
+      "commands": "none"
+    }
+  },
+  {
+    "name": "duplicate id",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001",
+          "access": "read"
+        },
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001",
+          "access": "write"
+        }
+      ],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "descending ids",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000002",
+          "access": "write"
+        },
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001",
+          "access": "read"
+        }
+      ],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "invalid id",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "unknown",
+          "access": "read"
+        }
+      ],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "unknown access",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001",
+          "access": "full"
+        }
+      ],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "missing access",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "commands": "none"
+    }
+  },
+  {
+    "name": "extra folder field",
+    "valid": false,
+    "claude": {
+      "generation": 2,
+      "enabled": true,
+      "folders": [
+        {
+          "workspaceId": "00000000-0000-4000-8000-000000000002",
+          "access": "write",
+          "root": "/work"
+        }
+      ],
+      "commands": "none"
+    }
+  }
+]

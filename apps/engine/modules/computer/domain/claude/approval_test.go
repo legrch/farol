@@ -1,0 +1,173 @@
+package claude
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
+
+// Pure approval evidence only. No shell runs and no native sandbox is tested.
+func computerApproval() authority.Approval {
+	return authority.Approval{
+		OwnerID: "owner", ComputerID: "mac", Generation: 4, ExpiresAt: time.Unix(1000, 0), FilePolicy: authority.RootScopedFiles,
+		Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Shell, authority.Write},
+		Workspaces: []authority.ApprovedWorkspace{
+			{
+				WorkspaceID: secondID, Root: "/second", Access: authority.WriteAccess,
+				RootIdentity:       authority.RootIdentity{Device: "1", Inode: "2"},
+				GitMetadata:        &authority.GitMetadata{GitDirectory: "/second/.git", CommonDirectory: "/second/.git"},
+				GitHistoryApproved: true, ShellVerified: true,
+			},
+			{WorkspaceID: firstID, Root: "/first", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "3"}, ShellVerified: true},
+			{WorkspaceID: otherID, Root: "/other", Access: authority.WriteAccess},
+		},
+		ExcludedPaths: []authority.Exclusion{
+			{WorkspaceID: secondID, Path: "/second/private", RestrictionSource: authority.ComputerApprovalSource},
+			{WorkspaceID: otherID, Path: "/other/private"},
+			{WorkspaceID: secondID, Path: "/second/also"},
+		},
+	}
+}
+
+func choices() Grant {
+	return Grant{Generation: 2, Enabled: true, Folders: []Folder{{firstID, authority.WriteAccess}, {secondID, authority.ReadAccess}}, Commands: authority.WorkspaceCommands}
+}
+
+func TestCommandChoices(t *testing.T) {
+	for _, row := range []struct {
+		computer, chosen authority.Commands
+		shell            bool
+	}{
+		{authority.NoCommands, authority.NoCommands, false},
+		{authority.NoCommands, authority.WorkspaceCommands, false},
+		{authority.VerificationCommands, authority.NoCommands, false},
+		{authority.VerificationCommands, authority.WorkspaceCommands, false},
+		{authority.WorkspaceCommands, authority.NoCommands, false},
+		{authority.WorkspaceCommands, authority.WorkspaceCommands, true},
+		{authority.FullCommands, authority.NoCommands, false},
+		{authority.FullCommands, authority.WorkspaceCommands, true},
+	} {
+		for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
+			for _, evidence := range []bool{false, true} {
+				computer := computerApproval()
+				computer.Commands = row.computer
+				computer.Network = row.computer.Network()
+				computer.FilePolicy = policy
+				g := choices()
+				g.Commands = row.chosen
+				got, ok := Approve(g, computer, map[string]bool{firstID: evidence, otherID: true})
+				shell := row.shell && evidence && policy == authority.RootScopedFiles
+				commands := authority.NoCommands
+				caps := []authority.Capability{authority.List, authority.Read, authority.Search}
+				if shell {
+					commands = authority.WorkspaceCommands
+					caps = append(caps, authority.Shell)
+				}
+				if !ok || got.Commands != commands || got.Network != authority.NoNetwork || !slices.Equal(got.Capabilities, caps) ||
+					len(got.Workspaces) != 2 || got.Workspaces[0].ShellVerified || got.Workspaces[1].ShellVerified != shell {
+					t.Errorf("computer=%s choice=%s policy=%q sandbox=%t: %+v", row.computer, row.chosen, policy, evidence, got)
+				}
+			}
+		}
+	}
+}
+
+func TestChosenFoldersAndEvidence(t *testing.T) {
+	computer := computerApproval()
+	before := computer.Clone()
+	g := choices()
+	sandboxed := map[string]bool{firstID: true}
+	got, ok := Approve(g, computer, sandboxed)
+	want := before.Clone()
+	want.Workspaces = want.Workspaces[:2]
+	want.Workspaces[0].GitHistoryApproved = false
+	want.Workspaces[0].ShellVerified = false
+	want.Workspaces[0].Access = authority.ReadAccess
+	want.ExcludedPaths = []authority.Exclusion{before.ExcludedPaths[0], before.ExcludedPaths[2]}
+	want.Network = authority.NoNetwork
+	want.Commands = authority.WorkspaceCommands
+	want.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Search, authority.Shell}
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	got.Workspaces[0].GitMetadata.GitDirectory = "changed"
+	got.Workspaces[0].Root = "changed"
+	got.ExcludedPaths[0].Path = "changed"
+	got.Capabilities[0] = authority.Verify
+	if !reflect.DeepEqual(computer, before) || !reflect.DeepEqual(g, choices()) || !reflect.DeepEqual(sandboxed, map[string]bool{firstID: true}) {
+		t.Fatal("inputs changed")
+	}
+	g.Folders[1].Access = authority.WriteAccess
+	writable, ok := Approve(g, computer, nil)
+	if !ok || writable.Workspaces[0].Access != authority.WriteAccess || !slices.Equal(writable.Capabilities, []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write}) {
+		t.Fatalf("write: %+v", writable)
+	}
+}
+
+func TestRefuseAbsentOrInvalidChoices(t *testing.T) {
+	computer := computerApproval()
+	disabled := choices()
+	disabled.Enabled = false
+	invalid := choices()
+	invalid.Generation = 0
+	unknown := choices()
+	unknown.Folders = []Folder{{"00000000-0000-4000-8000-000000000004", authority.WriteAccess}}
+	for _, g := range []Grant{disabled, invalid, unknown} {
+		if got, ok := Approve(g, computer, nil); ok || !reflect.DeepEqual(got, authority.Approval{}) {
+			t.Fatalf("accepted %+v", g)
+		}
+	}
+	mixed := choices()
+	mixed.Folders = append(mixed.Folders, unknown.Folders...)
+	computer.ExcludedPaths = append(computer.ExcludedPaths, authority.Exclusion{WorkspaceID: unknown.Folders[0].WorkspaceID, Path: "/removed/private"})
+	got, ok := Approve(mixed, computer, nil)
+	if !ok || len(got.Workspaces) != 2 || len(got.ExcludedPaths) != 2 || slices.Contains(got.Capabilities, authority.Write) {
+		t.Fatal("an unknown folder changed the remaining approval")
+	}
+}
+
+func TestRestrictedParticipantUnderFullComputer(t *testing.T) {
+	computer := computerApproval()
+	g := choices()
+	g.Folders = append(g.Folders, Folder{otherID, authority.WriteAccess})
+	got, ok := Approve(g, computer, map[string]bool{secondID: true})
+	if !ok {
+		t.Fatal("no approval")
+	}
+	now := time.Unix(900, 0)
+	admission := authority.Admission{
+		Identity:   authority.Identity{OwnerID: got.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1},
+		ComputerID: got.ComputerID, ComputerGeneration: got.Generation, AuthorityID: "grant",
+		Policy: authority.Policy{
+			FilePolicy: got.FilePolicy, Commands: got.Commands, Network: got.Network, Capabilities: got.Capabilities, ExpiresAt: got.ExpiresAt,
+			Workspaces: []authority.Scope{
+				{WorkspaceID: secondID, Root: "/second", Mode: authority.Subtree, Access: authority.ReadAccess},
+				{WorkspaceID: otherID, Root: "/other", Mode: authority.Subtree, Access: authority.WriteAccess},
+			},
+		},
+	}
+	grant, err := authority.Derive(got, admission, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.TaskOwnership})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		kind    authority.Capability
+		allowed bool
+	}{
+		{authority.Shell, true}, {authority.Write, false}, {authority.NetworkUse, false},
+	} {
+		action := authority.Action{Identity: grant.Identity, Operation: authority.Operation{Kind: row.kind, WorkspaceID: secondID, Path: "/second/file"}}
+		err := authority.AuthorizeComputer(*participant, got, action, now)
+		if (err == nil) != row.allowed {
+			t.Errorf("%s: allowed=%v, got %v", row.kind, row.allowed, err)
+		}
+	}
+}
