@@ -137,3 +137,82 @@ describe("WorkspaceEditResults", () => {
     expect(r.button("Record result delivery")!.disabled).toBe(true);
   });
 });
+
+// What the window holds by the time of the click, and what the buttons were
+// drawn from, are asked apart.
+describe("WorkspaceEditResults at the click", () => {
+  const observe = `observe:${operationId}`;
+  const ack = `ack:${operationId}`;
+  type Latest = {
+    -readonly [Key in keyof WindowSnapshot]: WindowSnapshot[Key];
+  };
+  function clicked(label: string, change: (latest: Latest) => void) {
+    const r = render({ pendingEdit: true, delivery: true });
+    const latest = { ...r.facade.getSnapshot() } as Latest;
+    change(latest);
+    r.facade.getSnapshot = () => latest;
+    act(() => r.button(label)!.click());
+    return r.facade;
+  }
+  const holds = (id: string, state: Intent["state"]) => (latest: Latest) => {
+    latest.intents = { [id]: intent(id, state, null) };
+  };
+
+  it.each([
+    ["a stale window", (latest: Latest) => void (latest.status = "stale")],
+    [
+      "settings that are not ready",
+      (latest: Latest) => void (latest.configuration = null),
+    ],
+    [
+      "another edit",
+      (latest: Latest) =>
+        void (latest.configuration = published(emptySettings())),
+    ],
+    ["a pending observation", holds(observe, "pending")],
+    ["an unknown observation", holds(observe, "unknown")],
+    ["a pending acknowledgement", holds(ack, "pending")],
+  ])("observes nothing over %s", (_name, change) => {
+    const facade = clicked("Observe existing edit", change);
+    expect(facade.observeWorkspaceEdit).not.toHaveBeenCalled();
+  });
+
+  it("observes over an unknown acknowledgement", () => {
+    const facade = clicked("Observe existing edit", holds(ack, "unknown"));
+    expect(facade.observeWorkspaceEdit).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a stale window", (latest: Latest) => void (latest.status = "stale")],
+    [
+      "another delivery",
+      (latest: Latest) => void (latest.workspaceEditDelivery = null),
+    ],
+    ["a pending observation", holds(observe, "pending")],
+    ["a pending acknowledgement", holds(ack, "pending")],
+    ["an unknown acknowledgement", holds(ack, "unknown")],
+  ])("records nothing over %s", (_name, change) => {
+    const facade = clicked("Record result delivery", change);
+    expect(facade.acknowledgeWorkspaceEdit).not.toHaveBeenCalled();
+  });
+
+  it("records delivery over an unknown observation", () => {
+    const facade = clicked("Record result delivery", holds(observe, "unknown"));
+    expect(facade.acknowledgeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
+      operationId,
+    );
+  });
+
+  it.each([
+    ["pending", "Checking…"],
+    ["unknown", "Outcome unknown"],
+    ["refused", "Refused"],
+    ["applied", "Confirmed"],
+  ] as const)("labels a %s observation", (state, label) => {
+    const r = render({
+      delivery: true,
+      intents: { [observe]: intent(observe, state, null) },
+    });
+    expect(r.host.textContent).toContain(`Observation: ${label}.`);
+  });
+});

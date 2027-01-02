@@ -10,7 +10,7 @@ import {
   type ProductTask,
 } from "../../apps/desktop/ipc/task/task";
 import { taskFailure } from "../../apps/desktop/renderer/task/send";
-import { taskActionFeedback } from "../../apps/desktop/renderer/task/TaskEditor";
+import { taskActionFeedback } from "../../apps/desktop/renderer/task/feedback";
 import { task } from "./fixture";
 import { mount, readySettings } from "./setup-fixture";
 
