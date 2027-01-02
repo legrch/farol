@@ -38,7 +38,7 @@ func (r *container) ending() *draincap.Capability {
 		computers: computers,
 		profile:   &r.profile,
 	}
-	return draincap.New(draincap.Deps{
+	return draincap.New(complete(draincap.Deps{
 		Run:       shutdown,
 		Deadlines: systemclock.System{},
 		Listener:  shutdown,
@@ -48,7 +48,7 @@ func (r *container) ending() *draincap.Capability {
 		},
 		Computer: computerEnd{computers: computers},
 		Task:     taskEnd{tasks: tasks},
-	})
+	}))
 }
 
 type shutdownRun struct {

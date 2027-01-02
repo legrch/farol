@@ -419,7 +419,7 @@ func (e *Engine) Run(g capabilityport.HandoffGrant) *Engine {
 		Journal:   store,
 		Standings: taskrepo.Standings{},
 	}
-	next.Lifetime, err = profilecap.New(profilecap.Deps{
+	next.Lifetime = profilecap.New(profilecap.Deps{
 		OwnerID:           g.Origin.OwnerID,
 		ProfileID:         g.Origin.ProfileID,
 		BackendGeneration: g.Origin.BackendGeneration,
@@ -431,9 +431,6 @@ func (e *Engine) Run(g capabilityport.HandoffGrant) *Engine {
 		Turns:             Turns(e.T),
 		Flags:             profileclient.New(),
 	})
-	if err != nil {
-		e.T.Fatal(err)
-	}
 	next.Records, next.Served = &Records{journal}, &Served{next.Lifetime}
 	next.Saved, next.Agency = &Saved{next}, &Agency{next, next, next}
 	next.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }

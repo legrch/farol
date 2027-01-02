@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -21,7 +23,6 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // ConnectionCalls is the connector's life, where this launch has its owner. An answer
@@ -127,10 +128,10 @@ func SlotProcessCalls(commands func() *processsvc.Service, slot capabilityport.S
 
 // OwnedCommandCalls opens the desktop owner's commands over the root ledger.
 func OwnedCommandCalls(c *Connector) invocation.Group {
-	commands := ownersvc.New(ownersvc.Deps{
+	commands := ownersvc.New(complete(ownersvc.Deps{
 		Commands:  c.Commands(),
 		Deadlines: systemclock.System{},
-	})
+	}))
 	return invocation.Group{
 		Register:   func(server *connect.Server) { ownerrpc.New(commands).Register(server) },
 		Procedures: []string{computerv1connect.OwnerServiceListProcedure, computerv1connect.OwnerServiceStopProcedure},

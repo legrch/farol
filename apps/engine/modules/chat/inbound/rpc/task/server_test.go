@@ -122,7 +122,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledgercap.New(ledgercap.Deps{
+	journal := ledgercap.New(ledgercap.Deps{
 		Observations: observations(savedObservation),
 		Gate:         &sync.Mutex{},
 		Records:      records,
@@ -130,13 +130,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 		Clock:        clockclient.Client{},
 		Log:          silent{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, err := operationsvc.New(operationsvc.Deps{Ledger: journal})
-	if err != nil {
-		t.Fatal(err)
-	}
+	owner := operationsvc.New(operationsvc.Deps{Ledger: journal})
 	if _, err := owner.RecoverOperations(ctx, operationsvc.RecoverOperationsCommand{Fresh: fresh}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +142,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversations, err := retainedcap.New(retainedcap.Deps{
+	conversations := retainedcap.New(retainedcap.Deps{
 		Previews: previewcap.New(&sync.Mutex{}),
 		Settings: silent{},
 		Gate:     &sync.Mutex{},
@@ -157,14 +151,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 		Clock:    clockclient.Client{},
 		Log:      silent{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := conversations.Recover(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	owned, err := preparedcap.New(preparedcap.Deps{
+	owned := preparedcap.New(preparedcap.Deps{
 		Gate:   &sync.Mutex{},
 		Ledger: journal,
 		Saved:  conversations,
@@ -172,13 +163,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 		Clock:  moved,
 		Log:    silent{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ready, err := tasksvc.New(tasksvc.Deps{Prepared: owned})
-	if err != nil {
-		t.Fatal(err)
-	}
+	ready := tasksvc.New(tasksvc.Deps{Prepared: owned})
 	return host{
 		t:       t,
 		state:   state,

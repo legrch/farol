@@ -73,8 +73,7 @@ type Capability struct {
 
 // New is inert: it calls no dependency.
 func New(parts Deps) (*Capability, error) {
-	if parts.Conversations == nil || parts.ProfileID == "" || parts.BackendGeneration == "" || parts.OwnerID == "" ||
-		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.IDs == nil || parts.Gate == nil || parts.Pages == nil {
+	if parts.ProfileID == "" || parts.BackendGeneration == "" || parts.OwnerID == "" {
 		return nil, errDependencies
 	}
 	return &Capability{

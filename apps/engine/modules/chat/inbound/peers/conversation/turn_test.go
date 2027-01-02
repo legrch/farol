@@ -78,10 +78,7 @@ func turnsOver(t *testing.T, s *lifecyclecap.Capability) (*conversationpeer.Serv
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := turnsvc.New(turnsvc.Deps{Turns: live})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := turnsvc.New(turnsvc.Deps{Turns: live})
 	return conversationpeer.New(s), &served{
 		observedTurns: service,
 		live:          live,

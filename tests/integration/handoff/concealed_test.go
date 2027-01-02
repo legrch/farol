@@ -442,7 +442,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lifetime, err := profilecap.New(profilecap.Deps{
+	lifetime := profilecap.New(profilecap.Deps{
 		OwnerID:           "owner",
 		ProfileID:         "profile",
 		BackendGeneration: "generation",
@@ -454,9 +454,6 @@ func hosted(t *testing.T) *host {
 		Turns:             turns,
 		Flags:             profileclient.New(),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	agents := &taskpublicationpeer.AgentGrants{
 		Agents: taskpublicationpeer.Agents{
 			Publication: taskpublicationpeer.New(h, func(string) bool { return true }),

@@ -279,10 +279,7 @@ func newFixture(t *testing.T) *fixture {
 		bound: true,
 	}
 	f.authority = &fixtureAuthority{f: f}
-	made, err := New(f.dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
+	made := New(f.dependencies())
 	f.profile = made
 	return f
 }
@@ -513,22 +510,6 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 		t.Fatal(err)
 	}
 	return refused
-}
-
-// The turns and the flags are all a lifetime cannot be made without.
-func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
-	f := newFixture(t)
-	turns, flags := f.dependencies(), f.dependencies()
-	turns.Turns, flags.Flags = nil, nil
-	for name, d := range map[string]Deps{
-		"nothing": {},
-		"turns":   turns,
-		"flags":   flags,
-	} {
-		if made, err := New(d); made != nil || err != domain.ErrUnavailable {
-			t.Fatal(name, made, err)
-		}
-	}
 }
 
 func restored(t *testing.T, s task.Stored) task.Task {

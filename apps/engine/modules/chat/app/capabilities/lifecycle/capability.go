@@ -59,13 +59,13 @@ var (
 // restore admission from durable history. Trusted boot supplies the incarnation
 // and real ports. A refused/unknown claim is not retried and returns no owner.
 func New(ctx context.Context, scope journal.Scope, deps Deps) (*Capability, error) {
-	if ctx == nil || deps.Gate == nil || deps.Journal == nil {
+	if ctx == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	if ctx.Err() != nil {
 		return nil, domain.ErrLifecycleCancelled
 	}
-	if (deps.Browser != nil && (deps.Results == nil || deps.Codec == nil)) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
+	if deps.Results != nil && deps.ResultBytesLimit < 1 {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)

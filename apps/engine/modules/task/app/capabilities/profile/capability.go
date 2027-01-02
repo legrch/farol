@@ -91,12 +91,8 @@ type turn struct {
 	authority authority
 }
 
-// New is inert: it opens no journal and no client. Without the turns or the flags
-// there is no lifetime.
-func New(d Deps) (*Capability, error) {
-	if d.Turns == nil || d.Flags == nil {
-		return nil, domain.ErrUnavailable
-	}
+// New is inert: it opens no journal and no client.
+func New(d Deps) *Capability {
 	return &Capability{
 		d:         d,
 		tasks:     make(map[string]*owned),
@@ -105,7 +101,7 @@ func New(d Deps) (*Capability, error) {
 		callers:   make(map[string]capabilityport.HandoffCaller),
 		turnstile: make(chan struct{}, 1),
 		evidence:  make(chan struct{}, 1),
-	}, nil
+	}
 }
 
 // own reports that a publication of this origin belongs to this lifetime.

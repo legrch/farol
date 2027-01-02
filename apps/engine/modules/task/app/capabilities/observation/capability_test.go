@@ -68,7 +68,7 @@ func unfinished(t *testing.T, e *engine) bool {
 	return looked(t, e, "", nil).Unfinished
 }
 
-func TestNewNeedsEveryPort(t *testing.T) {
+func TestNewNeedsAnOrigin(t *testing.T) {
 	e := handofffixture.Start(t)
 	whole := observationcap.Deps{
 		Origin:   e.Grant.Origin,
@@ -81,20 +81,9 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	if c, err := observationcap.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
-	for name, missing := range map[string]func(*observationcap.Deps){
-		"origin": func(d *observationcap.Deps) {
-			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
-		},
-		"journal":  func(d *observationcap.Deps) { d.Journal = nil },
-		"lifetime": func(d *observationcap.Deps) { d.Lifetime = nil },
-		"access":   func(d *observationcap.Deps) { d.Access = nil },
-		"grants":   func(d *observationcap.Deps) { d.Grants = nil },
-		"clock":    func(d *observationcap.Deps) { d.Clock = nil },
-	} {
-		d := whole
-		missing(&d)
-		if c, err := observationcap.New(d); c != nil || err != domain.ErrUnavailable {
-			t.Fatal(name, c, err)
-		}
+	without := whole
+	without.Origin.OwnerID, without.Origin.ProfileID, without.Origin.BackendGeneration = "", "", ""
+	if c, err := observationcap.New(without); c != nil || err != domain.ErrUnavailable {
+		t.Fatal(c, err)
 	}
 }

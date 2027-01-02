@@ -34,7 +34,7 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	held := new(unused)
-	c, err := New(Deps{
+	c := New(Deps{
 		Gate:    &sync.Mutex{},
 		Records: held,
 		Lease:   held,
@@ -45,7 +45,6 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 			return nil
 		}),
 	})
-	must(t, err)
 	got, err := c.FindRecord(ctx)
 	if err != ErrUnavailable || got != nil {
 		t.Fatal(got, err)

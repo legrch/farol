@@ -231,31 +231,6 @@ func press() StopHandoffCommand {
 	}
 }
 
-func TestNewNeedsEveryPort(t *testing.T) {
-	e := start(t)
-	whole := Deps{
-		Run:    &handofffixture.Run{Parts: &e.parts},
-		Ways:   &handofffixture.OwnerWay{E: e.Engine},
-		Budget: handofffixture.Deadlines(),
-		Clock:  e,
-	}
-	if New(whole) == nil {
-		t.Fatal("not composed")
-	}
-	for name, without := range map[string]func(*Deps){
-		"run":    func(d *Deps) { d.Run = nil },
-		"ways":   func(d *Deps) { d.Ways = nil },
-		"budget": func(d *Deps) { d.Budget = nil },
-		"clock":  func(d *Deps) { d.Clock = nil },
-	} {
-		d := whole
-		without(&d)
-		if New(d) != nil {
-			t.Fatal("composed without", name)
-		}
-	}
-}
-
 // The owner has their operations whatever the connector is granted.
 func TestTheOwnerNeedsNoRight(t *testing.T) {
 	for name, rights := range map[string]task.HandoffRights{
@@ -270,10 +245,6 @@ func TestTheOwnerNeedsNoRight(t *testing.T) {
 		if rows, err := rowsOf(context.Background(), s.Service); err != nil || len(rows) != 0 {
 			t.Fatal(name, rows, err)
 		}
-	}
-	// Without the owner nothing changes.
-	if ownedOver(t, task.HandoffRights{}, nil).Service != nil {
-		t.Fatal("the owner's operations without an owner")
 	}
 }
 

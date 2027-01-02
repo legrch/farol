@@ -88,10 +88,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, root)
-	if err != nil {
-		panic(err)
-	}
+	root.intents, root.route = container.ComputerIntents(root.shared(), root.root, root)
 	return root
 }
 
@@ -312,7 +309,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		panic(err)
 	}
 	p.build = turns.Build
-	p.Profile, err = profilecap.New(profilecap.Deps{
+	p.Profile = profilecap.New(profilecap.Deps{
 		OwnerID:           owner,
 		ProfileID:         peer.ProfileId,
 		BackendGeneration: peer.BackendGeneration,
@@ -326,9 +323,6 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		}),
 		Flags: profileclient.New(),
 	})
-	if err != nil {
-		panic(err)
-	}
 	return p
 }
 

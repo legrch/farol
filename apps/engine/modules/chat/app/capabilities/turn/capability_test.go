@@ -22,22 +22,14 @@ import (
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 )
 
-// A missing dependency would only show at the first admission, after its operation
+// A missing identity would only show at the first admission, after its operation
 // was spent.
-func TestNewRefusesAMissingDependency(t *testing.T) {
+func TestNewRefusesAMissingIdentity(t *testing.T) {
 	whole := newRegistry(t).parts
 	for name, drop := range map[string]func(*Deps){
-		"conversations": func(d *Deps) { d.Conversations = nil },
-		"profile":       func(d *Deps) { d.ProfileID = "" },
-		"backend":       func(d *Deps) { d.BackendGeneration = "" },
-		"owner":         func(d *Deps) { d.OwnerID = "" },
-		"resolver":      func(d *Deps) { d.Resolver = nil },
-		"owners":        func(d *Deps) { d.Owners = nil },
-		"consent":       func(d *Deps) { d.Consent = nil },
-		"clock":         func(d *Deps) { d.Clock = nil },
-		"new id":        func(d *Deps) { d.IDs = nil },
-		"gate":          func(d *Deps) { d.Gate = nil },
-		"pages":         func(d *Deps) { d.Pages = nil },
+		"profile": func(d *Deps) { d.ProfileID = "" },
+		"backend": func(d *Deps) { d.BackendGeneration = "" },
+		"owner":   func(d *Deps) { d.OwnerID = "" },
 	} {
 		parts := whole
 		drop(&parts)
@@ -202,21 +194,6 @@ func sender(t *testing.T, turns *page) *Capability {
 		}
 	}
 	return service
-}
-
-func TestACapabilityNeedsItsPagesConversationsAndClock(t *testing.T) {
-	whole := newRegistry(t).parts
-	for name, drop := range map[string]func(*Deps){
-		"pages": func(d *Deps) { d.Pages = nil },
-		"turns": func(d *Deps) { d.Conversations = nil },
-		"clock": func(d *Deps) { d.Clock = nil },
-	} {
-		parts := whole
-		drop(&parts)
-		if owner, err := New(parts); owner != nil || !errors.Is(err, errDependencies) {
-			t.Error(name, err)
-		}
-	}
 }
 
 func TestAnUnknownHandleReachesNothing(t *testing.T) {

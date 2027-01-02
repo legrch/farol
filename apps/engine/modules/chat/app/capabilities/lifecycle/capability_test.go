@@ -397,24 +397,13 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 		BackendGeneration: "backend",
 	}
 	j := &journalFixture{}
-	for _, deps := range []Deps{{}, {Journal: j}, {Gate: &sync.Mutex{}}, {
+	unbounded := Deps{
 		Gate:    &sync.Mutex{},
 		Journal: j,
 		Results: &resultFixture{},
-	}, {
-		Gate:    &sync.Mutex{},
-		Journal: j,
-		Browser: &browserFixture{},
-	}, {
-		Gate:             &sync.Mutex{},
-		Journal:          j,
-		Browser:          &browserFixture{},
-		Results:          &resultFixture{},
-		ResultBytesLimit: 1024,
-	}} {
-		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
-			t.Fatal(s, err)
-		}
+	}
+	if s, err := New(context.Background(), scope, unbounded); s != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
+		t.Fatal(s, err)
 	}
 	if j.opened {
 		t.Fatal("invalid constructor claimed journal")

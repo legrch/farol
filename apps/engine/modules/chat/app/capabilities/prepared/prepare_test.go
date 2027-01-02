@@ -253,7 +253,7 @@ func stalled(t *testing.T) (*Capability, *slow) {
 		release: make(chan struct{}),
 		removal: make(chan struct{}, 8),
 	}
-	s, err := New(Deps{
+	s := New(Deps{
 		Gate:   &sync.Mutex{},
 		Ledger: held,
 		Saved:  keeper{held.effects},
@@ -261,9 +261,6 @@ func stalled(t *testing.T) (*Capability, *slow) {
 		Clock:  held,
 		Log:    held,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return s, held
 }
 

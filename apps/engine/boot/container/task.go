@@ -88,20 +88,20 @@ func (r *container) task() *taskOwners {
 // for Codex, and the desktop's calls of tunnel.
 func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := policyclient.JSONDecoder{}
-	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(policysvc.Deps{
+	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(complete(policysvc.Deps{
 		Policy:    modelPolicy(),
 		Catalogue: decoder,
-	})))
+	}))))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
 // caller keeps its own for as long as it lives.
 func modelPolicy() *policycap.Capability {
-	return policycap.New(policycap.Deps{
+	return policycap.New(complete(policycap.Deps{
 		Decoder:   policyclient.JSONDecoder{},
 		Digester:  policyclient.SHA256Digester{},
 		Supported: policy.Supported(),
-	})
+	}))
 }
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
@@ -216,7 +216,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 	daemon := daemonclient.NewDaemon(a.home, work, signatureclient.New())
 	discovery := codexDiscovery(probeclient.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
-	worker := agentcap.New(a.lifetime, agentcap.Deps{
+	worker := agentcap.New(a.lifetime, complete(agentcap.Deps{
 		Publication: published,
 		Hosts:       discovery,
 		Daemon:      daemon,
@@ -227,7 +227,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 		HostID:      a.read.HostID,
 		Home:        codexHome,
 		Deadlines:   systemclock.System{},
-	})
+	}))
 	granting := &taskpublicationpeer.AgentGrants{
 		Agents:   published,
 		HostID:   a.read.HostID,
@@ -237,7 +237,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 		Now:      a.codexOf().now,
 		Retained: grants.Retained,
 	}
-	run := handoffcap.New(handoffcap.Deps{
+	run := handoffcap.New(complete(handoffcap.Deps{
 		Rights:    a.rights,
 		Clock:     systemclock.System{},
 		Deadlines: systemclock.System{},
@@ -253,7 +253,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 			grants:    grants,
 			deadlines: deadlines,
 		},
-	})
+	}))
 	served := handoffsvc.Deps{
 		Rights:    a.rights,
 		Run:       run,
@@ -268,12 +268,12 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 	owners.Reach, owners.Home = func() (capabilityport.AgentReach, error) {
 		return worker, nil
 	}, codexHome
-	return run, served, ownersvc.New(ownersvc.Deps{
+	return run, served, ownersvc.New(complete(ownersvc.Deps{
 		Run:    run,
 		Ways:   owners,
 		Budget: deadlines,
 		Clock:  systemclock.System{},
-	})
+	}))
 }
 
 // CodexCalls is the search for the local Codex, which every launch has.
@@ -353,27 +353,27 @@ func (h handoffOpener) Open(launched func()) (none capabilityport.HandoffParts, 
 		return none, err
 	}
 	origin := parentpeer.Origin(h.chats)
-	may, err := accesscap.New(accesscap.Deps{
+	may, err := accesscap.New(complete(accesscap.Deps{
 		Origin: origin,
 		Work:   h.worker,
 		Agents: h.granting,
 		Clock:  systemclock.System{},
-	})
+	}))
 	if err != nil {
 		return none, err
 	}
-	looks, err := observationcap.New(observationcap.Deps{
+	looks, err := observationcap.New(complete(observationcap.Deps{
 		Origin:   origin,
 		Journal:  p.Journal(),
 		Lifetime: p,
 		Access:   may,
 		Grants:   h.grants,
 		Clock:    systemclock.System{},
-	})
+	}))
 	if err != nil {
 		return none, err
 	}
-	changes, err := effectcap.New(effectcap.Deps{
+	changes, err := effectcap.New(complete(effectcap.Deps{
 		Origin:      origin,
 		Journal:     p.Journal(),
 		Lifetime:    p,
@@ -385,7 +385,7 @@ func (h handoffOpener) Open(launched func()) (none capabilityport.HandoffParts, 
 		Clock:       systemclock.System{},
 		Budget:      h.deadlines,
 		Launches:    launchclient.New(launched),
-	})
+	}))
 	return capabilityport.HandoffParts{
 		Origin:      origin,
 		Journal:     p.Journal(),

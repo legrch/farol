@@ -29,7 +29,7 @@ type Capability struct {
 }
 
 func New(d Deps) (*Capability, error) {
-	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Grants == nil || d.Clock == nil {
+	if d.Origin == (codex.ProfileOrigin{}) {
 		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

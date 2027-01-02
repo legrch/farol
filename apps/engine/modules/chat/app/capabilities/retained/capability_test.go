@@ -2,7 +2,6 @@ package retained
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -169,7 +168,7 @@ func stored() *conversation.Record {
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Capability {
 	t.Helper()
-	service, err := New(Deps{
+	service := New(Deps{
 		Previews: &lane{},
 		Settings: outcome{changed: make(chan struct{})},
 		Gate:     new(sync.Mutex),
@@ -178,9 +177,6 @@ func started(t *testing.T, d *disk) *Capability {
 		Clock:    stopped{},
 		Log:      silent{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return service
 }
 
@@ -188,33 +184,6 @@ func written(record *conversation.Record) *disk {
 	return &disk{
 		record: record,
 		answer: repoport.SavedConversationWritten,
-	}
-}
-
-func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Deps{
-		Previews: &lane{},
-		Settings: outcome{changed: make(chan struct{})},
-		Gate:     new(sync.Mutex),
-		Records:  &disk{},
-		Shared:   &ledger{},
-		Clock:    stopped{},
-		Log:      silent{},
-	}
-	for name, without := range map[string]func(*Deps){
-		"reserve":  func(p *Deps) { p.Previews = nil },
-		"settings": func(p *Deps) { p.Settings = nil },
-		"gate":     func(p *Deps) { p.Gate = nil },
-		"records":  func(p *Deps) { p.Records = nil },
-		"shared":   func(p *Deps) { p.Shared = nil },
-		"clock":    func(p *Deps) { p.Clock = nil },
-		"log":      func(p *Deps) { p.Log = nil },
-	} {
-		parts := whole
-		without(&parts)
-		if service, err := New(parts); service != nil || !errors.Is(err, errDependencies) {
-			t.Error(name, service, err)
-		}
 	}
 }
 
@@ -243,5 +212,13 @@ func told(state conversation.View) conversation.Known {
 		State:      "unavailable",
 		Continuity: "unavailable",
 		Refusal:    "CHATGPT_CONVERSATION_STATE_FAILED",
+	}
+}
+
+func TestNewCallsNoPort(t *testing.T) {
+	d := &disk{}
+	started(t, d)
+	if d.loads+d.saves+d.asides+d.tellings != 0 {
+		t.Fatal(d.loads, d.saves, d.asides, d.tellings)
 	}
 }

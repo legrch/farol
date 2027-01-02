@@ -2,7 +2,7 @@ package prepared
 
 import (
 	"context"
-	"errors"
+
 	"slices"
 	"sync"
 	"testing"
@@ -117,7 +117,7 @@ func started(t *testing.T) (*Capability, *effects) {
 		granted: true,
 		now:     time.Now(),
 	}
-	s, err := New(Deps{
+	s := New(Deps{
 		Gate:   &sync.Mutex{},
 		Ledger: e,
 		Saved:  keeper{e},
@@ -125,9 +125,6 @@ func started(t *testing.T) (*Capability, *effects) {
 		Clock:  e,
 		Log:    e,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return s, e
 }
 
@@ -215,10 +212,7 @@ var (
 	unknownStep = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
 )
 
-func TestEveryPortIsNeededAndNoneIsCalled(t *testing.T) {
-	if _, err := New(Deps{}); !errors.Is(err, errDependencies) {
-		t.Fatal(err)
-	}
+func TestNewCallsNoPort(t *testing.T) {
 	_, e := started(t)
 	did(t, e)
 }

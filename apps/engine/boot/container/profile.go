@@ -1,7 +1,6 @@
 package container
 
 import (
-	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,7 +47,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	opened, err := profilecap.New(profilecap.Deps{
+	opened := profilecap.New(complete(profilecap.Deps{
 		OwnerID:           owner,
 		ProfileID:         peer.ProfileId,
 		BackendGeneration: peer.BackendGeneration,
@@ -62,10 +61,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		Gate:    &sync.Mutex{},
 		Closed:  &atomic.Bool{},
 		Flags:   profileclient.New(),
-	})
-	if err != nil {
-		return nil, errors.Join(err, journal.Close())
-	}
+	}))
 	return opened, nil
 }
 

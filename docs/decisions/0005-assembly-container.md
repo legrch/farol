@@ -70,7 +70,7 @@ boot/container/shared.go     shared components and bindings
 boot/container/serve.go      the serve root: start order
 boot/container/close.go      names the owners; Chat's drain capability owns the order
 boot/container/commands.go   the one-shot roots
-pkg/assembly/                Once and Lazy
+pkg/assembly/                Once, Lazy, Require and Complete
 ```
 
 `main` builds the application with `boot.New` and runs it. It adds no signal
@@ -91,6 +91,12 @@ than one unexported struct.
 
 `pkg/assembly` is exempt from the rule of two consumers: only a composition root
 may import it.
+
+The container passes the `Deps` of an owner through `complete`, which is
+`assembly.Complete`: an interface, function, pointer, map or slice left nil stops
+the start with the path of the owner and the names of what is missing. Services
+and capabilities do not check again what they were given; they check values. An
+owner with a part that may be absent is not wrapped yet and keeps its own checks.
 
 ### 2. Areas and getters
 

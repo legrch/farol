@@ -77,8 +77,7 @@ func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string
 	if err != nil {
 		return nil, nil, err
 	}
-	turns, err := turnsvc.New(turnsvc.Deps{Turns: live})
-	return live, turns, err
+	return live, turnsvc.New(turnsvc.Deps{Turns: live}), nil
 }
 
 // served are the methods over turns and their steps, and what they were opened from, as boot opens

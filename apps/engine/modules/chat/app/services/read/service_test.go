@@ -223,10 +223,7 @@ func newWorld(t *testing.T) *world {
 			Bytes: 4,
 		},
 	}
-	service, err := New(w.parts())
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := New(w.parts())
 	w.service = service
 	return w
 }
@@ -286,24 +283,6 @@ func approved(t *testing.T) *world {
 	}
 	w.heard("approve")
 	return w
-}
-
-func TestAServiceNeedsAllItsPorts(t *testing.T) {
-	for name, drop := range map[string]func(*Deps){
-		"previews": func(d *Deps) { d.Previews = nil },
-		"tasks":    func(d *Deps) { d.Tasks = nil },
-		"intents":  func(d *Deps) { d.Intents = nil },
-		"models":   func(d *Deps) { d.Models = nil },
-		"sender":   func(d *Deps) { d.Sender = nil },
-		"clock":    func(d *Deps) { d.Clock = nil },
-		"ids":      func(d *Deps) { d.IDs = nil },
-	} {
-		parts := (&world{t: t}).parts()
-		drop(&parts)
-		if service, err := New(parts); service != nil || !errors.Is(err, errDependencies) {
-			t.Error(name, err)
-		}
-	}
 }
 
 // The reader that brings a second command also brings the page's answers to the

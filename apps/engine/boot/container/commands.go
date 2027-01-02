@@ -34,13 +34,13 @@ import (
 
 // ChatInspection wires the terminal recorder for the running build.
 func ChatInspection(buildID string) inspectioncli.Deps {
-	service := inspectionsvc.New(inspectionsvc.Deps{
+	service := inspectionsvc.New(complete(inspectionsvc.Deps{
 		Profiles:  recoveryrepo.Profiles{},
 		Stores:    recoveryrepo.Stores{},
 		Recorders: handoffcap.Recorders{},
 		BuildID:   buildID,
 		Now:       time.Now,
-	})
+	}))
 	dependencies := inspectioncli.Deps{Now: time.Now}
 	inspectioncli.Bind(&dependencies, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
 		return inspectionsvc.For(service, reply)
@@ -51,44 +51,44 @@ func ChatInspection(buildID string) inspectioncli.Deps {
 // SupportReport is the role of the one-shot report, for a computer whose core
 // does not run: it opens no log, no settings and no state.
 func SupportReport() evidencecli.Deps {
-	publisher := evidencesvc.New(evidencesvc.Deps{
+	publisher := evidencesvc.New(complete(evidencesvc.Deps{
 		Log:      evidencesvc.Unread{},
 		Settings: evidencesvc.Unread{},
 		Files:    evidencerepo.Repo{},
 		Timers:   systemclock.System{},
-	})
+	}))
 	return evidencecli.Deps{Export: evidencerpc.Export(publisher)}
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
 // binary as its child under the build that runs it.
 func ComputerHost(buildID string) *runsvc.Service {
-	return runsvc.New(runsvc.Deps{
+	return runsvc.New(complete(runsvc.Deps{
 		Engines:  childclient.Client{BuildID: buildID},
 		Programs: tunnelclient.Programs{},
 		Timers:   systemclock.System{},
 		Now:      time.Now,
-	})
+	}))
 }
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
 func ComputerServer() (*dispatchcap.Capability, error) {
 	clock, ids := systemclock.System{}, connectorclient.IDs{}
-	logs := logcap.New(logcap.Deps{
+	logs := logcap.New(complete(logcap.Deps{
 		IDs:       ids,
 		Timers:    clock,
 		Clock:     clock,
 		Deadlines: systemclock.System{},
-	})
-	tools := registrycap.New(registrycap.Deps{
+	}))
+	tools := registrycap.New(complete(registrycap.Deps{
 		Client: identity.ChatGPT,
 		Shapes: connectorclient.Shapes{},
 		IDs:    ids,
 		Timers: clock,
 		Clock:  clock,
 		Logs:   logs,
-	})
+	}))
 	deps := dispatchcap.Deps{
 		Entry:     connectorclient.Entry{Timers: clock},
 		Tools:     tools,
@@ -111,10 +111,10 @@ func ComputerServer() (*dispatchcap.Capability, error) {
 
 // ComputerProfiles is the service that opens the profile of a launch.
 func ComputerProfiles() *profilesvc.Service {
-	return profilesvc.New(profilesvc.Deps{
+	return profilesvc.New(complete(profilesvc.Deps{
 		Profiles: profilerepo.Repo{},
 		Saved:    settingsrepo.Reader{},
-	})
+	}))
 }
 
 func ReleaseLauncher() launchercli.Deps {

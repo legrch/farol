@@ -28,11 +28,8 @@ type Service struct {
 	d Deps
 }
 
-// New is nil without a part, and a nil service is not served.
+// New is inert: it calls no port.
 func New(d Deps) *Service {
-	if d.Run == nil || d.Ways == nil || d.Budget == nil || d.Clock == nil {
-		return nil
-	}
 	return &Service{d: d}
 }
 

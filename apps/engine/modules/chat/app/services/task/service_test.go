@@ -31,10 +31,7 @@ type one struct {
 
 func over(t *testing.T, held *one) *Service {
 	t.Helper()
-	s, err := New(Deps{Prepared: held})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New(Deps{Prepared: held})
 	return s
 }
 
@@ -112,8 +109,10 @@ func (o *one) Cancel(_ context.Context, params capabilityport.CancelParams) (*ca
 	}, nil
 }
 
-func TestThePreparedTaskIsRequired(t *testing.T) {
-	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
-		t.Fatal(s, err)
+func TestNewCallsNoPort(t *testing.T) {
+	held := &one{}
+	over(t, held)
+	if held.asked != nil {
+		t.Fatal(held.asked)
 	}
 }

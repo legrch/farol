@@ -40,7 +40,7 @@ type Service struct {
 // New performs no archive IO. A busy/corrupt/large old result namespace cannot
 // prevent the independent Settings/read composition from starting.
 func New(scope journal.Scope, deps Deps) (*Service, error) {
-	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil || deps.Store == nil {
+	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {
 		return nil, Invalid
 	}
 	return &Service{

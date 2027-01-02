@@ -39,9 +39,6 @@ var (
 	// errUnconfirmed: the record may be stored, or what is stored may not
 	// survive a crash. It is never answered as done or as refused.
 	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
-
-	// errDependencies refuses a capability without one of its ports.
-	errDependencies = errors.New("the ledger capability needs all its ports")
 )
 
 // Deps are a Capability's ports; all are required.
@@ -79,14 +76,11 @@ type restart struct {
 }
 
 // New is inert: it calls no port.
-func New(parts Deps) (*Capability, error) {
-	if parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, errDependencies
-	}
+func New(parts Deps) *Capability {
 	return &Capability{
 		parts:   parts,
 		doubted: map[string]bool{},
-	}, nil
+	}
 }
 
 var _ capabilityport.Ledger = (*Capability)(nil)

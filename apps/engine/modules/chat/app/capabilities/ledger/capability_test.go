@@ -133,7 +133,7 @@ func (d *disk) process() (*Capability, *store) {
 	admission, err := leaseclient.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := New(Deps{
+	s := New(Deps{
 		Observations: d.save,
 		Gate:         &sync.Mutex{},
 		Records:      kept,
@@ -141,7 +141,6 @@ func (d *disk) process() (*Capability, *store) {
 		Clock:        d.clock,
 		Log:          d.log,
 	})
-	must(d.t, err)
 	return s, kept
 }
 
@@ -374,7 +373,7 @@ func TestTheSharedSequences(t *testing.T) {
 	}
 }
 
-func TestEveryPortIsRequired(t *testing.T) {
+func TestNewTouchesNoDisk(t *testing.T) {
 	d := profile(t)
 	admission, err := leaseclient.NewAdmission(d.state, "test-build")
 	must(t, err)
@@ -386,26 +385,7 @@ func TestEveryPortIsRequired(t *testing.T) {
 		Clock:        d.clock,
 		Log:          d.log,
 	}
-	for i, parts := range []Deps{full, full, full, full, full} {
-		switch i {
-		case 0:
-			parts.Gate = nil
-		case 1:
-			parts.Records = nil
-		case 2:
-			parts.Lease = nil
-		case 3:
-			parts.Clock = nil
-		case 4:
-			parts.Log = nil
-		}
-		if s, err := New(parts); s != nil || !errors.Is(err, errDependencies) {
-			t.Error(i, err)
-		}
-	}
-	if _, err := New(full); err != nil {
-		t.Fatal(err)
-	}
+	New(full)
 	if _, err := os.Lstat(d.state); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("construction touched the disk", err)
 	}
@@ -591,7 +571,7 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := New(Deps{
+		s := New(Deps{
 			Observations: observations(savedObservation),
 			Gate:         &sync.Mutex{},
 			Records:      kept,
@@ -599,7 +579,6 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 			Clock:        d.clock,
 			Log:          d.log,
 		})
-		must(t, err)
 		_, err = s.Recover(background, capabilityport.RecoverLedgerParams{
 			Fresh:     false,
 			Partition: "",

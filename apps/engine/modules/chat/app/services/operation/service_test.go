@@ -27,10 +27,7 @@ type journal struct {
 
 func over(t *testing.T, held *journal) *Service {
 	t.Helper()
-	s, err := New(Deps{Ledger: held})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New(Deps{Ledger: held})
 	return s
 }
 
@@ -66,8 +63,10 @@ func (j *journal) Recover(_ context.Context, params capabilityport.RecoverLedger
 	}, nil
 }
 
-func TestTheLedgerIsRequired(t *testing.T) {
-	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
-		t.Fatal(s, err)
+func TestNewCallsNoPort(t *testing.T) {
+	held := &journal{}
+	over(t, held)
+	if held.asked != nil {
+		t.Fatal(held.asked)
 	}
 }

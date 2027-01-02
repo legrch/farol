@@ -242,16 +242,13 @@ func requireUnavailable(t *testing.T, name string, err error) {
 	}
 }
 
-func TestNewRefusesAMissingDependency(t *testing.T) {
-	for name, d := range map[string]Deps{
-		"store":   {ProfileID: "profile", Clock: fixedClock{}},
-		"profile": {Store: approvedStore(), Clock: fixedClock{}},
-		"clock":   {Store: approvedStore(), ProfileID: "profile"},
-	} {
-		c, err := New(d)
-		if c != nil {
-			t.Fatal(name, "composed")
-		}
-		requireUnavailable(t, name, err)
+func TestNewRefusesAnEmptyProfile(t *testing.T) {
+	c, err := New(Deps{
+		Store: approvedStore(),
+		Clock: fixedClock{},
+	})
+	if c != nil {
+		t.Fatal("composed")
 	}
+	requireUnavailable(t, "profile", err)
 }

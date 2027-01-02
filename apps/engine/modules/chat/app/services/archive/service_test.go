@@ -102,12 +102,4 @@ func TestNewDoesNotTouchAnOldArchive(t *testing.T) {
 	if a.calls != 0 || s.listCalls != 0 || s.readCalls != 0 {
 		t.Fatal("constructor inspected old storage")
 	}
-	for _, deps := range []Deps{{}, {Authority: a}, {Store: s}} {
-		if v, err := New(journal.Scope{
-			ProfileID:         "profile",
-			BackendGeneration: "current",
-		}, deps); v != nil || !errors.Is(err, Invalid) {
-			t.Fatal("incomplete composition accepted", err)
-		}
-	}
 }

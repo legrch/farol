@@ -262,20 +262,13 @@ func (w *world) capability(t *testing.T) *agentcap.Capability {
 	return agentcap.New(context.Background(), w.dependencies())
 }
 
-func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
+func TestAnIncompleteLaunchRefusesEveryRequestAndRunsNothing(t *testing.T) {
 	w := newWorld()
 	w.capability(t)
 	for name, drop := range map[string]func(*agentcap.Deps){
-		"publication": func(d *agentcap.Deps) { d.Publication = nil },
-		"hosts":       func(d *agentcap.Deps) { d.Hosts = nil },
-		"daemon":      func(d *agentcap.Deps) { d.Daemon = nil },
-		"connections": func(d *agentcap.Deps) { d.Connections = nil },
-		"folders":     func(d *agentcap.Deps) { d.Folders = nil },
-		"models":      func(d *agentcap.Deps) { d.Models = nil },
-		"profile":     func(d *agentcap.Deps) { d.ProfileID = "" },
-		"host":        func(d *agentcap.Deps) { d.HostID = "" },
-		"home":        func(d *agentcap.Deps) { d.Home = "" },
-		"timeout":     func(d *agentcap.Deps) { d.Deadlines = nil },
+		"profile": func(d *agentcap.Deps) { d.ProfileID = "" },
+		"host":    func(d *agentcap.Deps) { d.HostID = "" },
+		"home":    func(d *agentcap.Deps) { d.Home = "" },
 	} {
 		d := w.dependencies()
 		drop(&d)

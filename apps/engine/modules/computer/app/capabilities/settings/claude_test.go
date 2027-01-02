@@ -406,13 +406,10 @@ func TestClaudeStoreCallback(t *testing.T) {
 		Next:       pending(),
 		Invalidate: true,
 	}
-	view, err := grantcap.NewView(grantcap.ViewDeps{
+	view := grantcap.NewView(grantcap.ViewDeps{
 		Store:      store,
 		Projection: s,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	bridge := &delayedClaude{
 		ready:  make(chan struct{}),
 		resume: make(chan struct{}),
@@ -693,13 +690,10 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 	if !s.Attach(w) {
 		t.Fatal("missing publication")
 	}
-	view, err := grantcap.NewView(grantcap.ViewDeps{
+	view := grantcap.NewView(grantcap.ViewDeps{
 		Store:      store,
 		Projection: s,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	bridge := &delayedClaude{
 		view:   view,
 		ready:  make(chan struct{}),

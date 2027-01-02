@@ -21,27 +21,11 @@ func (f projection) Project(a authority.Approval) *authority.Approval { return f
 
 func newView(t *testing.T, store repoport.Participants, project capabilityport.ApprovalProjection) *View {
 	t.Helper()
-	v, err := NewView(ViewDeps{
+	v := NewView(ViewDeps{
 		Store:      store,
 		Projection: project,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return v
-}
-
-func TestViewRequiresBothDependencies(t *testing.T) {
-	for name, deps := range map[string]ViewDeps{
-		"store":      {Projection: projection(func(a authority.Approval) *authority.Approval { return &a })},
-		"projection": {Store: approvedStore()},
-	} {
-		v, err := NewView(deps)
-		if v != nil {
-			t.Fatal(name, "missing dependency accepted")
-		}
-		requireUnavailable(t, name, err)
-	}
 }
 
 // The Store uses a disposable directory. Folder identity and sandbox evidence

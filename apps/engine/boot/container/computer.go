@@ -172,7 +172,7 @@ func (a *computerArea) connector() (*Connector, error) {
 			ProfileID: a.launch.Profile.ProfileID,
 			Clock:     accessrepo.Clock{},
 		}
-		journal, err := grantcap.New(grants)
+		journal, err := grantcap.New(complete(grants))
 		if err != nil {
 			return nil, err
 		}
@@ -218,15 +218,12 @@ func NewLocalConnector(shared *ConnectorParts, members socket.Sessions, grants g
 	if err != nil {
 		return nil, err
 	}
-	view, err := grantcap.NewView(grantcap.ViewDeps{
+	view := grantcap.NewView(complete(grantcap.ViewDeps{
 		Store:      grants.Store,
 		Projection: projection,
-	})
-	if err != nil {
-		return nil, err
-	}
+	}))
 	grants.Store = view
-	journal, err := grantcap.New(grants)
+	journal, err := grantcap.New(complete(grants))
 	if err != nil {
 		return nil, err
 	}

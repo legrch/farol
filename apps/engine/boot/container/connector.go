@@ -242,21 +242,21 @@ func (c *ConnectorParts) Commands() *commandcap.Capability {
 
 // Writes reads the mutation owner when called.
 func (c *ConnectorParts) Writes() *mutationsvc.Service {
-	return mutationsvc.New(mutationsvc.Deps{
+	return mutationsvc.New(complete(mutationsvc.Deps{
 		Writes:   c.Edits(),
 		Identity: c.identify,
 		Engine:   c,
 		Digester: c,
 		Clock:    c,
-	})
+	}))
 }
 
 // Runs uses the shared collector and the observation port of this slot.
 func (c *Connector) Runs() *processsvc.Service {
 	return processsvc.New(processsvc.Deps{
 		Commands: c.Commands(),
-		Engine: processcap.New(processcap.Deps{Gate: connectorclient.Locks{},
-			Clock: c}),
+		Engine: processcap.New(complete(processcap.Deps{Gate: connectorclient.Locks{},
+			Clock: c})),
 		Identity: c.identify,
 		Claim:    c.claims,
 		Observe:  c.Observe,
@@ -273,11 +273,11 @@ func (c *Connector) Shutdown() error {
 
 // Close settles the attached sessions and closes their shared log once.
 func (c *ConnectorParts) Close(slots ...*Connector) error {
-	sessions := connectorsvc.New(connectorsvc.Deps[Connector]{
+	sessions := connectorsvc.New(complete(connectorsvc.Deps[Connector]{
 		Slots:     slots,
 		Lifetimes: c,
 		Log:       c.Log,
-	})
+	}))
 	return c.backend.Close(func() error {
 		return sessions.ShutdownConnectors(context.Background())
 	}, c.backend.Cancel)
@@ -308,10 +308,10 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 	}
 	parts.Route = route
 	id := c.identify.Identity()
-	service := workspacesvc.New(workspacesvc.Deps{
+	service := workspacesvc.New(complete(workspacesvc.Deps{
 		Clock: c.Clock,
 		Route: workspacesvc.Fixed{Route: route},
-	})
+	}))
 	calls := workspacerpc.Serve(service)
 	served, authorize := calls.Methods(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), c.typed, true), calls.Authorize
 	renewal := &publicationcap.Renewal{
