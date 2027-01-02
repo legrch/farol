@@ -7,7 +7,11 @@ import (
 
 func TestRecentJobsShowsTheRunningThenTheLatest(t *testing.T) {
 	job := func(operation string, state State, at int64) Job {
-		return Job{OperationID: operation, State: state, StartedAt: at}
+		return Job{
+			OperationID: operation,
+			State:       state,
+			StartedAt:   at,
+		}
 	}
 	many := func(count int) []Job {
 		var jobs []Job
@@ -17,10 +21,11 @@ func TestRecentJobsShowsTheRunningThenTheLatest(t *testing.T) {
 		return jobs
 	}
 	for name, tc := range map[string]struct {
-		jobs        []Job
-		first, last string
-		count       int
-		more        bool
+		jobs  []Job
+		first string
+		last  string
+		count int
+		more  bool
 	}{
 		"none":           {nil, "", "", 0, false},
 		"running-first":  {[]Job{job("new", Exited, 9), job("old", Running, 1)}, "old", "new", 2, false},

@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -26,10 +26,16 @@ func TestAcknowledgeEchoesTheAcknowledgedPublication(t *testing.T) {
 	if o.acknowledged != nil {
 		t.Fatal("a malformed request reached the owner")
 	}
-	request := envelope.Request{OperationID: "operation", Body: []byte(body)}
+	request := envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(body),
+	}
 	out := call(t, o, "core.retirement.ack", request)
 	want := `{"ackDigest":"02` + strings.Repeat("0", 62) + `","handoffId":"handoff-1","receiptDigest":"` + exactDigest + `"}`
-	if out.Status != "ok" || !sameObject(t, out.Data, want) || !slices.Equal(o.acknowledged, []retirement.AcknowledgeCommand{{HandoffID: "handoff-1", ReceiptDigest: exactDigest}}) {
+	if out.Status != "ok" || !sameObject(t, out.Data, want) || !slices.Equal(o.acknowledged, []retirementsvc.AcknowledgeCommand{{
+		HandoffID:     "handoff-1",
+		ReceiptDigest: exactDigest,
+	}}) {
 		t.Fatal("ACK", out, string(out.Data), o.acknowledged)
 	}
 	o.err = domain.ErrHandoffUnknown

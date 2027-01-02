@@ -7,16 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-type offlineGuide struct{ capability.GuideConnection }
+type offlineGuide struct {
+	capabilityport.GuideConnection
+}
 
 func (offlineGuide) OwnerStops() uint64 { return 0 }
 func (offlineGuide) OwesGuide() bool    { return false }
@@ -25,12 +27,12 @@ func (c connectorOwner) Claim() (func(), bool) { return c.a.slot.Claim() }
 func (c connectorOwner) EndChecks()            { c.a.slot.EndChecks() }
 
 type intervening struct {
-	*authority.Capability
+	*authoritycap.Capability
 	kind   string
 	change func()
 }
 
-func (i *intervening) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+func (i *intervening) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
 	if step.Kind == i.kind {
 		i.kind = ""
 		i.change()
@@ -46,7 +48,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				folders, a, _ := checking(t)
 				ctx := t.Context()
 				change := func(edit settings.Change) {
-					got := a.owner.Change(context.WithValue(ctx, capability.ByOwner{}, true), request.Change{Rule: edit})
+					got := a.owner.Change(context.WithValue(ctx, capabilityport.ByOwner{}, true), request.Change{Rule: edit})
 					if got.Status != settingscap.Done {
 						t.Error(got)
 					}
@@ -55,25 +57,53 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspaceID, paths) })
 				}
 				change(exclude([]string{a.root + "/private"}))
-				auth := authority.New(authority.Deps{
-					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
-					Folders:   folders.Folders,
-					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
+				auth := authoritycap.New(authoritycap.Deps{
+					Records:     a,
+					Stops:       a,
+					Lifecycle:   lifecycle{a},
+					Starts:      connectorOwner{a: a},
+					Slot:        connectorOwner{a: a},
+					Reservation: a.reservation,
+					Session:     connectorOwner{a: a},
+					Ended:       func(bool) {},
+					Desktop:     admissions{a: a},
+					Folders:     folders.Folders,
+					Commanded:   func(context.Context, bool) {},
+					Now:         time.Now,
+					Observed:    func(string) {},
 				})
-				hook := &intervening{Capability: auth, kind: kind, change: func() {
-					if widen {
-						change(exclude([]string{}))
-					} else {
-						change(settings.Visit("verify"))
-					}
-				}}
+				hook := &intervening{
+					Capability: auth,
+					kind:       kind,
+					change: func() {
+						if widen {
+							change(exclude([]string{}))
+						} else {
+							change(settings.Visit("verify"))
+						}
+					},
+				}
 				build := strings.Repeat("a", 64)
 				n := 0
-				s := guide.New(guide.Deps{Settings: a.owner, Authority: hook, Folder: folders.Folders,
-					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
+				s := guidesvc.New(guidesvc.Deps{
+					Settings:   a.owner,
+					Authority:  hook,
+					Folder:     folders.Folders,
+					Connection: offlineGuide{},
+					Resume:     offlineGuide{},
+					BuildID:    build,
+					NewID:      func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) },
+				})
 				d := a.Current(ctx)
-				req := access.Request{OperationID: "guide", WorkspaceID: workspaceID, FolderIDs: []string{workspaceID}, Generation: d.Count("computer.generation"),
-					ConnectorGeneration: d.Count("connectors.secureMcp.generation"), Credential: d.Text("connectors.secureMcp.credential"), BuildID: build}
+				req := access.Request{
+					OperationID:         "guide",
+					WorkspaceID:         workspaceID,
+					FolderIDs:           []string{workspaceID},
+					Generation:          d.Count("computer.generation"),
+					ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
+					Credential:          d.Text("connectors.secureMcp.credential"),
+					BuildID:             build,
+				}
 				if kind == "access" {
 					req.Access = "write"
 				}
@@ -82,14 +112,14 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					req.PreviousCommands = d.Text("computer.commands")
 					req.CommandGeneration = new(d.Count("computer.commandGeneration"))
 				}
-				answer, err := s.Guide(ctx, guide.GuideCommand{Request: req})
+				answer, err := s.Guide(ctx, guidesvc.GuideCommand{Request: req})
 				if err != nil || answer.State != "running" {
 					t.Fatal(answer, err)
 				}
-				defer s.Close(ctx, guide.CloseCommand{})
+				defer s.Close(ctx, guidesvc.CloseCommand{})
 				until := time.Now().Add(5 * time.Second)
 				for {
-					got, _ := s.Observe(ctx, guide.ObserveCommand{OperationID: req.OperationID})
+					got, _ := s.Observe(ctx, guidesvc.ObserveCommand{OperationID: req.OperationID})
 					if got.State == "running" && time.Now().Before(until) {
 						time.Sleep(time.Millisecond)
 						continue
@@ -122,31 +152,54 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
-	auth := authority.New(authority.Deps{
-		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
-		Folders:   folders.Folders,
-		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
+	auth := authoritycap.New(authoritycap.Deps{
+		Records:     a,
+		Stops:       a,
+		Lifecycle:   lifecycle{a},
+		Starts:      connectorOwner{a: a},
+		Slot:        connectorOwner{a: a},
+		Reservation: a.reservation,
+		Session:     connectorOwner{a: a},
+		Ended:       func(bool) {},
+		Desktop:     admissions{a: a},
+		Folders:     folders.Folders,
+		Commanded:   func(context.Context, bool) {},
+		Now:         time.Now,
+		Observed:    func(string) {},
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
-	s := guide.New(guide.Deps{Settings: a.owner, Authority: auth,
-		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
-		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
+	s := guidesvc.New(guidesvc.Deps{
+		Settings:   a.owner,
+		Authority:  auth,
+		Folder:     folders.Folders,
+		Connection: offlineGuide{},
+		Resume:     offlineGuide{},
+		BuildID:    build,
+		NewID:      func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) },
+	})
 	d := a.Current(ctx)
-	answer, err := s.Guide(ctx, guide.GuideCommand{Request: access.Request{
-		OperationID: "guide", WorkspaceID: workspaceID, FolderIDs: []string{workspaceID}, Generation: d.Count("computer.generation"),
-		ConnectorGeneration: d.Count("connectors.secureMcp.generation"), Credential: d.Text("connectors.secureMcp.credential"), BuildID: build,
-		Commands: "full", PreviousCommands: d.Text("computer.commands"), CommandGeneration: new(d.Count("computer.commandGeneration")),
+	answer, err := s.Guide(ctx, guidesvc.GuideCommand{Request: access.Request{
+		OperationID:         "guide",
+		WorkspaceID:         workspaceID,
+		FolderIDs:           []string{workspaceID},
+		Generation:          d.Count("computer.generation"),
+		ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
+		Credential:          d.Text("connectors.secureMcp.credential"),
+		BuildID:             build,
+		Commands:            "full",
+		PreviousCommands:    d.Text("computer.commands"),
+		CommandGeneration:   new(d.Count("computer.commandGeneration")),
 	}})
 	if err != nil || answer.State != "running" {
 		t.Fatal(answer, err)
 	}
-	defer s.Close(ctx, guide.CloseCommand{})
+	defer s.Close(ctx, guidesvc.CloseCommand{})
 	until := time.Now().Add(5 * time.Second)
-	got, _ := s.Observe(ctx, guide.ObserveCommand{OperationID: "guide"})
+	got, _ := s.Observe(ctx, guidesvc.ObserveCommand{OperationID: "guide"})
 	for got.State == "running" && time.Now().Before(until) {
 		time.Sleep(time.Millisecond)
-		got, _ = s.Observe(ctx, guide.ObserveCommand{OperationID: "guide"})
+		got, _ = s.Observe(ctx, guidesvc.ObserveCommand{OperationID: "guide"})
 	}
 	state, err := settings.Read(a.Current(ctx))
 	if err != nil {

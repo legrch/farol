@@ -16,30 +16,59 @@ import (
 type wireVerificationState = wire.ComputerConnectorVerificationState
 
 // heldBinding is sessionBinding as the session holds it.
-var heldBinding = identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+var heldBinding = identity.Binding{
+	BuildID:             "build",
+	ProfileID:           "profile",
+	BackendGeneration:   "backend",
+	RuntimeID:           "runtime",
+	ConnectorGeneration: "9007199254740993",
+}
 
 func healthString(value string) *string { return &value }
 
 // healthWireQuery is a well-formed health request at now.
 func healthWireQuery(now uint64, binding wire.ComputerConnectorBinding) wire.ComputerConnectorHealthRequest {
-	return wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: "instance-health", Snapshot: &wire.ComputerConnectorHealthSnapshot{
-		SnapshotAtMillis: healthTestDecimal(now), RuntimeInstanceId: "instance-health", RuntimeStartedAtMillis: healthTestDecimal(now - 200_000),
-		RuntimeLifecycle: "running", Live: true, Ready: true,
-		ControlPlane: &wire.ComputerConnectorControlHealth{
-			Status: "ok", State: "idle", ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
-			Details: &wire.ComputerConnectorControlHealthDetails{
-				LastAttemptMillis: healthString(healthTestDecimal(now - 1000)), LastSuccessMillis: healthString(healthTestDecimal(now - 1000)),
-				ConsecutiveFailures: "0", CurrentPollAgeSeconds: "0.125", ConfiguredWaitSeconds: "30.25", EffectiveWaitSeconds: "31.5", DeadlineSeconds: "60.75",
+	return wire.ComputerConnectorHealthRequest{
+		Binding:            binding,
+		ExpectedInstanceId: "instance-health",
+		Snapshot: &wire.ComputerConnectorHealthSnapshot{
+			SnapshotAtMillis:       healthTestDecimal(now),
+			RuntimeInstanceId:      "instance-health",
+			RuntimeStartedAtMillis: healthTestDecimal(now - 200_000),
+			RuntimeLifecycle:       "running",
+			Live:                   true,
+			Ready:                  true,
+			ControlPlane: &wire.ComputerConnectorControlHealth{
+				Status:           "ok",
+				State:            "idle",
+				ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
+				Details: &wire.ComputerConnectorControlHealthDetails{
+					LastAttemptMillis:     healthString(healthTestDecimal(now - 1000)),
+					LastSuccessMillis:     healthString(healthTestDecimal(now - 1000)),
+					ConsecutiveFailures:   "0",
+					CurrentPollAgeSeconds: "0.125",
+					ConfiguredWaitSeconds: "30.25",
+					EffectiveWaitSeconds:  "31.5",
+					DeadlineSeconds:       "60.75",
+				},
+			},
+			ResponseDelivery: &wire.ComputerConnectorDeliveryHealth{
+				Status:           "ok",
+				State:            "accepted",
+				ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
+				Details: &wire.ComputerConnectorDeliveryHealthDetails{
+					InProgress:         "0",
+					Attempts:           "1",
+					Retries:            "0",
+					Accepted:           "1",
+					Completed:          "0",
+					TerminalFailures:   "0",
+					LastAcceptedMillis: healthString(healthTestDecimal(now - 120_000)),
+					Disposition:        "accepted",
+				},
 			},
 		},
-		ResponseDelivery: &wire.ComputerConnectorDeliveryHealth{
-			Status: "ok", State: "accepted", ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
-			Details: &wire.ComputerConnectorDeliveryHealthDetails{
-				InProgress: "0", Attempts: "1", Retries: "0", Accepted: "1", Completed: "0", TerminalFailures: "0",
-				LastAcceptedMillis: healthString(healthTestDecimal(now - 120_000)), Disposition: "accepted",
-			},
-		},
-	}}
+	}
 }
 func healthTestDecimal(value uint64) string { return strconv.FormatUint(value, 10) }
 func healthTestMillis(value uint64) *uint64 { return &value }
@@ -92,18 +121,53 @@ func TestHealthMapsAllDetachedSnapshotFields(t *testing.T) {
 	delivery.Disposition, delivery.FailureCategory, delivery.HttpStatus = "retry", healthString("timeout"), healthTestStatus(504)
 	got, err := healthSnapshot(input)
 	want := &connection.Sample{
-		SnapshotAtMillis: 200_000, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: 1000,
-		RuntimeLifecycle: "running", RuntimeLimited: true, Live: false, Ready: false, Truncated: true,
-		ControlPlane: &connection.ControlPlane{Status: "degraded", State: "backoff", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &connection.ControlPlaneDetails{
-			LastAttemptMillis: healthTestMillis(199_000), LastSuccessMillis: healthTestMillis(199_000), LastErrorMillis: healthTestMillis(199_500), NextRetryMillis: healthTestMillis(205_000),
-			ConsecutiveFailures: 3, CurrentPollAgeSeconds: 0.125, ConfiguredWaitSeconds: 30.25, EffectiveWaitSeconds: 31.5, DeadlineSeconds: 60.75,
-			FailureCategory: healthString("network_error"), HTTPStatus: healthTestMillis(503),
-		}},
-		ResponseDelivery: &connection.Delivery{Status: "degraded", State: "retry", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &connection.DeliveryDetails{
-			InProgress: 1, Attempts: 2, Retries: 3, Accepted: 4, Completed: 5, TerminalFailures: 6,
-			LastAcceptedMillis: healthTestMillis(80_000), LastCompletedMillis: healthTestMillis(90_000), LastFailureMillis: healthTestMillis(95_000),
-			Disposition: "retry", FailureCategory: healthString("timeout"), HTTPStatus: healthTestMillis(504),
-		}},
+		SnapshotAtMillis:       200_000,
+		RuntimeInstanceID:      "instance-health",
+		RuntimeStartedAtMillis: 1000,
+		RuntimeLifecycle:       "running",
+		RuntimeLimited:         true,
+		Live:                   false,
+		Ready:                  false,
+		Truncated:              true,
+		ControlPlane: &connection.ControlPlane{
+			Status:           "degraded",
+			State:            "backoff",
+			Limited:          true,
+			ObservedAtMillis: healthTestMillis(100_000),
+			Details: &connection.ControlPlaneDetails{
+				LastAttemptMillis:     healthTestMillis(199_000),
+				LastSuccessMillis:     healthTestMillis(199_000),
+				LastErrorMillis:       healthTestMillis(199_500),
+				NextRetryMillis:       healthTestMillis(205_000),
+				ConsecutiveFailures:   3,
+				CurrentPollAgeSeconds: 0.125,
+				ConfiguredWaitSeconds: 30.25,
+				EffectiveWaitSeconds:  31.5,
+				DeadlineSeconds:       60.75,
+				FailureCategory:       healthString("network_error"),
+				HTTPStatus:            healthTestMillis(503),
+			},
+		},
+		ResponseDelivery: &connection.Delivery{
+			Status:           "degraded",
+			State:            "retry",
+			Limited:          true,
+			ObservedAtMillis: healthTestMillis(100_000),
+			Details: &connection.DeliveryDetails{
+				InProgress:          1,
+				Attempts:            2,
+				Retries:             3,
+				Accepted:            4,
+				Completed:           5,
+				TerminalFailures:    6,
+				LastAcceptedMillis:  healthTestMillis(80_000),
+				LastCompletedMillis: healthTestMillis(90_000),
+				LastFailureMillis:   healthTestMillis(95_000),
+				Disposition:         "retry",
+				FailureCategory:     healthString("timeout"),
+				HTTPStatus:          healthTestMillis(504),
+			},
+		},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("snapshot mapping = %+v, %v; want %+v", got, err, want)

@@ -14,9 +14,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -31,20 +31,23 @@ type world struct {
 	hooks map[string]func()
 	fail  map[string]error
 
-	effects, state    heldGate
-	unknown, retiring bool
-	withdrawing       bool
-	unpublished       bool
-	active            bool
-	fence             uint64
-	poisoned          int
-	revision          uint64
-	ids               int
-	now               time.Time
-	service           *Service
+	effects     heldGate
+	state       heldGate
+	unknown     bool
+	retiring    bool
+	withdrawing bool
+	unpublished bool
+	active      bool
+	fence       uint64
+	poisoned    int
+	revision    uint64
+	ids         int
+	now         time.Time
+	service     *Service
 	// approvals is the clock of later account approvals, opened the one the
 	// last account was opened with.
-	approvals, opened peer.IntentClock
+	approvals peerport.IntentClock
+	opened    peerport.IntentClock
 }
 
 type heldGate struct {
@@ -65,10 +68,31 @@ func (w *world) at(name string) error {
 }
 
 func (w *world) approval() authority.Approval {
-	return authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: w.now.Add(time.Hour)}
+	return authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    w.now.Add(time.Hour),
+	}
 }
 
-var publishedRecord = identity.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
+var publishedRecord = identity.Publication{
+	Fence:         "7",
+	StoreRevision: "4",
+	Generation:    "3",
+}
 
 // Root.
 func (w *world) Known() *publication.Known {
@@ -76,7 +100,10 @@ func (w *world) Known() *publication.Known {
 	if w.unpublished {
 		return nil
 	}
-	return &publication.Known{Publication: publishedRecord, Approval: w.approval()}
+	return &publication.Known{
+		Publication: publishedRecord,
+		Approval:    w.approval(),
+	}
 }
 
 func (w *world) Unknown() bool { return w.unknown }
@@ -95,7 +122,7 @@ func (w *world) Active(fence uint64) bool {
 	return w.active && !w.unknown && fence == w.fence
 }
 
-func (w *world) Admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
+func (w *world) Admission(fence uint64, current peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission {
 	return currentFunc(func(ctx context.Context, inspect func(*authority.Binding) error) error {
 		if err := w.at("activation"); err != nil {
 			return err
@@ -133,23 +160,42 @@ func (f currentFunc) WithCurrent(ctx context.Context, inspect func(*authority.Bi
 }
 
 // Store.
-func (w *world) Status(context.Context) (repo.ApprovalStatus, error) {
+func (w *world) Status(context.Context) (repoport.ApprovalStatus, error) {
 	err := w.at("status")
-	return repo.ApprovalStatus{Revision: w.revision, Generation: 3, ApprovalPresent: true}, err
+	return repoport.ApprovalStatus{
+		Revision:        w.revision,
+		Generation:      3,
+		ApprovalPresent: true,
+	}, err
 }
 
-func (w *world) Admit(_ context.Context, p repo.ParticipantParams) (*authority.Participant, error) {
+func (w *world) Admit(_ context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
 	if err := w.at("store-admit"); err != nil {
 		return nil, err
 	}
 	w.revision = p.Revision + 1
-	return &authority.Participant{Grant: authority.Grant{Identity: p.Admission.Identity, Policy: p.Admission.Policy}, ParticipantID: p.Participant.ParticipantID}, nil
+	return &authority.Participant{
+		Grant: authority.Grant{
+			Identity: p.Admission.Identity,
+			Policy:   p.Admission.Policy,
+		},
+		ParticipantID: p.Participant.ParticipantID,
+	}, nil
 }
 
 // The identity of a root, and that of the Chat host that serves it.
 var (
-	rootIdentity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
-	chatHost     = ChatHost{ProfileID: "profile", BackendGeneration: "backend", Owner: "owner"}
+	rootIdentity = authority.PublicationIdentity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
+	chatHost = ChatHost{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		Owner:             "owner",
+	}
 )
 
 // Chat, its captured owner, the account and the promoted turn.
@@ -158,11 +204,15 @@ type chatFake struct {
 	name string
 }
 
-func (c chatFake) Admit(_ context.Context, b intent.Binding, digest string) (peer.IntentOwner, error) {
+func (c chatFake) Admit(_ context.Context, b intent.Binding, digest string) (peerport.IntentOwner, error) {
 	if err := c.w.at(c.name + "-admit"); err != nil {
 		return nil, err
 	}
-	return &ownerFake{w: c.w, binding: b, digest: digest}, nil
+	return &ownerFake{
+		w:       c.w,
+		binding: b,
+		digest:  digest,
+	}, nil
 }
 
 type ownerFake struct {
@@ -170,14 +220,14 @@ type ownerFake struct {
 	binding    intent.Binding
 	digest     string
 	promotion  intent.Promotion
-	authorize  func(context.Context, peer.IntentSend) error
+	authorize  func(context.Context, peerport.IntentSend) error
 	before     func(context.Context) error
 	registered *intent.Handle
 	// refusedFirst is whether the root was poisoned when live answered false.
 	refusedFirst bool
 }
 
-func (o *ownerFake) Current() (peer.CurrentTaskAdmission, error) {
+func (o *ownerFake) Current() (peerport.CurrentTaskAdmission, error) {
 	if err := o.w.at("current"); err != nil {
 		return nil, err
 	}
@@ -189,11 +239,20 @@ func (o *ownerFake) turn(id, name string) currentFunc {
 		if err := o.w.at(name); err != nil {
 			return err
 		}
-		return inspect(&authority.Binding{Identity: authority.Identity{OwnerID: o.binding.OwnerID, SessionID: o.binding.SessionID, TaskID: o.binding.TaskID, TaskEpoch: o.binding.TaskEpoch}, ParticipantID: o.binding.ParticipantID, TurnID: id})
+		return inspect(&authority.Binding{
+			Identity: authority.Identity{
+				OwnerID:   o.binding.OwnerID,
+				SessionID: o.binding.SessionID,
+				TaskID:    o.binding.TaskID,
+				TaskEpoch: o.binding.TaskEpoch,
+			},
+			ParticipantID: o.binding.ParticipantID,
+			TurnID:        id,
+		})
 	}
 }
 
-func (o *ownerFake) Account(now peer.IntentClock) (peer.IntentAccount, error) {
+func (o *ownerFake) Account(now peerport.IntentClock) (peerport.IntentAccount, error) {
 	o.w.opened = now
 	if err := o.w.at("account-open"); err != nil {
 		return nil, err
@@ -201,7 +260,7 @@ func (o *ownerFake) Account(now peer.IntentClock) (peer.IntentAccount, error) {
 	return &accountFake{w: o.w}, nil
 }
 
-func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
+func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize func(context.Context, peerport.IntentSend) error) (peerport.IntentTurn, error) {
 	if err := o.w.at("chat-promote"); err != nil {
 		return nil, err
 	}
@@ -215,7 +274,10 @@ func (o *ownerFake) Retain(_ context.Context, id string, before func(context.Con
 	if o.registered != nil {
 		return *o.registered, err
 	}
-	return intent.Handle{ID: id, Binding: o.binding}, err
+	return intent.Handle{
+		ID:      id,
+		Binding: o.binding,
+	}, err
 }
 
 // Confirm stands for Chat's held writer: chat-confirm is its queueing write,
@@ -239,11 +301,11 @@ func (o *ownerFake) Withdraw(ctx context.Context) error {
 
 type accountFake struct {
 	w        *world
-	approved peer.IntentObservation
+	approved peerport.IntentObservation
 	id       string
 }
 
-func (a *accountFake) Approve(_ context.Context, id string, revision uint64, seen peer.IntentObservation) error {
+func (a *accountFake) Approve(_ context.Context, id string, revision uint64, seen peerport.IntentObservation) error {
 	if err := a.w.at("approve-" + strconv.FormatUint(revision, 10)); err != nil {
 		return err
 	}
@@ -251,7 +313,7 @@ func (a *accountFake) Approve(_ context.Context, id string, revision uint64, see
 	return nil
 }
 
-func (a *accountFake) Guard(ctx context.Context, send peer.IntentSend) (peer.CurrentTaskAdmission, error) {
+func (a *accountFake) Guard(ctx context.Context, send peerport.IntentSend) (peerport.CurrentTaskAdmission, error) {
 	if _, err := send.AccountSnapshot(ctx); err != nil {
 		return nil, err
 	}
@@ -269,14 +331,14 @@ type sendFake struct {
 	w *world
 }
 
-func (s sendFake) AccountSnapshot(context.Context) (*peer.IntentObservation, error) {
-	return &peer.IntentObservation{}, s.w.at("account-facts")
+func (s sendFake) AccountSnapshot(context.Context) (*peerport.IntentObservation, error) {
+	return &peerport.IntentObservation{}, s.w.at("account-facts")
 }
 
 // leaseFake is one issued authority over an access repository and admission.
 type leaseFake struct {
 	w       *world
-	current peer.CurrentTaskAdmission
+	current peerport.CurrentTaskAdmission
 	binding authority.Binding
 }
 
@@ -290,16 +352,19 @@ func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect
 	}
 	return l.current.WithCurrent(ctx, func(b *authority.Binding) error {
 		approval := l.w.approval()
-		return inspect(authority.Snapshot{Participant: &authority.Participant{ParticipantID: participant}, Approval: &approval})
+		return inspect(authority.Snapshot{
+			Participant: &authority.Participant{ParticipantID: participant},
+			Approval:    &approval,
+		})
 	})
 }
 
 type issuerFake struct {
 	w       *world
-	current peer.CurrentTaskAdmission
+	current peerport.CurrentTaskAdmission
 }
 
-func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
+func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capabilityport.Execution, error) {
 	if kind != authority.Read {
 		return nil, errors.New("kind")
 	}
@@ -311,7 +376,11 @@ func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capab
 	if err := i.current.WithCurrent(ctx, func(b *authority.Binding) error { binding = *b; return nil }); err != nil {
 		return nil, err
 	}
-	return leaseFake{w: i.w, current: i.current, binding: binding}, nil
+	return leaseFake{
+		w:       i.w,
+		current: i.current,
+		binding: binding,
+	}, nil
 }
 
 type accessFake struct{}
@@ -320,7 +389,9 @@ func (accessFake) WithSnapshot(context.Context, string, func(authority.Snapshot)
 	return errors.New("the issuer reads access")
 }
 
-type clockFake struct{ w *world }
+type clockFake struct {
+	w *world
+}
 
 func (c clockFake) Now() time.Time { return c.w.now }
 
@@ -334,20 +405,41 @@ func (w *world) dependencies() Deps {
 		return w.at("claim")
 	}
 	return Deps{
-		Effects: &w.effects, State: &w.state, Root: w, Store: w,
-		Claim: claim, ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
+		Effects:        &w.effects,
+		State:          &w.state,
+		Root:           w,
+		Store:          w,
+		Claim:          claim,
+		ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           "owner",
+				ComputerID:        "computer",
+			}
 		},
-		Clock: clockFake{w}, Approvals: func() peer.IntentClock { return w.approvals },
+		Clock:       clockFake{w},
+		Approvals:   func() peerport.IntentClock { return w.approvals },
 		NewID:       func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") },
 		ValidID:     func(id string) bool { return id != "" },
 		Unavailable: func() error { return errRoot },
-		Issue: func(_ repo.AccessRepository, current peer.CurrentTaskAdmission, _ clock.Clock, _ authority.Participant, _ authority.Approval) (capability.IntentIssuer, error) {
-			return issuerFake{w: w, current: current}, w.at("new-issuer")
+		Issue: func(_ repoport.AccessRepository, current peerport.CurrentTaskAdmission, _ clock.Clock, _ authority.Participant, _ authority.Approval) (capabilityport.IntentIssuer, error) {
+			return issuerFake{
+				w:       w,
+				current: current,
+			}, w.at("new-issuer")
 		},
-		Route: func(current peer.CurrentTaskAdmission, _ authority.Participant, _ authority.Approval) (capability.IntentRoute, error) {
-			return capability.IntentRoute{Access: accessFake{}, Issuer: issuerFake{w: w, current: current}, Clock: clockFake{w}, Install: func() { _ = w.at("install") }}, w.at("route")
+		Route: func(current peerport.CurrentTaskAdmission, _ authority.Participant, _ authority.Approval) (capabilityport.IntentRoute, error) {
+			return capabilityport.IntentRoute{
+				Access: accessFake{},
+				Issuer: issuerFake{
+					w:       w,
+					current: current,
+				},
+				Clock:   clockFake{w},
+				Install: func() { _ = w.at("install") },
+			}, w.at("route")
 		},
 	}
 }
@@ -357,7 +449,13 @@ var errRoot = errors.New("unavailable")
 // newWorld is a Service with an attached and shared Chat over an inactive root.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{hooks: map[string]func(){}, fail: map[string]error{}, fence: 7, revision: 4, now: time.UnixMilli(1900000000000)}
+	w := &world{
+		hooks:    map[string]func(){},
+		fail:     map[string]error{},
+		fence:    7,
+		revision: 4,
+		now:      time.UnixMilli(1900000000000),
+	}
 	service, err := New(w.dependencies())
 	if err != nil {
 		t.Fatal(err)
@@ -373,7 +471,15 @@ func newWorld(t *testing.T) *world {
 }
 
 func admitCommand(operation string) AdmitCommand {
-	return AdmitCommand{OperationID: operation, Publication: publishedRecord, SessionID: "session", TaskID: "task", TurnID: "turn", WorkspaceIDs: []string{"work"}, Digest: "digest"}
+	return AdmitCommand{
+		OperationID:  operation,
+		Publication:  publishedRecord,
+		SessionID:    "session",
+		TaskID:       "task",
+		TurnID:       "turn",
+		WorkspaceIDs: []string{"work"},
+		Digest:       "digest",
+	}
 }
 
 // admitted is a world with one committed preview and an empty log.
@@ -499,7 +605,10 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err != nil || w.logged("attached-admit") != 1 {
 		t.Fatal(err, w.log)
 	}
-	if _, err = late.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: out.Receipt}); outcome(err) != "read_intent_unavailable" {
+	if _, err = late.Withdraw(ctx, WithdrawCommand{
+		OperationID: "w",
+		Receipt:     out.Receipt,
+	}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
 	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !errors.Is(err, errRoot) {
@@ -515,7 +624,10 @@ func TestSharedChatIsOnlyThatOfItsOwnRoot(t *testing.T) {
 	}
 	foreign, stranger := chatHost, chatHost
 	foreign.BackendGeneration, stranger.Owner = "other", "other"
-	for name, host := range map[string]ChatHost{"peer": foreign, "owner": stranger} {
+	for name, host := range map[string]ChatHost{
+		"peer":  foreign,
+		"owner": stranger,
+	} {
 		if err := Share(service, chatFake{w, "shared"}, host, rootIdentity); !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, err)
 		}
@@ -530,16 +642,23 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 	ctx := context.Background()
 	w, receipt := admitted(t)
 	changes := map[string]func(*intent.Receipt){
-		"owner": func(r *intent.Receipt) { r.OwnerID = "other" }, "session": func(r *intent.Receipt) { r.SessionID = "other" },
-		"task": func(r *intent.Receipt) { r.TaskID = "other" }, "epoch": func(r *intent.Receipt) { r.TaskEpoch = "2" },
-		"participant": func(r *intent.Receipt) { r.ParticipantID = "other" }, "turn": func(r *intent.Receipt) { r.TurnID = "other" },
-		"generation": func(r *intent.Receipt) { r.Generation = "2" }, "operation": func(r *intent.Receipt) { r.OperationID = "other" },
-		"store": func(r *intent.Receipt) { r.StoreRevision = "99" },
+		"owner":       func(r *intent.Receipt) { r.OwnerID = "other" },
+		"session":     func(r *intent.Receipt) { r.SessionID = "other" },
+		"task":        func(r *intent.Receipt) { r.TaskID = "other" },
+		"epoch":       func(r *intent.Receipt) { r.TaskEpoch = "2" },
+		"participant": func(r *intent.Receipt) { r.ParticipantID = "other" },
+		"turn":        func(r *intent.Receipt) { r.TurnID = "other" },
+		"generation":  func(r *intent.Receipt) { r.Generation = "2" },
+		"operation":   func(r *intent.Receipt) { r.OperationID = "other" },
+		"store":       func(r *intent.Receipt) { r.StoreRevision = "99" },
 	}
 	for name, change := range changes {
 		crossed := receipt
 		change(&crossed)
-		if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: crossed}); outcome(err) != "read_intent_not_owned" {
+		if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+			OperationID: "w",
+			Receipt:     crossed,
+		}); outcome(err) != "read_intent_not_owned" {
 			t.Fatal(name, err)
 		}
 	}
@@ -547,7 +666,10 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 		t.Fatal("unowned receipt claimed")
 	}
 	w.unknown = true
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); outcome(err) != "read_intent_unavailable" {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+		OperationID: "w",
+		Receipt:     receipt,
+	}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
 	if !slices.Equal(w.log, nil) {

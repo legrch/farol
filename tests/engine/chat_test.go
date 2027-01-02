@@ -52,7 +52,11 @@ func serve[T any](p *page, kind string, reply func(T) any) {
 	must(p.e.t, json.Unmarshal(command.Body, &asked))
 	body, err := json.Marshal(reply(asked))
 	must(p.e.t, err)
-	p.e.ok("chat.browser.reply", wire.BrowserReply{CommandId: command.CommandId, Kind: command.Kind, Body: body}, command.CommandId)
+	p.e.ok("chat.browser.reply", wire.BrowserReply{
+		CommandId: command.CommandId,
+		Kind:      command.Kind,
+		Body:      body,
+	}, command.CommandId)
 }
 
 // observe is one read of the conversation on the page: it reports one fact.
@@ -64,12 +68,21 @@ func (p *page) observe(handle, kind string) {
 // observes is observe for a run of more than one turn, which turn names.
 func (p *page) observes(handle, kind, turn string) {
 	p.e.t.Helper()
-	id := p.e.start("chat.conversation.observe", wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}, "observe-"+turn+"-"+kind)
+	id := p.e.start("chat.conversation.observe", wire.ChatAction{
+		HandleId:       handle,
+		DeadlineMillis: soon(10 * time.Second),
+	}, "observe-"+turn+"-"+kind)
 	serve(p, "observe", func(asked wire.BrowserObserve) any {
 		sequence, err := strconv.ParseUint(asked.AfterSequence, 10, 64)
 		must(p.e.t, err)
-		fact := wire.BrowserObservation{Binding: asked.Binding, Sequence: strconv.FormatUint(sequence+1, 10), ObservedAtMillis: soon(0), Kind: kind,
-			UserTurnId: "user-" + asked.Binding.Lease.Identity.TurnId, ReplyId: "reply-" + asked.Binding.Lease.Identity.TurnId}
+		fact := wire.BrowserObservation{
+			Binding:          asked.Binding,
+			Sequence:         strconv.FormatUint(sequence+1, 10),
+			ObservedAtMillis: soon(0),
+			Kind:             kind,
+			UserTurnId:       "user-" + asked.Binding.Lease.Identity.TurnId,
+			ReplyId:          "reply-" + asked.Binding.Lease.Identity.TurnId,
+		}
 		if kind == "accepted" && asked.Binding.ProviderState == "home" {
 			fact.ProviderConversationId = conversation
 		}
@@ -89,36 +102,86 @@ func controls(selection wire.BrowserSelection) wire.BrowserSelectionFacts {
 		if v == "" {
 			return wire.BrowserControlFact{Source: "unknown"}
 		}
-		return wire.BrowserControlFact{Source: "public-control", Value: v, Literal: v}
+		return wire.BrowserControlFact{
+			Source:  "public-control",
+			Value:   v,
+			Literal: v,
+		}
 	}
-	return wire.BrowserSelectionFacts{Model: fact(selection.ModelId), Effort: fact(selection.Effort), Mode: fact(selection.Mode),
-		Connector: fact(selection.ConnectorId), ObservedAtMillis: soon(0)}
+	return wire.BrowserSelectionFacts{
+		Model:            fact(selection.ModelId),
+		Effort:           fact(selection.Effort),
+		Mode:             fact(selection.Mode),
+		Connector:        fact(selection.ConnectorId),
+		ObservedAtMillis: soon(0),
+	}
 }
 
 // turn is one chat turn up to its Send, which the page answers with status.
 func (p *page) turn(status string) wire.ChatHandle {
 	t := p.e.t
 	t.Helper()
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
+	selection := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: "controlled-account",
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
 	created := data[wire.ChatHandle](t, "ChatHandle", p.e.ok("chat.conversation.create", wire.ChatCreate{
-		Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}, SessionId: "session", Prompt: "What does the status file say?", Selection: selection,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
-			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create"))
+		Required: wire.BrowserRequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		SessionId: "session",
+		Prompt:    "What does the status file say?",
+		Selection: selection,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      buildID,
+			TranslationId:     "configured",
+			Resolved:          selection,
+		},
+	}, "create"))
 
 	// The first progress gives the queued turn its page and sends it, and the engine
 	// drives the page only as its browser half is asked to.
 	dispatched := p.dispatch(created.HandleId, "send")
 	serve(p, "prepare", func(asked wire.BrowserPrepare) any {
-		return wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease,
-			ViewId: "controlled-view", ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
+		return wire.BrowserPrepared{
+			Readiness: "ready",
+			Binding: wire.BrowserBinding{
+				ProviderState:      "home",
+				Lease:              asked.Lease,
+				ViewId:             "controlled-view",
+				ViewGeneration:     asked.Lease.SlotGeneration,
+				DocumentGeneration: asked.Lease.SlotGeneration,
+			},
+		}
 	})
 	serve(p, "verify-send", func(asked wire.BrowserVerifySend) any {
-		return wire.BrowserVerified{Verification: wire.BrowserVerification{Binding: asked.Binding, Pinned: asked.Requested, Required: asked.Required,
-			Observed: controls(asked.Requested), PreviousUserTurnId: asked.PreviousUserTurnId, PreviousReplyId: asked.PreviousReplyId,
-			IntentDigest: asked.IntentDigest, EvidenceId: "proof-" + asked.Binding.Lease.Identity.OperationId}}
+		return wire.BrowserVerified{Verification: wire.BrowserVerification{
+			Binding:            asked.Binding,
+			Pinned:             asked.Requested,
+			Required:           asked.Required,
+			Observed:           controls(asked.Requested),
+			PreviousUserTurnId: asked.PreviousUserTurnId,
+			PreviousReplyId:    asked.PreviousReplyId,
+			IntentDigest:       asked.IntentDigest,
+			EvidenceId:         "proof-" + asked.Binding.Lease.Identity.OperationId,
+		}}
 	})
 	serve(p, "send", func(asked wire.BrowserSend) any {
-		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: status}
+		return wire.BrowserSent{
+			Binding:        asked.Binding,
+			VerificationId: asked.Verification.EvidenceId,
+			Status:         status,
+		}
 	})
 	// The page keeps reading while the call is under way, as the desktop does: a
 	// second Send of the same call would reach it here.
@@ -134,7 +197,10 @@ func (p *page) dispatch(handle, operation string) string {
 }
 
 func action(handle string) wire.ChatAction {
-	return wire.ChatAction{HandleId: handle, DeadlineMillis: soon(10 * time.Second)}
+	return wire.ChatAction{
+		HandleId:       handle,
+		DeadlineMillis: soon(10 * time.Second),
+	}
 }
 
 func (p *page) done(id string) {
@@ -206,9 +272,15 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 
 	p.observe(turn.HandleId, "accepted")
 	p.observe(turn.HandleId, "answer-delta")
-	frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{HandleId: turn.HandleId, AfterSequence: "0"}, ""))
+	frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{
+		HandleId:      turn.HandleId,
+		AfterSequence: "0",
+	}, ""))
 	for _, frame := range frames.Frames {
-		e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{HandleId: turn.HandleId, Sequence: frame.Sequence}, "frame-"+frame.Sequence)
+		e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{
+			HandleId: turn.HandleId,
+			Sequence: frame.Sequence,
+		}, "frame-"+frame.Sequence)
 	}
 	p.observe(turn.HandleId, "completed")
 	read := func() wire.ChatResult {
@@ -223,7 +295,10 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 		t.Fatalf("read again: %+v", again)
 	}
 	p.quiet(turn.HandleId, "send-after-answer")
-	e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: turn.HandleId, ResultId: result.ResultId}, "result-ack")
+	e.ok("chat.conversation.result.ack", wire.ChatResultAck{
+		HandleId: turn.HandleId,
+		ResultId: result.ResultId,
+	}, "result-ack")
 	p.observe(turn.HandleId, "quiescent")
 
 	e.stop(t)

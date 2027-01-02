@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 const (
@@ -109,14 +109,14 @@ func TestConfigureIsRefusedWhileATunnelIsOwnedOrUnresolved(t *testing.T) {
 			return nil, errors.New("the acknowledgement was lost")
 		}
 		first, err := h.run()
-		expect(t, first, err, client.TunnelUnknown, client.TunnelStartFailed)
+		expect(t, first, err, clientport.TunnelUnknown, clientport.TunnelStartFailed)
 		refusal(t, "unresolved", h.supervisor.Configure(context.Background(), h.configuration()), busy)
 		if h.arguments() != nil {
 			t.Fatalf("ran %q", h.arguments())
 		}
 		// The unresolved identity is still what a start answers.
 		again, err := h.run()
-		expect(t, again, err, client.TunnelUnknown, client.TunnelStartFailed)
+		expect(t, again, err, clientport.TunnelUnknown, clientport.TunnelStartFailed)
 	})
 }
 
@@ -210,7 +210,7 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 			default:
 				h.start.Confirm = hold
 			}
-			var result *client.TunnelStarted
+			var result *clientport.TunnelStarted
 			started := later(func() (err error) { result, err = h.run(); return err })
 			<-entered
 			must(t, within(t, "stop", later(h.supervisor.Stop)))

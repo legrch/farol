@@ -10,12 +10,23 @@ import (
 func TestSubmitHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Submit(ctx, SubmitCommand{ID: "id", Facts: task.Facts{Build: "build"}, Saved: true})
-	if err != nil || !got.Granted || got.Message != "message" || len(got.Files) != 1 || got.Verdict != verdict || *got.Dropped != (CancelResult{Removed: true, Discard: beside}) || !slices.Equal(held.asked, []any{"id", "build", true}) {
+	got, err := s.Submit(ctx, SubmitCommand{
+		ID:    "id",
+		Facts: task.Facts{Build: "build"},
+		Saved: true,
+	})
+	if err != nil || !got.Granted || got.Message != "message" || len(got.Files) != 1 || got.Verdict != verdict || *got.Dropped != (CancelResult{
+		Removed: true,
+		Discard: beside,
+	}) || !slices.Equal(held.asked, []any{"id", "build", true}) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Submit(ctx, SubmitCommand{ID: "id", Facts: task.Facts{Build: "build"}, Saved: true}); got != nil || err != refused {
+	if got, err := s.Submit(ctx, SubmitCommand{
+		ID:    "id",
+		Facts: task.Facts{Build: "build"},
+		Saved: true,
+	}); got != nil || err != refused {
 		t.Fatal(got, err)
 	}
 }

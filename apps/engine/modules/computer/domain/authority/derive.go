@@ -61,9 +61,22 @@ func (c Commands) IncludesGrant(network Network, child Commands, requested Netwo
 func approvalPolicy(a Approval) Policy {
 	scopes := make([]Scope, len(a.Workspaces))
 	for i, workspace := range a.Workspaces {
-		scopes[i] = Scope{WorkspaceID: workspace.WorkspaceID, Root: workspace.Root, Mode: Subtree, Access: workspace.Access}
+		scopes[i] = Scope{
+			WorkspaceID: workspace.WorkspaceID,
+			Root:        workspace.Root,
+			Mode:        Subtree,
+			Access:      workspace.Access,
+		}
 	}
-	return Policy{FilePolicy: a.FilePolicy, Workspaces: scopes, ExcludedPaths: a.ExcludedPaths, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands, ExpiresAt: a.ExpiresAt}
+	return Policy{
+		FilePolicy:    a.FilePolicy,
+		Workspaces:    scopes,
+		ExcludedPaths: a.ExcludedPaths,
+		Capabilities:  a.Capabilities,
+		Network:       a.Network,
+		Commands:      a.Commands,
+		ExpiresAt:     a.ExpiresAt,
+	}
 }
 func Derive(a Approval, admission Admission, now time.Time) (*Grant, error) {
 	if a.OwnerID != admission.OwnerID {
@@ -90,7 +103,13 @@ func Derive(a Approval, admission Admission, now time.Time) (*Grant, error) {
 	if len(p.ExcludedPaths) > 32 {
 		return nil, fail("AUTHORITY_INFLATION_DENIED", TaskAdmissionSource)
 	}
-	return &Grant{Identity: admission.Identity, AuthorityID: admission.AuthorityID, ComputerID: admission.ComputerID, ComputerGeneration: admission.ComputerGeneration, Policy: p}, nil
+	return &Grant{
+		Identity:           admission.Identity,
+		AuthorityID:        admission.AuthorityID,
+		ComputerID:         admission.ComputerID,
+		ComputerGeneration: admission.ComputerGeneration,
+		Policy:             p,
+	}, nil
 }
 func validParticipant(a ParticipantAdmission) bool {
 	return (a.Role == Main || a.Role == Agent || a.Role == Critic) && (a.MutationOwnership == NoOwnership || a.MutationOwnership == TaskOwnership)
@@ -100,7 +119,12 @@ func Create(g Grant, admission ParticipantAdmission) (*Participant, error) {
 	if !g.FilePolicy.Valid() || !validParticipant(admission) || admission.MutationOwnership == TaskOwnership && !mutates {
 		return nil, Fail("AUTHORITY_INFLATION_DENIED", "role")
 	}
-	return &Participant{ParticipantID: admission.ParticipantID, Role: admission.Role, MutationOwnership: admission.MutationOwnership, Grant: g.Clone()}, nil
+	return &Participant{
+		ParticipantID:     admission.ParticipantID,
+		Role:              admission.Role,
+		MutationOwnership: admission.MutationOwnership,
+		Grant:             g.Clone(),
+	}, nil
 }
 func Narrow(g Grant, n Narrowing) (*Grant, error) {
 	// Narrowing cannot select another file mode; the captured mode is retained.

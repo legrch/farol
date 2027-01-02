@@ -6,19 +6,20 @@ import (
 	"math"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
-func (w *Client) Read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
+func (w *Client) Read(ctx context.Context, request clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	return w.read(ctx, request)
 }
 
-func (w *Client) read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
+func (w *Client) read(ctx context.Context, request clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -153,7 +154,12 @@ func (w *Client) read(ctx context.Context, request client.ReadRequest) (*client.
 	if offset+uint64(start) == 0 {
 		text = bytes.TrimPrefix(text, []byte{0xef, 0xbb, 0xbf})
 	}
-	response := &client.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
+	response := &clientport.ReadResponse{
+		Text:             string(text),
+		Bytes:            uint64(len(payload)),
+		Physical:         witness.Physical,
+		ApprovedPhysical: witness.ApprovedPhysical,
+	}
 	if request.Range == nil {
 		response.SHA256 = digest.Of(raw)
 	} else {
@@ -163,7 +169,11 @@ func (w *Client) read(ctx context.Context, request client.ReadRequest) (*client.
 		if boundary < uint64(before.Size) {
 			next = &boundary
 		}
-		response.Page = &workspace.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
+		response.Page = &workspace.Page{
+			Offset:     offset + uint64(start),
+			Size:       uint64(before.Size),
+			NextOffset: next,
+		}
 	}
 	return response, nil
 }

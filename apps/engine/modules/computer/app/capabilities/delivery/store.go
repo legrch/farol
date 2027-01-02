@@ -27,7 +27,11 @@ func (s *owner) save(ctx context.Context, expected delivery.Snapshot, next *deli
 	if err := live(ctx); err != nil {
 		return err
 	}
-	out, err := s.store.CompareAndSet(ctx, delivery.Change{Expected: expected.Clone(), Next: next.Clone(), InvalidateVerification: invalidate})
+	out, err := s.store.CompareAndSet(ctx, delivery.Change{
+		Expected:               expected.Clone(),
+		Next:                   next.Clone(),
+		InvalidateVerification: invalidate,
+	})
 	if err == nil && out.Written == document.NotWritten && out.Readback == nil {
 		return errNotWritten
 	}

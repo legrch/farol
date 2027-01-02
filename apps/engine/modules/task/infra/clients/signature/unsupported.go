@@ -5,7 +5,7 @@ package signature
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -14,7 +14,7 @@ import (
 type Unsupported struct{}
 
 // New is that answer.
-func New() client.Signatures {
+func New() clientport.Signatures {
 	return Unsupported{}
 }
 

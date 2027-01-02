@@ -7,7 +7,8 @@ type Awaited struct {
 	Shown
 	// Quiet says that a retiring owner is waited for no longer, and Unsettled that
 	// there is no settled state to give by the caller's time. Neither has a state.
-	Quiet, Unsettled bool
+	Quiet     bool
+	Unsettled bool
 }
 
 // Next answers the state after the one the caller has, waiting until the caller's

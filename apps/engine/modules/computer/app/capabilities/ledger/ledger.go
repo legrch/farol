@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -30,7 +30,7 @@ type recorded[P any] interface {
 // which are settled and owe nothing.
 type book[P recorded[P]] struct {
 	gate    gate.Gate
-	claims  *claim.Capability
+	claims  *claimcap.Capability
 	ready   func() bool
 	records map[string]P
 	order   []string
@@ -43,7 +43,13 @@ func newBook[P recorded[P]](d Deps) (*book[P], error) {
 	if d.Gate == nil || d.Claims == nil || d.Ready == nil {
 		return nil, errDependencies
 	}
-	return &book[P]{gate: d.Gate, claims: d.Claims, ready: d.Ready, records: make(map[string]P), rested: make(map[string]P)}, nil
+	return &book[P]{
+		gate:    d.Gate,
+		claims:  d.Claims,
+		ready:   d.Ready,
+		records: make(map[string]P),
+		rested:  make(map[string]P),
+	}, nil
 }
 
 // entries yields the entry of every record that can still matter to a rule.

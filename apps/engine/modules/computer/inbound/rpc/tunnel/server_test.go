@@ -57,7 +57,10 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 func call(t *testing.T, owner *recorder, method, body string) *envelope.Outcome {
 	t.Helper()
-	out, err := served(t, owner)[method].Handle(t.Context(), envelope.Request{RequestID: "request", Body: json.RawMessage(body)})
+	out, err := served(t, owner)[method].Handle(t.Context(), envelope.Request{
+		RequestID: "request",
+		Body:      json.RawMessage(body),
+	})
 	if err != nil || out == nil {
 		t.Fatal(method, out, err)
 	}
@@ -81,7 +84,10 @@ const (
 )
 
 // bodies is one admitted body of every method.
-var bodies = map[string]string{probe: `{` + host + `,"executablePath":"/picked"}`, observe: `{}`}
+var bodies = map[string]string{
+	probe:   `{` + host + `,"executablePath":"/picked"}`,
+	observe: `{}`,
+}
 
 // The desktop can read the client and probe a file. Nothing it sends configures,
 // starts or stops one.
@@ -101,7 +107,10 @@ func TestOnlyAReadOfItsShapeReachesTheOwner(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
 	for name, body := range bodies {
-		for _, request := range []envelope.Request{{Body: json.RawMessage(`{"more":1}`)}, {Body: json.RawMessage(body), OperationID: "operation"}} {
+		for _, request := range []envelope.Request{{Body: json.RawMessage(`{"more":1}`)}, {
+			Body:        json.RawMessage(body),
+			OperationID: "operation",
+		}} {
 			out, err := methods[name].Handle(t.Context(), request)
 			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 				t.Error(name, out, err)
@@ -129,7 +138,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	leave()
 	owner := &recorder{}
 	methods := served(t, owner)
-	for name, body := range map[string]string{probe: bodies[probe], observe: `{"next":true}`} {
+	for name, body := range map[string]string{
+		probe:   bodies[probe],
+		observe: `{"next":true}`,
+	} {
 		out, err := methods[name].Handle(gone, envelope.Request{Body: json.RawMessage(body)})
 		if out != nil || !errors.Is(err, context.Canceled) || len(owner.calls) != 0 {
 			t.Fatal(name, out, err, owner.calls)

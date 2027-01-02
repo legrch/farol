@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
-type stagedGrants chan capability.HandoffGrant
+type stagedGrants chan capabilityport.HandoffGrant
 
-func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+func (g stagedGrants) Current(ctx context.Context) (*capabilityport.HandoffGrant, error) {
 	select {
 	case grant := <-g:
 		return &grant, nil
@@ -33,7 +33,7 @@ func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
 	stages := make(stagedGrants)
 	c := collecting(t, e, stages)
 	opening(t, c)
-	offer := func(g capability.HandoffGrant) {
+	offer := func(g capabilityport.HandoffGrant) {
 		t.Helper()
 		select {
 		case stages <- g:

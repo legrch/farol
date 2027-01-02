@@ -5,16 +5,20 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestAnEffectIsRememberedUnlessItWasRefused(t *testing.T) {
 	session, e, _ := started(t)
 	send := func(operation, status string) bool {
-		w := &work{effect: true, operation: operation, run: func(context.Context, capability.ToolAttempt) *document.Object {
-			return said(status, "")
-		}}
+		w := &work{
+			effect:    true,
+			operation: operation,
+			run: func(context.Context, capabilityport.ToolAttempt) *document.Object {
+				return said(status, "")
+			},
+		}
 		pass(session, e, w, nil)
 		return w.resent
 	}

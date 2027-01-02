@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -26,12 +26,18 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 				f.s.cancelAttempted = true
 			case "cancel-unknown":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: process.CancelStatusUnknown}
+				f.s.cancellation = &clientport.CancelReceipt{
+					Handle: "owned-child",
+					Status: process.CancelStatusUnknown,
+				}
 			case "cancel-failure":
 				f.s.cancelAttempted, f.s.cancelFailure = true, fail("PROCESS_CANCEL_UNKNOWN", true)
 			case "cancel-handle":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &client.CancelReceipt{Handle: "other-child", Status: process.CancelStatusRequested}
+				f.s.cancellation = &clientport.CancelReceipt{
+					Handle: "other-child",
+					Status: process.CancelStatusRequested,
+				}
 			case "context-before":
 				cancel()
 			case "context-last-page":
@@ -131,7 +137,10 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 						f.s.gate.Unlock()
 					}
 				}
-				page, err := o.Read(context.Background(), outputCommand{Handle: f.child.Handle(), StdoutOffset: first.Observation.StdoutNext})
+				page, err := o.Read(context.Background(), outputCommand{
+					Handle:       f.child.Handle(),
+					StdoutOffset: first.Observation.StdoutNext,
+				})
 				if fault == "unknown-final" {
 					if err != nil || page == nil || page.State != process.Unknown {
 						t.Fatal("uncertainty was cleared", err)
@@ -410,7 +419,10 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 					defer f.s.gate.Unlock()
 					switch fault {
 					case "child":
-						f.s.child = &ownedCompletionDouble{handle: "owned-child", gate: f.child.gate}
+						f.s.child = &ownedCompletionDouble{
+							handle: "owned-child",
+							gate:   f.child.gate,
+						}
 					case "handle":
 						f.child.handle = "other-child"
 					case "intent":
@@ -421,7 +433,10 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 						f.s.uncertain = true
 					case "cancel-unknown":
 						f.s.cancelAttempted = true
-						f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: process.CancelStatusUnknown}
+						f.s.cancellation = &clientport.CancelReceipt{
+							Handle: "owned-child",
+							Status: process.CancelStatusUnknown,
+						}
 					}
 				}
 				if phase == "wait" {

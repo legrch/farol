@@ -34,8 +34,11 @@ func encodeStopLedger(b Binding, value journal.StopLedger) ([]byte, error) {
 		return nil, unavailable()
 	}
 	raw, err := json.Marshal(stopDocument{
-		Schema: 1, ProfileID: b.ProfileID, OwnerID: b.OwnerID,
-		ComputerID: b.ComputerID, Entries: value.Entries,
+		Schema:     1,
+		ProfileID:  b.ProfileID,
+		OwnerID:    b.OwnerID,
+		ComputerID: b.ComputerID,
+		Entries:    value.Entries,
 	})
 	if err != nil || len(raw)+1 > stopLedgerMaxBytes {
 		return nil, refuse(err)
@@ -57,10 +60,40 @@ func stopCompletionCapacity(raw []byte, entry journal.StopEntry) bool {
 	digest := strings.Repeat("a", 64)
 	uuid := "11111111-1111-4111-8111-111111111111"
 	entry.Phase = journal.StopComplete
-	entry.Closure = &journal.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: uuid, StopRevision: decimal, PreparationRevision: decimal, ClosureOperationID: uuid, ClosureDigest: digest}
-	entry.SettingsIntent = &journal.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: decimal, NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
-	entry.SettingsAck = &journal.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: decimal, DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
-	entry.CleanupAck = &journal.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}
+	entry.Closure = &journal.StopClosure{
+		EffectID:            r.StopEffectID,
+		BackendGeneration:   r.BackendGeneration,
+		RuntimeID:           r.RuntimeID,
+		LifecycleID:         uuid,
+		StopRevision:        decimal,
+		PreparationRevision: decimal,
+		ClosureOperationID:  uuid,
+		ClosureDigest:       digest,
+	}
+	entry.SettingsIntent = &journal.StopSettingsPlan{
+		EffectID:            r.SettingsEffectID,
+		ExpectedRevision:    r.ExpectedRevision,
+		ExpectedDigest:      r.SettingsDigest,
+		NextRevision:        decimal,
+		NextDigest:          digest,
+		ComputerGeneration:  r.ComputerGeneration,
+		ConnectorGeneration: r.ConnectorGeneration,
+		ConsentDigest:       r.ConsentDigest,
+	}
+	entry.SettingsAck = &journal.StopSettingsReceipt{
+		EffectID:            r.SettingsEffectID,
+		Revision:            decimal,
+		DocumentDigest:      digest,
+		ComputerGeneration:  r.ComputerGeneration,
+		ConnectorGeneration: r.ConnectorGeneration,
+		ConsentDigest:       r.ConsentDigest,
+	}
+	entry.CleanupAck = &journal.StopCleanupReceipt{
+		EffectID:          r.CleanupEffectID,
+		BackendGeneration: r.BackendGeneration,
+		RuntimeID:         r.RuntimeID,
+		Digest:            digest,
+	}
 	entry.Refusal = "cancelled_before_dispatch"
 	entry.UnresolvedAt = journal.StopAdmissionIntent
 	entry.Uncertainty = "settings_unconfirmed"
@@ -200,18 +233,30 @@ func (d *disk) qualifyStopLedger(expected []byte) (err error) {
 		return refuse(e)
 	}
 	if err = d.syncSnapshot(fd); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	last, e := d.readStopLedger()
 	if e != nil || !bytes.Equal(last, expected) {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	marked, e := d.stopWitness()
 	if e != nil || !marked {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	return nil
 }
@@ -222,7 +267,10 @@ func (d *disk) beginStopLedger(raw []byte) error {
 		return err
 	}
 	if err := d.qualifyStopLedger(raw); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }
@@ -251,7 +299,10 @@ func (d *disk) updateStopLedger(raw []byte, expected [32]byte) (err error) {
 	defer func() {
 		if !renamed {
 			if removed := unix.Unlinkat(d.dir, name, 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
-				err = &CommitFailure{Unknown: true, cause: errors.Join(err, removed)}
+				err = &CommitFailure{
+					Unknown: true,
+					cause:   errors.Join(err, removed),
+				}
 			}
 		}
 	}()
@@ -278,14 +329,23 @@ func (d *disk) updateStopLedger(raw []byte, expected [32]byte) (err error) {
 		return refuse(e)
 	}
 	if e = unix.Renameat(d.dir, name, d.dir, stopLedgerName); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	renamed = true
 	if e = d.syncDirectory(d.dir); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	if e = d.qualifyStopLedger(raw); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	return nil
 }

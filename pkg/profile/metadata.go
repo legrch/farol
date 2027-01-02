@@ -3,8 +3,10 @@ package profile
 // Metadata is the identity and permission subset of a stat result that
 // qualification compares. Times, sizes and link counts are deliberately absent.
 type Metadata struct {
-	Device, Inode uint64
-	UID, Mode     uint32
+	Device uint64
+	Inode  uint64
+	UID    uint32
+	Mode   uint32
 }
 
 // DirectoryType is the S_IFDIR file type bits.

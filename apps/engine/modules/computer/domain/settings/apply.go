@@ -15,7 +15,10 @@ import (
 type Change func(before *document.Object) (*document.Object, error)
 
 // absent are the members the file leaves out instead of writing null.
-var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true}
+var absent = map[string]bool{
+	"gitMetadata": true,
+	"chatgptApp":  true,
+}
 
 // saved reads what the Computer rules see of a document.
 func saved(d *document.Object) (snapshot.Computer, snapshot.Readiness, error) {
@@ -31,14 +34,35 @@ func saved(d *document.Object) (snapshot.Computer, snapshot.Readiness, error) {
 func record(d *document.Object) (connector.Settings, error) {
 	var out connector.Settings
 	facts := document.New(
-		document.Pair{Key: "revision", Value: d.Get("revision")},
-		document.Pair{Key: "computer", Value: document.New(
-			document.Pair{Key: "generation", Value: d.Get("computer.generation")},
-			document.Pair{Key: "workspaces", Value: d.Get("computer.workspaces")},
-			document.Pair{Key: "verified", Value: d.Get("setup.computer.verified")},
-		)},
-		document.Pair{Key: "connector", Value: d.Get("connectors.secureMcp")},
-		document.Pair{Key: "connect", Value: d.Get("setup.connect")},
+		document.Pair{
+			Key:   "revision",
+			Value: d.Get("revision"),
+		},
+		document.Pair{
+			Key: "computer",
+			Value: document.New(
+				document.Pair{
+					Key:   "generation",
+					Value: d.Get("computer.generation"),
+				},
+				document.Pair{
+					Key:   "workspaces",
+					Value: d.Get("computer.workspaces"),
+				},
+				document.Pair{
+					Key:   "verified",
+					Value: d.Get("setup.computer.verified"),
+				},
+			),
+		},
+		document.Pair{
+			Key:   "connector",
+			Value: d.Get("connectors.secureMcp"),
+		},
+		document.Pair{
+			Key:   "connect",
+			Value: d.Get("setup.connect"),
+		},
 	)
 	return out, json.Unmarshal(document.Compact(facts), &out)
 }
@@ -125,7 +149,11 @@ func Read(d *document.Object) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	return State{Revision: d.Count("revision"), Computer: computer, Step: step}, nil
+	return State{
+		Revision: d.Count("revision"),
+		Computer: computer,
+		Step:     step,
+	}, nil
 }
 
 // Ruled is the change one Computer rule makes of the document.
@@ -178,11 +206,26 @@ func Facts(d *document.Object) *document.Object {
 		workspaces = append(workspaces, workspace.Without("continuity"))
 	}
 	return document.New(
-		document.Pair{Key: "revision", Value: d.Get("revision")},
-		document.Pair{Key: "computer", Value: computer.With("workspaces", workspaces)},
-		document.Pair{Key: "step", Value: d.Get("setup.computer")},
-		document.Pair{Key: "connector", Value: d.Get("connectors.secureMcp")},
-		document.Pair{Key: "connect", Value: d.Get("setup.connect")},
+		document.Pair{
+			Key:   "revision",
+			Value: d.Get("revision"),
+		},
+		document.Pair{
+			Key:   "computer",
+			Value: computer.With("workspaces", workspaces),
+		},
+		document.Pair{
+			Key:   "step",
+			Value: d.Get("setup.computer"),
+		},
+		document.Pair{
+			Key:   "connector",
+			Value: d.Get("connectors.secureMcp"),
+		},
+		document.Pair{
+			Key:   "connect",
+			Value: d.Get("setup.connect"),
+		},
 	)
 }
 

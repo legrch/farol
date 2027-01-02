@@ -12,7 +12,9 @@ func (r *Capability[M, P]) ReleaseRecovery(client identity.Client) {
 }
 
 // releaseRecoveryCommand ends the recovery reservation.
-type releaseRecoveryCommand struct{ Client identity.Client }
+type releaseRecoveryCommand struct {
+	Client identity.Client
+}
 
 // releaseRecoveryResult reports the released reservation.
 type releaseRecoveryResult struct{}

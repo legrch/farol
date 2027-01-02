@@ -16,5 +16,9 @@ func (p Client) Origin() codex.ProfileOrigin {
 	if !ok {
 		return codex.ProfileOrigin{}
 	}
-	return codex.ProfileOrigin{ProfileID: served.ProfileID, BackendGeneration: served.BackendGeneration, OwnerID: served.OwnerID}
+	return codex.ProfileOrigin{
+		ProfileID:         served.ProfileID,
+		BackendGeneration: served.BackendGeneration,
+		OwnerID:           served.OwnerID,
+	}
 }

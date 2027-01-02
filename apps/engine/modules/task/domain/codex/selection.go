@@ -55,7 +55,10 @@ func (l Listing) Expand(names []string) []Place {
 	var places []Place
 	for _, name := range kept {
 		if strings.HasPrefix(name, l.Prefix) && !strings.Contains(name, "/") {
-			places = append(places, Place{Path: l.Directory + "/" + name + "/" + l.Suffix, Source: l.Source})
+			places = append(places, Place{
+				Path:   l.Directory + "/" + name + "/" + l.Suffix,
+				Source: l.Source,
+			})
 		}
 	}
 	return places
@@ -70,7 +73,11 @@ const (
 	Refused     Verdict = "refused"
 )
 
-var ranks = map[Verdict]int{Offer: 0, OwnerChoice: 1, Refused: 2}
+var ranks = map[Verdict]int{
+	Offer:       0,
+	OwnerChoice: 1,
+	Refused:     2,
+}
 
 // Candidate is one found file and what was proven about it. Bytes is negative
 // when the size is not known. Identity is the reading that was judged, zero for
@@ -98,7 +105,15 @@ type Discovery struct {
 
 // Refuse is the candidate that is not offered at all.
 func Refuse(place Place, path string, reason Refusal) Candidate {
-	return Candidate{Requested: place.Path, Path: path, Source: place.Source, Bytes: -1, Origin: UnknownOrigin, Verdict: Refused, Refusal: reason}
+	return Candidate{
+		Requested: place.Path,
+		Path:      path,
+		Source:    place.Source,
+		Bytes:     -1,
+		Origin:    UnknownOrigin,
+		Verdict:   Refused,
+		Refusal:   reason,
+	}
 }
 
 // Judge is the candidate whose bytes and signature were read. Only an
@@ -109,7 +124,16 @@ func Judge(place Place, path string, identity Identity, inspection Inspection) C
 	if origin == SignedByOpenAI {
 		verdict = Offer
 	}
-	return Candidate{Requested: place.Path, Path: path, Source: place.Source, Bytes: identity.Size, Digest: identity.Digest, Origin: origin, Verdict: verdict, Identity: identity}
+	return Candidate{
+		Requested: place.Path,
+		Path:      path,
+		Source:    place.Source,
+		Bytes:     identity.Size,
+		Digest:    identity.Digest,
+		Origin:    origin,
+		Verdict:   verdict,
+		Identity:  identity,
+	}
 }
 
 // Choose shows one candidate for each distinct file, keeps the strongest proof

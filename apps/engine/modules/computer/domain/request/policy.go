@@ -31,7 +31,11 @@ func Decide(kind, now string, input *document.Object) (settings.Change, error) {
 	if kind == "claude" {
 		return claudeChoice(input)
 	}
-	command := change{Kind: kind, Now: now, Input: document.Compact(input)}
+	command := change{
+		Kind:  kind,
+		Now:   now,
+		Input: document.Compact(input),
+	}
 	if document.Halved(command.Input) {
 		return nil, domain.ErrPolicyInput
 	}

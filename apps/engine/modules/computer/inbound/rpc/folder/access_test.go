@@ -6,18 +6,21 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
-type stoppedConnection struct{ capability.GuideConnection }
+type stoppedConnection struct {
+	capabilityport.GuideConnection
+}
 
 func (stoppedConnection) OwnerStops() uint64 { return 0 }
 
@@ -27,8 +30,8 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 	const body = `{"operationId":"one","workspaceId":"w","generation":"4","connectorGeneration":"2","folderIds":["w"],"buildId":"build","credential":"missing"}`
 	const query = `{"operationId":"one"}`
 	// A closed service gives a deterministic admission answer without any host effects.
-	owner := guide.New(guide.Deps{Connection: stoppedConnection{}})
-	if _, err := owner.Close(context.Background(), guide.CloseCommand{}); err != nil {
+	owner := guidesvc.New(guidesvc.Deps{Connection: stoppedConnection{}})
+	if _, err := owner.Close(context.Background(), guidesvc.CloseCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	server := connect.NewServer()
@@ -85,26 +88,59 @@ func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
 
 func TestGuideMapsConsentAndProgress(t *testing.T) {
 	in := &computerv1.FolderGuideRequest{
-		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"), PreviousCommands: new("full"), CommandGeneration: new(uint64(8)),
-		FilePolicy: new("approved-roots-v1"), GitHistoryApproved: new(false), Generation: 7,
-		ConnectorGeneration: 3, FolderIds: []string{"w", "other"}, BuildId: "build",
-		TunnelId: new("tunnel"), Credential: "stored", ExecutableSha256: new("digest"), SelectedApp: new("app"),
-		Continues: new("addition"), PreviousRuntime: new("runtime"),
+		OperationId:         "one",
+		WorkspaceId:         "w",
+		Access:              new("write"),
+		Commands:            new("workspace"),
+		PreviousCommands:    new("full"),
+		CommandGeneration:   new(uint64(8)),
+		FilePolicy:          new("approved-roots-v1"),
+		GitHistoryApproved:  new(false),
+		Generation:          7,
+		ConnectorGeneration: 3,
+		FolderIds:           []string{"w", "other"},
+		BuildId:             "build",
+		TunnelId:            new("tunnel"),
+		Credential:          "stored",
+		ExecutableSha256:    new("digest"),
+		SelectedApp:         new("app"),
+		Continues:           new("addition"),
+		PreviousRuntime:     new("runtime"),
 	}
 	want := access.Request{
-		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace", PreviousCommands: "full", CommandGeneration: new(uint64(8)),
-		FilePolicy: "approved-roots-v1", GitHistoryApproved: new(false), Generation: 7,
-		ConnectorGeneration: 3, FolderIDs: []string{"w", "other"}, BuildID: "build",
-		TunnelID: "tunnel", Credential: "stored", ExecutableSHA256: "digest", SelectedApp: "app",
-		Continues: "addition", PreviousRuntime: "runtime",
+		OperationID:         "one",
+		WorkspaceID:         "w",
+		Access:              "write",
+		Commands:            "workspace",
+		PreviousCommands:    "full",
+		CommandGeneration:   new(uint64(8)),
+		FilePolicy:          "approved-roots-v1",
+		GitHistoryApproved:  new(false),
+		Generation:          7,
+		ConnectorGeneration: 3,
+		FolderIDs:           []string{"w", "other"},
+		BuildID:             "build",
+		TunnelID:            "tunnel",
+		Credential:          "stored",
+		ExecutableSHA256:    "digest",
+		SelectedApp:         "app",
+		Continues:           "addition",
+		PreviousRuntime:     "runtime",
 	}
 	got := choices(in)
 	in.FolderIds[0] = "changed"
 	if !reflect.DeepEqual(got, want) || choices(&computerv1.FolderGuideRequest{}).GitHistoryApproved != nil {
 		t.Fatal(got)
 	}
-	answer := progress(access.Answer{OperationID: "one", WorkspaceID: "w", State: "failed",
-		Step: "check", Code: "failed", LeftStopped: true, Saved: true})
+	answer := progress(access.Answer{
+		OperationID: "one",
+		WorkspaceID: "w",
+		State:       "failed",
+		Step:        "check",
+		Code:        "failed",
+		LeftStopped: true,
+		Saved:       true,
+	})
 	if answer.GetOperationId() != "one" || answer.GetWorkspaceId() != "w" || answer.GetState() != "failed" ||
 		answer.GetStep() != "check" || answer.GetCode() != "failed" || !answer.GetSaved() || !answer.GetLeftStopped() || answer.GetReconnected() {
 		t.Fatal(answer)

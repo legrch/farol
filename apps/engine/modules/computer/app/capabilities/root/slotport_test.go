@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -15,12 +15,12 @@ import (
 
 func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 	c, other := New(newFixture(t).dependencies()), New(newFixture(t).dependencies())
-	first, second := &session.Slot[*Parts[methods]]{}, &session.Slot[*Parts[methods]]{}
+	first, second := &sessioncap.Slot[*Parts[methods]]{}, &sessioncap.Slot[*Parts[methods]]{}
 	if c.SlotPort(first) != c.SlotPort(first) || c.SlotPort(first) == c.SlotPort(second) || c.SlotPort(first) == other.SlotPort(first) {
 		t.Fatal("slot identity changed")
 	}
 	var none *Capability[methods]
-	bare := session.PortOf[*Parts[methods]](first, nil)
+	bare := sessioncap.PortOf[*Parts[methods]](first, nil)
 	if none.SlotPort(first) != bare || bare == c.SlotPort(first) || bare.Routed() || bare.Ready() {
 		t.Fatal("a slot without a root")
 	}
@@ -36,10 +36,15 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 	if !home.Composed() || home.Guarded(parts) || home.Routed(parts) {
 		t.Fatal("empty parts")
 	}
-	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
-		f.writer = write.Writer{Joined: tc.joined}
+	for _, tc := range []struct {
+		records bool
+		joined  bool
+	}{{false, false}, {false, true}, {true, false}, {true, true}} {
+		f.writer = writecap.Writer{Joined: tc.joined}
 		if tc.records {
-			f.writer.Records = &struct{ write.Records }{}
+			f.writer.Records = &struct {
+				writecap.Records
+			}{}
 		}
 		if home.Writes() != (tc.records && tc.joined) {
 			t.Fatal("writes", tc)
@@ -56,7 +61,10 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 		t.Fatal("guard of this root")
 	}
 	refused := errors.New("refused")
-	parts.Route = &execution.Capability{Sealed: authority.Approval{OwnerID: "owner"}, BeforeAdmission: func(context.Context) error { return refused }}
+	parts.Route = &executioncap.Capability{
+		Sealed:          authority.Approval{OwnerID: "owner"},
+		BeforeAdmission: func(context.Context) error { return refused },
+	}
 	if !home.Routed(parts) || home.Issues(parts) || home.Sealed(parts).OwnerID != "owner" {
 		t.Fatal("route without an issuer")
 	}

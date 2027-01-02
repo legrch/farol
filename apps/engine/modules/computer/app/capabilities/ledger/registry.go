@@ -1,7 +1,7 @@
 package ledger
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -41,13 +41,15 @@ type supervised interface {
 
 // row is one ledger record, guarded by the ledger Gate.
 type row[M mutating, P supervised] struct {
-	Client           identity.Client
-	Workspace, Path  string
-	Generation       uint64
-	Pending, Settled bool
-	ConnectorScope   bool
+	Client         identity.Client
+	Workspace      string
+	Path           string
+	Generation     uint64
+	Pending        bool
+	Settled        bool
+	ConnectorScope bool
 	// Observer reads a finished Settings edit's retained outcome.
-	Observer repo.SettingsObserver
+	Observer repoport.SettingsObserver
 	Mutation M
 	Process  P
 	Failure  error
@@ -63,8 +65,11 @@ func (f *row[M, P]) Entry() ledger.Entry {
 	}
 	var process P
 	var mutation M
-	entry := ledger.Entry{Client: f.Client, Phase: ledger.PhaseOf(f.Pending, f.Settled),
-		Edit: ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation)}
+	entry := ledger.Entry{
+		Client: f.Client,
+		Phase:  ledger.PhaseOf(f.Pending, f.Settled),
+		Edit:   ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation),
+	}
 	if f.Process != process {
 		facts := f.Process.Process()
 		entry.Process = &facts
@@ -80,7 +85,12 @@ func (r *row[M, P]) Rest() (*row[M, P], bool) {
 	if !ledger.Rests(was) {
 		return nil, false
 	}
-	kept := &row[M, P]{Client: r.Client, Settled: true, ConnectorScope: true, Rested: true}
+	kept := &row[M, P]{
+		Client:         r.Client,
+		Settled:        true,
+		ConnectorScope: true,
+		Rested:         true,
+	}
 	var mutation M
 	if r.Mutation != mutation && !was.Earlier && r.Mutation.Unran() {
 		kept.Failure = r.Failure
@@ -98,7 +108,9 @@ func (r *row[M, P]) Finish(o ledger.Outcome) {
 // own attempt and pending record.
 func accessorsOf[M mutating, P supervised, A comparable](claim func(string) error, attempt func(*row[M, P]) A, pending func(A) *row[M, P]) accessors[*row[M, P], A] {
 	return accessors[*row[M, P], A]{
-		Attempt: attempt, New: pending, Claim: claim,
+		Attempt: attempt,
+		New:     pending,
+		Claim:   claim,
 		Failure: func(r *row[M, P]) error { return r.Failure },
 		Fail:    func(r *row[M, P], err error) { r.Failure = err },
 		Settle:  func(r *row[M, P], settled bool) { r.Settled = settled },

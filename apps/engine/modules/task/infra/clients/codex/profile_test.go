@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -17,12 +17,32 @@ import (
 // grants stop. Whoever adds one changes this test on purpose.
 func TestPublishedCompositionOffersNoStop(t *testing.T) {
 	x := authoritySnapshot().Selection
-	published := Published(&publication.Publication{Binding: x.Binding, ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256,
-		SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome, Protocol: x.Protocol, SchemaSHA256: x.SchemaSHA256,
-		Sandbox: x.Sandbox, ApprovalPolicy: x.ApprovalPolicy, GrantedAt: x.GrantedAt, ExpiresAt: x.ExpiresAt,
-		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1, Access: "write",
-		VerifiedWorkspaceID: x.Binding.WorkspaceID, VerifiedComputerGeneration: 1,
-		Followup: &publication.Control{Kind: FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: authorityFollowup(x).Witness.SchemaSHA256}})
+	published := Published(&publication.Publication{
+		Binding:                    x.Binding,
+		ExecutablePath:             x.ExecutablePath,
+		ExecutableSHA256:           x.ExecutableSHA256,
+		SocketPath:                 x.SocketPath,
+		ExpectedCodexHome:          x.ExpectedCodexHome,
+		Protocol:                   x.Protocol,
+		SchemaSHA256:               x.SchemaSHA256,
+		Sandbox:                    x.Sandbox,
+		ApprovalPolicy:             x.ApprovalPolicy,
+		GrantedAt:                  x.GrantedAt,
+		ExpiresAt:                  x.ExpiresAt,
+		HostGeneration:             1,
+		ComputerGeneration:         1,
+		GrantHostGeneration:        1,
+		GrantComputerGeneration:    1,
+		Access:                     "write",
+		VerifiedWorkspaceID:        x.Binding.WorkspaceID,
+		VerifiedComputerGeneration: 1,
+		Followup: &publication.Control{
+			Kind:             FollowupSchemaKind,
+			Protocol:         x.Protocol,
+			BaseSchemaSHA256: x.SchemaSHA256,
+			SchemaSHA256:     authorityFollowup(x).Witness.SchemaSHA256,
+		},
+	})
 	snapshot := published.WithRoute(x.Binding.HostID, x.ScratchRoot).WithScratchIdentity(7, 4)
 	if err := snapshot.check(); err != nil {
 		t.Fatal("publication is not one a lifetime accepts", err)
@@ -49,8 +69,12 @@ func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
 		t.Fatal("refusal returned a handle", a, err)
 	}
 	snapshot := authoritySnapshot()
-	accepted := ProfileAuthority(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
+	accepted := ProfileAuthority(SelectionAuthorityOptions{
+		Selected:    snapshot,
+		ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
+		Verifier:    authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:         func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
+	})
 	a, err := accepted()
 	if err != nil || a == nil {
 		t.Fatal(a, err)
@@ -63,9 +87,17 @@ func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
 func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	snapshot := authoritySnapshot()
 	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
-	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
-	if selection != client.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt}) {
+	selection, authority := ProfileCurrent(SelectionAuthorityOptions{
+		Selected:    snapshot,
+		ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
+		Verifier:    authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:         func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
+	})
+	if selection != clientport.ProfileSelection(ProfileSelection{
+		Selection: snapshot.Selection,
+		Followup:  snapshot.Followup,
+		Interrupt: snapshot.Interrupt,
+	}) {
 		t.Fatal(selection)
 	}
 	if a, err := authority(); err != nil || a == nil {

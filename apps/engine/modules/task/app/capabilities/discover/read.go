@@ -169,7 +169,11 @@ func within[T any](ctx context.Context, c *Capability, path string, read func(co
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	r := &begun{path: path, over: make(chan struct{}), cancel: cancel}
+	r := &begun{
+		path:   path,
+		over:   make(chan struct{}),
+		cancel: cancel,
+	}
 	c.reads[r] = false
 	c.mu.Unlock()
 	go func() {

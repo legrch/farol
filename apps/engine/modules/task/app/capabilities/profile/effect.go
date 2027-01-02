@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -14,7 +14,7 @@ import (
 // enter begins the one effect a task may have in flight. That none is sent while
 // the outcome of another is unknown is the journal's rule: it admits no second
 // pending operation, in this run or a later one.
-func (c *Capability) enter(in capability.HandoffScope, operation string) (*owned, bool, error) {
+func (c *Capability) enter(in capabilityport.HandoffScope, operation string) (*owned, bool, error) {
 	c.d.Gate.Lock()
 	defer c.d.Gate.Unlock()
 	if c.callers[operation] == nil {
@@ -51,7 +51,7 @@ func (c *Capability) epoch(b task.CurrentBinding) uint64 {
 
 // effect runs over the task's own client, opened now unless it has one that the
 // grant still covers. Reused says that it had.
-func (c *Capability) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (receipt task.Receipt, reused bool, err error) {
+func (c *Capability) effect(ctx context.Context, in capabilityport.HandoffScope, record *owned, effect capabilityport.HandoffEffect) (receipt task.Receipt, reused bool, err error) {
 	c.retire(ctx, in, record)
 	if effect.Action == task.Cancel && c.over(record, effect.Expected) {
 		return task.Receipt{}, false, domain.ErrState
@@ -64,7 +64,7 @@ func (c *Capability) effect(ctx context.Context, in capability.HandoffScope, rec
 	return receipt, reused, err
 }
 
-func (c *Capability) prepareEffect(ctx context.Context, in capability.HandoffScope, record *owned) (capability.HandoffTurn, bool, error) {
+func (c *Capability) prepareEffect(ctx context.Context, in capabilityport.HandoffScope, record *owned) (capabilityport.HandoffTurn, bool, error) {
 	c.d.Gate.Lock()
 	defer c.d.Gate.Unlock()
 	reused := record.served.active != nil
@@ -82,7 +82,10 @@ func (c *Capability) outcome(ctx context.Context, operation string, receipt task
 	op, lookup := c.d.Journal.Lookup(ctx, operation)
 	var journaled *task.Journaled
 	if op != nil {
-		journaled = &task.Journaled{Receipt: op.Receipt, Settled: op.Settled}
+		journaled = &task.Journaled{
+			Receipt: op.Receipt,
+			Settled: op.Settled,
+		}
 	}
 	return task.Outcome(err, journaled, lookup, errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled))
 }
@@ -98,7 +101,7 @@ func (c *Capability) leave(record *owned, scope task.CurrentBinding, unbegun, un
 		return
 	}
 	route := record.turns[scope].route
-	c.routes = slices.DeleteFunc(c.routes, func(r capability.SelectedJournal) bool { return r == route })
+	c.routes = slices.DeleteFunc(c.routes, func(r capabilityport.SelectedJournal) bool { return r == route })
 	delete(record.turns, scope)
 	record.served.spent = max(record.served.spent, scope.TaskEpoch)
 	if uncreated {
@@ -118,7 +121,7 @@ func (c *Capability) drop(ctx context.Context, record *owned) {
 }
 
 // part closes a client its task has given up, and keeps what it was told of an end.
-func (c *Capability) part(ctx context.Context, record *owned, attached client.ProfileClient) {
+func (c *Capability) part(ctx context.Context, record *owned, attached clientport.ProfileClient) {
 	_ = c.release(ctx, attached)
 	if at := attached.Ended(); at != (task.Reference{}) {
 		c.d.Gate.Lock()
@@ -140,9 +143,9 @@ func (c *Capability) over(record *owned, turn task.Reference) bool {
 // since, and the idle ones of other tasks. A client with an effect in flight
 // stays. One that does not close holds nothing back: only an effect in flight
 // passes the write boundary.
-func (c *Capability) retire(ctx context.Context, in capability.HandoffScope, record *owned) {
+func (c *Capability) retire(ctx context.Context, in capabilityport.HandoffScope, record *owned) {
 	c.d.Gate.Lock()
-	idle := map[*owned]client.ProfileClient{}
+	idle := map[*owned]clientport.ProfileClient{}
 	for _, other := range c.tasks {
 		if other.served.active == nil {
 			continue

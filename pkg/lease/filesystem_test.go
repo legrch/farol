@@ -75,7 +75,10 @@ func TestOneHolderAtATime(t *testing.T) {
 		must(t, held.Verify())
 		must(t, held.Release())
 	}
-	for made, mode := range map[string]os.FileMode{directory: os.ModeDir | 0o700, path: 0o600} {
+	for made, mode := range map[string]os.FileMode{
+		directory: os.ModeDir | 0o700,
+		path:      0o600,
+	} {
 		if info, err := os.Stat(made); err != nil || info.Mode() != mode {
 			t.Fatal(made, err)
 		}
@@ -166,7 +169,8 @@ func TestTheWaitHonoursTheContext(t *testing.T) {
 // repaired the same path can be taken.
 func TestAnUnsafeFileIsRefused(t *testing.T) {
 	for name, c := range map[string]struct {
-		spoil, repair func(t *testing.T, path string)
+		spoil  func(t *testing.T, path string)
+		repair func(t *testing.T, path string)
 	}{
 		"readable by others": {
 			func(t *testing.T, path string) { must(t, os.Chmod(path, 0o640)) },

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 )
 
 // errStatus is a catalogue in a state that has no spelling.
@@ -69,18 +69,39 @@ func (c runtimeCatalogue) MarshalJSON() ([]byte, error) {
 }
 
 // viewed maps the owner's description; its lists are written even when empty.
-func viewed(result *policy.DescribeResult) view {
+func viewed(result *policysvc.DescribeResult) view {
 	observed := result.Catalogue
-	out := view{Harness: result.Harness, ConfigError: result.ConfigError, Configured: make([]configuredModel, 0, len(result.Configured)),
-		Catalogue: runtimeCatalogue{Status: observed.Status, Source: observed.Source, Scope: observed.Scope, ObservedAt: observed.ObservedAt, Code: observed.Code,
-			Models: make([]runtimeModel, 0, len(observed.Models))}}
+	out := view{
+		Harness:     result.Harness,
+		ConfigError: result.ConfigError,
+		Configured:  make([]configuredModel, 0, len(result.Configured)),
+		Catalogue: runtimeCatalogue{
+			Status:     observed.Status,
+			Source:     observed.Source,
+			Scope:      observed.Scope,
+			ObservedAt: observed.ObservedAt,
+			Code:       observed.Code,
+			Models:     make([]runtimeModel, 0, len(observed.Models)),
+		},
+	}
 	for _, model := range observed.Models {
-		out.Catalogue.Models = append(out.Catalogue.Models, runtimeModel{ID: model.ID, Model: model.Model, DisplayName: model.DisplayName, Hidden: model.Hidden,
-			SupportedEfforts: append(make([]string, 0, len(model.SupportedEfforts)), model.SupportedEfforts...), DefaultEffort: model.DefaultEffort})
+		out.Catalogue.Models = append(out.Catalogue.Models, runtimeModel{
+			ID:               model.ID,
+			Model:            model.Model,
+			DisplayName:      model.DisplayName,
+			Hidden:           model.Hidden,
+			SupportedEfforts: append(make([]string, 0, len(model.SupportedEfforts)), model.SupportedEfforts...),
+			DefaultEffort:    model.DefaultEffort,
+		})
 	}
 	for _, model := range result.Configured {
-		out.Configured = append(out.Configured, configuredModel{Alias: model.Alias, Model: model.Model, DefaultEffort: model.DefaultEffort,
-			Available: model.Available, EffortAvailable: model.EffortAvailable})
+		out.Configured = append(out.Configured, configuredModel{
+			Alias:           model.Alias,
+			Model:           model.Model,
+			DefaultEffort:   model.DefaultEffort,
+			Available:       model.Available,
+			EffortAvailable: model.EffortAvailable,
+		})
 	}
 	return out
 }

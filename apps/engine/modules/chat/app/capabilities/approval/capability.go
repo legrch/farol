@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -23,18 +23,23 @@ import (
 type Capability struct {
 	scope    account.Scope
 	gate     owner.Gate
-	clock    client.AccountClock
+	clock    clientport.AccountClock
 	revision uint64
 	current  *grant
 	usedIDs  map[string]struct{}
 	lastNow  uint64
 }
 
-func New(scope account.Scope, gate owner.Gate, clock client.AccountClock) (*Capability, error) {
+func New(scope account.Scope, gate owner.Gate, clock clientport.AccountClock) (*Capability, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
 		return nil, domain.ErrApprovalInvalid
 	}
-	return &Capability{scope: scope, gate: gate, clock: clock, usedIDs: make(map[string]struct{})}, nil
+	return &Capability{
+		scope:   scope,
+		gate:    gate,
+		clock:   clock,
+		usedIDs: make(map[string]struct{}),
+	}, nil
 }
 
 // grant has no public constructor or mutable/exported authority fields. Even a

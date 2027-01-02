@@ -8,14 +8,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
 func TestEffectiveWithoutACapability(t *testing.T) {
-	if _, err := (*policy.Capability)(nil).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, domain.ErrUnavailable) {
+	if _, err := (*policycap.Capability)(nil).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -24,7 +24,16 @@ const savedPolicy = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultMod
 
 func runtimeModels() []codex.RuntimeModel {
 	high := "high"
-	return []codex.RuntimeModel{{ID: "a", Model: "first-model"}, {ID: "b", Model: "marked-model", Default: true, SupportedEfforts: []string{"high"}, DefaultEffort: &high}}
+	return []codex.RuntimeModel{{
+		ID:    "a",
+		Model: "first-model",
+	}, {
+		ID:               "b",
+		Model:            "marked-model",
+		Default:          true,
+		SupportedEfforts: []string{"high"},
+		DefaultEffort:    &high,
+	}}
 }
 
 func digestOf(text string) string {
@@ -33,7 +42,10 @@ func digestOf(text string) string {
 }
 
 func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
-	for name, config := range map[string][]byte{"nothing": nil, "null": []byte("null")} {
+	for name, config := range map[string][]byte{
+		"nothing": nil,
+		"null":    []byte("null"),
+	} {
 		got, err := modelPolicy().Effective(context.Background(), config, runtimeModels())
 		if err != nil {
 			t.Fatal(name, err)
@@ -44,7 +56,11 @@ func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
 			t.Fatal(name, x)
 		}
 	}
-	got, err := modelPolicy().Effective(context.Background(), nil, []codex.RuntimeModel{{ID: "a", Model: "plain", Default: true}})
+	got, err := modelPolicy().Effective(context.Background(), nil, []codex.RuntimeModel{{
+		ID:      "a",
+		Model:   "plain",
+		Default: true,
+	}})
 	if err != nil || got.Effort != nil || got.ConfigSHA256 != digestOf("farol-task-default-model/1\nplain\n\n") {
 		t.Fatal(got, err)
 	}
@@ -68,12 +84,20 @@ func TestEffectiveRefusesAndNeverFallsBack(t *testing.T) {
 		Config []byte
 		Models []codex.RuntimeModel
 	}{
-		"invalid policy":      {Config: []byte(`{"defaultHarness":"codex"}`), Models: runtimeModels()},
-		"no object":           {Config: []byte(`[`), Models: runtimeModels()},
-		"unsupported harness": {Config: []byte(`{"defaultHarness":"other","harnesses":{"other":{"defaultModel":"m","models":{"m":{"model":"x"}}}}}`), Models: runtimeModels()},
-		"no list":             {},
-		"no default":          {Models: []codex.RuntimeModel{{ID: "a", Model: "first-model"}}},
-		"odd effort":          {Models: []codex.RuntimeModel{{ID: "a", Model: "m", Default: true, DefaultEffort: new(string)}}},
+		"invalid policy": {Config: []byte(`{"defaultHarness":"codex"}`), Models: runtimeModels()},
+		"no object":      {Config: []byte(`[`), Models: runtimeModels()},
+		"unsupported harness": {
+			Config: []byte(`{"defaultHarness":"other","harnesses":{"other":{"defaultModel":"m","models":{"m":{"model":"x"}}}}}`),
+			Models: runtimeModels(),
+		},
+		"no list":    {},
+		"no default": {Models: []codex.RuntimeModel{{ID: "a", Model: "first-model"}}},
+		"odd effort": {Models: []codex.RuntimeModel{{
+			ID:            "a",
+			Model:         "m",
+			Default:       true,
+			DefaultEffort: new(string),
+		}}},
 	} {
 		if got, err := modelPolicy().Effective(context.Background(), query.Config, query.Models); got != (source.Selection{}) || !errors.Is(err, domain.ErrAgentModel) {
 			t.Error(name, got, err)

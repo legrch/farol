@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -12,10 +12,10 @@ import (
 
 // free is a connector whose slot is free and a journal with nothing pending.
 type free struct {
-	capability.AuthorityStarts
-	capability.AuthoritySlot
-	capability.OriginalStops
-	capability.Admissions
+	capabilityport.AuthorityStarts
+	capabilityport.AuthoritySlot
+	capabilityport.OriginalStops
+	capabilityport.Admissions
 }
 
 func (free) Claim() (func(), bool) { return func() {}, true }
@@ -28,7 +28,12 @@ func (free) Status(context.Context) (journal.StopLedger, error) { return journal
 
 func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	ctx := context.Background()
-	asked := New(Deps{Starts: free{}, Slot: free{}, Stops: free{}, Desktop: free{}})
+	asked := New(Deps{
+		Starts:  free{},
+		Slot:    free{},
+		Stops:   free{},
+		Desktop: free{},
+	})
 	release, answer := asked.ReserveKeyChange(ctx)
 	if release == nil || answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)

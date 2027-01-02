@@ -21,9 +21,18 @@ type Lease struct {
 
 func EncodeLease(lease Lease) ([]byte, error) {
 	return line(leaseCode, leaseKind,
-		codec.Member{Name: "processId", Value: float64(lease.ProcessID)},
-		codec.Member{Name: "processInstanceId", Value: lease.ProcessInstanceID},
-		codec.Member{Name: "token", Value: lease.Token})
+		codec.Member{
+			Name:  "processId",
+			Value: float64(lease.ProcessID),
+		},
+		codec.Member{
+			Name:  "processInstanceId",
+			Value: lease.ProcessInstanceID,
+		},
+		codec.Member{
+			Name:  "token",
+			Value: lease.Token,
+		})
 }
 
 // hexadecimal reports whether s is length lowercase hexadecimal bytes.

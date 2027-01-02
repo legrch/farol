@@ -10,17 +10,17 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspaceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
-	served := fixedCalls(&execution.Capability{})
+	served := fixedCalls(&executioncap.Capability{})
 	if out, err := served.service.List(context.Background(), workspacesvc.ListQuery{}); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 		t.Fatal("list without an issuer", err)
 	}
@@ -34,17 +34,25 @@ func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
 
 // composed stands for the clock of a route that was built: the step of these
 // routes refuses before it is read.
-type composed struct{ clock.Clock }
+type composed struct {
+	clock.Clock
+}
 
-func fixedCalls(route *execution.Capability) Calls {
-	return Serve(workspacesvc.New(workspacesvc.Deps{Clock: composed{}, Route: func() (capability.ReadRoute, error) { return route, nil }}))
+func fixedCalls(route *executioncap.Capability) Calls {
+	return Serve(workspacesvc.New(workspacesvc.Deps{
+		Clock: composed{},
+		Route: func() (capabilityport.ReadRoute, error) { return route, nil },
+	}))
 }
 
 func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-	var current capability.ReadRoute
+	var current capabilityport.ReadRoute
 	selections := 0
-	selected := Serve(workspacesvc.New(workspacesvc.Deps{Clock: composed{}, Route: func() (capability.ReadRoute, error) { selections++; return current, refusal }}))
+	selected := Serve(workspacesvc.New(workspacesvc.Deps{
+		Clock: composed{},
+		Route: func() (capabilityport.ReadRoute, error) { selections++; return current, refusal },
+	}))
 	registered := typed(opened(t))
 	methods := selected.Methods(testPeer, registered, false)
 	socket := selected.Methods(testPeer, registered, true)
@@ -59,7 +67,10 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	for _, tc := range typedCalls() {
 		before := selections
 		method := methods[tc.name]
-		request := envelope.Request{RequestID: "request", Body: json.RawMessage(tc.body)}
+		request := envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(tc.body),
+		}
 		out, err := method.Handle(context.Background(), request)
 		if selections != before+1 || err != nil || method.Shared || method.Concurrent || out == nil || out.Status != "unavailable" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatal(tc.name, out, err)
@@ -71,14 +82,24 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 		}
 	}
 	refusal = errors.New("unclassified")
-	if out, err := methods["computer.workspace.list"].Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)}); out != nil || err != refusal {
+	if out, err := methods["computer.workspace.list"].Handle(context.Background(), envelope.Request{
+		RequestID: "request",
+		Body:      json.RawMessage(listBody),
+	}); out != nil || err != refusal {
 		t.Fatal("unclassified selection", out, err)
 	}
 	refusal = nil
-	current = &execution.Capability{}
+	current = &executioncap.Capability{}
 	for _, tc := range typedCalls() {
-		out, err := methods[tc.name].Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(tc.body)})
-		var refusalBody struct{ Code, Source, Retry string }
+		out, err := methods[tc.name].Handle(context.Background(), envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(tc.body),
+		})
+		var refusalBody struct {
+			Code   string
+			Source string
+			Retry  string
+		}
 		if err != nil || out == nil || out.Status != "refused" || json.Unmarshal(out.Data, &refusalBody) != nil || refusalBody.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || refusalBody.Source != "authority-store" || refusalBody.Retry != "never" {
 			t.Fatal("the call did not ask the selected route", tc.name, out, err)
 		}
@@ -88,11 +109,18 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 // A read in this process passes the selection and the admission of the method.
 func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 	unknown := false
-	var unavailable error = &workspaceapi.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
-	holder := execution.NewHolder(&sync.Mutex{}, func() bool { return unknown })
-	owner := workspaceapi.New(workspacesvc.New(workspacesvc.Deps{Clock: composed{}, Route: holder.Selected}))
+	var unavailable error = &workspacepeer.Failure{
+		Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		Source: "authority-store",
+		Retry:  "never",
+	}
+	holder := executioncap.NewHolder(&sync.Mutex{}, func() bool { return unknown })
+	owner := workspacepeer.New(workspacesvc.New(workspacesvc.Deps{
+		Clock: composed{},
+		Route: holder.Selected,
+	}))
 	read := func() error {
-		out, err := owner.Read(context.Background(), workspaceapi.ReadRequest{})
+		out, err := owner.Read(context.Background(), workspacepeer.ReadRequest{})
 		if out != nil {
 			t.Fatal(out)
 		}
@@ -102,7 +130,10 @@ func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	cause := errors.New("refresh refused")
-	holder.Install(&execution.Capability{Clock: composed{}, BeforeAdmission: func(context.Context) error { return cause }})
+	holder.Install(&executioncap.Capability{
+		Clock:           composed{},
+		BeforeAdmission: func(context.Context) error { return cause },
+	})
 	if err := read(); err != cause {
 		t.Fatal(err)
 	}
@@ -116,13 +147,19 @@ func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 func TestSocketAndDiagnosticAskTheSameService(t *testing.T) {
 	asked := errors.New("this route was asked")
 	reached := 0
-	route := &execution.Capability{Clock: composed{}, BeforeAdmission: func(context.Context) error { reached++; return asked }}
+	route := &executioncap.Capability{
+		Clock:           composed{},
+		BeforeAdmission: func(context.Context) error { reached++; return asked },
+	}
 	served := fixedCalls(route)
 	methods := served.Methods(testPeer, Typed{Read: Read(opened(t))}, true)
 	if len(methods) != 1 || !methods["computer.workspace.read"].Shared {
 		t.Fatal("socket methods", methods)
 	}
-	if out, err := methods["computer.workspace.read"].Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(wholeBody)}); out != nil || !errors.Is(err, asked) {
+	if out, err := methods["computer.workspace.read"].Handle(context.Background(), envelope.Request{
+		RequestID: "request",
+		Body:      json.RawMessage(wholeBody),
+	}); out != nil || !errors.Is(err, asked) {
 		t.Fatal("the call did not ask the route", out, err)
 	}
 	_, _, _, body := readContractFixture(t)

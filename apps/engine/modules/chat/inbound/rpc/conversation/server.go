@@ -13,19 +13,22 @@ import (
 	"errors"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Server holds the one owner of the saved conversation.
-type Server struct{ saved *conversationsvc.Service }
+type Server struct {
+	saved *conversationsvc.Service
+}
 
 // New returns the server over owner.
 func New(owner *conversationsvc.Service) *Server {
@@ -49,7 +52,11 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // Message is what is known of the conversation in the contract. The prepared
 // task answers with it too.
 func Message(known conversation.Known) *chatv1.Saved {
-	return &chatv1.Saved{View: string(known.State), Continuity: string(known.Continuity), Refusal: optional(string(known.Refusal))}
+	return &chatv1.Saved{
+		View:       string(known.State),
+		Continuity: string(known.Continuity),
+		Refusal:    optional(string(known.Refusal)),
+	}
 }
 
 func optional(text string) *string {
@@ -62,7 +69,7 @@ func optional(text string) *string {
 // ended is the refusal of a call that ended before the owner was asked: nothing
 // was written.
 func ended[Body any](*Body) error {
-	return retained.ErrUnavailable
+	return retainedcap.ErrUnavailable
 }
 
 // refusal is the closed answer to a change that was not done. The code is the
@@ -77,5 +84,8 @@ func refusal(err error) (*envelope.Outcome, error) {
 	if own.Kind() == failure.Unknown {
 		status = "unknown"
 	}
-	return &envelope.Outcome{Status: status, Code: own.Code()}, nil
+	return &envelope.Outcome{
+		Status: status,
+		Code:   own.Code(),
+	}, nil
 }

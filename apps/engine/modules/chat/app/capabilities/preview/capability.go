@@ -3,7 +3,7 @@
 package preview
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
@@ -12,7 +12,7 @@ type Capability struct {
 	// gate guards the fields below. It is never held over a port, so that a Send
 	// that waits for the page holds nobody up.
 	gate owner.Gate
-	held *capability.Preview
+	held *capabilityport.Preview
 	// busy: a command that asks a port is under way.
 	busy bool
 }
@@ -22,4 +22,4 @@ func New(gate owner.Gate) *Capability {
 	return &Capability{gate: gate}
 }
 
-var _ capability.Previews = (*Capability)(nil)
+var _ capabilityport.Previews = (*Capability)(nil)

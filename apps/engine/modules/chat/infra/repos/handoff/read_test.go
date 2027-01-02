@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -94,7 +94,10 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
-			if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: digest, Record: next}); got != nil || !errors.Is(err, Refused) || d.calls != calls || len(d.records) != count || d.fenced {
+			if got, err := repository.Publish(ctx, repoport.HandoffParams{
+				PriorDigest: digest,
+				Record:      next,
+			}); got != nil || !errors.Is(err, Refused) || d.calls != calls || len(d.records) != count || d.fenced {
 				t.Fatal("direct append bypassed ancestor refusal", err)
 			}
 			if got, err := repository.Load(ctx); err != nil || got.Digest != digest || got.EmptyRetirementChain {

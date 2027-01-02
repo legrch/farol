@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -24,11 +24,11 @@ import (
 func departed(_ bool, err error) error { return err }
 
 type result struct {
-	answer client.MemberAnswer
+	answer clientport.MemberAnswer
 	err    error
 }
 
-func start(ctx context.Context, member client.Member, call client.MemberCall) <-chan result {
+func start(ctx context.Context, member clientport.Member, call clientport.MemberCall) <-chan result {
 	out := make(chan result, 1)
 	go func() {
 		answer, err := member.Call(ctx, call)
@@ -38,7 +38,7 @@ func start(ctx context.Context, member client.Member, call client.MemberCall) <-
 }
 
 // until waits for a state of the session that no message announces.
-func until(t *testing.T, member client.Member, holds func(*session) bool) {
+func until(t *testing.T, member clientport.Member, holds func(*session) bool) {
 	t.Helper()
 	s := member.(*session)
 	ctx := bounded(t)
@@ -207,7 +207,14 @@ func TestAnswersAreTheEnginesOwn(t *testing.T) {
 	// A fault names no operation and runs no owner: refused, the stream stays.
 	out := start(bounded(t), member, list(`{}`))
 	request := peer.request()
-	peer.send(encoded(t, wire.Response{Jsonrpc: "2.0", Id: &request.Id, Error: &wire.Fault{Code: -32602, Message: secret}}))
+	peer.send(encoded(t, wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &request.Id,
+		Error: &wire.Fault{
+			Code:    -32602,
+			Message: secret,
+		},
+	}))
 	kind(t, (<-out).err, failure.Refused, secret)
 	select {
 	case <-member.Done():
@@ -219,7 +226,12 @@ func TestAnswersAreTheEnginesOwn(t *testing.T) {
 func TestJoinObserveAndLeaveClassifyTheAnswer(t *testing.T) {
 	member, peer := joined(t)
 	kind(t, member.Join(bounded(t), "not-a-digest"), failure.Refused, secret)
-	for status, want := range map[string]failure.Kind{"refused": failure.Refused, "unsupported": failure.Refused, "unavailable": failure.Unavailable, "unknown": failure.Unknown} {
+	for status, want := range map[string]failure.Kind{
+		"refused":     failure.Refused,
+		"unsupported": failure.Refused,
+		"unavailable": failure.Unavailable,
+		"unknown":     failure.Unknown,
+	} {
 		ended := make(chan error, 1)
 		go func() { ended <- member.Join(bounded(t), strings.Repeat("d", 64)) }()
 		peer.reply(peer.request(), status, "COMPUTER_MCP_CODE", "")
@@ -261,20 +273,25 @@ func TestAnAnswerThatDoesNotFitEndsTheSession(t *testing.T) {
 		code   string
 		damage func(*peer, wire.Request)
 	}{
-		"wrong id":           {codeCrossedID, framed(func(r *wire.Response) { r.Id, r.Result.RequestId = &other, other })},
-		"null id":            {codeCrossedID, framed(func(r *wire.Response) { r.Id = nil })},
-		"crossed request":    {codeCrossed, framed(func(r *wire.Response) { r.Result.RequestId = other })},
-		"wrong profile":      {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.ProfileId = "other" })},
-		"wrong generation":   {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.BackendGeneration = "other" })},
-		"wrong operation":    {codeCrossed, framed(func(r *wire.Response) { text := "other"; r.Result.OperationId = &text })},
-		"missing operation":  {codeCrossed, framed(func(r *wire.Response) { r.Result.OperationId = nil })},
-		"fault of an effect": {codeUncorrelated, framed(func(r *wire.Response) { r.Result, r.Error = nil, &wire.Fault{Code: -32600, Message: "no"} })},
-		"neither":            {codeResponse, framed(func(r *wire.Response) { r.Result = nil })},
-		"malformed":          {codeViolation, raw(body(`{`))},
-		"duplicate key":      {codeViolation, raw(body(`{"jsonrpc":"2.0","jsonrpc":"2.0"}`))},
-		"unknown field":      {codeResponse, raw(body(`{"jsonrpc":"2.0","id":null,"extra":1}`))},
-		"empty frame":        {codeViolation, raw([]byte{0, 0, 0, 0})},
-		"oversized frame":    {codeViolation, raw([]byte{0, 0x10, 0, 1})},
+		"wrong id":          {codeCrossedID, framed(func(r *wire.Response) { r.Id, r.Result.RequestId = &other, other })},
+		"null id":           {codeCrossedID, framed(func(r *wire.Response) { r.Id = nil })},
+		"crossed request":   {codeCrossed, framed(func(r *wire.Response) { r.Result.RequestId = other })},
+		"wrong profile":     {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.ProfileId = "other" })},
+		"wrong generation":  {codeCrossed, framed(func(r *wire.Response) { r.Result.Context.BackendGeneration = "other" })},
+		"wrong operation":   {codeCrossed, framed(func(r *wire.Response) { text := "other"; r.Result.OperationId = &text })},
+		"missing operation": {codeCrossed, framed(func(r *wire.Response) { r.Result.OperationId = nil })},
+		"fault of an effect": {codeUncorrelated, framed(func(r *wire.Response) {
+			r.Result, r.Error = nil, &wire.Fault{
+				Code:    -32600,
+				Message: "no",
+			}
+		})},
+		"neither":         {codeResponse, framed(func(r *wire.Response) { r.Result = nil })},
+		"malformed":       {codeViolation, raw(body(`{`))},
+		"duplicate key":   {codeViolation, raw(body(`{"jsonrpc":"2.0","jsonrpc":"2.0"}`))},
+		"unknown field":   {codeResponse, raw(body(`{"jsonrpc":"2.0","id":null,"extra":1}`))},
+		"empty frame":     {codeViolation, raw([]byte{0, 0, 0, 0})},
+		"oversized frame": {codeViolation, raw([]byte{0, 0x10, 0, 1})},
 		// The wire takes neither for a response, so the Node adapter says so too.
 		"missing id":       {codeResponse, raw(body(`{"jsonrpc":"2.0","error":{"code":-32600,"message":"no"}}`))},
 		"not the protocol": {codeResponse, raw(body(`{"jsonrpc":"1.0","id":null,"error":{"code":-32600,"message":"no"}}`))},
@@ -319,7 +336,7 @@ func TestAnAnswerGivenTwiceEndsTheSession(t *testing.T) {
 
 func TestWhatCannotBeSentIsRefusedBeforeItTakesAPlace(t *testing.T) {
 	member, peer := joined(t)
-	for name, call := range map[string]client.MemberCall{
+	for name, call := range map[string]clientport.MemberCall{
 		"member method":       {Method: methodLeave, Body: []byte(`{}`)},
 		"core method":         {Method: "core.status", Body: []byte(`{}`)},
 		"unknown method":      {Method: "computer.nothing", Body: []byte(`{}`)},
@@ -417,7 +434,10 @@ func TestLeaveWaitsForTheOtherCallsButNotAReadThatWaits(t *testing.T) {
 
 // An answer that itself says the outcome is open marks the departure.
 func TestAnOpenOutcomeMarksTheDeparture(t *testing.T) {
-	for name, answer := range map[string][2]string{"status": {"unknown", ""}, "phase": {"ok", `{"phase":"outcome_unknown"}`}} {
+	for name, answer := range map[string][2]string{
+		"status": {"unknown", ""},
+		"phase":  {"ok", `{"phase":"outcome_unknown"}`},
+	} {
 		t.Run(name, func(t *testing.T) {
 			member, peer := joined(t)
 			out := start(bounded(t), member, write("op"))
@@ -493,7 +513,7 @@ func TestCloseLeavesNothingBehind(t *testing.T) {
 }
 
 // timed is a member whose waits the test ends, after the peer greeted it.
-func timed(t *testing.T) (client.Member, *peer, *fake.Timers) {
+func timed(t *testing.T) (clientport.Member, *peer, *fake.Timers) {
 	t.Helper()
 	listener, endpoint := listen(t)
 	accepted := make(chan *peer, 1)
@@ -591,7 +611,11 @@ func TestAnEarlierAnswerRenewsTheLease(t *testing.T) {
 // The engine holds a read about a Stop for up to 25 s, and the log is no reason
 // to give up a connection sooner: neither has a lease.
 func TestOnlyLeasedRequestsHaveALease(t *testing.T) {
-	for method, want := range map[string]bool{methodObserve: false, "operation.log.append": false, "computer.workspace.list": true} {
+	for method, want := range map[string]bool{
+		methodObserve:             false,
+		"operation.log.append":    false,
+		"computer.workspace.list": true,
+	} {
 		if got := (&pending{method: method}).leased(); got != want {
 			t.Errorf("%s: %v", method, got)
 		}

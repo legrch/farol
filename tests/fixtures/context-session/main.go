@@ -25,11 +25,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	continuitycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -113,17 +113,28 @@ func lay(directory, left string) error {
 		return err
 	}
 	binding := session.Binding{
-		OwnerID: "owner-desktop", TaskID: LeftTask, HostThreadID: LeftTask, SessionID: LeftTask,
-		ProviderProfileID: "profile-isolated-farol", ModelID: "chatgpt", Mode: "chatgpt",
+		OwnerID:           "owner-desktop",
+		TaskID:            LeftTask,
+		HostThreadID:      LeftTask,
+		SessionID:         LeftTask,
+		ProviderProfileID: "profile-isolated-farol",
+		ModelID:           "chatgpt",
+		Mode:              "chatgpt",
 	}
 	ctx := context.Background()
-	if err := kept.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}); err != nil || left == "settled" {
+	if err := kept.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}); err != nil || left == "settled" {
 		return err
 	}
 	layout := sessionrepo.Layout{Root: filepath.Join(directory, "context-continuity")}
 	attempt := retained.Attempt(session.Attempt{
-		OperationID: "operation-left", Binding: binding,
-		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
+		OperationID:    "operation-left",
+		Binding:        binding,
+		Source:         session.CanonicalHistory,
+		SourceBoundary: "message-left",
+		Phase:          session.PossibleSend,
 	})
 	if err := retained.Write(sessionrepo.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
 		return err
@@ -154,28 +165,34 @@ func (silent) Println(...any) {}
 
 // live is the owner of the live tasks under a state directory, without one a
 // registry that is never open.
-func live(directory string, contexts *continuity.Capability) (*registry.Service, error) {
-	parts := registry.Deps{Ready: func(context.Context) bool { return true }, Now: clock.System{}.Now, NewID: (&made{LeftTask, "session-left", "turn-left"}).New, Log: silent{},
-		Gate: &sync.Mutex{}, Contexts: contexts}
+func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Service, error) {
+	parts := registrysvc.Deps{
+		Ready:    func(context.Context) bool { return true },
+		Now:      clock.System{}.Now,
+		NewID:    (&made{LeftTask, "session-left", "turn-left"}).New,
+		Log:      silent{},
+		Gate:     &sync.Mutex{},
+		Contexts: contexts,
+	}
 	if directory == "" {
-		return registry.New(parts), nil
+		return registrysvc.New(parts), nil
 	}
 	repository, err := registryrepo.New(directory)
 	if err != nil {
 		return nil, err
 	}
 	parts.Repository = repository
-	parts.Lease, err = lease.NewAdmission(directory, fixtureBuild)
-	return registry.New(parts), err
+	parts.Lease, err = leaseclient.NewAdmission(directory, fixtureBuild)
+	return registrysvc.New(parts), err
 }
 
 // admit keeps the laid task in the registry, as the earlier version did.
-func admit(tasks *registry.Service) error {
+func admit(tasks *registrysvc.Service) error {
 	ctx := context.Background()
-	if _, err := tasks.Open(ctx, registry.OpenCommand{}); err != nil {
+	if _, err := tasks.Open(ctx, registrysvc.OpenCommand{}); err != nil {
 		return err
 	}
-	_, err := tasks.Admit(ctx, registry.AdmitCommand{})
+	_, err := tasks.Admit(ctx, registrysvc.AdmitCommand{})
 	return err
 }
 
@@ -216,7 +233,12 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 			return nil, nil, err
 		}
 	}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "context-session-generation", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    fixtureBuild,
+		ProfileID:  profile,
+		Generation: "context-session-generation",
+		Methods:    methods,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -224,10 +246,10 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 		ended()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if _, err := tasks.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
+		if _, err := tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
 			return err
 		}
-		_, err := tasks.Close(ctx, registry.CloseCommand{})
+		_, err := tasks.Close(ctx, registrysvc.CloseCommand{})
 		return err
 	}, nil
 }

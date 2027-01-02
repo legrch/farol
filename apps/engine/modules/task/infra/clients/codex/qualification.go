@@ -9,7 +9,10 @@ import (
 const FollowupSchemaKind = "codex-followup-schema/v1"
 
 type FollowupSchemaWitness struct {
-	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
+	Kind             string
+	Protocol         string
+	BaseSchemaSHA256 string
+	SchemaSHA256     string
 }
 
 // FollowupQualification is supplied only by trusted composition. It binds the

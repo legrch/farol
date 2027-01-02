@@ -47,8 +47,11 @@ func decode(content []byte) (conversation.Record, bool) {
 	}
 	// A missing key is an empty message, which does not unmarshal.
 	for key, value := range map[string]**string{
-		"state": &state, "operationId": &operation, "updatedAt": &at,
-		"conversationUrl": &address, "reason": &reason,
+		"state":           &state,
+		"operationId":     &operation,
+		"updatedAt":       &at,
+		"conversationUrl": &address,
+		"reason":          &reason,
 	} {
 		if json.Unmarshal(fields[key], value) != nil {
 			return conversation.Record{}, false

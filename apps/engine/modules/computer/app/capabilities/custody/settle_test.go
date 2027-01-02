@@ -6,13 +6,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // settlement is both answers of Settle.
 type settlement struct {
-	capability.KeyAnswer
+	capabilityport.KeyAnswer
 	Stored *bool
 }
 

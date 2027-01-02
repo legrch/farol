@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -33,9 +33,9 @@ var ErrUnbounded = failure.New(failure.Unavailable, "CODEX_HOST_DISCOVERY_FAILED
 // that name, injected because this layer may not reach it.
 type Deps struct {
 	Places      codex.Places
-	Files       client.Executables
-	Signatures  client.Signatures
-	Probe       client.CodexPick
+	Files       clientport.Executables
+	Signatures  clientport.Signatures
+	Probe       clientport.CodexPick
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
@@ -60,5 +60,10 @@ type Capability struct {
 
 // New is inert.
 func New(d Deps) *Capability {
-	return &Capability{d: d, mu: gate.New(), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
+	return &Capability{
+		d:         d,
+		mu:        gate.New(),
+		reads:     map[*begun]bool{},
+		qualified: map[measurement]codex.Probed{},
+	}
 }

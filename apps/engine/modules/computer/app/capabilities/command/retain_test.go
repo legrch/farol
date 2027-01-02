@@ -14,9 +14,16 @@ func capturedFixture(t *testing.T) (*harness, *Attempt, *commandfixture.Publishe
 	h := newHarness(t)
 	f := commandfixture.NewOwned(t, []byte("out"), nil, true)
 	commandfixture.Complete(t, f)
-	p := staged{Origin: commandfixture.Scope(), Service: f.S, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{
+		Origin:         commandfixture.Scope(),
+		Service:        f.S,
+		CollectionDone: make(chan struct{}),
+	}.Attempt()
 	h.stage("operation", p, false)
-	publisher := &commandfixture.Publisher{Digest: strings.Repeat("c", 64), L: &h.l.Held}
+	publisher := &commandfixture.Publisher{
+		Digest: strings.Repeat("c", 64),
+		L:      &h.l.Held,
+	}
 	h.journal = publisher
 	h.c = h.call()
 	return h, p, publisher

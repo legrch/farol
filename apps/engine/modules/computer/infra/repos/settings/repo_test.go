@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -50,7 +50,10 @@ func TestAConfirmationAndAnInterruptedCheckSurviveReopening(t *testing.T) {
 	current := first.With(key+"generation", 2.0).With(key+"tunnelId", "tunnel_fixture").
 		With(key+"credential", "stored").With(key+"confirmed", value).
 		With("setup.verify.outcomeUnknown", true)
-	if _, err := file.Save(repo.SaveParams{Document: current, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: current,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	before := saved(t, root)
@@ -65,33 +68,51 @@ func TestAConfirmationAndAnInterruptedCheckSurviveReopening(t *testing.T) {
 	if !loaded.Flag("setup.verify.outcomeUnknown") || string(document.Compact(loaded.At(key+"confirmed"))) != proof {
 		t.Fatal("lost the interrupted check or the connector confirmation")
 	}
-	if _, err := reopened.Save(repo.SaveParams{Document: loaded, Fence: repo.DocumentFence{}}); err != nil || saved(t, root) != before {
+	if _, err := reopened.Save(repoport.SaveParams{
+		Document: loaded,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil || saved(t, root) != before {
 		t.Fatal("the saved settings changed on restart", err)
 	}
 }
 
 func TestARefusedFenceWritesNothing(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	stop := errors.New("STOP")
 	refuse := func() error { return stop }
-	for _, fence := range []repo.DocumentFence{{BeforeWrite: refuse}, {BeforePublication: refuse}} {
-		attempted, err := file.Save(repo.SaveParams{Document: first.With("revision", uint64(2)), Fence: fence})
+	for _, fence := range []repoport.DocumentFence{{BeforeWrite: refuse}, {BeforePublication: refuse}} {
+		attempted, err := file.Save(repoport.SaveParams{
+			Document: first.With("revision", uint64(2)),
+			Fence:    fence,
+		})
 		if attempted || !errors.Is(err, stop) || saved(t, root) != string(document.File(first)) {
 			t.Fatal(attempted, err)
 		}
 	}
-	if attempted, err := file.Save(repo.SaveParams{Document: first.With("extra", 1.0), Fence: repo.DocumentFence{}}); attempted || err == nil {
+	if attempted, err := file.Save(repoport.SaveParams{
+		Document: first.With("extra", 1.0),
+		Fence:    repoport.DocumentFence{},
+	}); attempted || err == nil {
 		t.Fatal("another shape was written")
 	}
 	large := first.With("tasks", strings.Repeat("x", maximum))
-	if attempted, err := file.Save(repo.SaveParams{Document: large, Fence: repo.DocumentFence{}}); attempted || !errors.Is(err, domain.ErrSettingsTooLarge) {
+	if attempted, err := file.Save(repoport.SaveParams{
+		Document: large,
+		Fence:    repoport.DocumentFence{},
+	}); attempted || !errors.Is(err, domain.ErrSettingsTooLarge) {
 		t.Fatal(err)
 	}
 	file.Fence()
-	if attempted, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); attempted || !errors.Is(err, domain.ErrSettingsWriteUnknown) {
+	if attempted, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); attempted || !errors.Is(err, domain.ErrSettingsWriteUnknown) {
 		t.Fatal(err)
 	}
 }

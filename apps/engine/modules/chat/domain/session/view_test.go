@@ -10,13 +10,35 @@ func TestViews(t *testing.T) {
 	open := s
 	open.operation = &Operation{Request: Request{Source: RetainedAgent}}
 	for name, c := range map[string]struct {
-		got, want View
+		got  View
+		want View
 	}{
-		"the last completed source": {s.View(), View{Epoch: 1, Phase: OutcomeUnknown, Source: CanonicalHistory, Code: code}},
-		"the open source":           {open.View(), View{Epoch: 1, Phase: OutcomeUnknown, Source: RetainedAgent, Code: code}},
-		"none":                      {New(Binding{}).View(), View{Epoch: 1, Phase: Active}},
-		"a code of the context":     {Unreadable("CONTEXT_SESSION_CORRUPT"), View{Epoch: 1, Phase: Blocked, Code: "CONTEXT_SESSION_CORRUPT"}},
-		"another error":             {Unreadable("open x: denied"), View{Epoch: 1, Phase: Blocked, Code: StateUnreadable}},
+		"the last completed source": {s.View(), View{
+			Epoch:  1,
+			Phase:  OutcomeUnknown,
+			Source: CanonicalHistory,
+			Code:   code,
+		}},
+		"the open source": {open.View(), View{
+			Epoch:  1,
+			Phase:  OutcomeUnknown,
+			Source: RetainedAgent,
+			Code:   code,
+		}},
+		"none": {New(Binding{}).View(), View{
+			Epoch: 1,
+			Phase: Active,
+		}},
+		"a code of the context": {Unreadable("CONTEXT_SESSION_CORRUPT"), View{
+			Epoch: 1,
+			Phase: Blocked,
+			Code:  "CONTEXT_SESSION_CORRUPT",
+		}},
+		"another error": {Unreadable("open x: denied"), View{
+			Epoch: 1,
+			Phase: Blocked,
+			Code:  StateUnreadable,
+		}},
 	} {
 		if c.got != c.want {
 			t.Error(name, c.got)

@@ -15,13 +15,35 @@ func TestASampleIsJudgedByTheRuntimeItNames(t *testing.T) {
 		ready bool
 		want  connector.Verdict
 	}{
-		"healthy":                        {tunnel.State{Running: true, RuntimeGeneration: "mine"}, true, connector.TransportHealthy},
-		"not answering":                  {tunnel.State{Running: true, RuntimeGeneration: "mine"}, false, connector.TransportUnreachable},
-		"another runtime":                {tunnel.State{Running: true, RuntimeGeneration: "other"}, true, connector.TransportUnknown},
-		"a known exit":                   {tunnel.State{RuntimeGeneration: "mine", Exit: &tunnel.Exit{Exited: true, Code: &code}}, false, connector.TransportExited},
-		"an exit of unknown end":         {tunnel.State{Running: true, RuntimeGeneration: "mine", Exit: &tunnel.Exit{}}, false, connector.TransportUnknown},
-		"no runtime is not unknown":      {tunnel.State{}, false, connector.TransportUnreachable},
-		"another runtime, not answering": {tunnel.State{Running: true, RuntimeGeneration: "other"}, false, connector.TransportUnknown},
+		"healthy": {tunnel.State{
+			Running:           true,
+			RuntimeGeneration: "mine",
+		}, true, connector.TransportHealthy},
+		"not answering": {tunnel.State{
+			Running:           true,
+			RuntimeGeneration: "mine",
+		}, false, connector.TransportUnreachable},
+		"another runtime": {tunnel.State{
+			Running:           true,
+			RuntimeGeneration: "other",
+		}, true, connector.TransportUnknown},
+		"a known exit": {tunnel.State{
+			RuntimeGeneration: "mine",
+			Exit: &tunnel.Exit{
+				Exited: true,
+				Code:   &code,
+			},
+		}, false, connector.TransportExited},
+		"an exit of unknown end": {tunnel.State{
+			Running:           true,
+			RuntimeGeneration: "mine",
+			Exit:              &tunnel.Exit{},
+		}, false, connector.TransportUnknown},
+		"no runtime is not unknown": {tunnel.State{}, false, connector.TransportUnreachable},
+		"another runtime, not answering": {tunnel.State{
+			Running:           true,
+			RuntimeGeneration: "other",
+		}, false, connector.TransportUnknown},
 	} {
 		s := serve(t)
 		s.owner.state, s.owner.ready = test.state, test.ready
@@ -37,7 +59,10 @@ func TestAProbeCutShortIsNoSample(t *testing.T) {
 	s := serve(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cut := &cutting{owner: s.owner, cancel: cancel}
+	cut := &cutting{
+		owner:  s.owner,
+		cancel: cancel,
+	}
 	s.Capability.owner = cut
 	if got, sampled := sampleOf(ctx, s.Capability, "mine"); sampled {
 		t.Fatal(got)

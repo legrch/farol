@@ -6,24 +6,45 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
-func (r *recorded) Approve(_ context.Context, in intent.ApproveRequest) (*intent.ApproveResponse, error) {
+func (r *recorded) Approve(_ context.Context, in intentpeer.ApproveRequest) (*intentpeer.ApproveResponse, error) {
 	r.said = in
-	return &intent.ApproveResponse{}, r.err
+	return &intentpeer.ApproveResponse{}, r.err
 }
 
 func TestApproveKeepsTheWholeRequestAndError(t *testing.T) {
 	owner := &recorded{}
 	p := New(owner, nil, nil)
-	same := intent.Receipt(receipt)
-	want := intent.ApproveRequest{OperationID: "b", Receipt: same, ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2}
-	if err := p.Approve(ctx, "b", receipt, "key", approval.AccountObservation{State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2}); err != nil || !reflect.DeepEqual(owner.said, want) {
+	same := intentpeer.Receipt(receipt)
+	want := intentpeer.ApproveRequest{
+		OperationID:           "b",
+		Receipt:               same,
+		ConfirmedPrincipalKey: "key",
+		State:                 "observed",
+		Source:                "page",
+		PrincipalKey:          "key",
+		ObservedAtMillis:      1,
+		ExpiresAtMillis:       2,
+	}
+	if err := p.Approve(ctx, "b", receipt, "key", approval.AccountObservation{
+		State:            "observed",
+		Source:           "page",
+		PrincipalKey:     "key",
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  2,
+	}); err != nil || !reflect.DeepEqual(owner.said, want) {
 		t.Errorf("%+v %v", owner.said, err)
 	}
 	owner.err = errLost
-	if err := p.Approve(ctx, "b", receipt, "key", approval.AccountObservation{State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2}); err != errLost {
+	if err := p.Approve(ctx, "b", receipt, "key", approval.AccountObservation{
+		State:            "observed",
+		Source:           "page",
+		PrincipalKey:     "key",
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  2,
+	}); err != errLost {
 		t.Error(err)
 	}
 }

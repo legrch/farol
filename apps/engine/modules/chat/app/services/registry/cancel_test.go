@@ -18,13 +18,22 @@ func running(t *testing.T) (*world, string) {
 func TestCancelIssuesATicketAndWritesNothing(t *testing.T) {
 	w, id := running(t)
 	saves, revision := w.disk.saves, w.read().Revision
-	result := must[*CancelResult](t)(w.s.Cancel(background, CancelCommand{ID: id, TurnID: w.turnOf(id)}))
+	result := must[*CancelResult](t)(w.s.Cancel(background, CancelCommand{
+		ID:     id,
+		TurnID: w.turnOf(id),
+	}))
 	if result.Ticket == "" || result.Revision != revision || w.disk.saves != saves {
 		t.Fatalf("%+v", result)
 	}
 	quiet := w.admit()
-	_, err := w.s.Cancel(background, CancelCommand{ID: quiet, TurnID: w.turnOf(quiet)})
+	_, err := w.s.Cancel(background, CancelCommand{
+		ID:     quiet,
+		TurnID: w.turnOf(quiet),
+	})
 	refused(t, err, domain.ErrIdle)
-	_, err = w.s.Cancel(background, CancelCommand{ID: "other", TurnID: "other"})
+	_, err = w.s.Cancel(background, CancelCommand{
+		ID:     "other",
+		TurnID: "other",
+	})
 	refused(t, err, domain.ErrConversationMissing)
 }

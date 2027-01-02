@@ -12,15 +12,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	consentcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
+	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 )
 
 // A missing dependency would only show at the first admission, after its operation
@@ -87,7 +87,13 @@ type page struct {
 
 // standing is where a turn stands between its page steps. Busy: work in flight
 // holds the question off.
-type standing struct{ Busy, Ended, Unsent, Released, Unknown bool }
+type standing struct {
+	Busy     bool
+	Ended    bool
+	Unsent   bool
+	Released bool
+	Unknown  bool
+}
 
 func (p *page) PrepareNext(_ context.Context, deadline uint64) (*turn.TurnBinding, error) {
 	p.said, p.deadlines = append(p.said, "next"), append(p.deadlines, deadline)
@@ -100,29 +106,29 @@ func (p *page) PrepareNext(_ context.Context, deadline uint64) (*turn.TurnBindin
 		return &turn.TurnBinding{TurnID: handle}, nil
 	}
 	if p.full {
-		return nil, capability.ErrFull
+		return nil, capabilityport.ErrFull
 	}
-	if p.nextErr != nil && !errors.Is(p.nextErr, client.ErrNotHandedOut) {
+	if p.nextErr != nil && !errors.Is(p.nextErr, clientport.ErrNotHandedOut) {
 		return nil, p.nextErr
 	}
 	return &turn.TurnBinding{TurnID: p.next}, p.nextErr
 }
 
-func (*page) Create(context.Context, conversation.Input) (capability.LiveConversation, error) {
+func (*page) Create(context.Context, conversation.Input) (capabilityport.LiveConversation, error) {
 	return nil, errStep
 }
 
-func (*page) CreateAuthorized(context.Context, conversation.Input, capability.SendAuthorization) (capability.LiveConversation, error) {
+func (*page) CreateAuthorized(context.Context, conversation.Input, capabilityport.SendAuthorization) (capabilityport.LiveConversation, error) {
 	return nil, errStep
 }
 
-func (*page) Follow(context.Context, capability.LiveConversation, conversation.Input) (capability.LiveConversation, error) {
+func (*page) Follow(context.Context, capabilityport.LiveConversation, conversation.Input) (capabilityport.LiveConversation, error) {
 	return nil, errStep
 }
 
 // paged is the conversation of one turn over that page.
 type paged struct {
-	capability.LiveConversation
+	capabilityport.LiveConversation
 	page   *page
 	handle string
 }
@@ -141,9 +147,13 @@ func (l paged) WithConversation(ctx context.Context, inspect func(conversation.S
 		return p.standErr
 	}
 	if p.at.Busy {
-		return capability.ErrBusy
+		return capabilityport.ErrBusy
 	}
-	state := conversation.State{HasResult: p.at.Ended, Unsent: p.at.Unsent, Released: p.at.Released}
+	state := conversation.State{
+		HasResult: p.at.Ended,
+		Unsent:    p.at.Unsent,
+		Released:  p.at.Released,
+	}
 	if p.at.Unknown {
 		state.Phase = string(turn.Unknown)
 	}
@@ -166,7 +176,9 @@ func (l paged) Send(ctx context.Context, deadline uint64) error {
 	return p.sendErr
 }
 
-type ticking struct{ now uint64 }
+type ticking struct {
+	now uint64
+}
 
 func (c *ticking) NowMillis() uint64 { c.now += 1000; return c.now }
 
@@ -176,7 +188,10 @@ func sender(t *testing.T, turns *page) *Capability {
 	service := newRegistry(t).Capability
 	service.parts.Conversations, service.parts.Clock = turns, &ticking{}
 	for _, handle := range []string{"turn", "older", "other", "one", "two", "first", "second"} {
-		if err := service.Retain(handle, turn.TurnBinding{TurnID: handle}, paged{page: turns, handle: handle}, nil); err != nil {
+		if err := service.Retain(handle, turn.TurnBinding{TurnID: handle}, paged{
+			page:   turns,
+			handle: handle,
+		}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -186,7 +201,9 @@ func sender(t *testing.T, turns *page) *Capability {
 func TestACapabilityNeedsItsPagesConversationsAndClock(t *testing.T) {
 	whole := newRegistry(t).parts
 	for name, drop := range map[string]func(*Deps){
-		"pages": func(d *Deps) { d.Pages = nil }, "turns": func(d *Deps) { d.Conversations = nil }, "clock": func(d *Deps) { d.Clock = nil },
+		"pages": func(d *Deps) { d.Pages = nil },
+		"turns": func(d *Deps) { d.Conversations = nil },
+		"clock": func(d *Deps) { d.Clock = nil },
 	} {
 		parts := whole
 		drop(&parts)
@@ -208,7 +225,7 @@ func TestAnUnknownHandleReachesNothing(t *testing.T) {
 		"frame":   func() error { _, err := r.AcknowledgeFrame(ctx, "none", 0); return err },
 		"retain":  func() error { return r.Retain("none", turn.TurnBinding{}, nil, nil) },
 	} {
-		if err := call(); err != capability.ErrHandleRefused {
+		if err := call(); err != capabilityport.ErrHandleRefused {
 			t.Fatal(name, err)
 		}
 	}
@@ -241,9 +258,11 @@ func TestNoUseOfARetainedTurnHoldsTheRegistry(t *testing.T) {
 
 // unmodelled binds without a model, whose recheck is tested apart from the account
 // and the conversation here.
-type unmodelled struct{ capability.ConversationConsent }
+type unmodelled struct {
+	capabilityport.ConversationConsent
+}
 
-func (u unmodelled) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+func (u unmodelled) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
 	cmd.Model = nil
 	return u.ConversationConsent.Bind(cmd)
 }
@@ -261,32 +280,76 @@ func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error
 
 // refusing is a grant whose owner refuses it before any inspection: one it never
 // minted is invalid, and a copy of the one it retains is stale.
-type refusing struct{ refusal error }
+type refusing struct {
+	refusal error
+}
 
 func (r refusing) WithCurrent(context.Context, account.Scope, string, approval.AccountObservation, func(account.Approval) error) error {
 	return r.refusal
 }
 
 func chatAccountAuthorizationInput() conversation.Input {
-	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "controlled-model", Effort: "low", Mode: "standard"}
+	chosen := selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: strings.Repeat("c", 64),
+		ModelID:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
 	return conversation.Input{
-		Binding:   turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1},
-		Required:  selection.RequiredControls{Model: true, Effort: true, Mode: true},
-		Selection: chosen, Prompt: "Controlled useful conversation",
-		Resolution: selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationID: "configured", Resolved: chosen},
+		Binding: turn.TurnBinding{
+			ProfileID:         "profile",
+			BackendGeneration: "backend",
+			OwnerID:           "owner",
+			SessionID:         "session",
+			TaskID:            "task",
+			TaskEpoch:         1,
+			ParticipantID:     "participant",
+			TurnID:            "turn",
+			OperationID:       "operation",
+			TurnGeneration:    1,
+		},
+		Required: selection.RequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		Selection: chosen,
+		Prompt:    "Controlled useful conversation",
+		Resolution: selection.ModelResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      strings.Repeat("a", 64),
+			TranslationID:     "configured",
+			Resolved:          chosen,
+		},
 	}
 }
 
 func chatAccountAuthorizationScope(b turn.TurnBinding) account.Scope {
-	return account.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return account.Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+	}
 }
 
 func chatAccountAuthorizationObservation() approval.AccountObservation {
 	s := accountSnapshot()
-	return approval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
+	return approval.AccountObservation{
+		State:            s.State,
+		Source:           s.Source,
+		PrincipalKey:     s.PrincipalKey,
+		ObservedAtMillis: s.ObservedAtMillis,
+		ExpiresAtMillis:  s.ExpiresAtMillis,
+	}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*capability.ApprovedAccount, *approvalcap.Capability, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*capabilityport.ApprovedAccount, *approvalcap.Capability, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
@@ -300,19 +363,25 @@ func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*capab
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &capability.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
+	return &capabilityport.ApprovedAccount{
+		Grant:      grant,
+		ApprovalID: approvalID,
+	}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, principal *capability.ApprovedAccount, input conversation.Input) capability.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, principal *capabilityport.ApprovedAccount, input conversation.Input) capabilityport.SendAuthorization {
 	t.Helper()
-	a, err := guard(unmodelled{consent.New(model.Client{})}, approved{account: *principal, model: "captured"}, input.Binding, input.Selection.AccountID)
+	a, err := guard(unmodelled{consentcap.New(modelclient.Client{})}, approved{
+		account: *principal,
+		model:   "captured",
+	}, input.Binding, input.Selection.AccountID)
 	if err != nil || a == nil {
 		t.Fatal("capture authorization", a, err)
 	}
 	return a
 }
 
-func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input conversation.Input, a capability.SendAuthorization) capability.LiveConversation {
+func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input conversation.Input, a capabilityport.SendAuthorization) capabilityport.LiveConversation {
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.
@@ -347,7 +416,10 @@ func chatAccountAuthorizationPrepare(t *testing.T, f *chatFixture, binding turn.
 	if err != nil || named == nil || *named != binding {
 		t.Fatal("prepare exact Chat turn", named, err)
 	}
-	return preparedTurn{Binding: *named, ConversationID: f.physical.prepared}
+	return preparedTurn{
+		Binding:        *named,
+		ConversationID: f.physical.prepared,
+	}
 }
 
 // orderedGate records every acquisition of one of the two owner gates.
@@ -380,7 +452,7 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			candidate := &copied
 			switch variant {
 			case "nil-account":
-				copied = capability.ApprovedAccount{}
+				copied = capabilityport.ApprovedAccount{}
 			case "nil-grant":
 				copied.Grant = nil
 			case "empty-approval-id":
@@ -418,7 +490,10 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			case "invalid-binding-id":
 				b.TaskID = "bad\nid"
 			}
-			if a, err := guard(unmodelled{consent.New(model.Client{})}, approved{account: *candidate, model: "captured"}, b, selected); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
+			if a, err := guard(unmodelled{consentcap.New(modelclient.Client{})}, approved{
+				account: *candidate,
+				model:   "captured",
+			}, b, selected); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
 				t.Fatal("invalid capture acquired authorization", a, err)
 			}
 		})
@@ -434,7 +509,7 @@ func TestChatAccountAuthorizationRejectsNilAndUnissuedCurrent(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		ctx     context.Context
-		current capability.SendCurrent
+		current capabilityport.SendCurrent
 		want    string
 	}{
 		{"nil-context", nil, unissued{}, "chat_account_authorization_invalid"},
@@ -483,7 +558,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			}
 			a := chatAccountAuthorizationCapture(t, principal, input)
 			calls := 0
-			h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+			h := chatAccountAuthorizationPromote(t, f, input, capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 				calls++
 				return a(ctx, current)
 			}))
@@ -577,7 +652,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			a := chatAccountAuthorizationCapture(t, principal, original)
 			calls := 0
 			var refused error
-			h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+			h := chatAccountAuthorizationPromote(t, f, input, capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 				calls++
 				refused = a(ctx, current)
 				return refused
@@ -613,7 +688,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 			input.Selection.AccountID = strings.Repeat("d", 64)
 			principal.ApprovalID, principal.Grant = "unapproved", nil
 			calls := 0
-			captured := capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+			captured := capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 				calls++
 				return a(ctx, current)
 			})
@@ -689,9 +764,9 @@ func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *
 	input := chatAccountAuthorizationInput()
 	principal, _, _ := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 	a := chatAccountAuthorizationCapture(t, principal, input)
-	var retained capability.SendCurrent
+	var retained capabilityport.SendCurrent
 	calls := 0
-	h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+	h := chatAccountAuthorizationPromote(t, f, input, capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		calls++
 		if calls == 1 {
 			retained = current
@@ -742,7 +817,7 @@ func TestChatAccountAuthorizationFollowMayReuseOriginalTurnIDAtNewGeneration(t *
 	principal, _, _ := chatAccountAuthorizationApproval(t, chatAccountAuthorizationScope(input.Binding))
 	a := chatAccountAuthorizationCapture(t, principal, input)
 	calls := 0
-	first := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+	first := chatAccountAuthorizationPromote(t, f, input, capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		calls++
 		return a(ctx, current)
 	}))
@@ -796,9 +871,15 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var log, authorized []string
-	f := newChatFixtureGate(t, ctx, &orderedGate{name: "chat", log: &log})
+	f := newChatFixtureGate(t, ctx, &orderedGate{
+		name: "chat",
+		log:  &log,
+	})
 	input := chatAccountAuthorizationInput()
-	owner, err := approvalcap.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
+	owner, err := approvalcap.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{
+		name: "account",
+		log:  &log,
+	}, &accountClock{now: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -806,8 +887,11 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &capability.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
-	h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
+	a := chatAccountAuthorizationCapture(t, &capabilityport.ApprovedAccount{
+		Grant:      grant,
+		ApprovalID: "ordered-approval",
+	}, input)
+	h := chatAccountAuthorizationPromote(t, f, input, capabilityport.SendAuthorization(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)
 		authorized = slices.Clone(log)
@@ -832,14 +916,17 @@ func TestGuardRefusesAnAdmissionWithoutACaptureOrAGuard(t *testing.T) {
 	refused := errors.New("bind refused")
 	for name, c := range map[string]struct {
 		consent *scriptedConsent
-		model   capability.CapturedModel
+		model   capabilityport.CapturedModel
 		want    error
 	}{
 		"no capture": {&scriptedConsent{}, nil, errAuthorizationInvalid},
 		"no guard":   {&scriptedConsent{mute: true}, "captured", errAuthorizationInvalid},
 		"refused":    {&scriptedConsent{bindErr: refused}, "captured", refused},
 	} {
-		if a, err := guard(c.consent, approved{account: *principal, model: c.model}, input.Binding, input.Selection.AccountID); a != nil || err != c.want {
+		if a, err := guard(c.consent, approved{
+			account: *principal,
+			model:   c.model,
+		}, input.Binding, input.Selection.AccountID); a != nil || err != c.want {
 			t.Fatal(name, a, err)
 		}
 	}

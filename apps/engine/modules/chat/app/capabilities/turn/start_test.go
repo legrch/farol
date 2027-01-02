@@ -8,9 +8,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	consentcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -47,17 +47,27 @@ func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selectio
 	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
-	return &selection.Capture{Selection: selection.Selection{AccountID: "account", ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation", Resolved: selection.Selection{ModelID: "stale"}}, Required: selection.RequiredControls{Model: true}}, nil
+	return &selection.Capture{
+		Selection: selection.Selection{
+			AccountID: "account",
+			ModelID:   "model",
+		},
+		Resolution: selection.ModelResolution{
+			TranslationID: "translation",
+			Resolved:      selection.Selection{ModelID: "stale"},
+		},
+		Required: selection.RequiredControls{Model: true},
+	}, nil
 }
 
-func (s *steps) Open(account.Scope, client.AccountClock) (capability.AccountOwner, error) {
+func (s *steps) Open(account.Scope, clientport.AccountClock) (capabilityport.AccountOwner, error) {
 	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (capability.AccountGrant, error) {
+func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (capabilityport.AccountGrant, error) {
 	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
@@ -71,7 +81,7 @@ func (s *steps) WithCurrent(_ context.Context, _ account.Scope, _ string, _ appr
 	return inspect(account.Approval{})
 }
 
-func (s *steps) Correlate(selection.Capture, account.Approval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
+func (s *steps) Correlate(selection.Capture, account.Approval, approval.AccountObservation, uint64) (clientport.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
@@ -91,7 +101,7 @@ func build(t *testing.T, s *steps, change ...func(*Deps)) *registry {
 	r := newRegistry(t)
 	r.chats.admitting = func() { r.chats.err = s.enter("admit") }
 	parts := r.parts
-	parts.Resolver, parts.Owners, parts.Consent, parts.Clock = s, s, consent.New(s), s
+	parts.Resolver, parts.Owners, parts.Consent, parts.Clock = s, s, consentcap.New(s), s
 	parts.NewID = func() (string, error) {
 		if err := s.enter("identify"); err != nil {
 			return "", err
@@ -109,7 +119,7 @@ func build(t *testing.T, s *steps, change ...func(*Deps)) *registry {
 	return r
 }
 
-func run(t *testing.T, s *steps) (*capability.StartedTurn, error) {
+func run(t *testing.T, s *steps) (*capabilityport.StartedTurn, error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -139,7 +149,14 @@ func TestStartAdmitsOnlyAfterEveryEarlierStep(t *testing.T) {
 // Only the resolution, an approval with a code of its own and the capture refuse:
 // all three precede any admission.
 func TestStartStopsAtTheFailedStepAndRefusesOnlyWhatIsKnown(t *testing.T) {
-	for step, code := range map[string]string{"resolve": errStep.Error(), "open": "", "identify": "", "approve": "", "capture": "chat_start_model_capture_invalid", "admit": ""} {
+	for step, code := range map[string]string{
+		"resolve":  errStep.Error(),
+		"open":     "",
+		"identify": "",
+		"approve":  "",
+		"capture":  "chat_start_model_capture_invalid",
+		"admit":    "",
+	} {
 		s := &steps{fail: step}
 		out, err := run(t, s)
 		var refused *domain.TurnRefusal
@@ -147,7 +164,10 @@ func TestStartStopsAtTheFailedStepAndRefusesOnlyWhatIsKnown(t *testing.T) {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
-	s := &steps{fail: "approve", with: domain.ApprovalCode("chat_account_refused")}
+	s := &steps{
+		fail: "approve",
+		with: domain.ApprovalCode("chat_account_refused"),
+	}
 	out, err := run(t, s)
 	var refused *domain.TurnRefusal
 	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_account_refused" || !errors.Is(err, s.with) {
@@ -156,7 +176,10 @@ func TestStartStopsAtTheFailedStepAndRefusesOnlyWhatIsKnown(t *testing.T) {
 }
 
 func TestStartCancellationAroundAdmissionIsUnconfirmed(t *testing.T) {
-	for step, want := range map[string]string{"capture": approving, "admit": order} {
+	for step, want := range map[string]string{
+		"capture": approving,
+		"admit":   order,
+	} {
 		s := &steps{cancel: step}
 		out, err := run(t, s)
 		if out != nil || err != errUnconfirmed || strings.Join(s.trace, " ") != want {
@@ -178,10 +201,10 @@ func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
 // capability never does.
 type silent struct {
 	scriptedConsent
-	asked capability.CaptureModelCommand
+	asked capabilityport.CaptureModelCommand
 }
 
-func (s *silent) Capture(_ context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (s *silent) Capture(_ context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	s.asked = cmd
 	return nil, nil
 }
@@ -197,8 +220,13 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	}
 	// The capture is asked under the approval just minted and the facts it was
 	// minted on.
-	asked, scope := consents.asked, account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != capability.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != scope || asked.Observation != cmd.Observation || asked.Clock != client.AccountClock(s) {
+	asked, scope := consents.asked, account.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+	}
+	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != capabilityport.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != scope || asked.Observation != cmd.Observation || asked.Clock != clientport.AccountClock(s) {
 		t.Fatal("capture left the approved admission", asked)
 	}
 }
@@ -206,8 +234,14 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 // Without a guard no Send of the conversation would be checked.
 func TestStartNeverAdmitsAConversationItGotNoGuardFor(t *testing.T) {
 	r, refused := newRegistry(t), errors.New("bind refused")
-	for operation, bindErr := range map[string]error{"mute": nil, "refusing": refused} {
-		*r.consent = scriptedConsent{mute: true, bindErr: bindErr}
+	for operation, bindErr := range map[string]error{
+		"mute":     nil,
+		"refusing": refused,
+	} {
+		*r.consent = scriptedConsent{
+			mute:    true,
+			bindErr: bindErr,
+		}
 		want := bindErr
 		if want == nil {
 			want = errAuthorizationInvalid

@@ -18,7 +18,12 @@ func TestCanonicalFollowsLinks(t *testing.T) {
 	if err := os.Symlink(file, link); err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]string{link: file, file: file, filepath.Join(directory, "none"): "", "codex": ""} {
+	for path, want := range map[string]string{
+		link:                             file,
+		file:                             file,
+		filepath.Join(directory, "none"): "",
+		"codex":                          "",
+	} {
 		if got := (Codex{}).Canonical(t.Context(), path); got != want {
 			t.Error(path, got)
 		}

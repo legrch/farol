@@ -10,11 +10,39 @@ import (
 )
 
 func samplePlan() Plan {
-	return Plan{Executable: Pin{Path: "/usr/bin/bash", SHA256: strings.Repeat("a", 64)}, Arguments: []string{"-c", "true"},
-		Environment: []string{"LANG=C"}, Cwd: "/work/project/src", System: []string{"/usr"}, Files: []File{{Path: "/dev/null", Write: true}},
-		Roots:   []Tree{{Path: "/work/project", Device: 1, Inode: 2, Access: Write}, {Path: "/work/tools", Device: 1, Inode: 3, Access: Read}},
-		Scratch: Tree{Path: "/tmp/farol-shell-1", Device: 1, Inode: 4, Access: Private},
-		Shields: []Shield{{Path: "/home/owner/.farol"}, {Path: "/opt/farol/farol", WriteOnly: true}}, Budget: time.Minute}
+	return Plan{
+		Executable: Pin{
+			Path:   "/usr/bin/bash",
+			SHA256: strings.Repeat("a", 64),
+		},
+		Arguments:   []string{"-c", "true"},
+		Environment: []string{"LANG=C"},
+		Cwd:         "/work/project/src",
+		System:      []string{"/usr"},
+		Files: []File{{
+			Path:  "/dev/null",
+			Write: true,
+		}},
+		Roots: []Tree{{
+			Path:   "/work/project",
+			Device: 1,
+			Inode:  2,
+			Access: Write,
+		}, {
+			Path:   "/work/tools",
+			Device: 1,
+			Inode:  3,
+			Access: Read,
+		}},
+		Scratch: Tree{
+			Path:   "/tmp/farol-shell-1",
+			Device: 1,
+			Inode:  4,
+			Access: Private,
+		},
+		Shields: []Shield{{Path: "/home/owner/.farol"}, {Path: "/opt/farol/farol", WriteOnly: true}},
+		Budget:  time.Minute,
+	}
 }
 
 func TestPlanCheckRefusesWhatTheKernelCannotEnforce(t *testing.T) {

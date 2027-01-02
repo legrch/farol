@@ -52,7 +52,11 @@ func Preparation(err, deadline, cancelled error) error {
 			code = "PROCESS_OUTCOME_UNKNOWN"
 		}
 	}
-	return &domain.ProcessFailure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
+	return &domain.ProcessFailure{
+		Code:                code,
+		Unknown:             unsure,
+		NativeRefusalReason: reason,
+	}
 }
 
 // Refused maps one engine call's error to a process Failure: an authority
@@ -75,7 +79,10 @@ func Classify(err error) error {
 	if errors.As(err, &native) && validCode(native.Code) {
 		return native
 	}
-	return &domain.ProcessFailure{Code: "PROCESS_UNAVAILABLE", Unknown: true}
+	return &domain.ProcessFailure{
+		Code:    "PROCESS_UNAVAILABLE",
+		Unknown: true,
+	}
 }
 
 // validCode accepts a closed public code: upper-case letters, then letters,

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // Current copies the selection in ONE visit of the publication, then binds it to
@@ -15,13 +15,13 @@ import (
 // gates and performs no IO, clock callback, Task or Chat reentry or wait on the
 // effects gate. Known identical metadata may be republished without replacing a
 // retained Task client; a withdrawn or unknown root cannot.
-func (p Client) Current(ctx context.Context, hostID, scratch string) (codex.AuthoritySnapshot, error) {
-	var snapshot, none codex.AuthoritySnapshot
+func (p Client) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+	var snapshot, none codexclient.AuthoritySnapshot
 	// An ended caller or a route that names no read visits nothing.
 	if p.published == nil || p.valid == nil || p.selectRoute == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
 		return none, domain.ErrUnavailable
 	}
-	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publicationpeer.Current) error {
 		selected, err := p.selectRoute(held)
 		if err != nil {
 			return err
@@ -32,7 +32,7 @@ func (p Client) Current(ctx context.Context, hostID, scratch string) (codex.Auth
 		snapshot = *selected
 		return nil
 	})
-	if errors.Is(err, publication.ErrUnavailable) {
+	if errors.Is(err, publicationpeer.ErrUnavailable) {
 		err = domain.ErrUnavailable
 	}
 	if err != nil {

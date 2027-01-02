@@ -25,5 +25,8 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 		return nil, err
 	}
 	jobs, more := process.RecentJobs(jobs)
-	return &ListResult{Jobs: jobs, More: more}, nil
+	return &ListResult{
+		Jobs: jobs,
+		More: more,
+	}, nil
 }

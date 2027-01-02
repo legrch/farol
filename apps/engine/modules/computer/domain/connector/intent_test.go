@@ -4,8 +4,12 @@ import "testing"
 
 func TestStartIntent(t *testing.T) {
 	for _, test := range []struct {
-		intent                                       StartIntent
-		repair, reserved, resume, automatic, byFarol bool
+		intent    StartIntent
+		repair    bool
+		reserved  bool
+		resume    bool
+		automatic bool
+		byFarol   bool
 	}{
 		{StartByOwner, false, false, false, false, false},
 		{RepairByOwner, true, false, false, false, false},

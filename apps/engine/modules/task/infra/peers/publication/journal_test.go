@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 )
 
 // stored is a repository of a commit below a real folder that the publication
@@ -37,7 +37,7 @@ func stored(t *testing.T) (*agentCase, task.Binding) {
 			t.Fatal(err)
 		}
 	}
-	root, err := git.Client{}.Repository(context.Background(), repository)
+	root, err := gitclient.Client{}.Repository(context.Background(), repository)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,10 @@ func stored(t *testing.T) (*agentCase, task.Binding) {
 
 func TestJournalGrantReadsStoredWorkAndNothingElse(t *testing.T) {
 	ctx := context.Background()
-	for name, journalOnly := range map[string]bool{"Workspace only": false, "journal only": true} {
+	for name, journalOnly := range map[string]bool{
+		"Workspace only": false,
+		"journal only":   true,
+	} {
 		c, binding := stored(t)
 		c.approval.JournalOnly = journalOnly
 		c.publish()
@@ -79,7 +82,7 @@ func TestJournalGrantReadsStoredWorkAndNothingElse(t *testing.T) {
 			t.Fatal(name, "another binding", err)
 		}
 		// No client can be made of a selection that names no program.
-		if _, err := codex.NewNative().Clients.Open(grant.Selection, func(context.Context, task.Binding) error { return nil },
+		if _, err := codexclient.NewNative().Clients.Open(grant.Selection, func(context.Context, task.Binding) error { return nil },
 			func(context.Context, task.Intent) error { return nil }); err == nil {
 			t.Fatal(name, "a client was made")
 		}
@@ -114,7 +117,7 @@ func TestEachChangedFactEndsAJournalGrant(t *testing.T) {
 		"computer generation": func(c *agentCase, _ task.Binding) { c.approval.Generation++; c.publish() },
 		"workspace gone":      func(c *agentCase, _ task.Binding) { c.approval.Workspaces = nil; c.publish() },
 		"origin":              func(c *agentCase, _ task.Binding) { c.src.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase, _ task.Binding) { c.src.current = publication.Current{Revision: 4} },
+		"withdrawn":           func(c *agentCase, _ task.Binding) { c.src.current = publicationpeer.Current{Revision: 4} },
 		"window over":         func(c *agentCase, _ task.Binding) { c.now = c.now.Add(stopWindow) },
 		"folder replaced": func(_ *agentCase, b task.Binding) {
 			if err := os.Rename(b.Writer.Path, b.Writer.Path+"-was"); err != nil {

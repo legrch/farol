@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -14,7 +14,7 @@ const lateBudget = 9 * time.Second
 // Open answers the lifetime, opening it on the first call. A failed opening is
 // not tried again, and nothing opens after Retire. A lifetime answered beside an
 // error is still retired.
-func (c *Capability) Open() (capability.Profile, error) {
+func (c *Capability) Open() (capabilityport.Profile, error) {
 	c.mu.Lock()
 	opening, ended := c.opening, c.ended
 	first := opening == nil && !ended

@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -11,5 +11,5 @@ import (
 type ReadRoute interface {
 	Select(context.Context, authority.Binding, authority.Capability) (ExecutionAccessRepository, error)
 	SelectCatalogue(context.Context, authority.Binding) (ExecutionAccessRepository, error)
-	Native() client.Workspace
+	Native() clientport.Workspace
 }

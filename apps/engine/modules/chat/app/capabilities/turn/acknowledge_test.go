@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // An acknowledgement that failed, also one that was held off, stays unknown.
@@ -20,7 +20,7 @@ func TestAcknowledgementsReachTheirTurnAndKeepItsErrors(t *testing.T) {
 	if len(ran) != 1 || ran[0] != "acknowledge" {
 		t.Fatal(ran)
 	}
-	live.err = capability.ErrBusy
+	live.err = capabilityport.ErrBusy
 	if err := r.Acknowledge(ctx, handle, ""); err != live.err {
 		t.Fatal(err)
 	}

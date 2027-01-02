@@ -7,8 +7,11 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 // deadline, authority or native qualification.
 type ShellInput struct {
 	// Client is set by the service from its slot, never by a request.
-	Client                                   identity.Client
-	KeepStdinOpen                            bool
-	WorkspaceID, RelativeCwd, Command, Stdin string
-	Write                                    bool
+	Client        identity.Client
+	KeepStdinOpen bool
+	WorkspaceID   string
+	RelativeCwd   string
+	Command       string
+	Stdin         string
+	Write         bool
 }

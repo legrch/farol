@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -36,7 +36,8 @@ type Repo struct {
 	activeStopID     string // only a fresh confirmed first BeginStop can set it; never restored
 	stopWithdrawn    bool   // one original connector withdrawal attempt; never restored
 	inheritedStopID  string // the entry that was unfinished when this store opened
-	poisoned, closed bool
+	poisoned         bool
+	closed           bool
 
 	// earlier names the participants that were already saved when this store
 	// opened: an earlier holder of its lock admitted them, and that holder ended.
@@ -45,7 +46,7 @@ type Repo struct {
 	removed map[string]bool
 }
 
-var _ repo.AccessRepository = (*Repo)(nil)
+var _ repoport.AccessRepository = (*Repo)(nil)
 
 // CommitFailure preserves the distinction between an unavailable owner and a
 // possibly published authority update. Its Error text uses the existing safe
@@ -80,8 +81,9 @@ func OutcomeUnknown(err error) bool {
 }
 
 type Status struct {
-	Revision, Generation uint64
-	ApprovalPresent      bool
+	Revision        uint64
+	Generation      uint64
+	ApprovalPresent bool
 }
 
 // Create starts with no approval and no participants. It cannot replace an
@@ -118,7 +120,11 @@ func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk
 	if err != nil {
 		return nil, err
 	}
-	s := &Repo{binding: b, disk: d, clock: now}
+	s := &Repo{
+		binding: b,
+		disk:    d,
+		clock:   now,
+	}
 	fail := func(primary error) (*Repo, error) {
 		return nil, refuse(primary, d.close())
 	}

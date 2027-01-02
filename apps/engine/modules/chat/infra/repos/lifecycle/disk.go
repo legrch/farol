@@ -9,10 +9,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	"golang.org/x/sys/unix"
+
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 const claimName = "chat-lifecycle.claim"
@@ -22,11 +23,13 @@ const snapshotName = "chat-lifecycle.json"
 // Close. O_EXCL supplies cross-instance ownership even after a crash. Flock is
 // additional lifetime serialization, never a stale/PID/time stealing mechanism.
 type disk struct {
-	root                       Root
-	dir, claim                 int
-	dirIdentity, claimIdentity unix.Stat_t
-	closed                     bool
-	closeErr                   error
+	root          Root
+	dir           int
+	claim         int
+	dirIdentity   unix.Stat_t
+	claimIdentity unix.Stat_t
+	closed        bool
+	closeErr      error
 }
 
 func openDisk(ctx context.Context, root Root) (*disk, error) {
@@ -54,7 +57,11 @@ func openClaim(ctx context.Context, root Root, retired bool) (*disk, error) {
 	if err != nil {
 		return nil, failure(Refused, false)
 	}
-	d := &disk{root: root, dir: fd, claim: -1}
+	d := &disk{
+		root:  root,
+		dir:   fd,
+		claim: -1,
+	}
 	fail := func(c Code, unknown bool) (*disk, error) {
 		if d.close() != nil {
 			unknown = true
@@ -72,7 +79,7 @@ func openClaim(ctx context.Context, root Root, retired bool) (*disk, error) {
 	if !retired {
 		// Before the first create: a fresh session owns the whole root. The lock
 		// goes with d.dir, which close releases after the claim.
-		if fresh.Share(ctx, fd) != nil {
+		if freshrepo.Share(ctx, fd) != nil {
 			if ctx.Err() != nil {
 				return fail(Cancelled, false)
 			}

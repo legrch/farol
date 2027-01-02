@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/tests/support/changes"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -39,7 +39,12 @@ func recorded(t *testing.T, name string) *document.Object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []struct{ Name, Text string } }
+	var table struct {
+		Cases []struct {
+			Name string
+			Text string
+		}
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -67,18 +72,25 @@ type world struct {
 	answers  map[string]string
 	hooks    map[string]func()
 
-	closed, configuring, fresh, running, unresolved bool
+	closed      bool
+	configuring bool
+	fresh       bool
+	running     bool
+	unresolved  bool
 	// resourcesEnded is the context of the resources read as it ended, as are
 	// probeEnded of the client's probe and doctorEnded of its doctor.
-	resourcesEnded, probeEnded, doctorEnded error
-	pending                                 bool
-	reserved, claimed                       bool
+	resourcesEnded error
+	probeEnded     error
+	doctorEnded    error
+	pending        bool
+	reserved       bool
+	claimed        bool
 	// ownerless: nobody can say who holds the reservation.
 	ownerless bool
 	// directory is where the app now has its resources, /code where empty.
 	directory string
 	// configured is the MCP command the client was last configured with.
-	configured client.TunnelMCP
+	configured clientport.TunnelMCP
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared  bool
 	binding *identity.Binding
@@ -90,26 +102,48 @@ type world struct {
 	ids        int
 	verdicts   []connector.Verdict
 	generation string
-	opened     []capability.OpenRequest
-	orders     []capability.CloseOrder
+	opened     []capabilityport.OpenRequest
+	orders     []capabilityport.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
 }
 
 func newWorld(t *testing.T, name string) (*world, *Capability) {
 	t.Helper()
-	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
-	w.binding = &identity.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
-		RuntimeID: "runtime", ConnectorGeneration: "1"}
+	w := &world{
+		document: recorded(t, name),
+		answers:  map[string]string{},
+		hooks:    map[string]func(){},
+	}
+	w.binding = &identity.Binding{
+		BuildID:             build,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "1",
+	}
 	return w, w.service()
 }
 
 // service is one process's owner over the world.
 func (w *world) service() *Capability {
 	return New(Deps{
-		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
-		Samples: w, Keys: w, Desktop: w, Recovery: w, Log: w,
-		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
+		Records:     w,
+		Reservation: w,
+		Slot:        w,
+		Stops:       w,
+		Lifecycle:   w,
+		Session:     sessions{w},
+		Tunnel:      tunnels{w},
+		Samples:     w,
+		Keys:        w,
+		Desktop:     w,
+		Recovery:    w,
+		Log:         w,
+		MCP: clientport.TunnelMCP{
+			Program: "/farol",
+			Command: "computer-mcp",
+		},
 		Root:    func() (string, bool) { return "root", true },
 		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
@@ -167,7 +201,7 @@ func (w *world) call(event string) string {
 
 // held is the tunnel owner's word for a client it does not own.
 func held() error {
-	return failure.New(failure.Unknown, client.TunnelEarlierClient)
+	return failure.New(failure.Unknown, clientport.TunnelEarlierClient)
 }
 
 func (w *world) port(event string) error {
@@ -198,22 +232,37 @@ func (w *world) Withheld(context.Context) bool { return w.withheld }
 
 func (w *world) change(event string, write settings.Change) connector.Recorded {
 	if w.call(event) != "" {
-		return connector.Recorded{Status: connector.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
+		return connector.Recorded{
+			Status:   connector.RecordUnknown,
+			Code:     codeWrite,
+			Document: w.Current(nil),
+		}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next, err := write(w.document)
 	if err != nil {
-		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.document}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     err.Error(),
+			Document: w.document,
+		}
 	}
 	w.document = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 // events names each record of a start but that of the runtime, which is named
 // with its state.
-var events = map[string]string{"publishStop": "stopped", "recordCredential": "credential",
-	"selectApp": "app", "selectClient": "client"}
+var events = map[string]string{
+	"publishStop":      "stopped",
+	"recordCredential": "credential",
+	"selectApp":        "app",
+	"selectClient":     "client",
+}
 
 // Record names the change and applies it, unless the call is scripted to fail.
 func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
@@ -290,14 +339,20 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	case "poisoned":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, errors.New("unreadable")
 	case "released":
-		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
+		return journal.StopLedger{
+			Released: "left",
+			Entries:  []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}},
+		}, nil
 	}
 	return journal.StopLedger{}, errors.New("unreadable")
 }
 func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
 func (w *world) revision() connector.StartRevision {
-	return connector.StartRevision{Lifetime: "host", Stop: w.stops}
+	return connector.StartRevision{
+		Lifetime: "host",
+		Stop:     w.stops,
+	}
 }
 
 // foreign is a Stop somebody else asks for.
@@ -348,23 +403,33 @@ func (w *world) ConfirmStop(_ context.Context, seen connector.StartRevision) err
 	return err
 }
 
-type sessions struct{ w *world }
+type sessions struct {
+	w *world
+}
 
-func (s sessions) Open(ctx context.Context, openRequest capability.OpenRequest) (capability.Opened, error) {
+func (s sessions) Open(ctx context.Context, openRequest capabilityport.OpenRequest) (capabilityport.Opened, error) {
 	s.w.opened = append(s.w.opened, openRequest)
 	switch s.w.call("open") {
 	case "":
 	case "bare":
-		return capability.Opened{}, nil
+		return capabilityport.Opened{}, nil
 	default:
-		return capability.Opened{}, errors.New("an answer nobody classified")
+		return capabilityport.Opened{}, errors.New("an answer nobody classified")
 	}
 	if ctx.Err() != nil {
-		return capability.Opened{}, ctx.Err()
+		return capabilityport.Opened{}, ctx.Err()
 	}
-	s.w.binding = &identity.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: openRequest.RuntimeID, ConnectorGeneration: "1"}
-	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
+	s.w.binding = &identity.Binding{
+		BuildID:             build,
+		ProfileID:           "profile",
+		BackendGeneration:   "successor",
+		RuntimeID:           openRequest.RuntimeID,
+		ConnectorGeneration: "1",
+	}
+	return capabilityport.Opened{
+		LaunchFile:   "/launch",
+		LaunchSHA256: build,
+	}, nil
 }
 
 func (s sessions) Binding() (identity.Binding, bool) {
@@ -402,12 +467,15 @@ func (s sessions) Last() connector.Session {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	if s.w.binding != nil {
-		return connector.Session{Binding: *s.w.binding, Open: true}
+		return connector.Session{
+			Binding: *s.w.binding,
+			Open:    true,
+		}
 	}
 	return s.w.ended
 }
 
-func (s sessions) Close(_ context.Context, order capability.CloseOrder) (connector.Closure, error) {
+func (s sessions) Close(_ context.Context, order capabilityport.CloseOrder) (connector.Closure, error) {
 	s.w.mu.Lock()
 	s.w.orders = append(s.w.orders, order)
 	s.w.mu.Unlock()
@@ -419,7 +487,13 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (connect
 	defer s.w.mu.Unlock()
 	closure := connector.Closure{}
 	if answer != "nothing" && s.w.binding != nil {
-		closure = connector.Closure{Closed: true, OperationID: "closed", Digest: "digest", Binding: *s.w.binding, Recovery: "settled"}
+		closure = connector.Closure{
+			Closed:      true,
+			OperationID: "closed",
+			Digest:      "digest",
+			Binding:     *s.w.binding,
+			Recovery:    "settled",
+		}
 		if answer == "crossed" {
 			closure.Binding.BackendGeneration = "other"
 		} else if answer != "" {
@@ -427,13 +501,18 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (connect
 		}
 	}
 	if s.w.binding != nil {
-		s.w.ended = connector.Session{Binding: *s.w.binding, Ended: order.Ended}
+		s.w.ended = connector.Session{
+			Binding: *s.w.binding,
+			Ended:   order.Ended,
+		}
 	}
 	s.w.binding = nil
 	return closure, nil
 }
 
-type tunnels struct{ w *world }
+type tunnels struct {
+	w *world
+}
 
 func (c tunnels) Probe(ctx context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
 	err := c.w.port("probe")
@@ -442,10 +521,13 @@ func (c tunnels) Probe(ctx context.Context, selection tunnel.Selection) (*tunnel
 	if err = errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
-	return &tunnel.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+	return &tunnel.Probed{
+		Executable: *selection.Expected,
+		Version:    "1.2.3",
+	}, nil
 }
 func (c tunnels) Verify(context.Context, tunnel.Executable) error { return c.w.port("verify") }
-func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c tunnels) Configure(ctx context.Context, configuration clientport.TunnelConfiguration) error {
 	c.w.configured = configuration.MCP
 	switch answer := c.w.call("configure"); answer {
 	case "":
@@ -462,7 +544,7 @@ func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfi
 	c.w.call("profile-write")
 	return nil
 }
-func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (c tunnels) Doctor(ctx context.Context, doctor clientport.TunnelDoctor) error {
 	c.w.asked("diagnosing")
 	if err := doctor.Check(ctx); err != nil {
 		return err
@@ -478,7 +560,7 @@ func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	}
 	return errors.New("synthetic")
 }
-func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (c tunnels) Start(ctx context.Context, start clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	// The owner prepares before it asks its last question.
 	if hook := c.w.hooks["preparing"]; hook != nil {
 		hook()
@@ -501,7 +583,10 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		if start.Wait != nil && start.Wait(ctx) != nil {
 			return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
 		}
-		return &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+		return &clientport.TunnelStarted{
+			Outcome:           clientport.TunnelUnreachable,
+			RuntimeGeneration: strings.Repeat("f", 64),
+		}, nil
 	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
@@ -515,13 +600,19 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		c.w.running = false
 		return nil, held()
 	case "unknown":
-		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+		return &clientport.TunnelStarted{
+			Outcome:           clientport.TunnelUnknown,
+			RuntimeGeneration: strings.Repeat("f", 64),
+		}, nil
 	}
 	if start.Check(ctx) != nil {
 		// The client runs: the wait ended and what came of it is not known.
 		return nil, failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
 	}
-	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	return &clientport.TunnelStarted{
+		Outcome:           clientport.TunnelReady,
+		RuntimeGeneration: strings.Repeat("f", 64),
+	}, nil
 }
 func (c tunnels) Stop() error {
 	err := c.w.port("tunnel-stop")
@@ -539,7 +630,10 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() tunnel.State {
 	c.w.mu.Lock()
-	seen, hook := tunnel.State{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	seen, hook := tunnel.State{
+		Running:    c.w.running,
+		Unresolved: c.w.unresolved,
+	}, c.w.hooks["tunnel-state"]
 	c.w.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -571,17 +665,24 @@ func (w *world) Reference(context.Context) (string, bool, error) {
 func (w *world) Facts() host.Facts {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return host.Facts{Closed: w.closed, Configuring: w.configuring, Fresh: w.fresh}
+	return host.Facts{
+		Closed:      w.closed,
+		Configuring: w.configuring,
+		Fresh:       w.fresh,
+	}
 }
 
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (w *world) Resources(ctx context.Context) (client.TunnelResources, error) {
+func (w *world) Resources(ctx context.Context) (clientport.TunnelResources, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
 	// An ended read fails, as the real one does.
-	return client.TunnelResources{Executable: "/run", Directory: cmp.Or(w.directory, "/code")}, errors.Join(err, ctx.Err())
+	return clientport.TunnelResources{
+		Executable: "/run",
+		Directory:  cmp.Or(w.directory, "/code"),
+	}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {
@@ -594,7 +695,9 @@ func (w *world) runtime(t *testing.T) *connector.Runtime {
 }
 
 // concluded is a labelled double of what the launch concluded.
-type concluded struct{ fence *connector.FenceRecovery }
+type concluded struct {
+	fence *connector.FenceRecovery
+}
 
 func (c concluded) Fence() *connector.FenceRecovery { return c.fence }
 

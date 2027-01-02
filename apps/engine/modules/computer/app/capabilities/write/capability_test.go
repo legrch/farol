@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -18,14 +18,22 @@ func TestWriterOfKeepsEveryOwner(t *testing.T) {
 	if got := WriterOf[Records](nil, false, nil, nil); got != (Writer{}) {
 		t.Fatal("an absent owner", got)
 	}
-	var absent *struct{ Records }
+	var absent *struct {
+		Records
+	}
 	if got := WriterOf(absent, true, nil, nil); got != (Writer{}) {
 		t.Fatal("an absent owner's records", got)
 	}
-	records := &struct{ Records }{}
-	engine, digester := &struct{ capability.MutationEngine }{}, struct{ client.MutationDigester }{}
+	records := &struct {
+		Records
+	}{}
+	engine, digester := &struct {
+		capabilityport.MutationEngine
+	}{}, struct {
+		clientport.MutationDigester
+	}{}
 	got := WriterOf(records, true, engine, digester)
-	if got.Records != Records(records) || !got.Joined || got.Engine != capability.MutationEngine(engine) || got.Digester != client.MutationDigester(digester) {
+	if got.Records != Records(records) || !got.Joined || got.Engine != capabilityport.MutationEngine(engine) || got.Digester != clientport.MutationDigester(digester) {
 		t.Fatal("writer", got)
 	}
 }
@@ -46,17 +54,21 @@ func TestEditingAndServingTheRootAreDistinct(t *testing.T) {
 }
 
 // unreadRecords is a ledger whose views cannot be read.
-type unreadRecords struct{ repo.ConnectorLedger }
+type unreadRecords struct {
+	repoport.ConnectorLedger
+}
 
-func (unreadRecords) Mutations() (repo.Ledger[*Attempt], error) { return nil, errors.New("no view") }
+func (unreadRecords) Mutations() (repoport.Ledger[*Attempt], error) {
+	return nil, errors.New("no view")
+}
 
 // ownRecords is a ledger with the fake view of its edits.
 type ownRecords struct {
-	repo.ConnectorLedger
-	view repo.Ledger[*Attempt]
+	repoport.ConnectorLedger
+	view repoport.Ledger[*Attempt]
 }
 
-func (r ownRecords) Mutations() (repo.Ledger[*Attempt], error) { return r.view, nil }
+func (r ownRecords) Mutations() (repoport.Ledger[*Attempt], error) { return r.view, nil }
 
 // editLedger is the view of one root's edits.
 type editLedger struct {
@@ -68,24 +80,33 @@ type editLedger struct {
 }
 
 type editRecord struct {
-	attempt          *Attempt
-	pending, settled bool
-	failure          error
-	rested           bool
+	attempt *Attempt
+	pending bool
+	settled bool
+	failure error
+	rested  bool
 }
 
 // over are the attempts of a root whose own ledger is l.
 func over(l *editLedger) *Capability {
-	return New(Deps{Writer: func() Writer { return Writer{Records: ownRecords{view: l}, Joined: true} }})
+	return New(Deps{Writer: func() Writer {
+		return Writer{
+			Records: ownRecords{view: l},
+			Joined:  true,
+		}
+	}})
 }
 
 func newLedger() *editLedger { return &editLedger{records: map[string]*editRecord{}} }
 
-func (l *editLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *editLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repo.LedgerHeld[*Attempt]) {
+	l.With(func(held repoport.LedgerHeld[*Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
-			l.records[a.OperationID] = &editRecord{attempt: a.Attempt, pending: true}
+			l.records[a.OperationID] = &editRecord{
+				attempt: a.Attempt,
+				pending: true,
+			}
 		}
 	})
 	if refusal != ledger.Admitted {
@@ -95,7 +116,7 @@ func (l *editLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) 
 	return refusal, l.claim
 }
 
-func (l *editLedger) With(fn func(repo.LedgerHeld[*Attempt])) {
+func (l *editLedger) With(fn func(repoport.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(editHeld{ledger: l})
@@ -103,7 +124,7 @@ func (l *editLedger) With(fn func(repo.LedgerHeld[*Attempt])) {
 
 // editHeld answers what the attempts ask of a held ledger.
 type editHeld struct {
-	repo.LedgerHeld[*Attempt]
+	repoport.LedgerHeld[*Attempt]
 	ledger *editLedger
 }
 
@@ -121,17 +142,22 @@ func (h editHeld) Entry(id string) ledger.Entry {
 	if r.attempt != nil {
 		owner = r.attempt.Client()
 	}
-	return ledger.Entry{Client: owner, Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
+	return ledger.Entry{
+		Client:  owner,
+		Phase:   ledger.PhaseOf(r.pending, r.settled),
+		Earlier: r.rested || r.attempt.Earlier(),
+		Rested:  r.rested,
+	}
 }
 
 func (h editHeld) Failure(id string) error { return h.ledger.records[id].failure }
 
-func (h editHeld) Finish(p repo.LedgerFinishParams) {
+func (h editHeld) Finish(p repoport.LedgerFinishParams) {
 	r := h.ledger.records[p.ID]
 	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h editHeld) Settle(p repo.SettleParams) { h.ledger.records[p.ID].settled = p.Settled }
+func (h editHeld) Settle(p repoport.SettleParams) { h.ledger.records[p.ID].settled = p.Settled }
 
 func (h editHeld) State() *ledger.State { return &h.ledger.state }
 
@@ -147,8 +173,15 @@ func requireCode(t *testing.T, err error, code string) {
 }
 
 func TestFixtureBuildsTheAttempt(t *testing.T) {
-	engine := &struct{ capability.MutationAttempt }{}
-	a := Fixture{Workspace: "work", Path: "note.md", Generation: 7, Engine: engine}.Attempt()
+	engine := &struct {
+		capabilityport.MutationAttempt
+	}{}
+	a := Fixture{
+		Workspace:  "work",
+		Path:       "note.md",
+		Generation: 7,
+		Engine:     engine,
+	}.Attempt()
 	if a.Workspace() != "work" || a.Path() != "note.md" || a.Generation() != 7 || a.Unran() || a.Earlier() || (*Attempt)(nil).Unran() || (*Attempt)(nil).Earlier() {
 		t.Fatal("fixture attempt differs")
 	}
@@ -156,12 +189,19 @@ func TestFixtureBuildsTheAttempt(t *testing.T) {
 
 // Fixture supplies ledger records without running the engine.
 type Fixture struct {
-	Workspace, Path string
-	Generation      uint64
-	Engine          capability.MutationAttempt
+	Workspace  string
+	Path       string
+	Generation uint64
+	Engine     capabilityport.MutationAttempt
 }
 
 // Attempt is a new attempt in the fixture's state.
 func (f Fixture) Attempt() *Attempt {
-	return &Attempt{client: identity.ChatGPT, workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
+	return &Attempt{
+		client:     identity.ChatGPT,
+		workspace:  f.Workspace,
+		path:       f.Path,
+		generation: f.Generation,
+		engine:     f.Engine,
+	}
 }

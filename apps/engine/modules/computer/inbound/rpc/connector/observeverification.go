@@ -9,7 +9,8 @@ import (
 )
 
 var observing = invocation.Call[wire.ComputerConnectorVerificationQuery, *computerv1.ConnectorVerificationState]{
-	Response: "ComputerConnectorVerificationState", Ended: ended[wire.ComputerConnectorVerificationQuery],
+	Response: "ComputerConnectorVerificationState",
+	Ended:    ended[wire.ComputerConnectorVerificationQuery],
 }
 
 // ObserveVerification answers that the connection stands. The trusted desktop

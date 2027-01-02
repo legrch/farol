@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
-type cataloguePolicyStub struct{ policy *policy.Policy }
+type cataloguePolicyStub struct {
+	policy *policy.Policy
+}
 
 func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*policy.Policy, error) {
 	if len(raw) > 0 {
@@ -41,14 +43,43 @@ func (d catalogueDecoderStub) ModelOrder(raw []byte, _ string) ([]string, error)
 	}
 	return d.order, d.orderErr
 }
-func described(d client.TaskModelPolicyDecoder, config []byte, harness string, catalogue []byte, decoder client.TaskModelCatalogueDecoder) (*DescribeResult, error) {
-	return New(Deps{Policy: policycap.New(policycap.Deps{Decoder: d}), Catalogue: decoder}).Describe(context.Background(), DescribeQuery{Config: config, Harness: harness, Catalogue: catalogue})
+func described(d clientport.TaskModelPolicyDecoder, config []byte, harness string, catalogue []byte, decoder clientport.TaskModelCatalogueDecoder) (*DescribeResult, error) {
+	return New(Deps{
+		Policy:    policycap.New(policycap.Deps{Decoder: d}),
+		Catalogue: decoder,
+	}).Describe(context.Background(), DescribeQuery{
+		Config:    config,
+		Harness:   harness,
+		Catalogue: catalogue,
+	})
 }
 func catalogueFixture() (*policy.Policy, *catalogueDecoderStub) {
 	effort := "high"
-	configured := &policy.Policy{DefaultHarness: "codex", Harnesses: map[string]policy.Harness{"codex": {DefaultModel: "alias", Models: map[string]policy.Model{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	configured := &policy.Policy{
+		DefaultHarness: "codex",
+		Harnesses: map[string]policy.Harness{"codex": {
+			DefaultModel: "alias",
+			Models: map[string]policy.Model{"alias": {
+				Model:         "runtime",
+				DefaultEffort: &effort,
+			}},
+		}},
+	}
 	observedEffort := "low"
-	decoder := &catalogueDecoderStub{catalogue: codex.RuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []codex.RuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
+	decoder := &catalogueDecoderStub{
+		catalogue: codex.RuntimeCatalogue{
+			Status: "ready",
+			Source: "model/list",
+			Scope:  "test",
+			Models: []codex.RuntimeModel{{
+				ID:               "one",
+				Model:            "runtime",
+				SupportedEfforts: []string{"high"},
+				DefaultEffort:    &observedEffort,
+			}},
+		},
+		order: []string{"alias"},
+	}
 	return configured, decoder
 }
 func TestCatalogueDefensiveCopies(t *testing.T) {
@@ -99,7 +130,10 @@ func TestCatalogueRejectsInvalidAdapterOrder(t *testing.T) {
 }
 func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 	configured, decoder := catalogueFixture()
-	for _, service := range []*Service{nil, New(Deps{Catalogue: decoder}), New(Deps{Policy: policycap.New(policycap.Deps{}), Catalogue: decoder})} {
+	for _, service := range []*Service{nil, New(Deps{Catalogue: decoder}), New(Deps{
+		Policy:    policycap.New(policycap.Deps{}),
+		Catalogue: decoder,
+	})} {
 		if _, err := service.Describe(context.Background(), DescribeQuery{Harness: "codex"}); err == nil || err.Error() != CatalogueUnavailable {
 			t.Fatalf("nil service %v", err)
 		}
@@ -113,7 +147,21 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 			t.Fatalf("harness %q: %v", harness, err)
 		}
 	}
-	invalid := []codex.RuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
+	invalid := []codex.RuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {
+		Status: "ready",
+		Source: "bad",
+		Scope:  "x",
+	}, {
+		Status:     "ready",
+		Source:     "model/list",
+		Scope:      "x",
+		ObservedAt: -1,
+	}, {
+		Status:     "ready",
+		Source:     "model/list",
+		Scope:      "x",
+		ObservedAt: 9007199254740992,
+	}}
 	for _, observed := range invalid {
 		decoder.catalogue = observed
 		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != catalogueInvalid {

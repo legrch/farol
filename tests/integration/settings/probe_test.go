@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"sync"
@@ -15,16 +14,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	probepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	computerprobepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
+	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	probeapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
+	taskprobepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -37,7 +38,7 @@ type carrying struct {
 	last *settings.Controls
 }
 
-func (c *carrying) Carry(_ context.Context, facts *peer.DocumentFacts, _ authority.Approval) (any, error) {
+func (c *carrying) Carry(_ context.Context, facts *peerport.DocumentFacts, _ authority.Approval) (any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.last = nil; facts != nil {
@@ -92,7 +93,10 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	must(t, mkdir(directory))
 	path, digest := stand(t, directory)
 	client := probeclient.New(filepath.Join(directory, "scratch"))
-	proven, err := client.Pick(t.Context(), path, &codex.Expected{Path: path, SHA256: digest})
+	proven, err := client.Pick(t.Context(), path, &codex.Expected{
+		Path:   path,
+		SHA256: digest,
+	})
 	must(t, err)
 	must(t, os.Remove(filepath.Join(directory, "started")))
 	c.choose(proven)
@@ -100,12 +104,27 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
-	next := settingscap.New(settingscap.Deps{BuildID: "build", Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d,
-		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
-		Codex: probepeer.Client{Task: probeapi.New(probe.New(probe.Deps{Probe: client}))}})
+	next := settingscap.New(settingscap.Deps{
+		BuildID:     "build",
+		Documents:   c.file,
+		Held:        c.file.Held(),
+		Timers:      systemclock.System{},
+		History:     d,
+		Tasks:       d,
+		Delivery:    true,
+		WithTimeout: context.WithTimeout,
+		NewID:       func() string { return composedComputer },
+		Now:         time.Now,
+		Codex:       computerprobepeer.Client{Task: taskprobepeer.New(probesvc.New(probesvc.Deps{Probe: client}))},
+	})
 	next.Initialize(t.Context(), false)
-	next.Attach(documentcap.New(documentcap.Deps{Root: c.root,
-		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
+	next.Attach(documentcap.New(documentcap.Deps{
+		Root:  c.root,
+		Gate:  &sync.Mutex{},
+		Tasks: tasks,
+		NewID: envelope.NewID,
+		Now:   time.Now,
+	}))
 	next.Enable(t.Context(), true)
 	published := next.Publish(t.Context(), settingscap.Left{})
 	if published.Status != settingscap.Done || published.Served.Kind != settings.ServedGranted {
@@ -154,8 +173,16 @@ func (c *composed) choose(proven codex.Probed) {
 		"execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex","computerGeneration":1,"hostGeneration":1,
 		"approvedAt":"2026-10-04T09:00:00.000Z","expiresAt":1791104400000}`)
 	for _, edit := range []settings.Change{
-		settings.RecordHost(settings.Host{ExecutablePath: proven.Path, ExecutableSHA256: proven.SHA256, Version: proven.Version, Protocol: proven.Protocol,
-			SchemaSHA256: proven.SchemaSHA256, BuildID: composedBuild, TaskSource: evidence, SelectedPath: proven.Path}, "2026-12-28T09:00:00.000Z"),
+		settings.RecordHost(settings.Host{
+			ExecutablePath:   proven.Path,
+			ExecutableSHA256: proven.SHA256,
+			Version:          proven.Version,
+			Protocol:         proven.Protocol,
+			SchemaSHA256:     proven.SchemaSHA256,
+			BuildID:          composedBuild,
+			TaskSource:       evidence,
+			SelectedPath:     proven.Path,
+		}, "2026-12-28T09:00:00.000Z"),
 		func(d *document.Object) (*document.Object, error) {
 			return d.With("nativeHosts.taskRoute", route).With("revision", d.Count("revision")+1), nil
 		},

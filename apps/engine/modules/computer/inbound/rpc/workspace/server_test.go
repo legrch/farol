@@ -15,9 +15,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -27,8 +30,6 @@ import (
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // opened binds every method of the service on a registry of its own, as boot does.
@@ -53,7 +54,13 @@ func workspaceMethods() protoreflect.MethodDescriptors {
 
 // typed is what boot gives a connector of the opened methods.
 func typed(opened map[string]rpc.Method) Typed {
-	return Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened)}
+	return Typed{
+		Read:      Read(opened),
+		List:      List(opened),
+		Search:    Search(opened),
+		Catalogue: Catalogue(opened),
+		Bootstrap: Bootstrap(opened),
+	}
 }
 
 // A registered method that is not listed is opened nowhere: it has no desktop
@@ -100,7 +107,11 @@ func TestTheListRefusesOneNameForTwoMethodsAndAnAbsentMethod(t *testing.T) {
 	const twin = "/farol.computer.v1.WorkspaceService/Twin"
 	server := connect.NewServer()
 	New().Register(server)
-	server.Register(connect.Method{Spec: connect.Spec{Procedure: twin, StreamType: connect.StreamTypeUnary, Schema: workspaceMethods().ByName("Read")}})
+	server.Register(connect.Method{Spec: connect.Spec{
+		Procedure:  twin,
+		StreamType: connect.StreamTypeUnary,
+		Schema:     workspaceMethods().ByName("Read"),
+	}})
 	if opened, err := rpc.Bind(server, OuterName, computerv1connect.WorkspaceServiceReadProcedure, twin); opened != nil || err == nil || !strings.Contains(err.Error(), "computer.workspace.read") {
 		t.Error("one name for two methods", opened, err)
 	}
@@ -134,8 +145,14 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 			t.Errorf("the wire has no method %q", name)
 		}
 	}
-	kinds := map[string]protoreflect.Kind{"id": protoreflect.StringKind, "string": protoreflect.StringKind, "text": protoreflect.StringKind, "decimal": protoreflect.Uint64Kind, "uint32": protoreflect.Uint32Kind,
-		"boolean": protoreflect.BoolKind}
+	kinds := map[string]protoreflect.Kind{
+		"id":      protoreflect.StringKind,
+		"string":  protoreflect.StringKind,
+		"text":    protoreflect.StringKind,
+		"decimal": protoreflect.Uint64Kind,
+		"uint32":  protoreflect.Uint32Kind,
+		"boolean": protoreflect.BoolKind,
+	}
 	// The wire says json for what it has no type for. The contract has the type.
 	free := map[string]struct {
 		of   string
@@ -198,13 +215,13 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 // that are doubles.
 type readWorkspace struct {
 	files.Unasked
-	result  client.ReadResponse
+	result  clientport.ReadResponse
 	err     error
 	calls   int
-	request client.ReadRequest
+	request clientport.ReadRequest
 }
 
-func (w *readWorkspace) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (w *readWorkspace) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	w.calls++
 	w.request = r
 	if w.err != nil {
@@ -213,60 +230,135 @@ func (w *readWorkspace) Read(_ context.Context, r client.ReadRequest) (*client.R
 	return &w.result, nil
 }
 
-func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, client.ReadRequest) error {
+func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
 	return nil
 }
 
-func (w *readWorkspace) BindReadDiagnostic(_ client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
+func (w *readWorkspace) BindReadDiagnostic(_ clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
 	raw, err := json.Marshal(value)
 	return fmt.Sprintf("%x", sha256.Sum256(raw)), err
 }
 
 // The service finds the policy at run time; a fixture that stops implementing it
 // must stop compiling.
-var _ client.Workspace = (*readWorkspace)(nil)
+var _ clientport.Workspace = (*readWorkspace)(nil)
 
-func (w *readWorkspace) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
+func (w *readWorkspace) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 	panic("not used")
 }
 
 func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*admittedService, *readWorkspace, *memorygrants.Grants, wire.ComputerReadRequest) {
 	t.Helper()
 	now := time.Date(2026, 10, 2, 20, 0, 0, 0, time.UTC)
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
-	grant, err := authority.Derive(approval, authority.Admission{AuthorityID: "authority", Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ComputerID: "computer", ComputerGeneration: 17, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "workspace", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}, now)
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 17,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "workspace",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	grant, err := authority.Derive(approval, authority.Admission{
+		AuthorityID: "authority",
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 9007199254740993,
+		},
+		ComputerID:         "computer",
+		ComputerGeneration: 17,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "workspace",
+				Root:        "/disposable",
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Read},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    now.Add(time.Hour),
+		},
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{
+		ParticipantID:     "participant",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
-	native := &readWorkspace{result: client.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
-	binding := authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}
+	native := &readWorkspace{result: clientport.ReadResponse{
+		Text:   "🌊",
+		Bytes:  4,
+		SHA256: strings.Repeat("a", 64),
+	}}
+	binding := authority.Binding{
+		Identity:      grant.Identity,
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
 	for _, change := range lease {
 		change(&binding)
 	}
-	contract := contracted(t, discoveryAccess{Grants: store, binding: binding}, native, now)
-	body := wire.ComputerReadRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "note.md"}
+	contract := contracted(t, discoveryAccess{
+		Grants:  store,
+		binding: binding,
+	}, native, now)
+	body := wire.ComputerReadRequest{
+		OwnerId:       "owner",
+		SessionId:     "session",
+		TaskId:        "task",
+		TaskEpoch:     "9007199254740993",
+		ParticipantId: "participant",
+		TurnId:        "turn",
+		Generation:    "18446744073709551615",
+		CallId:        "call",
+		WorkspaceId:   "workspace",
+		RelativePath:  "note.md",
+	}
 	return contract, native, store, body
 }
 
 type admittedService struct {
-	*workspace.Service
+	*workspacesvc.Service
 	route *workspacefixture.Route
 	now   time.Time
 }
 
 // contracted supplies a fixed grant double over the supplied file client.
-func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native client.Workspace, now time.Time) *admittedService {
+func contracted(t *testing.T, lease capabilityport.ExecutionAccessRepository, native clientport.Workspace, now time.Time) *admittedService {
 	t.Helper()
-	route := &workspacefixture.Route{Files: native, Access: lease}
-	service := workspace.New(workspace.Deps{Clock: fake.Clock{At: now}, Route: route.Current})
-	return &admittedService{Service: service, route: route, now: now}
+	route := &workspacefixture.Route{
+		Files:  native,
+		Access: lease,
+	}
+	service := workspacesvc.New(workspacesvc.Deps{
+		Clock: fake.Clock{At: now},
+		Route: route.Current,
+	})
+	return &admittedService{
+		Service: service,
+		route:   route,
+		now:     now,
+	}
 }
 
 func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
@@ -275,14 +367,19 @@ func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcom
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{
+		RequestID: "r",
+		Body:      data,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-type readWriter struct{ io.Writer }
+type readWriter struct {
+	io.Writer
+}
 
 func (readWriter) Close() error { return nil }
 

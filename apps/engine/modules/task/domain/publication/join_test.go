@@ -25,23 +25,66 @@ func (q joining) join() (*Publication, error) {
 }
 
 func query() joining {
-	writer := task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
+	writer := task.Root{
+		Path:               "/writer",
+		Device:             "3",
+		Inode:              "4",
+		GitCommonDirectory: "/project/.git",
+	}
 	return joining{ProfileID: "profile",
 		Source: &Source{
-			ProjectID: "project", WorkspaceID: "workspace",
-			Project: task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}, Writer: writer,
-			ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "config",
-			ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
-			Protocol: "codex-app-server/v2", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-			Sandbox: "workspace-write", ApprovalPolicy: "on-request",
-			GrantedAt: granted.Format(time.RFC3339Nano), ExpiresAt: granted.Add(time.Hour).Format(time.RFC3339Nano),
-			HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
-			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
-			Followup: &Control{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+			ProjectID:   "project",
+			WorkspaceID: "workspace",
+			Project: task.Root{
+				Path:               "/project",
+				Device:             "1",
+				Inode:              "2",
+				GitCommonDirectory: "/project/.git",
+			},
+			Writer:                     writer,
+			ModelAlias:                 "alias",
+			Model:                      "model",
+			Effort:                     "high",
+			ConfigDigest:               "config",
+			ExecutablePath:             "/bin/codex",
+			ExecutableSHA256:           "executable-sha",
+			SocketPath:                 "/run/socket",
+			ExpectedCodexHome:          "/home/codex",
+			Protocol:                   "codex-app-server/v2",
+			BaseSchemaSHA256:           "base",
+			HandoffSchemaSHA256:        "handoff",
+			Sandbox:                    "workspace-write",
+			ApprovalPolicy:             "on-request",
+			GrantedAt:                  granted.Format(time.RFC3339Nano),
+			ExpiresAt:                  granted.Add(time.Hour).Format(time.RFC3339Nano),
+			HostGeneration:             "3",
+			ComputerGeneration:         "7",
+			GrantHostGeneration:        "3",
+			GrantComputerGeneration:    "7",
+			VerifiedWorkspaceID:        "workspace",
+			VerifiedComputerGeneration: "7",
+			Access:                     "write",
+			ProjectBoundCreateStatus:   true,
+			Followup: &Control{
+				Kind:             "kind",
+				Protocol:         "codex-app-server/v2",
+				BaseSchemaSHA256: "handoff",
+				SchemaSHA256:     "followup",
+			},
 		},
-		Grant: Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []GrantWorkspace{
-			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
-		}},
+		Grant: Grant{
+			Generation: 7,
+			ExpiresAt:  granted.Add(2 * time.Hour),
+			Workspaces: []GrantWorkspace{
+				{
+					WorkspaceID:        "workspace",
+					Root:               "/writer",
+					Access:             "write",
+					GitCommonDirectory: "/project/.git",
+					HistoryApproved:    true,
+				},
+			},
+		},
 	}
 }
 
@@ -52,14 +95,41 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &Publication{
-		Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", ProjectID: "project", WorkspaceID: "workspace",
-			Project: in.Source.Project, Writer: in.Source.Writer, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "config"},
-		ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
-		Protocol: "codex-app-server/v2", SchemaSHA256: "handoff", Sandbox: "workspace-write", ApprovalPolicy: "on-request",
-		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
-		HostGeneration: 3, ComputerGeneration: 7, GrantHostGeneration: 3, GrantComputerGeneration: 7,
-		VerifiedComputerGeneration: 7, VerifiedWorkspaceID: "workspace", Access: "write",
-		Followup: &Control{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+		Binding: task.Binding{
+			Provider:     task.Codex,
+			ProfileID:    "profile",
+			ProjectID:    "project",
+			WorkspaceID:  "workspace",
+			Project:      in.Source.Project,
+			Writer:       in.Source.Writer,
+			ModelAlias:   "alias",
+			Model:        "model",
+			Effort:       "high",
+			ConfigDigest: "config",
+		},
+		ExecutablePath:             "/bin/codex",
+		ExecutableSHA256:           "executable-sha",
+		SocketPath:                 "/run/socket",
+		ExpectedCodexHome:          "/home/codex",
+		Protocol:                   "codex-app-server/v2",
+		SchemaSHA256:               "handoff",
+		Sandbox:                    "workspace-write",
+		ApprovalPolicy:             "on-request",
+		GrantedAt:                  granted,
+		ExpiresAt:                  granted.Add(time.Hour),
+		HostGeneration:             3,
+		ComputerGeneration:         7,
+		GrantHostGeneration:        3,
+		GrantComputerGeneration:    7,
+		VerifiedComputerGeneration: 7,
+		VerifiedWorkspaceID:        "workspace",
+		Access:                     "write",
+		Followup: &Control{
+			Kind:             "kind",
+			Protocol:         "codex-app-server/v2",
+			BaseSchemaSHA256: "handoff",
+			SchemaSHA256:     "followup",
+		},
 	}
 	if !reflect.DeepEqual(selection, want) {
 		t.Fatalf("joined %+v", selection)

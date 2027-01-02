@@ -11,7 +11,9 @@ import (
 type DiscardCommand struct{}
 
 // DiscardResult is its answer.
-type DiscardResult struct{ connector.Outcome }
+type DiscardResult struct {
+	connector.Outcome
+}
 
 // Discard refuses over a closed desktop, and then nothing changes.
 func (s *Capability) Discard(context.Context, DiscardCommand) (*DiscardResult, error) {

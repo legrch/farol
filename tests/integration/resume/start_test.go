@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -39,7 +39,7 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repo.SaveParams) (bool, error) {
+func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	for _, check := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
@@ -51,8 +51,8 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Written: document.NotWritten}
+func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence()      {}
@@ -65,11 +65,15 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
-	reservation *reservation.Capability
-	s           *slot.Capability
+	reservation *reservationcap.Capability
+	s           *slotcap.Capability
 
-	running, unresolved, stuck, pending, unsafe bool
-	binding                                     *identity.Binding
+	running    bool
+	unresolved bool
+	stuck      bool
+	pending    bool
+	unsafe     bool
+	binding    *identity.Binding
 	// sending runs while the tunnel client is started.
 	sending func()
 }
@@ -105,10 +109,18 @@ func (o *outside) ConfirmStop(context.Context, connector.StartRevision) error {
 	}
 	return nil
 }
-func (o *outside) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
-	o.binding = &identity.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
-		BackendGeneration: "successor", RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
-	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: strings.Repeat("a", 64)}, nil
+func (o *outside) Open(_ context.Context, request capabilityport.OpenRequest) (capabilityport.Opened, error) {
+	o.binding = &identity.Binding{
+		BuildID:             strings.Repeat("a", 64),
+		ProfileID:           "profile",
+		BackendGeneration:   "successor",
+		RuntimeID:           request.RuntimeID,
+		ConnectorGeneration: "1",
+	}
+	return capabilityport.Opened{
+		LaunchFile:   "/launch",
+		LaunchSHA256: strings.Repeat("a", 64),
+	}, nil
 }
 func (o *outside) Binding() (identity.Binding, bool) {
 	if o.binding == nil {
@@ -119,9 +131,12 @@ func (o *outside) Binding() (identity.Binding, bool) {
 func (o *outside) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (o *outside) Last() connector.Session {
 	binding, open := o.Binding()
-	return connector.Session{Binding: binding, Open: open}
+	return connector.Session{
+		Binding: binding,
+		Open:    open,
+	}
 }
-func (o *outside) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
+func (o *outside) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
 	return connector.Closure{}, nil
 }
 func (o *outside) Write(context.Context, audit.Own)                         {}
@@ -131,14 +146,22 @@ func (o *outside) Facts() host.Facts                                        { re
 func (o *outside) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (o *outside) Resources(context.Context) (client.TunnelResources, error) {
-	return client.TunnelResources{Executable: "/run", Directory: "/code"}, nil
+func (o *outside) Resources(context.Context) (clientport.TunnelResources, error) {
+	return clientport.TunnelResources{
+		Executable: "/run",
+		Directory:  "/code",
+	}, nil
 }
 
-type outsideTunnel struct{ o *outside }
+type outsideTunnel struct {
+	o *outside
+}
 
 func (c outsideTunnel) Probe(_ context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
-	return &tunnel.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+	return &tunnel.Probed{
+		Executable: *selection.Expected,
+		Version:    "1.2.3",
+	}, nil
 }
 func (c outsideTunnel) Verify(context.Context, tunnel.Executable) error {
 	if c.o.unsafe {
@@ -146,13 +169,13 @@ func (c outsideTunnel) Verify(context.Context, tunnel.Executable) error {
 	}
 	return nil
 }
-func (c outsideTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c outsideTunnel) Configure(ctx context.Context, configuration clientport.TunnelConfiguration) error {
 	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
 }
-func (c outsideTunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (c outsideTunnel) Doctor(ctx context.Context, doctor clientport.TunnelDoctor) error {
 	return doctor.Check(ctx)
 }
-func (c outsideTunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.TunnelStarted, error) {
+func (c outsideTunnel) Start(ctx context.Context, begin clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	if err := begin.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -160,32 +183,43 @@ func (c outsideTunnel) Start(ctx context.Context, begin client.TunnelStart) (*cl
 	if c.o.sending != nil {
 		c.o.sending()
 	}
-	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	return &clientport.TunnelStarted{
+		Outcome:           clientport.TunnelReady,
+		RuntimeGeneration: strings.Repeat("f", 64),
+	}, nil
 }
 func (c outsideTunnel) Stop() error  { c.o.running = false; return nil }
 func (c outsideTunnel) Closing(bool) {}
 func (c outsideTunnel) State() tunnel.State {
-	return tunnel.State{Running: c.o.running, Unresolved: c.o.unresolved}
+	return tunnel.State{
+		Running:    c.o.running,
+		Unresolved: c.o.unresolved,
+	}
 }
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (*start.Capability, *outside, *settings.Capability) {
+func starts(t *testing.T) (*startcap.Capability, *outside, *settingscap.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, reservation.New(reservation.Deps{}), slot.New(&sync.Mutex{}))
+	c, around := startsOver(records, reservationcap.New(reservationcap.Deps{}), slotcap.New(&sync.Mutex{}))
 	return c, around, records
 }
 
 // saved is the real settings owner over one of the desktop's rows, rewritten by
 // the test.
-func saved(t *testing.T, name string, edit *strings.Replacer) *settings.Capability {
+func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capability {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []struct{ Name, Text string } }
+	var table struct {
+		Cases []struct {
+			Name string
+			Text string
+		}
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -199,26 +233,51 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settings.Capabili
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settings.New(settings.Deps{BuildID: "build", Documents: file, History: file, NewID: func() string { return workspaceID }})
+	owner := settingscap.New(settingscap.Deps{
+		BuildID:   "build",
+		Documents: file,
+		History:   file,
+		NewID:     func() string { return workspaceID },
+	})
 	owner.Initialize(context.Background(), false)
 	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records *settings.Capability, holder *reservation.Capability, s *slot.Capability) (*start.Capability, *outside) {
-	around := &outside{reservation: holder, s: s}
-	service := start.New(start.Deps{Records: records, Reservation: around.reservation, Slot: around.s,
-		Stops: around, Lifecycle: around, Session: around, Tunnel: outsideTunnel{around}, Samples: around,
-		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
-		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		NewID: func() string { return workspaceID },
-		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
+func startsOver(records *settingscap.Capability, holder *reservationcap.Capability, s *slotcap.Capability) (*startcap.Capability, *outside) {
+	around := &outside{
+		reservation: holder,
+		s:           s,
+	}
+	service := startcap.New(startcap.Deps{
+		Records:     records,
+		Reservation: around.reservation,
+		Slot:        around.s,
+		Stops:       around,
+		Lifecycle:   around,
+		Session:     around,
+		Tunnel:      outsideTunnel{around},
+		Samples:     around,
+		Keys:        around,
+		Desktop:     around,
+		Recovery:    around,
+		Log:         around,
+		RowID:       func() string { return "row" },
+		BuildID:     strings.Repeat("a", 64),
+		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
+		NewID:       func() string { return workspaceID },
+		Wait:        func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+	})
 	return service, around
 }
 
 // holds is what of the connector's state the resume decides by.
-type holds struct{ Running, Unresolved, Starting bool }
+type holds struct {
+	Running    bool
+	Unresolved bool
+	Starting   bool
+}
 
 func held(state connector.Process) holds {
 	return holds{state.Running, state.Unresolved, state.Starting}
@@ -231,11 +290,14 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 	}
 	var during holds
 	around.sending = func() { during = held(c.State()) }
-	answer := c.Start(context.Background(), capability.ConnectionStart{})
+	answer := c.Start(context.Background(), capabilityport.ConnectionStart{})
 	if answer.Status != connector.RecordDone || answer.Code != "" {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if during != (holds{Running: true, Starting: true}) || held(c.State()) != (holds{Running: true}) {
+	if during != (holds{
+		Running:  true,
+		Starting: true,
+	}) || held(c.State()) != (holds{Running: true}) {
 		t.Fatalf("%+v %+v", during, held(c.State()))
 	}
 	if state := records.Current(context.Background()).Text("connectors.secureMcp.runtime.state"); state != "ready" {
@@ -252,7 +314,7 @@ func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	if _, ok := around.s.Claim(); !ok {
 		t.Fatal("the slot was taken")
 	}
-	answer := c.Start(context.Background(), capability.ConnectionStart{})
+	answer := c.Start(context.Background(), capabilityport.ConnectionStart{})
 	if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 		t.Fatal(answer.Status, answer.Code)
 	}
@@ -263,19 +325,22 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 	// Only a repair starts over a running connector.
 	c, around, _ := starts(t)
 	around.running = true
-	if answer := c.Start(ctx, capability.ConnectionStart{}); answer.Status != connector.RecordRefused {
+	if answer := c.Start(ctx, capabilityport.ConnectionStart{}); answer.Status != connector.RecordRefused {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if answer := c.Start(ctx, capability.ConnectionStart{Repair: true}); answer.Status != connector.RecordDone {
+	if answer := c.Start(ctx, capabilityport.ConnectionStart{Repair: true}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// Only an automatic start saves why a refused client left nothing running,
 	// and after that record it is not told as a refusal.
-	for resume, status := range map[bool]connector.RecordStatus{false: connector.RecordRefused, true: connector.RecordUnknown} {
+	for resume, status := range map[bool]connector.RecordStatus{
+		false: connector.RecordRefused,
+		true:  connector.RecordUnknown,
+	} {
 		c, around, records := starts(t)
 		around.unsafe = true
 		before := records.Current(ctx).Count("revision")
-		answer := c.Start(ctx, capability.ConnectionStart{Resume: resume})
+		answer := c.Start(ctx, capabilityport.ConnectionStart{Resume: resume})
 		if answer.Status != status || (records.Current(ctx).Count("revision") != before) != resume {
 			t.Fatal(resume, answer.Status, answer.Code)
 		}
@@ -288,7 +353,7 @@ func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
 	c, around, records := starts(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	around.sending = cancel
-	answer := c.Start(ctx, capability.ConnectionStart{})
+	answer := c.Start(ctx, capabilityport.ConnectionStart{})
 	if answer.Status != connector.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal(answer.Status, answer.Code)
 	}

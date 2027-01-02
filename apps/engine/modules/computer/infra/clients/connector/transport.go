@@ -3,7 +3,7 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -24,13 +24,13 @@ type transport struct {
 	Listening
 }
 
-var _ client.ConnectorTransport = transport{}
+var _ clientport.ConnectorTransport = transport{}
 
 // Transports starts each binding's listener through listen and answers it as
 // that binding's transport. The transport of a failed start is answered beside
 // the error. M is what the listener serves, which the transport never reads.
-func Transports[L Listening, M any](listen func(context.Context, wire.ComputerConnectorBinding, M) (L, error)) func(context.Context, wire.ComputerConnectorBinding, M) (client.ConnectorTransport, error) {
-	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods M) (client.ConnectorTransport, error) {
+func Transports[L Listening, M any](listen func(context.Context, wire.ComputerConnectorBinding, M) (L, error)) func(context.Context, wire.ComputerConnectorBinding, M) (clientport.ConnectorTransport, error) {
+	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods M) (clientport.ConnectorTransport, error) {
 		listener, err := listen(ctx, binding, methods)
 		return transportOf(binding, listener), err
 	}
@@ -39,7 +39,10 @@ func Transports[L Listening, M any](listen func(context.Context, wire.ComputerCo
 // transportOf is the transport of the listener started for binding, also of one
 // whose start failed.
 func transportOf(binding wire.ComputerConnectorBinding, listening Listening) transport {
-	return transport{binding: bindingFromWire(binding), Listening: listening}
+	return transport{
+		binding:   bindingFromWire(binding),
+		Listening: listening,
+	}
 }
 
 // Endpoint of a failed start is the zero endpoint, which no Open accepts.
@@ -48,5 +51,9 @@ func (t transport) Endpoint() connector.Endpoint {
 	if path == "" {
 		return connector.Endpoint{}
 	}
-	return connector.Endpoint{Binding: t.binding, SocketPath: path, Token: token}
+	return connector.Endpoint{
+		Binding:    t.binding,
+		SocketPath: path,
+		Token:      token,
+	}
 }

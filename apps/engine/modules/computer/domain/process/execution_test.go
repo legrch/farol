@@ -13,14 +13,55 @@ import (
 func TestExecutionKeepsOnlyTheOriginalCapture(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	result := Completion{
-		Scope: ConnectorScope{OwnerID: "owner", ComputerID: "computer", CallID: "call",
-			Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: hash, ConnectorGeneration: 1}},
-		Intent: Intent{OperationID: "op", Deadline: time.Unix(1, 0),
-			Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task"}, ParticipantID: "participant", TurnID: "turn"},
-			Seal:    Seal{Digest: hash, WorkspaceID: "work", Root: "/work", Cwd: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Observation: Observation{Handle: "child", Root: RootExited, Waited: true, ExitCode: new(int),
-			GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
-			Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3},
+		Scope: ConnectorScope{
+			OwnerID:    "owner",
+			ComputerID: "computer",
+			CallID:     "call",
+			Host: connector.Host{
+				Client:              identity.ChatGPT,
+				ProfileID:           "profile",
+				BackendGeneration:   "backend",
+				BuildID:             "build",
+				RuntimeID:           "runtime",
+				LaunchDigest:        hash,
+				ConnectorGeneration: 1,
+			},
+		},
+		Intent: Intent{
+			OperationID: "op",
+			Deadline:    time.Unix(1, 0),
+			Binding: authority.Binding{
+				Identity: authority.Identity{
+					OwnerID:   "owner",
+					SessionID: "session",
+					TaskID:    "task",
+				},
+				ParticipantID: "participant",
+				TurnID:        "turn",
+			},
+			Seal: Seal{
+				Digest:      hash,
+				WorkspaceID: "work",
+				Root:        "/work",
+				Cwd:         "/work",
+				RootIdentity: authority.RootIdentity{
+					Device: "1",
+					Inode:  "2",
+				},
+			},
+		},
+		Observation: Observation{
+			Handle:            "child",
+			Root:              RootExited,
+			Waited:            true,
+			ExitCode:          new(int),
+			GroupCleanup:      CleanupConfirmed,
+			DescendantCleanup: CleanupConfirmed,
+			OutputDrained:     true,
+			Stdout:            []byte("out"),
+			StdoutNext:        3,
+			StdoutBytes:       3,
+		},
 	}
 	e := Execution{Origin: result.Scope}
 	foreign := result

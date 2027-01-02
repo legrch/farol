@@ -3,21 +3,24 @@
 package turn
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Capability takes what every turn shares from composition.
 type Capability struct {
-	progress client.ProgressFactory
+	progress clientport.ProgressFactory
 	// budget keeps the provider inside the deadline its caller fixed.
-	budget capability.Budget
+	budget capabilityport.Budget
 }
 
-func New(progress client.ProgressFactory, budget capability.Budget) (*Capability, error) {
+func New(progress clientport.ProgressFactory, budget capabilityport.Budget) (*Capability, error) {
 	if progress == nil || budget == nil {
 		return nil, domain.ErrUnavailable
 	}
-	return &Capability{progress: progress, budget: budget}, nil
+	return &Capability{
+		progress: progress,
+		budget:   budget,
+	}, nil
 }

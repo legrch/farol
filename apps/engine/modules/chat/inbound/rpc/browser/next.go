@@ -23,5 +23,9 @@ func (s *Server) Next(ctx context.Context, in *chatv1.BrowserNext) (*chatv1.Brow
 	if handed == nil {
 		return &chatv1.BrowserNextResult{}, nil
 	}
-	return &chatv1.BrowserNextResult{Command: &chatv1.BrowserCommand{CommandId: handed.ID, Kind: handed.Kind, Body: handed.Body}}, nil
+	return &chatv1.BrowserNextResult{Command: &chatv1.BrowserCommand{
+		CommandId: handed.ID,
+		Kind:      handed.Kind,
+		Body:      handed.Body,
+	}}, nil
 }

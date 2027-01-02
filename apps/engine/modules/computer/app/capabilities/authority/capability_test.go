@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -37,7 +37,12 @@ func ready(t *testing.T) *document.Object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []struct{ Name, Text string } }
+	var table struct {
+		Cases []struct {
+			Name string
+			Text string
+		}
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +68,7 @@ func ready(t *testing.T) *document.Object {
 // worldSlot is the slot of a world, with the real checks.
 type worldSlot struct {
 	*world
-	capability.CheckSlot
+	capabilityport.CheckSlot
 }
 
 // world is every port: what each answers, the failure a test gives it and the
@@ -75,9 +80,16 @@ type world struct {
 	failures map[string]bool
 	on       map[string]func()
 
-	closed, running, busy, starting, unresolved bool
-	pending, continuity, unconfirmed            bool
-	claimed, open                               bool
+	closed      bool
+	running     bool
+	busy        bool
+	starting    bool
+	unresolved  bool
+	pending     bool
+	continuity  bool
+	unconfirmed bool
+	claimed     bool
+	open        bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
@@ -111,9 +123,15 @@ func (w *world) Miss(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
-func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
-	lost := connector.Recorded{Status: connector.RecordUnknown, Code: codeWrite}
-	refused := connector.Recorded{Status: connector.RecordRefused, Code: codeWrite}
+func (w *world) Stop(ctx context.Context, stopped capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+	lost := connector.Recorded{
+		Status: connector.RecordUnknown,
+		Code:   codeWrite,
+	}
+	refused := connector.Recorded{
+		Status: connector.RecordRefused,
+		Code:   codeWrite,
+	}
 	if !stopped.Current() || !stopped.Current() {
 		return refused, journal.StopSettingsReceipt{}
 	}
@@ -129,7 +147,10 @@ func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication)
 	if !stopped.Current() {
 		return lost, journal.StopSettingsReceipt{}
 	}
-	return connector.Recorded{Status: connector.RecordDone, Document: next}, settings.Receipt(plan)
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}, settings.Receipt(plan)
 }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
@@ -143,7 +164,10 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 func (w *world) Begin(_ context.Context, stopRequest journal.StopRequest) (journal.StopEntry, bool, error) {
 	w.stopped = stopRequest
 	stopRequest.RuntimeID, stopRequest.BackendGeneration, stopRequest.BuildID = "runtime", "backend", strings.Repeat("a", 64)
-	return journal.StopEntry{Request: stopRequest, Phase: journal.StopEffectIntent}, true, w.reached("admit")
+	return journal.StopEntry{
+		Request: stopRequest,
+		Phase:   journal.StopEffectIntent,
+	}, true, w.reached("admit")
 }
 
 func (w *world) Advance(
@@ -154,15 +178,22 @@ func (w *world) Advance(
 }
 
 func (w *world) TransitionStatus(context.Context) (journal.Custody, error) {
-	return journal.Custody{Restricted: w.continuity, Delivery: "not_recorded"}, w.reached("continuity")
+	return journal.Custody{
+		Restricted: w.continuity,
+		Delivery:   "not_recorded",
+	}, w.reached("continuity")
 }
 
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
 
-func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capability.ConfirmedStop, bool) {
-	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
+func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
+	return capabilityport.ConfirmedStop{
+		LifecycleID:         "lifecycle",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+	}, !w.failures["confirmed"]
 }
 
 func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
@@ -172,7 +203,11 @@ func (w *world) EndChecks() { w.checking = false }
 // State is the last fact a look reads: what runs on "looked" comes between that
 // look and the reservation.
 func (w *world) State() connector.Process {
-	state := connector.Process{Running: w.running, Starting: w.starting, Unresolved: w.unresolved}
+	state := connector.Process{
+		Running:    w.running,
+		Starting:   w.starting,
+		Unresolved: w.unresolved,
+	}
 	if run := w.on["looked"]; run != nil {
 		delete(w.on, "looked")
 		run()
@@ -195,8 +230,12 @@ func (w *world) Claim() (func(), bool) {
 }
 
 func (w *world) Binding() (identity.Binding, bool) {
-	return identity.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
-		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
+	return identity.Binding{
+		BuildID:             strings.Repeat("a", 64),
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: cmp.Or(w.generation, "1"),
+	}, !w.failures["binding"]
 }
 
 // Halt is the one owner of the connector's stops, whose order its own package
@@ -212,17 +251,25 @@ func (w *world) StopIdle(context.Context) (bool, error) {
 	return true, w.reached("confirm")
 }
 
-func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+func (w *world) Halt(ctx context.Context, halt capabilityport.OriginalHalt) (capabilityport.Halted, error) {
 	// The ordinary halt records no original stop.
 	if halt.Admit == nil {
-		return capability.Halted{}, w.reached("halt")
+		return capabilityport.Halted{}, w.reached("halt")
 	}
 	if !halt.Admit(ctx) {
-		return capability.Halted{}, errPort
+		return capabilityport.Halted{}, errPort
 	}
-	return capability.Halted{Revision: connector.StartRevision{Lifetime: "lifecycle", Stop: 1},
-		Closure: capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest",
-			BackendGeneration: "backend", RuntimeID: "runtime"}}, w.reached("halt")
+	return capabilityport.Halted{Revision: connector.StartRevision{
+		Lifetime: "lifecycle",
+		Stop:     1,
+	},
+		Closure: capabilityport.Closure{
+			Closed:            !w.open,
+			OperationID:       "closure",
+			Digest:            "digest",
+			BackendGeneration: "backend",
+			RuntimeID:         "runtime",
+		}}, w.reached("halt")
 }
 
 // Closed is the question whether a drain is still current: each one is noted
@@ -252,7 +299,7 @@ type wishes struct {
 }
 
 func (w *wishes) note(ctx context.Context, call string) {
-	if ctx.Value(capability.ByOwner{}) != nil {
+	if ctx.Value(capabilityport.ByOwner{}) != nil {
 		w.marked = append(w.marked, call)
 	}
 }
@@ -265,7 +312,10 @@ func (w *wishes) Record(ctx context.Context, change request.Change) connector.Re
 	if w.fails != nil {
 		return connector.Recorded{}
 	}
-	return connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}
+	return connector.Recorded{
+		Status: connector.RecordUnknown,
+		Code:   "LOST",
+	}
 }
 
 func (w *wishes) Announce(ctx context.Context, change request.Change) func(bool) string {
@@ -274,16 +324,24 @@ func (w *wishes) Announce(ctx context.Context, change request.Change) func(bool)
 	return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
 }
 
-func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
+func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Addition) (capabilityport.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
-	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: connector.RecordDone}, WorkspaceID: "folder", Revision: 7}, w.fails
+	return capabilityport.AuthorityAdded{
+		Recorded:    connector.Recorded{Status: connector.RecordDone},
+		WorkspaceID: "folder",
+		Revision:    7,
+	}, w.fails
 }
 
 func (w *wishes) Verify(ctx context.Context, facts folder.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
-	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: connector.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
+	return connector.AuthorityVerified{
+		Recorded:         connector.Recorded{Status: connector.RecordDone},
+		WritableByOthers: true,
+		Drift:            "same",
+	}, w.fails
 }
 
 func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
@@ -292,22 +350,41 @@ func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool
 
 func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
-	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
+	w := &world{
+		saved:    ready(t),
+		failures: map[string]bool{},
+		on:       map[string]func(){},
+	}
 	ids := 0
-	targetSlot := worldSlot{w, slot.New(&sync.Mutex{})}
+	targetSlot := worldSlot{w, slotcap.New(&sync.Mutex{})}
 	return New(Deps{
-		Reservation: reservation.New(reservation.Deps{Desktop: w, Slot: targetSlot, Stops: w, Starts: w, Records: w}),
-		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
-		Folders: w, Codex: &program{w: w}, Slot: targetSlot,
-		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
-		Now:       func() time.Time { return time.Unix(0, 0) },
-		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+		Reservation: reservationcap.New(reservationcap.Deps{
+			Desktop: w,
+			Slot:    targetSlot,
+			Stops:   w,
+			Starts:  w,
+			Records: w,
+		}),
+		Records:    w,
+		Stops:      w,
+		Continuity: w,
+		Lifecycle:  w,
+		Starts:     w,
+		Session:    w,
+		Ended:      func(bool) {},
+		Desktop:    w,
+		Folders:    w,
+		Codex:      &program{w: w},
+		Slot:       targetSlot,
+		Commanded:  func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
+		Now:        func() time.Time { return time.Unix(0, 0) },
+		NewID:      func() string { ids++; return fmt.Sprintf("id-%d", ids) },
 	}), w
 }
 
 // reservationOf is the reservation that s takes.
-func reservationOf(s *Capability) *reservation.Capability {
-	owner, _ := s.deps.Reservation.(*reservation.Capability)
+func reservationOf(s *Capability) *reservationcap.Capability {
+	owner, _ := s.deps.Reservation.(*reservationcap.Capability)
 	return owner
 }
 
@@ -324,11 +401,12 @@ func command(t *testing.T, text string) *document.Object {
 
 // owned answers the halt and the idle Stop of a connector as it is told to.
 type owned struct {
-	capability.AuthorityStarts
-	halted    capability.Halted
-	asked     capability.OriginalHalt
-	idle, did bool
-	err       error
+	capabilityport.AuthorityStarts
+	halted capabilityport.Halted
+	asked  capabilityport.OriginalHalt
+	idle   bool
+	did    bool
+	err    error
 	// unbound: no session is open.
 	unbound bool
 	// idling runs inside StopIdle.
@@ -337,7 +415,7 @@ type owned struct {
 
 func (o *owned) State() connector.Process { return connector.Process{} }
 
-func (o *owned) Halt(_ context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+func (o *owned) Halt(_ context.Context, halt capabilityport.OriginalHalt) (capabilityport.Halted, error) {
 	o.asked = halt
 	return o.halted, o.err
 }

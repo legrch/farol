@@ -38,7 +38,9 @@ type extendedAttribute struct {
 
 // keptMetadata is read from the file to be replaced before anything is staged.
 type keptMetadata struct {
-	uid, gid, mode uint32
+	uid  uint32
+	gid  uint32
+	mode uint32
 	// attributes holds the descriptive ones first: an access list can take
 	// away the right to write the others.
 	attributes []extendedAttribute
@@ -50,7 +52,11 @@ func (nativeMutation) inspect(fd int) (keptMetadata, error) {
 	if err := unix.Fstat(fd, &s); err != nil {
 		return keptMetadata{}, notKept()
 	}
-	kept := keptMetadata{uid: s.Uid, gid: s.Gid, mode: uint32(s.Mode)}
+	kept := keptMetadata{
+		uid:  s.Uid,
+		gid:  s.Gid,
+		mode: uint32(s.Mode),
+	}
 	attributes, err := readAttributes(fd, keptAttributes, keptAttributeBytes)
 	if err != nil {
 		return keptMetadata{}, err
@@ -152,7 +158,11 @@ func readAttributes(fd, count, room int) ([]extendedAttribute, error) {
 			return nil, notKept()
 		}
 		room -= len(value)
-		attributes = append(attributes, extendedAttribute{name: name, value: value, guards: kind == attributeGuards})
+		attributes = append(attributes, extendedAttribute{
+			name:   name,
+			value:  value,
+			guards: kind == attributeGuards,
+		})
 	}
 	slices.SortStableFunc(attributes, func(a, b extendedAttribute) int {
 		switch {

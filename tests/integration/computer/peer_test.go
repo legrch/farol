@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -20,15 +20,17 @@ import (
 // engine is the scripted peer: the socket protocol of the core, a member that
 // is always admitted, and two methods that do what the text of a call says.
 type engine struct {
-	t             *testing.T
-	run           *run
-	conn          net.Conn
-	write         sync.Mutex
-	held, stopped chan struct{}
-	asked, left   []string
-	busy          int // leaves still to refuse
-	unjoined      bool
-	joining       int
+	t        *testing.T
+	run      *run
+	conn     net.Conn
+	write    sync.Mutex
+	held     chan struct{}
+	stopped  chan struct{}
+	asked    []string
+	left     []string
+	busy     int // leaves still to refuse
+	unjoined bool
+	joining  int
 	// done is closed when the connection has ended or the scene cleans up:
 	// nothing of the engine waits beyond it. work counts its goroutines.
 	done  chan struct{}
@@ -55,8 +57,14 @@ func (e *engine) spawn(run func()) {
 }
 
 var (
-	peerBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	peerToken   = strings.Repeat("5ec7e7", 10) + "abcd"
+	peerBinding = wire.ComputerConnectorBinding{
+		BuildId:             "build",
+		ProfileId:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "1",
+	}
+	peerToken = strings.Repeat("5ec7e7", 10) + "abcd"
 )
 
 func encode(t *testing.T, value any) []byte {
@@ -90,18 +98,32 @@ func publish(t *testing.T) (net.Listener, string) {
 	t.Cleanup(func() { _ = listener.Close() })
 	file := filepath.Join(root, "computer-go-launch.json")
 	data := encode(t, map[string]any{
-		"schema": "farol-go-connector/1", "lifecycleRoot": root,
+		"schema":        "farol-go-connector/1",
+		"lifecycleRoot": root,
 		"opened": wire.ComputerConnectorOpened{
-			AdmissionOperationId: "admission", Commands: "workspace",
-			Endpoint:  wire.ComputerConnectorEndpoint{Binding: peerBinding, SocketPath: socket, Token: peerToken},
-			Execution: wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"},
+			AdmissionOperationId: "admission",
+			Commands:             "workspace",
+			Endpoint: wire.ComputerConnectorEndpoint{
+				Binding:    peerBinding,
+				SocketPath: socket,
+				Token:      peerToken,
+			},
+			Execution: wire.ComputerConnectorExecution{
+				OwnerId:       "owner",
+				SessionId:     "session",
+				TaskId:        "task",
+				TaskEpoch:     "1",
+				ParticipantId: "participant",
+				TurnId:        "turn",
+				Generation:    "1",
+			},
 		},
 	})
 	if err := os.WriteFile(file, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// Reject a stale fixture before waiting for a connection the server cannot make.
-	if _, err := (connector.Entry{}).Load(file); err != nil {
+	if _, err := (connectorclient.Entry{}).Load(file); err != nil {
 		t.Fatal(err)
 	}
 	return listener, file
@@ -115,14 +137,26 @@ func (e *engine) send(value any) {
 }
 
 func (e *engine) answer(request wire.Request, status, code string, data any) {
-	result := &wire.Outcome{Status: status, RequestId: request.Id, OperationId: request.Params.OperationId, Context: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}
+	result := &wire.Outcome{
+		Status:      status,
+		RequestId:   request.Id,
+		OperationId: request.Params.OperationId,
+		Context: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+	}
 	if code != "" {
 		result.Code = &code
 	}
 	if data != nil {
 		result.Data = encode(e.t, data)
 	}
-	e.send(wire.Response{Jsonrpc: "2.0", Id: &request.Id, Result: result})
+	e.send(wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &request.Id,
+		Result:  result,
+	})
 }
 
 // serve plays the engine until the connection ends.
@@ -144,8 +178,15 @@ func (e *engine) serve() {
 		}
 		switch request.Method {
 		case "core.handshake":
-			e.answer(request, "ok", "", wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile",
-				BackendGeneration: "backend", Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes})
+			e.answer(request, "ok", "", wire.Identity{
+				ProtocolMajor:     wire.ProtocolMajor,
+				ProtocolMinor:     wire.ProtocolMinor,
+				BuildId:           "build",
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+				Capabilities:      []string{"core.status"},
+				MaxFrameBytes:     ipc.MaxFrameBytes,
+			})
 		case "computer.member.join":
 			e.run.mu.Lock()
 			e.joining++
@@ -219,7 +260,14 @@ func (e *engine) act(request wire.Request, text string) {
 	case "phase":
 		e.answer(request, "ok", "", map[string]string{"phase": "outcome_unknown"})
 	case "fault":
-		e.send(wire.Response{Jsonrpc: "2.0", Id: &request.Id, Error: &wire.Fault{Code: -32600, Message: "secret words of a peer"}})
+		e.send(wire.Response{
+			Jsonrpc: "2.0",
+			Id:      &request.Id,
+			Error: &wire.Fault{
+				Code:    -32600,
+				Message: "secret words of a peer",
+			},
+		})
 	default:
 		e.answer(request, "ok", "", map[string]string{"echo": text})
 	}

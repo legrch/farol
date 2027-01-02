@@ -70,9 +70,15 @@ func (o Operations) Closed() Operations {
 	for i, rejection := range o.Counters.RecentRejections {
 		issues := make([]audit.Issue, len(rejection.Issues))
 		for j, issue := range rejection.Issues {
-			issues[j] = audit.Issue{Path: closed(issue.Path, namesPath(issue.Path)), Code: closed(issue.Code, issueCodes[issue.Code])}
+			issues[j] = audit.Issue{
+				Path: closed(issue.Path, namesPath(issue.Path)),
+				Code: closed(issue.Code, issueCodes[issue.Code]),
+			}
 		}
-		rejections[i] = audit.Rejection{Kind: closed(rejection.Kind, audit.NamesRejection(rejection.Kind)), Issues: issues}
+		rejections[i] = audit.Rejection{
+			Kind:   closed(rejection.Kind, audit.NamesRejection(rejection.Kind)),
+			Issues: issues,
+		}
 	}
 	o.Counters.RecentRejections = rejections
 	return o

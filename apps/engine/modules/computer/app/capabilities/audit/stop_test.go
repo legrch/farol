@@ -10,7 +10,13 @@ import (
 
 func TestAnUnconfirmedStopIsNotWrittenAgain(t *testing.T) {
 	store := &memory{lose: true}
-	s := New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	s := New(Deps{
+		Repository: store,
+		Clock:      &clock{start},
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 	ctx := context.Background()
 	for range 2 {
 		if recorded, err := s.Stop(ctx); err != nil || recorded {

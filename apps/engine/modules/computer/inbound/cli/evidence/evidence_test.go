@@ -13,7 +13,9 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 )
 
-type closer struct{ bytes.Buffer }
+type closer struct {
+	bytes.Buffer
+}
 
 func (*closer) Close() error { return nil }
 
@@ -33,7 +35,11 @@ func owners(err error, seen *[]string) Deps {
 			if err != nil {
 				return wire.SupportExportResponse{}, true, err
 			}
-			return wire.SupportExportResponse{FileName: "support.json", Bytes: 7, Sha256: "digest"}, true, nil
+			return wire.SupportExportResponse{
+				FileName: "support.json",
+				Bytes:    7,
+				Sha256:   "digest",
+			}, true, nil
 		},
 	}
 }
@@ -64,7 +70,10 @@ func TestItAnswersOneLine(t *testing.T) {
 }
 
 func TestABadRequestPublishesNothing(t *testing.T) {
-	for name, body := range map[string]string{"invalid": "invalid", "too long": strings.Repeat("x", ipc.MaxFrameBytes+1)} {
+	for name, body := range map[string]string{
+		"invalid":  "invalid",
+		"too long": strings.Repeat("x", ipc.MaxFrameBytes+1),
+	} {
 		var seen []string
 		if exit, out := run(owners(nil, &seen), body); exit != 1 || out != `{"code":"`+codeFailed+"\"}\n" || len(seen) != 0 {
 			t.Fatal(name, exit, out, seen)

@@ -63,7 +63,11 @@ func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
 	var reported error
 	e.Codex.Taken = func() {
 		e.Codex.End("op", task.Interrupted, "")
-		reported = e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Interrupted})
+		reported = e.Codex.Report("op", task.ExecutionEvent{
+			EventID:           "end",
+			Kind:              task.ProviderTerminal,
+			ReportedLifecycle: task.Interrupted,
+		})
 	}
 	out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
 	if err != nil || reported != nil || e.Clients[0].Closed.Load() {

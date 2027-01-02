@@ -9,7 +9,10 @@ import (
 )
 
 func TestACancelRemovesAndDiscards(t *testing.T) {
-	for keep, phase := range map[string]string{"false": "delivery_acknowledged", "true": "prepared"} {
+	for keep, phase := range map[string]string{
+		"false": "delivery_acknowledged",
+		"true":  "prepared",
+	} {
 		h := started(t, private(t))
 		answer := h.prepared(one)
 		var cancelled wire.ChatTaskCancelled

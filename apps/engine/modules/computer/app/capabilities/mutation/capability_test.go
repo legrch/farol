@@ -11,9 +11,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -25,7 +25,9 @@ import (
 // do not qualify real Task/Chat, disk durability, native syscalls or live routing.
 // Entirely injected policy, clock, journal and native observations. These tests
 // do not qualify real Task/Chat, disk durability, native syscalls or live routing.
-type testClock struct{ now time.Time }
+type testClock struct {
+	now time.Time
+}
 
 func (c *testClock) Now() time.Time { return c.now }
 
@@ -54,14 +56,17 @@ func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(auth
 	l.inside = true
 	defer func() { l.inside = false }()
 	p, a := l.p.Clone(), l.a.Clone()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 
 type testDigest struct{}
 
-func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
 
-func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
+func (testDigest) Digest(in clientport.MutationDigestInput) (string, error) {
 	v := in.Operation.(mutation.Write)
 	if v.Content == "different" {
 		return strings.Repeat("b", 64), nil
@@ -70,14 +75,17 @@ func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 }
 
 type testStore struct {
-	record                   *mutation.State
-	admissions, saves, loads int
-	admitHook                func()
-	admitErr, saveErr        error
-	lease                    *testLease
+	record     *mutation.State
+	admissions int
+	saves      int
+	loads      int
+	admitHook  func()
+	admitErr   error
+	saveErr    error
+	lease      *testLease
 }
 
-func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.MutationAdmission, error) {
+func (j *testStore) Admit(_ context.Context, record *mutation.State) (repoport.MutationAdmission, error) {
 	if j.lease.inside {
 		panic("journal inside owner gate")
 	}
@@ -86,16 +94,22 @@ func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.Mutat
 		j.admitHook()
 	}
 	if j.admitErr != nil {
-		return repo.MutationAdmission{}, j.admitErr
+		return repoport.MutationAdmission{}, j.admitErr
 	}
 	if j.record != nil {
 		copy := j.record.Clone()
-		return repo.MutationAdmission{Status: repo.MutationExisting, Record: &copy}, nil
+		return repoport.MutationAdmission{
+			Status: repoport.MutationExisting,
+			Record: &copy,
+		}, nil
 	}
 	copy := record.Clone()
 	j.record = &copy
 	out := copy.Clone()
-	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: &out}, nil
+	return repoport.MutationAdmission{
+		Status: repoport.MutationAdmitted,
+		Record: &out,
+	}, nil
 }
 
 func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
@@ -126,10 +140,10 @@ func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, client.MutationRequest) (*mutation.Receipt, error)
+	run   func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -140,22 +154,34 @@ func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*mut
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &mutation.Receipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+	return &mutation.Receipt{
+		Operation:    "write",
+		RelativePath: r.Operation.Path(),
+		Bytes:        3,
+		AfterSHA256:  writtenHash,
+	}, nil
 }
 
 // records are the journal of a fixture's writes, which runs no process.
 type records struct {
-	repo.MutationRepository
-	repo.ProcessJournal
+	repoport.MutationRepository
+	repoport.ProcessJournal
 }
 
 // over is the capability over one fixture's owners.
-func over(journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, now clock.Clock) *Capability {
-	return New(Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: journal}, Native: native, Digester: digester},
-		Gate: func() gate.Gate { return lock }, Clock: func() clock.Clock { return now }})
+func over(journal repoport.MutationRepository, native clientport.MutableWorkspace, digester clientport.MutationDigester, lock gate.Gate, now clock.Clock) *Capability {
+	return New(Deps{
+		Writes: capabilityport.MutationOwners{
+			Repository: records{MutationRepository: journal},
+			Native:     native,
+			Digester:   digester,
+		},
+		Gate:  func() gate.Gate { return lock },
+		Clock: func() clock.Clock { return now },
+	})
 }
 
-func newForConnectorExecution(selected mutation.Selection, lease capability.Execution, journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, now clock.Clock) (*connectorService, error) {
+func newForConnectorExecution(selected mutation.Selection, lease capabilityport.Execution, journal repoport.MutationRepository, native clientport.MutableWorkspace, digester clientport.MutationDigester, lock gate.Gate, now clock.Clock) (*connectorService, error) {
 	out, err := over(journal, native, digester, lock, now).Attempt(selected, lease)
 	service, _ := out.(*connectorService)
 	return service, err
@@ -194,15 +220,26 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	name, now := "first", clock.Clock(nil)
 	refused := errors.New("refused")
 	gates := 0
-	c := New(Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}},
+	c := New(Deps{
+		Writes: capabilityport.MutationOwners{
+			Repository: records{MutationRepository: f.store},
+			Native:     f.native,
+			Digester:   ownerDigest{},
+		},
 		Gate: func() gate.Gate { gates++; return &sync.Mutex{} },
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:  "profile",
+				OwnerID:    name,
+				ComputerID: "computer",
+			}
 		},
-		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return f.source, refused
 		},
-		Clock: func() clock.Clock { return now }, Fallback: f.clock})
+		Clock:    func() clock.Clock { return now },
+		Fallback: f.clock,
+	})
 	name = "owner"
 	reader, err := c.Reader("operation", 7)
 	if err != nil || reader.(*ownerObserver).selected != f.selected {
@@ -212,7 +249,7 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	refused = nil
-	c.d.Authority = func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+	c.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return f.source, refused
 	}
 	out, err := c.Open(context.Background(), "operation", 7, identity.Publication{})
@@ -226,20 +263,40 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	}
 }
 
-type composingRoot struct{ name string }
+type composingRoot struct {
+	name string
+}
 
 // completeRoot is one complete root: its identity and the write owners.
 func completeRoot() Deps {
-	return Deps{ID: RootOf(&composingRoot{"root"}),
+	return Deps{
+		ID: RootOf(&composingRoot{"root"}),
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:  "profile",
+				OwnerID:    "owner",
+				ComputerID: "computer",
+			}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
-		Clock: func() clock.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() gate.Gate { return nil },
-		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ client.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+		Clock:    func() clock.Clock { return nil },
+		Fallback: &testClock{time.Unix(1, 0)},
+		Gate:     func() gate.Gate { return nil },
+		Writes: capabilityport.MutationOwners{
+			Repository: struct {
+				repoport.MutationJournal
+			}{},
+			Native: struct {
+				clientport.MutableWorkspace
+			}{},
+			Digester: struct {
+				clientport.MutationDigester
+			}{},
+		},
+	}
 }
 
 func named(id string) bool { return id != "" }
@@ -248,7 +305,11 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	bound := func(profile, owner, computer string) func(*Deps) {
 		return func(r *Deps) {
 			r.Identity = func() authority.PublicationIdentity {
-				return authority.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
+				return authority.PublicationIdentity{
+					ProfileID:  profile,
+					OwnerID:    owner,
+					ComputerID: computer,
+				}
 			}
 		}
 	}
@@ -308,7 +369,11 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 	r := completeRoot()
 	name, now := "owner", clock.Clock(nil)
 	r.Identity = func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+		return authority.PublicationIdentity{
+			ProfileID:  "profile",
+			OwnerID:    name,
+			ComputerID: "computer",
+		}
 	}
 	r.Clock = func() clock.Clock { return now }
 	if id, held := r.Held(); id.OwnerID != "owner" || held != r.Fallback {

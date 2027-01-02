@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -104,7 +104,12 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 		}
 	}
 	// One that was never stored is refused all the same.
-	for name, want := range map[string]error{"another binding": domain.ErrNotFound, "no control": domain.ErrUnsupported, "expired": domain.ErrUnavailable, "withdrawn": domain.ErrUnavailable} {
+	for name, want := range map[string]error{
+		"another binding": domain.ErrNotFound,
+		"no control":      domain.ErrUnsupported,
+		"expired":         domain.ErrUnavailable,
+		"withdrawn":       domain.ErrUnavailable,
+	} {
 		changes[name]()
 		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
 			t.Error(name, err)
@@ -135,26 +140,26 @@ func TestCreateOverAnUnreadableJournalIsUnknown(t *testing.T) {
 }
 
 func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
-	var caller capability.HandoffCaller
+	var caller capabilityport.HandoffCaller
 	for name, c := range map[string]struct {
 		want   error
-		change func(*engine, *capability.HandoffCreation)
+		change func(*engine, *capabilityport.HandoffCreation)
 	}{
-		"control":    {domain.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Control = false }},
-		"see":        {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.See = false }},
-		"expired":    {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.ExpiresAt = e.Now() }},
-		"generation": {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Origin.BackendGeneration = "other" }},
-		"withdrawn":  {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Published = domain.ErrUnavailable }},
-		"capability": {domain.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Capabilities.Create = false }},
-		"revision":   {domain.ErrRevision, func(e *engine, _ *capability.HandoffCreation) { e.Revision = strings.Repeat("f", 40) }},
-		"project":    {domain.ErrProjectChanged, func(_ *engine, c *capability.HandoffCreation) { c.ProjectID = "other" }},
-		"caller": {domain.ErrState, func(_ *engine, c *capability.HandoffCreation) {
+		"control":    {domain.ErrUnsupported, func(e *engine, _ *capabilityport.HandoffCreation) { e.Grant.Control = false }},
+		"see":        {domain.ErrUnavailable, func(e *engine, _ *capabilityport.HandoffCreation) { e.Grant.See = false }},
+		"expired":    {domain.ErrUnavailable, func(e *engine, _ *capabilityport.HandoffCreation) { e.Grant.ExpiresAt = e.Now() }},
+		"generation": {domain.ErrUnavailable, func(e *engine, _ *capabilityport.HandoffCreation) { e.Grant.Origin.BackendGeneration = "other" }},
+		"withdrawn":  {domain.ErrUnavailable, func(e *engine, _ *capabilityport.HandoffCreation) { e.Published = domain.ErrUnavailable }},
+		"capability": {domain.ErrUnsupported, func(e *engine, _ *capabilityport.HandoffCreation) { e.Grant.Capabilities.Create = false }},
+		"revision":   {domain.ErrRevision, func(e *engine, _ *capabilityport.HandoffCreation) { e.Revision = strings.Repeat("f", 40) }},
+		"project":    {domain.ErrProjectChanged, func(_ *engine, c *capabilityport.HandoffCreation) { c.ProjectID = "other" }},
+		"caller": {domain.ErrState, func(_ *engine, c *capabilityport.HandoffCreation) {
 			caller = func(context.Context) error { return domain.ErrState }
 		}},
-		"no-caller": {domain.ErrUnavailable, func(*engine, *capability.HandoffCreation) { caller = nil }},
-		"long":      {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = strings.Repeat("a", 8193) }},
-		"blank":     {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = " \n" }},
-		"operation": {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.OperationID = "" }},
+		"no-caller": {domain.ErrUnavailable, func(*engine, *capabilityport.HandoffCreation) { caller = nil }},
+		"long":      {domain.ErrInvalid, func(_ *engine, c *capabilityport.HandoffCreation) { c.Message = strings.Repeat("a", 8193) }},
+		"blank":     {domain.ErrInvalid, func(_ *engine, c *capabilityport.HandoffCreation) { c.Message = " \n" }},
+		"operation": {domain.ErrInvalid, func(_ *engine, c *capabilityport.HandoffCreation) { c.OperationID = "" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
@@ -206,7 +211,10 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	lifetime := &waiting{Profile: e.Served.Profile, waits: make(chan struct{})}
+	lifetime := &waiting{
+		Profile: e.Served.Profile,
+		waits:   make(chan struct{}),
+	}
 	e.Served.Profile = lifetime
 	go func() {
 		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
@@ -227,7 +235,7 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 
 // waiting says when a change begins to wait for the turnstile.
 type waiting struct {
-	capability.Profile
+	capabilityport.Profile
 	waits chan struct{}
 }
 
@@ -256,10 +264,15 @@ func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {
 
 // second lists a project beside that of the saved route and answers the start of
 // a task in it.
-func (e *engine) second(operation string) capability.HandoffCreation {
+func (e *engine) second(operation string) capabilityport.HandoffCreation {
 	bound := e.Grant.Selection.Binding()
 	other := bound
-	other.ProjectID, other.Project = "another", task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	other.ProjectID, other.Project = "another", task.Root{
+		Path:               "/fixture/other",
+		Device:             "1",
+		Inode:              "3",
+		GitCommonDirectory: "/fixture/other/.git",
+	}
 	other.Writer = other.Project
 	e.Listed = []publication.Candidate{handofffixture.Candidate(bound, 0, e.Grant.ExpiresAt), handofffixture.Candidate(other, 0, e.Grant.ExpiresAt)}
 	command := creating(operation)
@@ -268,7 +281,7 @@ func (e *engine) second(operation string) capability.HandoffCreation {
 }
 
 // refused requires that the start failed so and left nothing stored or sent.
-func (e *engine) refused(command capability.HandoffCreation, want error) {
+func (e *engine) refused(command capabilityport.HandoffCreation, want error) {
 	e.T.Helper()
 	stored := e.Bytes()
 	if out, err := e.call(handofffixture.Allowed).Create(context.Background(), command); out != nil || !errors.Is(err, want) || e.Codex.Sent() != 0 || string(stored) != string(e.Bytes()) {
@@ -293,7 +306,10 @@ func TestCreateStartsInTheListedProjectThatWasAsked(t *testing.T) {
 }
 
 func TestCreateRefusesAProjectThatIsNotListed(t *testing.T) {
-	for name, asked := range map[string]string{"an unknown ID": "p-0000", "the Codex ID": "project"} {
+	for name, asked := range map[string]string{
+		"an unknown ID": "p-0000",
+		"the Codex ID":  "project",
+	} {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
 			command := creating("op")

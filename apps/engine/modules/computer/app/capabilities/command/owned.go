@@ -1,8 +1,8 @@
 package command
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -18,21 +18,27 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 	}
 	id := c.d.Identity()
 	var commands []process.OwnedCommand
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {
 			if !p.belongs(id, held.Entry(operation)) || p.cleaned() {
 				continue
 			}
 			blocked := ledger.StartBlocked(*held.State(), p.Client())
 			state := p.ownedState()
-			commands = append(commands, process.OwnedCommand{OperationID: operation, Text: p.shown, Folder: p.folder, StartedAt: p.startedAt, State: state,
-				CanStop: state == process.OwnedRunning && p.service != nil && !p.capturing && !p.execution.Attempted && !blocked})
+			commands = append(commands, process.OwnedCommand{
+				OperationID: operation,
+				Text:        p.shown,
+				Folder:      p.folder,
+				StartedAt:   p.startedAt,
+				State:       state,
+				CanStop:     state == process.OwnedRunning && p.service != nil && !p.capturing && !p.execution.Attempted && !blocked,
+			})
 		}
 	})
 	return commands, nil
 }
 
-func (p *Attempt) belongs(id client.ConnectorIdentity, entry ledger.Entry) bool {
+func (p *Attempt) belongs(id clientport.ConnectorIdentity, entry ledger.Entry) bool {
 	if p == nil || !p.full || p.earlier || p.unstarted || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
 		return false
 	}

@@ -19,22 +19,53 @@ var limits = []string{"", "a", "0", "01", "7", "-1", "9007199254740991", "900719
 // refuses it.
 func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 	root, parent := "/profile/launch", "parent"
-	from := identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
-	open := OpenCommand{Publication: identity.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
-		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, RuntimeID: "runtime", ConnectorGeneration: "7",
-		LaunchDigest: strings.Repeat("b", 64)}
+	from := identity.Binding{
+		BuildID:             "build",
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "before",
+		ConnectorGeneration: "7",
+	}
+	open := OpenCommand{
+		Publication: identity.Publication{
+			Fence:              "9",
+			StoreRevision:      "4",
+			SettingsRevision:   "8",
+			Generation:         "3",
+			ApprovalDigest:     strings.Repeat("a", 64),
+			PublishOperationID: "publication",
+		},
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "7",
+		LaunchDigest:        strings.Repeat("b", 64),
+	}
 	bindingOf := func(b identity.Binding) desktop.ComputerConnectorBinding {
-		return desktop.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration,
-			RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
+		return desktop.ComputerConnectorBinding{
+			BuildId:             b.BuildID,
+			ProfileId:           b.ProfileID,
+			BackendGeneration:   b.BackendGeneration,
+			RuntimeId:           b.RuntimeID,
+			ConnectorGeneration: b.ConnectorGeneration,
+		}
 	}
 	accepted := 0
 	compare := func(name string) {
 		t.Helper()
 		p := open.Publication
-		request := desktop.ComputerConnectorOpen{Publication: desktop.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
-			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID},
-			RuntimeId: open.RuntimeID, ConnectorGeneration: open.ConnectorGeneration, LaunchDigest: open.LaunchDigest,
-			LifecycleRoot: open.LifecycleRoot}
+		request := desktop.ComputerConnectorOpen{
+			Publication: desktop.ComputerAuthorityPublication{
+				Fence:              p.Fence,
+				StoreRevision:      p.StoreRevision,
+				SettingsRevision:   p.SettingsRevision,
+				Generation:         p.Generation,
+				ApprovalDigest:     p.ApprovalDigest,
+				PublishOperationId: p.PublishOperationID,
+			},
+			RuntimeId:           open.RuntimeID,
+			ConnectorGeneration: open.ConnectorGeneration,
+			LaunchDigest:        open.LaunchDigest,
+			LifecycleRoot:       open.LifecycleRoot,
+		}
 		if open.RecoveryFrom != nil {
 			binding := bindingOf(*open.RecoveryFrom)
 			request.RecoveryFrom = &binding
@@ -43,7 +74,10 @@ func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 		if got := open.Shaped(); got != want {
 			t.Errorf("open, %s: %v, the wire says %v", name, got, want)
 		}
-		closing, reply := CloseCommand{Binding: from, OriginalStopParent: parent}, desktop.ComputerConnectorClose{Binding: bindingOf(from)}
+		closing, reply := CloseCommand{
+			Binding:            from,
+			OriginalStopParent: parent,
+		}, desktop.ComputerConnectorClose{Binding: bindingOf(from)}
 		if parent != "" {
 			reply.OriginalStopParent = &parent
 		}

@@ -29,7 +29,9 @@ type Model struct {
 }
 
 type Request struct {
-	Harness, Model, Effort *string
+	Harness *string
+	Model   *string
+	Effort  *string
 }
 
 const MaxPolicyBytes = 1 << 20
@@ -163,8 +165,16 @@ func (p Policy) Select(r Request, supported []string) Resolution {
 	if effort == nil {
 		effort = m.DefaultEffort
 	}
-	selection := &Selection{Harness: strings.Clone(harness), ModelAlias: strings.Clone(alias), Model: strings.Clone(m.Model), Effort: cloneString(effort)}
-	return Resolution{Status: Ready, Selection: selection}
+	selection := &Selection{
+		Harness:    strings.Clone(harness),
+		ModelAlias: strings.Clone(alias),
+		Model:      strings.Clone(m.Model),
+		Effort:     cloneString(effort),
+	}
+	return Resolution{
+		Status:    Ready,
+		Selection: selection,
+	}
 }
 
 func fallback(v *string, otherwise string) string {
@@ -185,7 +195,11 @@ func Default(models []codex.RuntimeModel) (source.Selection, error) {
 	}
 	effort := cloneString(model.DefaultEffort)
 	return source.Selection{
-		Harness: "codex", ModelAlias: defaultAlias, Model: model.Model, Effort: effort, ConfigSHA256: defaultDigest(model.Model, effort),
+		Harness:      "codex",
+		ModelAlias:   defaultAlias,
+		Model:        model.Model,
+		Effort:       effort,
+		ConfigSHA256: defaultDigest(model.Model, effort),
 	}, nil
 }
 

@@ -9,7 +9,8 @@ import (
 
 // Failure is what is known of a call whose answer is not ok.
 type Failure struct {
-	Status, Code string
+	Status string
+	Code   string
 	// Write is what a command start asked for.
 	Write bool
 	// Recorded says that the answer carries what Farol holds.

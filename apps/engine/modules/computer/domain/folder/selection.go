@@ -29,9 +29,10 @@ const (
 // Picked is what the desktop measured at the pick. Root is canonical; it, the
 // label and the identity are set where the answer is chosen.
 type Picked struct {
-	Answer      PickAnswer
-	Root, Label string
-	Identity    authority.RootIdentity
+	Answer   PickAnswer
+	Root     string
+	Label    string
+	Identity authority.RootIdentity
 }
 
 // Refusal is why a pick names no folder, empty when it does.

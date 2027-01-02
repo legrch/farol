@@ -27,7 +27,14 @@ func (h *harness) healthAt(ctx context.Context, q healthQuery) (*HealthResult, e
 }
 
 func (h *harness) namedHealth() healthQuery {
-	return healthQuery{Binding: h.binding, ExpectedInstanceID: "instance", Snapshot: &connection.Sample{RuntimeInstanceID: "instance", SnapshotAtMillis: 5}}
+	return healthQuery{
+		Binding:            h.binding,
+		ExpectedInstanceID: "instance",
+		Snapshot: &connection.Sample{
+			RuntimeInstanceID: "instance",
+			SnapshotAtMillis:  5,
+		},
+	}
 }
 
 // The current slot answers through its own attachment, under the admission,
@@ -44,8 +51,16 @@ func TestHealthReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T)
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "observe health current*")
-	want := &HealthResult{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: millis(10), ValidUntilMillis: millis(20),
-		LastPollSuccessMillis: millis(30), LastResponseAcceptedMillis: millis(40), NextRetryMillis: millis(50)}
+	want := &HealthResult{
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           millis(10),
+		ValidUntilMillis:           millis(20),
+		LastPollSuccessMillis:      millis(30),
+		LastResponseAcceptedMillis: millis(40),
+		NextRetryMillis:            millis(50),
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result %+v; want %+v", got, want)
 	}
@@ -213,7 +228,10 @@ func (h *harness) ownerStopped() {
 }
 
 func (h *harness) stoppedQuery() healthQuery {
-	return healthQuery{Binding: h.binding, ExpectedInstanceID: h.binding.RuntimeID}
+	return healthQuery{
+		Binding:            h.binding,
+		ExpectedInstanceID: h.binding.RuntimeID,
+	}
 }
 
 // The stopped answer is the original retired owner's, reached through the
@@ -233,7 +251,12 @@ func TestHealthAnswersAnOwnerStoppedOriginBetweenTwoRecoveryChecks(t *testing.T)
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "approval 1", "disposition stopped", "disposition held", "observe stopped stopped*", "approval 1", "disposition stopped", "disposition held")
-	want := &HealthResult{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}
+	want := &HealthResult{
+		State:            "stopped",
+		Reason:           "owner_stopped",
+		ObservedAtMillis: millis(10),
+		ValidUntilMillis: millis(20),
+	}
 	if !reflect.DeepEqual(got, want) || h.observer.stoppedInstance != h.binding.RuntimeID {
 		t.Fatalf("result %+v asked for %q", got, h.observer.stoppedInstance)
 	}

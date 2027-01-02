@@ -16,9 +16,10 @@ type DirectoryBrowser interface {
 
 // DirectoryRead is one approved directory as it was read.
 type DirectoryRead struct {
-	WorkspaceID, RelativePath string
-	Root                      string
-	RootIdentity              authority.RootIdentity
+	WorkspaceID  string
+	RelativePath string
+	Root         string
+	RootIdentity authority.RootIdentity
 	// WritableByOthers marks a root that other local users can write to (D49).
 	WritableByOthers bool
 	Entries          []string

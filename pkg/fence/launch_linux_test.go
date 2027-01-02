@@ -207,7 +207,10 @@ func signalled(request, process int) error {
 }
 
 func ownFilter(flags uintptr, filter []instruction) error {
-	table := unix.SockFprog{Len: uint16(len(filter)), Filter: (*unix.SockFilter)(unsafe.Pointer(&filter[0]))}
+	table := unix.SockFprog{
+		Len:    uint16(len(filter)),
+		Filter: (*unix.SockFilter)(unsafe.Pointer(&filter[0])),
+	}
 	_, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, flags, uintptr(unsafe.Pointer(&table)))
 	runtime.KeepAlive(filter)
 	if errno != 0 {
@@ -231,7 +234,10 @@ func aroundTheSupervisor(path string) error {
 			for {
 				var n notice
 				if b.control(unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)) == 0 {
-					reply := answered{ID: n.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
+					reply := answered{
+						ID:    n.ID,
+						Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE,
+					}
 					_ = b.control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply))
 				}
 			}
@@ -250,7 +256,13 @@ func engine(path string, without []string) int {
 	if json.Unmarshal(raw, &plan) != nil {
 		return 2
 	}
-	p, err := Start(context.Background(), Launch{Plan: plan, Stdout: os.Stdout, Stderr: io.Discard, Check: func() error { return nil }, extra: without})
+	p, err := Start(context.Background(), Launch{
+		Plan:   plan,
+		Stdout: os.Stdout,
+		Stderr: io.Discard,
+		Check:  func() error { return nil },
+		extra:  without,
+	})
 	if err != nil {
 		fmt.Println(err)
 		return 1
@@ -284,9 +296,12 @@ func kernel() string {
 }
 
 type fixture struct {
-	base, work, other, probe string
-	plan                     Plan
-	system                   System
+	base   string
+	work   string
+	other  string
+	probe  string
+	plan   Plan
+	system System
 }
 
 func identified(t *testing.T, path string, access Access) Tree {
@@ -295,7 +310,12 @@ func identified(t *testing.T, path string, access Access) Tree {
 	if err := unix.Lstat(path, &status); err != nil {
 		t.Fatal(err)
 	}
-	return Tree{Path: path, Device: uint64(status.Dev), Inode: status.Ino, Access: access}
+	return Tree{
+		Path:   path,
+		Device: uint64(status.Dev),
+		Inode:  status.Ino,
+		Access: access,
+	}
 }
 
 func put(t *testing.T, path, text string, mode os.FileMode) {
@@ -322,17 +342,38 @@ func fenced(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{base: base, work: filepath.Join(base, "work"), other: filepath.Join(base, "other"), system: system}
-	for path, mode := range map[string]os.FileMode{f.work: 0o755, f.other: 0o755, filepath.Join(base, "farol-scratch"): 0o700, filepath.Join(base, "state"): 0o700} {
+	f := &fixture{
+		base:   base,
+		work:   filepath.Join(base, "work"),
+		other:  filepath.Join(base, "other"),
+		system: system,
+	}
+	for path, mode := range map[string]os.FileMode{
+		f.work:                               0o755,
+		f.other:                              0o755,
+		filepath.Join(base, "farol-scratch"): 0o700,
+		filepath.Join(base, "state"):         0o700,
+	} {
 		if err := os.Mkdir(path, mode); err != nil {
 			t.Fatal(err)
 		}
 	}
 	put(t, filepath.Join(f.other, "secret"), "outside-secret\n", 0o644)
 	put(t, filepath.Join(f.work, "inside"), "inside-text\n", 0o644)
-	f.plan = Plan{Executable: system.Tools[0], Environment: []string{"PATH=/usr/bin:/bin", "LANG=C"}, Cwd: f.work, System: system.Trees, Files: system.Files,
-		Roots: []Tree{identified(t, f.work, Write)}, Scratch: identified(t, filepath.Join(base, "farol-scratch"), Private),
-		Shields: []Shield{{Path: filepath.Join(base, "state")}, {Path: system.Engine.Path, WriteOnly: true}}, Budget: time.Minute}
+	f.plan = Plan{
+		Executable:  system.Tools[0],
+		Environment: []string{"PATH=/usr/bin:/bin", "LANG=C"},
+		Cwd:         f.work,
+		System:      system.Trees,
+		Files:       system.Files,
+		Roots:       []Tree{identified(t, f.work, Write)},
+		Scratch:     identified(t, filepath.Join(base, "farol-scratch"), Private),
+		Shields: []Shield{{Path: filepath.Join(base, "state")}, {
+			Path:      system.Engine.Path,
+			WriteOnly: true,
+		}},
+		Budget: time.Minute,
+	}
 	return f
 }
 
@@ -359,7 +400,14 @@ func (f *fixture) start(t *testing.T, script string, without ...string) (*Proces
 	stdout, stderr := &output{}, &output{}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	p, err := Start(ctx, Launch{Plan: plan, Input: []byte("typed\n"), Stdout: stdout, Stderr: stderr, Check: func() error { return nil }, extra: without})
+	p, err := Start(ctx, Launch{
+		Plan:   plan,
+		Input:  []byte("typed\n"),
+		Stdout: stdout,
+		Stderr: stderr,
+		Check:  func() error { return nil },
+		extra:  without,
+	})
 	return p, stdout, stderr, err
 }
 
@@ -473,7 +521,12 @@ func TestTheLastCheckDecides(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	var refused *Refusal
-	if p, err := Start(ctx, Launch{Plan: f.plan, Stdout: io.Discard, Stderr: io.Discard, Check: func() error { cancel(); return nil }}); p != nil || !errors.As(err, &refused) {
+	if p, err := Start(ctx, Launch{
+		Plan:   f.plan,
+		Stdout: io.Discard,
+		Stderr: io.Discard,
+		Check:  func() error { cancel(); return nil },
+	}); p != nil || !errors.As(err, &refused) {
 		t.Fatal(p, err)
 	}
 	if _, err := os.Stat(filepath.Join(f.work, "ran")); !os.IsNotExist(err) {

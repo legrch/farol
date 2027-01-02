@@ -76,34 +76,47 @@ const (
 )
 
 type Identity struct {
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
+	OwnerID   string
+	SessionID string
+	TaskID    string
+	TaskEpoch uint64
 }
 
 // Binding correlates one execution of a participant: the identity it acts
 // under, the participant and the turn. It is correlation, never proof.
 type Binding struct {
 	Identity
-	ParticipantID, TurnID string
+	ParticipantID string
+	TurnID        string
 }
-type RootIdentity struct{ Device, Inode string }
-type GitMetadata struct{ GitDirectory, CommonDirectory string }
+type RootIdentity struct {
+	Device string
+	Inode  string
+}
+type GitMetadata struct {
+	GitDirectory    string
+	CommonDirectory string
+}
 type ApprovedWorkspace struct {
-	WorkspaceID, Root                 string
-	Access                            Access
-	RootIdentity                      RootIdentity
-	GitMetadata                       *GitMetadata
-	GitHistoryApproved, ShellVerified bool
+	WorkspaceID        string
+	Root               string
+	Access             Access
+	RootIdentity       RootIdentity
+	GitMetadata        *GitMetadata
+	GitHistoryApproved bool
+	ShellVerified      bool
 }
 type Scope struct {
-	WorkspaceID, Root string
+	WorkspaceID       string
+	Root              string
 	Mode              Mode
 	Paths             []string
 	Access            Access
 	RestrictionSource Source
 }
 type Exclusion struct {
-	WorkspaceID, Path string
+	WorkspaceID       string
+	Path              string
 	RestrictionSource Source
 }
 type Policy struct {
@@ -116,33 +129,37 @@ type Policy struct {
 	ExpiresAt     time.Time
 }
 type Approval struct {
-	OwnerID, ComputerID string
-	Generation          uint64
-	FilePolicy          FilePolicy
-	Workspaces          []ApprovedWorkspace
-	ExcludedPaths       []Exclusion
-	Capabilities        []Capability
-	Network             Network
-	Commands            Commands
-	ExpiresAt           time.Time
+	OwnerID       string
+	ComputerID    string
+	Generation    uint64
+	FilePolicy    FilePolicy
+	Workspaces    []ApprovedWorkspace
+	ExcludedPaths []Exclusion
+	Capabilities  []Capability
+	Network       Network
+	Commands      Commands
+	ExpiresAt     time.Time
 }
 type Admission struct {
 	Identity
-	AuthorityID, ComputerID string
-	ComputerGeneration      uint64
+	AuthorityID        string
+	ComputerID         string
+	ComputerGeneration uint64
 	Policy
 }
 type Grant struct {
 	Identity
-	AuthorityID, ComputerID string
-	ComputerGeneration      uint64
+	AuthorityID        string
+	ComputerID         string
+	ComputerGeneration uint64
 	Policy
 }
 type Participant struct {
-	ParticipantID, ParentParticipantID string
-	Role                               Role
-	MutationOwnership                  Ownership
-	Grant                              Grant
+	ParticipantID       string
+	ParentParticipantID string
+	Role                Role
+	MutationOwnership   Ownership
+	Grant               Grant
 }
 type ParticipantAdmission struct {
 	ParticipantID     string
@@ -161,17 +178,20 @@ type Delegation struct {
 	Narrowing *Narrowing
 }
 type Operation struct {
-	Kind              Capability
-	WorkspaceID, Path string
-	Write             bool
+	Kind        Capability
+	WorkspaceID string
+	Path        string
+	Write       bool
 }
 type Action struct {
 	Identity
 	Operation Operation
 }
 type NativeHost struct {
-	HostTaskID, OwnerID, TaskID string
-	TaskEpoch                   uint64
+	HostTaskID string
+	OwnerID    string
+	TaskID     string
+	TaskEpoch  uint64
 	Policy
 }
 
@@ -191,7 +211,11 @@ func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 }
 
 func Fail(code, source string) *domain.AuthorityFailure {
-	return &domain.AuthorityFailure{Code: code, Source: source, Retry: "never"}
+	return &domain.AuthorityFailure{
+		Code:   code,
+		Source: source,
+		Retry:  "never",
+	}
 }
 
 func excluded(source string) *domain.AuthorityFailure {

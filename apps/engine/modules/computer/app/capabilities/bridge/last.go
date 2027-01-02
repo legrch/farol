@@ -11,9 +11,15 @@ func (s *Capability) Last() connector.Session {
 	defer s.State.Unlock()
 	switch {
 	case s.current != nil:
-		return connector.Session{Binding: *s.current, Open: true}
+		return connector.Session{
+			Binding: *s.current,
+			Open:    true,
+		}
 	case s.closure != nil:
-		return connector.Session{Binding: s.closure.Binding, Ended: s.ended}
+		return connector.Session{
+			Binding: s.closure.Binding,
+			Ended:   s.ended,
+		}
 	}
 	return connector.Session{}
 }

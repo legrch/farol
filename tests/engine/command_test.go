@@ -20,8 +20,14 @@ import (
 // ended runs one command and reads both of its streams to their ends.
 func ended(t *testing.T, c *connector, operation, line string) (result wire.ComputerConnectorProcessResult, stdout, stderr string) {
 	t.Helper()
-	return followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(false)}, operation))
+	return followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{
+		Execution:   c.opened.Execution,
+		CallId:      c.callID(),
+		WorkspaceId: new(c.folder),
+		RelativeCwd: ".",
+		Command:     line,
+		Write:       new(false),
+	}, operation))
 }
 
 // followed reads a command that start answered for to the ends of its streams.
@@ -32,8 +38,14 @@ func followed(t *testing.T, c *connector, operation string, start wire.Outcome) 
 	var out, errs strings.Builder
 	offsets := [2]string{"0", "0"}
 	for deadline := time.Now().Add(answerBound); time.Now().Before(deadline); {
-		outcome := c.ok("computer.process.read", wire.ComputerConnectorProcessRead{Execution: c.opened.Execution, CallId: c.callID(),
-			OperationId: operation, Handle: command.Handle, StdoutOffset: offsets[0], StderrOffset: offsets[1]}, "")
+		outcome := c.ok("computer.process.read", wire.ComputerConnectorProcessRead{
+			Execution:    c.opened.Execution,
+			CallId:       c.callID(),
+			OperationId:  operation,
+			Handle:       command.Handle,
+			StdoutOffset: offsets[0],
+			StderrOffset: offsets[1],
+		}, "")
 		result = wire.ComputerConnectorProcessResult{}
 		must(t, json.Unmarshal(outcome.Data, &result))
 		for i, part := range []struct {
@@ -69,10 +81,11 @@ func TestACommandsAnswerSaysHowItEnded(t *testing.T) {
 	c.discover()
 	const limit = 4 << 20
 	for i, row := range []struct {
-		line           string
-		code           int // -1: none
-		signal         uint32
-		stdout, stderr string
+		line   string
+		code   int // -1: none
+		signal uint32
+		stdout string
+		stderr string
 	}{
 		{"echo out; echo err >&2; exit 3", 3, 0, "out\n", "err\n"},
 		{"echo before; kill -TERM $$", -1, 15, "before\n", ""},
@@ -118,8 +131,11 @@ func TestARemoveTakesTheOneFileItNames(t *testing.T) {
 	must(t, os.Link(two, filepath.Join(fx.workspace, "other")))
 	must(t, os.Mkdir(filepath.Join(fx.workspace, "folder"), 0700))
 	for i, row := range []struct {
-		path, read, code, on string
-		left                 bool
+		path string
+		read string
+		code string
+		on   string
+		left bool
 	}{
 		{"plain", "x\n", "", plain, false},
 		{"plain", "x\n", "WORKSPACE_NOT_FOUND", plain, false},
@@ -131,7 +147,13 @@ func TestARemoveTakesTheOneFileItNames(t *testing.T) {
 		{".git/config", "x\n", "WORKSPACE_PATH_REFUSED", hook, true},
 	} {
 		response := data[wire.ComputerConnectorMutationResponse](t, "ComputerConnectorMutationResponse", c.ok("computer.workspace.remove",
-			wire.ComputerConnectorRemove{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: c.folder, RelativePath: row.path, ExpectedSHA256: digest(row.read)},
+			wire.ComputerConnectorRemove{
+				Execution:      c.opened.Execution,
+				CallId:         c.callID(),
+				WorkspaceId:    c.folder,
+				RelativePath:   row.path,
+				ExpectedSHA256: digest(row.read),
+			},
 			fmt.Sprint("remove-", i)))
 		code := failedWith(t, response)
 		_, err := os.Lstat(row.on)

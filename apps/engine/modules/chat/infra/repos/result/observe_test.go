@@ -18,15 +18,16 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // Disposable native files only. Direct fixture records model canonical stored
 // bytes WITHOUT a successful caller publication/terminal ACK; never live effects.
-func archiveFixture(t *testing.T) (Root, *Archive, repo.RetainRequest, *repo.RetainReceipt) {
+func archiveFixture(t *testing.T) (Root, *Archive, repoport.RetainRequest, *repoport.RetainReceipt) {
 	t.Helper()
 	root := nativeResultRoot(t)
 	n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "create")
@@ -37,20 +38,32 @@ func archiveFixture(t *testing.T) (Root, *Archive, repo.RetainRequest, *repo.Ret
 	}
 	return root, NewArchive(root, ArchiveOptions{}), q, receipt
 }
-func archiveSyntheticRecord(t *testing.T, root Root, q repo.RetainRequest) string {
+func archiveSyntheticRecord(t *testing.T, root Root, q repoport.RetainRequest) string {
 	t.Helper()
 	var meta unix.Stat_t
 	child := filepath.Join(root.Path, resultChild)
 	if err := unix.Lstat(child, &meta); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := encodeResult(resultRecord{Version: 1, Root: root.Identity, StorageRoot: journal.Root{Device: uint64(meta.Dev), Inode: uint64(meta.Ino), OwnerUID: meta.Uid}, Request: q})
+	raw, err := encodeResult(resultRecord{
+		Version: 1,
+		Root:    root.Identity,
+		StorageRoot: journal.Root{
+			Device:   uint64(meta.Dev),
+			Inode:    uint64(meta.Ino),
+			OwnerUID: meta.Uid,
+		},
+		Request: q,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	key := resultKey(q)
 	digest := sha256.Sum256(raw)
-	for name, data := range map[string][]byte{key + ".attempt": raw, key + ".commit": []byte(hex.EncodeToString(digest[:]))} {
+	for name, data := range map[string][]byte{
+		key + ".attempt": raw,
+		key + ".commit":  []byte(hex.EncodeToString(digest[:])),
+	} {
 		if err := os.WriteFile(filepath.Join(child, name), data, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -113,9 +126,9 @@ func archiveUnchanged(t *testing.T, root Root, before map[string]archiveState) {
 
 // observedReplies collects what one observation of a namespace shows, through
 // the reader the retired archive uses.
-func observedReplies(ctx context.Context, a *Archive, owner string) ([]repo.ArchiveSummary, bool, error) {
-	var entries []repo.ArchiveSummary
-	unresolved, err := a.observeArchive(ctx, owner, func(summary repo.ArchiveSummary) error {
+func observedReplies(ctx context.Context, a *Archive, owner string) ([]repoport.ArchiveSummary, bool, error) {
+	var entries []repoport.ArchiveSummary
+	unresolved, err := a.observeArchive(ctx, owner, func(summary repoport.ArchiveSummary) error {
 		entries = append(entries, summary)
 		return nil
 	})
@@ -145,7 +158,12 @@ func TestArchiveNativeReadsStoredBytesWithUnknownFenceWithoutRetiringThem(t *tes
 	if err != nil || !unresolved || len(entries) != 1 || entries[0].RecordedOutcome != "completed" {
 		t.Fatal("valid stored observation lost", entries, err)
 	}
-	reply, err := a.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: entries[0].Key, Digest: entries[0].Digest})
+	reply, err := a.ReadStoredReply(context.Background(), repoport.ArchiveReadSelection{
+		ProfileID: "profile",
+		OwnerID:   "owner",
+		Key:       entries[0].Key,
+		Digest:    entries[0].Digest,
+	})
 	if err != nil || reply.Text != string(q.Payload) || reply.Summary != entries[0] {
 		t.Fatal("stored bytes not preserved", reply, err)
 	}
@@ -161,7 +179,12 @@ func TestArchiveNativeConstructorAndBusyReadsNeverOpenAnotherOwner(t *testing.T)
 	if entries, _, err := observedReplies(context.Background(), a, "owner"); entries != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("busy claim must be unavailable, not crossed or refused", err)
 	}
-	if reply, err := a.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: resultKey(requestFixture()), Digest: receipt.Publication.Digest}); reply != nil || err == nil {
+	if reply, err := a.ReadStoredReply(context.Background(), repoport.ArchiveReadSelection{
+		ProfileID: "profile",
+		OwnerID:   "owner",
+		Key:       resultKey(requestFixture()),
+		Digest:    receipt.Publication.Digest,
+	}); reply != nil || err == nil {
 		t.Fatal("live result writer read exposed", err)
 	}
 	archiveUnchanged(t, root, before)
@@ -208,7 +231,12 @@ func TestArchiveNativeRefusesCrossedChangedAndUnsafeRecordsWithoutWrites(t *test
 			root, a, q, receipt := archiveFixture(t)
 			child := filepath.Join(root.Path, resultChild)
 			key := resultKey(q)
-			selection := repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: key, Digest: receipt.Publication.Digest}
+			selection := repoport.ArchiveReadSelection{
+				ProfileID: "profile",
+				OwnerID:   "owner",
+				Key:       key,
+				Digest:    receipt.Publication.Digest,
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch kind {
@@ -325,7 +353,7 @@ func TestArchiveListEndsAtTheProductLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				unresolved, err := NewArchive(root, ArchiveOptions{}).observeArchive(context.Background(), "owner", func(repo.ArchiveSummary) error {
+				unresolved, err := NewArchive(root, ArchiveOptions{}).observeArchive(context.Background(), "owner", func(repoport.ArchiveSummary) error {
 					time.Sleep(c.spent)
 					return nil
 				})
@@ -360,10 +388,16 @@ func TestArchiveBudgetEndingMidReadIsUnavailableNotRefused(t *testing.T) {
 	}
 	defer func() { _ = disk.d.close() }()
 	// archiveFile checks the budget on entry and again after the read.
-	if _, err := archiveFile(&endsAfter{Context: context.Background(), n: 1}, disk.d, resultKey(q)+".attempt", journal.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
+	if _, err := archiveFile(&endsAfter{
+		Context: context.Background(),
+		n:       1,
+	}, disk.d, resultKey(q)+".attempt", journal.MaxResultRecordBytes); !errors.Is(err, Unavailable) {
 		t.Fatal("budget ending mid-read reported as", err)
 	}
-	if _, _, err := disk.record(&endsAfter{Context: context.Background(), n: 3}, resultKey(q)); !errors.Is(err, Unavailable) {
+	if _, _, err := disk.record(&endsAfter{
+		Context: context.Background(),
+		n:       3,
+	}, resultKey(q)); !errors.Is(err, Unavailable) {
 		t.Fatal("budget ending during the commit read reported as", err)
 	}
 	if raw, err := archiveFile(context.Background(), disk.d, resultKey(q)+".attempt", journal.MaxResultRecordBytes); err != nil || len(raw) == 0 {

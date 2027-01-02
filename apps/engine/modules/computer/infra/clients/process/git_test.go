@@ -21,14 +21,30 @@ func gitReadFixture(t *testing.T) (SeatbeltSelection, Command) {
 	t.Helper()
 	_, s, c, _ := confinementFixture(t)
 	s.Git = QualifiedGitRead
-	s.GitRead = &GitReadSelection{Executable: c.Executable, Worktree: c.Cwd,
-		GitDirectory: "/approved/metadata/worktrees/writer", CommonDirectory: "/approved/metadata",
-		WorktreeIdentity:        authority.RootIdentity{Device: "1", Inode: "31"},
-		GitDirectoryIdentity:    authority.RootIdentity{Device: "1", Inode: "32"},
-		CommonDirectoryIdentity: authority.RootIdentity{Device: "1", Inode: "33"}}
+	s.GitRead = &GitReadSelection{
+		Executable:      c.Executable,
+		Worktree:        c.Cwd,
+		GitDirectory:    "/approved/metadata/worktrees/writer",
+		CommonDirectory: "/approved/metadata",
+		WorktreeIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "31",
+		},
+		GitDirectoryIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "32",
+		},
+		CommonDirectoryIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "33",
+		},
+	}
 	w := &s.Snapshot.Approval.Workspaces[0]
 	w.GitHistoryApproved = true
-	w.GitMetadata = &authority.GitMetadata{GitDirectory: s.GitRead.GitDirectory, CommonDirectory: s.GitRead.CommonDirectory}
+	w.GitMetadata = &authority.GitMetadata{
+		GitDirectory:    s.GitRead.GitDirectory,
+		CommonDirectory: s.GitRead.CommonDirectory,
+	}
 	addRootScope(&s, "metadata", s.GitRead.CommonDirectory, authority.WriteAccess)
 	s.Snapshot.Approval.Workspaces[1].RootIdentity = s.GitRead.CommonDirectoryIdentity
 	// Ordinary tool/config roots need independent coherent approval and identity.
@@ -320,7 +336,13 @@ func TestGitReadUsesExistingPreparerWithoutNativeQualification(t *testing.T) {
 		t.Fatal("empty trusted template cannot pass current guard")
 	}
 	args, _ := GitReadArguments(*s.GitRead, GitReadDiff)
-	prepared, err := p.Prepare(context.Background(), process.Invocation{RuntimeID: s.RuntimeID, SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: args})
+	prepared, err := p.Prepare(context.Background(), process.Invocation{
+		RuntimeID:   s.RuntimeID,
+		SessionID:   "session",
+		ModelID:     "model",
+		AdmissionID: "authority",
+		Arguments:   args,
+	})
 	if err != nil || prepared.Seal().Write || evidence.calls != 0 {
 		t.Fatal("preparation dispatched or widened scope", err)
 	}
@@ -335,7 +357,10 @@ func TestGitReadOrdinaryRepositoryDeduplicatesConsistentMetadata(t *testing.T) {
 	s.GitRead.CommonDirectory = s.GitRead.GitDirectory
 	s.GitRead.CommonDirectoryIdentity = s.GitRead.GitDirectoryIdentity
 	w := &s.Snapshot.Approval.Workspaces[0]
-	w.GitMetadata = &authority.GitMetadata{GitDirectory: s.GitRead.GitDirectory, CommonDirectory: s.GitRead.CommonDirectory}
+	w.GitMetadata = &authority.GitMetadata{
+		GitDirectory:    s.GitRead.GitDirectory,
+		CommonDirectory: s.GitRead.CommonDirectory,
+	}
 	c.Args, _ = GitReadArguments(*s.GitRead, GitReadStatus)
 	c.Environment = seatbeltEnvironment(s, false)
 	plan, err := compileSeatbelt(s, c)
@@ -384,8 +409,17 @@ func TestGitReadExistingOwnerRetainsBinaryResultWithoutReplayOrTerminalClaim(t *
 	}
 	id := prepare["id"]
 	// Synthetic NUL-delimited output, not real Git status evidence.
-	f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "TQBwYXRoAA=="})
-	f.emit(t, map[string]any{"type": "close", "id": id, "code": 0, "signal": nil})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   id,
+		"data": "TQBwYXRoAA==",
+	})
+	f.emit(t, map[string]any{
+		"type":   "close",
+		"id":     id,
+		"code":   0,
+		"signal": nil,
+	})
 	f.settle(t)
 	for i := 0; i < 2; i++ {
 		out, err := f.read(start)
@@ -536,12 +570,52 @@ func gitRuntimePlatformFixture(t *testing.T) (platformFixture, *gitRuntimeFactsD
 	f.descriptor.FilesystemClass = rootScopedMountBoundaryClass
 	f.descriptor.GitRuntimeResources = r
 	f.descriptor.Executables = append(f.descriptor.Executables, r.Git)
-	f.facts.files[r.Git.Path] = platformFileFacts{identity: authority.RootIdentity{Device: "1", Inode: "git"}, path: r.Git.Path, sha256: r.Git.SHA256, size: 4096, mode: 0755, uid: 0, links: 1}
-	actual := &gitRuntimeFactsDouble{platformFactsDouble: f.facts, data: map[string]platformFileFacts{}, dirs: map[string]gitRuntimeDirectoryFacts{}}
-	for _, pin := range r.Files {
-		actual.data[pin.Path] = platformFileFacts{identity: authority.RootIdentity{Device: "1", Inode: pin.Path}, path: pin.Path, sha256: pin.SHA256, size: 64, mode: 0644, uid: 0, links: 1}
+	f.facts.files[r.Git.Path] = platformFileFacts{
+		identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "git",
+		},
+		path:   r.Git.Path,
+		sha256: r.Git.SHA256,
+		size:   4096,
+		mode:   0755,
+		uid:    0,
+		links:  1,
 	}
-	actual.dirs[gitRuntimeTemplates] = gitRuntimeDirectoryFacts{platform: platformDirectoryFacts{path: gitRuntimeTemplates, filesystem: "apfs", mount: "/", identity: authority.RootIdentity{Device: "1", Inode: "templates"}, local: true}, mode: os.ModeDir | 0755, uid: 0, entries: "description"}
+	actual := &gitRuntimeFactsDouble{
+		platformFactsDouble: f.facts,
+		data:                map[string]platformFileFacts{},
+		dirs:                map[string]gitRuntimeDirectoryFacts{},
+	}
+	for _, pin := range r.Files {
+		actual.data[pin.Path] = platformFileFacts{
+			identity: authority.RootIdentity{
+				Device: "1",
+				Inode:  pin.Path,
+			},
+			path:   pin.Path,
+			sha256: pin.SHA256,
+			size:   64,
+			mode:   0644,
+			uid:    0,
+			links:  1,
+		}
+	}
+	actual.dirs[gitRuntimeTemplates] = gitRuntimeDirectoryFacts{
+		platform: platformDirectoryFacts{
+			path:       gitRuntimeTemplates,
+			filesystem: "apfs",
+			mount:      "/",
+			identity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "templates",
+			},
+			local: true,
+		},
+		mode:    os.ModeDir | 0755,
+		uid:     0,
+		entries: "description",
+	}
 	return f, actual
 }
 func TestGitRuntimeStrategyRechecksDataAndDirectoryContinuity(t *testing.T) {
@@ -654,7 +728,9 @@ func TestGitRuntimeDeclaredProfileFitsNativeCommandLimit(t *testing.T) {
 	}
 }
 
-type gitDataMeasurementDouble struct{ *measurementFilesystemDouble }
+type gitDataMeasurementDouble struct {
+	*measurementFilesystemDouble
+}
 
 func (f *gitDataMeasurementDouble) pinGitRuntimeFile(ctx context.Context, pin ExecutablePin) (executableMeasurement, error) {
 	return f.pinExecutable(ctx, pin)
@@ -664,7 +740,14 @@ func TestGitRuntimeRetainedDescriptorsConsumeOnResourceDrift(t *testing.T) {
 		t.Run(drift, func(t *testing.T) {
 			_, command, launch, fs := rootMeasurementFixture(t)
 			launch.gitRuntimeResources = gitRuntimeFixture()
-			fs.directories[gitRuntimeTemplates] = directoryFacts{identity: authority.RootIdentity{Device: "1", Inode: "templates"}, mode: os.ModeDir | 0755, uid: 0}
+			fs.directories[gitRuntimeTemplates] = directoryFacts{
+				identity: authority.RootIdentity{
+					Device: "1",
+					Inode:  "templates",
+				},
+				mode: os.ModeDir | 0755,
+				uid:  0,
+			}
 			var selected launchFilesystem = &gitDataMeasurementDouble{fs}
 			if drift == "partial-data" {
 				fs.executableError = launch.gitRuntimeResources.Files[1].Path
@@ -745,7 +828,13 @@ func TestGitRuntimePackagedProfileReusesPathParameters(t *testing.T) {
 	s.GitRuntimeResources = declaration.GitRuntimeResources
 	s.Executables = append(s.Executables, declaration.Executables...)
 	const bundle = "/Users/fixture/.codex/worktrees/qualified-computer/farol/_output/package/Farol.app"
-	s.ProtectedBundle = &ProtectedBundle{Path: bundle, Identity: authority.RootIdentity{Device: "1", Inode: "55"}}
+	s.ProtectedBundle = &ProtectedBundle{
+		Path: bundle,
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "55",
+		},
+	}
 	s.ProtectedImages = []ExecutablePin{
 		{Path: bundle + "/Contents/Resources/app/farol-backend", SHA256: strings.Repeat("d", 64)},
 	}

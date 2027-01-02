@@ -7,16 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-var interruptProof = codex.Witness{BaseSchemaSHA256: "schema", SchemaSHA256: "interrupt"}
+var interruptProof = codex.Witness{
+	BaseSchemaSHA256: "schema",
+	SchemaSHA256:     "interrupt",
+}
 
 // program is a probe of the expected file that proves an interrupt. A search,
 // which expects none, finds the saved one.
@@ -24,8 +27,17 @@ func program(expected codex.Expected) codex.Probed {
 	if expected == (codex.Expected{}) {
 		expected = saved
 	}
-	return codex.Probed{Path: expected.Path, SHA256: expected.SHA256, Version: "1", Protocol: codex.Protocol,
-		Handoff: codex.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}, Interrupt: interruptProof}
+	return codex.Probed{
+		Path:     expected.Path,
+		SHA256:   expected.SHA256,
+		Version:  "1",
+		Protocol: codex.Protocol,
+		Handoff: codex.Witness{
+			BaseSchemaSHA256: "base",
+			SchemaSHA256:     "schema",
+		},
+		Interrupt: interruptProof,
+	}
 }
 
 // reachable is a world whose programs prove an interrupt.
@@ -38,7 +50,7 @@ func reachable() *world {
 }
 
 // reach asks in the background and returns once the caller waits.
-func reach(t *testing.T, ctx context.Context, agents *agent.Capability) <-chan found {
+func reach(t *testing.T, ctx context.Context, agents *agentcap.Capability) <-chan found {
 	t.Helper()
 	caller := waiter{ctx, make(chan struct{})}
 	answered := make(chan found, 1)
@@ -55,15 +67,25 @@ func TestReachProvesTheManagedProgramAndAsksNoPublication(t *testing.T) {
 	// Nothing is approved and there is no publication to say so.
 	w.factsErr, w.facts = domain.ErrUnavailable, publication.AgentFacts{}
 	// The capability itself answers the port, and fills in nothing else.
-	var port capability.AgentReach = w.capability(t)
+	var port capabilityport.AgentReach = w.capability(t)
 	got, err := port.Reach(context.Background(), stored())
 	if err != nil || got.Program.Path != served.Path || got.Program.SHA256 != served.SHA256 || got.Program.Interrupt != interruptProof {
 		t.Fatal(got, err)
 	}
-	if got != (publication.Candidate{Binding: stored(), Program: got.Program, Socket: w.server.Socket, Server: w.server.ServerIdentity}) {
+	if got != (publication.Candidate{
+		Binding: stored(),
+		Program: got.Program,
+		Socket:  w.server.Socket,
+		Server:  w.server.ServerIdentity,
+	}) {
 		t.Fatal(got)
 	}
-	want := client.CodexHost{Executable: saved.Path, SHA256: saved.SHA256, Socket: codex.ControlSocket(home), Home: home}
+	want := clientport.CodexHost{
+		Executable: saved.Path,
+		SHA256:     saved.SHA256,
+		Socket:     codex.ControlSocket(home),
+		Home:       home,
+	}
 	if w.factsRead != 0 || !slices.Equal(w.calls, []string{"stopping ", "find", "stopping " + served.Path}) || len(w.asked) != 1 || w.asked[0] != want || w.budget != 12*time.Second {
 		t.Fatal(w.factsRead, w.calls, w.asked, w.budget)
 	}

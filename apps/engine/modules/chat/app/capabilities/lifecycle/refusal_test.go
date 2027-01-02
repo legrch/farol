@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -24,7 +24,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 		before := j.count()
 		w := newOtherWriter(t, s, j)
 		w.start()
-		classedAs(t, step(), domain.ErrLifecycleBusy, capability.ErrBusy)
+		classedAs(t, step(), domain.ErrLifecycleBusy, capabilityport.ErrBusy)
 		w.finish()
 		j.hook = nil
 		if j.count() != before+1 {
@@ -52,7 +52,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 	s.deps.Gate.Lock()
 	s.pending = nil
 	s.deps.Gate.Unlock()
-	classedAs(t, held, domain.ErrLifecycleBusy, capability.ErrBusy)
+	classedAs(t, held, domain.ErrLifecycleBusy, capabilityport.ErrBusy)
 	if len(b.sent) != 0 {
 		t.Fatal("the held Send reached the page")
 	}
@@ -69,8 +69,10 @@ func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {
 	_, result := live.Result(ctx)
 	_, events := live.Events(ctx, 0)
 	calls := map[string]error{
-		"observe": live.Observe(ctx, 100), "result": result, "events": events,
-		"state": live.WithConversation(ctx, func(conversation.State) error { return nil }),
+		"observe": live.Observe(ctx, 100),
+		"result":  result,
+		"events":  events,
+		"state":   live.WithConversation(ctx, func(conversation.State) error { return nil }),
 	}
 	_, frame := live.AcknowledgeFrame(ctx, 1)
 	acks := []error{live.acknowledge(ctx, "result"), frame}
@@ -79,10 +81,10 @@ func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {
 		if !errors.Is(err, domain.ErrLifecycleBusy) {
 			t.Fatal("not held off", name, err)
 		}
-		classedAs(t, err, domain.ErrLifecycleBusy, capability.ErrBusy)
+		classedAs(t, err, domain.ErrLifecycleBusy, capabilityport.ErrBusy)
 	}
 	for _, err := range acks {
-		if errors.Is(err, capability.ErrBusy) {
+		if errors.Is(err, capabilityport.ErrBusy) {
 			t.Fatal("an acknowledgement was classified", err)
 		}
 	}

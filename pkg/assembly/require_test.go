@@ -3,8 +3,14 @@ package assembly
 import "testing"
 
 func TestRequireNamesTheFirstAbsentOwner(t *testing.T) {
-	ready := Part{Name: "a journal", Present: true}
-	if err := Require(ready, Part{Name: "an optional owner", Optional: true}); err != nil {
+	ready := Part{
+		Name:    "a journal",
+		Present: true,
+	}
+	if err := Require(ready, Part{
+		Name:     "an optional owner",
+		Optional: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	err := Require(ready, Part{Name: "a reader"}, Part{Name: "a writer"})

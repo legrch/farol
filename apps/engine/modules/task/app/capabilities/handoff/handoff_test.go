@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -16,12 +16,20 @@ type wall struct{}
 func (wall) Now() time.Time { return time.Now() }
 
 // unopened opens a lifetime without ports, over which nothing is served.
-func unopened(func()) (capability.HandoffParts, error) { return capability.HandoffParts{}, nil }
+func unopened(func()) (capabilityport.HandoffParts, error) { return capabilityport.HandoffParts{}, nil }
 
 func parts() Deps {
-	return Deps{Rights: task.HandoffRights{See: true}, Open: unopened, Clock: wall{}, WithDeadline: context.WithDeadline,
-		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
-		Lifetime: func(context.Context, func(context.Context) bool) error { return nil }}
+	return Deps{
+		Rights:       task.HandoffRights{See: true},
+		Open:         unopened,
+		Clock:        wall{},
+		WithDeadline: context.WithDeadline,
+		WithTimeout:  context.WithTimeout,
+		Agents:       idle,
+		Daemon:       idle,
+		Discovery:    idle,
+		Lifetime:     func(context.Context, func(context.Context) bool) error { return nil },
+	}
 }
 
 // idle is a step of an owner that has nothing to end.
@@ -46,7 +54,10 @@ func served(rights task.HandoffRights) *serving {
 	return s
 }
 
-var controlling = task.HandoffRights{See: true, Control: true}
+var controlling = task.HandoffRights{
+	See:     true,
+	Control: true,
+}
 
 // held is a call under way until the test lets it go.
 func held(t *testing.T, run *Capability, effect bool) (release func()) {

@@ -7,18 +7,19 @@ import (
 	"errors"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // Save replaces the record: a synced temporary file takes its name, and the
 // directory is synced. The context is observed only before the work starts: a
 // started write is finished, never abandoned.
-func (r *Repo) Save(ctx context.Context, record conversation.Record) repo.SavedConversationWrite {
+func (r *Repo) Save(ctx context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	if ctx.Err() != nil || !record.Valid() {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	records, err := r.changing()
 	if err != nil {
@@ -29,19 +30,19 @@ func (r *Repo) Save(ctx context.Context, record conversation.Record) repo.SavedC
 	var entry unix.Stat_t
 	err = unix.Fstatat(records.descriptor(), name, &entry, unix.AT_SYMLINK_NOFOLLOW)
 	if !errors.Is(err, unix.ENOENT) && (err != nil || !r.private(entry)) {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	temporary, staged, err := r.stage(records, encode(record))
 	if err != nil {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	defer unix.Close(staged)
 	if r.system.renameat(records.descriptor(), temporary, records.descriptor(), name) != nil {
 		// Our own file still under the temporary name proves that nothing moved.
 		if !r.discard(records, temporary, staged) {
-			return repo.SavedConversationUnproven
+			return repoport.SavedConversationUnproven
 		}
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	return r.settle(records)
 }
@@ -92,9 +93,9 @@ func (r *Repo) discard(records directory, temporary string, staged int) bool {
 
 // settle makes a changed directory durable. After the change, a failure here
 // proves nothing either way.
-func (r *Repo) settle(records directory) repo.SavedConversationWrite {
+func (r *Repo) settle(records directory) repoport.SavedConversationWrite {
 	if r.system.sync(records.file) != nil || !records.current() {
-		return repo.SavedConversationUnproven
+		return repoport.SavedConversationUnproven
 	}
-	return repo.SavedConversationWritten
+	return repoport.SavedConversationWritten
 }

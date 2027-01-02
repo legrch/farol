@@ -18,8 +18,9 @@ func TestCommandsReplayDesktopRows(t *testing.T) {
 	}
 	var table struct {
 		Cases []struct {
-			Name             string
-			Changes, Drained bool
+			Name    string
+			Changes bool
+			Drained bool
 			// One answer per state: an Agent, the connector and the drain,
 			// counted as bits 4, 2 and 1. No desktop has a working Agent, so
 			// the states with that bit are not replayed.
@@ -43,7 +44,10 @@ func TestCommandsReplayDesktopRows(t *testing.T) {
 			t.Fatal(row.Name, "has not every state")
 		}
 		for state, want := range row.Refusals[:4] {
-			facts := Facts{ConnectorRunning: state&2 != 0, Drainable: state&1 != 0}
+			facts := Facts{
+				ConnectorRunning: state&2 != 0,
+				Drainable:        state&1 != 0,
+			}
 			if got := rule.Refusal(facts); got != want {
 				t.Fatalf("%s over %+v: %q, the desktop %q", row.Name, facts, got, want)
 			}
@@ -56,8 +60,9 @@ func TestCommandsReplayDesktopRows(t *testing.T) {
 
 func TestRouteReplaysDesktopOrder(t *testing.T) {
 	for _, c := range []struct {
-		unconfirmed, running bool
-		want                 Route
+		unconfirmed bool
+		running     bool
+		want        Route
 	}{
 		{true, true, Unconfirmed}, {true, false, Unconfirmed}, {false, true, Drain}, {false, false, Stopped},
 	} {
@@ -83,8 +88,13 @@ func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
 		}
 	}
 	for command, kind := range map[Command]string{
-		"computer.rename": "remove", "computer.remove-workspace": "rename", "computer.update-access": "policy",
-		AddFolder: "add", VerifyFolder: "verify", "connector.start": "selectTunnel", "": "",
+		"computer.rename":           "remove",
+		"computer.remove-workspace": "rename",
+		"computer.update-access":    "policy",
+		AddFolder:                   "add",
+		VerifyFolder:                "verify",
+		"connector.start":           "selectTunnel",
+		"":                          "",
 	} {
 		if Applies(command, kind) {
 			t.Fatal(command, "stands for", kind)
@@ -99,8 +109,9 @@ func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
 
 func TestCommandWithdrawalUsesCurrentChoice(t *testing.T) {
 	for _, tc := range []struct {
-		before, after string
-		want          bool
+		before string
+		after  string
+		want   bool
 	}{
 		{"full", "workspace", true}, {"full", "verification", true}, {"full", "none", true}, {"workspace", "full", false}, {"none", "workspace", false}, {"", "workspace", false}, {"", "none", true},
 	} {
@@ -112,10 +123,11 @@ func TestCommandWithdrawalUsesCurrentChoice(t *testing.T) {
 
 func TestReductionRouteRequiresAnExplicitWithdrawal(t *testing.T) {
 	for _, row := range []struct {
-		kind          Command
-		key           string
-		value         any
-		ceiling, want bool
+		kind    Command
+		key     string
+		value   any
+		ceiling bool
+		want    bool
 	}{
 		{"computer.update-access", "access", "read", false, true},
 		{"computer.update-access", "access", "write", false, false},
@@ -127,7 +139,10 @@ func TestReductionRouteRequiresAnExplicitWithdrawal(t *testing.T) {
 		{"computer.update-git-history", "approved", nil, false, false},
 		{"host.remove-codex", "kind", "host.remove-codex", false, true},
 	} {
-		command := document.New(document.Pair{Key: row.key, Value: row.value})
+		command := document.New(document.Pair{
+			Key:   row.key,
+			Value: row.value,
+		})
 		if Reduces(row.kind, command, row.ceiling) != row.want {
 			t.Fatal(row)
 		}

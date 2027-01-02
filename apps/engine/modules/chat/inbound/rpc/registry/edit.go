@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -15,7 +15,12 @@ func (s *Server) Edit(ctx context.Context, in *chatv1.RegistryEdit) (*chatv1.Reg
 	if (in.Label == nil) == (in.Pinned == nil) {
 		return nil, errRequest
 	}
-	result, err := s.tasks.Edit(ctx, registry.EditCommand{ID: in.GetTaskId(), TurnID: in.GetTurnId(), Label: in.Label, Pinned: in.Pinned})
+	result, err := s.tasks.Edit(ctx, registrysvc.EditCommand{
+		ID:     in.GetTaskId(),
+		TurnID: in.GetTurnId(),
+		Label:  in.Label,
+		Pinned: in.Pinned,
+	})
 	if err != nil {
 		return nil, err
 	}

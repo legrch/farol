@@ -242,7 +242,14 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Re
 		}
 	}
 	st := s.identities[len(s.identities)-3]
-	s.root = profile.Root{Path: chat, ProfileID: original.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	s.root = profile.Root{
+		Path:      chat,
+		ProfileID: original.ProfileID,
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+		Mode:      uint32(st.Mode),
+	}
 	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()
 	}

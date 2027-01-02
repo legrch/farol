@@ -32,7 +32,9 @@ func erasesUnknown(before, after Settings, proven bool) bool {
 
 // Next is the new value of a field that may be empty. A nil Value clears it;
 // the writer removes a field the file omits when empty.
-type Next[T any] struct{ Value *T }
+type Next[T any] struct {
+	Value *T
+}
 
 // MarshalJSON writes the new value itself, null when the field is cleared.
 func (n Next[T]) MarshalJSON() ([]byte, error) {

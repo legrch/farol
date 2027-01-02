@@ -16,17 +16,18 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/boot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // Actual native stores and filesystem. The old owner is closed without a clean
@@ -52,18 +53,38 @@ func abandonedProfile(t *testing.T) role.Launch {
 	if err := unix.Lstat(workspace, &stat); err != nil {
 		t.Fatal(err)
 	}
-	approval := authority.Approval{OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: workspace, Access: authority.WriteAccess,
-			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Millisecond).UTC()}
-	grant, err := access.OpenMode(context.Background(), "open", computer, access.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, access.Clock{})
+	approval := authority.Approval{
+		OwnerID:    launch.OwnerID,
+		ComputerID: launch.ComputerID,
+		Generation: 1,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: workspaceID,
+			Root:        workspace,
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(stat.Dev),
+				Inode:  fmt.Sprint(stat.Ino),
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    time.Now().Add(time.Hour).Truncate(time.Millisecond).UTC(),
+	}
+	grant, err := accessrepo.OpenMode(context.Background(), "open", computer, accessrepo.Binding{
+		ProfileID:  launch.Profile.ProfileID,
+		OwnerID:    launch.OwnerID,
+		ComputerID: launch.ComputerID,
+	}, accessrepo.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	status, err := grant.Status(ctx)
 	if err == nil {
-		err = grant.UpdateApproval(ctx, repo.ApprovalParams{Revision: status.Revision, Approval: approval})
+		err = grant.UpdateApproval(ctx, repoport.ApprovalParams{
+			Revision: status.Revision,
+			Approval: approval,
+		})
 	}
 	if err = errors.Join(err, grant.Close()); err != nil {
 		t.Fatal(err)
@@ -78,8 +99,17 @@ func abandonedProfile(t *testing.T) role.Launch {
 		}
 	}()
 	binding := mutation.Binding{
-		Identity:           mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "unknown-write", OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID},
-		ComputerGeneration: 1, WorkspaceID: workspaceID, RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64),
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "unknown-write",
+			OwnerID:     launch.OwnerID,
+			ProfileID:   launch.Profile.ProfileID,
+			ComputerID:  launch.ComputerID,
+		},
+		ComputerGeneration: 1,
+		WorkspaceID:        workspaceID,
+		RelativePath:       "note.md",
+		RequestDigest:      strings.Repeat("a", 64),
 	}
 	prepared, err := mutation.NewPrepared(binding)
 	if err != nil {
@@ -88,7 +118,10 @@ func abandonedProfile(t *testing.T) role.Launch {
 	if _, err = journal.Admit(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
-	uncertain, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+	uncertain, err := prepared.Refuse(mutation.Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +235,15 @@ func freshProcessJourney(t *testing.T, launch role.Launch, n int) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := wire.Request{Jsonrpc: "2.0", Id: fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", requestID), Method: method, Params: wire.Call{Context: peer, Body: raw}}
+		request := wire.Request{
+			Jsonrpc: "2.0",
+			Id:      fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", requestID),
+			Method:  method,
+			Params: wire.Call{
+				Context: peer,
+				Body:    raw,
+			},
+		}
 		if operation != "" {
 			request.Params.OperationId = &operation
 		}
@@ -223,7 +264,12 @@ func freshProcessJourney(t *testing.T, launch role.Launch, n int) string {
 		}
 		return response.Result
 	}
-	hello := invoke("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: freshProcessBuild, ProfileId: launch.Profile.ProfileID}, "")
+	hello := invoke("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       freshProcessBuild,
+		ProfileId:     launch.Profile.ProfileID,
+	}, "")
 	var identity wire.Identity
 	if hello.Status != "ok" || json.Unmarshal(hello.Data, &identity) != nil || identity.BackendGeneration != hello.Context.BackendGeneration {
 		t.Fatal("fresh CLI identity unavailable", hello)

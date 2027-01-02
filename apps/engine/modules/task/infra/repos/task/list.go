@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -13,7 +13,7 @@ import (
 // List copies every retained task in the order of the IDs. It reads the image
 // once and publishes nothing. While writes are fenced the image may lack the last
 // create, so the list is unknown, as a missing ID is to Lookup and Read.
-func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
+func (j *Filesystem) List(ctx context.Context) ([]repoport.ProfileTask, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
@@ -33,7 +33,7 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 			}
 		}
 	}
-	rows := make([]repo.ProfileTask, 0, len(image.Tasks))
+	rows := make([]repoport.ProfileTask, 0, len(image.Tasks))
 	for _, id := range slices.Sorted(maps.Keys(image.Tasks)) {
 		snapshot := image.Tasks[id]
 		op := image.Operations[snapshot.Pending]
@@ -41,8 +41,16 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 		if op.Released.At == 0 && snapshot.Task.Releasable(op.Intent.Action, op.Lineage) {
 			target = op.target(image.Revision)
 		}
-		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: op.Intent.Action, Unstarted: op.unstarted(), Release: target, ReleasedAt: op.waivedAt(), Started: started[id], Seen: seen[id],
-			Reported: image.Operations[snapshot.Task.DispatchID()].Events.Reported()})
+		rows = append(rows, repoport.ProfileTask{
+			Snapshot:   snapshot,
+			Pending:    op.Intent.Action,
+			Unstarted:  op.unstarted(),
+			Release:    target,
+			ReleasedAt: op.waivedAt(),
+			Started:    started[id],
+			Seen:       seen[id],
+			Reported:   image.Operations[snapshot.Task.DispatchID()].Events.Reported(),
+		})
 	}
 	return rows, nil
 }

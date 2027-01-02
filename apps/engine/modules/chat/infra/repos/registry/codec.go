@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -70,7 +70,10 @@ func judged(state conversation.Stored) (conversation.Stored, error) {
 		tasks[i] = alone.Stored().Tasks[0]
 		tasks[i].Lifecycle, tasks[i].Agent = task.Lifecycle, task.Agent
 	}
-	return conversation.Stored{Revision: state.Revision, Tasks: tasks}, nil
+	return conversation.Stored{
+		Revision: state.Revision,
+		Tasks:    tasks,
+	}, nil
 }
 
 func taskFields(t conversation.Tab) fields {
@@ -124,7 +127,10 @@ func decode(data []byte) (conversation.Stored, error) {
 	var r reader
 	root := r.object(value, []string{"schema", "revision", "tasks", "updatedAt"})
 	list, isList := root["tasks"].([]any)
-	state := conversation.Stored{Revision: r.integer(root["revision"]), Tasks: make([]conversation.Tab, len(list))}
+	state := conversation.Stored{
+		Revision: r.integer(root["revision"]),
+		Tasks:    make([]conversation.Tab, len(list)),
+	}
 	schema := r.integer(root["schema"])
 	updated := r.text(root["updatedAt"])
 	for i, each := range list {
@@ -133,18 +139,20 @@ func decode(data []byte) (conversation.Stored, error) {
 	// The time of the last write is read back only as it was spelled.
 	_, dated := clock.Unstamp(updated)
 	if !ok || !isList || r.bad || schema != 1 || !dated {
-		return conversation.Stored{}, repo.ErrRegistryCorrupt
+		return conversation.Stored{}, repoport.ErrRegistryCorrupt
 	}
 	state, err := judged(state)
 	if err != nil {
-		return conversation.Stored{}, errors.Join(repo.ErrRegistryCorrupt, err)
+		return conversation.Stored{}, errors.Join(repoport.ErrRegistryCorrupt, err)
 	}
 	return state, nil
 }
 
 // reader takes values out of a parsed document and remembers any that did not
 // have the schema's shape.
-type reader struct{ bad bool }
+type reader struct {
+	bad bool
+}
 
 // object takes a strict object: every required key, and no key that is neither
 // required nor optional.
@@ -220,11 +228,16 @@ func (r *reader) task(value any) conversation.Tab {
 	o := r.object(value, taskKeys, "agent", "context")
 	r.bad = r.bad || r.text(o["provider"]) != "chatgpt"
 	task := conversation.Tab{
-		ID: r.text(o["taskId"]), SessionID: r.text(o["sessionId"]), TurnID: r.text(o["turnId"]),
-		Label:          r.text(o["label"]),
-		RequestedModel: r.nullable(o["requestedModel"]), ObservedModel: r.nullable(o["observedModel"]),
-		RequestedMode: r.nullable(o["requestedMode"]), ObservedMode: r.nullable(o["observedMode"]),
-		HasComputer: r.flag(o["hasComputer"]), Pinned: r.flag(o["pinned"]),
+		ID:              r.text(o["taskId"]),
+		SessionID:       r.text(o["sessionId"]),
+		TurnID:          r.text(o["turnId"]),
+		Label:           r.text(o["label"]),
+		RequestedModel:  r.nullable(o["requestedModel"]),
+		ObservedModel:   r.nullable(o["observedModel"]),
+		RequestedMode:   r.nullable(o["requestedMode"]),
+		ObservedMode:    r.nullable(o["observedMode"]),
+		HasComputer:     r.flag(o["hasComputer"]),
+		Pinned:          r.flag(o["pinned"]),
 		Lifecycle:       conversation.Lifecycle(r.text(o["lifecycle"])),
 		ConversationURL: r.nullable(o["conversationUrl"]),
 	}
@@ -233,8 +246,10 @@ func (r *reader) task(value any) conversation.Tab {
 		if summary != nil {
 			a := r.object(summary, agentKeys, "assignmentBindingSha256", "observation")
 			task.Agent = conversation.AgentSummary{
-				Presence: conversation.Reported, Binding: r.optional(a, "assignmentBindingSha256"),
-				Phase: conversation.AgentPhase(r.text(a["phase"])), WorkspaceID: r.text(a["workspaceId"]),
+				Presence:        conversation.Reported,
+				Binding:         r.optional(a, "assignmentBindingSha256"),
+				Phase:           conversation.AgentPhase(r.text(a["phase"])),
+				WorkspaceID:     r.text(a["workspaceId"]),
 				Delivery:        conversation.Delivery(r.text(a["parentDelivery"])),
 				Enforcement:     conversation.Enforcement(r.text(a["workspaceEnforcement"])),
 				ResultAvailable: r.flag(a["resultAvailable"]),
@@ -247,9 +262,11 @@ func (r *reader) task(value any) conversation.Tab {
 		if summary != nil {
 			c := r.object(summary, contextKeys)
 			task.Context = conversation.ContextSummary{
-				Presence: conversation.Reported, Epoch: r.integer(c["epoch"]),
-				Phase:  session.Phase(r.text(c["phase"])),
-				Source: session.Source(r.nullable(c["source"])), Code: r.nullable(c["code"]),
+				Presence: conversation.Reported,
+				Epoch:    r.integer(c["epoch"]),
+				Phase:    session.Phase(r.text(c["phase"])),
+				Source:   session.Source(r.nullable(c["source"])),
+				Code:     r.nullable(c["code"]),
 			}
 		}
 	}

@@ -17,9 +17,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -35,19 +35,22 @@ type Attempt interface {
 	Process() ledger.Process
 }
 
-type Clock struct{ At time.Time }
+type Clock struct {
+	At time.Time
+}
 
 func (c *Clock) Now() time.Time { return c.At }
 
 type Execution struct {
-	Bound               authority.Binding
-	Until               time.Time
-	P                   authority.Participant
-	A                   authority.Approval
-	InCallback, Revoked bool
-	Count               int
-	RawError            error
-	After               func()
+	Bound      authority.Binding
+	Until      time.Time
+	P          authority.Participant
+	A          authority.Approval
+	InCallback bool
+	Revoked    bool
+	Count      int
+	RawError   error
+	After      func()
 }
 
 func (e *Execution) Binding() authority.Binding { return e.Bound }
@@ -71,7 +74,10 @@ func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(autho
 			continue
 		}
 		p, a := e.P.Clone(), e.A.Clone()
-		err = inspect(authority.Snapshot{Participant: &p, Approval: &a})
+		err = inspect(authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		})
 	}
 	if e.After != nil {
 		e.After()
@@ -81,14 +87,14 @@ func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(autho
 
 type Reservation struct {
 	E       *Execution
-	Status  repo.ReservationStatus
+	Status  repoport.ReservationStatus
 	Calls   int
 	Before  func()
 	Corrupt bool
 	Err     error
 }
 
-func (r *Reservation) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
+func (r *Reservation) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.E.InCallback {
 		panic("journal under authority gate")
 	}
@@ -102,22 +108,27 @@ func (r *Reservation) Reserve(_ context.Context, intent process.Intent) (*repo.P
 	if r.Corrupt {
 		intent.OperationID = "different"
 	}
-	return &repo.ProcessReceipt{Status: r.Status, Intent: intent}, nil
+	return &repoport.ProcessReceipt{
+		Status: r.Status,
+		Intent: intent,
+	}, nil
 }
 
 // Paged output, clocks, authority and physical roots are explicit doubles.
 // No process, native filesystem, persistence or provider qualification here.
 type TerminalChild struct {
-	Stdout, Stderr []byte
-	Reads, Cancels int
-	PageBytes      int
-	Running        bool
-	Mutate         func(int, *process.Observation)
+	Stdout    []byte
+	Stderr    []byte
+	Reads     int
+	Cancels   int
+	PageBytes int
+	Running   bool
+	Mutate    func(int, *process.Observation)
 }
 
 func (*TerminalChild) Handle() string { return "owned-child" }
 
-func (c *TerminalChild) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (c *TerminalChild) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	c.Cancels++
 	return nil, &domain.NativeFailure{Unknown: true}
 }
@@ -136,10 +147,21 @@ func (c *TerminalChild) Read(_ context.Context, w process.Window) (*process.Obse
 		return data[offset:end]
 	}
 	code := 4
-	out := &process.Observation{Handle: c.Handle(), Root: process.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
-		Stdout: window(c.Stdout, w.StdoutOffset), Stderr: window(c.Stderr, w.StderrOffset),
-		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.Stdout)), StderrBytes: uint64(len(c.Stderr))}
+	out := &process.Observation{
+		Handle:            c.Handle(),
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+		OutputDrained:     true,
+		Stdout:            window(c.Stdout, w.StdoutOffset),
+		Stderr:            window(c.Stderr, w.StderrOffset),
+		StdoutOffset:      w.StdoutOffset,
+		StderrOffset:      w.StderrOffset,
+		StdoutBytes:       uint64(len(c.Stdout)),
+		StderrBytes:       uint64(len(c.Stderr)),
+	}
 	out.StdoutNext, out.StderrNext = w.StdoutOffset+uint64(len(out.Stdout)), w.StderrOffset+uint64(len(out.Stderr))
 	if c.Running {
 		out.Root, out.Waited, out.ExitCode = process.RootRunning, false, nil
@@ -196,18 +218,21 @@ func (c *CompletionChild) Read(ctx context.Context, w process.Window) (*process.
 	return c.TerminalChild.Read(ctx, w)
 }
 
-func (c *CompletionChild) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (c *CompletionChild) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	c.OutsideGate()
 	c.Cancels++
 	if c.BeforeCancel != nil {
 		c.BeforeCancel()
 	}
-	return &client.CancelReceipt{Handle: c.Name, Status: c.CancelStatus}, nil
+	return &clientport.CancelReceipt{
+		Handle: c.Name,
+		Status: c.CancelStatus,
+	}, nil
 }
 
 type Launch struct {
 	Sealed process.Seal
-	Child  client.Child
+	Child  clientport.Child
 	Calls  int
 	After  func()
 }
@@ -217,7 +242,7 @@ func (*Launch) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *Launch) Seal() process.Seal { return p.Sealed }
 
-func (p *Launch) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
+func (p *Launch) Spawn(ctx context.Context, r clientport.Spawn) (clientport.Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
 	}
@@ -253,14 +278,14 @@ func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(authori
 }
 
 type Workspace struct {
-	Value  *client.ObservedWorkspace
+	Value  *clientport.ObservedWorkspace
 	E      *Execution
 	Calls  int
 	Err    error
 	Before func()
 }
 
-func (w *Workspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+func (w *Workspace) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
 	if w.E.InCallback {
 		panic("physical workspace IO under authority gate")
 	}
@@ -278,7 +303,7 @@ func (w *Workspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace
 const WindowBytes = process.WindowBytes
 
 type Owned struct {
-	S      capability.Process
+	S      capabilityport.Process
 	Child  *CompletionChild
 	Launch *Launch
 	Lease  *Lease
@@ -288,30 +313,113 @@ type Owned struct {
 }
 
 // engineDouble is the engine of one command over the given gate and clock.
-func Engine(lock *sync.Mutex, timing *Clock) capability.ProcessEngine {
-	return processcap.New(processcap.Deps{Gate: func() gate.Gate {
-		if lock != nil {
-			return lock
-		}
-		return &sync.Mutex{}
-	}, Clock: func() clock.Clock { return timing }})
+func Engine(lock *sync.Mutex, timing *Clock) capabilityport.ProcessEngine {
+	return processcap.New(processcap.Deps{
+		Gate: func() gate.Gate {
+			if lock != nil {
+				return lock
+			}
+			return &sync.Mutex{}
+		},
+		Clock: func() clock.Clock { return timing },
+	})
 }
 
 func NewOwned(t *testing.T, stdout, stderr []byte, startChild bool) Owned {
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
 	timing := &Clock{now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
-	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	e := &Execution{Bound: binding, Until: now.Add(15 * time.Second), P: participant, A: approval}
-	r := &Reservation{E: e, Status: repo.Reserved}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
+	policy := authority.Policy{
+		Workspaces: []authority.Scope{{
+			WorkspaceID: "code",
+			Root:        "/workspace/code",
+			Mode:        authority.Subtree,
+			Access:      authority.ReadAccess,
+		}},
+		Capabilities: []authority.Capability{authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+		Network:      authority.NoNetwork,
+		ExpiresAt:    now.Add(12 * time.Hour),
+	}
+	participant := authority.Participant{
+		ParticipantID:     "participant",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+		Grant: authority.Grant{
+			Identity:           binding.Identity,
+			AuthorityID:        "authority",
+			ComputerID:         "computer",
+			ComputerGeneration: 4,
+			Policy:             policy,
+		},
+	}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 4,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "code",
+			Root:        "/workspace/code",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+			ShellVerified: true,
+		}},
+		Capabilities: []authority.Capability{authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+		Network:      authority.NoNetwork,
+		ExpiresAt:    now.Add(12 * time.Hour),
+	}
+	e := &Execution{
+		Bound: binding,
+		Until: now.Add(15 * time.Second),
+		P:     participant,
+		A:     approval,
+	}
+	r := &Reservation{
+		E:      e,
+		Status: repoport.Reserved,
+	}
 	g := &sync.Mutex{}
-	child := &CompletionChild{TerminalChild: &TerminalChild{Stdout: stdout, Stderr: stderr},
-		Name: "owned-child", Gate: g, CancelStatus: process.CancelStatusRequested}
-	launch := &Launch{Sealed: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}, Child: child}
-	f := Owned{Child: child, Launch: launch, Lease: &Lease{Execution: e}, Clock: timing, R: r, Gate: g}
+	child := &CompletionChild{
+		TerminalChild: &TerminalChild{
+			Stdout: stdout,
+			Stderr: stderr,
+		},
+		Name:         "owned-child",
+		Gate:         g,
+		CancelStatus: process.CancelStatusRequested,
+	}
+	launch := &Launch{
+		Sealed: process.Seal{
+			Digest:       strings.Repeat("a", 64),
+			WorkspaceID:  "code",
+			Root:         "/workspace/code",
+			Cwd:          "/workspace/code",
+			RootIdentity: approval.Workspaces[0].RootIdentity,
+		},
+		Child: child,
+	}
+	f := Owned{
+		Child:  child,
+		Launch: launch,
+		Lease:  &Lease{Execution: e},
+		Clock:  timing,
+		R:      r,
+		Gate:   g,
+	}
 	f.Open(t)
 	if startChild {
 		Start(t, f.S)
@@ -322,14 +430,20 @@ func NewOwned(t *testing.T, stdout, stderr []byte, startChild bool) Owned {
 // Open captures the command of the fixture's launch as it is now.
 func (f *Owned) Open(t *testing.T) {
 	t.Helper()
-	s, err := Engine(f.Gate, f.Clock).Open(capability.ProcessStart{OperationID: "operation", Scope: Scope(), Lease: f.Lease, Prepared: f.Launch, Reservations: f.R})
+	s, err := Engine(f.Gate, f.Clock).Open(capabilityport.ProcessStart{
+		OperationID:  "operation",
+		Scope:        Scope(),
+		Lease:        f.Lease,
+		Prepared:     f.Launch,
+		Reservations: f.R,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.S = s
 }
 
-func Start(t *testing.T, s capability.Process) {
+func Start(t *testing.T, s capabilityport.Process) {
 	t.Helper()
 	out, err := s.Dispatch(context.Background())
 	if err != nil || out != "owned-child" {
@@ -345,12 +459,34 @@ func Complete(t *testing.T, f Owned) {
 }
 
 func WorkspaceOf(seal process.Seal, e *Execution) *Workspace {
-	return &Workspace{Value: &client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, E: e}
+	return &Workspace{
+		Value: &clientport.ObservedWorkspace{
+			WorkspaceID:  seal.WorkspaceID,
+			Root:         seal.Root,
+			RootIdentity: seal.RootIdentity,
+		},
+		E: e,
+	}
 }
 
 func Scope() process.ConnectorScope {
-	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
-		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
+	return process.ConnectorScope{
+		ConnectionID: "configured",
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			LaunchDigest:        strings.Repeat("b", 64),
+			ConnectorGeneration: 2,
+		},
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		CallID:             "original-call",
+		ComputerGeneration: 4,
+		Generation:         7,
+	}
 }
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
@@ -363,7 +499,12 @@ func ReadAuthority(c *Clock, original *Execution) *Execution {
 	a.Capabilities = []authority.Capability{authority.Read}
 	a.Commands = authority.NoCommands
 	a.Workspaces[0].ShellVerified = false
-	return &Execution{Bound: original.Bound, Until: p.Grant.ExpiresAt, P: p, A: a}
+	return &Execution{
+		Bound: original.Bound,
+		Until: p.Grant.ExpiresAt,
+		P:     p,
+		A:     a,
+	}
 }
 
 func Unknown(t *testing.T, err error) {
@@ -389,7 +530,7 @@ type Stored struct {
 	Loads  []mutation.Identity
 }
 
-func (s *Stored) LoadProcessTerminal(_ context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (s *Stored) LoadProcessTerminal(_ context.Context, params repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	id := params.Identity
 	s.Loads = append(s.Loads, id)
 	return s.Result, s.Err
@@ -415,19 +556,23 @@ type Ledger[A Attempt] struct {
 }
 
 type Record[A Attempt] struct {
-	Attempt          A
-	Pending, Settled bool
-	Failure          error
-	Rested           bool
+	Attempt A
+	Pending bool
+	Settled bool
+	Failure error
+	Rested  bool
 }
 
 func NewLedger[A Attempt]() *Ledger[A] { return &Ledger[A]{Records: map[string]*Record[A]{}} }
 
-func (l *Ledger[A]) Admit(_ context.Context, a repo.LedgerAdmission[A]) (ledger.Refusal, error) {
+func (l *Ledger[A]) Admit(_ context.Context, a repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repo.LedgerHeld[A]) {
+	l.With(func(held repoport.LedgerHeld[A]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
-			l.Records[a.OperationID] = &Record[A]{Attempt: a.Attempt, Pending: true}
+			l.Records[a.OperationID] = &Record[A]{
+				Attempt: a.Attempt,
+				Pending: true,
+			}
 		}
 	})
 	if refusal != ledger.Admitted {
@@ -437,14 +582,16 @@ func (l *Ledger[A]) Admit(_ context.Context, a repo.LedgerAdmission[A]) (ledger.
 	return ledger.Admitted, l.Claim
 }
 
-func (l *Ledger[A]) With(fn func(repo.LedgerHeld[A])) {
+func (l *Ledger[A]) With(fn func(repoport.LedgerHeld[A])) {
 	l.Gate.Lock()
 	l.Held.Store(true)
 	defer func() { l.Held.Store(false); l.Gate.Unlock() }()
 	fn(Held[A]{l})
 }
 
-type Held[A Attempt] struct{ L *Ledger[A] }
+type Held[A Attempt] struct {
+	L *Ledger[A]
+}
 
 func (h Held[A]) Attempt(id string) (A, bool) {
 	var none A
@@ -460,7 +607,11 @@ func (h Held[A]) Entry(id string) ledger.Entry {
 	if r == nil {
 		return ledger.Entry{Missing: true}
 	}
-	entry := ledger.Entry{Phase: ledger.PhaseOf(r.Pending, r.Settled), Earlier: r.Rested, Rested: r.Rested}
+	entry := ledger.Entry{
+		Phase:   ledger.PhaseOf(r.Pending, r.Settled),
+		Earlier: r.Rested,
+		Rested:  r.Rested,
+	}
 	var none A
 	if r.Attempt != none {
 		p := r.Attempt.Process()
@@ -471,14 +622,14 @@ func (h Held[A]) Entry(id string) ledger.Entry {
 
 func (h Held[A]) Failure(id string) error { return h.L.Records[id].Failure }
 
-func (h Held[A]) Finish(p repo.LedgerFinishParams) {
+func (h Held[A]) Finish(p repoport.LedgerFinishParams) {
 	r := h.L.Records[p.ID]
 	r.Failure, r.Pending, r.Settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h Held[A]) Fail(p repo.FailParams) { h.L.Records[p.ID].Failure = p.Err }
+func (h Held[A]) Fail(p repoport.FailParams) { h.L.Records[p.ID].Failure = p.Err }
 
-func (h Held[A]) Settle(p repo.SettleParams) { h.L.Records[p.ID].Settled = p.Settled }
+func (h Held[A]) Settle(p repoport.SettleParams) { h.L.Records[p.ID].Settled = p.Settled }
 
 func (h Held[A]) State() *ledger.State { return &h.L.State }
 
@@ -512,7 +663,7 @@ type Slot struct {
 	Id         int
 	Served     connector.Host
 	Live       bool
-	Lease      capability.Execution
+	Lease      capabilityport.Execution
 	Stale      *bool
 	AdmitFn    func() error
 }
@@ -523,7 +674,7 @@ func (s Slot) ConnectionID() string {
 	}
 	return "configured"
 }
-func (s Slot) Background(lease capability.Execution) capability.Execution { return lease }
+func (s Slot) Background(lease capabilityport.Execution) capabilityport.Execution { return lease }
 
 func (s Slot) Host() connector.Host { return s.Served }
 
@@ -532,7 +683,10 @@ func (s Slot) Publication() identity.Publication {
 }
 
 func (s Slot) Execution() identity.Execution {
-	return identity.Execution{Generation: "7", ParticipantID: "participant"}
+	return identity.Execution{
+		Generation:    "7",
+		ParticipantID: "participant",
+	}
 }
 
 func (s Slot) Binding() identity.Binding { return identity.Binding{} }
@@ -544,7 +698,7 @@ func (s Slot) Routed() bool { return s.Live }
 
 func (s Slot) Ready() bool { return s.Live }
 
-func (s Slot) Admit(context.Context, authority.Capability) (capability.Execution, error) {
+func (s Slot) Admit(context.Context, authority.Capability) (capabilityport.Execution, error) {
 	if s.AdmitFn != nil {
 		if err := s.AdmitFn(); err != nil {
 			return nil, err
@@ -570,9 +724,11 @@ func (Timers) Ticker(time.Duration) (<-chan time.Time, func()) {
 
 // Journal is a working journal that holds nothing: it reserves only with
 // the reservation it was given, and publishes nothing.
-type Journal struct{ Reservation repo.ProcessReservation }
+type Journal struct {
+	Reservation repoport.ProcessReservation
+}
 
-func (j *Journal) ConnectorProcessReservation(process.ConnectorScope) (repo.ProcessReservation, error) {
+func (j *Journal) ConnectorProcessReservation(process.ConnectorScope) (repoport.ProcessReservation, error) {
 	if j.Reservation == nil {
 		return nil, errors.New("no reservation")
 	}
@@ -583,11 +739,11 @@ func (j *Journal) PublishProcessTerminal(context.Context, process.Completion) (s
 	return "", errors.New("no publication")
 }
 
-func (j *Journal) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (j *Journal) LoadProcessTerminal(context.Context, repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	return nil, nil
 }
 
-func (j *Journal) LoadProcessOutput(context.Context, repo.LoadProcessOutputParams) ([][]byte, error) {
+func (j *Journal) LoadProcessOutput(context.Context, repoport.LoadProcessOutputParams) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 

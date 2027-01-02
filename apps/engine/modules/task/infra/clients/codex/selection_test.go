@@ -17,7 +17,12 @@ func TestSourceOnlyInvalidSelectionIsInert(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			s := testSelection()
 			f := &pipeFixture{selection: s}
-			o := Options{Selection: s, Boundary: f, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
+			o := Options{
+				Selection: s,
+				Boundary:  f,
+				Now:       time.Now,
+				Recheck:   func(context.Context, task.Binding) error { return nil },
+			}
 			switch mode {
 			case "provider":
 				o.Selection.Binding.Provider = task.Claude

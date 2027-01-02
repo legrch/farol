@@ -16,12 +16,12 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // errNotStarted is a start that certainly ran nothing. Any other error of a
 // spawn leaves open whether something runs.
-var errNotStarted = failure.New(failure.Refused, client.TunnelStartFailed)
+var errNotStarted = failure.New(failure.Refused, clientport.TunnelStartFailed)
 
 // process is one started anchor and its group. The group number stays ours
 // until reap.
@@ -70,10 +70,15 @@ func spawn(anchor []string, run command) (*process, error) {
 		}
 		_, _ = io.Copy(io.Discard, reader)
 	}()
-	return &process{group: start.Process.Pid, reports: reports, ended: ended, reap: func() tunnel.Exit {
-		_ = start.Wait()
-		return parseReport(exitReport(start.ProcessState))
-	}}, nil
+	return &process{
+		group:   start.Process.Pid,
+		reports: reports,
+		ended:   ended,
+		reap: func() tunnel.Exit {
+			_ = start.Wait()
+			return parseReport(exitReport(start.ProcessState))
+		},
+	}, nil
 }
 
 // parseReport admits only the exact lines of the anchor; anything else says
@@ -81,11 +86,17 @@ func spawn(anchor []string, run command) (*process, error) {
 func parseReport(line string) tunnel.Exit {
 	if value, ok := strings.CutPrefix(line, reportExit); ok {
 		if code, err := strconv.Atoi(value); err == nil && code >= 0 && strconv.Itoa(code) == value {
-			return tunnel.Exit{Exited: true, Code: &code}
+			return tunnel.Exit{
+				Exited: true,
+				Code:   &code,
+			}
 		}
 	}
 	if name, ok := strings.CutPrefix(line, reportSignal); ok && unix.SignalNum(name) != 0 {
-		return tunnel.Exit{Exited: true, Signal: name}
+		return tunnel.Exit{
+			Exited: true,
+			Signal: name,
+		}
 	}
 	return tunnel.Exit{}
 }

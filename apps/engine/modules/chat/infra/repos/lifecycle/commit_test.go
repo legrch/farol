@@ -7,12 +7,16 @@ import (
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
-	outcome := PlanOutcome{State: "completed", ResponseDigest: hexdigest.Of([]byte("response-original")), HTTPStatus: 200}
+	outcome := PlanOutcome{
+		State:          "completed",
+		ResponseDigest: hexdigest.Of([]byte("response-original")),
+		HTTPStatus:     200,
+	}
 	for _, recorded := range []*PlanOutcome{nil, &outcome} {
 		r, p := initial(t)
 		plan := storePlan(t, r, p, "plan-op", recorded)
@@ -86,7 +90,17 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	q.Admit(identity(binding()), digest)
 	after, _ := q.Enqueue(identity(binding()))
-	next := repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: binding(), Kind: "enqueue", Before: w.Entry.After, After: after}}
+	next := repoport.JournalWrite{
+		Scope:            scope,
+		PreviousRevision: 1,
+		Revision:         2,
+		Entry: repoport.JournalEntry{
+			Binding: binding(),
+			Kind:    "enqueue",
+			Before:  w.Entry.After,
+			After:   after,
+		},
+	}
 	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("record budget evicted evidence", err)
 	}

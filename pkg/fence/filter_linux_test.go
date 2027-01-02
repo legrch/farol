@@ -21,8 +21,18 @@ func TestFilterUsesTheRunningMachinesNumbers(t *testing.T) {
 	if !ok {
 		t.Skip("NOT RUN: no filter for", runtime.GOARCH)
 	}
-	for name, want := range map[string]uint32{"socket": unix.SYS_SOCKET, "connect": unix.SYS_CONNECT, "clone": unix.SYS_CLONE, "ioctl": unix.SYS_IOCTL,
-		"fchmodat": unix.SYS_FCHMODAT, "fchmodat2": unix.SYS_FCHMODAT2, "utimensat": unix.SYS_UTIMENSAT, "ptrace": unix.SYS_PTRACE, "seccomp": unix.SYS_SECCOMP, "kill": unix.SYS_KILL} {
+	for name, want := range map[string]uint32{
+		"socket":    unix.SYS_SOCKET,
+		"connect":   unix.SYS_CONNECT,
+		"clone":     unix.SYS_CLONE,
+		"ioctl":     unix.SYS_IOCTL,
+		"fchmodat":  unix.SYS_FCHMODAT,
+		"fchmodat2": unix.SYS_FCHMODAT2,
+		"utimensat": unix.SYS_UTIMENSAT,
+		"ptrace":    unix.SYS_PTRACE,
+		"seccomp":   unix.SYS_SECCOMP,
+		"kill":      unix.SYS_KILL,
+	} {
 		if m.calls[name] != want {
 			t.Error(name, m.calls[name], want)
 		}
@@ -85,8 +95,15 @@ func TestTheFilterClosesWhatLandlockLeavesOpen(t *testing.T) {
 	f := fenced(t).withProbe(t)
 	engine := strconv.Itoa(os.Getpid())
 	for call, allowed := range map[string]bool{
-		"socketpair 1": true, "socketpair 5": true, "socketpair 2": false, "kill " + engine: false, "ring x": false, "unshare x": false,
-		"ptrace " + engine: false, "watch " + f.other: false, "attribute " + filepath.Join(f.other, "secret"): false,
+		"socketpair 1":     true,
+		"socketpair 5":     true,
+		"socketpair 2":     false,
+		"kill " + engine:   false,
+		"ring x":           false,
+		"unshare x":        false,
+		"ptrace " + engine: false,
+		"watch " + f.other: false,
+		"attribute " + filepath.Join(f.other, "secret"): false,
 	} {
 		result, stdout, stderr := f.run(t, "./probe "+call)
 		complete(t, result)
@@ -133,7 +150,10 @@ func TestTheMinimumKernelsRulesDenyEverySignal(t *testing.T) {
 // signals its owner, so these run with the rules of the oldest kernel.
 func TestNoSignalLeavesThroughADescriptor(t *testing.T) {
 	f := fenced(t).withProbe(t)
-	for name, request := range map[string]string{"FIOSETOWN": "0x8901", "SIOCSPGRP": "0x8902"} {
+	for name, request := range map[string]string{
+		"FIOSETOWN": "0x8901",
+		"SIOCSPGRP": "0x8902",
+	} {
 		ended := func(without ...string) (syscall.Signal, string) {
 			helper := exec.Command("/bin/sleep", "60")
 			if err := helper.Start(); err != nil {
@@ -163,7 +183,11 @@ func TestAFileOpenForReadingIsNotChanged(t *testing.T) {
 	f := fenced(t).withProbe(t)
 	f.plan.Roots = append(f.plan.Roots, identified(t, f.other, Read))
 	// The kernel looks at the descriptor first, the filter at the request.
-	for name, request := range map[string]string{"verity": "0x40806685", "btrfs snapshot": "0x50009417", "btrfs create": "0x5000940e"} {
+	for name, request := range map[string]string{
+		"verity":         "0x40806685",
+		"btrfs snapshot": "0x50009417",
+		"btrfs create":   "0x5000940e",
+	} {
 		if result, stdout, _ := f.run(t, "./probe ioctl -1 "+request, minimum); code(result) != 1 || stdout != "inappropriate ioctl for device\n" {
 			t.Errorf("%s: %q", name, stdout)
 		}

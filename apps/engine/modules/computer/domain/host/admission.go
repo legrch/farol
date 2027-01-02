@@ -31,10 +31,12 @@ const (
 type Facts struct {
 	// Closed: Quit has closed admission. Configuring: a configuration request is
 	// being served.
-	Closed, Configuring bool
+	Closed      bool
+	Configuring bool
 	// Task: a ChatGPT or Codex host task is
 	// entered. Fresh: this session never owned a tunnel an earlier run left.
-	Task, Fresh bool
+	Task  bool
+	Fresh bool
 	// Told is what the desktop named of the running app, not checked: whoever
 	// runs something of it asks Resources.
 	Told *Resources
@@ -42,7 +44,11 @@ type Facts struct {
 
 // Careful is the answer to every question until the first push.
 func Careful() Facts {
-	return Facts{Closed: true, Configuring: true, Task: true}
+	return Facts{
+		Closed:      true,
+		Configuring: true,
+		Task:        true,
+	}
 }
 
 // Shipped is the tunnel client the app carries, nil where the desktop named none.

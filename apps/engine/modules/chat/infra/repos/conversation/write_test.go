@@ -18,9 +18,10 @@ var errInjected = errors.New("injected")
 // failing is every way one change can fail, each with the only answer it may
 // give. kept says that the earlier record is still the saved one.
 func failing(t *testing.T, r *Repo) []struct {
-	name, answer string
-	kept         bool
-	inject       func()
+	name   string
+	answer string
+	kept   bool
+	inject func()
 } {
 	real := native()
 	syncing := func(folder bool) func() {
@@ -38,9 +39,10 @@ func failing(t *testing.T, r *Repo) []struct {
 		}
 	}
 	return []struct {
-		name, answer string
-		kept         bool
-		inject       func()
+		name   string
+		answer string
+		kept   bool
+		inject func()
 	}{
 		{"temporary file not created", "refused", true, func() {
 			r.system.openat = func(int, string, int, uint32) (int, error) { return -1, errInjected }
@@ -185,8 +187,9 @@ func TestSaveLeavesAForeignTemporaryEntry(t *testing.T) {
 	ctx := context.Background()
 	before, after := made(t, "https://chatgpt.com/c/before00"), made(t, "https://chatgpt.com/c/after000")
 	for _, tc := range []struct {
-		name, answer string
-		inject       func(r *Repo, temporary *string)
+		name   string
+		answer string
+		inject func(r *Repo, temporary *string)
 	}{
 		{"after a failed rename", "unproven", func(r *Repo, temporary *string) {
 			r.system.renameat = func(_ int, from string, _ int, _ string) error {

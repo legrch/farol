@@ -7,8 +7,10 @@ import (
 )
 
 type Request struct {
-	State, Code, Partition string
-	Updated                time.Time
+	State     string
+	Code      string
+	Partition string
+	Updated   time.Time
 }
 
 type Response struct{}
@@ -17,7 +19,9 @@ type saver interface {
 	SaveObservation(ctx context.Context, state, code, partition string, updated time.Time) error
 }
 
-type Server struct{ owner saver }
+type Server struct {
+	owner saver
+}
 
 func New(owner saver) *Server {
 	return &Server{owner: owner}

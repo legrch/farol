@@ -3,7 +3,7 @@ package slot
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Capability is the connector's one task slot. A start, a drain and a change of the
@@ -28,11 +28,13 @@ type Capability struct {
 }
 
 // lasting is one hold that EndChecks ends.
-type lasting struct{ ended func() }
+type lasting struct {
+	ended func()
+}
 
 var (
-	_ capability.StartSlot = (*Capability)(nil)
-	_ capability.CheckSlot = (*Capability)(nil)
+	_ capabilityport.StartSlot = (*Capability)(nil)
+	_ capabilityport.CheckSlot = (*Capability)(nil)
 )
 
 // New returns the slot, which nobody holds. Every claim is read and written

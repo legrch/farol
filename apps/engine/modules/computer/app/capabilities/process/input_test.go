@@ -6,7 +6,9 @@ import (
 )
 
 // inputChild is the child double with an input of its own.
-type inputChild struct{ *child }
+type inputChild struct {
+	*child
+}
 
 func (inputChild) Input(context.Context, string, bool) error { return nil }
 

@@ -29,7 +29,10 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 	}
 	var refusedWorkspace *domain.WorkspaceFailure
 	if errors.As(err, &refusedWorkspace) {
-		return &envelope.Outcome{Status: "refused", Code: refusedWorkspace.Code}, nil
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   refusedWorkspace.Code,
+		}, nil
 	}
 	return refusal(err)
 }

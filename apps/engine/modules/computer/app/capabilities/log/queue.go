@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -37,14 +37,18 @@ type queue struct {
 	bytes   int
 	// counts are what this process could not record, and saved what the log
 	// confirmed of them. changed says that they have to be told.
-	counts, saved counts
-	changed       bool
+	counts  counts
+	saved   counts
+	changed bool
 	// unkept are the batches that the log owner could not write. It has counted
 	// what they held.
 	unkept int
 }
 
-type counts struct{ failures, dropped int }
+type counts struct {
+	failures int
+	dropped  int
+}
 
 func (c counts) document() *document.Object {
 	return document.New(pair("unmappedCodes", 0.0), pair("rejectedMetadata", 0.0), pair("recentRejections", []any{}),
@@ -102,7 +106,10 @@ func (q *queue) failed() int {
 
 // record puts one record in the queue and has it sent.
 func (j *recorder) record(value *document.Object, ends bool) {
-	one := entry{value: value, bytes: len(document.Compact(value)) + 1}
+	one := entry{
+		value: value,
+		bytes: len(document.Compact(value)) + 1,
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.closed {
@@ -197,7 +204,10 @@ func (j *recorder) transfer(entries []any, told counts, tell bool) bool {
 		body = body.With("diagnostics", told.document())
 	}
 	// A caller that gave up does not make a batch unknown.
-	answer, err := j.member.Call(j.ctx, client.MemberCall{Method: methodAppend, Body: document.Compact(body.With("entries", entries))})
+	answer, err := j.member.Call(j.ctx, clientport.MemberCall{
+		Method: methodAppend,
+		Body:   document.Compact(body.With("entries", entries)),
+	})
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if untaken(answer, err) {
@@ -260,7 +270,7 @@ func receipt(raw []byte, batch int) (saved, unkept, fits bool) {
 
 // untaken says that asking again cannot repeat anything: the request was never
 // sent, or the engine refused it before any handler ran.
-func untaken(answer client.MemberAnswer, err error) bool {
+func untaken(answer clientport.MemberAnswer, err error) bool {
 	if err != nil {
 		return failure.Of(err) == failure.Unavailable
 	}

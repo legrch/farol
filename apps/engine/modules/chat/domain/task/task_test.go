@@ -21,9 +21,10 @@ func TestATaskExpiresAtItsMomentAndNotBefore(t *testing.T) {
 // be set back: what has passed on either one ends the task.
 func TestEitherClockEndsATask(t *testing.T) {
 	for _, row := range []struct {
-		name            string
-		monotonic, wall time.Duration
-		ended           bool
+		name      string
+		monotonic time.Duration
+		wall      time.Duration
+		ended     bool
 	}{
 		{"time is left on both", time.Minute, time.Minute, false},
 		{"the wall clock jumped forward over a sleep", 9 * time.Minute, -6 * time.Hour, true},
@@ -37,7 +38,12 @@ func TestEitherClockEndsATask(t *testing.T) {
 }
 
 func TestAWorkspaceIsVerifiedOnlyUnderTheSettingsItWasCheckedUnder(t *testing.T) {
-	s := Settings{Generation: "3", Verified: "a", VerifiedGeneration: "3", Workspaces: []Workspace{{ID: "a"}}}
+	s := Settings{
+		Generation:         "3",
+		Verified:           "a",
+		VerifiedGeneration: "3",
+		Workspaces:         []Workspace{{ID: "a"}},
+	}
 	if !s.verified("a") || s.verified("b") {
 		t.Fatal(s)
 	}

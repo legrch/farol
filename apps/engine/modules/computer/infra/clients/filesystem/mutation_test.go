@@ -6,24 +6,73 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"golang.org/x/sys/unix"
 )
 
 func TestMutationInjectedCreateOnlyHashAbsentAndSpecialFiles(t *testing.T) {
 	cases := []struct {
-		name, code string
-		file       *fakeNode
-		op         mutation.Operation
+		name string
+		code string
+		file *fakeNode
+		op   mutation.Operation
 	}{
-		{name: "create existing", code: "WORKSPACE_MUTATION_CONFLICT", op: mutation.Write{RelativePath: "note.md", Content: "new"}},
-		{name: "wrong hash", code: "WORKSPACE_MUTATION_CONFLICT", op: mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: ptrHash(strings.Repeat("a", 64))}},
-		{name: "edit absent", code: "WORKSPACE_NOT_FOUND", op: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}},
-		{name: "symlink", code: "WORKSPACE_PATH_REFUSED", op: mutation.Write{RelativePath: "note.md", Content: "new"}},
-		{name: "hardlink", code: "WORKSPACE_PATH_REFUSED", op: mutation.Write{RelativePath: "note.md", Content: "new"}},
-		{name: "FIFO", code: "WORKSPACE_NOT_A_FILE", op: mutation.Write{RelativePath: "note.md", Content: "new"}},
+		{
+			name: "create existing",
+			code: "WORKSPACE_MUTATION_CONFLICT",
+			op: mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			},
+		},
+		{
+			name: "wrong hash",
+			code: "WORKSPACE_MUTATION_CONFLICT",
+			op: mutation.Write{
+				RelativePath:   "note.md",
+				Content:        "new",
+				ExpectedSHA256: ptrHash(strings.Repeat("a", 64)),
+			},
+		},
+		{
+			name: "edit absent",
+			code: "WORKSPACE_NOT_FOUND",
+			op: mutation.Edit{
+				RelativePath:   "note.md",
+				ExpectedSHA256: strings.Repeat("a", 64),
+				Edits: []mutation.TextEdit{{
+					OldText: "old",
+					NewText: "new",
+				}},
+			},
+		},
+		{
+			name: "symlink",
+			code: "WORKSPACE_PATH_REFUSED",
+			op: mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			},
+		},
+		{
+			name: "hardlink",
+			code: "WORKSPACE_PATH_REFUSED",
+			op: mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			},
+		},
+		{
+			name: "FIFO",
+			code: "WORKSPACE_NOT_A_FILE",
+			op: mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -52,7 +101,10 @@ func ptrHash(s string) *string { return &s }
 func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 	for _, path := range []string{".ssh/key", ".git/config", "nested/.git/config", ".ENV", "blocked/note.md"} {
 		m, f := fakeMutable()
-		r := fakeRequest(mutation.Write{RelativePath: path, Content: "new"})
+		r := fakeRequest(mutation.Write{
+			RelativePath: path,
+			Content:      "new",
+		})
 		r.Workspace.WriteDeniedPaths = []string{"blocked"}
 		_, err := m.Mutate(context.Background(), r)
 		nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
@@ -61,7 +113,10 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 		}
 	}
 	m, f := fakeMutable()
-	r := fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})
+	r := fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})
 	// A stale saved pair no longer refuses a write at the approved path.
 	r.Workspace.ApprovedRoot.Device, r.Workspace.ApprovedRoot.Inode = "1", "99"
 	_, err := m.Mutate(context.Background(), r)
@@ -70,7 +125,10 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 	}
 	_ = f
 	m, f = fakeMutable()
-	r = fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})
+	r = fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})
 	r.BeforePublish = nil
 	_, err = m.Mutate(context.Background(), r)
 	nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
@@ -79,7 +137,10 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 	}
 	m, f = fakeMutable()
 	checks := 0
-	r = fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})
+	r = fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})
 	r.BeforePublish = func(context.Context) error {
 		checks++
 		if checks == 3 {
@@ -93,7 +154,10 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 		t.Fatal("expired publication")
 	}
 	m, f = fakeMutable()
-	r = fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"})
+	r = fakeRequest(mutation.Write{
+		RelativePath: "nested/note.md",
+		Content:      "new",
+	})
 	checks = 0
 	r.BeforePublish = func(context.Context) error {
 		checks++
@@ -113,36 +177,43 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 // is made.
 func TestMutationInjectedRefusalsBeforeAnyEffect(t *testing.T) {
 	for _, c := range []struct {
-		name, code string
-		change     func(*client.MutationRequest) context.Context
+		name   string
+		code   string
+		change func(*clientport.MutationRequest) context.Context
 	}{
-		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
-			r.Operation = mutation.Write{RelativePath: "nested/note.md", Content: "\xff"}
+		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
+			r.Operation = mutation.Write{
+				RelativePath: "nested/note.md",
+				Content:      "\xff",
+			}
 			return context.Background()
 		}},
-		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*client.MutationRequest) context.Context {
+		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*clientport.MutationRequest) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx
 		}},
-		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *client.MutationRequest) context.Context {
+		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *clientport.MutationRequest) context.Context {
 			for i := range 64 {
 				r.Workspace.WriteDeniedPaths = append(r.Workspace.WriteDeniedPaths, fmt.Sprintf("excluded-%d", i))
 			}
 			return context.Background()
 		}},
-		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
+		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
 			r.Workspace.ApprovedRoot.Inode = ""
 			return context.Background()
 		}},
-		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
+		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
 			r.Workspace.ApprovedRoot.Path = "/other"
 			return context.Background()
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, f := fakeMutable()
-			r := fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"})
+			r := fakeRequest(mutation.Write{
+				RelativePath: "nested/note.md",
+				Content:      "new",
+			})
 			ctx := c.change(&r)
 			_, err := m.Mutate(ctx, r)
 			nativeCode(t, err, c.code)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -37,13 +37,17 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	}
 	offer, err := s.deps.Edits.Observe(ctx, held)
 	switch {
-	case errors.Is(err, capability.EditUnsent):
+	case errors.Is(err, capabilityport.EditUnsent):
 		return &ObserveResult{Outcome: connector.Declined(folder.CodeResultPending)}, nil
 	case err != nil || offer == nil:
 		return &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation, offered := s.delivered(*offer)
-	return &ObserveResult{Outcome: outcome, Mutation: mutation, Offered: offered}, nil
+	return &ObserveResult{
+		Outcome:  outcome,
+		Mutation: mutation,
+		Offered:  offered,
+	}, nil
 }
 
 // historical answers from the desktop's own journal. A record that is only
@@ -51,7 +55,10 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 // that may have taken effect. A request that has ended is told that the result
 // still waits, so that the owner can ask again.
 func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
-	waits := &ObserveResult{Outcome: connector.Declined(folder.CodeResultPending), Historical: true}
+	waits := &ObserveResult{
+		Outcome:    connector.Declined(folder.CodeResultPending),
+		Historical: true,
+	}
 	// A request that has ended reads and marks nothing.
 	if ctx.Err() != nil {
 		return waits
@@ -69,17 +76,31 @@ func (s *Service) historical(ctx context.Context, held delivery.Pending) *Observ
 // recorded is the outcome that the journal has of the edit.
 func (s *Service) recorded(ctx context.Context, held delivery.Pending) *ObserveResult {
 	found, err := s.deps.Journal.Read(ctx, held)
-	result := &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown), Historical: true}
+	result := &ObserveResult{
+		Outcome:    connector.Uncertain(folder.CodeMutationUnknown),
+		Historical: true,
+	}
 	switch {
 	case err != nil:
 	case found == nil:
-		result.Outcome = connector.Outcome{Status: connector.RecordDone, Code: folder.CodeNotAdmitted}
+		result.Outcome = connector.Outcome{
+			Status: connector.RecordDone,
+			Code:   folder.CodeNotAdmitted,
+		}
 	case found.Phase == "completed" && found.Written != nil:
 		result.Outcome = connector.Succeeded()
-		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Receipt: *found.Written,
-			ResultRetention: "durable", Redelivered: true}
+		result.Mutation = &folder.Mutation{
+			OperationID:     held.OperationID,
+			WorkspaceID:     held.WorkspaceID,
+			Receipt:         *found.Written,
+			ResultRetention: "durable",
+			Redelivered:     true,
+		}
 	case found.Phase == "failed":
-		result.Outcome = connector.Outcome{Status: connector.RecordDone, Code: folder.Mutations.Code(found.Failure)}
+		result.Outcome = connector.Outcome{
+			Status: connector.RecordDone,
+			Code:   folder.Mutations.Code(found.Failure),
+		}
 	case folder.Unsettled(found.Phase):
 		result.Outcome = s.uncertain(ctx, held.WorkspaceID)
 	}
@@ -108,7 +129,7 @@ func (s *Service) uncertain(ctx context.Context, workspaceID string) connector.O
 
 // delivered is one offered outcome as the owner is shown it, with its receipt
 // kept for the acknowledgement.
-func (s *Service) delivered(offer capability.FolderOffer) (connector.Outcome, *folder.Mutation, string) {
+func (s *Service) delivered(offer capabilityport.FolderOffer) (connector.Outcome, *folder.Mutation, string) {
 	if offer.Phase == "" {
 		return connector.Uncertain(folder.CodeInProgress), nil, ""
 	}
@@ -121,8 +142,13 @@ func (s *Service) delivered(offer capability.FolderOffer) (connector.Outcome, *f
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
-		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Receipt: *offer.Written,
-			ResultRetention: offer.Retention, Redelivered: true}, offered
+		return connector.Succeeded(), &folder.Mutation{
+			OperationID:     offer.OperationID,
+			WorkspaceID:     offer.WorkspaceID,
+			Receipt:         *offer.Written,
+			ResultRetention: offer.Retention,
+			Redelivered:     true,
+		}, offered
 	case offer.Phase == "completed":
 		return connector.Uncertain(folder.CodeMutationUnknown), nil, offered
 	}
@@ -132,5 +158,8 @@ func (s *Service) delivered(offer capability.FolderOffer) (connector.Outcome, *f
 	if offer.Phase != "failed" || code == folder.CodeMutationUnknown {
 		return connector.Uncertain(code), nil, offered
 	}
-	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil, offered
+	return connector.Outcome{
+		Status: connector.RecordDone,
+		Code:   code,
+	}, nil, offered
 }

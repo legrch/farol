@@ -32,7 +32,11 @@ func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
 	ctx, expire := context.WithCancel(context.Background())
 	defer expire()
 	w.on = map[string]func(){"saved": expire}
-	got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending()})
+	got := s.Replace(ctx, Replacing{
+		Scope:    scope,
+		Expected: expected,
+		Next:     pending(),
+	})
 	if got.Written != document.Unknown {
 		t.Fatal(got)
 	}

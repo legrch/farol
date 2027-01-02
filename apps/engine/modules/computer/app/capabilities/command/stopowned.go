@@ -3,7 +3,7 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -26,7 +26,7 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 		var wait <-chan struct{}
 		var claim *control
 		var ended bool
-		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 			if ending != nil {
 				// A finished attempt may have left the ledger by now.
 				if ended = ending.execution.Result != nil && ending.collectionErr == nil; !ended {

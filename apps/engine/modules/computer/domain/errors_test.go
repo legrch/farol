@@ -17,7 +17,11 @@ func TestIntentRefusalReportsItsTextThroughAWrap(t *testing.T) {
 }
 
 func TestFailureClassifiesItselfAsARefusal(t *testing.T) {
-	f := &AuthorityFailure{Code: "COMPUTER_REFUSED", Source: "source", Retry: "never"}
+	f := &AuthorityFailure{
+		Code:   "COMPUTER_REFUSED",
+		Source: "source",
+		Retry:  "never",
+	}
 	if f.Kind() != failure.Refused || f.FailureCode() != "COMPUTER_REFUSED" || f.Retry != "never" {
 		t.Fatalf("got kind %v code %q retry %q", f.Kind(), f.FailureCode(), f.Retry)
 	}
@@ -38,10 +42,16 @@ func TestNilFailureIsUnknownWithoutCode(t *testing.T) {
 }
 
 func TestUnknownEffectCodesNeverClassifyAsRefusals(t *testing.T) {
-	refused := &AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace"}
+	refused := &AuthorityFailure{
+		Code:   "WORKSPACE_PATH_REFUSED",
+		Source: "native-workspace",
+	}
 	for _, code := range []string{"WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"} {
 		for _, source := range []string{"native-workspace", "operation-store", "connector-owner"} {
-			unknown := &AuthorityFailure{Code: code, Source: source}
+			unknown := &AuthorityFailure{
+				Code:   code,
+				Source: source,
+			}
 			if unknown.Kind() != failure.Unknown || unknown.FailureCode() != code {
 				t.Fatalf("%s from %s: kind %v code %q", code, source, unknown.Kind(), unknown.FailureCode())
 			}
@@ -59,7 +69,10 @@ func TestUnknownEffectCodesNeverClassifyAsRefusals(t *testing.T) {
 		}
 	}
 	for _, code := range []string{"WORKSPACE_PATH_REFUSED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_MUTATION_CANCELLED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"} {
-		if got := (&AuthorityFailure{Code: code, Source: "native-workspace"}).Kind(); got != failure.Refused {
+		if got := (&AuthorityFailure{
+			Code:   code,
+			Source: "native-workspace",
+		}).Kind(); got != failure.Refused {
 			t.Fatalf("%s classified %v, want Refused", code, got)
 		}
 	}

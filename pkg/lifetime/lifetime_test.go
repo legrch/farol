@@ -94,7 +94,9 @@ func TestLifetimeConcurrentCloseWaitsForTheOneRun(t *testing.T) {
 }
 
 func TestOwnedReleasesOnlyABuiltOwner(t *testing.T) {
-	type resource struct{ released int }
+	type resource struct {
+		released int
+	}
 	failure := errors.New("release")
 	release := func(r *resource) error { r.released++; return failure }
 	var absent *resource

@@ -32,7 +32,12 @@ func TestProbeReadyAcceptsOnlyADirectSuccess(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	for path, want := range map[string]bool{"/ok": true, "/empty": true, "/moved": false, "/no": false} {
+	for path, want := range map[string]bool{
+		"/ok":    true,
+		"/empty": true,
+		"/moved": false,
+		"/no":    false,
+	} {
 		if probeReady(context.Background(), server.URL+path) != want {
 			t.Errorf("%s", path)
 		}
@@ -50,14 +55,17 @@ func TestProbeReadyAcceptsOnlyADirectSuccess(t *testing.T) {
 // wireSnapshot is the desktop wire form of a snapshot, as the rows record what
 // the TypeScript read and mapping produce. An unnamed field fails the row.
 type wireSnapshot struct {
-	SnapshotAtMillis            uint64 `json:",string"`
-	RuntimeInstanceID           string
-	RuntimeStartedAtMillis      uint64 `json:",string"`
-	RuntimeLifecycle            string
-	RuntimeLimited, Live, Ready bool
-	Truncated                   bool
-	ControlPlane                *struct {
-		Status, State    string
+	SnapshotAtMillis       uint64 `json:",string"`
+	RuntimeInstanceID      string
+	RuntimeStartedAtMillis uint64 `json:",string"`
+	RuntimeLifecycle       string
+	RuntimeLimited         bool
+	Live                   bool
+	Ready                  bool
+	Truncated              bool
+	ControlPlane           *struct {
+		Status           string
+		State            string
 		Limited          bool
 		ObservedAtMillis *uint64 `json:",string"`
 		Details          *struct {
@@ -75,7 +83,8 @@ type wireSnapshot struct {
 		}
 	}
 	ResponseDelivery *struct {
-		Status, State    string
+		Status           string
+		State            string
 		Limited          bool
 		ObservedAtMillis *uint64 `json:",string"`
 		Details          *struct {
@@ -100,25 +109,41 @@ func (w *wireSnapshot) detached() *connection.Sample {
 		return nil
 	}
 	result := &connection.Sample{
-		SnapshotAtMillis: w.SnapshotAtMillis, RuntimeInstanceID: w.RuntimeInstanceID,
-		RuntimeStartedAtMillis: w.RuntimeStartedAtMillis, RuntimeLifecycle: w.RuntimeLifecycle,
-		RuntimeLimited: w.RuntimeLimited, Live: w.Live, Ready: w.Ready, Truncated: w.Truncated,
+		SnapshotAtMillis:       w.SnapshotAtMillis,
+		RuntimeInstanceID:      w.RuntimeInstanceID,
+		RuntimeStartedAtMillis: w.RuntimeStartedAtMillis,
+		RuntimeLifecycle:       w.RuntimeLifecycle,
+		RuntimeLimited:         w.RuntimeLimited,
+		Live:                   w.Live,
+		Ready:                  w.Ready,
+		Truncated:              w.Truncated,
 	}
 	if poll := w.ControlPlane; poll != nil {
-		result.ControlPlane = &connection.ControlPlane{Status: poll.Status, State: poll.State, Limited: poll.Limited,
-			ObservedAtMillis: poll.ObservedAtMillis, Details: (*connection.ControlPlaneDetails)(poll.Details)}
+		result.ControlPlane = &connection.ControlPlane{
+			Status:           poll.Status,
+			State:            poll.State,
+			Limited:          poll.Limited,
+			ObservedAtMillis: poll.ObservedAtMillis,
+			Details:          (*connection.ControlPlaneDetails)(poll.Details),
+		}
 	}
 	if delivery := w.ResponseDelivery; delivery != nil {
-		result.ResponseDelivery = &connection.Delivery{Status: delivery.Status, State: delivery.State, Limited: delivery.Limited,
-			ObservedAtMillis: delivery.ObservedAtMillis, Details: (*connection.DeliveryDetails)(delivery.Details)}
+		result.ResponseDelivery = &connection.Delivery{
+			Status:           delivery.Status,
+			State:            delivery.State,
+			Limited:          delivery.Limited,
+			ObservedAtMillis: delivery.ObservedAtMillis,
+			Details:          (*connection.DeliveryDetails)(delivery.Details),
+		}
 	}
 	return result
 }
 
 func TestParseHealthMatchesTypeScript(t *testing.T) {
 	var rows []struct {
-		Name, Body string
-		Snapshot   json.RawMessage
+		Name     string
+		Body     string
+		Snapshot json.RawMessage
 	}
 	golden(t, "tunnel-health.json", &rows)
 	if len(rows) < 200 {

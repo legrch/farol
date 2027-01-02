@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -13,7 +13,7 @@ import (
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // grant. A used ID is never evicted/reused, including after withdrawal.
-func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (capability.AccountGrant, error) {
+func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (capabilityport.AccountGrant, error) {
 	if s == nil || s.gate == nil {
 		return nil, domain.ErrApprovalInvalid
 	}
@@ -43,7 +43,15 @@ func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRev
 		return nil, err
 	}
 	s.revision++
-	g := &grant{owner: s, approval: account.Approval{Scope: s.scope, ApprovalID: approvalID, Revision: s.revision, PrincipalKey: observation.PrincipalKey}}
+	g := &grant{
+		owner: s,
+		approval: account.Approval{
+			Scope:        s.scope,
+			ApprovalID:   approvalID,
+			Revision:     s.revision,
+			PrincipalKey: observation.PrincipalKey,
+		},
+	}
 	s.usedIDs[approvalID] = struct{}{}
 	s.current = g
 	return g, nil

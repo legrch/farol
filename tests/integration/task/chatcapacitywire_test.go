@@ -16,7 +16,10 @@ import (
 func progressed(t *testing.T, peer *taskfixture.TaskWireTestPeer, operation, handle string) wire.Response {
 	t.Helper()
 	deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
-	return peer.Call("chat.conversation.observe", operation, chatComputerWireJSON(t, wire.ChatAction{HandleId: handle, DeadlineMillis: deadline}))
+	return peer.Call("chat.conversation.observe", operation, chatComputerWireJSON(t, wire.ChatAction{
+		HandleId:       handle,
+		DeadlineMillis: deadline,
+	}))
 }
 
 func TestChatDispatchCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
@@ -76,7 +79,10 @@ func TestChatIngressRefusesADeadlineTheBrowserExchangeCannotHonor(t *testing.T) 
 		t.Fatal("the turn was not sent", sent, f.physical.sends)
 	}
 	far := strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10)
-	response := peer.Call("chat.conversation.observe", "far", chatComputerWireJSON(t, wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}))
+	response := peer.Call("chat.conversation.observe", "far", chatComputerWireJSON(t, wire.ChatAction{
+		HandleId:       handle.HandleId,
+		DeadlineMillis: far,
+	}))
 	if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "invalid_ingress_request" {
 		t.Fatal("admitted an out-of-range deadline", response)
 	}

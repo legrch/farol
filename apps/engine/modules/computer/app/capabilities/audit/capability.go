@@ -11,9 +11,9 @@ import (
 	clockport "github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -24,8 +24,8 @@ var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 // Deps are the capability's ports. Repository is nil where this launch
 // has no operations directory, and Ends nil where no process can be observed.
 type Deps struct {
-	Repository repo.Audit
-	Ends       peer.ProcessEnds
+	Repository repoport.Audit
+	Ends       peerport.ProcessEnds
 	Clock      clockport.Clock
 	Limits     audit.Limits
 	Generation string
@@ -36,7 +36,7 @@ type Deps struct {
 	Interrupted func() map[string]time.Time
 }
 
-var _ capability.AuditLog = (*Capability)(nil)
+var _ capabilityport.AuditLog = (*Capability)(nil)
 
 // Capability owns the log of one backend lifetime.
 type Capability struct {
@@ -69,7 +69,11 @@ type Capability struct {
 
 // New composes the capability; it touches nothing until it is called.
 func New(d Deps) *Capability {
-	return &Capability{Deps: d, unknown: map[audit.Process]bool{}, observer: audit.NewObserver(d.Generation)}
+	return &Capability{
+		Deps:     d,
+		unknown:  map[audit.Process]bool{},
+		observer: audit.NewObserver(d.Generation),
+	}
 }
 
 func (c *Capability) open() error {
@@ -106,7 +110,10 @@ func (c *Capability) current() []audit.Label {
 // read is the retained log under labels: the settled entries and what nobody
 // could record, the named writers' own counters excepted.
 func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
-	read := c.Repository.Read(repo.ReadParams{Labels: labels, Exclude: append(exclude, c.Repository.Writer())})
+	read := c.Repository.Read(repoport.ReadParams{
+		Labels:  labels,
+		Exclude: append(exclude, c.Repository.Writer()),
+	})
 	read.Entries = audit.Settle(read.Entries, c.Limits.Entries)
 	read.Counters.Add(c.own)
 	return read
@@ -116,7 +123,10 @@ func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
 // none are. Every later turn of the log's work asks again, so that a loss the
 // disk would not take for a moment is still there after a restart.
 func (c *Capability) publish() bool {
-	if c.unsaved && c.Repository.SaveCounters(repo.SaveCountersParams{Writer: c.Repository.Writer(), Counters: c.own}) == nil {
+	if c.unsaved && c.Repository.SaveCounters(repoport.SaveCountersParams{
+		Writer:   c.Repository.Writer(),
+		Counters: c.own,
+	}) == nil {
 		c.unsaved = false
 	}
 	return !c.unsaved
@@ -136,7 +146,10 @@ func (c *Capability) appendOwn(entry audit.Entry) bool {
 
 // failed counts a failure of the log's own work and publishes the count.
 func (c *Capability) failed(dropped int64) {
-	c.count(audit.Counters{WriteFailures: 1, DroppedEntries: dropped})
+	c.count(audit.Counters{
+		WriteFailures:  1,
+		DroppedEntries: dropped,
+	})
 }
 
 // add writes entries. A write that failed may have written a part.
@@ -162,7 +175,10 @@ func (c *Capability) keep(writer string, counters []byte) bool {
 	}
 	c.forget()
 	value, ok := audit.ParseCounters(counters)
-	return ok && audit.Writer(writer) && c.Repository.SaveCounters(repo.SaveCountersParams{Writer: writer, Counters: value}) == nil
+	return ok && audit.Writer(writer) && c.Repository.SaveCounters(repoport.SaveCountersParams{
+		Writer:   writer,
+		Counters: value,
+	}) == nil
 }
 
 // owe adds to the log's own counters, which the next publish stores.

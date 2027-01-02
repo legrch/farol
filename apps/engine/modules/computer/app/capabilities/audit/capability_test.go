@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -41,7 +41,11 @@ type memory struct {
 	ids       int
 	// fail refuses an append; lose stores it and reports a failure; hide stores
 	// nothing and reports success.
-	fail, lose, hide, failPrune, failSave bool
+	fail      bool
+	lose      bool
+	hide      bool
+	failPrune bool
+	failSave  bool
 }
 
 func (m *memory) Append(entries []audit.Entry) error {
@@ -67,12 +71,17 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(p repo.ReadParams) audit.Read {
+func (m *memory) Read(p repoport.ReadParams) audit.Read {
 	m.named, m.excluded, m.reads = p.Labels, p.Exclude, m.reads+1
 	if m.during != nil {
 		m.during()
 	}
-	read := audit.Read{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete, Undamaged: m.undamaged}
+	read := audit.Read{
+		Entries:    slices.Clone(m.entries),
+		Corrupt:    m.corrupt,
+		Incomplete: m.incomplete,
+		Undamaged:  m.undamaged,
+	}
 	if !m.incomplete {
 		read.Until = start.Add(audit.Day).UnixMilli()
 	}
@@ -96,7 +105,7 @@ func (m *memory) SaveLabels(labels []audit.Label) error {
 	return nil
 }
 
-func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
+func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	m.saves++
 	if m.failSave {
 		return errors.New("counters")
@@ -122,22 +131,39 @@ func (m *memory) NewID() string {
 	return "99999999-0000-4000-8000-" + strings.Repeat("0", 12-len(text)) + text
 }
 
-type clock struct{ now time.Time }
+type clock struct {
+	now time.Time
+}
 
 func (c *clock) Now() time.Time { return c.now }
 
 func composed(t *testing.T) (*Capability, *memory, *clock) {
 	t.Helper()
 	store, now := &memory{}, &clock{start}
-	return New(Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}}), store, now
+	return New(Deps{
+		Repository: store,
+		Clock:      now,
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	}), store, now
 }
 
 // entry is one event of a sender, stating how its operation ended. change sets
 // members of the row it describes.
 func entry(t *testing.T, id int, change map[string]any) []byte {
 	t.Helper()
-	in := map[string]any{"at": start.UnixMilli() + int64(id), "source": "You", "kind": "general.update", "target": map[string]any{}, "durationMs": 1}
-	stated, execution := map[string]any{"outcome": "done", "code": nil}, map[string]any{"requestedAt": start.UnixMilli()}
+	in := map[string]any{
+		"at":         start.UnixMilli() + int64(id),
+		"source":     "You",
+		"kind":       "general.update",
+		"target":     map[string]any{},
+		"durationMs": 1,
+	}
+	stated, execution := map[string]any{
+		"outcome": "done",
+		"code":    nil,
+	}, map[string]any{"requestedAt": start.UnixMilli()}
 	for key, value := range change {
 		switch key {
 		case "outcome", "code":
@@ -171,7 +197,10 @@ func appended(t *testing.T, s *Capability, entries ...[]byte) []string {
 }
 
 func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
-	s := New(Deps{Clock: &clock{start}, Gate: &sync.Mutex{}})
+	s := New(Deps{
+		Clock: &clock{start},
+		Gate:  &sync.Mutex{},
+	})
 	ctx := context.Background()
 	_, _, a := s.Append(ctx, "", nil, nil, nil)
 	_, _, b := s.Label(ctx, false, nil)

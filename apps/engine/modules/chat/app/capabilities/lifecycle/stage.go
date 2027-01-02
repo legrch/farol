@@ -6,14 +6,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
 // Stage binds the guard to the original bare admission. Only Confirm can
 // queue it after the consumer has finished its own checks.
-func (h *handle) Stage(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (capability.StagedTurn, error) {
+func (h *handle) Stage(ctx context.Context, input conversation.Input, authorization capabilityport.SendAuthorization) (capabilityport.StagedTurn, error) {
 	if authorization == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}
@@ -24,7 +24,12 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 	if input.Binding != h.fixed {
 		return nil, domain.ErrLifecycleMismatch
 	}
-	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
+	target := conversation.Target{
+		Mode:       conversation.NewSaved,
+		Required:   input.Required,
+		Selection:  input.Selection,
+		Resolution: input.Resolution,
+	}
 	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, domain.ErrLifecycleInvalid
 	}
@@ -76,9 +81,19 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	c := &liveConversation{owner: s, input: input, target: target, handle: h, sendAuthorization: authorization}
+	c := &liveConversation{
+		owner:             s,
+		input:             input,
+		target:            target,
+		handle:            h,
+		sendAuthorization: authorization,
+	}
 	c.root = c
-	h.staged = &stagedConversation{conversation: c, digest: digest, frames: frames}
+	h.staged = &stagedConversation{
+		conversation: c,
+		digest:       digest,
+		frames:       frames,
+	}
 	s.deps.Gate.Unlock()
 	return c, nil
 }

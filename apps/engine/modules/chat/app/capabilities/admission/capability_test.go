@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -17,7 +17,7 @@ import (
 type ownerFixture struct {
 	mu        sync.Mutex
 	fixed     turn.TurnBinding
-	current   *capability.CurrentTurn
+	current   *capabilityport.CurrentTurn
 	queue     *turn.Queue
 	before    error
 	after     error
@@ -28,10 +28,18 @@ type ownerFixture struct {
 
 func fixture(t *testing.T) (*ownerFixture, *Capability) {
 	t.Helper()
-	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
-		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
-		TaskEpoch: 9, ParticipantID: "fixture-participant", TurnID: "fixture-turn",
-		OperationID: "fixture-operation", TurnGeneration: 7}
+	fixed := turn.TurnBinding{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+		OwnerID:           "fixture-owner",
+		SessionID:         "fixture-session",
+		TaskID:            "fixture-task",
+		TaskEpoch:         9,
+		ParticipantID:     "fixture-participant",
+		TurnID:            "fixture-turn",
+		OperationID:       "fixture-operation",
+		TurnGeneration:    7,
+	}
 	q, err := turn.NewQueue(fixed.ProfileID, fixed.BackendGeneration)
 	if err != nil {
 		t.Fatal(err)
@@ -40,8 +48,16 @@ func fixture(t *testing.T) (*ownerFixture, *Capability) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := &ownerFixture{fixed: fixed, queue: q, callbacks: 1,
-		current: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
+	owner := &ownerFixture{
+		fixed:     fixed,
+		queue:     q,
+		callbacks: 1,
+		current: &capabilityport.CurrentTurn{
+			Binding:     fixed,
+			Turn:        view,
+			Persistence: capabilityport.Committed,
+		},
+	}
 	bound, err := New(owner)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +66,7 @@ func fixture(t *testing.T) (*ownerFixture, *Capability) {
 }
 
 func (o *ownerFixture) Binding() turn.TurnBinding { return o.fixed }
-func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*capability.CurrentTurn) error) error {
+func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*capabilityport.CurrentTurn) error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.before != nil {
@@ -60,7 +76,7 @@ func (o *ownerFixture) WithCurrent(_ context.Context, inspect func(*capability.C
 		o.enter()
 	}
 	for n := 0; n < o.callbacks; n++ {
-		var view *capability.CurrentTurn
+		var view *capabilityport.CurrentTurn
 		if o.current != nil {
 			independent := *o.current
 			view = &independent

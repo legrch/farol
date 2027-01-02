@@ -17,7 +17,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type metadataEntry struct{ Path, Kind, Text, Target, Mode string }
+type metadataEntry struct {
+	Path   string
+	Kind   string
+	Text   string
+	Target string
+	Mode   string
+}
 
 type metadataRow struct {
 	Name            string
@@ -59,7 +65,10 @@ var metadataRefusals = map[string]string{
 
 // Rows whose name is absent on a case-sensitive disk and misspelled on one that
 // folds case: the answer's kind follows the disk, and neither grants anything.
-var metadataSpellings = map[string]bool{"pointer spelled in another case": true, "primary metadata spelled in another case": true}
+var metadataSpellings = map[string]bool{
+	"pointer spelled in another case":          true,
+	"primary metadata spelled in another case": true,
+}
 
 func metadataRows(t *testing.T) []metadataRow {
 	t.Helper()
@@ -67,7 +76,9 @@ func metadataRows(t *testing.T) []metadataRow {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []metadataRow }
+	var table struct {
+		Cases []metadataRow
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +129,11 @@ func measure(t *testing.T, path string) workspace.Root {
 	if err := unix.Lstat(path, &info); err != nil {
 		t.Fatal(err)
 	}
-	return workspace.Root{Path: path, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}
+	return workspace.Root{
+		Path:   path,
+		Device: strconv.FormatUint(uint64(info.Dev), 10),
+		Inode:  strconv.FormatUint(uint64(info.Ino), 10),
+	}
 }
 
 func row(t *testing.T, name string) (string, workspace.Root) {
@@ -209,8 +224,10 @@ func TestGitMetadataGoldenRows(t *testing.T) {
 func TestGitMetadataRefusesPipesAndForeignBytes(t *testing.T) {
 	admin := "main/.git/worktrees/work"
 	for _, tc := range []struct {
-		name, file, code string
-		replace          func(t *testing.T, path string)
+		name    string
+		file    string
+		code    string
+		replace func(t *testing.T, path string)
 	}{
 		{"commondir pipe", admin + "/commondir", "WORKSPACE_NOT_A_FILE", func(t *testing.T, path string) {
 			if err := unix.Mkfifo(path, 0o600); err != nil {
@@ -374,17 +391,36 @@ func TestGitMetadataRequest(t *testing.T) {
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
 	for _, tc := range []struct {
-		name, code string
-		ctx        context.Context
-		root       workspace.Root
+		name string
+		code string
+		ctx  context.Context
+		root workspace.Root
 	}{
 		{"no context", "WORKSPACE_INVALID_REQUEST", nil, root},
 		{"cancelled", "WORKSPACE_REQUEST_CANCELLED", stopped, root},
-		{"relative", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{Path: "work", Device: "1", Inode: "2"}},
-		{"filesystem root", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{Path: "/", Device: "1", Inode: "2"}},
-		{"quoted", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{Path: `/a"b`, Device: "1", Inode: "2"}},
-		{"no device", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{Path: root.Path, Inode: root.Inode}},
-		{"no inode", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{Path: root.Path, Device: root.Device}},
+		{"relative", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{
+			Path:   "work",
+			Device: "1",
+			Inode:  "2",
+		}},
+		{"filesystem root", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{
+			Path:   "/",
+			Device: "1",
+			Inode:  "2",
+		}},
+		{"quoted", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{
+			Path:   `/a"b`,
+			Device: "1",
+			Inode:  "2",
+		}},
+		{"no device", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{
+			Path:  root.Path,
+			Inode: root.Inode,
+		}},
+		{"no inode", "WORKSPACE_INVALID_REQUEST", context.Background(), workspace.Root{
+			Path:   root.Path,
+			Device: root.Device,
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := GitMetadata(tc.ctx, tc.root, true)
@@ -432,8 +468,9 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 	const primary, linked = "primary checkout with history approval", "linked worktree with history approval"
 	admin := "main/.git/worktrees/work"
 	for _, tc := range []struct {
-		name, row string
-		change    func(t *testing.T, base string)
+		name   string
+		row    string
+		change func(t *testing.T, base string)
 	}{
 		{"primary git directory replaced", primary, func(t *testing.T, base string) {
 			move(t, filepath.Join(base, "work/.git"), filepath.Join(base, "kept"))

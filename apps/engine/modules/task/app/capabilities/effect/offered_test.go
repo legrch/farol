@@ -4,14 +4,18 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestARefusedTaskOffersNothingToGoOnWith(t *testing.T) {
 	e := start(t)
 	granted := e.Grant
-	found := &repo.Snapshot{Task: restored(t, task.Stored{ID: "task", Binding: granted.Selection.Binding(), Run: task.Run{Lifecycle: task.Refused}})}
+	found := &repoport.Snapshot{Task: restored(t, task.Stored{
+		ID:      "task",
+		Binding: granted.Selection.Binding(),
+		Run:     task.Run{Lifecycle: task.Refused},
+	})}
 	if offered := e.Effects.Offered(context.Background(), &granted, found); offered.Supports(task.Continue) || offered.Supports(task.Message) || offered.Supports(task.Cancel) {
 		t.Fatal(offered)
 	}

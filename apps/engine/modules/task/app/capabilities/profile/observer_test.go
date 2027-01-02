@@ -6,15 +6,15 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type observedClient struct {
-	client.ProfileClient
+	clientport.ProfileClient
 	closes atomic.Int32
 	close  func() error
 }
@@ -31,7 +31,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	observing, resume := make(chan struct{}), make(chan struct{})
 	first := &observedClient{close: func() error { return failure }}
 	second := &observedClient{close: func() error { return nil }}
-	f.open = func(client.ProfileClient) (client.ProfileClient, error) {
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) {
 		if len(f.opened) == 1 {
 			return first, nil
 		}
@@ -40,7 +40,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	scope := f.scope("task")
 	result := make(chan error, 1)
 	go func() {
-		result <- f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
+		result <- f.profile.Read(ctx, scope, func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error {
 			close(observing)
 			<-resume
 			if first.closes.Load() != 0 {
@@ -52,8 +52,14 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	<-observing
 	replay := scope
 	replay.Turn.TurnID = "stored"
-	err := f.profile.Read(ctx, replay, func(_ context.Context, _ capability.HandoffTurn, route capability.SelectedJournal) error {
-		stored := &repo.OperationRecord{Intent: task.Intent{OperationID: "stored-operation", TaskID: scope.Turn.TaskID}, Settled: true}
+	err := f.profile.Read(ctx, replay, func(_ context.Context, _ capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
+		stored := &repoport.OperationRecord{
+			Intent: task.Intent{
+				OperationID: "stored-operation",
+				TaskID:      scope.Turn.TaskID,
+			},
+			Settled: true,
+		}
 		f.routes[1].op = stored
 		got, err := route.Lookup(ctx, stored.Intent.OperationID)
 		if got != stored {
@@ -81,10 +87,10 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 	ctx := context.Background()
 	reading, closed := make(chan struct{}), make(chan struct{})
 	c := &observedClient{close: func() error { close(closed); return nil }}
-	f.open = func(client.ProfileClient) (client.ProfileClient, error) { return c, nil }
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return c, nil }
 	result := make(chan error, 1)
 	go func() {
-		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
+		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error {
 			close(reading)
 			<-closed
 			return domain.ErrUnknown
@@ -103,9 +109,9 @@ func TestOnlyTheLastBorrowerRetiresADetachedObserver(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
 	scope := f.scope("task")
-	err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
+	err := f.profile.Read(ctx, scope, func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error {
 		calls := 0
-		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
+		err := f.profile.Read(ctx, scope, func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error {
 			calls++
 			if calls == 1 {
 				return domain.ErrUnknown

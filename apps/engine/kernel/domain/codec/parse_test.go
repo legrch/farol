@@ -72,8 +72,12 @@ func TestParseOrdersNamesAsJavaScriptDoes(t *testing.T) {
 // sign.
 func TestParseReadsNumbersOutOfRange(t *testing.T) {
 	for input, want := range map[string]float64{
-		"1e999": math.Inf(1), "-1e999": math.Inf(-1), "1e-999": 0, "-1e-999": math.Copysign(0, -1),
-		"-0": math.Copysign(0, -1), "0": 0,
+		"1e999":   math.Inf(1),
+		"-1e999":  math.Inf(-1),
+		"1e-999":  0,
+		"-1e-999": math.Copysign(0, -1),
+		"-0":      math.Copysign(0, -1),
+		"0":       0,
 	} {
 		got, ok := Parse([]byte(input))
 		n, number := got.(float64)
@@ -84,7 +88,15 @@ func TestParseReadsNumbersOutOfRange(t *testing.T) {
 }
 
 func TestIndexIsAWholeNumberBelowTheLongestLength(t *testing.T) {
-	for name, want := range map[string]bool{"0": true, "4294967294": true, "4294967295": false, "01": false, "-1": false, "1.0": false, "": false} {
+	for name, want := range map[string]bool{
+		"0":          true,
+		"4294967294": true,
+		"4294967295": false,
+		"01":         false,
+		"-1":         false,
+		"1.0":        false,
+		"":           false,
+	} {
 		if _, got := Index(name); got != want {
 			t.Errorf("Index(%q) = %v", name, got)
 		}

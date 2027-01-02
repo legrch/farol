@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -56,15 +56,15 @@ func (m *member) Observe(ctx context.Context, asked func()) (bool, error) {
 
 // Call hands its request to the test, which says when its outcome arrives and
 // when the call returns.
-func (m *member) Call(_ context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+func (m *member) Call(_ context.Context, call clientport.MemberCall) (clientport.MemberAnswer, error) {
 	one := request{call, make(chan struct{})}
 	m.requests <- one
 	<-one.returns
-	return client.MemberAnswer{Status: "ok"}, nil
+	return clientport.MemberAnswer{Status: "ok"}, nil
 }
 
 type request struct {
-	client.MemberCall
+	clientport.MemberCall
 	returns chan struct{}
 }
 
@@ -98,32 +98,36 @@ func (m *member) Close() error {
 type entry struct {
 	*member
 	fails   string
-	session capability.ToolSession
+	session capabilityport.ToolSession
 	settled int
 	// call is what the only tool does.
 	call func(context.Context, []byte) []byte
 }
 
-func (e *entry) Load(file string) (client.MemberLaunch, error) {
+func (e *entry) Load(file string) (clientport.MemberLaunch, error) {
 	if e.fails == "load" {
-		return client.MemberLaunch{}, errStep
+		return clientport.MemberLaunch{}, errStep
 	}
-	return client.MemberLaunch{SHA256: "digest of " + file,
+	return clientport.MemberLaunch{SHA256: "digest of " + file,
 		Opened: connector.Opened{Execution: identity.Execution{TaskID: "task"}}}, nil
 }
 
 var errStep = failure.New(failure.Unavailable, "step")
 
-type members struct{ *entry }
+type members struct {
+	*entry
+}
 
-func (e members) Open(context.Context, connector.Endpoint) (client.Member, error) {
+func (e members) Open(context.Context, connector.Endpoint) (clientport.Member, error) {
 	if e.fails == "open" {
 		return nil, errStep
 	}
 	return e.member, nil
 }
 
-type tools struct{ *entry }
+type tools struct {
+	*entry
+}
 
 func (e tools) List() []byte { return []byte("the tools") }
 
@@ -131,7 +135,7 @@ func (e tools) Call(ctx context.Context, _ string, arguments []byte) ([]byte, er
 	return e.call(ctx, arguments), nil
 }
 
-func (e tools) Open(_ context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+func (e tools) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
 	if e.fails == "tools" {
 		return nil, nil, errStep
 	}
@@ -141,9 +145,21 @@ func (e tools) Open(_ context.Context, session capability.ToolSession) (capabili
 
 func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
 	t.Helper()
-	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), requests: make(chan request), done: make(chan struct{})}}
+	e := &entry{
+		fails: fails,
+		member: &member{
+			observed: make(chan error, 4),
+			requests: make(chan request),
+			done:     make(chan struct{}),
+		},
+	}
 	timers := &fake.Timers{}
-	opener, err := New(Deps{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
+	opener, err := New(Deps{
+		Entry:       members{e},
+		Tools:       tools{e},
+		Timers:      timers,
+		WithTimeout: context.WithTimeout,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,31 +200,42 @@ func fire(t *testing.T, timers *fake.Timers, length time.Duration, nth int) {
 type work struct {
 	effect    bool
 	operation string
-	run       func(context.Context, capability.ToolAttempt) *document.Object
+	run       func(context.Context, capabilityport.ToolAttempt) *document.Object
 	finished  int
 	resent    bool
 }
 
-func (w *work) Effect() capability.ToolEffect {
-	return capability.ToolEffect{Effect: w.effect, Changes: w.effect, Family: "family", OperationID: w.operation}
+func (w *work) Effect() capabilityport.ToolEffect {
+	return capabilityport.ToolEffect{
+		Effect:      w.effect,
+		Changes:     w.effect,
+		Family:      "family",
+		OperationID: w.operation,
+	}
 }
 
-func (w *work) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
+func (w *work) Run(ctx context.Context, attempt capabilityport.ToolAttempt) *document.Object {
 	if w.run == nil {
 		return said("ok", "")
 	}
 	return w.run(ctx, attempt)
 }
 
-func (w *work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
+func (w *work) Fail(_ capabilityport.ToolAttempt, status, code string) *document.Object {
 	return said(status, code)
 }
 
 func said(status, code string) *document.Object {
-	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
+	return document.New(document.Pair{
+		Key:   "status",
+		Value: status,
+	}, document.Pair{
+		Key:   "code",
+		Value: code,
+	})
 }
 
-func (w *work) Finish(_ context.Context, attempt capability.ToolAttempt, answer *document.Object) *document.Object {
+func (w *work) Finish(_ context.Context, attempt capabilityport.ToolAttempt, answer *document.Object) *document.Object {
 	w.finished++
 	w.resent = attempt.Resent
 	return answer

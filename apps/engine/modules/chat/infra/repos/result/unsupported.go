@@ -5,7 +5,7 @@ package result
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -16,18 +16,18 @@ func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, li
 	return nil, Unavailable
 }
 
-func (*RetiredArchive) ListStoredReplies(context.Context, repo.ArchiveListSelection) (*repo.ArchivePage, error) {
+func (*RetiredArchive) ListStoredReplies(context.Context, repoport.ArchiveListSelection) (*repoport.ArchivePage, error) {
 	return nil, Unavailable
 }
 
-func (*RetiredArchive) ReadStoredReply(context.Context, repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
+func (*RetiredArchive) ReadStoredReply(context.Context, repoport.ArchiveReadSelection) (*repoport.ArchivedReply, error) {
 	return nil, Unavailable
 }
 
-func (*Archive) observeArchive(context.Context, string, func(repo.ArchiveSummary) error) (bool, error) {
+func (*Archive) observeArchive(context.Context, string, func(repoport.ArchiveSummary) error) (bool, error) {
 	return false, Unavailable
 }
 
-func (*Archive) readArchive(context.Context, repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
+func (*Archive) readArchive(context.Context, repoport.ArchiveReadSelection) (*repoport.ArchivedReply, error) {
 	return nil, Unavailable
 }

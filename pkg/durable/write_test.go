@@ -8,10 +8,11 @@ import (
 )
 
 type recorded struct {
-	steps        []string
-	data         []byte
-	short        int
-	write, close error
+	steps []string
+	data  []byte
+	short int
+	write error
+	close error
 }
 
 func (r *recorded) Write(data []byte) (int, error) {
@@ -44,7 +45,10 @@ func TestWrite(t *testing.T) {
 		{"short write", recorded{short: 1}, nil, []string{"write", "close"}, []error{io.ErrShortWrite}},
 		{"sync fails", recorded{}, unsynced, []string{"write", "sync", "close"}, []error{unsynced}},
 		{"close fails", recorded{close: unclosed}, nil, []string{"write", "sync", "close"}, []error{unclosed}},
-		{"write and close fail", recorded{write: broken, close: unclosed}, nil, []string{"write", "close"}, []error{broken, unclosed}},
+		{"write and close fail", recorded{
+			write: broken,
+			close: unclosed,
+		}, nil, []string{"write", "close"}, []error{broken, unclosed}},
 		{"sync and close fail", recorded{close: unclosed}, unsynced, []string{"write", "sync", "close"}, []error{unsynced, unclosed}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

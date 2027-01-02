@@ -29,9 +29,12 @@ type PlanOutcome struct {
 // value or provider diagnostic belongs to this journal. Nothing reserves a plan
 // any more: a journal that holds one is read, checked and kept as it is.
 type planRecord struct {
-	Source                                                      PlanHead
-	OperationDigest, BindingDigest, IntentDigest, WitnessDigest string
-	Outcome                                                     *PlanOutcome `json:",omitempty"`
+	Source          PlanHead
+	OperationDigest string
+	BindingDigest   string
+	IntentDigest    string
+	WitnessDigest   string
+	Outcome         *PlanOutcome `json:",omitempty"`
 }
 
 func validPlan(v planRecord, value record) bool {

@@ -8,8 +8,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -20,19 +20,19 @@ import (
 // Commands, or while they are not ready, every operation refuses.
 type Deps struct {
 	// Commands are the attempts on the root's operation ledger.
-	Commands capability.Commands
+	Commands capabilityport.Commands
 	// Engine is the engine of each command.
-	Engine capability.ProcessEngine
+	Engine capabilityport.ProcessEngine
 	// Identity is the root's.
-	Identity func() client.ConnectorIdentity
+	Identity func() clientport.ConnectorIdentity
 	// Claim claims an operation ID in the root's one claim set.
 	Claim func(string) error
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
-	Observe func(process.Seal) (client.ObservationWorkspace, error)
+	Observe func(process.Seal) (clientport.ObservationWorkspace, error)
 	// Filter projects audit text; nil makes audit text unavailable.
 	Filter output.Filter
-	Timers client.Timers
+	Timers clientport.Timers
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}
@@ -41,7 +41,9 @@ type Deps struct {
 }
 
 // Service is the connector process operations over one root's commands.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+}
 
 // New returns the operations over d.
 func New(d Deps) *Service {
@@ -53,18 +55,22 @@ func New(d Deps) *Service {
 // caller names.
 type Slotted struct {
 	c    *Service
-	slot capability.Slot
+	slot capabilityport.Slot
 	// selected is the qualified shell producer of Shell, nil for none.
-	selected capability.ShellSelection
+	selected capabilityport.ShellSelection
 }
 
 // For binds the slot and the shell the operations of one request run on.
-func For(c *Service, slot capability.Slot, selected capability.ShellSelection) Slotted {
-	return Slotted{c: c, slot: slot, selected: selected}
+func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSelection) Slotted {
+	return Slotted{
+		c:        c,
+		slot:     slot,
+		selected: selected,
+	}
 }
 
 // slot reports a ready slot of this root.
-func (c *Service) slot(slot capability.Slot) bool {
+func (c *Service) slot(slot capabilityport.Slot) bool {
 	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
 }
 
@@ -81,7 +87,10 @@ func refuse(code string) error {
 }
 
 func uncertain() error {
-	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{
+		Code:    "PROCESS_OUTCOME_UNKNOWN",
+		Unknown: true,
+	}
 }
 
 // lease admits one READ lease on the slot's route.
@@ -96,7 +105,7 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 	}
 	kind := authority.Read
 	if on.slot.Commands() == authority.FullCommands {
-		kind = capability.FullObservation
+		kind = capabilityport.FullObservation
 	}
 	lease, err := on.slot.Admit(ctx, kind)
 	if err != nil {
@@ -106,8 +115,16 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	identity := c.d.Identity()
-	return &readLease{Execution: lease, scope: process.ReadScope{
-		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}}, nil
+	return &readLease{
+		Execution: lease,
+		scope: process.ReadScope{
+			ConnectionID:       on.slot.ConnectionID(),
+			Host:               on.slot.Host(),
+			OwnerID:            identity.OwnerID,
+			ComputerID:         identity.ComputerID,
+			ComputerGeneration: generation,
+		},
+	}, nil
 }
 
 // readLease is one admitted READ lease on a live slot with its immutable
@@ -115,7 +132,7 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 // guard through the lease's existing owner; a second nested host guard would
 // deadlock.
 type readLease struct {
-	capability.Execution
+	capabilityport.Execution
 	scope process.ReadScope
 }
 
@@ -136,7 +153,7 @@ func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
 }
 
 // current refuses with stale unless the slot's host guard is still current.
-func current(ctx context.Context, slot capability.Slot, stale error) error {
+func current(ctx context.Context, slot capabilityport.Slot, stale error) error {
 	return slot.Current(ctx, func(current bool) error {
 		if !current {
 			return stale

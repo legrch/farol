@@ -99,7 +99,16 @@ func TestAnExitKeepsThePhaseItWasSeenIn(t *testing.T) {
 // The anchor's end is what was seen of it, never the KILL that was sent.
 func TestTheAnchorsCloseTellsWhatWasObserved(t *testing.T) {
 	code := 3
-	for _, ended := range []tunnel.Exit{{Exited: true, Signal: "SIGKILL"}, {Exited: true, Signal: "SIGTERM"}, {Exited: true, Code: &code}, {}} {
+	for _, ended := range []tunnel.Exit{{
+		Exited: true,
+		Signal: "SIGKILL",
+	}, {
+		Exited: true,
+		Signal: "SIGTERM",
+	}, {
+		Exited: true,
+		Code:   &code,
+	}, {}} {
 		f := script(t, true, syscall.ESRCH)
 		var said []tunnel.Report
 		f.supervisor.config.Report = func(report tunnel.Report) { said = append(said, report) }

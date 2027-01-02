@@ -4,7 +4,7 @@ import (
 	"cmp"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // Selection is the Task selection one Computer publication carries: the Codex
@@ -12,8 +12,8 @@ import (
 // Publish. The Computer active bit and the journal and
 // publication revisions are not its identity.
 type Selection struct {
-	Codex   *codex.AuthoritySnapshot
-	Journal *codex.AuthoritySnapshot
+	Codex   *codexclient.AuthoritySnapshot
+	Journal *codexclient.AuthoritySnapshot
 	// Agent is what the publication says to agents, nil where its facts say
 	// nothing of Task.
 	Agent *agentSaved

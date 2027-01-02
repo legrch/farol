@@ -3,7 +3,7 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -12,7 +12,7 @@ import (
 // reservation or a result held by another client. Root must apply current
 // READ owner/profile/computer/workspace authority before disclosure.
 // A saved result is never authority to restart.
-func (r *Repo) LoadProcessTerminal(ctx context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (r *Repo) LoadProcessTerminal(ctx context.Context, params repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	id := params.Identity
 	if id.Scope != mutation.ScopeConnector || !params.Client.Valid() {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
@@ -44,7 +44,10 @@ func (r *Repo) LoadProcessTerminal(ctx context.Context, params repo.LoadProcessT
 	}
 	if version, _ := declared(raw); version == 3 {
 		if record, err := decode(raw); err == nil && record.Binding().Identity == id {
-			return nil, &Failure{Code: "WORKSPACE_MUTATION_STATE_CORRUPT", owner: record.Binding().Connector.Client}
+			return nil, &Failure{
+				Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
+				owner: record.Binding().Connector.Client,
+			}
 		}
 	}
 	result, err := r.readProcessTerminal(ctx, key, params, raw)

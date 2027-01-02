@@ -204,8 +204,13 @@ func TestAWithdrawalReadsTheConnectorOfTheDocumentItChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := state.Computer.Workspaces[0]
-	gone := []Observation{{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
-		AccessCheck: w.AccessCheck, Verified: state.Step.Verified}}
+	gone := []Observation{{
+		WorkspaceID:  w.WorkspaceID,
+		Root:         w.Root,
+		RootIdentity: *w.RootIdentity,
+		AccessCheck:  w.AccessCheck,
+		Verified:     state.Step.Verified,
+	}}
 	next, err := Withdrawal(gone)(before)
 	if err != nil {
 		t.Fatal(err)
@@ -255,8 +260,9 @@ func TestWhatAnEngineBeforeLeftIsClassified(t *testing.T) {
 		return func(*document.Object) (*document.Object, error) { return next, err }
 	}
 	for name, row := range map[string]struct {
-		change         Change
-		takes, unknown bool
+		change  Change
+		takes   bool
+		unknown bool
 	}{
 		"nothing":           {to(d, nil), false, false},
 		"something":         {to(refolded(d, "access", "read"), nil), true, false},

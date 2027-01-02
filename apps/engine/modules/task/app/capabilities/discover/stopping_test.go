@@ -38,7 +38,10 @@ func TestStoppingTakesWhatSelectRefusesInEitherOrder(t *testing.T) {
 		}
 		stop()
 		// The saved one takes the same way.
-		if got, err := s.Stopping(context.Background(), codex.Expected{Path: npm, SHA256: "a"}); err != nil || got.Path != npm {
+		if got, err := s.Stopping(context.Background(), codex.Expected{
+			Path:   npm,
+			SHA256: "a",
+		}); err != nil || got.Path != npm {
 			t.Fatal(stopFirst, got, err)
 		}
 	}

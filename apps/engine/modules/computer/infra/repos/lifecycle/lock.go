@@ -6,11 +6,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -38,7 +39,7 @@ func (l *lease) Release() error {
 // Lock is the proof about other processes: a member holds it shared for as long
 // as it lives, and the kernel drops it when the member dies, however it dies.
 // Every failure to take it answers that the lifetime is not verified.
-func (r *Repo) Lock(ctx context.Context, p repo.LockParams) (repo.LifetimeLock, error) {
+func (r *Repo) Lock(ctx context.Context, p repoport.LockParams) (repoport.LifetimeLock, error) {
 	if err := r.Ensure(); err != nil {
 		return nil, err
 	}

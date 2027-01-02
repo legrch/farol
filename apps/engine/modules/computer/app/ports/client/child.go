@@ -15,8 +15,9 @@ var ErrEngineSilent = errors.New("the engine answers nothing more")
 // EngineLaunch is what the host of an engine says about the start it asks for.
 // Diagnostics takes what the engine writes on its standard error.
 type EngineLaunch struct {
-	StateDirectory, Home string
-	Diagnostics          Diagnostics
+	StateDirectory string
+	Home           string
+	Diagnostics    Diagnostics
 }
 
 // Diagnostics takes diagnostic bytes as they come.
@@ -25,7 +26,10 @@ type Diagnostics interface {
 }
 
 // EngineIdentity is what a serving engine says it is.
-type EngineIdentity struct{ ProfileID, BuildID string }
+type EngineIdentity struct {
+	ProfileID string
+	BuildID   string
+}
 
 // HostFacts is what an engine is told of the host it serves under.
 type HostFacts struct {

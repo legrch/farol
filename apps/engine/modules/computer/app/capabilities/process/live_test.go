@@ -71,7 +71,10 @@ func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing
 	// A separately admitted CPU fixture uses the same pure binding before native
 	// dispatch and result disclosure. A changed profile cannot leak retained data.
 	s, _, _, reservations, prepared = setup(t)
-	policy = &policyPrepared{prepared: prepared, matches: true}
+	policy = &policyPrepared{
+		prepared: prepared,
+		matches:  true,
+	}
 	s.prepared = policy
 	out, err := s.Dispatch(context.Background())
 	if err != nil || reservations.calls != 1 || prepared.calls != 1 {

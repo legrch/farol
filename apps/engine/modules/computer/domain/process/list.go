@@ -7,9 +7,10 @@ import (
 
 // Job is one command of an engine lifetime as a list shows it.
 type Job struct {
-	OperationID, Handle string
-	State               State
-	StartedAt           int64
+	OperationID string
+	Handle      string
+	State       State
+	StartedAt   int64
 }
 
 // recentJobs is how many jobs one list shows.

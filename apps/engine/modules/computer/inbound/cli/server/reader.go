@@ -19,7 +19,11 @@ type reader struct {
 }
 
 func newReader(in io.Reader, bound int) *reader {
-	return &reader{in: in, bound: bound, chunk: make([]byte, 64<<10)}
+	return &reader{
+		in:    in,
+		bound: bound,
+		chunk: make([]byte, 64<<10),
+	}
 }
 
 // next is the next line without its newline. A longer one than the bound is
@@ -73,8 +77,10 @@ const maximumToken = 256
 // scan finds the ID of a request too large to hold, a byte at a time. The last
 // ID at the top level stands, as in a parsed object; an ID deeper is none.
 type scan struct {
-	depth                    int
-	quoted, escaped, invalid bool
+	depth   int
+	quoted  bool
+	escaped bool
+	invalid bool
 	// next is what may follow at the top level: '{' the object, 'k' a name,
 	// ':', 'v' a value, ',' and 'e' nothing.
 	next byte

@@ -12,12 +12,20 @@ import (
 func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
 	w := fresh(t)
 	w.disk.put(stored(record("a", conversation.Idle)))
-	query := StepsQuery{conversation.Command{Verb: conversation.CloseTask, Task: "a", Writable: true}}
+	query := StepsQuery{conversation.Command{
+		Verb:     conversation.CloseTask,
+		Task:     "a",
+		Writable: true,
+	}}
 
 	// Before an open no task is held, and the command's own facts still refuse.
 	_, err := w.s.Steps(background, query)
 	refused(t, err, domain.ErrConversationMissing)
-	_, err = w.s.Steps(background, StepsQuery{conversation.Command{Verb: conversation.CloseTask, Task: "a", Closed: true}})
+	_, err = w.s.Steps(background, StepsQuery{conversation.Command{
+		Verb:   conversation.CloseTask,
+		Task:   "a",
+		Closed: true,
+	}})
 	refused(t, err, domain.ErrOperationPending)
 	if w.disk.loads != 0 {
 		t.Fatal("a judgement touched the disk")
@@ -33,7 +41,11 @@ func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
 
 func TestCreateRequiresBothTheObservedAndCurrentReadiness(t *testing.T) {
 	w := opened(t)
-	query := StepsQuery{conversation.Command{Verb: conversation.CreateTask, Writable: true, Page: true}}
+	query := StepsQuery{conversation.Command{
+		Verb:     conversation.CreateTask,
+		Writable: true,
+		Page:     true,
+	}}
 	for _, observed := range []bool{false, true} {
 		query.Command.Ready = observed
 		for _, current := range []bool{false, true} {

@@ -98,7 +98,7 @@ function constants(directory: string): Map<string, string> {
 function codesOf(file: string): string[] {
   const shared = {
     connector: constants("domain/connector"),
-    capability: constants("app/ports/capability"),
+    capabilityport: constants("app/ports/capability"),
   };
   const local = constants(path.posix.dirname(file));
   // A declaration alone answers nothing.
@@ -107,7 +107,7 @@ function codesOf(file: string): string[] {
     (match) => match[1]!,
   );
   for (const match of body.matchAll(
-    /\b(connector|capability)\.((?:Refused|Code)\w*)\b/gu,
+    /\b(connector|capabilityport)\.((?:Refused|Code)\w*)\b/gu,
   )) {
     const code = shared[match[1] as keyof typeof shared].get(match[2]!);
     if (code) found.push(code);

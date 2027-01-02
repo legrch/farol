@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -16,7 +16,7 @@ import (
 
 func TestASweepFindsNothingInAnEmptyJournalAndWaitsForTheTurnstile(t *testing.T) {
 	e := handofffixture.Start(t)
-	if out, err := e.Observation.Sweep(context.Background(), "", nil); err != nil || out != (capability.HandoffSwept{}) {
+	if out, err := e.Observation.Sweep(context.Background(), "", nil); err != nil || out != (capabilityport.HandoffSwept{}) {
 		t.Fatal(out, err)
 	}
 	release, err := e.Served.Hold(context.Background())
@@ -25,7 +25,11 @@ func TestASweepFindsNothingInAnEmptyJournalAndWaitsForTheTurnstile(t *testing.T)
 	}
 	defer release()
 	kept := e.Grant
-	if out, err := e.Observation.Sweep(context.Background(), "after", &kept); err != nil || out != (capability.HandoffSwept{Unfinished: true, Last: "after", Grant: &kept}) {
+	if out, err := e.Observation.Sweep(context.Background(), "after", &kept); err != nil || out != (capabilityport.HandoffSwept{
+		Unfinished: true,
+		Last:       "after",
+		Grant:      &kept,
+	}) {
 		t.Fatal(out, err)
 	}
 }
@@ -104,7 +108,10 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 		run, one, two := handofffixture.Elsewhere(t)
 		e := &engine{run}
 		w := e.Ways()
-		folder := map[string]string{one: "/fixture/project", two: "/fixture/other"}
+		folder := map[string]string{
+			one: "/fixture/project",
+			two: "/fixture/other",
+		}
 		ids := []string{min(one, two), max(one, two)}
 		refused := folder[ids[0]]
 		w.Missing = func(b task.Binding) error {
@@ -128,7 +135,10 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 			}
 			return nil
 		}
-		e.Codex.End(map[string]string{one: "op", two: "second"}[ids[1]], task.Completed, "done")
+		e.Codex.End(map[string]string{
+			one: "op",
+			two: "second",
+		}[ids[1]], task.Completed, "done")
 		if out := looked(t, e, "", nil); out.Last != ids[1] {
 			t.Fatal(out)
 		}
@@ -159,7 +169,7 @@ func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
 	e.Codex.End("op", task.Completed, "answer")
 	before, clients := e.Bytes(), len(e.Clients)
 	w.Stale, w.Missing = domain.ErrUnavailable, func(task.Binding) error { return domain.ErrUnavailable }
-	if out, err := e.Observation.Sweep(context.Background(), "", first.Grant); err != domain.ErrUnavailable || out != (capability.HandoffSwept{}) {
+	if out, err := e.Observation.Sweep(context.Background(), "", first.Grant); err != domain.ErrUnavailable || out != (capabilityport.HandoffSwept{}) {
 		t.Fatal(out, err)
 	}
 	if !bytes.Equal(before, e.Bytes()) || len(e.Clients) != clients || w.Looks() != 2 {

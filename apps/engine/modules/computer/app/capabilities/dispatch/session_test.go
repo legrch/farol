@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -15,11 +15,14 @@ func under(t *testing.T, session *Session, e *entry, effect bool) (answered <-ch
 	t.Helper()
 	entered, held, out := make(chan struct{}), make(chan struct{}), make(chan string, 1)
 	e.call = func(ctx context.Context, _ []byte) []byte {
-		return shown(e.session.Gate.Pass(ctx, &work{effect: effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
-			close(entered)
-			<-held
-			return said("ok", "")
-		}}))
+		return shown(e.session.Gate.Pass(ctx, &work{
+			effect: effect,
+			run: func(context.Context, capabilityport.ToolAttempt) *document.Object {
+				close(entered)
+				<-held
+				return said("ok", "")
+			},
+		}))
 	}
 	call := session.Enter("tool", nil)
 	go func() { out <- run(call) }()
@@ -38,7 +41,10 @@ func TestACallThatEndsInTimeKeepsItsOutcome(t *testing.T) {
 	if got := <-answered; got != "ok " {
 		t.Fatal(got)
 	}
-	if got := session.Leave(); got != (Departure{Verified: true, Left: true}) || e.closed != 1 || e.settled != 1 {
+	if got := session.Leave(); got != (Departure{
+		Verified: true,
+		Left:     true,
+	}) || e.closed != 1 || e.settled != 1 {
 		t.Fatal(got, e.closed, e.settled)
 	}
 }
@@ -52,8 +58,15 @@ func TestACallThatDoesNotEndIsAnsweredWithoutItsOutcome(t *testing.T) {
 		expected Departure
 		left     int
 	}{
-		{"a read that ends later", false, true, "unavailable " + codeStopping, Departure{Verified: true, Left: true}, 1},
-		{"an effect that ends later", true, true, "unknown " + codeStopping, Departure{Verified: true, Left: true, Unresolved: true}, 1},
+		{"a read that ends later", false, true, "unavailable " + codeStopping, Departure{
+			Verified: true,
+			Left:     true,
+		}, 1},
+		{"an effect that ends later", true, true, "unknown " + codeStopping, Departure{
+			Verified:   true,
+			Left:       true,
+			Unresolved: true,
+		}, 1},
 		{"an effect that never ends", true, false, "unknown " + codeStopping, Departure{Unresolved: true}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,7 +109,11 @@ func TestAStopRefusesNewCallsAndTakesTheOutcomeOfOthers(t *testing.T) {
 		t.Fatal(got)
 	}
 	session.Answer()
-	if got := session.Leave(); got != (Departure{Verified: true, Left: true, Unresolved: true}) {
+	if got := session.Leave(); got != (Departure{
+		Verified:   true,
+		Left:       true,
+		Unresolved: true,
+	}) {
 		t.Fatal(got)
 	}
 }
@@ -106,7 +123,10 @@ func TestAnEngineThatIsGoneIsNotLeft(t *testing.T) {
 	e.end()
 	<-session.Over()
 	session.Answer()
-	if got := session.Leave(); got != (Departure{Verified: true, Lost: true}) || len(e.left) != 0 {
+	if got := session.Leave(); got != (Departure{
+		Verified: true,
+		Lost:     true,
+	}) || len(e.left) != 0 {
 		t.Fatal(got, e.left)
 	}
 }
@@ -120,7 +140,10 @@ func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 		asked  int
 		wanted Departure
 	}{
-		{"twice", 2, nil, 3, Departure{Verified: true, Left: true}},
+		{"twice", 2, nil, 3, Departure{
+			Verified: true,
+			Left:     true,
+		}},
 		{"always", 20, nil, leaveAgain + 1, Departure{}},
 		{"then refused", 1, errors.New("other"), 2, Departure{}},
 	} {

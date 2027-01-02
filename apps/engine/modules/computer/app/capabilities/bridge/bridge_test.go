@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -29,11 +29,14 @@ var errUnavailable = errors.New("unavailable")
 // starting is every port of one real session owner, so that the slot is the
 // only state of these tests. log keeps what was done, in order.
 type starting struct {
-	client.ConnectorObserver[struct{}]
-	log                            []string
-	ownerErr, publishErr, closeErr error
-	publicationErr                 error
-	settingsErr, refreshErr        error
+	clientport.ConnectorObserver[struct{}]
+	log            []string
+	ownerErr       error
+	publishErr     error
+	closeErr       error
+	publicationErr error
+	settingsErr    error
+	refreshErr     error
 	// live: the journal still reads a participant. unreadable: it reads nothing.
 	// withdrawErr: it takes no revocation.
 	live        bool
@@ -92,10 +95,17 @@ func (p *starting) SettingsCurrent(context.Context, identity.Publication) error 
 func (p *starting) RefreshApproval(context.Context) error { return p.refreshErr }
 
 func (p *starting) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
-	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
+	return inspect(&authority.Approval{
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   3,
+		FilePolicy:   authority.RootScopedFiles,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
-		Commands: authority.NoCommands, ExpiresAt: time.Unix(1900000000, 0).Add(time.Hour)})
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    time.Unix(1900000000, 0).Add(time.Hour),
+	})
 }
 
 func (p *starting) HoldPublication(fn func() error) error { return fn() }
@@ -104,13 +114,21 @@ func (p *starting) HoldWithdrawal(ctx context.Context, fn func(context.Context) 
 	return fn(context.WithoutCancel(ctx))
 }
 
-func (p *starting) Identity() client.ConnectorIdentity {
-	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+func (p *starting) Identity() clientport.ConnectorIdentity {
+	return clientport.ConnectorIdentity{
+		BuildID:           "build",
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
 }
 
-func (p *starting) Composition() client.ConnectorComposition { return client.ConnectorComposition{} }
+func (p *starting) Composition() clientport.ConnectorComposition {
+	return clientport.ConnectorComposition{}
+}
 
-func (p *starting) Ledger() repo.ConnectorLedger { return settledLedger{} }
+func (p *starting) Ledger() repoport.ConnectorLedger { return settledLedger{} }
 
 func (p *starting) NewID() (string, error) { return "participant", nil }
 
@@ -124,20 +142,23 @@ func (p *starting) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 	return []byte("launch"), nil
 }
 
-func (p *starting) Guard(connector.Host, identity.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
+func (p *starting) Guard(connector.Host, identity.Publication, uint64) (struct{}, capabilityport.ConnectorRevocation) {
 	return struct{}{}, p
 }
 
-func (p *starting) Owner(struct{}, capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (p *starting) Owner(struct{}, capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
 	return p, p.ownerErr
 }
 
-func (p *starting) Route(struct{}, *session.Slot[struct{}], connector.ExecutionCeiling) error {
+func (p *starting) Route(struct{}, *sessioncap.Slot[struct{}], connector.ExecutionCeiling) error {
 	return nil
 }
 
-func (p *starting) Start(_ context.Context, _ struct{}, binding identity.Binding) (client.ConnectorTransport, error) {
-	return &startingTransport{p: p, binding: binding}, nil
+func (p *starting) Start(_ context.Context, _ struct{}, binding identity.Binding) (clientport.ConnectorTransport, error) {
+	return &startingTransport{
+		p:       p,
+		binding: binding,
+	}, nil
 }
 
 func (p *starting) AttachRenewal(struct{}) {}
@@ -158,7 +179,7 @@ func (p *starting) Withdraw(ctx context.Context) error { return ctx.Err() }
 
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
 
-func (p *starting) ValidateOriginalStopConnector(context.Context, repo.ValidateOriginalStopConnectorParams) error {
+func (p *starting) ValidateOriginalStopConnector(context.Context, repoport.ValidateOriginalStopConnectorParams) error {
 	return nil
 }
 
@@ -171,7 +192,7 @@ func (p *starting) Close() {}
 
 type settledLedger struct{}
 
-func (settledLedger) RecoveryDisposition(context.Context, repo.RecoveryDispositionParams) (ledger.Disposition, error) {
+func (settledLedger) RecoveryDisposition(context.Context, repoport.RecoveryDispositionParams) (ledger.Disposition, error) {
 	return ledger.SettledLedger, nil
 }
 
@@ -189,7 +210,11 @@ type startingTransport struct {
 }
 
 func (t *startingTransport) Endpoint() connector.Endpoint {
-	return connector.Endpoint{Binding: t.binding, SocketPath: "/open.sock", Token: strings.Repeat("A", 43)}
+	return connector.Endpoint{
+		Binding:    t.binding,
+		SocketPath: "/open.sock",
+		Token:      strings.Repeat("A", 43),
+	}
 }
 
 func (t *startingTransport) Close(ctx context.Context) error {
@@ -235,10 +260,27 @@ func started(t *testing.T) (*Capability, *starting) {
 	p := &starting{now: time.Unix(1900000000, 0)}
 	lifetime, cancel := context.WithCancel(context.Background())
 	var now clock.Clock = p
-	service, err := session.New(session.Deps[struct{}]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
-		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
-		Clock: now, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
-		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
+	service, err := sessioncap.New(sessioncap.Deps[struct{}]{
+		Client:       identity.ChatGPT,
+		Policy:       connector.LaunchPolicy,
+		Lifetime:     lifetime,
+		Cancel:       cancel,
+		Admission:    fake.NewAdmission(),
+		Clock:        now,
+		Timers:       &fake.Timers{},
+		Root:         p,
+		OriginalStop: p,
+		Restriction:  p,
+		Unavailable:  func() error { return errors.New("unavailable") },
+		Settings:     p,
+		Gate:         p,
+		Home:         p,
+		IDs:          p,
+		Codec:        p,
+		Parts:        p,
+		Journal:      p,
+		Observer:     p,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,17 +288,29 @@ func started(t *testing.T) (*Capability, *starting) {
 		_ = service.Shutdown(context.Background())
 	})
 	closes := 0
-	return New(Deps{Sessions: service, Home: p, LifecycleRoot: "/profile/launch",
+	return New(Deps{
+		Sessions:      service,
+		Home:          p,
+		LifecycleRoot: "/profile/launch",
 		Publication: func(_ context.Context, generation uint64) (identity.Publication, error) {
 			if generation != 3 {
 				t.Error("the publication of another generation", generation)
 			}
-			return identity.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
-				ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, p.publicationErr
+			return identity.Publication{
+				Fence:              "9",
+				StoreRevision:      "4",
+				SettingsRevision:   "8",
+				Generation:         "3",
+				ApprovalDigest:     strings.Repeat("a", 64),
+				PublishOperationID: "publication",
+			}, p.publicationErr
 		},
-		NewID:   func() string { closes++; return "close-" + strings.Repeat("x", closes) },
-		Digests: repliedDigest{}, Unavailable: func() error { return errUnavailable }, WithTimeout: context.WithTimeout,
-		Closes: &sync.Mutex{}, State: &sync.Mutex{},
+		NewID:       func() string { closes++; return "close-" + strings.Repeat("x", closes) },
+		Digests:     repliedDigest{},
+		Unavailable: func() error { return errUnavailable },
+		WithTimeout: context.WithTimeout,
+		Closes:      &sync.Mutex{},
+		State:       &sync.Mutex{},
 	}), p
 }
 
@@ -301,9 +355,15 @@ func (s *startSessions) Close(_ context.Context, cmd connector.CloseCommand, ack
 	return "", s.err
 }
 
-func startRequest(operation, runtime string) capability.OpenRequest {
-	return capability.OpenRequest{RequestID: "request-" + operation, OperationID: operation, RuntimeID: runtime, ComputerGeneration: 3,
-		ConnectorGeneration: 7, IntentDigest: strings.Repeat("b", 64)}
+func startRequest(operation, runtime string) capabilityport.OpenRequest {
+	return capabilityport.OpenRequest{
+		RequestID:           "request-" + operation,
+		OperationID:         operation,
+		RuntimeID:           runtime,
+		ComputerGeneration:  3,
+		ConnectorGeneration: 7,
+		IntentDigest:        strings.Repeat("b", 64),
+	}
 }
 
 // openFailure is the open's end as the start reads it.
@@ -319,10 +379,11 @@ func openFailure(t *testing.T, err error) domain.OpenError {
 // heldSessions is a sessions owner whose answers wait for the test. asked names each
 // call that reached it.
 type heldSessions struct {
-	capability.StartSessions
-	asked         chan string
-	answer        chan error
-	opens, closes atomic.Int32
+	capabilityport.StartSessions
+	asked  chan string
+	answer chan error
+	opens  atomic.Int32
+	closes atomic.Int32
 }
 
 func (h *heldSessions) Open(_ context.Context, command connector.OpenCommand) (connector.Opened, error) {
@@ -332,10 +393,21 @@ func (h *heldSessions) Open(_ context.Context, command connector.OpenCommand) (c
 		return connector.Opened{}, err
 	}
 	file, digest := "/launch.json", strings.Repeat("d", 64)
-	return connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
-		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: identity.Binding{
-			BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: command.RuntimeID,
-			ConnectorGeneration: command.ConnectorGeneration}}}, nil
+	return connector.Opened{
+		LaunchFile:   &file,
+		LaunchSHA256: &digest,
+		Endpoint: connector.Endpoint{
+			SocketPath: "/open.sock",
+			Token:      strings.Repeat("A", 43),
+			Binding: identity.Binding{
+				BuildID:             "build",
+				ProfileID:           "profile",
+				BackendGeneration:   "backend",
+				RuntimeID:           command.RuntimeID,
+				ConnectorGeneration: command.ConnectorGeneration,
+			},
+		},
+	}, nil
 }
 
 func (h *heldSessions) Close(_ context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
@@ -352,12 +424,16 @@ func (h *heldSessions) Close(_ context.Context, command connector.CloseCommand, 
 func holding(t *testing.T) (*Capability, *heldSessions) {
 	t.Helper()
 	s, _ := started(t)
-	owner := &heldSessions{StartSessions: s.Sessions, asked: make(chan string, 8), answer: make(chan error)}
+	owner := &heldSessions{
+		StartSessions: s.Sessions,
+		asked:         make(chan string, 8),
+		answer:        make(chan error),
+	}
 	s.Sessions = owner
 	return s, owner
 }
 
-func (s *Capability) openAside(request capability.OpenRequest) <-chan error {
+func (s *Capability) openAside(request capabilityport.OpenRequest) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := s.Open(context.Background(), request)
@@ -381,6 +457,13 @@ func unasked[T any](t *testing.T, owner *heldSessions, done <-chan T) T {
 // openedAs is a slot opened under a binding, with its launch contract.
 func openedAs(binding identity.Binding) connector.Opened {
 	file, digest := "/launch.json", strings.Repeat("d", 64)
-	return connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
-		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: binding}}
+	return connector.Opened{
+		LaunchFile:   &file,
+		LaunchSHA256: &digest,
+		Endpoint: connector.Endpoint{
+			SocketPath: "/open.sock",
+			Token:      strings.Repeat("A", 43),
+			Binding:    binding,
+		},
+	}
 }

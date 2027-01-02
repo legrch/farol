@@ -16,15 +16,18 @@ type LaunchState struct {
 	Revision connector.StartRevision
 	// Proof is the acknowledgement of the newest Stop, nil where there is none:
 	// a marker, a restart or an older Stop cannot make one.
-	Proof                              *StopProof
-	Stopping, Unconfirmed, Interrupted bool
-	Raised                             <-chan struct{}
+	Proof       *StopProof
+	Stopping    bool
+	Unconfirmed bool
+	Interrupted bool
+	Raised      <-chan struct{}
 }
 
 // StopProof names the owner's lifetime and the Stop and preparation it proved.
 type StopProof struct {
-	Lifetime          string
-	Stop, Preparation int
+	Lifetime    string
+	Stop        int
+	Preparation int
 }
 
 // LaunchMember is one living process of a launch contract, as Join answered it.

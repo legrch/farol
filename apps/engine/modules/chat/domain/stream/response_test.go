@@ -11,14 +11,27 @@ import (
 
 func responses(t *testing.T, events *[]ResponseEvent, fault error) Responses {
 	t.Helper()
-	buffer, err := New(Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", TurnGeneration: 1}, DefaultLimits())
+	buffer, err := New(Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TurnID:            "turn",
+		TurnGeneration:    1,
+	}, DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Responses{OperationID: "operation", Model: "model", Buffer: buffer, Frame: func(e ResponseEvent) ([]byte, error) {
-		*events = append(*events, e)
-		return []byte(e.Type), fault
-	}}
+	return Responses{
+		OperationID: "operation",
+		Model:       "model",
+		Buffer:      buffer,
+		Frame: func(e ResponseEvent) ([]byte, error) {
+			*events = append(*events, e)
+			return []byte(e.Type), fault
+		},
+	}
 }
 
 func lines(events []ResponseEvent) []string {
@@ -53,7 +66,11 @@ func TestResponsesNumberOneAnswerFromOpeningToCompletion(t *testing.T) {
 		t.Fatal(got)
 	}
 	last := events[len(events)-1].Response
-	if last.ID != "resp-operation" || last.Model != "model" || last.Status != "completed" || *last.Message != (ResponseMessage{ID: "reply", Status: "completed", Text: "ab"}) {
+	if last.ID != "resp-operation" || last.Model != "model" || last.Status != "completed" || *last.Message != (ResponseMessage{
+		ID:     "reply",
+		Status: "completed",
+		Text:   "ab",
+	}) {
 		t.Fatalf("%+v %+v", last, last.Message)
 	}
 }

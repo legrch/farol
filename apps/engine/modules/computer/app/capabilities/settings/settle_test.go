@@ -62,8 +62,15 @@ func TestSettleThatWritesNothingLeavesTheUnknown(t *testing.T) {
 // Only a fresh start says anything about the run before it.
 func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 	for _, fresh := range []bool{false, true} {
-		w := &world{t: t, file: unsettled(t)}
-		s := New(Deps{Documents: w, History: w, NewID: func() string { return computerID }})
+		w := &world{
+			t:    t,
+			file: unsettled(t),
+		}
+		s := New(Deps{
+			Documents: w,
+			History:   w,
+			NewID:     func() string { return computerID },
+		})
 		result := s.Initialize(context.Background(), fresh)
 		outcome(t, result, Done, "")
 		if settings.Unsettled(result.Document) == fresh || settings.Unsettled(w.file) == fresh {
@@ -73,7 +80,10 @@ func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 }
 
 func TestSettleWithoutADocumentIsRefused(t *testing.T) {
-	w := &world{t: t, loads: 1}
+	w := &world{
+		t:     t,
+		loads: 1,
+	}
 	s, _ := initialize(t, w)
 	outcome(t, settle(t, s), Refused, "SETTINGS_UNAVAILABLE")
 }

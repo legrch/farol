@@ -51,12 +51,17 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{root: &probeGate{}}
 	var err error
-	h.claims, err = New(Deps{Gate: h.root, Revoked: func() bool {
-		if !h.root.held.Load() {
-			t.Error("revocation read without the claim gate")
-		}
-		return h.revoked
-	}, Valid: func(id string) bool { return id != "" && id != "invalid" }, Unavailable: func() error { return errUnavailable }})
+	h.claims, err = New(Deps{
+		Gate: h.root,
+		Revoked: func() bool {
+			if !h.root.held.Load() {
+				t.Error("revocation read without the claim gate")
+			}
+			return h.revoked
+		},
+		Valid:       func(id string) bool { return id != "" && id != "invalid" },
+		Unavailable: func() error { return errUnavailable },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +129,12 @@ func TestBlockedRequiresAnAttemptOnTheHeldGate(t *testing.T) {
 }
 
 func TestNewRequiresEveryPort(t *testing.T) {
-	full := Deps{Gate: &probeGate{}, Revoked: func() bool { return false }, Valid: func(string) bool { return true }, Unavailable: func() error { return errUnavailable }}
+	full := Deps{
+		Gate:        &probeGate{},
+		Revoked:     func() bool { return false },
+		Valid:       func(string) bool { return true },
+		Unavailable: func() error { return errUnavailable },
+	}
 	for name, d := range map[string]Deps{
 		"gate":        {Revoked: full.Revoked, Valid: full.Valid, Unavailable: full.Unavailable},
 		"revoked":     {Gate: full.Gate, Valid: full.Valid, Unavailable: full.Unavailable},

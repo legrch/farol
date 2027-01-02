@@ -25,7 +25,12 @@ import (
 
 // codexLink is the shape Codex's daemon leaves: at the socket's path a link into
 // its folder of the shared temporary one, and the socket there.
-type codexLink struct{ link, temporary, folder, target string }
+type codexLink struct {
+	link      string
+	temporary string
+	folder    string
+	target    string
+}
 
 // shortFolder stands for the shared temporary folder. A socket path below it has
 // the daemon folder and a digest to hold, so its own name must be very short.
@@ -48,7 +53,10 @@ func shortFolder(t *testing.T) string {
 // linked moves the socket that listens at path to where Codex would keep it.
 func linked(t *testing.T, path string) codexLink {
 	t.Helper()
-	l := codexLink{link: path, temporary: shortFolder(t)}
+	l := codexLink{
+		link:      path,
+		temporary: shortFolder(t),
+	}
 	l.folder = l.temporary + "/codex-daemon-" + strconv.Itoa(os.Getuid())
 	sum := sha256.Sum256([]byte(path))
 	l.target = l.folder + "/" + hex.EncodeToString(sum[:])
@@ -60,7 +68,10 @@ func linked(t *testing.T, path string) codexLink {
 
 func listenAt(t *testing.T, path string) {
 	t.Helper()
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: path,
+		Net:  "unix",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +202,12 @@ func socketNode(t *testing.T, path string) controlSocket {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return controlSocket{path: path, device: uint64(native.Dev), inode: native.Ino, made: info.ModTime().UnixNano()}
+	return controlSocket{
+		path:   path,
+		device: uint64(native.Dev),
+		inode:  native.Ino,
+		made:   info.ModTime().UnixNano(),
+	}
 }
 
 // standSocket is a socket at a short path of its own.
@@ -235,7 +251,11 @@ func TestControlSocketFollowsOnlyCodexsLink(t *testing.T) {
 }
 
 func TestAttachReachesTheSocketBehindCodexsLink(t *testing.T) {
-	codes := map[error]string{errAlias: codex.SocketAlias, errSocket: codex.SocketInvalid, fs.ErrNotExist: codex.SocketNotFound}
+	codes := map[error]string{
+		errAlias:       codex.SocketAlias,
+		errSocket:      codex.SocketInvalid,
+		fs.ErrNotExist: codex.SocketNotFound,
+	}
 	for name, tc := range codexLinkCases {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, "")
@@ -351,7 +371,11 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	path := standSocket(t)
 	node := socketNode(t, path)
 	first := ServerOf(path)
-	if first != (codex.ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
+	if first != (codex.ServerIdentity{
+		Device: node.device,
+		Inode:  node.inode,
+		Made:   node.made,
+	}) || node.made == 0 {
 		t.Fatal(first)
 	}
 	// The same inode with a socket that was made at another time is another server.

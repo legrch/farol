@@ -32,7 +32,10 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 			closed := false
 			// All fixture consumers are synchronous. With no launched client or
 			// handlers, both original joins are separately known fixture facts.
-			joins := Joined{ClientsExited: true, CallsReturned: true}
+			joins := Joined{
+				ClientsExited: true,
+				CallsReturned: true,
+			}
 			t.Cleanup(func() {
 				if !closed {
 					closed = true
@@ -121,7 +124,10 @@ func TestTaskReadScratchNativeOpensAndKeepsItsDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := New(parent)
-	joins := Joined{ClientsExited: true, CallsReturned: true}
+	joins := Joined{
+		ClientsExited: true,
+		CallsReturned: true,
+	}
 	// Close is one decision, so after the one below this only repeats its result.
 	t.Cleanup(func() {
 		if _, err := q.Close(context.Background(), joins); err != nil {

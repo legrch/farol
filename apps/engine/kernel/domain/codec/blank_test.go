@@ -48,7 +48,9 @@ func TestBlank(t *testing.T) {
 // stands before it stay.
 func TestBlankTrimsNoBadByte(t *testing.T) {
 	cases := []struct {
-		name, in, want string
+		name string
+		in   string
+		want string
 	}{
 		{"replacement", " \ufffd ", "\ufffd"},
 		{"lone byte", " \xff ", "\xff"},

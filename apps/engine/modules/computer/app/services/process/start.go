@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -15,13 +15,16 @@ import (
 // for connector commands: requests cannot inject a slot, lease, scope, journal
 // or replacement producer.
 type StartCommand struct {
-	OperationID, CallID string
-	Input               process.ShellInput
-	Full                bool
+	OperationID string
+	CallID      string
+	Input       process.ShellInput
+	Full        bool
 }
 
 // StartResult is the started original child.
-type StartResult struct{ Handle string }
+type StartResult struct {
+	Handle string
+}
 
 // Start checks the shell input, confirms the slot, projects the audit command
 // and starts the selected launch whose seal matches the input.
@@ -79,8 +82,16 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	// belongs to the backend lifetime and has a separate Stop.
 	ctx, endStart := context.WithCancel(ctx)
 	defer endStart()
-	started, err := c.d.Commands.Begin(ctx, capability.CommandAttempt{OperationID: operation, Participant: execution.ParticipantID,
-		Generation: generation, Full: full, Owner: on.slot, Excerpt: audit, Shown: shown, End: endStart})
+	started, err := c.d.Commands.Begin(ctx, capabilityport.CommandAttempt{
+		OperationID: operation,
+		Participant: execution.ParticipantID,
+		Generation:  generation,
+		Full:        full,
+		Owner:       on.slot,
+		Excerpt:     audit,
+		Shown:       shown,
+		End:         endStart,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -96,8 +107,15 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
 	identity := c.d.Identity()
-	selected := process.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID,
-		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
+	selected := process.ConnectorScope{
+		ConnectionID:       on.slot.ConnectionID(),
+		Host:               on.slot.Host(),
+		OwnerID:            identity.OwnerID,
+		ComputerID:         identity.ComputerID,
+		CallID:             cmd.CallID,
+		ComputerGeneration: generation,
+		Generation:         callGeneration,
+	}
 	reservation, err := started.Originate(selected)
 	if err != nil {
 		return nil, err
@@ -114,7 +132,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		started.Refuse(err)
 		return nil, err
 	}
-	var background capability.Execution
+	var background capabilityport.Execution
 	if full {
 		background = on.slot.Background(lease)
 		if background == nil || background.Binding() != lease.Binding() || !background.Deadline().Equal(lease.Deadline()) {
@@ -123,13 +141,23 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 			return nil, err
 		}
 	}
-	service, err := c.d.Engine.Open(capability.ProcessStart{OperationID: operation, Scope: selected, Lease: lease, Background: background,
-		Prepared: prepared, Reservations: reservation})
+	service, err := c.d.Engine.Open(capabilityport.ProcessStart{
+		OperationID:  operation,
+		Scope:        selected,
+		Lease:        lease,
+		Background:   background,
+		Prepared:     prepared,
+		Reservations: reservation,
+	})
 	if err != nil {
 		started.Refuse(err)
 		return nil, err
 	}
-	run := capability.CommandRun{Process: service, Workspace: workspace, KeepOpen: in.KeepStdinOpen}
+	run := capabilityport.CommandRun{
+		Process:   service,
+		Workspace: workspace,
+		KeepOpen:  in.KeepStdinOpen,
+	}
 	if full {
 		run.Folder = prepared.Seal().Cwd
 	}
@@ -152,7 +180,10 @@ type starter struct {
 
 // ForStart binds the confirmation of one execution.
 func (on Slotted) ForStart(confirm func(context.Context) error) starter {
-	return starter{on: on, confirm: confirm}
+	return starter{
+		on:      on,
+		confirm: confirm,
+	}
 }
 
 // filter filters the audit command. Audit is best effort: a slow filter

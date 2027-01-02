@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -16,10 +16,11 @@ import (
 // and memory journal are scripted. No CLI/process/model/native boundary runs.
 
 type queuedModelAuthority struct {
-	mu                     sync.Mutex
-	configured, authorized task.Binding
-	denied                 bool
-	resolves               int
+	mu         sync.Mutex
+	configured task.Binding
+	authorized task.Binding
+	denied     bool
+	resolves   int
 }
 
 func (a *queuedModelAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
@@ -52,10 +53,13 @@ func (p *scriptedProvider) Supports(_ context.Context, b task.Binding) (task.Cap
 	if b != p.selected {
 		return task.Capabilities{}, domain.ErrIdentity
 	}
-	return task.Capabilities{Create: true, Continue: true}, nil
+	return task.Capabilities{
+		Create:   true,
+		Continue: true,
+	}, nil
 }
 
-func (p *scriptedProvider) DispatchObserved(c context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *scriptedProvider) DispatchObserved(c context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if d.Intent.Binding != p.selected || d.Message != "bounded task" {
 		return task.Receipt{}, errors.New("SCRIPTED_CLAUDE_INVOCATION_REFUSED")
 	}
@@ -74,21 +78,31 @@ func (p *scriptedProvider) DispatchObserved(c context.Context, d client.Dispatch
 	if err := record(ref); err != nil {
 		return task.Receipt{State: task.Uncertain}, err
 	}
-	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: ref,
+		Lifecycle: task.Running,
+	}, nil
 }
 
-func (p *scriptedProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{}, domain.ErrUnsupported
+func (p *scriptedProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+	return clientport.Observation{}, domain.ErrUnsupported
 }
 
-func queued(t *testing.T, j repo.AdmissionJournal) (driven, *queuedModelAuthority, *scriptedProvider) {
+func queued(t *testing.T, j repoport.AdmissionJournal) (driven, *queuedModelAuthority, *scriptedProvider) {
 	t.Helper()
 	_, r := ownerRoute(t, j)
 	b := binding(task.Codex)
 	b.Model = "fixture-model-a"
 	b.Writer.Path = "/fixture/writer"
-	a := &queuedModelAuthority{configured: b, authorized: b}
-	p := &scriptedProvider{selected: b, current: func() (*task.CurrentBinding, error) { return current(r) }}
+	a := &queuedModelAuthority{
+		configured: b,
+		authorized: b,
+	}
+	p := &scriptedProvider{
+		selected: b,
+		current:  func() (*task.CurrentBinding, error) { return current(r) },
+	}
 	s, err := build(r, a, p, true)
 	if err != nil {
 		t.Fatal(err)
@@ -98,9 +112,17 @@ func queued(t *testing.T, j repo.AdmissionJournal) (driven, *queuedModelAuthorit
 
 func TestSelectionAcrossDispatchBarrierRetainsModelOrBlocksBeforeEffect(t *testing.T) {
 	for _, denied := range []bool{false, true} {
-		t.Run(map[bool]string{false: "still-authorized", true: "revoked"}[denied], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "still-authorized",
+			true:  "revoked",
+		}[denied], func(t *testing.T) {
 			base := journal()
-			j := &blockedJournal{fakeJournal: base, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
+			j := &blockedJournal{
+				fakeJournal: base,
+				admit:       true,
+				entered:     make(chan struct{}),
+				release:     make(chan struct{}),
+			}
 			s, a, p := queued(t, j)
 			done := make(chan error, 1)
 			var out *answer
@@ -150,10 +172,20 @@ func TestUnknownDoesNotReresolveOrSendInputUnderNewModel(t *testing.T) {
 	if err != nil || again.Receipt.State != task.Uncertain || p.calls != 1 || a.resolves != 1 {
 		t.Fatal("lost ACK retried/resolved", again, err)
 	}
-	if _, err := s.change(ctx, command{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Continue}); err == nil {
+	if _, err := s.change(ctx, command{
+		OperationID: "resume-after-unknown",
+		TaskID:      "task-1",
+		Message:     "bounded task",
+		Action:      task.Continue,
+	}); err == nil {
 		t.Fatal("unknown resume admitted")
 	}
-	if _, err := s.change(ctx, command{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}); err == nil {
+	if _, err := s.change(ctx, command{
+		OperationID: "active-input",
+		TaskID:      "task-1",
+		Message:     "steer",
+		Action:      task.Message,
+	}); err == nil {
 		t.Fatal("active input admitted")
 	}
 	if p.calls != 1 {
@@ -170,7 +202,12 @@ func TestKnownRunningTurnWithoutInputRefusesActiveInputBeforeAnotherFixtureSubmi
 	if err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
-	_, err = s.change(ctx, command{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
+	_, err = s.change(ctx, command{
+		OperationID: "active-input",
+		TaskID:      "task-1",
+		Message:     "steer",
+		Action:      task.Message,
+	})
 	if !errors.Is(err, domain.ErrUnsupported) || p.calls != 1 {
 		t.Fatal("active input became another invocation", err, p.calls)
 	}

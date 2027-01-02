@@ -12,7 +12,9 @@ type ReadEventsQuery struct {
 	After  uint64
 }
 
-type ReadEventsResult struct{ Frames []stream.Frame }
+type ReadEventsResult struct {
+	Frames []stream.Frame
+}
 
 func (s *Service) ReadEvents(ctx context.Context, q ReadEventsQuery) (*ReadEventsResult, error) {
 	frames, err := s.parts.Turns.ReadEvents(ctx, q.Handle, q.After)

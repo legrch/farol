@@ -5,14 +5,18 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 	c := New(nil)
-	careful := host.Facts{Closed: true, Configuring: true, Task: true}
+	careful := host.Facts{
+		Closed:      true,
+		Configuring: true,
+		Task:        true,
+	}
 	if got := c.Facts(); !reflect.DeepEqual(got, careful) {
 		t.Fatalf("%+v", got)
 	}
@@ -40,11 +44,17 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 		t.Fatal("quiet before the first push")
 	}
 	c.Push(1, host.Snapshot{Fresh: true,
-		Resources: &host.Resources{Executable: "/app/run", Directory: "/app/code"}})
+		Resources: &host.Resources{
+			Executable: "/app/run",
+			Directory:  "/app/code",
+		}})
 	if got := c.Facts(); got.Closed || got.Configuring || !got.Fresh {
 		t.Fatal("not the pushed facts")
 	}
-	if named, err := c.Resources(context.Background()); err != nil || named != (client.TunnelResources{Executable: "/app/run", Directory: "/app/code"}) {
+	if named, err := c.Resources(context.Background()); err != nil || named != (clientport.TunnelResources{
+		Executable: "/app/run",
+		Directory:  "/app/code",
+	}) {
 		t.Fatal(named, err)
 	}
 	release, ok := c.Quiet()
@@ -69,17 +79,33 @@ func TestWhatTheTunnelClientIsGivenIsKnownOnceItWasPushed(t *testing.T) {
 		t.Fatal("known before the first push")
 	}
 	// One of the two folders is not enough.
-	c.Push(1, host.Snapshot{Resources: &host.Resources{Executable: "/run", Directory: "/code", Home: "/home"}})
+	c.Push(1, host.Snapshot{Resources: &host.Resources{
+		Executable: "/run",
+		Directory:  "/code",
+		Home:       "/home",
+	}})
 	if _, _, known := c.Facts().Directories(); known {
 		t.Fatal("known without a temporary folder")
 	}
-	carried := &tunnel.Executable{Path: "/client", SHA256: "digest"}
-	c.Push(2, host.Snapshot{Resources: &host.Resources{Executable: "/run", Directory: "/code", Home: "/home", Temp: "/temp",
-		Client: carried, Runtime: "installed"}})
+	carried := &tunnel.Executable{
+		Path:   "/client",
+		SHA256: "digest",
+	}
+	c.Push(2, host.Snapshot{Resources: &host.Resources{
+		Executable: "/run",
+		Directory:  "/code",
+		Home:       "/home",
+		Temp:       "/temp",
+		Client:     carried,
+		Runtime:    "installed",
+	}})
 	carried.Path = "/moved"
 	facts := c.Facts()
 	home, temp, known := facts.Directories()
-	if !known || home != "/home" || temp != "/temp" || *facts.Shipped() != (tunnel.Executable{Path: "/client", SHA256: "digest"}) || facts.Runtime() != "installed" {
+	if !known || home != "/home" || temp != "/temp" || *facts.Shipped() != (tunnel.Executable{
+		Path:   "/client",
+		SHA256: "digest",
+	}) || facts.Runtime() != "installed" {
 		t.Fatal(home, temp, known, facts.Shipped(), facts.Runtime())
 	}
 }

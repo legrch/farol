@@ -3,10 +3,15 @@ package client
 import "context"
 
 // ContextIDs names a new checkpoint.
-type ContextIDs interface{ Checkpoint() (string, error) }
+type ContextIDs interface {
+	Checkpoint() (string, error)
+}
 
 // FencedSummary is a summary that may still be running on its page.
-type FencedSummary struct{ OperationID, TaskID string }
+type FencedSummary struct {
+	OperationID string
+	TaskID      string
+}
 
 // ContextFences is the Computer connector's execution fence: no ordinary tool
 // runs while one is raised. A start reconciles it: after Reconcile exactly the

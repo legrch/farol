@@ -3,33 +3,35 @@ package task
 import (
 	"context"
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	"github.com/legrch/netgex/rpc"
+
+	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	preparedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
+	previewcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
+	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
+	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	clockclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	conversationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -54,16 +56,19 @@ func (silent) Println(...any) {}
 
 // later is a clock that a test moves.
 type later struct {
-	clock.Client
+	clockclient.Client
 	by time.Duration
 }
 
 func (l *later) Now() time.Time { return l.Client.Now().Add(l.by) }
 
 // served are the methods over prepared, opened as boot does.
-func served(t *testing.T, ready *task.Service) map[string]envelope.Method {
+func served(t *testing.T, ready *tasksvc.Service) map[string]envelope.Method {
 	t.Helper()
-	mapping := Mapping{Record: operationrpc.Message, Saved: conversation.Message}
+	mapping := Mapping{
+		Record: operationrpc.Message,
+		Saved:  conversationrpc.Message,
+	}
 	server := connect.NewServer()
 	New(ready, mapping).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
@@ -109,11 +114,18 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := lease.NewAdmission(state, "test-build")
+	held, err := leaseclient.NewAdmission(state, "test-build")
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledger.New(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.Client{}, Log: silent{}})
+	journal, err := ledgercap.New(ledgercap.Deps{
+		SaveObservation: savedObservation,
+		Gate:            &sync.Mutex{},
+		Records:         records,
+		Lease:           held,
+		Clock:           clockclient.Client{},
+		Log:             silent{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +136,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if _, err := owner.Recover(ctx, operationsvc.RecoverCommand{Fresh: fresh}); err != nil {
 		t.Fatal(err)
 	}
-	copies, err := staging.New(state)
+	copies, err := stagingrepo.New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,9 +144,15 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversations, err := retained.New(retained.Deps{
-		Previews: preview.New(&sync.Mutex{}),
-		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.Client{}, Log: silent{}})
+	conversations, err := retainedcap.New(retainedcap.Deps{
+		Previews: previewcap.New(&sync.Mutex{}),
+		Settings: silent{},
+		Gate:     &sync.Mutex{},
+		Records:  saves,
+		Shared:   journal,
+		Clock:    clockclient.Client{},
+		Log:      silent{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,15 +160,28 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	owned, err := prepared.New(prepared.Deps{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
+	owned, err := preparedcap.New(preparedcap.Deps{
+		Gate:   &sync.Mutex{},
+		Ledger: journal,
+		Saved:  conversations,
+		Files:  copies,
+		Clock:  moved,
+		Log:    silent{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready, err := task.New(task.Deps{Prepared: owned})
+	ready, err := tasksvc.New(tasksvc.Deps{Prepared: owned})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t: t, state: state, clock: moved, ledger: owner, methods: served(t, ready)}
+	return host{
+		t:       t,
+		state:   state,
+		clock:   moved,
+		ledger:  owner,
+		methods: served(t, ready),
+	}
 }
 
 // send carries the operation identity an effect needs and a read must not have.
@@ -160,7 +191,10 @@ func (h host) send(method, body string) *envelope.Outcome {
 	if method == "chat.task.current" {
 		id = ""
 	}
-	outcome, err := h.methods[method].Handle(ctx, envelope.Request{Body: []byte(body), OperationID: id})
+	outcome, err := h.methods[method].Handle(ctx, envelope.Request{
+		Body:        []byte(body),
+		OperationID: id,
+	})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -260,7 +294,10 @@ func TestACallerThatLeftChangesNothing(t *testing.T) {
 		if method == "chat.task.current" {
 			id = ""
 		}
-		out, err := h.methods[method].Handle(gone, envelope.Request{OperationID: id, Body: []byte(body)})
+		out, err := h.methods[method].Handle(gone, envelope.Request{
+			OperationID: id,
+			Body:        []byte(body),
+		})
 		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_TASK_JOURNAL_FAILED" || out.Data != nil {
 			t.Fatal(method, out, err)
 		}
@@ -285,4 +322,4 @@ func TestACallerThatLeftChangesNothing(t *testing.T) {
 	}
 }
 
-func savedObservation(context.Context, peer.Observation) error { return nil }
+func savedObservation(context.Context, peerport.Observation) error { return nil }

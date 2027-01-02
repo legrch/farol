@@ -58,7 +58,10 @@ func TestNativeConnectorSocketLaunchPublicationRefusesAppendedByte(t *testing.T)
 
 func TestNativeConnectorSocketLaunchPublicationAnchorsSecretWrite(t *testing.T) {
 	for _, replace := range []bool{false, true} {
-		t.Run(map[bool]string{false: "original", true: "parent-substitution"}[replace], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "original",
+			true:  "parent-substitution",
+		}[replace], func(t *testing.T) {
 			f := newNativeConnector(t, nil)
 			root := f.listener.root
 			original := root
@@ -137,7 +140,11 @@ type nativeConnectorFixture struct {
 // addressOf is where a listener of these tests serves.
 func addressOf(listener *Listener) testEndpoint {
 	path, token := listener.Address()
-	return testEndpoint{Binding: nativeBinding(), SocketPath: path, Token: token}
+	return testEndpoint{
+		Binding:    nativeBinding(),
+		SocketPath: path,
+		Token:      token,
+	}
 }
 
 func newNativeConnector(t *testing.T, handle func(context.Context, envelope.Request) (*envelope.Outcome, error)) *nativeConnectorFixture {
@@ -150,7 +157,10 @@ func newNativeConnector(t *testing.T, handle func(context.Context, envelope.Requ
 		if handle != nil {
 			return handle(ctx, req)
 		}
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"native":true}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{"native":true}`),
+		}, nil
 	}}}, nil)
 	if err != nil {
 		cancel()
@@ -290,7 +300,10 @@ func nativeConnectorClose(t *testing.T, f *nativeConnectorFixture) {
 func nativeConnectorAuth(t *testing.T, client net.Conn, endpoint testEndpoint) {
 	t.Helper()
 	nativeConnectorDeadline(t, client)
-	writeConnectorJSON(t, client, testHello{Binding: endpoint.Binding, Token: endpoint.Token})
+	writeConnectorJSON(t, client, testHello{
+		Binding: endpoint.Binding,
+		Token:   endpoint.Token,
+	})
 	var ack testBinding
 	readConnectorJSON(t, client, &ack)
 	if ack != endpoint.Binding {
@@ -307,10 +320,18 @@ func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint testEndpoi
 		hello = id[0]
 	}
 	nativeConnectorDeadline(t, client)
-	writeConnectorJSON(t, client, wire.Request{Jsonrpc: "2.0", Id: hello, Method: "core.handshake", Params: wire.Call{Body: nativeConnectorHandshakeBody(t, b)}})
+	writeConnectorJSON(t, client, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      hello,
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: nativeConnectorHandshakeBody(t, b)},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
-	bound := wire.Context{ProfileId: b.ProfileId, BackendGeneration: b.BackendGeneration}
+	bound := wire.Context{
+		ProfileId:         b.ProfileId,
+		BackendGeneration: b.BackendGeneration,
+	}
 	if reply.Jsonrpc != "2.0" || reply.Id == nil || *reply.Id != hello || reply.Error != nil || reply.Result == nil || reply.Result.Status != "ok" || reply.Result.RequestId != hello || reply.Result.Context != bound || reply.Result.OperationId != nil {
 		t.Fatal("native canonical handshake response mismatch")
 	}
@@ -318,7 +339,15 @@ func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint testEndpoi
 	if err := json.Unmarshal(reply.Result.Data, &identity); err != nil {
 		t.Fatal(err)
 	}
-	expected := wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: b.BuildId, ProfileId: b.ProfileId, BackendGeneration: b.BackendGeneration, Capabilities: []string{"core.status", "computer.workspace.list"}, MaxFrameBytes: ipc.MaxFrameBytes}
+	expected := wire.Identity{
+		ProtocolMajor:     wire.ProtocolMajor,
+		ProtocolMinor:     wire.ProtocolMinor,
+		BuildId:           b.BuildId,
+		ProfileId:         b.ProfileId,
+		BackendGeneration: b.BackendGeneration,
+		Capabilities:      []string{"core.status", "computer.workspace.list"},
+		MaxFrameBytes:     ipc.MaxFrameBytes,
+	}
 	if !reflect.DeepEqual(identity, expected) {
 		t.Fatal("native canonical identity/capabilities mismatch")
 	}
@@ -327,7 +356,12 @@ func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint testEndpoi
 
 func nativeConnectorHandshakeBody(t *testing.T, b testBinding) json.RawMessage {
 	t.Helper()
-	raw, err := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: b.BuildId, ProfileId: b.ProfileId})
+	raw, err := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       b.BuildId,
+		ProfileId:     b.ProfileId,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +371,16 @@ func nativeConnectorHandshakeBody(t *testing.T, b testBinding) json.RawMessage {
 func nativeConnectorRequest(t *testing.T, client net.Conn, id, method string, bound wire.Context, operation *string) wire.Response {
 	t.Helper()
 	nativeConnectorDeadline(t, client)
-	writeConnectorJSON(t, client, wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &bound, OperationId: operation, Body: json.RawMessage(`{}`)}})
+	writeConnectorJSON(t, client, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context:     &bound,
+			OperationId: operation,
+			Body:        json.RawMessage(`{}`),
+		},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Jsonrpc != "2.0" || reply.Id == nil || *reply.Id != id {
@@ -445,7 +488,10 @@ func TestNativeConnectorRetire(t *testing.T) {
 				t.Fatal(err)
 			}
 		} else {
-			replacement, err := net.ListenUnix("unix", &net.UnixAddr{Name: other, Net: "unix"})
+			replacement, err := net.ListenUnix("unix", &net.UnixAddr{
+				Name: other,
+				Net:  "unix",
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -473,7 +519,10 @@ func TestNativeConnectorSocketSameUserAuthCanonicalHandshakeAndRoutes(t *testing
 		default:
 			return nil, errors.New("unexpected additional native dispatch")
 		}
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"native":true}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{"native":true}`),
+		}, nil
 	})
 	endpoint := addressOf(f.listener)
 	client := nativeConnectorDial(t, endpoint.SocketPath)
@@ -484,7 +533,10 @@ func TestNativeConnectorSocketSameUserAuthCanonicalHandshakeAndRoutes(t *testing
 		t.Fatal("actual same-user native peer credentials failed")
 	}
 	nativeConnectorAuth(t, client, endpoint)
-	bound := wire.Context{ProfileId: endpoint.Binding.ProfileId, BackendGeneration: endpoint.Binding.BackendGeneration}
+	bound := wire.Context{
+		ProfileId:         endpoint.Binding.ProfileId,
+		BackendGeneration: endpoint.Binding.BackendGeneration,
+	}
 	before := nativeConnectorRequest(t, client, testCallID(1), "computer.workspace.list", bound, nil)
 	if before.Error == nil || before.Error.Code != -32001 || f.calls.Load() != 0 {
 		t.Fatal("native auth bypassed canonical handshake")
@@ -526,9 +578,25 @@ func nativeConnectorRejectedPipeline(t *testing.T, client net.Conn, hello testHe
 	t.Helper()
 	var packet bytes.Buffer
 	writeConnectorJSON(t, &packet, hello)
-	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: testCallID(1), Method: "core.handshake", Params: wire.Call{Body: nativeConnectorHandshakeBody(t, binding)}})
-	bound := wire.Context{ProfileId: binding.ProfileId, BackendGeneration: binding.BackendGeneration}
-	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
+	writeConnectorJSON(t, &packet, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      testCallID(1),
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: nativeConnectorHandshakeBody(t, binding)},
+	})
+	bound := wire.Context{
+		ProfileId:         binding.ProfileId,
+		BackendGeneration: binding.BackendGeneration,
+	}
+	writeConnectorJSON(t, &packet, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      testCallID(2),
+		Method:  "computer.workspace.list",
+		Params: wire.Call{
+			Context: &bound,
+			Body:    json.RawMessage(`{}`),
+		},
+	})
 	nativeConnectorDeadline(t, client)
 	// A refused peer may disconnect before this write (ENOTCONN).
 	// Readback must prove closure; callers independently assert zero dispatch.
@@ -543,7 +611,10 @@ func TestNativeConnectorSocketWrongAuthOrBindingNeverDispatches(t *testing.T) {
 	endpoint := addressOf(f.listener)
 	for _, field := range []string{"token", "build", "profile", "backend", "runtime", "generation"} {
 		t.Run(field, func(t *testing.T) {
-			hello := testHello{Binding: endpoint.Binding, Token: endpoint.Token}
+			hello := testHello{
+				Binding: endpoint.Binding,
+				Token:   endpoint.Token,
+			}
 			switch field {
 			case "token":
 				if hello.Token[0] == 'a' {
@@ -620,7 +691,15 @@ func TestNativeConnectorSocketCloseOrCancelTerminatesExactStreams(t *testing.T) 
 						bound := nativeConnectorHandshake(t, client, endpoint)
 						if phase == "owner-active" {
 							ownerActive = client
-							originalRequest = wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}}
+							originalRequest = wire.Request{
+								Jsonrpc: "2.0",
+								Id:      testCallID(2),
+								Method:  "computer.workspace.list",
+								Params: wire.Call{
+									Context: &bound,
+									Body:    json.RawMessage(`{}`),
+								},
+							}
 							writeConnectorJSON(t, client, originalRequest)
 						}
 					}
@@ -697,7 +776,15 @@ func TestNativeConnectorSocketCloseDeadlineRetainsUnsettledOwner(t *testing.T) {
 	client := nativeConnectorDial(t, endpoint.SocketPath)
 	nativeConnectorAuth(t, client, endpoint)
 	bound := nativeConnectorHandshake(t, client, endpoint)
-	writeConnectorJSON(t, client, wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
+	writeConnectorJSON(t, client, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      testCallID(2),
+		Method:  "computer.workspace.list",
+		Params: wire.Call{
+			Context: &bound,
+			Body:    json.RawMessage(`{}`),
+		},
+	})
 	select {
 	case <-entered:
 	case <-time.After(nativeConnectorWait):
@@ -745,7 +832,10 @@ func sameUserPair(t *testing.T) *net.UnixConn {
 			t.Error(err)
 		}
 	})
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "peer.sock"), Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(dir, "peer.sock"),
+		Net:  "unix",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

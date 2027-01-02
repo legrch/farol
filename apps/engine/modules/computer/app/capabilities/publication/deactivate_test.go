@@ -23,7 +23,10 @@ func TestDeactivateRefusalOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var none context.Context
-	for name, c := range map[string]context.Context{"nil": none, "ended": ctx} {
+	for name, c := range map[string]context.Context{
+		"nil":   none,
+		"ended": ctx,
+	} {
 		h := newHarness(t)
 		if fence, revision, err := h.svc.Deactivate(c, "op"); !errors.Is(err, errUnavailable) || fence != 0 || revision != 0 || len(h.claimed) != 0 || len(h.stateHeld) != 0 {
 			t.Fatal(name, fence, revision, err)

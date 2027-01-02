@@ -87,19 +87,37 @@ func (s *Service) project(ctx context.Context, candidate publication.Candidate) 
 	if !s.d.Rights.Controls() {
 		offered = task.Capabilities{Create: offered.Create}
 	}
-	return Project{ProjectID: candidate.ID(), WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
-		Provider: b.Provider, Model: b.Model, Effort: b.Effort, Sandbox: publication.AgentSandbox, ApprovalPolicy: publication.AgentApproval,
-		ExpiresAt: candidate.ExpiresAt, See: true, Control: true,
-		Capabilities: offered}
+	return Project{
+		ProjectID:      candidate.ID(),
+		WorkspaceID:    b.WorkspaceID,
+		Folder:         b.Writer.Path,
+		Revision:       revision,
+		Provider:       b.Provider,
+		Model:          b.Model,
+		Effort:         b.Effort,
+		Sandbox:        publication.AgentSandbox,
+		ApprovalPolicy: publication.AgentApproval,
+		ExpiresAt:      candidate.ExpiresAt,
+		See:            true,
+		Control:        true,
+		Capabilities:   offered,
+	}
 }
 
 // Project is one project that a task may be started in. Its ID is opaque.
 // Revision is empty when it cannot be read.
 type Project struct {
-	ProjectID, WorkspaceID, Folder, Revision string
-	Provider                                 task.Provider
-	Model, Effort, Sandbox, ApprovalPolicy   string
-	ExpiresAt                                time.Time
-	See, Control                             bool
-	Capabilities                             task.Capabilities
+	ProjectID      string
+	WorkspaceID    string
+	Folder         string
+	Revision       string
+	Provider       task.Provider
+	Model          string
+	Effort         string
+	Sandbox        string
+	ApprovalPolicy string
+	ExpiresAt      time.Time
+	See            bool
+	Control        bool
+	Capabilities   task.Capabilities
 }

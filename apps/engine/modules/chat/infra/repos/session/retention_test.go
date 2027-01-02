@@ -7,14 +7,17 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestExpiredKeepsTheProtectedAndTheNewest(t *testing.T) {
 	at := func(id string, created float64) storedCheckpoint {
-		return storedCheckpoint{envelope: session.Envelope{CheckpointID: id, CreatedAt: created}}
+		return storedCheckpoint{envelope: session.Envelope{
+			CheckpointID: id,
+			CreatedAt:    created,
+		}}
 	}
 	stored := []storedCheckpoint{at("a", 1), at("b", 2), at("c", 2), at("d", 3)}
 	for _, c := range []struct {
@@ -53,10 +56,29 @@ func holds(t *testing.T, s *Repo, b session.Binding, id string, want bool) {
 
 func TestPinsTheLastGoodAndTheNewlyWrittenAcrossClockRollback(t *testing.T) {
 	s := opened(t, root(t), func(l *Limits) { l.Retention = 2 })
-	head, request := "checkpoint-1", session.Request{OperationID: "operation-checkpoint-1", Source: session.RetainedAgent, SourceBoundary: "message-checkpoint-1"}
-	current := retained.Stored(session.New(binding), codec.Member{Name: "epoch", Value: 2.0}, codec.Member{Name: "lastCheckpointId", Value: head},
-		codec.Member{Name: "lastCompletedRequest", Value: request.Value()}, codec.Member{Name: "lastCompletedOperationId", Value: request.OperationID})
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: current, Grant: nil}))
+	head, request := "checkpoint-1", session.Request{
+		OperationID:    "operation-checkpoint-1",
+		Source:         session.RetainedAgent,
+		SourceBoundary: "message-checkpoint-1",
+	}
+	current := retained.Stored(session.New(binding), codec.Member{
+		Name:  "epoch",
+		Value: 2.0,
+	}, codec.Member{
+		Name:  "lastCheckpointId",
+		Value: head,
+	},
+		codec.Member{
+			Name:  "lastCompletedRequest",
+			Value: request.Value(),
+		}, codec.Member{
+			Name:  "lastCompletedOperationId",
+			Value: request.OperationID,
+		})
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  current,
+		Grant: nil,
+	}))
 	for i, id := range []string{"checkpoint-1", "checkpoint-2", "checkpoint-3"} {
 		check(t, s.PutCheckpoint(ctx, loose(t, binding, id, float64(3000-i*1000))))
 	}

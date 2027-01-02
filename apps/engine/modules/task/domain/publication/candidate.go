@@ -23,9 +23,10 @@ type Candidate struct {
 	Program codex.Probed
 	Socket  string
 	// Server is the one that was proven to listen at Socket. It is no part of ID.
-	Server                             codex.ServerIdentity
-	HostGeneration, ComputerGeneration uint64
-	ExpiresAt                          time.Time
+	Server             codex.ServerIdentity
+	HostGeneration     uint64
+	ComputerGeneration uint64
+	ExpiresAt          time.Time
 }
 
 // ID names the choice: the binding, without the device and inode of its folders,

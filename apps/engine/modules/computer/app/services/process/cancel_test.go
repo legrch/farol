@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 // cancelFixture is a settled command of the harness's slot whose collector has
 // ended.
-func cancelFixture(t *testing.T) (*connectorHarness, *command.Attempt, CancelCommand) {
+func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, CancelCommand) {
 	t.Helper()
 	h := newConnectorHarness(t)
 	f := commandfixture.NewOwned(t, nil, nil, true)
@@ -22,12 +22,19 @@ func cancelFixture(t *testing.T) (*connectorHarness, *command.Attempt, CancelCom
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.l.With(func(held repo.LedgerHeld[*command.Attempt]) {
-		held.Settle(repo.SettleParams{ID: "operation", Settled: true})
+	h.l.With(func(held repoport.LedgerHeld[*commandcap.Attempt]) {
+		held.Settle(repoport.SettleParams{
+			ID:      "operation",
+			Settled: true,
+		})
 	})
 	child.verdict <- errors.New("collected")
 	<-p.CollectionDone()
-	return h, p, CancelCommand{CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}
+	return h, p, CancelCommand{
+		CancelOperationID: "cancel",
+		OperationID:       "operation",
+		Handle:            "owned-child",
+	}
 }
 
 func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
@@ -70,14 +77,22 @@ func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	h.slot.Stale = &stale
 	h.d.Claim = func(string) error { stale = withdraw; return nil }
 	on := For(New(h.d), h.slot, nil)
-	_, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop", Handle: pipe.Handle()})
+	_, err := on.Cancel(t.Context(), CancelCommand{
+		OperationID:       "operation",
+		CancelOperationID: "stop",
+		Handle:            pipe.Handle(),
+	})
 	if err == nil || pipe.Cancels != 0 || h.facts(p).Unknown {
 		t.Fatal("withdrawn slot reached stop", err, pipe.Cancels)
 	}
 	// The claim was released: the next cancel of the current slot reaches the
 	// child.
 	stale, withdraw = false, false
-	if _, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop-again", Handle: pipe.Handle()}); err != nil || pipe.Cancels != 1 {
+	if _, err := on.Cancel(t.Context(), CancelCommand{
+		OperationID:       "operation",
+		CancelOperationID: "stop-again",
+		Handle:            pipe.Handle(),
+	}); err != nil || pipe.Cancels != 1 {
 		t.Fatal("the withdrawn cancel kept its claim", err, pipe.Cancels)
 	}
 }

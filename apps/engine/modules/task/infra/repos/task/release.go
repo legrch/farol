@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -27,10 +27,15 @@ func (op filesystemOperation) target(revision uint64) task.Release {
 		Binding   task.Binding
 		Admission task.AdmissionBinding
 	}{i.Binding, i.Admission})
-	return task.Release{TaskID: i.TaskID, OperationID: i.OperationID, Binding: digest.Of(encoded), Revision: revision}
+	return task.Release{
+		TaskID:      i.TaskID,
+		OperationID: i.OperationID,
+		Binding:     digest.Of(encoded),
+		Revision:    revision,
+	}
 }
 
-func (j *Filesystem) Release(ctx context.Context, p repo.ReleaseParams) (uint64, error) {
+func (j *Filesystem) Release(ctx context.Context, p repoport.ReleaseParams) (uint64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var recorded uint64
@@ -56,7 +61,10 @@ func (j *Filesystem) Release(ctx context.Context, p repo.ReleaseParams) (uint64,
 		if op.Settled || row.Pending != p.Target.OperationID || !row.Task.Releasable(op.Intent.Action, op.Lineage) {
 			return false, domain.ErrState
 		}
-		op.Released = task.Released{Revision: p.Target.Revision, At: p.At}
+		op.Released = task.Released{
+			Revision: p.Target.Revision,
+			At:       p.At,
+		}
 		image.Operations[p.Target.OperationID] = op
 		recorded = p.At
 		return true, nil

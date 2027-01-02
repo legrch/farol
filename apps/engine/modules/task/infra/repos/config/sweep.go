@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 func (f *Repo) Sweep() error {
@@ -81,7 +82,7 @@ func (f *Repo) sweep(name string) error {
 	if old != snapshot(info, old.Text) {
 		return os.ErrInvalid
 	}
-	return f.remove(name, old, repo.ConfigFile{})
+	return f.remove(name, old, repoport.ConfigFile{})
 }
 
 // Never unlink a staged file. The kernel will only retire an empty directory.

@@ -9,8 +9,10 @@ import (
 // no file of the connector: the roots and the prior digest are those of builds
 // that certified the removal of a verification receipt.
 type Removal struct {
-	ParentOperationID, EffectID string
-	RootDevice, RootInode       string
+	ParentOperationID string
+	EffectID          string
+	RootDevice        string
+	RootInode         string
 	// Prior is the digest of the receipt that was there, empty where none was.
 	Prior string
 }
@@ -22,12 +24,33 @@ func (r Removal) Digest() string {
 		prior = r.Prior
 	}
 	return digest.Of(document.Compact(document.New(
-		document.Pair{Key: "schema", Value: 1.0},
-		document.Pair{Key: "parentOperationId", Value: r.ParentOperationID},
-		document.Pair{Key: "effectId", Value: r.EffectID},
-		document.Pair{Key: "rootDevice", Value: r.RootDevice},
-		document.Pair{Key: "rootInode", Value: r.RootInode},
-		document.Pair{Key: "priorReceiptDigest", Value: prior},
-		document.Pair{Key: "readback", Value: "verified-absent"},
+		document.Pair{
+			Key:   "schema",
+			Value: 1.0,
+		},
+		document.Pair{
+			Key:   "parentOperationId",
+			Value: r.ParentOperationID,
+		},
+		document.Pair{
+			Key:   "effectId",
+			Value: r.EffectID,
+		},
+		document.Pair{
+			Key:   "rootDevice",
+			Value: r.RootDevice,
+		},
+		document.Pair{
+			Key:   "rootInode",
+			Value: r.RootInode,
+		},
+		document.Pair{
+			Key:   "priorReceiptDigest",
+			Value: prior,
+		},
+		document.Pair{
+			Key:   "readback",
+			Value: "verified-absent",
+		},
 	)))
 }

@@ -3,8 +3,8 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -13,17 +13,23 @@ import (
 // the grant to the caller of that turn's operation. A read names no operation;
 // whoever asks for it checks the caller around it.
 type authority struct {
-	profile           *Capability
-	grant             *capability.HandoffGrant
-	taskID, operation string
+	profile   *Capability
+	grant     *capabilityport.HandoffGrant
+	taskID    string
+	operation string
 }
 
-var _ peer.Authority = authority{}
+var _ peerport.Authority = authority{}
 
 // asking is the authority of one turn under a grant, for an operation or for a
 // read.
-func (c *Capability) asking(grant *capability.HandoffGrant, taskID, operation string) authority {
-	return authority{profile: c, grant: grant, taskID: taskID, operation: operation}
+func (c *Capability) asking(grant *capabilityport.HandoffGrant, taskID, operation string) authority {
+	return authority{
+		profile:   c,
+		grant:     grant,
+		taskID:    taskID,
+		operation: operation,
+	}
 }
 
 // unsent says the operation is the one the task is running and nothing of it has

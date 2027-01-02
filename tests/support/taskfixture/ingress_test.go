@@ -3,12 +3,12 @@ package taskfixture
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // An option changes the selection that both the pipe and the client hold.
 func TestASelectionOptionReachesTheComposedTurn(t *testing.T) {
-	f := TaskIngressTestSetupProfile(t, false, "fixture-profile", func(s *codex.Selection) { s.FullShell = true })
+	f := TaskIngressTestSetupProfile(t, false, "fixture-profile", func(s *codexclient.Selection) { s.FullShell = true })
 	if !f.Pipe.Selection.FullShell || f.Route == nil || f.Client == nil {
 		t.Fatal("composition and selection", f.Pipe.Selection.FullShell)
 	}

@@ -29,7 +29,15 @@ func (s Scope) valid() bool {
 
 // ScopeOf is the delivery scope of one admitted turn.
 func ScopeOf(b turn.TurnBinding) Scope {
-	return Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, TurnGeneration: b.TurnGeneration}
+	return Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+		TaskID:            b.TaskID,
+		TurnID:            b.TurnID,
+		TurnGeneration:    b.TurnGeneration,
+	}
 }
 
 type Kind string
@@ -58,7 +66,11 @@ type Limits struct {
 }
 
 func DefaultLimits() Limits {
-	return Limits{Frames: 128, FrameBytes: 64 * 1024, Bytes: 256 * 1024}
+	return Limits{
+		Frames:     128,
+		FrameBytes: 64 * 1024,
+		Bytes:      256 * 1024,
+	}
 }
 
 func (l Limits) valid() bool {
@@ -99,10 +111,20 @@ func New(scope Scope, limits Limits) (*Buffer, error) {
 	if !scope.valid() || !limits.valid() {
 		return nil, domain.ErrStreamInvalid
 	}
-	return &Buffer{scope: scope, limits: limits}, nil
+	return &Buffer{
+		scope:  scope,
+		limits: limits,
+	}, nil
 }
 func (b *Buffer) Snapshot() Snapshot {
-	return Snapshot{Scope: b.scope, LastSequence: b.sequence, RetainedFrames: len(b.frames), RetainedBytes: b.bytes, Failed: b.failed, Terminal: b.terminal}
+	return Snapshot{
+		Scope:          b.scope,
+		LastSequence:   b.sequence,
+		RetainedFrames: len(b.frames),
+		RetainedBytes:  b.bytes,
+		Failed:         b.failed,
+		Terminal:       b.terminal,
+	}
 }
 
 func clone(f Frame) Frame {
@@ -149,7 +171,11 @@ func (b *Buffer) Append(kind Kind, data []byte) (Frame, error) {
 		}
 	}
 	b.sequence++
-	f := Frame{Sequence: b.sequence, Kind: kind, Data: append([]byte(nil), data...)}
+	f := Frame{
+		Sequence: b.sequence,
+		Kind:     kind,
+		Data:     append([]byte(nil), data...),
+	}
 	b.frames = append(kept, retained{frame: f})
 	b.bytes = bytes + len(data)
 	b.terminal = kind == Terminal
@@ -220,7 +246,10 @@ func (b *Buffer) Clone() *Buffer {
 	out := *b
 	out.frames = make([]retained, len(b.frames))
 	for n, item := range b.frames {
-		out.frames[n] = retained{frame: clone(item.frame), acknowledged: item.acknowledged}
+		out.frames[n] = retained{
+			frame:        clone(item.frame),
+			acknowledged: item.acknowledged,
+		}
 	}
 	return &out
 }

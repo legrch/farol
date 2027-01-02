@@ -104,7 +104,11 @@ func (l *Lease) claim(file *os.File) (*Held, error) {
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	return &Held{file: file, path: l.path, locked: info}, nil
+	return &Held{
+		file:   file,
+		path:   l.path,
+		locked: info,
+	}, nil
 }
 
 // Verify refuses once the lease's name no longer leads to the locked file,

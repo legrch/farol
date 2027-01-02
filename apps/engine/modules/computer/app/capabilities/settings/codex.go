@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -29,15 +29,18 @@ const codeUnconfigured = "CODEX_HOST_NOT_CONFIGURED"
 // Check is the check of a Codex as the owner of the authority has it made, and
 // what the settings then make of it. It runs the program without a turn, a lock or
 // the authority: whatever changes meanwhile is seen as its result is saved.
-func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
-	pick := settings.CodexPick{Path: choice.Path, Expected: choice.Expected}
+func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (capabilityport.CodexChecked, error) {
+	pick := settings.CodexPick{
+		Path:     choice.Path,
+		Expected: choice.Expected,
+	}
 	saved, read := s.chosen(ctx)
 	if !read {
-		return capability.CodexChecked{Refused: codeReadFailed}, nil
+		return capabilityport.CodexChecked{Refused: codeReadFailed}, nil
 	}
 	if pick.Path == "" {
 		if saved == nil || saved.Path == "" {
-			return capability.CodexChecked{Refused: codeUnconfigured}, nil
+			return capabilityport.CodexChecked{Refused: codeUnconfigured}, nil
 		}
 		pick.Path = saved.Path
 	}
@@ -45,9 +48,9 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 	found, refused, err := s.examine(ctx, pick)
 	took := s.deps.Now().Sub(begun)
 	if ctx.Err() != nil {
-		return capability.CodexChecked{}, ctx.Err()
+		return capabilityport.CodexChecked{}, ctx.Err()
 	}
-	out := capability.CodexChecked{Report: func(ctx context.Context) {
+	out := capabilityport.CodexChecked{Report: func(ctx context.Context) {
 		if refused != nil && s.deps.Refusals != nil {
 			s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, took))
 		}
@@ -76,7 +79,11 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 			rule = settings.WhileOf(saved, rule)
 		}
 		out.Unchanged = func(ctx context.Context) bool { return s.leaves(ctx, rule) }
-		change := request.Change{Rule: rule, SkipUnchanged: true, Host: true}
+		change := request.Change{
+			Rule:          rule,
+			SkipUnchanged: true,
+			Host:          true,
+		}
 		out.Apply, out.Announce = s.applying(change, stated{}), s.announcing(change)
 		return out, ctx.Err()
 	}
@@ -88,8 +95,14 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 		host.MissingPath = s.missing(ctx)
 	}
 	rule := settings.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
-	change := request.Change{Rule: rule, Host: true}
-	out.Apply = s.applying(change, stated{saved: host.Replaces, beside: s.beside(&found.Controls)})
+	change := request.Change{
+		Rule: rule,
+		Host: true,
+	}
+	out.Apply = s.applying(change, stated{
+		saved:  host.Replaces,
+		beside: s.beside(&found.Controls),
+	})
 	out.Announce = s.announcing(change)
 	return out, ctx.Err()
 }

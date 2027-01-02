@@ -43,7 +43,10 @@ func executable(path string, err error) func() (string, error) {
 }
 
 func TestNewNamesTheCommand(t *testing.T) {
-	command := New(Deps{Executable: executable("x", nil), Launch: (&launch{}).run(0)})
+	command := New(Deps{
+		Executable: executable("x", nil),
+		Launch:     (&launch{}).run(0),
+	})
 	if command.Name != "run-desktop-launcher" || Name != "run-desktop-launcher" || command.Run == nil {
 		t.Fatalf("command = %q, entry set %v", command.Name, command.Run != nil)
 	}
@@ -55,7 +58,10 @@ func TestRunHandsTheRealFilesAndArgumentsOnUnchanged(t *testing.T) {
 	args := []string{"first", "second"}
 	var diagnostics bytes.Buffer
 	spy := &launch{}
-	command := New(Deps{Executable: executable("/path/farol-backend", nil), Launch: spy.run(0)})
+	command := New(Deps{
+		Executable: executable("/path/farol-backend", nil),
+		Launch:     spy.run(0),
+	})
 	if code := command.Run(args, in, out, &diagnostics); code != 0 {
 		t.Fatalf("code = %d", code)
 	}
@@ -82,9 +88,15 @@ func TestRunHandsTheRealFilesAndArgumentsOnUnchanged(t *testing.T) {
 func TestRunHandsOnTheEmptyAndNilSuffix(t *testing.T) {
 	in, _ := pipe(t)
 	_, out := pipe(t)
-	for name, args := range map[string][]string{"nil": nil, "empty": {}} {
+	for name, args := range map[string][]string{
+		"nil":   nil,
+		"empty": {},
+	} {
 		spy := &launch{}
-		command := New(Deps{Executable: executable("x", nil), Launch: spy.run(0)})
+		command := New(Deps{
+			Executable: executable("x", nil),
+			Launch:     spy.run(0),
+		})
 		command.Run(args, in, out, io.Discard)
 		if spy.calls != 1 || (spy.args == nil) != (args == nil) || len(spy.args) != 0 {
 			t.Errorf("%s suffix arrived as %#v after %d calls", name, spy.args, spy.calls)
@@ -98,7 +110,10 @@ func TestRunReturnsTheLaunchCodeUnchanged(t *testing.T) {
 	for _, want := range []int{0, 1, 70, 78, 79, 127, -1} {
 		spy := &launch{}
 		var diagnostics bytes.Buffer
-		command := New(Deps{Executable: executable("x", nil), Launch: spy.run(want)})
+		command := New(Deps{
+			Executable: executable("x", nil),
+			Launch:     spy.run(want),
+		})
 		if got := command.Run(nil, in, out, &diagnostics); got != want || spy.calls != 1 || diagnostics.Len() != 0 {
 			t.Errorf("code %d returned %d after %d calls, wrote %q", want, got, spy.calls, diagnostics.String())
 		}
@@ -122,7 +137,10 @@ func TestRunRefusesSilentlyWithoutCallingLaunch(t *testing.T) {
 	} {
 		spy := &launch{}
 		var diagnostics bytes.Buffer
-		command := New(Deps{Executable: c.executable, Launch: spy.run(0)})
+		command := New(Deps{
+			Executable: c.executable,
+			Launch:     spy.run(0),
+		})
 		if code := command.Run([]string{"a"}, c.in, c.out, &diagnostics); code != 78 || spy.calls != 0 || diagnostics.Len() != 0 {
 			t.Errorf("%s: code %d, %d launches, wrote %q; want 78, none, nothing", name, code, spy.calls, diagnostics.String())
 		}
@@ -135,7 +153,10 @@ func TestRunAsksForTheExecutableOnEveryCall(t *testing.T) {
 	_, out := pipe(t)
 	asked := 0
 	spy := &launch{}
-	command := New(Deps{Executable: func() (string, error) { asked++; return "x", nil }, Launch: spy.run(5)})
+	command := New(Deps{
+		Executable: func() (string, error) { asked++; return "x", nil },
+		Launch:     spy.run(5),
+	})
 	for range 2 {
 		if code := command.Run(nil, in, out, io.Discard); code != 5 {
 			t.Fatalf("code = %d", code)
@@ -146,6 +167,8 @@ func TestRunAsksForTheExecutableOnEveryCall(t *testing.T) {
 	}
 }
 
-type nopWriteCloser struct{ io.Writer }
+type nopWriteCloser struct {
+	io.Writer
+}
 
 func (nopWriteCloser) Close() error { return nil }

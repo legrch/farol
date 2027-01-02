@@ -12,15 +12,20 @@ func TestOwnerTextMatchesTheFrozenRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows []struct {
-		Value         json.RawMessage
-		Label         string
-		Path, Command *string
+		Value   json.RawMessage
+		Label   string
+		Path    *string
+		Command *string
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) == 0 {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
-		target, ok := parseTarget(Marshal(map[string]json.RawMessage{"workspace": row.Value, "relativePath": row.Value, "command": row.Value}))
+		target, ok := parseTarget(Marshal(map[string]json.RawMessage{
+			"workspace":    row.Value,
+			"relativePath": row.Value,
+			"command":      row.Value,
+		}))
 		if !ok {
 			t.Fatalf("%.60s refused", row.Value)
 		}

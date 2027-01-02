@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
@@ -19,7 +19,7 @@ import (
 type harness struct {
 	l       *commandfixture.Ledger[*Attempt]
 	d       Deps
-	journal repo.ProcessJournal
+	journal repoport.ProcessJournal
 	c       *call
 	owned   commandfixture.Owned
 	slot    *commandfixture.Slot
@@ -29,15 +29,34 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	owned := commandfixture.NewOwned(t, nil, nil, false)
 	l := commandfixture.NewLedger[*Attempt]()
-	h := &harness{l: l, journal: &commandfixture.Journal{}, owned: owned,
-		slot: &commandfixture.Slot{Id: 1, Served: commandfixture.Scope().Host, Live: true, Lease: commandfixture.ReadAuthority(owned.Clock, owned.Lease.Execution)}}
-	records := &rootRecords{view: l}
-	h.d = Deps{Writer: func() Writer { return WriterOf(records, h.journal) },
-		Identity: func() client.ConnectorIdentity {
-			return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
+	h := &harness{
+		l:       l,
+		journal: &commandfixture.Journal{},
+		owned:   owned,
+		slot: &commandfixture.Slot{
+			Id:     1,
+			Served: commandfixture.Scope().Host,
+			Live:   true,
+			Lease:  commandfixture.ReadAuthority(owned.Clock, owned.Lease.Execution),
 		},
-		Clock: func() clock.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
-		Lifetime: context.Background(), Slots: make(chan struct{}, 2), Valid: process.Identifier}
+	}
+	records := &rootRecords{view: l}
+	h.d = Deps{
+		Writer: func() Writer { return WriterOf(records, h.journal) },
+		Identity: func() clientport.ConnectorIdentity {
+			return clientport.ConnectorIdentity{
+				OwnerID:    "owner",
+				ComputerID: "computer",
+				ProfileID:  "profile",
+			}
+		},
+		Clock:    func() clock.Clock { return owned.Clock },
+		Timers:   commandfixture.Timers{},
+		Codec:    commandfixture.Measured{},
+		Lifetime: context.Background(),
+		Slots:    make(chan struct{}, 2),
+		Valid:    process.Identifier,
+	}
 	h.c = h.call()
 	return h
 }
@@ -51,28 +70,31 @@ func (h *harness) call() *call {
 
 // stage inserts a finished record of operation with attempt p.
 func (h *harness) stage(operation string, p *Attempt, settled bool) {
-	h.l.With(func(repo.LedgerHeld[*Attempt]) {
-		h.l.Records[operation] = &commandfixture.Record[*Attempt]{Attempt: p, Settled: settled}
+	h.l.With(func(repoport.LedgerHeld[*Attempt]) {
+		h.l.Records[operation] = &commandfixture.Record[*Attempt]{
+			Attempt: p,
+			Settled: settled,
+		}
 	})
 }
 
 // inspect reads p under the ledger gate, as a release may be writing it.
 func (h *harness) inspect(p *Attempt) staged {
 	var out staged
-	h.l.With(func(repo.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
+	h.l.With(func(repoport.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
 	return out
 }
 
 // rootRecords is a ledger view of the root, or the refusal to read it.
 // once answers a second look with the refusal.
 type rootRecords struct {
-	view repo.Ledger[*Attempt]
+	view repoport.Ledger[*Attempt]
 	err  error
 	once bool
 	seen int
 }
 
-func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) {
+func (r *rootRecords) Processes() (repoport.Ledger[*Attempt], error) {
 	if r.seen++; r.once && r.seen > 1 {
 		return nil, errors.New("a second look")
 	}
@@ -89,11 +111,15 @@ func rootOver(h *harness, records *rootRecords) *Capability {
 }
 
 func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
-	if got := WriterOf((*rootRecords)(nil), struct{ repo.ProcessJournal }{}); got != (Writer{}) {
+	if got := WriterOf((*rootRecords)(nil), struct {
+		repoport.ProcessJournal
+	}{}); got != (Writer{}) {
 		t.Fatal("an absent owner's records", got)
 	}
-	records, repository := &rootRecords{}, struct{ repo.ProcessJournal }{}
-	if got := WriterOf(records, repository); got.Records != Records(records) || got.Repository != repo.ProcessJournal(repository) {
+	records, repository := &rootRecords{}, struct {
+		repoport.ProcessJournal
+	}{}
+	if got := WriterOf(records, repository); got.Records != Records(records) || got.Repository != repoport.ProcessJournal(repository) {
 		t.Fatal("writer", got)
 	}
 }
@@ -101,34 +127,57 @@ func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
 // staged is the state of an attempt as the tests of this package set and read
 // it. A nil channel stays nil.
 type staged struct {
-	Owner                                       capability.Slot
-	Generation                                  uint64
-	Origin                                      process.ConnectorScope
-	Service                                     capability.Process
-	Workspace                                   client.ObservationWorkspace
-	Capturing, PublishAttempted                 bool
-	Cancelling, CancelUnknown                   bool
-	Result                                      *process.Completion
-	Publication                                 string
-	PublicationDone, CancelDone, CollectionDone chan struct{}
-	CollectionErr                               error
-	AuditCommand                                output.CommandExcerpt
-	AuditDone                                   chan struct{}
+	Owner            capabilityport.Slot
+	Generation       uint64
+	Origin           process.ConnectorScope
+	Service          capabilityport.Process
+	Workspace        clientport.ObservationWorkspace
+	Capturing        bool
+	PublishAttempted bool
+	Cancelling       bool
+	CancelUnknown    bool
+	Result           *process.Completion
+	Publication      string
+	PublicationDone  chan struct{}
+	CancelDone       chan struct{}
+	CollectionDone   chan struct{}
+	CollectionErr    error
+	AuditCommand     output.CommandExcerpt
+	AuditDone        chan struct{}
 }
 
 // rawAttempt is a new attempt in the staged state.
 func (f staged) rawAttempt() *Attempt {
-	p := &Attempt{auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
+	p := &Attempt{
+		auditOnce: make(chan struct{}, 1),
+		auditLock: make(chan struct{}, 1),
+		auditDone: make(chan struct{}),
+	}
 	f.write(p)
 	return p
 }
 
 // inspectAttempt is the attempt's state. The caller holds the ledger Gate.
 func inspectAttempt(p *Attempt) staged {
-	return staged{Owner: p.owner, Generation: p.generation, Origin: p.execution.Origin, Service: p.service, Workspace: p.workspace,
-		Capturing: p.capturing, PublishAttempted: p.execution.Attempted, Cancelling: p.cancelling, CancelUnknown: p.cancelUnknown,
-		Result: p.execution.Result, Publication: p.execution.Publication, PublicationDone: p.publicationDone, CancelDone: p.cancelDone,
-		CollectionDone: p.collectionDone, CollectionErr: p.collectionErr, AuditCommand: p.auditCommand, AuditDone: p.auditDone}
+	return staged{
+		Owner:            p.owner,
+		Generation:       p.generation,
+		Origin:           p.execution.Origin,
+		Service:          p.service,
+		Workspace:        p.workspace,
+		Capturing:        p.capturing,
+		PublishAttempted: p.execution.Attempted,
+		Cancelling:       p.cancelling,
+		CancelUnknown:    p.cancelUnknown,
+		Result:           p.execution.Result,
+		Publication:      p.execution.Publication,
+		PublicationDone:  p.publicationDone,
+		CancelDone:       p.cancelDone,
+		CollectionDone:   p.collectionDone,
+		CollectionErr:    p.collectionErr,
+		AuditCommand:     p.auditCommand,
+		AuditDone:        p.auditDone,
+	}
 }
 
 // editAttempt changes the attempt's state in place, writing only the fields

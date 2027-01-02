@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -110,7 +110,12 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 	for _, provider := range []task.Provider{task.Codex} {
 		t.Run(string(provider), func(t *testing.T) {
 			_, j, a, f := setup(provider)
-			store := &blockedJournal{fakeJournal: j, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
+			store := &blockedJournal{
+				fakeJournal: j,
+				admit:       true,
+				entered:     make(chan struct{}),
+				release:     make(chan struct{}),
+			}
 			_, r := ownerRoute(t, store)
 			s := ownedService(t, r, a, f)
 			requireAbsent(t, r, false)
@@ -224,7 +229,10 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			requireActive(t, r)
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Run.Lifecycle, v.Admission.State = task.Running, task.AdmissionActive })
-			if err := old.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next}); err == nil {
+			if err := old.Observe(ctx, repoport.ObserveParams{
+				Snapshot: *before,
+				Task:     next,
+			}); err == nil {
 				t.Fatal("old observation accepted")
 			}
 			old.Fence()
@@ -239,7 +247,12 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 
 func TestInFlightCompletionCannotPublishAfterFence(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
-	store := &blockedJournal{fakeJournal: j, finish: true, entered: make(chan struct{}), release: make(chan struct{})}
+	store := &blockedJournal{
+		fakeJournal: j,
+		finish:      true,
+		entered:     make(chan struct{}),
+		release:     make(chan struct{}),
+	}
 	_, r := ownerRoute(t, store)
 	s := ownedService(t, r, a, f)
 	done := make(chan error, 1)
@@ -258,7 +271,12 @@ func TestInFlightCompletionCannotPublishAfterFence(t *testing.T) {
 
 func TestFenceDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
-	store := &blockedJournal{fakeJournal: j, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
+	store := &blockedJournal{
+		fakeJournal: j,
+		admit:       true,
+		entered:     make(chan struct{}),
+		release:     make(chan struct{}),
+	}
 	_, r := ownerRoute(t, store)
 	s := ownedService(t, r, a, f)
 	done := make(chan error, 1)
@@ -270,7 +288,10 @@ func TestFenceDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	if err := awaitError(t, done); err != nil {
 		t.Fatalf("unsettled launch: %v", err)
 	}
-	if op, _ := j.Lookup(ctx, "create-1"); op == nil || !op.Settled || op.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotSent}) {
+	if op, _ := j.Lookup(ctx, "create-1"); op == nil || !op.Settled || op.Receipt != (task.Receipt{
+		State: task.Rejected,
+		Code:  task.NotSent,
+	}) {
 		t.Fatal("fenced launch was not settled as not sent", op)
 	}
 	if f.calls != 0 {
@@ -318,15 +339,22 @@ func TestPrelaunchFenceAndUnownedConstructorCannotIssueAdmission(t *testing.T) {
 }
 
 func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
-	i := task.Intent{OperationID: "create-1", TaskID: "task-1", Action: task.Create, Binding: binding(task.Codex)}
+	i := task.Intent{
+		OperationID: "create-1",
+		TaskID:      "task-1",
+		Action:      task.Create,
+		Binding:     binding(task.Codex),
+	}
 	// This is the previously published persistent intention schema. Admission
 	// must be absent for old preparation entries, including field order.
 	legacy := struct {
-		OperationID, TaskID, Digest string
-		Action                      task.Action
-		Binding                     task.Binding
-		Parent                      task.Parent
-		Expected                    task.Reference
+		OperationID string
+		TaskID      string
+		Digest      string
+		Action      task.Action
+		Binding     task.Binding
+		Parent      task.Parent
+		Expected    task.Reference
 	}{i.OperationID, i.TaskID, i.Digest, i.Action, i.Binding, i.Parent, i.Expected}
 	want, _ := json.Marshal(struct {
 		Intent  any
@@ -335,7 +363,14 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 	if got := task.Fingerprint(i, "bounded task", ""); got != sum(want) {
 		t.Fatalf("legacy intention fingerprint changed: %s", got)
 	}
-	i.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}
+	i.Admission = task.AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task-1",
+		TaskEpoch:     1,
+		ParticipantID: "coding-participant",
+		TurnID:        "initiating-turn",
+	}
 	if task.Fingerprint(i, "bounded task", "") == sum(want) {
 		t.Fatal("owned intention omitted admission identity")
 	}
@@ -344,10 +379,22 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 func ExampleCapability_Build() {
 	// Concrete composition using a memory fixture, not production IO evidence.
 	j := journal()
-	o, _ := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+	o, _ := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(selection(1, "initiating-turn"))
 	a := &fakeAuthority{binding: binding(task.Codex)}
-	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: client.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
+	f := &fakeProvider{
+		caps: task.Capabilities{Create: true},
+		receipt: task.Receipt{
+			State:     task.Known,
+			Reference: reference(task.Codex, "turn-1"),
+			Lifecycle: task.Running,
+		},
+		observation: clientport.Observation{
+			Reference: reference(task.Codex, "turn-1"),
+			Lifecycle: task.Completed,
+			Result:    "final",
+		},
+	}
 	s, _ := build(r, a, f, true)
 	show := func() {
 		_ = r.WithCurrent(ctx, func(b *task.CurrentBinding) error { fmt.Println(b != nil); return nil })
@@ -370,14 +417,14 @@ type inspectionJournal struct {
 	forbidReads bool
 }
 
-func (j *inspectionJournal) Read(c context.Context, id string) (*repo.Snapshot, error) {
+func (j *inspectionJournal) Read(c context.Context, id string) (*repoport.Snapshot, error) {
 	if j.forbidReads {
 		return nil, domain.ErrUnavailable
 	}
 	return j.fakeJournal.Read(c, id)
 }
 
-func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.OperationRecord, error) {
+func (j *inspectionJournal) Lookup(c context.Context, id string) (*repoport.OperationRecord, error) {
 	if j.forbidReads {
 		return nil, domain.ErrUnavailable
 	}
@@ -438,10 +485,10 @@ func TestLostTerminalPublicationClosesCurrentAdmission(t *testing.T) {
 
 type corruptAdmissionJournal struct {
 	*fakeJournal
-	change func(*repo.Admission)
+	change func(*repoport.Admission)
 }
 
-func (j *corruptAdmissionJournal) Admit(c context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *corruptAdmissionJournal) Admit(c context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	out, err := j.fakeJournal.Admit(c, p)
 	if err == nil {
 		j.change(out)
@@ -452,17 +499,17 @@ func (j *corruptAdmissionJournal) Admit(c context.Context, p repo.AdmitParams) (
 func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		change func(*repo.Admission)
+		change func(*repoport.Admission)
 	}{
-		{"task", func(a *repo.Admission) {
+		{"task", func(a *repoport.Admission) {
 			a.Snapshot.Task = revised(t, a.Snapshot.Task, func(v *task.Stored) { v.ID, v.Admission.Binding.TaskID = "different-task", "different-task" })
 		}},
-		{"binding", func(a *repo.Admission) {
+		{"binding", func(a *repoport.Admission) {
 			a.Snapshot.Task = revised(t, a.Snapshot.Task, func(v *task.Stored) { v.Binding.Model = "different-model" })
 		}},
-		{"pending", func(a *repo.Admission) { a.Snapshot.Pending = "" }},
-		{"revision", func(a *repo.Admission) { a.Snapshot.Revision = 0 }},
-		{"settled", func(a *repo.Admission) { a.Operation.Settled = true }},
+		{"pending", func(a *repoport.Admission) { a.Snapshot.Pending = "" }},
+		{"revision", func(a *repoport.Admission) { a.Snapshot.Revision = 0 }},
+		{"settled", func(a *repoport.Admission) { a.Operation.Settled = true }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, j, a, f := setup(task.Codex)
@@ -505,14 +552,17 @@ type refusingJournal struct {
 	err error
 }
 
-func (j refusingJournal) Admit(context.Context, repo.AdmitParams) (*repo.Admission, error) {
+func (j refusingJournal) Admit(context.Context, repoport.AdmitParams) (*repoport.Admission, error) {
 	return nil, j.err
 }
 
 // Only a journal without room says that nothing was stored. One that went away
 // may hold the operation.
 func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
-	for _, c := range []struct{ met, want error }{
+	for _, c := range []struct {
+		met  error
+		want error
+	}{
 		{domain.ErrFull, domain.ErrUnavailable},
 		{domain.ErrUnavailable, domain.ErrUnknown},
 		{domain.ErrUnknown, domain.ErrUnknown},
@@ -593,7 +643,10 @@ func TestFailedProgressCannotBeIgnoredByProvider(t *testing.T) {
 func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	s, j, _, f := setup(task.Codex)
 	f.progress = []task.Reference{{ThreadID: "thread"}}
-	f.receipt = task.Receipt{State: task.Rejected, Code: "TASK_PROVIDER_REFUSED"}
+	f.receipt = task.Receipt{
+		State: task.Rejected,
+		Code:  "TASK_PROVIDER_REFUSED",
+	}
 	r, err := s.Create(ctx, request(task.Codex))
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatalf("contradictory receipt: %+v %v", r, err)
@@ -614,8 +667,17 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 
 // The one refusal that a thread does not contradict.
 func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
-	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
-	for at, settled := range map[task.Reference]bool{{ThreadID: "thread"}: true, {ThreadID: "thread", TurnID: "turn"}: false} {
+	refused := task.Receipt{
+		State: task.Rejected,
+		Code:  task.NotSent,
+	}
+	for at, settled := range map[task.Reference]bool{
+		{ThreadID: "thread"}: true,
+		{
+			ThreadID: "thread",
+			TurnID:   "turn",
+		}: false,
+	} {
 		s, j, _, f := setup(task.Codex)
 		f.progress, f.receipt = []task.Reference{at}, refused
 		r, err := s.Create(ctx, request(task.Codex))
@@ -685,7 +747,10 @@ func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
 
 func TestAnExactTargetIsNeitherSuppliedNorChangedOnReplay(t *testing.T) {
 	at := reference(task.Codex, "turn-1")
-	published := task.Intent{ExactDispatchID: "create-1", Expected: at}
+	published := task.Intent{
+		ExactDispatchID: "create-1",
+		Expected:        at,
+	}
 	if !exactTargetMatches(published, "create-1", &at) || exactTargetMatches(published, "", nil) || !exactTargetMatches(task.Intent{}, "create-1", nil) {
 		t.Fatal("exact target of a replay")
 	}
@@ -698,36 +763,94 @@ func TestAnExactTargetIsNeitherSuppliedNorChangedOnReplay(t *testing.T) {
 // The digests are those that the engine stored before the turn became a
 // capability: a journal of then must still be answered.
 func TestAStoredDigestOfBeforeStillReplays(t *testing.T) {
-	first := task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}
+	first := task.AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task-1",
+		TaskEpoch:     1,
+		ParticipantID: "coding-participant",
+		TurnID:        "initiating-turn",
+	}
 	second := first
 	second.TaskEpoch, second.TurnID = 2, "followup-turn"
 	at := reference(task.Codex, "turn-1")
 	for _, c := range []struct {
-		effect capability.HandoffEffect
+		effect capabilityport.HandoffEffect
 		intent task.Intent
 	}{
-		{capability.HandoffEffect{Action: task.Create, OperationID: "create-1", Message: "bounded task", Selection: request(task.Codex).Selection},
-			task.Intent{Admission: first, Digest: "f68a70316f797e101276c66567f37ca668227c13df87b4adcee2adb60ebe51ad"}},
-		{capability.HandoffEffect{Action: task.Continue, OperationID: "next-1", Message: "go on", DispatchID: "create-1"},
-			task.Intent{Admission: second, Expected: at, Digest: "8f0f8e01d3f52b8d0da3f23266ff2a4ad302f34f93fcfe57fa56cb83b0e6f07f"}},
-		{capability.HandoffEffect{Action: task.Message, OperationID: "next-1", Message: "go on", DispatchID: "create-1"},
-			task.Intent{Admission: first, Expected: at, Digest: "3e683e52b489ba3883183d80ac5c8bafe44d90ab49724c514021912627065a2d"}},
-		{capability.HandoffEffect{Action: task.Cancel, OperationID: "next-1", DispatchID: "create-1", Expected: at},
-			task.Intent{Admission: first, Expected: at, ExactDispatchID: "create-1", Digest: "df47018449f489f48a40ee947dbb3a509c36e81d1cdb26045065e5969be8044a"}},
+		{capabilityport.HandoffEffect{
+			Action:      task.Create,
+			OperationID: "create-1",
+			Message:     "bounded task",
+			Selection:   request(task.Codex).Selection,
+		},
+			task.Intent{
+				Admission: first,
+				Digest:    "f68a70316f797e101276c66567f37ca668227c13df87b4adcee2adb60ebe51ad",
+			}},
+		{capabilityport.HandoffEffect{
+			Action:      task.Continue,
+			OperationID: "next-1",
+			Message:     "go on",
+			DispatchID:  "create-1",
+		},
+			task.Intent{
+				Admission: second,
+				Expected:  at,
+				Digest:    "8f0f8e01d3f52b8d0da3f23266ff2a4ad302f34f93fcfe57fa56cb83b0e6f07f",
+			}},
+		{capabilityport.HandoffEffect{
+			Action:      task.Message,
+			OperationID: "next-1",
+			Message:     "go on",
+			DispatchID:  "create-1",
+		},
+			task.Intent{
+				Admission: first,
+				Expected:  at,
+				Digest:    "3e683e52b489ba3883183d80ac5c8bafe44d90ab49724c514021912627065a2d",
+			}},
+		{capabilityport.HandoffEffect{
+			Action:      task.Cancel,
+			OperationID: "next-1",
+			DispatchID:  "create-1",
+			Expected:    at,
+		},
+			task.Intent{
+				Admission:       first,
+				Expected:        at,
+				ExactDispatchID: "create-1",
+				Digest:          "df47018449f489f48a40ee947dbb3a509c36e81d1cdb26045065e5969be8044a",
+			}},
 	} {
 		t.Run(string(c.effect.Action), func(t *testing.T) {
 			_, j, a, f := setup(task.Codex)
 			c.effect.TaskID = "task-1"
 			c.intent.OperationID, c.intent.TaskID, c.intent.Action, c.intent.Binding = c.effect.OperationID, "task-1", c.effect.Action, a.binding
-			want := task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}
-			j.ops[c.effect.OperationID] = repo.OperationRecord{Intent: c.intent, Receipt: want, Settled: true}
+			want := task.Receipt{
+				State:     task.Known,
+				Reference: at,
+				Lifecycle: task.Running,
+			}
+			j.ops[c.effect.OperationID] = repoport.OperationRecord{
+				Intent:  c.intent,
+				Receipt: want,
+				Settled: true,
+			}
 			// A stored operation is read over the route of its own admission.
 			at := c.intent.Admission
-			owner, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+			owner, err := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			route, err := owner.Select(task.CurrentBinding{OwnerID: at.OwnerID, SessionID: at.SessionID, TaskID: at.TaskID, TaskEpoch: at.TaskEpoch, ParticipantID: at.ParticipantID, TurnID: at.TurnID})
+			route, err := owner.Select(task.CurrentBinding{
+				OwnerID:       at.OwnerID,
+				SessionID:     at.SessionID,
+				TaskID:        at.TaskID,
+				TaskEpoch:     at.TaskEpoch,
+				ParticipantID: at.ParticipantID,
+				TurnID:        at.TurnID,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -752,11 +875,38 @@ func TestAStoredOperationOfAChatParentAnswersConflict(t *testing.T) {
 		t.Run(string(action), func(t *testing.T) {
 			_, j, a, f := setup(task.Codex)
 			s := newService(j, a, f)
-			e := capability.HandoffEffect{Action: action, OperationID: "old", TaskID: "task-1", Message: "text", DispatchID: "create-1", Selection: request(task.Codex).Selection}
-			intent := task.Intent{OperationID: "old", TaskID: "task-1", Action: action, Binding: a.binding, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"},
-				Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}}
+			e := capabilityport.HandoffEffect{
+				Action:      action,
+				OperationID: "old",
+				TaskID:      "task-1",
+				Message:     "text",
+				DispatchID:  "create-1",
+				Selection:   request(task.Codex).Selection,
+			}
+			intent := task.Intent{
+				OperationID: "old",
+				TaskID:      "task-1",
+				Action:      action,
+				Binding:     a.binding,
+				Parent: task.Parent{
+					ThreadID: "parent",
+					TurnID:   "parent-turn",
+				},
+				Admission: task.AdmissionBinding{
+					OwnerID:       "owner",
+					SessionID:     "authority-session",
+					TaskID:        "task-1",
+					TaskEpoch:     1,
+					ParticipantID: "coding-participant",
+					TurnID:        "initiating-turn",
+				},
+			}
 			intent.Digest = task.Fingerprint(intent, "text", map[task.Action]string{task.Message: "create-1"}[action])
-			j.ops["old"] = repo.OperationRecord{Intent: intent, Settled: true, Receipt: task.Receipt{State: task.Known}}
+			j.ops["old"] = repoport.OperationRecord{
+				Intent:  intent,
+				Settled: true,
+				Receipt: task.Receipt{State: task.Known},
+			}
 			if receipt, err := s.Apply(ctx, e); err != domain.ErrConflict || receipt != (task.Receipt{}) {
 				t.Fatal(receipt, err)
 			}
@@ -766,8 +916,14 @@ func TestAStoredOperationOfAChatParentAnswersConflict(t *testing.T) {
 
 // What an effect is told when something refuses it after its intent is stored.
 func TestTheFourAnswersOfARefusalAfterAdmission(t *testing.T) {
-	refused := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
-	unsent := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	refused := task.Receipt{
+		State: task.Rejected,
+		Code:  "TASK_AUTHORITY_REFUSED",
+	}
+	unsent := task.Receipt{
+		State: task.Rejected,
+		Code:  task.NotSent,
+	}
 	unknown := task.Receipt{State: task.Uncertain}
 	for name, c := range map[string]struct {
 		arm     func(*windowFixture)

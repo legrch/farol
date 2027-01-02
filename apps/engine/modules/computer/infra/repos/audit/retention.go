@@ -16,7 +16,8 @@ import (
 
 // stamp tells whether a file changed since it was last read.
 type stamp struct {
-	size, modified int64
+	size     int64
+	modified int64
 }
 
 func stampOf(info fs.FileInfo) stamp {
@@ -77,14 +78,21 @@ func (r *Repo) settled(side string, known fs.FileInfo) bool {
 func (r *Repo) index(name string, found fs.FileInfo) (kept audit.Retained, unwritten, err error) {
 	side := name + ".index.json"
 	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && r.settled(side, known.side) {
-		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil, nil
+		return audit.Retained{
+			Name:  name,
+			Size:  found.Size(),
+			Index: known.index,
+		}, nil, nil
 	}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
 		return audit.Retained{}, nil, err
 	}
 	defer file.Close()
-	kept = audit.Retained{Name: name, Size: info.Size()}
+	kept = audit.Retained{
+		Name: name,
+		Size: info.Size(),
+	}
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
 		// Too large to be read: only its bytes are known.
 		return kept, nil, nil

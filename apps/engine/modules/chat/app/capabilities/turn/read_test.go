@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 func TestReadsAnswerForTheirTurn(t *testing.T) {
@@ -25,7 +25,7 @@ func TestAFailedReadReturnsItsErrorAsItIs(t *testing.T) {
 	live := &scriptedLive{}
 	r.chats.live = live
 	handle := r.create(t, "operation").Handle
-	for _, want := range []error{capability.ErrBusy, errStep} {
+	for _, want := range []error{capabilityport.ErrBusy, errStep} {
 		live.err = want
 		if _, _, err := r.Read(ctx, handle); err != want {
 			t.Fatal(err)
@@ -38,7 +38,11 @@ func TestAnEarlierAnswerCannotBeReadOrAcknowledgedAsTheNext(t *testing.T) {
 	first := r.create(t, "first")
 	later := &scriptedLive{name: "later"}
 	r.chats.live = later
-	handle, _, err := r.Create(ctx, capability.NewTurn{OperationID: "later", SessionID: "session", Previous: &first.Handle})
+	handle, _, err := r.Create(ctx, capabilityport.NewTurn{
+		OperationID: "later",
+		SessionID:   "session",
+		Previous:    &first.Handle,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

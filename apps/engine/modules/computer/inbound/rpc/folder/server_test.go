@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -21,7 +23,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and remembers what it was asked.
@@ -32,8 +33,9 @@ type recorder struct {
 	mutation *folder.Mutation
 	offered  string
 	// fails is what every command fails with, lost what a read of the state does.
-	fails, lost error
-	reads       int
+	fails error
+	lost  error
+	reads int
 }
 
 func (a *recorder) note(ctx context.Context, command any) error {
@@ -46,17 +48,24 @@ func (a *recorder) Discard(ctx context.Context, c foldercap.DiscardCommand) (*fo
 	return &foldercap.DiscardResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*foldercap.PickResult, error) {
-	out := &foldercap.PickResult{Outcome: a.outcome, DisplayPath: c.Picked.Root}
+	out := &foldercap.PickResult{
+		Outcome:     a.outcome,
+		DisplayPath: c.Picked.Root,
+	}
 	if c.Picked.Root != "" {
 		out.SelectionID = "selection"
 	}
 	return out, a.note(ctx, c)
 }
-func (a *recorder) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
-	return &capability.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Check(ctx context.Context, c capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+	return &capabilityport.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) Observe(ctx context.Context, cmd foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error) {
-	return &foldersvc.ObserveResult{Outcome: a.outcome, Mutation: a.mutation, Offered: a.offered}, a.note(ctx, cmd)
+	return &foldersvc.ObserveResult{
+		Outcome:  a.outcome,
+		Mutation: a.mutation,
+		Offered:  a.offered,
+	}, a.note(ctx, cmd)
 }
 func (a *recorder) Acknowledge(ctx context.Context, c foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error) {
 	return &foldersvc.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
@@ -78,7 +87,10 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 			return nil, ctx.Err()
 		}
 		owner.reads++
-		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
+		return &computerv1.SettingsState{
+			Sequence: "4",
+			Served:   "none",
+		}, owner.lost
 	}, nil).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
@@ -92,7 +104,10 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 func call(t *testing.T, methods map[string]envelope.Method, method, operation, body string) *envelope.Outcome {
 	t.Helper()
-	out, err := methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: []byte(body)})
+	out, err := methods[method].Handle(context.Background(), envelope.Request{
+		OperationID: operation,
+		Body:        []byte(body),
+	})
 	if err != nil || out == nil {
 		t.Fatal(method, out, err)
 	}
@@ -189,7 +204,10 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 		failing := []*recorder{{fails: lost}}
 		failing = append(failing, &recorder{lost: lost})
 		for _, owner := range failing {
-			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{OperationID: operation, Body: []byte(body)})
+			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{
+				OperationID: operation,
+				Body:        []byte(body),
+			})
 			if out != nil || !errors.Is(err, lost) || len(owner.calls) != 1 {
 				t.Fatal(name, out, err, owner.calls)
 			}
@@ -233,7 +251,7 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "discard")
 		case foldercap.PickCommand:
 			asked = append(asked, "pick")
-		case capability.FolderCheckCommand:
+		case capabilityport.FolderCheckCommand:
 			asked = append(asked, "check")
 		case foldersvc.ObserveCommand:
 			asked = append(asked, "observe")

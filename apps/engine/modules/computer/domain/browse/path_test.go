@@ -28,7 +28,11 @@ func TestRelativePathsStayInsideTheFolder(t *testing.T) {
 }
 
 func TestJoinNamesAPathUnderItsRoot(t *testing.T) {
-	for _, tc := range []struct{ root, relative, want string }{
+	for _, tc := range []struct {
+		root     string
+		relative string
+		want     string
+	}{
 		{"/work", ".", "/work"},
 		{"/work", "a/b", "/work/a/b"},
 	} {

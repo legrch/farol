@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -22,9 +22,12 @@ func planRecordRaw(t *testing.T) []byte {
 		PublicationDigest string
 	}{scope, 0, digest}
 	operation := struct {
-		Source                                                      any
-		OperationDigest, BindingDigest, IntentDigest, WitnessDigest string
-		Outcome                                                     any `json:",omitempty"`
+		Source          any
+		OperationDigest string
+		BindingDigest   string
+		IntentDigest    string
+		WitnessDigest   string
+		Outcome         any `json:",omitempty"`
 	}{source, digest, digest, digest, digest, nil}
 	extension, err := json.Marshal([]any{operation})
 	if err != nil {
@@ -35,11 +38,17 @@ func planRecordRaw(t *testing.T) []byte {
 
 func TestPlanLedgerCanonicalReservedMetadataIsRetained(t *testing.T) {
 	raw := planRecordRaw(t)
-	got, err := decode(raw, Limits{Bytes: 1 << 20, Records: 256})
+	got, err := decode(raw, Limits{
+		Bytes:   1 << 20,
+		Records: 256,
+	})
 	if err != nil {
 		t.Fatalf("valid content-free original reservation rejected: %v", err)
 	}
-	again, err := encode(got, Limits{Bytes: 1 << 20, Records: 256})
+	again, err := encode(got, Limits{
+		Bytes:   1 << 20,
+		Records: 256,
+	})
 	if err != nil || !bytes.Equal(raw, again) {
 		t.Fatal("operation evidence lost", err)
 	}
@@ -51,8 +60,16 @@ func storePlan(t *testing.T, r *Repo, p *physicalFixture, operation string, outc
 	t.Helper()
 	s := r.owner
 	plan := planRecord{
-		Source:          PlanHead{Scope: s.current.Scope, Revision: uint64(len(s.current.Writes)), PublicationDigest: digest},
-		OperationDigest: hexdigest.Of([]byte(operation)), BindingDigest: digest, IntentDigest: digest, WitnessDigest: digest, Outcome: outcome,
+		Source: PlanHead{
+			Scope:             s.current.Scope,
+			Revision:          uint64(len(s.current.Writes)),
+			PublicationDigest: digest,
+		},
+		OperationDigest: hexdigest.Of([]byte(operation)),
+		BindingDigest:   digest,
+		IntentDigest:    digest,
+		WitnessDigest:   digest,
+		Outcome:         outcome,
 	}
 	image := s.current
 	image.Plans = []planRecord{plan}
@@ -79,7 +96,12 @@ func TestPlanLedgerRetirementCannotPruneConsumedOperations(t *testing.T) {
 	if err != nil || len(image.Plans) != 1 {
 		t.Fatal(image, err)
 	}
-	retirement := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
+	retirement := journal.RetirementWrite{
+		Scope:    scope,
+		Root:     fixtureRoot,
+		Revision: 1,
+		Turns:    []journal.RetirementTurn{},
+	}
 	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan metadata discarded by browser retirement", receipt, err)
 	}
@@ -93,7 +115,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		image := r.owner.current
 		image.Version = variant.version
 		if variant.admission {
-			image.Writes = []repo.JournalWrite{admissionWrite(t)}
+			image.Writes = []repoport.JournalWrite{admissionWrite(t)}
 		}
 		before, err := encode(image, r.owner.limits)
 		if err != nil {
@@ -132,23 +154,38 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		},
 		func(b []byte) []byte { return bytes.Replace(b, []byte(`"Revision":0`), []byte(`"Revision":1`), 1) },
 	} {
-		if _, err := decode(alter(raw), Limits{Bytes: 1 << 20, Records: 256}); !errors.Is(err, Invalid) {
+		if _, err := decode(alter(raw), Limits{
+			Bytes:   1 << 20,
+			Records: 256,
+		}); !errors.Is(err, Invalid) {
 			t.Fatalf("invalid metadata %d accepted: %v", n, err)
 		}
 	}
-	image, err := decode(raw, Limits{Bytes: 1 << 20, Records: 1})
+	image, err := decode(raw, Limits{
+		Bytes:   1 << 20,
+		Records: 1,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	image.Plans[0].Outcome = &PlanOutcome{State: "unknown", Code: "INFERENCE_TRANSPORT_UNKNOWN"}
-	if _, err := encode(image, Limits{Bytes: 1 << 20, Records: 1}); !errors.Is(err, Invalid) {
+	image.Plans[0].Outcome = &PlanOutcome{
+		State: "unknown",
+		Code:  "INFERENCE_TRANSPORT_UNKNOWN",
+	}
+	if _, err := encode(image, Limits{
+		Bytes:   1 << 20,
+		Records: 1,
+	}); !errors.Is(err, Invalid) {
 		t.Fatal("a recorded outcome escaped the record bound", err)
 	}
 }
 
 func TestPlanLedgerReadsOnlyClosedRemoteMetadata(t *testing.T) {
 	stored := func(outcome PlanOutcome) error {
-		image, err := decode(planRecordRaw(t), Limits{Bytes: 1 << 20, Records: 256})
+		image, err := decode(planRecordRaw(t), Limits{
+			Bytes:   1 << 20,
+			Records: 256,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,15 +194,25 @@ func TestPlanLedgerReadsOnlyClosedRemoteMetadata(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = decode(raw, Limits{Bytes: 1 << 20, Records: 256})
+		_, err = decode(raw, Limits{
+			Bytes:   1 << 20,
+			Records: 256,
+		})
 		return err
 	}
-	valid := PlanOutcome{State: "completed", ResponseDigest: digest, HTTPStatus: 200}
+	valid := PlanOutcome{
+		State:          "completed",
+		ResponseDigest: digest,
+		HTTPStatus:     200,
+	}
 	if err := stored(valid); err != nil {
 		t.Fatal(err)
 	}
 	for _, state := range []string{"not_sent", "failed", "unknown"} {
-		if err := stored(PlanOutcome{State: state, Code: "INFERENCE_TRANSPORT_UNKNOWN"}); err != nil {
+		if err := stored(PlanOutcome{
+			State: state,
+			Code:  "INFERENCE_TRANSPORT_UNKNOWN",
+		}); err != nil {
 			t.Fatal(state, err)
 		}
 	}
@@ -187,12 +234,18 @@ func TestPlanLedgerReadsOnlyClosedRemoteMetadata(t *testing.T) {
 
 func TestPlanLedgerCanonicalDuplicateNullAndPrivateFieldsAreRejected(t *testing.T) {
 	raw := planRecordRaw(t)
-	image, err := decode(raw, Limits{Bytes: 1 << 20, Records: 256})
+	image, err := decode(raw, Limits{
+		Bytes:   1 << 20,
+		Records: 256,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	image.Plans = append(image.Plans, image.Plans[0])
-	if _, err := encode(image, Limits{Bytes: 1 << 20, Records: 256}); !errors.Is(err, Invalid) {
+	if _, err := encode(image, Limits{
+		Bytes:   1 << 20,
+		Records: 256,
+	}); !errors.Is(err, Invalid) {
 		t.Fatal("duplicate operation accepted", err)
 	}
 	for n, bad := range [][]byte{
@@ -200,7 +253,10 @@ func TestPlanLedgerCanonicalDuplicateNullAndPrivateFieldsAreRejected(t *testing.
 		bytes.Replace(raw, []byte(`"WitnessDigest":"`+digest+`"`), []byte(`"WitnessDigest":"`+digest+`","Text":"private response"`), 1),
 		bytes.Replace(raw, []byte(`"WitnessDigest":"`+digest+`"`), []byte(`"WitnessDigest":"`+digest+`","Outcome":null`), 1),
 	} {
-		if _, err := decode(bad, Limits{Bytes: 1 << 20, Records: 256}); !errors.Is(err, Invalid) {
+		if _, err := decode(bad, Limits{
+			Bytes:   1 << 20,
+			Records: 256,
+		}); !errors.Is(err, Invalid) {
 			t.Fatalf("noncanonical/private shape %d accepted: %v", n, err)
 		}
 	}

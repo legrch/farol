@@ -20,7 +20,12 @@ func (ownerClock) NowMillis() uint64 { return 1 }
 func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	ctx := context.Background()
 	owners := Owners{Gate: func() owner.Gate { return &sync.Mutex{} }}
-	scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+	scope := account.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+	}
 	first, err := owners.Open(scope, ownerClock{})
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +38,13 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if refused != nil || !errors.Is(err, domain.ErrApprovalUnavailable) {
 		t.Fatal("refused approval returned a grant", refused, err)
 	}
-	seen := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	seen := approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 	grant, err := first.Approve(ctx, "approval", 0, seen)
 	if err != nil || grant == nil {
 		t.Fatal(grant, err)

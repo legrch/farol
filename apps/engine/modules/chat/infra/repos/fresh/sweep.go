@@ -181,7 +181,11 @@ func (u *untouched) directory(at int, leaf string) (int, journal.Root, bool) {
 	u.held = append(u.held, os.NewFile(uintptr(fd), leaf))
 	var found unix.Stat_t
 	ok := unix.Fstat(fd, &found) == nil && uint32(found.Mode) == unix.S_IFDIR|0700 && found.Uid == u.uid
-	return fd, journal.Root{Device: uint64(found.Dev), Inode: uint64(found.Ino), OwnerUID: found.Uid}, ok
+	return fd, journal.Root{
+		Device:   uint64(found.Dev),
+		Inode:    uint64(found.Ino),
+		OwnerUID: found.Uid,
+	}, ok
 }
 
 // entries lists a directory that holds no other names than these.
@@ -239,7 +243,12 @@ func emptyJournal(raw []byte, generation, profileID string, root journal.Root) b
 	}
 	held.Incarnations, held.Writes = []string{held.Scope.BackendGeneration}, []struct{}{}
 	if held.Retirement != nil {
-		held.Retirement = &journal.RetirementWrite{Scope: held.Scope, Root: held.Root, Revision: 1, Turns: []journal.RetirementTurn{}}
+		held.Retirement = &journal.RetirementWrite{
+			Scope:    held.Scope,
+			Root:     held.Root,
+			Revision: 1,
+			Turns:    []journal.RetirementTurn{},
+		}
 	}
 	canonical, err := json.Marshal(held)
 	return err == nil && bytes.Equal(raw, canonical)
@@ -250,9 +259,10 @@ func emptyJournal(raw []byte, generation, profileID string, root journal.Root) b
 // result.
 func emptyResults(raw []byte, profileID string, root, storage journal.Root) bool {
 	var binding struct {
-		Version           uint32
-		ProfileID         string
-		Root, StorageRoot journal.Root
+		Version     uint32
+		ProfileID   string
+		Root        journal.Root
+		StorageRoot journal.Root
 	}
 	if json.Unmarshal(raw, &binding) != nil || binding.Version != 1 || binding.ProfileID != profileID || binding.Root != root || binding.StorageRoot != storage {
 		return false

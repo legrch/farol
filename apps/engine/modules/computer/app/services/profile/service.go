@@ -6,14 +6,14 @@ package profile
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 )
 
 // Deps are the profile of a state directory and its saved settings.
 type Deps struct {
-	Profiles repo.Profiles
+	Profiles repoport.Profiles
 	// Saved is the Computer the saved settings document of a state directory
 	// names, or none where no document is saved. It only reads, and answers
 	// domain.ErrProfileStorage where there is no state directory.
@@ -21,7 +21,9 @@ type Deps struct {
 }
 
 // Service opens profiles.
-type Service struct{ Deps }
+type Service struct {
+	Deps
+}
 
 // New composes the service; it touches nothing until it is called.
 func New(d Deps) *Service {

@@ -43,5 +43,9 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*compu
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorStopped{Status: statuses[result.Status], Code: optional(result.Code), State: state}, nil
+	return &computerv1.ConnectorStopped{
+		Status: statuses[result.Status],
+		Code:   optional(result.Code),
+		State:  state,
+	}, nil
 }

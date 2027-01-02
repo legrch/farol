@@ -8,14 +8,36 @@ import (
 )
 
 func conversationSelection() selection.Selection {
-	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
+	return selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "account",
+		ModelID:   "model",
+		Effort:    "high",
+	}
 }
 
 func TestOwnedConversationNeverBecomesANewOne(t *testing.T) {
 	chosen := conversationSelection()
-	fresh := Target{Mode: NewSaved, Selection: chosen, Required: selection.RequiredControls{Model: true}}
-	previous := turn.TurnBinding{OperationID: "one", TurnID: "prior", TurnGeneration: 1}
-	next := Input{Binding: turn.TurnBinding{OperationID: "two", TurnID: "next", TurnGeneration: 2}, Selection: chosen, Required: fresh.Required}
+	fresh := Target{
+		Mode:      NewSaved,
+		Selection: chosen,
+		Required:  selection.RequiredControls{Model: true},
+	}
+	previous := turn.TurnBinding{
+		OperationID:    "one",
+		TurnID:         "prior",
+		TurnGeneration: 1,
+	}
+	next := Input{
+		Binding: turn.TurnBinding{
+			OperationID:    "two",
+			TurnID:         "next",
+			TurnGeneration: 2,
+		},
+		Selection: chosen,
+		Required:  fresh.Required,
+	}
 	owned := next.After("conversation", "user", "reply")
 	if !next.Follows(previous, fresh) || owned.ConversationID != "conversation" || owned.PreviousUserTurnID != "user" || owned.PreviousReplyID != "reply" {
 		t.Fatal("lost the predecessor")

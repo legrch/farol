@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -17,19 +17,19 @@ import (
 // ownerScript answers the owner's operations with what the test put there.
 type ownerScript struct {
 	release task.Release
-	rows    []owner.Row
-	stopped owner.StopResult
+	rows    []ownersvc.Row
+	stopped ownersvc.StopResult
 	err     error
-	stops   []owner.StopCommand
+	stops   []ownersvc.StopCommand
 	called  int
 }
 
-func (o *ownerScript) List(context.Context, owner.ListQuery) (*owner.ListResult, error) {
+func (o *ownerScript) List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error) {
 	o.called++
-	return &owner.ListResult{Rows: o.rows}, o.err
+	return &ownersvc.ListResult{Rows: o.rows}, o.err
 }
 
-func (o *ownerScript) Stop(_ context.Context, c owner.StopCommand) (*owner.StopResult, error) {
+func (o *ownerScript) Stop(_ context.Context, c ownersvc.StopCommand) (*ownersvc.StopResult, error) {
 	o.called++
 	o.stops = append(o.stops, c)
 	if o.err != nil {
@@ -49,7 +49,11 @@ func callOwner(t *testing.T, owned Owned, name, operation string, body any) *env
 }
 
 func press() wire.TaskHandoffStop {
-	return wire.TaskHandoffStop{TaskId: "t-000000000000000000000001", DispatchId: "dispatch-1", DeadlineMillis: deadline()}
+	return wire.TaskHandoffStop{
+		TaskId:         "t-000000000000000000000001",
+		DispatchId:     "dispatch-1",
+		DeadlineMillis: deadline(),
+	}
 }
 
 func millis(at string) uint64 {

@@ -8,13 +8,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type sendAuthorizationFunc = capability.SendAuthorization
+type sendAuthorizationFunc = capabilityport.SendAuthorization
 
 func TestSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T) {
 	testSendAuthorizationIsScopedToFinalKnownDispatch(t, false)
@@ -28,15 +28,15 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 	s, b, _, _ := conversationOwner(t)
 	i := input("1")
 	ctx := context.Background()
-	var retained capability.SendCurrent
+	var retained capabilityport.SendCurrent
 	var h *handle
-	authorize := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
+	authorize := sendAuthorizationFunc(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		retained = current
 		if len(b.verifies) != 1 || len(b.sent) != 0 {
 			t.Fatal("authorization outside final boundary")
 		}
-		if err := h.WithCurrent(ctx, func(value *capability.CurrentTurn) error {
-			if value == nil || value.Persistence != capability.PendingCommit {
+		if err := h.WithCurrent(ctx, func(value *capabilityport.CurrentTurn) error {
+			if value == nil || value.Persistence != capabilityport.PendingCommit {
 				t.Fatal("ordinary admission upgraded while dispatch pending")
 			}
 			return nil
@@ -65,8 +65,8 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 	if err := retained.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil }); !errors.Is(err, domain.ErrLifecycleUnavailable) || called {
 		t.Fatal("dispatch capability survived callback", err)
 	}
-	if err := h.WithCurrent(ctx, func(value *capability.CurrentTurn) error {
-		if value == nil || value.Persistence != capability.Committed {
+	if err := h.WithCurrent(ctx, func(value *capabilityport.CurrentTurn) error {
+		if value == nil || value.Persistence != capabilityport.Committed {
 			t.Fatal("stale capability changed current projection")
 		}
 		return nil
@@ -89,7 +89,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 			s, b, j, _ := conversationOwner(t)
 			i := input("1")
 			ctx := context.Background()
-			a := sendAuthorizationFunc(func(ctx context.Context, c capability.SendCurrent) error {
+			a := sendAuthorizationFunc(func(ctx context.Context, c capabilityport.SendCurrent) error {
 				if kind == "account-snapshot-only" {
 					_, err := c.AccountSnapshot(ctx)
 					return err
@@ -151,10 +151,16 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 	s, b, _, _ := conversationOwner(t)
 	i := input("1")
 	ctx := context.Background()
-	account := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	account := approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 	b.verifyHook = func(v *browser.SendVerification) { v.Account = account }
-	var retained capability.SendCurrent
-	a := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
+	var retained capabilityport.SendCurrent
+	a := sendAuthorizationFunc(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		retained = current
 		snapshot, err := current.AccountSnapshot(ctx)
 		if err != nil || snapshot != account {
@@ -192,11 +198,14 @@ func TestCreateAuthorizationSurvivesConversationFollow(t *testing.T) {
 
 func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) {
 	for _, allowFollow := range []bool{true, false} {
-		t.Run(map[bool]string{true: "current", false: "revoked"}[allowFollow], func(t *testing.T) {
+		t.Run(map[bool]string{
+			true:  "current",
+			false: "revoked",
+		}[allowFollow], func(t *testing.T) {
 			s, b, _, _ := conversationOwner(t)
 			ctx := context.Background()
 			calls := 0
-			a := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
+			a := sendAuthorizationFunc(func(ctx context.Context, current capabilityport.SendCurrent) error {
 				calls++
 				if calls == 2 && !allowFollow {
 					return domain.ErrLifecycleUnavailable
@@ -259,7 +268,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	calls := 0
-	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
+	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, capabilityport.SendCurrent) error {
 		calls++
 		return domain.ErrLifecycleUnavailable
 	}))

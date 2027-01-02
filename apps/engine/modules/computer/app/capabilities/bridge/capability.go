@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -51,9 +51,9 @@ var errStopAbsent = errors.New("connector_original_stop_absent")
 
 // Deps are what the bridge is composed of.
 type Deps struct {
-	Sessions capability.StartSessions
+	Sessions capabilityport.StartSessions
 	// Home supplies the identity and ledger a close records.
-	Home client.ConnectorHome
+	Home clientport.ConnectorHome
 	// Publication is the acknowledged settings publication of one Computer
 	// generation.
 	Publication func(ctx context.Context, generation uint64) (identity.Publication, error)
@@ -62,7 +62,7 @@ type Deps struct {
 	// NewID names one close, which the journal of an original stop takes as a UUID
 	// alone.
 	NewID   func() string
-	Digests capability.CloseDigester
+	Digests capabilityport.CloseDigester
 	// Unavailable builds the refusal of a close that names nothing the session
 	// could close.
 	Unavailable func() error
@@ -73,7 +73,8 @@ type Deps struct {
 	// follows; it is never held over a call of the session.
 	// Closes and State are gates of one connector owner. Trusted root supplies distinct
 	// ones with synchronous, no-IO Lock/Unlock; never share one with Store or guard.
-	Closes, State gate.Gate
+	Closes gate.Gate
+	State  gate.Gate
 }
 
 // Capability is one bridge over the session of this backend.
@@ -82,8 +83,9 @@ type Capability struct {
 
 	// pending: an open is being asked. blocked: an open or a close ended unknown,
 	// which the owner's Stop alone can settle.
-	pending, blocked bool
-	current          *identity.Binding
+	pending bool
+	blocked bool
+	current *identity.Binding
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *connector.CloseReceipt
 	consumed bool
@@ -96,7 +98,7 @@ func New(d Deps) *Capability {
 	return &Capability{Deps: d}
 }
 
-var _ capability.StartSession = (*Capability)(nil)
+var _ capabilityport.StartSession = (*Capability)(nil)
 
 // unsent is an open that never reached the session: nothing was published, and
 // there is no attempt to name.

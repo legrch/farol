@@ -1,8 +1,11 @@
 package task
 
 type Selection struct {
-	Provider                                   Provider
-	ProjectID, WorkspaceID, ModelAlias, Effort string
+	Provider    Provider
+	ProjectID   string
+	WorkspaceID string
+	ModelAlias  string
+	Effort      string
 }
 
 // Matches compares the request, independent of later changes to installed models.

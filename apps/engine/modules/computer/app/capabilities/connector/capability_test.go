@@ -12,10 +12,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -28,7 +28,9 @@ import (
 // authentication, app, provider or actual connector lifecycle is exercised.
 var ctx = context.Background()
 
-type testClock struct{ ms atomic.Int64 }
+type testClock struct {
+	ms atomic.Int64
+}
 
 func (c *testClock) Now() time.Time          { return time.UnixMilli(c.ms.Load()) }
 func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
@@ -57,22 +59,25 @@ func (g *guard) WithConnectorCurrent(c context.Context, host connector.Host, cb 
 func (g *guard) change(fn func(*guard)) { g.gate.Lock(); defer g.gate.Unlock(); fn(g) }
 
 type journal struct {
-	gate                   sync.Mutex
-	clock                  *testClock
-	approval               authority.Approval
-	p                      *authority.Participant
-	revoked                bool
-	revision               uint64
-	publishes, withdrawals atomic.Int64
-	resumes                atomic.Int64
+	gate        sync.Mutex
+	clock       *testClock
+	approval    authority.Approval
+	p           *authority.Participant
+	revoked     bool
+	revision    uint64
+	publishes   atomic.Int64
+	withdrawals atomic.Int64
+	resumes     atomic.Int64
 	// stops are the parents an original Stop withdrew under; stopErr fails one.
-	stops                     []string
-	stopErr                   error
-	publishHook, withdrawHook func()
-	publishErr, withdrawErr   error
-	preCommitErr              error
-	changeResult              func(*capability.ConnectorPublication)
-	inSnapshot                atomic.Bool
+	stops        []string
+	stopErr      error
+	publishHook  func()
+	withdrawHook func()
+	publishErr   error
+	withdrawErr  error
+	preCommitErr error
+	changeResult func(*capabilityport.ConnectorPublication)
+	inSnapshot   atomic.Bool
 }
 
 func (j *journal) WithSnapshot(_ context.Context, id string, cb func(authority.Snapshot) error) error {
@@ -87,7 +92,7 @@ func (j *journal) WithSnapshot(_ context.Context, id string, cb func(authority.S
 	}
 	return cb(v)
 }
-func (j *journal) PublishConnector(_ context.Context, v capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
+func (j *journal) PublishConnector(_ context.Context, v capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
 	j.publishes.Add(1)
 	if j.publishHook != nil {
 		j.publishHook()
@@ -95,22 +100,27 @@ func (j *journal) PublishConnector(_ context.Context, v capability.ConnectorLaun
 	j.gate.Lock()
 	defer j.gate.Unlock()
 	if j.p != nil || j.revoked {
-		return capability.ConnectorPublication{}, errors.New("fixture duplicate/conflict")
+		return capabilityport.ConnectorPublication{}, errors.New("fixture duplicate/conflict")
 	}
 	if j.preCommitErr != nil {
-		return capability.ConnectorPublication{}, j.preCommitErr
+		return capabilityport.ConnectorPublication{}, j.preCommitErr
 	}
 	g, err := authority.Derive(j.approval, v.Admission, j.clock.Now())
 	if err != nil {
-		return capability.ConnectorPublication{}, err
+		return capabilityport.ConnectorPublication{}, err
 	}
 	p, err := authority.Create(*g, v.Participant)
 	if err != nil {
-		return capability.ConnectorPublication{}, err
+		return capabilityport.ConnectorPublication{}, err
 	}
 	j.p = p
 	j.revision++
-	result := capability.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}
+	result := capabilityport.ConnectorPublication{
+		Revision:          j.revision,
+		OriginalPublished: true,
+		Participant:       p.Clone(),
+		Approval:          j.approval.Clone(),
+	}
 	if j.changeResult != nil {
 		j.changeResult(&result)
 	}
@@ -133,14 +143,18 @@ func (j *journal) WithdrawConnector(_ context.Context, _ string) error {
 	j.revision++
 	return nil
 }
-func (j *journal) ResumeConnector(_ context.Context, v capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
+func (j *journal) ResumeConnector(_ context.Context, v capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
 	j.resumes.Add(1)
 	j.gate.Lock()
 	defer j.gate.Unlock()
 	if j.p == nil || j.revoked || j.p.ParticipantID != v.Participant.ParticipantID {
-		return capability.ConnectorPublication{}, errors.New("fixture participant not live")
+		return capabilityport.ConnectorPublication{}, errors.New("fixture participant not live")
 	}
-	result := capability.ConnectorPublication{Revision: j.revision, Participant: j.p.Clone(), Approval: j.approval.Clone()}
+	result := capabilityport.ConnectorPublication{
+		Revision:    j.revision,
+		Participant: j.p.Clone(),
+		Approval:    j.approval.Clone(),
+	}
 	if j.changeResult != nil {
 		j.changeResult(&result)
 	}
@@ -165,27 +179,98 @@ type fixture struct {
 	journal *journal
 	guard   *guard
 	clock   *testClock
-	launch  capability.ConnectorLaunch
+	launch  capabilityport.ConnectorLaunch
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	c := &testClock{}
 	c.ms.Store(1700000000000)
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: c.Now().Add(time.Hour)}
-	l := capability.ConnectorLaunch{Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
-		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "root-session", TaskID: "root-work-scope", TaskEpoch: 11}, AuthorityID: "root-authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
-			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess, Paths: []string{"README.md"}}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Network: a.Network, Commands: a.Commands, ExpiresAt: c.Now().Add(time.Second)}},
-		Participant: authority.ParticipantAdmission{ParticipantID: "root-participant", Role: authority.Main, MutationOwnership: authority.TaskOwnership}, TurnCorrelation: "root-correlation", Approval: a}
-	j := &journal{clock: c, approval: a.Clone(), revision: 1}
-	g := &guard{host: l.Host, current: true}
+	a := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Write, authority.Shell},
+		Network:      authority.NoNetwork,
+		Commands:     authority.WorkspaceCommands,
+		ExpiresAt:    c.Now().Add(time.Hour),
+	}
+	l := capabilityport.ConnectorLaunch{
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			LaunchDigest:        "digest",
+			ConnectorGeneration: 7,
+		},
+		Admission: authority.Admission{
+			Identity: authority.Identity{
+				OwnerID:   "owner",
+				SessionID: "root-session",
+				TaskID:    "root-work-scope",
+				TaskEpoch: 11,
+			},
+			AuthorityID:        "root-authority",
+			ComputerID:         a.ComputerID,
+			ComputerGeneration: a.Generation,
+			Policy: authority.Policy{
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/work",
+					Mode:        authority.Subtree,
+					Access:      authority.WriteAccess,
+					Paths:       []string{"README.md"},
+				}},
+				Capabilities: append([]authority.Capability(nil), a.Capabilities...),
+				Network:      a.Network,
+				Commands:     a.Commands,
+				ExpiresAt:    c.Now().Add(time.Second),
+			},
+		},
+		Participant: authority.ParticipantAdmission{
+			ParticipantID:     "root-participant",
+			Role:              authority.Main,
+			MutationOwnership: authority.TaskOwnership,
+		},
+		TurnCorrelation: "root-correlation",
+		Approval:        a,
+	}
+	j := &journal{
+		clock:    c,
+		approval: a.Clone(),
+		revision: 1,
+	}
+	g := &guard{
+		host:    l.Host,
+		current: true,
+	}
 	s, err := connectorcap.New(&sync.Mutex{}, j, g, c, l)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fixture{root: &rootFixture{owner: s, journal: j, clock: c}, owner: s, journal: j, guard: g, clock: c, launch: l}
+	return fixture{
+		root: &rootFixture{
+			owner:   s,
+			journal: j,
+			clock:   c,
+		},
+		owner:   s,
+		journal: j,
+		guard:   g,
+		clock:   c,
+		launch:  l,
+	}
 }
 
 func TestAConnectorNeedsItsJournal(t *testing.T) {
@@ -207,9 +292,9 @@ func refused(t *testing.T, err error) {
 // service owns neither this issuer nor sibling application-service dependencies.
 type rootFixture struct {
 	owner   *connectorcap.Capability
-	journal capability.ConnectorJournal
+	journal capabilityport.ConnectorJournal
 	clock   clock.Clock
-	issuer  *execution.Capability
+	issuer  *executioncap.Capability
 	binding authority.Binding
 }
 
@@ -227,13 +312,16 @@ func (r *rootFixture) compose(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.binding = *binding
-	r.issuer, err = execution.New(r.journal, r.owner, r.clock, connector.ExecutionCeiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
+	r.issuer, err = executioncap.New(r.journal, r.owner, r.clock, connector.ExecutionCeiling{
+		Participant: ceiling.Participant,
+		Approval:    ceiling.Approval,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (r *rootFixture) reconnect() (*execution.Capability, error) {
+func (r *rootFixture) reconnect() (*executioncap.Capability, error) {
 	binding, err := r.owner.Reconnect(ctx)
 	if err != nil {
 		return nil, err
@@ -244,7 +332,7 @@ func (r *rootFixture) reconnect() (*execution.Capability, error) {
 	return r.issuer, nil
 }
 
-func publish(t *testing.T, f fixture) *execution.Capability {
+func publish(t *testing.T, f fixture) *executioncap.Capability {
 	t.Helper()
 	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
@@ -256,7 +344,7 @@ func publish(t *testing.T, f fixture) *execution.Capability {
 	}
 	return s
 }
-func lease(t *testing.T, s *execution.Capability) capability.Execution {
+func lease(t *testing.T, s *executioncap.Capability) capabilityport.Execution {
 	t.Helper()
 	l, err := s.Admit(ctx, authority.Read)
 	if err != nil || l == nil {
@@ -264,7 +352,7 @@ func lease(t *testing.T, s *execution.Capability) capability.Execution {
 	}
 	return l
 }
-func observe(l capability.Execution) error {
+func observe(l capabilityport.Execution) error {
 	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
 }
 
@@ -276,20 +364,20 @@ func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
 		{"lost reply after commit", func(j *journal) { j.publishErr = errors.New("lost ACK") }},
 		{"known error", func(j *journal) { j.publishErr = authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "fixture") }},
 		{"not original", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = false }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.OriginalPublished = false }
 		}},
-		{"unknown revision", func(j *journal) { j.changeResult = func(v *capability.ConnectorPublication) { v.Revision = 0 } }},
+		{"unknown revision", func(j *journal) { j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 } }},
 		{"conflicting identity", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
 		}},
 		{"conflicting scope", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Participant.Grant.Workspaces[0].Root = "/" }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Participant.Grant.Workspaces[0].Root = "/" }
 		}},
 		{"conflicting policy", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Approval.Generation++ }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Approval.Generation++ }
 		}},
 		{"changed original expiry", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) {
+			j.changeResult = func(v *capabilityport.ConnectorPublication) {
 				v.Participant.Grant.ExpiresAt = v.Participant.Grant.ExpiresAt.Add(time.Second)
 			}
 		}},
@@ -331,17 +419,17 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 		{"refusal contradicting an acknowledged write", func(j *journal) { j.publishErr = refusal }, kernel.Unknown, code, refusal},
 		{"lost reply with an acknowledged but unverifiable write", func(j *journal) {
 			j.publishErr = lost
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Revision = 0 }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 }
 		}, kernel.Unknown, code, lost},
 		{"not original", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = false }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.OriginalPublished = false }
 		}, kernel.Unknown, code, nil},
-		{"unknown revision", func(j *journal) { j.changeResult = func(v *capability.ConnectorPublication) { v.Revision = 0 } }, kernel.Unknown, code, nil},
+		{"unknown revision", func(j *journal) { j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 } }, kernel.Unknown, code, nil},
 		{"conflicting identity", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
 		}, kernel.Unknown, code, nil},
 		{"conflicting policy", func(j *journal) {
-			j.changeResult = func(v *capability.ConnectorPublication) { v.Approval.Generation++ }
+			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Approval.Generation++ }
 		}, kernel.Unknown, code, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -373,9 +461,9 @@ type lostResumeJournal struct {
 	err error
 }
 
-func (j *lostResumeJournal) ResumeConnector(c context.Context, v capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
+func (j *lostResumeJournal) ResumeConnector(c context.Context, v capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
 	if j.err != nil {
-		return capability.ConnectorPublication{}, j.err
+		return capabilityport.ConnectorPublication{}, j.err
 	}
 	return j.journal.ResumeConnector(c, v)
 }
@@ -495,14 +583,17 @@ type reader struct {
 	reads int
 }
 
-func (r *reader) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
+func (r *reader) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	r.reads++
 	if r.hook != nil {
 		r.hook()
 	}
-	return &client.ReadResponse{Text: "fixture secret", Bytes: 14}, nil
+	return &clientport.ReadResponse{
+		Text:  "fixture secret",
+		Bytes: 14,
+	}, nil
 }
-func (*reader) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
+func (*reader) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 	return nil, errors.New("unused fixture")
 }
 func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
@@ -516,9 +607,18 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		route := &workspacefixture.Route{Files: r, Access: l}
-		w := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
-		out, err := w.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+		route := &workspacefixture.Route{
+			Files:  r,
+			Access: l,
+		}
+		w := workspacesvc.New(workspacesvc.Deps{
+			Clock: f.clock,
+			Route: route.Current,
+		})
+		out, err := w.Read(ctx, workspacesvc.ReadQuery{
+			WorkspaceID:  "work",
+			RelativePath: "README.md",
+		})
 		if out != nil || r.reads != 1 {
 			t.Fatal("refused bytes disclosed or IO replayed")
 		}
@@ -865,7 +965,10 @@ func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 // over a missing Capability as over a pending one.
 func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 	f := newFixture(t)
-	for name, service := range map[string]*connectorcap.Capability{"missing": nil, "pending": f.owner} {
+	for name, service := range map[string]*connectorcap.Capability{
+		"missing": nil,
+		"pending": f.owner,
+	} {
 		t.Run(name, func(t *testing.T) {
 			b := service
 			ceiling, err := b.ExecutionCeiling(ctx)
@@ -914,8 +1017,13 @@ func TestRefusedOwnerOperationsAnswerNoResult(t *testing.T) {
 	}
 }
 
-type slotOwner struct{ owner *connectorcap.Capability }
+type slotOwner struct {
+	owner *connectorcap.Capability
+}
 
 func ownerSession() connectorcap.Session[*slotOwner] {
-	return connectorcap.Session[*slotOwner]{Owner: func(p *slotOwner) *connectorcap.Capability { return p.owner }, Unavailable: func() error { return errors.New("unavailable") }}
+	return connectorcap.Session[*slotOwner]{
+		Owner:       func(p *slotOwner) *connectorcap.Capability { return p.owner },
+		Unavailable: func() error { return errors.New("unavailable") },
+	}
 }

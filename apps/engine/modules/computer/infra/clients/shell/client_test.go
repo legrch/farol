@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -22,14 +22,20 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-type fixedClock struct{ now time.Time }
+type fixedClock struct {
+	now time.Time
+}
 
 func (c fixedClock) Now() time.Time { return c.now }
 
 func validID(id string) bool { return id != "" && !strings.ContainsAny(id, "/ ") }
 
 func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
-	root := workspace.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := workspace.Root{
+		Path:   "/Users/owner/.farol/computer",
+		Device: "1",
+		Inode:  "9",
+	}
 	for name, test := range map[string]struct {
 		ctx   context.Context
 		clock clock.Clock
@@ -39,7 +45,10 @@ func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
 		"no-clock": {context.Background(), nil, validID},
 		"no-valid": {context.Background(), fixedClock{}, nil},
 	} {
-		if f, err := New(test.ctx, Config{RuntimeID: "runtime", Home: "/Users/owner"}, test.clock, root, test.valid); !errors.Is(err, ErrUnavailable) || f != nil {
+		if f, err := New(test.ctx, Config{
+			RuntimeID: "runtime",
+			Home:      "/Users/owner",
+		}, test.clock, root, test.valid); !errors.Is(err, ErrUnavailable) || f != nil {
 			t.Fatal(name, "missing support enabled Shell", err)
 		}
 	}
@@ -47,11 +56,31 @@ func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
 
 func TestProtectedStateNeedsCanonicalNumericIdentity(t *testing.T) {
 	for state, want := range map[workspace.Root]bool{
-		{Path: "/Users/owner/.farol", Device: "1", Inode: "9"}:  true,
-		{Path: "relative", Device: "1", Inode: "9"}:             false,
-		{Path: "/Users/owner/.farol", Device: "01", Inode: "9"}: false,
-		{Path: "/Users/owner/.farol", Device: "1", Inode: "x"}:  false,
-		{Path: "/Users/owner/.farol", Device: "1", Inode: "0"}:  false,
+		{
+			Path:   "/Users/owner/.farol",
+			Device: "1",
+			Inode:  "9",
+		}: true,
+		{
+			Path:   "relative",
+			Device: "1",
+			Inode:  "9",
+		}: false,
+		{
+			Path:   "/Users/owner/.farol",
+			Device: "01",
+			Inode:  "9",
+		}: false,
+		{
+			Path:   "/Users/owner/.farol",
+			Device: "1",
+			Inode:  "x",
+		}: false,
+		{
+			Path:   "/Users/owner/.farol",
+			Device: "1",
+			Inode:  "0",
+		}: false,
 	} {
 		if got := validProtectedState(state); got != want {
 			t.Error(state, got)
@@ -60,7 +89,10 @@ func TestProtectedStateNeedsCanonicalNumericIdentity(t *testing.T) {
 }
 
 func TestBashPinIsTheOnlyAcceptedShell(t *testing.T) {
-	pin := processclient.ExecutablePin{Path: "/bin/bash", SHA256: strings.Repeat("a", 64)}
+	pin := processclient.ExecutablePin{
+		Path:   "/bin/bash",
+		SHA256: strings.Repeat("a", 64),
+	}
 	if got, ok := bash(processclient.RootScopedPlatformSupport{Executables: []processclient.ExecutablePin{{Path: "/usr/bin/git"}, pin}}); !ok || got != pin {
 		t.Fatal("bash pin not found", got, ok)
 	}
@@ -85,19 +117,33 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 	if p, w, err := nilFactory.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a nil factory selected", err)
 	}
-	f := &Client{clock: fixedClock{}, lifetime: context.Background(), valid: validID}
+	f := &Client{
+		clock:    fixedClock{},
+		lifetime: context.Background(),
+		valid:    validID,
+	}
 	if p, w, err := f.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a factory without native steps selected", err)
 	}
-	var _ capability.ShellSelection = f.Select
+	var _ capabilityport.ShellSelection = f.Select
 	_ = authority.RootIdentity{}
 }
 
 // Neither an absent nor a refused selection composes a shell. A qualified one
 // needs real pinned support, which no unit test supplies.
 func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
-	root := workspace.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
-	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
+	root := workspace.Root{
+		Path:   "/Users/owner/.farol/computer",
+		Device: "1",
+		Inode:  "9",
+	}
+	for name, config := range map[string]*Config{
+		"absent": nil,
+		"unsupported": {
+			RuntimeID: "runtime",
+			Home:      "/Users/owner",
+		},
+	} {
 		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != domain.RefusalConfinementPolicy {
 			t.Fatal(name, "composed a shell")
 		}
@@ -111,7 +157,11 @@ func TestNewKeepsTheNativeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.Support.Compiler = "unsupported"
-	state := workspace.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
+	state := workspace.Root{
+		Path:   "/Users/fixture/state",
+		Device: "1",
+		Inode:  "9",
+	}
 	_, err = New(t.Context(), *config, fixedClock{}, state, validID)
 	var failure *domain.NativeFailure
 	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != domain.RefusalConfinementPolicy {
@@ -168,7 +218,9 @@ func (neverQualified) Qualify(context.Context, processclient.Command) error {
 }
 
 // movedClock is a clock that a test moves.
-type movedClock struct{ now time.Time }
+type movedClock struct {
+	now time.Time
+}
 
 func (c *movedClock) Now() time.Time { return c.now }
 
@@ -193,32 +245,108 @@ func newSelecting(t *testing.T) *selecting {
 func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval)) *selecting {
 	t.Helper()
 	now := &movedClock{now: time.Now()}
-	approval := authority.Approval{ExpiresAt: now.now.Add(time.Hour), OwnerID: "owner", ComputerID: "computer", Generation: 1, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
+	approval := authority.Approval{
+		ExpiresAt:    now.now.Add(time.Hour),
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   1,
+		FilePolicy:   authority.RootScopedFiles,
+		Commands:     authority.WorkspaceCommands,
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell},
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
-			Access: authority.ReadAccess, ShellVerified: true}}}
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+			Access:        authority.ReadAccess,
+			ShellVerified: true,
+		}},
+	}
 	if configure != nil {
 		configure(&approval)
 	}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent,
-		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner", TaskID: "task", SessionID: "session"}, ComputerID: "computer", ComputerGeneration: 1, AuthorityID: "authority",
-			Policy: authority.Policy{ExpiresAt: now.now.Add(time.Hour), FilePolicy: approval.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell}, Commands: authority.WorkspaceCommands,
-				Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}}}}
-	ceiling := approval.Clone()
-	s := &selecting{clock: now, lease: &admitted{snapshot: authority.Snapshot{Participant: &participant, Approval: &approval},
-		deadline: now.now.Add(10 * time.Minute), clock: now, ceiling: &ceiling, reading: new(bool)}}
-	pin := func(path string) processclient.ExecutablePin {
-		return processclient.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
+	participant := authority.Participant{
+		ParticipantID: "participant",
+		Role:          authority.Agent,
+		Grant: authority.Grant{
+			Identity: authority.Identity{
+				OwnerID:   "owner",
+				TaskID:    "task",
+				SessionID: "session",
+			},
+			ComputerID:         "computer",
+			ComputerGeneration: 1,
+			AuthorityID:        "authority",
+			Policy: authority.Policy{
+				ExpiresAt:    now.now.Add(time.Hour),
+				FilePolicy:   approval.FilePolicy,
+				Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell},
+				Commands:     authority.WorkspaceCommands,
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/disposable",
+					Mode:        authority.Subtree,
+					Access:      authority.ReadAccess,
+				}},
+			},
+		},
 	}
-	f := &Client{lifetime: context.Background(), clock: now, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
-		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: processclient.RootScopedPlatformSupport{
-			Backend:   pin("/app/Farol.app/Contents/Resources/backend"),
-			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []processclient.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
-			ProtectedBundle: &processclient.ProtectedBundle{Path: "/app/Farol.app", Identity: authority.RootIdentity{Device: "1", Inode: "8"}},
-		}}}
+	ceiling := approval.Clone()
+	s := &selecting{
+		clock: now,
+		lease: &admitted{
+			snapshot: authority.Snapshot{
+				Participant: &participant,
+				Approval:    &approval,
+			},
+			deadline: now.now.Add(10 * time.Minute),
+			clock:    now,
+			ceiling:  &ceiling,
+			reading:  new(bool),
+		},
+	}
+	pin := func(path string) processclient.ExecutablePin {
+		return processclient.ExecutablePin{
+			Path:   path,
+			SHA256: strings.Repeat("a", 64),
+		}
+	}
+	f := &Client{
+		lifetime: context.Background(),
+		clock:    now,
+		valid:    envelope.ValidID,
+		protectedState: &processclient.ProtectedBundle{
+			Path: "/Users/owner/.farol/computer",
+			Identity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "9",
+			},
+		},
+		config: Config{
+			RuntimeID: "shell-runtime",
+			Home:      "/Users/owner",
+			Support: processclient.RootScopedPlatformSupport{
+				Backend:     pin("/app/Farol.app/Contents/Resources/backend"),
+				Mechanism:   pin("/usr/bin/sandbox-exec"),
+				Executables: []processclient.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
+				ProtectedBundle: &processclient.ProtectedBundle{
+					Path: "/app/Farol.app",
+					Identity: authority.RootIdentity{
+						Device: "1",
+						Inode:  "8",
+					},
+				},
+			},
+		},
+	}
 	// Synthetic roots do not exist on disk; the live witness equals the saved pair.
 	f.rootIdentity = func(string) (authority.RootIdentity, error) {
-		return authority.RootIdentity{Device: "1", Inode: "2"}, nil
+		return authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		}, nil
 	}
 	f.scratch = func(ctx context.Context) (Scratch, error) {
 		if *s.lease.reading {
@@ -229,9 +357,15 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 			t.Fatal("preparation did not retain the original deadline")
 		}
 		s.allocations++
-		return Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
+		return Scratch{
+			Path: "/private/tmp/farol-shell-cpu",
+			Identity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "9",
+			},
+		}, nil
 	}
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (clientport.Prepared, error) {
 		if *s.lease.reading {
 			t.Fatal("preparation inside a snapshot")
 		}
@@ -256,7 +390,7 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 }
 
 // selectShell classifies a refused preparation exactly as the process owner does.
-func (s *selecting) selectShell(ctx context.Context, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+func (s *selecting) selectShell(ctx context.Context, request process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 	prepared, observed, err := s.factory.Select(ctx, s.lease, request)
 	if err != nil {
 		return nil, nil, process.Preparation(err, context.DeadlineExceeded, context.Canceled)
@@ -265,7 +399,13 @@ func (s *selecting) selectShell(ctx context.Context, request process.ShellInput)
 }
 
 func shellFactoryRequest() process.ShellInput {
-	return process.ShellInput{Client: identity.ChatGPT, WorkspaceID: "work", RelativeCwd: "src", Command: "printf '%s' test", Stdin: "synthetic input\x00\n"}
+	return process.ShellInput{
+		Client:      identity.ChatGPT,
+		WorkspaceID: "work",
+		RelativeCwd: "src",
+		Command:     "printf '%s' test",
+		Stdin:       "synthetic input\x00\n",
+	}
 }
 
 func TestConnectorShellGitSettingsFollowExactWorkspaceApproval(t *testing.T) {
@@ -284,7 +424,12 @@ func TestConnectorShellGitSettingsFollowExactWorkspaceApproval(t *testing.T) {
 }
 
 func TestTheClientNamesTheInvocationModel(t *testing.T) {
-	for caller, model := range map[identity.Client]string{identity.ChatGPT: "chatgpt", identity.ClaudeLocal: "claude", "other": "", "": ""} {
+	for caller, model := range map[identity.Client]string{
+		identity.ChatGPT:     "chatgpt",
+		identity.ClaudeLocal: "claude",
+		"other":              "",
+		"":                   "",
+	} {
 		f := newSelecting(t)
 		request := shellFactoryRequest()
 		request.Client = caller
@@ -306,7 +451,10 @@ func TestConnectorShellFactoryUsesOriginalLeaseAndPolicy(t *testing.T) {
 	if f.allocations != 1 || f.preparations != 1 || f.lease.Deadline() != deadline {
 		t.Fatal("selection repeated or renewed")
 	}
-	if f.command.Root != "/disposable" || f.command.Cwd != "/disposable/src" || f.command.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) ||
+	if f.command.Root != "/disposable" || f.command.Cwd != "/disposable/src" || f.command.RootIdentity != (authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}) ||
 		f.command.Executable != "/bin/bash" || f.command.Environment != nil || f.policy.FilePolicy != authority.RootScopedFiles ||
 		f.policy.Network != authority.NoNetwork || f.policy.Git != processclient.RootScopedGit || f.policy.Scratch != "/private/tmp/farol-shell-cpu" {
 		t.Fatal("crossed root-owned inputs")
@@ -404,14 +552,38 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 		change    func(*selecting, *process.ShellInput)
 		code      string
 	}{
-		{name: "legacy-policy", configure: func(a *authority.Approval) { a.FilePolicy = authority.FilePolicy("") }, code: "PROCESS_PREPARATION_POLICY_MISMATCH"},
-		{name: "stale-workspace", configure: func(a *authority.Approval) { a.Workspaces[0].ShellVerified = false }, code: "PROCESS_PREPARATION_WORKSPACE_STALE"},
-		{name: "scope", change: func(_ *selecting, r *process.ShellInput) { r.WorkspaceID = "unapproved" }, code: "PROCESS_PREPARATION_SCOPE_REFUSED"},
-		{name: "deadline", change: func(f *selecting, _ *process.ShellInput) { f.clock.now = f.lease.Deadline() }, code: "PROCESS_PREPARATION_DEADLINE"},
-		{name: "changed-authorization", change: func(f *selecting, _ *process.ShellInput) {
-			f.beforePrepare = func() { f.lease.snapshot.Approval.Workspaces[0].RootIdentity.Inode = "replacement" }
-		}, code: "AUTHORITY_COMPUTER_MISMATCH"},
-		{name: "write-ownership", change: func(_ *selecting, r *process.ShellInput) { r.Write = true }, code: "AUTHORITY_MUTATION_OWNERSHIP_DENIED"},
+		{
+			name:      "legacy-policy",
+			configure: func(a *authority.Approval) { a.FilePolicy = authority.FilePolicy("") },
+			code:      "PROCESS_PREPARATION_POLICY_MISMATCH",
+		},
+		{
+			name:      "stale-workspace",
+			configure: func(a *authority.Approval) { a.Workspaces[0].ShellVerified = false },
+			code:      "PROCESS_PREPARATION_WORKSPACE_STALE",
+		},
+		{
+			name:   "scope",
+			change: func(_ *selecting, r *process.ShellInput) { r.WorkspaceID = "unapproved" },
+			code:   "PROCESS_PREPARATION_SCOPE_REFUSED",
+		},
+		{
+			name:   "deadline",
+			change: func(f *selecting, _ *process.ShellInput) { f.clock.now = f.lease.Deadline() },
+			code:   "PROCESS_PREPARATION_DEADLINE",
+		},
+		{
+			name: "changed-authorization",
+			change: func(f *selecting, _ *process.ShellInput) {
+				f.beforePrepare = func() { f.lease.snapshot.Approval.Workspaces[0].RootIdentity.Inode = "replacement" }
+			},
+			code: "AUTHORITY_COMPUTER_MISMATCH",
+		},
+		{
+			name:   "write-ownership",
+			change: func(_ *selecting, r *process.ShellInput) { r.Write = true },
+			code:   "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newSelectingWithApproval(t, tc.configure)
@@ -433,9 +605,10 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
 	refused := func(code string) error { return &domain.ProcessFailure{Code: code} }
 	for _, tc := range []struct {
-		name          string
-		err           error
-		code, outcome string
+		name    string
+		err     error
+		code    string
+		outcome string
 	}{
 		{"policy", fmt.Errorf("synthetic token=fixture-private /private/fixture: %w", refused("PROCESS_PREPARATION_POLICY_MISMATCH")), "PROCESS_PREPARATION_POLICY_MISMATCH", "refused"},
 		{"workspace", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
@@ -445,23 +618,35 @@ func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
 		{"native-refused", &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
-		{"unknown", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
+		{"unknown", &domain.ProcessFailure{
+			Code:    "PROCESS_PREPARATION_UNKNOWN",
+			Unknown: true,
+		}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
 		{"native-unknown", &domain.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"native-filesystem", &domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
-		{"unknown-filesystem", &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unknown-filesystem", &domain.NativeFailure{
+			Unknown:               true,
+			FilesystemUnsupported: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"contract-secret", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"service-secret", &domain.ProcessFailure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"unlisted-unknown", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unlisted-unknown", &domain.ProcessFailure{
+			Code:    "SECRET_TOKEN_FIXTURE_PRIVATE",
+			Unknown: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	} {
-		for step, preparations := range map[string]int{"scratch": 0, "prepare": 1} {
+		for step, preparations := range map[string]int{
+			"scratch": 0,
+			"prepare": 1,
+		} {
 			t.Run(tc.name+"/"+step, func(t *testing.T) {
 				f := newSelecting(t)
 				if step == "scratch" {
 					f.factory.scratch = func(context.Context) (Scratch, error) { return Scratch{}, tc.err }
 				} else {
-					f.factory.prepare = func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Prepared, error) {
+					f.factory.prepare = func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (clientport.Prepared, error) {
 						f.preparations++
 						return nil, tc.err
 					}
@@ -487,7 +672,10 @@ func TestConnectorShellRefusesMissingStateBeforeAllocation(t *testing.T) {
 
 func TestConnectorShellCommandCarriesLiveRootWitnessNotSavedPair(t *testing.T) {
 	f := newSelecting(t)
-	live := authority.RootIdentity{Device: "16777233", Inode: "2"}
+	live := authority.RootIdentity{
+		Device: "16777233",
+		Inode:  "2",
+	}
 	measured := ""
 	f.factory.rootIdentity = func(path string) (authority.RootIdentity, error) {
 		measured = path

@@ -6,9 +6,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -17,23 +17,25 @@ import (
 // Deps are the ports of one profile lifetime. Origin is that lifetime's.
 type Deps struct {
 	Origin   codex.ProfileOrigin
-	Journal  capability.ProfileJournal
-	Lifetime capability.Profile
+	Journal  capabilityport.ProfileJournal
+	Lifetime capabilityport.Profile
 	// Access says what a party may be told and change now.
-	Access capability.HandoffAccess
+	Access capabilityport.HandoffAccess
 	// Observation looks at a stored task.
-	Observation capability.HandoffObservation
+	Observation capabilityport.HandoffObservation
 	// Projects finds the project of a create.
-	Projects  capability.AgentProjects
-	Revisions client.Revisions
-	IDs       client.IDs
+	Projects  capabilityport.AgentProjects
+	Revisions clientport.Revisions
+	IDs       clientport.IDs
 	Clock     clock.Clock
-	Budget    capability.Budget
+	Budget    capabilityport.Budget
 	// Launched is called after every launch that had a grant.
 	Launched func()
 }
 
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
@@ -43,7 +45,7 @@ func New(d Deps) (*Capability, error) {
 }
 
 // allowed refuses what the status of the task does not offer.
-func (c *Capability) allowed(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot, effect *capability.HandoffEffect) error {
+func (c *Capability) allowed(ctx context.Context, grant *capabilityport.HandoffGrant, found *repoport.Snapshot, effect *capabilityport.HandoffEffect) error {
 	if found.Task.DispatchID() != "" && found.Task.DispatchID() != effect.DispatchID {
 		return domain.ErrDispatch
 	}
@@ -58,6 +60,6 @@ func (c *Capability) allowed(ctx context.Context, grant *capability.HandoffGrant
 
 // visible is the one rule of what a grant shows: a task of this owner, started
 // by no Chat turn, under the granted project, folder, model and policy.
-func (c *Capability) visible(grant *capability.HandoffGrant, binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
+func (c *Capability) visible(grant *capabilityport.HandoffGrant, binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
 	return task.Owned(c.d.Origin.OwnerID, parent, admission) && grant.Selection.Binding().Same(binding)
 }

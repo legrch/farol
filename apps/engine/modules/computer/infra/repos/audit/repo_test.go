@@ -12,14 +12,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 type golden struct {
 	Now    int64
-	Labels []struct{ WorkspaceID, Label string }
-	Files  map[string]string
+	Labels []struct {
+		WorkspaceID string
+		Label       string
+	}
+	Files map[string]string
 }
 
 func frozen(t *testing.T, name string) (golden, []byte) {
@@ -29,7 +32,9 @@ func frozen(t *testing.T, name string) (golden, []byte) {
 		t.Fatal(err)
 	}
 	var g golden
-	var whole struct{ Snapshot json.RawMessage }
+	var whole struct {
+		Snapshot json.RawMessage
+	}
 	if json.Unmarshal(raw, &g) != nil || json.Unmarshal(raw, &whole) != nil || len(g.Files) == 0 {
 		t.Fatal("golden")
 	}
@@ -95,7 +100,10 @@ func TestTheNewWriterStoresTheBytesTheOldOneDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	counters, ok := audit.ParseCounters([]byte(suffixed(g.Files, ".diagnostics.json")))
-	if !ok || r.SaveCounters(repo.SaveCountersParams{Writer: r.Writer(), Counters: counters}) != nil {
+	if !ok || r.SaveCounters(repoport.SaveCountersParams{
+		Writer:   r.Writer(),
+		Counters: counters,
+	}) != nil {
 		t.Fatal("counters")
 	}
 	for suffix, want := range map[string]string{
@@ -115,8 +123,14 @@ func TestTheNewWriterStoresTheBytesTheOldOneDid(t *testing.T) {
 
 func entryAt(id int, at int64) audit.Entry {
 	ms := int64(1)
-	return audit.Entry{ID: "00000000-0000-4000-8000-" + strings.Repeat("0", 11) + string(rune('0'+id%10)), At: at, Source: "You",
-		Kind: "general.update", Outcome: "done", DurationMs: &ms}
+	return audit.Entry{
+		ID:         "00000000-0000-4000-8000-" + strings.Repeat("0", 11) + string(rune('0'+id%10)),
+		At:         at,
+		Source:     "You",
+		Kind:       "general.update",
+		Outcome:    "done",
+		DurationMs: &ms,
+	}
 }
 
 const start = int64(1_790_000_000_000)
@@ -133,7 +147,10 @@ func segments(t *testing.T, directory string) []string {
 
 func TestOnlyAWritersNameNamesDiagnostics(t *testing.T) {
 	r := New(private(t), audit.Kept, clockAt(start))
-	if r.SaveCounters(repo.SaveCountersParams{Writer: "../x", Counters: audit.Counters{}}) == nil {
+	if r.SaveCounters(repoport.SaveCountersParams{
+		Writer:   "../x",
+		Counters: audit.Counters{},
+	}) == nil {
 		t.Fatal("named outside the directory")
 	}
 	if !audit.Writer(r.Writer()) || len(r.NewID()) != 36 || r.Append(nil) != nil {
@@ -153,10 +170,19 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := errors.Join(one.SaveCounters(repo.SaveCountersParams{Writer: one.Writer(), Counters: audit.Counters{WriteFailures: 1}}), two.SaveCounters(repo.SaveCountersParams{Writer: two.Writer(), Counters: audit.Counters{WriteFailures: 2}})); err != nil {
+	if err := errors.Join(one.SaveCounters(repoport.SaveCountersParams{
+		Writer:   one.Writer(),
+		Counters: audit.Counters{WriteFailures: 1},
+	}), two.SaveCounters(repoport.SaveCountersParams{
+		Writer:   two.Writer(),
+		Counters: audit.Counters{WriteFailures: 2},
+	})); err != nil {
 		t.Fatal(err)
 	}
-	read := one.Read(repo.ReadParams{Labels: nil, Exclude: []string{one.Writer()}})
+	read := one.Read(repoport.ReadParams{
+		Labels:  nil,
+		Exclude: []string{one.Writer()},
+	})
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 4 || read.Counters.WriteFailures != 2 {
 		t.Fatalf("%+v", read)
 	}

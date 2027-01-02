@@ -3,14 +3,14 @@ package observation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Find reads a visible task. A hidden one answers as one that never was.
-func (c *Capability) Find(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, error) {
+func (c *Capability) Find(ctx context.Context, grant *capabilityport.HandoffGrant, taskID string) (*repoport.Snapshot, error) {
 	if !task.ID(taskID) {
 		return nil, domain.ErrInvalid
 	}

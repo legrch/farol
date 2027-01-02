@@ -10,9 +10,14 @@ import (
 
 // AcknowledgeCommand names the publication as the host received it: the digest
 // is its lowercase hex.
-type AcknowledgeCommand struct{ HandoffID, ReceiptDigest string }
+type AcknowledgeCommand struct {
+	HandoffID     string
+	ReceiptDigest string
+}
 
-type AcknowledgeResult struct{ Digest [32]byte }
+type AcknowledgeResult struct {
+	Digest [32]byte
+}
 
 // Acknowledge records the host's ACK of this lifetime's own publication only.
 func (r *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {

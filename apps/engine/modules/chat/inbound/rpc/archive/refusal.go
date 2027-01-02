@@ -3,7 +3,7 @@ package archive
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -11,11 +11,14 @@ import (
 // every unclassified one, or an answer that fails its own shape, unavailable
 // rather than refused.
 func failed(err error) (*envelope.Outcome, error) {
-	code := archive.Unavailable
+	code := archivesvc.Unavailable
 	errors.As(err, &code)
 	status := "unavailable"
-	if code == archive.Invalid || code == archive.Refused {
+	if code == archivesvc.Invalid || code == archivesvc.Refused {
 		status = "refused"
 	}
-	return &envelope.Outcome{Status: status, Code: string(code)}, nil
+	return &envelope.Outcome{
+		Status: status,
+		Code:   string(code),
+	}, nil
 }

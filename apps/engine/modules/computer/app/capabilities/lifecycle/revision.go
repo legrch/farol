@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -14,7 +14,7 @@ import (
 // over a Stop its asker does not know of. It reads no marker, and neither stops
 // nor confirms again.
 func (s *Capability) Revision(context.Context) (connector.StartRevision, error) {
-	var now capability.LaunchState
+	var now capabilityport.LaunchState
 	s.with(func(state *lifecycle.State) { now = s.proof(state) })
 	return now.Revision, nil
 }

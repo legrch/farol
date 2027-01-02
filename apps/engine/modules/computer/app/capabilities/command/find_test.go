@@ -9,7 +9,11 @@ import (
 
 func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 	h := newHarness(t)
-	lease := reader{Execution: h.slot.Lease, caller: identity.ChatGPT, connection: "configured"}
+	lease := reader{
+		Execution:  h.slot.Lease,
+		caller:     identity.ChatGPT,
+		connection: "configured",
+	}
 	found, err := h.capability().Find("operation", lease)
 	if err != nil || !found.Missing || found.Reader == nil || found.Journal != h.journal || found.Process != nil || found.Stored != nil {
 		t.Fatal("an operation this root does not own", found, err)
@@ -20,11 +24,23 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		full  bool
 		code  string
 	}{
-		"foreign":      {staged{Origin: scope, Service: h.owned.S}, false, "PROCESS_RESULT_UNAVAILABLE"},
-		"no-origin":    {staged{Owner: h.slot, Service: h.owned.S}, false, "PROCESS_UNAVAILABLE"},
-		"no-engine":    {staged{Origin: scope}, false, "PROCESS_UNAVAILABLE"},
-		"no-workspace": {staged{Origin: scope, Service: h.owned.S}, false, "PROCESS_UNAVAILABLE"},
-		"full":         {staged{Origin: scope, Service: h.owned.S}, true, ""},
+		"foreign": {staged{
+			Origin:  scope,
+			Service: h.owned.S,
+		}, false, "PROCESS_RESULT_UNAVAILABLE"},
+		"no-origin": {staged{
+			Owner:   h.slot,
+			Service: h.owned.S,
+		}, false, "PROCESS_UNAVAILABLE"},
+		"no-engine": {staged{Origin: scope}, false, "PROCESS_UNAVAILABLE"},
+		"no-workspace": {staged{
+			Origin:  scope,
+			Service: h.owned.S,
+		}, false, "PROCESS_UNAVAILABLE"},
+		"full": {staged{
+			Origin:  scope,
+			Service: h.owned.S,
+		}, true, ""},
 	} {
 		p := tc.state.Attempt()
 		p.full = tc.full
@@ -50,7 +66,11 @@ func TestForeignAdmissionIsHiddenBeforeReservationAndAfterRefusal(t *testing.T) 
 	h := newHarness(t)
 	other := h.slot.Served
 	other.Client = identity.ClaudeLocal
-	lease := reader{Execution: h.slot.Lease, caller: other.Client, connection: other.ConnectionID()}
+	lease := reader{
+		Execution:  h.slot.Lease,
+		caller:     other.Client,
+		connection: other.ConnectionID(),
+	}
 	c := h.capability()
 	start, err := c.Begin(t.Context(), attempted(h, "pending"))
 	if err != nil {

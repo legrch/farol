@@ -18,7 +18,9 @@ func TestThePromptIsTheOneTheDesktopWrote(t *testing.T) {
 	var recorded struct {
 		Read []struct {
 			Input struct {
-				WorkspaceLabel, RelativePath, Text string
+				WorkspaceLabel string
+				RelativePath   string
+				Text           string
 			}
 			ContextCharacters int
 			Text              string

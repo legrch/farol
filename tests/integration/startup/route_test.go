@@ -43,8 +43,14 @@ func legacyRoute(t *testing.T, launch nativeLaunch) (route map[string]any) {
 	digest := strings.Repeat("a", 64)
 	held, err := document.Default(launch.ComputerID)
 	must(err)
-	held, err = settings.RecordHost(settings.Host{ExecutablePath: "/synthetic/codex", ExecutableSHA256: digest, Version: "1.2.3",
-		Protocol: "codex-app-server/v2", SchemaSHA256: digest, BuildID: digest}, "2026-12-27T09:00:00.000Z")(held)
+	held, err = settings.RecordHost(settings.Host{
+		ExecutablePath:   "/synthetic/codex",
+		ExecutableSHA256: digest,
+		Version:          "1.2.3",
+		Protocol:         "codex-app-server/v2",
+		SchemaSHA256:     digest,
+		BuildID:          digest,
+	}, "2026-12-27T09:00:00.000Z")(held)
 	must(err)
 	generation := held.Count("computer.generation")
 	held = held.With("tasks", object(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"main","models":{"main":{"model":"fixture-model"}}}}}`)).
@@ -54,12 +60,30 @@ func legacyRoute(t *testing.T, launch nativeLaunch) (route map[string]any) {
 		With("setup.computer.verified", object(`{"profile":"p","configRevision":`+strconv.FormatUint(generation, 10)+`,"workspaceId":"`+workspace+`",`+
 			`"runtimeGeneration":"r","buildId":"`+digest+`","protocol":"p","verifiedAt":"2026-12-27T09:00:00.000Z"}`))
 	must(os.WriteFile(filepath.Join(launch.StateDirectory, "config.json"), document.File(held), 0o600))
-	rooted := map[string]any{"device": device, "inode": inode}
-	return map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": "/synthetic/socket", "expectedCodexHome": "/synthetic/home",
-		"workspaceId": workspace, "projectId": workspace, "projectRoot": folder, "projectIdentity": rooted, "writerIdentity": rooted,
-		"gitCommonDirectory": folder + "/.git", "execution": map[string]any{"sandbox": "read-only", "approvalPolicy": "on-request"}, "harness": "codex",
-		"computerGeneration": generation, "hostGeneration": held.Count("nativeHosts.generation"),
-		"approvedAt": "2026-12-27T10:00:00.000Z", "expiresAt": int64(1798372800000)}
+	rooted := map[string]any{
+		"device": device,
+		"inode":  inode,
+	}
+	return map[string]any{
+		"transport":          "codex-shared-proxy/v1",
+		"socketPath":         "/synthetic/socket",
+		"expectedCodexHome":  "/synthetic/home",
+		"workspaceId":        workspace,
+		"projectId":          workspace,
+		"projectRoot":        folder,
+		"projectIdentity":    rooted,
+		"writerIdentity":     rooted,
+		"gitCommonDirectory": folder + "/.git",
+		"execution": map[string]any{
+			"sandbox":        "read-only",
+			"approvalPolicy": "on-request",
+		},
+		"harness":            "codex",
+		"computerGeneration": generation,
+		"hostGeneration":     held.Count("nativeHosts.generation"),
+		"approvedAt":         "2026-12-27T10:00:00.000Z",
+		"expiresAt":          int64(1798372800000),
+	}
 }
 
 // The wire refuses an attempt to write a route through either settings entry.
@@ -87,9 +111,16 @@ func TestNoWireCommandSavesARoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change := wire.SettingsDocumentChange{Kind: "codexRoute", Now: "2026-12-27T10:00:00.000Z", Input: string(told)}
+	change := wire.SettingsDocumentChange{
+		Kind:  "codexRoute",
+		Now:   "2026-12-27T10:00:00.000Z",
+		Input: string(told),
+	}
 	made := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change",
-		wire.ComputerAuthorityChange{Command: string(named), Change: &change})
+		wire.ComputerAuthorityChange{
+			Command: string(named),
+			Change:  &change,
+		})
 	if made.Status != "refused" || code(made.Code) != "SETTINGS_INPUT_INVALID" {
 		t.Error("as a command of the owner: ", made.Status, code(made.Code))
 	}
@@ -146,7 +177,11 @@ func TestTheDesktopClearsASavedRoute(t *testing.T) {
 		revision := read().Count("revision")
 		answer := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", wire.ComputerAuthorityChange{
 			Command: `{"kind":"host.clear-codex-tasks"}`,
-			Change:  &wire.SettingsDocumentChange{Kind: "clearCodexRoute", Now: "2026-12-27T10:00:00.000Z", Input: "{}"},
+			Change: &wire.SettingsDocumentChange{
+				Kind:  "clearCodexRoute",
+				Now:   "2026-12-27T10:00:00.000Z",
+				Input: "{}",
+			},
 		})
 		if answer.Status != "done" || read().At("nativeHosts.taskRoute") != nil || read().Count("revision") != revision+1 {
 			t.Fatal("clear failed", answer.Status, code(answer.Code))

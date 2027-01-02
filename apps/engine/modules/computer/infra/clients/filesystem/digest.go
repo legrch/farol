@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -44,29 +44,43 @@ type removeRecord struct {
 	ExpectedSHA256 string `json:"ExpectedSHA256"`
 }
 
-func requestBytes(input client.MutationDigestInput) ([]byte, error) {
+func requestBytes(input clientport.MutationDigestInput) ([]byte, error) {
 	record := requestRecord{WorkspaceID: input.WorkspaceID}
 	switch v := input.Operation.(type) {
 	case mutation.Write:
-		record.Operation = writeRecord{RelativePath: v.RelativePath, Content: v.Content, ExpectedSHA256: v.ExpectedSHA256}
+		record.Operation = writeRecord{
+			RelativePath:   v.RelativePath,
+			Content:        v.Content,
+			ExpectedSHA256: v.ExpectedSHA256,
+		}
 	case mutation.Edit:
 		var edits []textEditRecord
 		if v.Edits != nil {
 			edits = make([]textEditRecord, len(v.Edits))
 		}
 		for i, e := range v.Edits {
-			edits[i] = textEditRecord{OldText: e.OldText, NewText: e.NewText}
+			edits[i] = textEditRecord{
+				OldText: e.OldText,
+				NewText: e.NewText,
+			}
 		}
-		record.Operation = editRecord{RelativePath: v.RelativePath, Edits: edits, ExpectedSHA256: v.ExpectedSHA256}
+		record.Operation = editRecord{
+			RelativePath:   v.RelativePath,
+			Edits:          edits,
+			ExpectedSHA256: v.ExpectedSHA256,
+		}
 	case mutation.Remove:
-		record.Operation = removeRecord{RelativePath: v.RelativePath, ExpectedSHA256: v.ExpectedSHA256}
+		record.Operation = removeRecord{
+			RelativePath:   v.RelativePath,
+			ExpectedSHA256: v.ExpectedSHA256,
+		}
 	default:
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	return json.Marshal(record)
 }
 
-func (Digester) Digest(input client.MutationDigestInput) (string, error) {
+func (Digester) Digest(input clientport.MutationDigestInput) (string, error) {
 	if !mutation.Identifier(input.WorkspaceID, 160) || mutation.ValidateInput(input.Operation) != nil {
 		return "", refusal("WORKSPACE_INVALID_REQUEST")
 	}

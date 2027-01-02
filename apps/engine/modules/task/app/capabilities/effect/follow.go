@@ -3,20 +3,20 @@ package effect
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Follow sends a message to the running turn, or continues an ended one.
-func (c *Capability) Follow(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (task.Receipt, error) {
+func (c *Capability) Follow(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect) (task.Receipt, error) {
 	receipt, _, err := c.change(ctx, by, effect, nil, c.follow)
 	return receipt, err
 }
 
 // follow admits a message or a continue. A continue takes the folder again, under
 // the next epoch of the task's admission.
-func (c *Capability) follow(ctx context.Context, client task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+func (c *Capability) follow(ctx context.Context, client task.Client, grant *capabilityport.HandoffGrant, effect *capabilityport.HandoffEffect) (none capabilityport.HandoffScope, err error) {
 	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
 	if err != nil {
 		return none, err
@@ -27,7 +27,10 @@ func (c *Capability) follow(ctx context.Context, client task.Client, grant *capa
 	if err := c.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
 	}
-	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission().Binding.Current()}
+	turn := capabilityport.HandoffScope{
+		Grant: grant,
+		Turn:  found.Task.Admission().Binding.Current(),
+	}
 	if effect.Action == task.Continue {
 		if err := c.idle(ctx, client, grant); err != nil {
 			return none, err

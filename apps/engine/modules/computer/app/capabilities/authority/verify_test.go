@@ -3,15 +3,22 @@ package authority
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	s, w := open(t)
 	s.deps.Runtime = func() string { return "runtime" }
-	revision, confirms := uint64(3), &authority.RootIdentity{Device: "1", Inode: "2"}
-	asked := capability.ResumeVerification{WorkspaceID: "w", Revision: &revision, Confirms: confirms}
+	revision, confirms := uint64(3), &authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	asked := capabilityport.ResumeVerification{
+		WorkspaceID: "w",
+		Revision:    &revision,
+		Confirms:    confirms,
+	}
 	w.closed = true
 	if answer := s.Verify(t.Context(), asked); answer.Status != Refused || answer.Code != codeTransition || len(w.verified) != 0 {
 		t.Fatal(answer, w.verified)
@@ -30,7 +37,12 @@ func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	if answer := s.Verify(t.Context(), asked); answer.Status != Done || answer.Unread {
 		t.Fatalf("%+v", answer)
 	}
-	want := authority.Verification{WorkspaceID: "w", Revision: &revision, Confirms: confirms, Runtime: "runtime"}
+	want := authority.Verification{
+		WorkspaceID: "w",
+		Revision:    &revision,
+		Confirms:    confirms,
+		Runtime:     "runtime",
+	}
 	if len(w.verified) != 1 || w.verified[0] != want || !w.facts[0].Connecting {
 		t.Fatal(w.verified, w.facts)
 	}

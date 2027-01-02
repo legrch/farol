@@ -3,22 +3,24 @@
 package consent
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 // Capability is the consent mechanism of Chat. It holds only the account-scoped
 // model policy: no conversation, grant or capture, so any number of
 // conversations share one.
-type Capability struct{ models client.BrowserModels }
+type Capability struct {
+	models clientport.BrowserModels
+}
 
 // The roles the start of a conversation asks of the capability.
 var (
-	_ capability.ModelConsent        = (*Capability)(nil)
-	_ capability.ConversationConsent = (*Capability)(nil)
+	_ capabilityport.ModelConsent        = (*Capability)(nil)
+	_ capabilityport.ConversationConsent = (*Capability)(nil)
 )
 
 // New serves captures from the given account-scoped model policy.
-func New(models client.BrowserModels) *Capability {
+func New(models clientport.BrowserModels) *Capability {
 	return &Capability{models: models}
 }

@@ -5,7 +5,8 @@ package journal
 // Scope is pinned by trusted boot, never a request-body incarnation.
 // One fresh backend incarnation has exactly one owning journal writer.
 type Scope struct {
-	ProfileID, BackendGeneration string
+	ProfileID         string
+	BackendGeneration string
 }
 
 // Root identifies the qualified physical profile root; it carries no path.

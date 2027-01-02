@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -21,8 +21,11 @@ var ErrLaunch = errors.New("shell: launch metadata refused")
 
 // Launch is what the host already fixed about this child.
 type Launch struct {
-	BuildID, HostLifetimeID, ChildLaunchID, Home string
-	SettingsMutations                            bool
+	BuildID           string
+	HostLifetimeID    string
+	ChildLaunchID     string
+	Home              string
+	SettingsMutations bool
 }
 
 // Private inherited-host payload. Field spelling deliberately follows the Go
@@ -30,8 +33,11 @@ type Launch struct {
 // The verified packaged host must supply independently accepted support and
 // attest its dependency closure. This channel binds a launch; it is not an issuer.
 type launchPayload struct {
-	Schema, BuildID, HostLifetimeID, ChildLaunchID string
-	Support                                        process.RootScopedPlatformSupport
+	Schema         string
+	BuildID        string
+	HostLifetimeID string
+	ChildLaunchID  string
+	Support        processclient.RootScopedPlatformSupport
 }
 
 // DecodeLaunch turns the payload of one launch into shell Config. It performs no
@@ -54,5 +60,9 @@ func DecodeLaunch(raw []byte, launch Launch, valid func(string) bool) (*Config, 
 	if !profile.ValidPath(bundle.Path) || payload.Support.Backend.Path != filepath.Join(bundle.Path, "Contents/Resources/app/farol-backend") {
 		return nil, ErrLaunch
 	}
-	return &Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: payload.Support}, nil
+	return &Config{
+		RuntimeID: launch.ChildLaunchID,
+		Home:      launch.Home,
+		Support:   payload.Support,
+	}, nil
 }

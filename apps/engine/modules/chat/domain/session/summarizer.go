@@ -13,16 +13,41 @@ const (
 // Summarizer is evidence of who wrote a checkpoint. It never replaces the
 // provider that continues the task.
 type Summarizer struct {
-	ProviderOperationID, SourceBoundary, SourceCursor string
-	Engine, Provider                                  string
-	ObservedModel, ObservedEffort                     *string
+	ProviderOperationID string
+	SourceBoundary      string
+	SourceCursor        string
+	Engine              string
+	Provider            string
+	ObservedModel       *string
+	ObservedEffort      *string
 }
 
 func (m Summarizer) value() codec.Object {
 	return codec.Object{
-		{Name: "providerOperationId", Value: m.ProviderOperationID}, {Name: "sourceBoundary", Value: m.SourceBoundary},
-		{Name: "sourceCursor", Value: m.SourceCursor}, {Name: "engine", Value: m.Engine}, {Name: "provider", Value: m.Provider},
-		{Name: "observedModel", Value: orNull(m.ObservedModel)}, {Name: "observedEffort", Value: orNull(m.ObservedEffort)},
+		{
+			Name:  "providerOperationId",
+			Value: m.ProviderOperationID,
+		}, {
+			Name:  "sourceBoundary",
+			Value: m.SourceBoundary,
+		},
+		{
+			Name:  "sourceCursor",
+			Value: m.SourceCursor,
+		}, {
+			Name:  "engine",
+			Value: m.Engine,
+		}, {
+			Name:  "provider",
+			Value: m.Provider,
+		},
+		{
+			Name:  "observedModel",
+			Value: orNull(m.ObservedModel),
+		}, {
+			Name:  "observedEffort",
+			Value: orNull(m.ObservedEffort),
+		},
 	}
 }
 
@@ -54,5 +79,8 @@ func (s *schema) summarizer(value any) *Summarizer {
 // whole.
 func AttachSummarizer(checkpoint Envelope, summarizer any, maximum int) (Envelope, error) {
 	checkpoint.SchemaVersion, checkpoint.Summarizer = 2, nil
-	return ValidateEnvelope(append(checkpoint.Value(), codec.Member{Name: "summarizer", Value: summarizer}), maximum)
+	return ValidateEnvelope(append(checkpoint.Value(), codec.Member{
+		Name:  "summarizer",
+		Value: summarizer,
+	}), maximum)
 }

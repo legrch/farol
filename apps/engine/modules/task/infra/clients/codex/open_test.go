@@ -12,12 +12,21 @@ import (
 func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	original, _ := newFixture(t)
 	s := testSelection()
-	sealed := ProfileSelection{Selection: s, Followup: authorityFollowup(s), Interrupt: authorityInterrupt(s)}
+	sealed := ProfileSelection{
+		Selection: s,
+		Followup:  authorityFollowup(s),
+		Interrupt: authorityInterrupt(s),
+	}
 	uncertain := errors.New("construction uncertain")
 	for name, c := range map[string]struct {
 		c   *Client
 		err error
-	}{"client": {original, nil}, "client-with-error": {original, uncertain}, "refused": {nil, uncertain}, "absent": {nil, nil}} {
+	}{
+		"client":            {original, nil},
+		"client-with-error": {original, uncertain},
+		"refused":           {nil, uncertain},
+		"absent":            {nil, nil},
+	} {
 		clients := &ProfileClients{New: func(got ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
 			if got != sealed || grant == nil || dispatch == nil {
 				t.Fatal(name, "sealed selection or grants replaced")
@@ -40,8 +49,14 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	s := testSelection()
 	allow := func(context.Context, task.Binding) error { return nil }
-	for name, q := range map[string]InterruptQualification{"granted": authorityInterrupt(s), "absent": {}} {
-		sealed := ProfileSelection{Selection: s, Interrupt: q}
+	for name, q := range map[string]InterruptQualification{
+		"granted": authorityInterrupt(s),
+		"absent":  {},
+	} {
+		sealed := ProfileSelection{
+			Selection: s,
+			Interrupt: q,
+		}
 		handle, err := NewNative().Clients.Open(sealed, allow, fixtureDispatchCheck)
 		if err != nil || handle.(*Client).interrupt != q {
 			t.Fatal(name, "native client lost or invented the grant", err)
@@ -52,7 +67,10 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	}
 	crossed := authorityInterrupt(s)
 	crossed.Selection.SocketPath = "/other/socket"
-	if handle, err := NewNative().Clients.Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, domain.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(ProfileSelection{
+		Selection: s,
+		Interrupt: crossed,
+	}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("unbound grant built a client", err)
 	}
 }

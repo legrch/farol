@@ -9,7 +9,19 @@ import (
 
 // takings are documents made of rich, by what each of them does to it.
 type takings struct {
-	d, renamed, removed, empty, read, silent, fewer, forgotten, another, updated, unnamed, unchecked, broken *document.Object
+	d         *document.Object
+	renamed   *document.Object
+	removed   *document.Object
+	empty     *document.Object
+	read      *document.Object
+	silent    *document.Object
+	fewer     *document.Object
+	forgotten *document.Object
+	another   *document.Object
+	updated   *document.Object
+	unnamed   *document.Object
+	unchecked *document.Object
+	broken    *document.Object
 }
 
 func takingsOf(t *testing.T) takings {
@@ -53,8 +65,9 @@ func TestTakesAwayCountsWhateverElseIsGiven(t *testing.T) {
 	m := takingsOf(t)
 	full := crowded(m.d)
 	for name, row := range map[string]struct {
-		before, candidate *document.Object
-		want              bool
+		before    *document.Object
+		candidate *document.Object
+		want      bool
 	}{
 		"the same":                    {m.d, m.d, false},
 		"the same, too many to weigh": {full, crowded(m.d), false},
@@ -82,8 +95,9 @@ func TestOnlyTakesGivesNothingBeside(t *testing.T) {
 	full := crowded(m.d)
 	unrouted := m.d.With("nativeHosts.taskRoute", nil)
 	for name, row := range map[string]struct {
-		before, candidate *document.Object
-		want              bool
+		before    *document.Object
+		candidate *document.Object
+		want      bool
 	}{
 		"the same":                         {m.d, m.d, false},
 		"read only":                        {m.d, m.read, true},
@@ -109,8 +123,9 @@ func TestOnlyTakesGivesNothingBeside(t *testing.T) {
 func TestSameChoiceHoldsOnlyWhatWasHeld(t *testing.T) {
 	m := takingsOf(t)
 	for name, row := range map[string]struct {
-		before, after *document.Object
-		want          bool
+		before *document.Object
+		after  *document.Object
+		want   bool
 	}{
 		"the same":     {m.d, m.d, true},
 		"forgotten":    {m.d, m.forgotten, true},
@@ -132,8 +147,9 @@ func TestTakenByChoiceLeavesALostCheck(t *testing.T) {
 		t.Fatal("a lost check takes something away")
 	}
 	for name, row := range map[string]struct {
-		before, candidate *document.Object
-		want              bool
+		before    *document.Object
+		candidate *document.Object
+		want      bool
 	}{
 		"the same":            {m.d, m.d, false},
 		"a lost check":        {m.d, m.unchecked, false},
@@ -150,13 +166,17 @@ func TestTakenByChoiceLeavesALostCheck(t *testing.T) {
 
 func TestAReductionIsWhatItLeavesOfADocument(t *testing.T) {
 	m := takingsOf(t)
-	chosen := Reduction{Before: m.d, Lowered: m.read}
+	chosen := Reduction{
+		Before:  m.d,
+		Lowered: m.read,
+	}
 	whole := Reduction{Lowered: m.read}
 	unknown := Reduction{}
 	for name, row := range map[string]struct {
-		taken       Reduction
-		saved, want *document.Object
-		takes       bool
+		taken Reduction
+		saved *document.Object
+		want  *document.Object
+		takes bool
 	}{
 		"not saved":               {chosen, m.d, m.read, true},
 		"saved":                   {chosen, m.read, m.read, false},
@@ -179,22 +199,41 @@ func TestAReductionIsWhatItLeavesOfADocument(t *testing.T) {
 
 func TestReductionsAreTheSameByWhatTheyTake(t *testing.T) {
 	m := takingsOf(t)
-	chosen := Reduction{Before: m.d, Lowered: m.read}
+	chosen := Reduction{
+		Before:  m.d,
+		Lowered: m.read,
+	}
 	for name, row := range map[string]struct {
-		a, b Reduction
+		a    Reduction
+		b    Reduction
 		want bool
 	}{
-		"itself":                {chosen, chosen, true},
-		"over another document": {chosen, Reduction{Before: m.renamed, Lowered: m.renamed.With("computer.workspaces", m.read.List("computer.workspaces"))}, true},
-		"more taken":            {chosen, Reduction{Before: m.d, Lowered: m.empty}, false},
-		"less taken":            {Reduction{Before: m.d, Lowered: m.empty}, chosen, false},
+		"itself": {chosen, chosen, true},
+		"over another document": {chosen, Reduction{
+			Before:  m.renamed,
+			Lowered: m.renamed.With("computer.workspaces", m.read.List("computer.workspaces")),
+		}, true},
+		"more taken": {chosen, Reduction{
+			Before:  m.d,
+			Lowered: m.empty,
+		}, false},
+		"less taken": {Reduction{
+			Before:  m.d,
+			Lowered: m.empty,
+		}, chosen, false},
 		"both unknown":          {Reduction{}, Reduction{}, true},
 		"one unknown":           {Reduction{}, chosen, false},
 		"the other unknown":     {chosen, Reduction{}, false},
 		"one without Before":    {chosen, Reduction{Lowered: m.read}, false},
 		"both without Before":   {Reduction{Lowered: m.read}, Reduction{Lowered: m.read}, true},
 		"other documents whole": {Reduction{Lowered: m.read}, Reduction{Lowered: m.empty}, false},
-		"cannot be laid over":   {Reduction{Before: m.broken, Lowered: m.read}, Reduction{Before: m.broken, Lowered: m.read}, false},
+		"cannot be laid over": {Reduction{
+			Before:  m.broken,
+			Lowered: m.read,
+		}, Reduction{
+			Before:  m.broken,
+			Lowered: m.read,
+		}, false},
 	} {
 		if got := row.a.Same(row.b); got != row.want {
 			t.Error(name, got)

@@ -11,8 +11,9 @@ import (
 
 func TestAppendChecksTheSourceAgainstTheSlot(t *testing.T) {
 	for _, tc := range []struct {
-		slot         identity.Client
-		name, answer string
+		slot   identity.Client
+		name   string
+		answer string
 	}{
 		{identity.ChatGPT, "ChatGPT", "kept"},
 		{identity.ClaudeLocal, "Claude", "kept"},

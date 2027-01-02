@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -19,7 +19,7 @@ func TestAClosingSessionAnswersInOrder(t *testing.T) {
 		held := make(chan struct{})
 		entered := make(chan struct{})
 		e.call = func(ctx context.Context, _ []byte) []byte {
-			return shown(e.session.Gate.Pass(ctx, &work{run: func(context.Context, capability.ToolAttempt) *document.Object {
+			return shown(e.session.Gate.Pass(ctx, &work{run: func(context.Context, capabilityport.ToolAttempt) *document.Object {
 				entered <- struct{}{}
 				<-held
 				return said("ok", "")
@@ -60,9 +60,9 @@ func TestAClosingSessionAnswersInOrder(t *testing.T) {
 func TestOutcomesAreToldInTheOrderTheyCame(t *testing.T) {
 	session, e, _ := started(t)
 	e.call = func(ctx context.Context, arguments []byte) []byte {
-		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capabilityport.ToolAttempt) *document.Object {
 			for range len(arguments) {
-				_, _ = e.session.Member.Call(ctx, client.MemberCall{})
+				_, _ = e.session.Member.Call(ctx, clientport.MemberCall{})
 			}
 			return said("ok", "")
 		}}))
@@ -102,9 +102,9 @@ func TestOutcomesAreToldInTheOrderTheyCame(t *testing.T) {
 func TestCallsReachTheEngineInTheClientsOrder(t *testing.T) {
 	session, e, _ := started(t)
 	e.call = func(ctx context.Context, arguments []byte) []byte {
-		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+		return shown(e.session.Gate.Pass(ctx, &work{run: func(ctx context.Context, _ capabilityport.ToolAttempt) *document.Object {
 			for range len(arguments) {
-				_, _ = e.session.Member.Call(ctx, client.MemberCall{})
+				_, _ = e.session.Member.Call(ctx, clientport.MemberCall{})
 			}
 			return said("ok", "")
 		}}))
@@ -155,10 +155,13 @@ func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
 	out := make(chan string, 1)
 	go func() {
 		// The tool reaches the connection with the context of its work.
-		out <- string(shown(e.session.Gate.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
-			_, _ = e.session.Member.Call(ctx, client.MemberCall{Method: "one"})
-			return said("ok", "")
-		}})))
+		out <- string(shown(e.session.Gate.Pass(call.ctx, &work{
+			effect: true,
+			run: func(ctx context.Context, _ capabilityport.ToolAttempt) *document.Object {
+				_, _ = e.session.Member.Call(ctx, clientport.MemberCall{Method: "one"})
+				return said("ok", "")
+			},
+		})))
 	}()
 	asked := <-e.requests
 	select {
@@ -192,9 +195,12 @@ func TestAnUndeliveredEffectHasNoKnownOutcome(t *testing.T) {
 	} {
 		session, e, _ := started(t)
 		e.call = func(ctx context.Context, _ []byte) []byte {
-			return shown(e.session.Gate.Pass(ctx, &work{effect: c.effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
-				return said(c.status, "")
-			}}))
+			return shown(e.session.Gate.Pass(ctx, &work{
+				effect: c.effect,
+				run: func(context.Context, capabilityport.ToolAttempt) *document.Object {
+					return said(c.status, "")
+				},
+			}))
 		}
 		call := session.Enter("tool", nil)
 		run(call)
@@ -221,7 +227,10 @@ func TestAPanicOfTheToolsIsAProblemAndEndsTheCall(t *testing.T) {
 func TestAPanicAfterAnEffectLeavesItUnresolved(t *testing.T) {
 	session, e, _ := started(t)
 	e.call = func(ctx context.Context, _ []byte) []byte {
-		e.session.Gate.Pass(ctx, &work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object { return said("ok", "") }})
+		e.session.Gate.Pass(ctx, &work{
+			effect: true,
+			run:    func(context.Context, capabilityport.ToolAttempt) *document.Object { return said("ok", "") },
+		})
 		panic("secret")
 	}
 	if got := run(session.Enter("tool", nil)); got != problem {

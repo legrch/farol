@@ -70,8 +70,9 @@ func TestTryLockTakesOnlyAFreePlainOwnFile(t *testing.T) {
 
 func TestReadHealthURLMatchesTypeScript(t *testing.T) {
 	var rows []struct {
-		Content, Code string
-		Base          *string
+		Content string
+		Code    string
+		Base    *string
 	}
 	golden(t, "tunnel-endpoint.json", &rows)
 	if len(rows) == 0 {

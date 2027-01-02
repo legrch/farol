@@ -4,10 +4,11 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // ObserveRoot reopens one already selected physical root without following any
@@ -20,7 +21,10 @@ func ObserveRoot(ctx context.Context, selected workspace.Root) (workspace.Root, 
 	if err := cancelled(ctx); err != nil {
 		return workspace.Root{}, err
 	}
-	place := client.Descriptor{Root: selected.Path, ApprovedRoot: selected}
+	place := clientport.Descriptor{
+		Root:         selected.Path,
+		ApprovedRoot: selected,
+	}
 	fd, err := openRoot(place)
 	if err != nil {
 		return workspace.Root{}, err
@@ -40,7 +44,8 @@ func ObserveRoot(ctx context.Context, selected workspace.Root) (workspace.Root, 
 		return workspace.Root{}, err
 	}
 	return workspace.Root{
-		Path: selected.Path, Device: strconv.FormatUint(uint64(opened.Dev), 10),
-		Inode: strconv.FormatUint(uint64(opened.Ino), 10),
+		Path:   selected.Path,
+		Device: strconv.FormatUint(uint64(opened.Dev), 10),
+		Inode:  strconv.FormatUint(uint64(opened.Ino), 10),
 	}, nil
 }

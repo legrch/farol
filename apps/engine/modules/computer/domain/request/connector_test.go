@@ -40,7 +40,10 @@ func TestEveryChangeOfTheConnectorRecordNamesItsRule(t *testing.T) {
 
 func TestAKeyFenceRequiresTheComputerAndRevisionOfItsBinding(t *testing.T) {
 	d := first(t)
-	binding := &connector.KeyBinding{Revision: 7, ComputerID: d.Text("computer.computerId")}
+	binding := &connector.KeyBinding{
+		Revision:   7,
+		ComputerID: d.Text("computer.computerId"),
+	}
 	fence := KeyBegun(binding)
 	if fence.Revision == nil || *fence.Revision != 7 || !fence.Required(d) || fence.Required(nil) {
 		t.Fatalf("%+v", fence)

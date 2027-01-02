@@ -16,10 +16,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
 type stored struct {
@@ -66,19 +66,53 @@ func main() {
 	}
 	chat := filepath.Join(userData, "farol-state", "go-core", "chat")
 	must(unix.Lstat(chat, &physical))
-	root := result.Root{Path: chat, ProfileID: profileID, Identity: journal.Root{Device: uint64(physical.Dev), Inode: uint64(physical.Ino), OwnerUID: physical.Uid}}
+	root := resultrepo.Root{
+		Path:      chat,
+		ProfileID: profileID,
+		Identity: journal.Root{
+			Device:   uint64(physical.Dev),
+			Inode:    uint64(physical.Ino),
+			OwnerUID: physical.Uid,
+		},
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	owner, err := result.NewNative(ctx, ctx, root, journal.Scope{ProfileID: profileID, BackendGeneration: generation}, result.TextLimits(), "open")
+	owner, err := resultrepo.NewNative(ctx, ctx, root, journal.Scope{
+		ProfileID:         profileID,
+		BackendGeneration: generation,
+	}, resultrepo.TextLimits(), "open")
 	must(err)
 	// Never remove/repair a prior unknown fence or retry a failed publication.
 	records := make([]stored, 0, 33)
 	for i := 1; i <= 33; i++ {
 		text := fmt.Sprintf("Synthetic stored reply %02d\n<script>plain text only</script>\nOutcome remains unconfirmed. ✓", i)
-		q := repo.RetainRequest{Binding: turn.TurnBinding{ProfileID: profileID, BackendGeneration: generation, OwnerID: "owner-desktop", SessionID: "fixture-session", TaskID: "fixture-task", TaskEpoch: 1, ParticipantID: "fixture-participant", TurnID: fmt.Sprintf("fixture-turn-%d", i), OperationID: fmt.Sprintf("fixture-result-operation-%d", i), TurnGeneration: 1}, Result: turn.Result{ID: fmt.Sprintf("fixture-result-%d", i), Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte(text)}
+		q := repoport.RetainRequest{
+			Binding: turn.TurnBinding{
+				ProfileID:         profileID,
+				BackendGeneration: generation,
+				OwnerID:           "owner-desktop",
+				SessionID:         "fixture-session",
+				TaskID:            "fixture-task",
+				TaskEpoch:         1,
+				ParticipantID:     "fixture-participant",
+				TurnID:            fmt.Sprintf("fixture-turn-%d", i),
+				OperationID:       fmt.Sprintf("fixture-result-operation-%d", i),
+				TurnGeneration:    1,
+			},
+			Result: turn.Result{
+				ID:      fmt.Sprintf("fixture-result-%d", i),
+				Outcome: turn.Completed,
+				Code:    "COMPLETED",
+			},
+			Payload: []byte(text),
+		}
 		receipt, err := owner.Retain(ctx, q)
 		must(err)
-		records = append(records, stored{Operation: q.Binding.OperationID, Digest: hex.EncodeToString(receipt.Publication.Digest[:]), Text: text})
+		records = append(records, stored{
+			Operation: q.Binding.OperationID,
+			Digest:    hex.EncodeToString(receipt.Publication.Digest[:]),
+			Text:      text,
+		})
 	}
 	must(owner.Fence(ctx))
 	must(owner.Close())
@@ -97,13 +131,18 @@ func main() {
 		must(err)
 		keys[string(digest)] = strings.TrimSuffix(filepath.Base(name), ".commit")
 	}
-	archive := result.NewArchive(root, result.ArchiveOptions{})
+	archive := resultrepo.NewArchive(root, resultrepo.ArchiveOptions{})
 	for i := range records {
 		var digest [32]byte
 		_, err := hex.Decode(digest[:], []byte(records[i].Digest))
 		must(err)
 		records[i].Key = keys[records[i].Digest]
-		reply, err := archive.ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: profileID, OwnerID: "owner-desktop", Key: records[i].Key, Digest: digest})
+		reply, err := archive.ReadStoredReply(ctx, repoport.ArchiveReadSelection{
+			ProfileID: profileID,
+			OwnerID:   "owner-desktop",
+			Key:       records[i].Key,
+			Digest:    digest,
+		})
 		must(err)
 		if reply.Summary.OperationID != records[i].Operation || reply.Text != records[i].Text {
 			panic("stored observation differs from the original Retain receipt")

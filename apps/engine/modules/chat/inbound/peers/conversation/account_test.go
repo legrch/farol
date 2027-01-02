@@ -10,14 +10,27 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
-type accountClock struct{ now uint64 }
+type accountClock struct {
+	now uint64
+}
 
 func (c *accountClock) NowMillis() uint64 { return c.now }
 
 func TestAccountGrantIsCurrentOnlyForItsScopeApprovalAndPrincipal(t *testing.T) {
 	ctx := context.Background()
-	scope := AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	seen := AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	scope := AccountScope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+	}
+	seen := AccountSnapshot{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 	account, err := NewAccount(scope, &sync.Mutex{}, &accountClock{now: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -59,8 +72,19 @@ func TestAccountGrantIsCurrentOnlyForItsScopeApprovalAndPrincipal(t *testing.T) 
 // A policy refusal is typed so a consumer can tell it from an unknown outcome.
 func TestAccountRefusalsAreKnown(t *testing.T) {
 	ctx := context.Background()
-	scope := AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	seen := AccountSnapshot{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	scope := AccountScope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+	}
+	seen := AccountSnapshot{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 	account, err := NewAccount(scope, &sync.Mutex{}, &accountClock{now: 100})
 	if err != nil {
 		t.Fatal(err)

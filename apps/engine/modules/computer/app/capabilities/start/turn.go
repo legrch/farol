@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -88,7 +88,7 @@ const (
 )
 
 // refusedEarlierClient is the tunnel owner's code as an answer spells it.
-const refusedEarlierClient = domain.ConnectorRefusal(client.TunnelEarlierClient)
+const refusedEarlierClient = domain.ConnectorRefusal(clientport.TunnelEarlierClient)
 
 // unconfirmed is the code of a halt that asked something and was not confirmed.
 func (h halting) unconfirmed() domain.ConnectorRefusal {
@@ -101,7 +101,7 @@ func (h halting) unconfirmed() domain.ConnectorRefusal {
 // earlierClient says that err is the tunnel owner's word for a client it does
 // not own, which holds the lock.
 func earlierClient(err error) bool {
-	return err != nil && code(err) == client.TunnelEarlierClient
+	return err != nil && code(err) == clientport.TunnelEarlierClient
 }
 
 // ended is what a halt which asked something came to.
@@ -139,7 +139,10 @@ func stopEnd(end halting) connectorEnd {
 	if end == haltConfirmed {
 		return connectorEnd{}
 	}
-	return connectorEnd{code: string(end.unconfirmed()), lost: true}
+	return connectorEnd{
+		code: string(end.unconfirmed()),
+		lost: true,
+	}
 }
 
 // take gets the one turn of a halt, waiting for another's until ctx ends. A free
@@ -229,7 +232,10 @@ func (s *Capability) ordered(until context.Context, asked order, seen *connector
 	}
 	// Whatever this halt comes to is the end of the starts that await one.
 	defer func() { s.endLeft(end) }()
-	session := capability.CloseOrder{Ended: asked.ended, OriginalStopParent: asked.parent}
+	session := capabilityport.CloseOrder{
+		Ended:              asked.ended,
+		OriginalStopParent: asked.parent,
+	}
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this
 	// lifetime that nobody confirmed still has to be. An admitted original stop

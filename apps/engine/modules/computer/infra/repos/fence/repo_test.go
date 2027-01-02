@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"golang.org/x/sys/unix"
@@ -101,7 +101,10 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	if removed, err := elsewhere.Remove("b"); removed || err == nil {
 		t.Fatal("removed through a link")
 	}
-	if err := files.Rename(repo.RenameParams{From: "b", To: "c"}); err != nil {
+	if err := files.Rename(repoport.RenameParams{
+		From: "b",
+		To:   "c",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if found, err := files.Exists("c"); !found || err != nil {
@@ -126,7 +129,13 @@ func unclosable(r *Repo) error {
 // A change that reached the directory is unknown whatever fails after it, the
 // closing of the directory included: a caller cannot make it a refusal.
 func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
-	record := fence.Record{Operation: fence.Operation{ID: "op", Task: "task"}, RaisedAt: "2026-01-01T00:00:00.000Z"}
+	record := fence.Record{
+		Operation: fence.Operation{
+			ID:   "op",
+			Task: "task",
+		},
+		RaisedAt: "2026-01-01T00:00:00.000Z",
+	}
 	for name, test := range map[string]struct {
 		change func(*Repo) error
 		left   func(*Repo) string
@@ -134,15 +143,24 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 	}{
 		"write": {change: func(r *Repo) error { return r.Write(record) },
 			left: func(r *Repo) string { return fence.Name("op") }},
-		"rename": {change: func(r *Repo) error { return r.Rename(repo.RenameParams{From: "there", To: "moved"}) },
+		"rename": {change: func(r *Repo) error {
+			return r.Rename(repoport.RenameParams{
+				From: "there",
+				To:   "moved",
+			})
+		},
 			left: func(*Repo) string { return "moved" }},
-		"remove": {change: func(r *Repo) error {
-			removed, err := r.Remove("there")
-			if !removed {
-				t.Error("the removal was not reported")
-			}
-			return err
-		}, left: func(*Repo) string { return "there" }, gone: true},
+		"remove": {
+			change: func(r *Repo) error {
+				removed, err := r.Remove("there")
+				if !removed {
+					t.Error("the removal was not reported")
+				}
+				return err
+			},
+			left: func(*Repo) string { return "there" },
+			gone: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := fixture(t)

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -78,7 +78,7 @@ func TestCloseUnusedLaunchStartsNothingAndNeedsNoBudget(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, lifetime := range []context.Context{context.Background(), ctx} {
-		agents := agent.New(lifetime, w.dependencies())
+		agents := agentcap.New(lifetime, w.dependencies())
 		if err := agents.Close(ctx); err != nil {
 			t.Fatal(err)
 		}

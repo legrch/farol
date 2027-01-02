@@ -44,17 +44,27 @@ func exitDetails(state *os.ProcessState) exit {
 		return exit{}
 	}
 	if status.Signaled() {
-		return exit{Signal: int(status.Signal()), Waited: true}
+		return exit{
+			Signal: int(status.Signal()),
+			Waited: true,
+		}
 	}
 	if status.Exited() {
 		code := status.ExitStatus()
-		return exit{Code: &code, Waited: true}
+		return exit{
+			Code:   &code,
+			Waited: true,
+		}
 	}
 	return exit{}
 }
 
-type nativeBoundary struct{ qualification Qualification }
-type nativeChild struct{ command *exec.Cmd }
+type nativeBoundary struct {
+	qualification Qualification
+}
+type nativeChild struct {
+	command *exec.Cmd
+}
 
 func (n nativeBoundary) Start(ctx context.Context, command Command, check func(context.Context) error, stdout, stderr io.Writer) (owned, error) {
 	if ctx == nil || ctx.Err() != nil || check == nil {

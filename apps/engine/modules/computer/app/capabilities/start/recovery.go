@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -20,11 +20,11 @@ import (
 // the closure's own word, empty where the session was not closed.
 func (s *Capability) recover(
 	ctx context.Context, original transport, observed func() bool, resumed func(context.Context) func() bool,
-) (outcome capability.ConnectionAnswer, disposition string) {
+) (outcome capabilityport.ConnectionAnswer, disposition string) {
 	if observed == nil {
 		observed = func() bool { return true }
 	}
-	busy := func() (capability.ConnectionAnswer, string) {
+	busy := func() (capabilityport.ConnectionAnswer, string) {
 		return refused(domain.ErrConnectorAuthority), ""
 	}
 	// Registered before anything is asked, so that a withdraw from here on
@@ -56,10 +56,11 @@ func (s *Capability) recover(
 
 // transport is one admitted tunnel runtime as it was captured.
 type transport struct {
-	Binding                                 identity.Binding
-	Revision                                uint64
-	ComputerGeneration, ConnectorGeneration uint64
-	RuntimeGeneration                       string
+	Binding             identity.Binding
+	Revision            uint64
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+	RuntimeGeneration   string
 }
 
 // key correlates the one action a supervision takes on a runtime.
@@ -67,7 +68,7 @@ func (t transport) key() string {
 	return t.Binding.ProfileID + "/" + t.Binding.BackendGeneration + "/" + t.Binding.RuntimeID + "/" + t.RuntimeGeneration
 }
 
-func (a *attempt) recover(original transport, observed func() bool, resumed func(context.Context) func() bool, disposition *string) capability.ConnectionAnswer {
+func (a *attempt) recover(original transport, observed func() bool, resumed func(context.Context) func() bool, disposition *string) capabilityport.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	revision, stopped, current := original.Revision, false, observed
 	holds := func() bool { return current() && s.current(a.kept, original, revision, stopped, true) }
@@ -84,7 +85,10 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 	}
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: logFarol}, &a.seen)
+	closure, end := s.turned(a.ctx, order{
+		ended:  connector.EndedByLoss,
+		source: logFarol,
+	}, &a.seen)
 	if end == haltYielded {
 		return a.end(domain.ErrConnectorAuthority)
 	}
@@ -103,7 +107,10 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 		held.Connector.Generation != original.ConnectorGeneration {
 		return a.end(domain.ErrConnectorAuthority)
 	}
-	recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, deps.Now())))
+	recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{
+		Purpose:  connector.StopRequested,
+		Revision: &revision,
+	}, deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded)
 	}
@@ -150,7 +157,10 @@ func (s *Capability) steady(ctx context.Context) (connector.Settings, *document.
 	held, shown, known := s.held(ctx)
 	if !known || shown.Get("computer.pendingEdit") != nil || shown.Flag("setup.computer.outcomeUnknown") ||
 		held.Uncertain() || held.Connector.Credential != connector.CredentialStored ||
-		connector.AdmitStart(connector.Settings{}, connector.StartGate{OriginalStopClear: true, Fence: s.fence()}) != nil {
+		connector.AdmitStart(connector.Settings{}, connector.StartGate{
+			OriginalStopClear: true,
+			Fence:             s.fence(),
+		}) != nil {
 		return connector.Settings{}, nil, false
 	}
 	return held, shown, true
@@ -175,8 +185,13 @@ func (s *Capability) capture(ctx context.Context) (transport, bool) {
 		binding.ConnectorGeneration != strconv.FormatUint(held.Connector.Generation, 10) {
 		return transport{}, false
 	}
-	return transport{Binding: binding, Revision: held.Revision, ComputerGeneration: held.Computer.Generation,
-		ConnectorGeneration: held.Connector.Generation, RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration}, true
+	return transport{
+		Binding:             binding,
+		Revision:            held.Revision,
+		ComputerGeneration:  held.Computer.Generation,
+		ConnectorGeneration: held.Connector.Generation,
+		RuntimeGeneration:   held.Connector.Runtime.RuntimeGeneration,
+	}, true
 }
 
 // free reports that nobody holds the reservation or the slot.

@@ -3,18 +3,21 @@ package write
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 func TestOnlyTheOwnLedgerIsComposed(t *testing.T) {
 	writer := Writer{}
 	c := New(Deps{Writer: func() Writer { return writer }})
-	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
+	for _, tc := range []struct {
+		records bool
+		joined  bool
+	}{{false, false}, {false, true}, {true, false}, {true, true}} {
 		writer = Writer{Joined: tc.joined}
 		if tc.records {
 			writer.Records = unreadRecords{}
 		}
-		want := repo.ConnectorLedger(nil)
+		want := repoport.ConnectorLedger(nil)
 		if tc.records && tc.joined {
 			want = unreadRecords{}
 		}

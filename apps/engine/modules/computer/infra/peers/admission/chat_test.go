@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -87,25 +87,46 @@ type control interface {
 	calls() int
 }
 type peerFixture struct {
-	peer                              peer.CurrentTaskAdmission
-	owner                             control
-	mismatch, unsettled, cancellation error
+	peer         peerport.CurrentTaskAdmission
+	owner        control
+	mismatch     error
+	unsettled    error
+	cancellation error
 }
 
 func selected() authority.Binding {
-	return authority.Binding{Identity: authority.Identity{OwnerID: "owner",
-		SessionID: "authority-session", TaskID: "selected-task", TaskEpoch: 9007199254740993},
-		ParticipantID: "participant", TurnID: "selected-turn"}
+	return authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "authority-session",
+			TaskID:    "selected-task",
+			TaskEpoch: 9007199254740993,
+		},
+		ParticipantID: "participant",
+		TurnID:        "selected-turn",
+	}
 }
 func selectedPeer() peerFixture {
 	b := selected()
-	current := admission.TaskBinding{OwnerID: b.OwnerID, SessionID: b.SessionID,
-		TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	owner := &sourceFixture[admission.TaskBinding]{binding: &current, callbacks: 1}
-	return peerFixture{peer: &Chat{current: owner}, owner: owner,
-		mismatch:     admission.Mismatch,
-		unsettled:    admission.Unsettled,
-		cancellation: admission.Cancelled}
+	current := admissionpeer.TaskBinding{
+		OwnerID:       b.OwnerID,
+		SessionID:     b.SessionID,
+		TaskID:        b.TaskID,
+		TaskEpoch:     b.TaskEpoch,
+		ParticipantID: b.ParticipantID,
+		TurnID:        b.TurnID,
+	}
+	owner := &sourceFixture[admissionpeer.TaskBinding]{
+		binding:   &current,
+		callbacks: 1,
+	}
+	return peerFixture{
+		peer:         &Chat{current: owner},
+		owner:        owner,
+		mismatch:     admissionpeer.Mismatch,
+		unsettled:    admissionpeer.Unsettled,
+		cancellation: admissionpeer.Cancelled,
+	}
 }
 func requireFailure(t *testing.T, err error, code, source string) {
 	t.Helper()
@@ -178,7 +199,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 			case "cancelled":
 				err, code, source = f.cancellation, "WORKSPACE_REQUEST_CANCELLED", "native-workspace"
 			case "future":
-				err = admission.Failure("FUTURE_OWNER_CODE")
+				err = admissionpeer.Failure("FUTURE_OWNER_CODE")
 			}
 			f.owner.fail(fmt.Errorf("wrapped owner failure: %w", err))
 			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
@@ -231,12 +252,12 @@ func TestProductionConstructorRequiresAPublishedOwnerButCreatesNoAdmission(t *te
 	}
 	// Non-nil published contracts without app owners can be wrapped, but cannot
 	// provide positive admission. Tests do not import neighbor app/domain/infra.
-	chat, err := NewChat(admission.New(nil))
+	chat, err := NewChat(admissionpeer.New(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var nilChat *Chat
-	for _, current := range []peer.CurrentTaskAdmission{chat, nilChat, &Chat{}} {
+	for _, current := range []peerport.CurrentTaskAdmission{chat, nilChat, &Chat{}} {
 		requireFailure(t, current.WithCurrent(context.Background(), func(*authority.Binding) error {
 			t.Fatal("construction became positive authority")
 			return nil
@@ -247,7 +268,9 @@ func TestProductionConstructorRequiresAPublishedOwnerButCreatesNoAdmission(t *te
 // All owners, qualification stages and native responses in this file are
 // in-memory injected doubles. Actual Computer app/contracts/lease code runs,
 // but no native filesystem, process, provider, durable owner or boot route does.
-type controlledClock struct{ now time.Time }
+type controlledClock struct {
+	now time.Time
+}
 
 func (c *controlledClock) Now() time.Time { return c.now }
 
@@ -268,7 +291,10 @@ func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect fun
 		return unavailable()
 	}
 	p, a := f.participant.Clone(), f.approval.Clone()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 
 type workspaceFixture struct {
@@ -295,21 +321,32 @@ func (f *workspaceFixture) observe() {
 		f.afterFirst()
 	}
 }
-func (f *workspaceFixture) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	f.observe()
 	if r.Workspace.Root != "/work" {
 		f.t.Fatal("foreign descriptor")
 	}
-	return &client.ReadResponse{Text: "fixture rules", Bytes: 13, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &clientport.ReadResponse{
+		Text:             "fixture rules",
+		Bytes:            13,
+		SHA256:           strings.Repeat("a", 64),
+		Physical:         testWitness,
+		ApprovedPhysical: testWitness,
+	}, nil
 }
-func (f *workspaceFixture) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+func (f *workspaceFixture) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	f.observe()
-	return &client.ListResponse{Binding: &client.DirectoryBinding{
-		RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		RelativePath:     r.RelativePath,
+		Root:             r.Workspace.Root,
+		ApprovedRoot:     r.Workspace.ApprovedRoot,
+		Physical:         testWitness,
+		ApprovedPhysical: testWitness,
+	}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *workspaceFixture) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (w *workspaceFixture) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -321,8 +358,8 @@ type readFixture struct {
 	peer      peerFixture
 	access    *snapshotFixture
 	clock     *controlledClock
-	execution *execution.Capability
-	lease     capability.Execution
+	execution *executioncap.Capability
+	lease     capabilityport.Execution
 	native    *workspaceFixture
 	reads     leasedReads
 }
@@ -332,26 +369,57 @@ func readonly(t *testing.T, operation string) readFixture {
 	f := selectedPeer()
 	clock := &controlledClock{now: time.UnixMilli(1700000000000)}
 	b := selected()
-	approval := authority.Approval{OwnerID: b.OwnerID, ComputerID: "computer", Generation: 3,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work",
-			Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+	approval := authority.Approval{
+		OwnerID:    b.OwnerID,
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
 		Capabilities: []authority.Capability{authority.Read, authority.List},
-		Network:      authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	grant, err := authority.Derive(approval, authority.Admission{Identity: b.Identity,
-		AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation,
-		Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work",
-			Mode: authority.Subtree, Access: authority.ReadAccess}},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    clock.Now().Add(time.Hour),
+	}
+	grant, err := authority.Derive(approval, authority.Admission{
+		Identity:           b.Identity,
+		AuthorityID:        "authority",
+		ComputerID:         approval.ComputerID,
+		ComputerGeneration: approval.Generation,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
 			Capabilities: []authority.Capability{authority.Read, authority.List},
-			Network:      authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Second)}}, clock.Now())
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    clock.Now().Add(time.Second),
+		},
+	}, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	participant, err := authority.Create(*grant, authority.ParticipantAdmission{
-		ParticipantID: b.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
+		ParticipantID:     b.ParticipantID,
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := &snapshotFixture{participant: *participant, approval: approval}
+	access := &snapshotFixture{
+		participant: *participant,
+		approval:    approval,
+	}
 	f.owner.onEntry(func() {
 		if !access.qualified {
 			t.Fatal("owner entered before simulated qualification")
@@ -361,8 +429,10 @@ func readonly(t *testing.T, operation string) readFixture {
 			t.Fatal("owner entered before Computer snapshot gate")
 		}
 	})
-	leased, err := execution.New(access, f.peer, clock, connector.ExecutionCeiling{
-		Participant: *participant, Approval: approval})
+	leased, err := executioncap.New(access, f.peer, clock, connector.ExecutionCeiling{
+		Participant: *participant,
+		Approval:    approval,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,16 +450,29 @@ func readonly(t *testing.T, operation string) readFixture {
 	if lease.Binding() != b || !lease.Deadline().Equal(clock.Now().Add(15*time.Second)) {
 		t.Fatal("lease lost fixed budget or selected binding")
 	}
-	native := &workspaceFixture{t: t, access: access, owner: f.owner}
-	route := &workspacefixture.Route{Files: native, Access: lease}
-	service := workspacesvc.New(workspacesvc.Deps{Clock: clock, Route: route.Current})
+	native := &workspaceFixture{
+		t:      t,
+		access: access,
+		owner:  f.owner,
+	}
+	route := &workspacefixture.Route{
+		Files:  native,
+		Access: lease,
+	}
+	service := workspacesvc.New(workspacesvc.Deps{
+		Clock: clock,
+		Route: route.Current,
+	})
 	return readFixture{f, access, clock, leased, lease, native, service}
 }
 func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()
 	switch operation {
 	case "read":
-		out, err := f.reads.Read(context.Background(), workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+		out, err := f.reads.Read(context.Background(), workspacesvc.ReadQuery{
+			WorkspaceID:  "work",
+			RelativePath: "README.md",
+		})
 		if err == nil && (out == nil || out.Text != "fixture rules") {
 			t.Fatal("wrong read fixture result")
 		}
@@ -401,7 +484,10 @@ func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 		}
 		return out != nil, disclosed(err)
 	case "bootstrap":
-		out, err := f.reads.Bootstrap(context.Background(), workspacesvc.BootstrapQuery{WorkspaceID: "work", RelativeDirectory: "."})
+		out, err := f.reads.Bootstrap(context.Background(), workspacesvc.BootstrapQuery{
+			WorkspaceID:       "work",
+			RelativeDirectory: ".",
+		})
 		if err == nil {
 			if out == nil || !out.Complete || len(out.Instructions) != 1 {
 				t.Fatal("wrong bootstrap fixture result")
@@ -524,4 +610,8 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{
+	Path:   "/work",
+	Device: "1",
+	Inode:  "2",
+}

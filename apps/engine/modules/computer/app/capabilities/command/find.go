@@ -1,9 +1,9 @@
 package command
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -12,15 +12,15 @@ import (
 // Find looks once at the ledger for the operation reader asks about. A record
 // this root does not own is Missing, a released one is Stored, and any other
 // found command is the live one.
-func (r *Capability) Find(operation string, reader capability.ProcessReader) (*capability.FoundCommand, error) {
+func (r *Capability) Find(operation string, reader capabilityport.ProcessReader) (*capabilityport.FoundCommand, error) {
 	c, _ := r.read()
 	if !c.ready() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	var err error
 	var retained *Attempt
-	var service capability.Process
-	var workspace client.ObservationWorkspace
+	var service capabilityport.Process
+	var workspace clientport.ObservationWorkspace
 	var kept *released
 	var facts process.Completion
 	stored := false
@@ -28,7 +28,7 @@ func (r *Capability) Find(operation string, reader capability.ProcessReader) (*c
 	if !scope.Host.Client.Valid() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt, exists := original(held, operation)
 		entry := held.Entry(operation)
 		switch {
@@ -52,14 +52,29 @@ func (r *Capability) Find(operation string, reader capability.ProcessReader) (*c
 		}
 	})
 	if stored {
-		return &capability.FoundCommand{Reader: c.guard(reader, operation, nil), Journal: c.d.Journal, Missing: true}, nil
+		return &capabilityport.FoundCommand{
+			Reader:  c.guard(reader, operation, nil),
+			Journal: c.d.Journal,
+			Missing: true,
+		}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	found := &capability.FoundCommand{Reader: c.guard(reader, operation, retained), Journal: c.d.Journal, Process: service, Workspace: workspace}
+	found := &capabilityport.FoundCommand{
+		Reader:    c.guard(reader, operation, retained),
+		Journal:   c.d.Journal,
+		Process:   service,
+		Workspace: workspace,
+	}
 	if kept != nil {
-		found.Stored = &capability.StoredCommand{Facts: facts, State: kept.state, Publication: kept.publication, Stdout: kept.stdout, Stderr: kept.stderr}
+		found.Stored = &capabilityport.StoredCommand{
+			Facts:       facts,
+			State:       kept.state,
+			Publication: kept.publication,
+			Stdout:      kept.stdout,
+			Stderr:      kept.stderr,
+		}
 		return found, nil
 	}
 	if service == nil || workspace == nil && !retained.full {

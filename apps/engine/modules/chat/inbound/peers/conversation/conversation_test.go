@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -16,20 +16,27 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	conversationapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
 // Source-only contract journey uses the actual facade, state owner, SSE encoder
 // and bounded backend-lifetime retainer. All browser effects are controlled
 // ports. No external Responses endpoint is claimed.
-type runningBrowser struct{ tab }
+type runningBrowser struct {
+	tab
+}
 
 func (*runningBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
-	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+	event := browser.Observation{
+		Binding:    r.Binding,
+		Sequence:   r.AfterSequence + 1,
+		UserTurnID: "user",
+		ReplyID:    "reply",
+	}
 	switch r.AfterSequence {
 	case 0:
 		event.Kind = browser.Accepted
@@ -51,7 +58,7 @@ func (*runningBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveRespon
 	}
 	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Input) {
+func runningFacade(t *testing.T) (*lifecyclecap.Capability, *runningBrowser, *trail, *memoryresults.Store, conversationpeer.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
@@ -59,11 +66,24 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
 	b, j := &runningBrowser{}, &trail{}
-	memory, err := memoryresults.New(context.Background(), chatRoot, journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, result.TextLimits())
+	memory, err := memoryresults.New(context.Background(), chatRoot, journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}, resultrepo.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecyclecap.New(context.Background(), journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          memory,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +92,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 
 // runningTurn is a turn that has been sent and has its first delta, with the
 // admission guard of the read intent it was promoted from.
-func runningTurn(t *testing.T) (*admission.Server, *served, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Binding) {
+func runningTurn(t *testing.T) (*admissionpeer.Server, *served, *runningBrowser, *trail, *memoryresults.Store, conversationpeer.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
@@ -100,7 +120,10 @@ func runningTurn(t *testing.T) (*admission.Server, *served, *runningBrowser, *tr
 }
 func observeTurn(t *testing.T, service *served) {
 	t.Helper()
-	if _, err := service.Observe(context.Background(), turnsvc.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
+	if _, err := service.Observe(context.Background(), turnsvc.ObserveCommand{
+		Handle:         "handle",
+		DeadlineMillis: 100,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,7 +145,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal("missing useful delta")
 	}
 	effects := 0
-	if err := current.WithCurrent(ctx, func(binding *admission.TaskBinding) error {
+	if err := current.WithCurrent(ctx, func(binding *admissionpeer.TaskBinding) error {
 		if binding == nil || binding.TurnID != bound.TurnID || binding.TaskEpoch != bound.TaskEpoch || binding.ParticipantID != bound.ParticipantID {
 			t.Fatal("wrong owner")
 		}
@@ -142,12 +165,36 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !reply.Complete || reply.Text != "Inspecting fixture; read result explained." || reply.Binding != toRetainBinding(bound) || reply.ProviderConversationID != "conversation" || reply.ProviderUserTurnID != "user" || reply.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", reply, err)
 	}
-	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: turn.Result{ID: reply.ResultID, Outcome: turn.Completed, Code: reply.Code}, Payload: []byte("changed bytes")}
+	request := repoport.RetainRequest{
+		Binding: toRetainBinding(bound),
+		Result: turn.Result{
+			ID:      reply.ResultID,
+			Outcome: turn.Completed,
+			Code:    reply.Code,
+		},
+		Payload: []byte("changed bytes"),
+	}
 	chosen := reply.Requested
 	observed := fixtureFacts(chosen).Projection()
-	request.Conversation = conversation.Retained{ProviderConversationID: reply.ProviderConversationID, ProviderUserTurnID: reply.ProviderUserTurnID, ProviderReplyID: reply.ProviderReplyID, Requested: chosen, Observed: observed, Complete: true,
-		Evidence: selection.Evidence{Requested: chosen, Admitted: chosen, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
-	if _, err := m.Retain(ctx, request); !errors.Is(err, result.Conflict) {
+	request.Conversation = conversation.Retained{
+		ProviderConversationID: reply.ProviderConversationID,
+		ProviderUserTurnID:     reply.ProviderUserTurnID,
+		ProviderReplyID:        reply.ProviderReplyID,
+		Requested:              chosen,
+		Observed:               observed,
+		Complete:               true,
+		Evidence: selection.Evidence{
+			Requested:         chosen,
+			Admitted:          chosen,
+			Observed:          observed,
+			ResolutionSource:  "unknown",
+			AdmissionSource:   "chat-policy",
+			PinnedSource:      "configured-pinned-scope",
+			ObservationSource: "field-facts",
+			EvidenceID:        "witness",
+		},
+	}
+	if _, err := m.Retain(ctx, request); !errors.Is(err, resultrepo.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
 	}
 	request.Payload = []byte(reply.Text)
@@ -160,12 +207,15 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatalf("frames=%d %v", len(frames), err)
 	}
 	for _, frame := range frames {
-		if _, err := service.AcknowledgeFrame(ctx, turnsvc.AcknowledgeFrameCommand{Handle: "handle", Sequence: frame.Sequence}); err != nil {
+		if _, err := service.AcknowledgeFrame(ctx, turnsvc.AcknowledgeFrameCommand{
+			Handle:   "handle",
+			Sequence: frame.Sequence,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Admission is absent at terminal; an old opaque handle is never a new grant.
-	if err := current.WithCurrent(ctx, func(binding *admission.TaskBinding) error {
+	if err := current.WithCurrent(ctx, func(binding *admissionpeer.TaskBinding) error {
 		if binding != nil {
 			t.Fatal("terminal admission reused")
 		}
@@ -174,13 +224,27 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
-	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: "handle", ResultID: reply.ResultID}); err != nil {
+	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+		Handle:   "handle",
+		ResultID: reply.ResultID,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if effects != 1 || b.sends != 1 || j.revision == 0 {
 		t.Fatal("duplicate effects")
 	}
 }
-func toRetainBinding(b conversationapi.Binding) turn.TurnBinding {
-	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func toRetainBinding(b conversationpeer.Binding) turn.TurnBinding {
+	return turn.TurnBinding{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+		TaskID:            b.TaskID,
+		TaskEpoch:         b.TaskEpoch,
+		ParticipantID:     b.ParticipantID,
+		TurnID:            b.TurnID,
+		OperationID:       b.OperationID,
+		TurnGeneration:    b.TurnGeneration,
+	}
 }

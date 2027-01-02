@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -24,10 +24,39 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 		name string
 		op   mutation.Operation
 	}{
-		{name: "create", op: mutation.Write{RelativePath: "created.md", Content: "new"}},
-		{name: "replace", op: mutation.Write{RelativePath: "existing.md", Content: "new", ExpectedSHA256: func() *string { hash := digest.Of([]byte("seed\n")); return &hash }()}},
-		{name: "edit", op: mutation.Edit{RelativePath: "existing.md", ExpectedSHA256: digest.Of([]byte("seed\n")), Edits: []mutation.TextEdit{{OldText: "seed", NewText: "changed"}}}},
-		{name: "nested parents", op: mutation.Write{RelativePath: "nested/deeper/created.md", Content: "new"}},
+		{
+			name: "create",
+			op: mutation.Write{
+				RelativePath: "created.md",
+				Content:      "new",
+			},
+		},
+		{
+			name: "replace",
+			op: mutation.Write{
+				RelativePath:   "existing.md",
+				Content:        "new",
+				ExpectedSHA256: func() *string { hash := digest.Of([]byte("seed\n")); return &hash }(),
+			},
+		},
+		{
+			name: "edit",
+			op: mutation.Edit{
+				RelativePath:   "existing.md",
+				ExpectedSHA256: digest.Of([]byte("seed\n")),
+				Edits: []mutation.TextEdit{{
+					OldText: "seed",
+					NewText: "changed",
+				}},
+			},
+		},
+		{
+			name: "nested parents",
+			op: mutation.Write{
+				RelativePath: "nested/deeper/created.md",
+				Content:      "new",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := fixture(t)
@@ -37,8 +66,8 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 			}
 
 			beforePublishCalls, publicationCalls := 0, 0
-			req := client.MutationRequest{
-				Workspace: client.MutationDescriptor{
+			req := clientport.MutationRequest{
+				Workspace: clientport.MutationDescriptor{
 					WorkspaceID:  d.WorkspaceID,
 					Root:         d.Root,
 					ApprovedRoot: d.ApprovedRoot,

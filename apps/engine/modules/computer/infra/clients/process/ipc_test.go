@@ -35,9 +35,10 @@ func TestWatchdogReceiveFragmentedOutput(t *testing.T) {
 func TestWatchdogReceiveFragmentationStillBoundsOutput(t *testing.T) {
 	id := strings.Repeat("a", 64)
 	for _, tc := range []struct {
-		name, frame string
-		initial     int
-		limited     bool
+		name    string
+		frame   string
+		initial int
+		limited bool
 	}{
 		{"overflow", `{"type":"stdout","id":"` + id + `","data":"AP8="}`, process.MaximumOutput - 1, true},
 		{"empty", `{"type":"stdout","id":"` + id + `","data":""}`, 0, false},
@@ -151,7 +152,10 @@ func TestWatchdogErrorFencesTheDecoder(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		if child.send(ctx, watchdogControl{Type: "start", ID: id}) == nil || child.Kill() == nil || child.Kill() == nil || channel.written != 0 ||
+		if child.send(ctx, watchdogControl{
+			Type: "start",
+			ID:   id,
+		}) == nil || child.Kill() == nil || child.Kill() == nil || channel.written != 0 ||
 			child.event([]byte(`{"type":"ready","id":"`+id+`"}`)) == nil {
 			t.Fatal("a fenced decoder went on", reason)
 		}

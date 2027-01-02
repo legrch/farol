@@ -3,8 +3,8 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -15,7 +15,8 @@ import (
 )
 
 var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
-	Response: "ChatStarted", Ended: unstarted,
+	Response: "ChatStarted",
+	Ended:    unstarted,
 }
 
 // refused is a start that admitted nothing.
@@ -34,19 +35,33 @@ func unstarted(*wire.ChatStart) error {
 func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnStarted, error) {
 	operation := invocation.Operation(ctx)
 	if !envelope.ValidID(operation) {
-		return nil, capability.ErrOperationRefused
+		return nil, capabilityport.ErrOperationRefused
 	}
 	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return nil, refused("chat_start_selection_invalid")
 	}
 	requested, o := in.GetRequested(), in.GetObservation()
-	out, err := s.turns.Start(ctx, turn.StartCommand{
-		OperationID: operation, SessionID: in.GetSessionId(), Prompt: in.GetPrompt(),
+	out, err := s.turns.Start(ctx, turnsvc.StartCommand{
+		OperationID:           operation,
+		SessionID:             in.GetSessionId(),
+		Prompt:                in.GetPrompt(),
 		ConfirmedPrincipalKey: in.GetConfirmedPrincipalKey(),
-		Policy:                policy, Profiles: profiles,
-		Request:     selection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
-		Observation: approval.AccountObservation{State: o.GetState(), Source: o.GetSource(), PrincipalKey: o.GetPrincipalKey(), ObservedAtMillis: o.GetObservedAtMillis(), ExpiresAtMillis: o.GetExpiresAtMillis()},
+		Policy:                policy,
+		Profiles:              profiles,
+		Request: selection.ModelRequest{
+			Harness:       requested.Harness,
+			Model:         requested.Model,
+			Effort:        requested.Effort,
+			RequestedMode: requested.Mode,
+		},
+		Observation: approval.AccountObservation{
+			State:            o.GetState(),
+			Source:           o.GetSource(),
+			PrincipalKey:     o.GetPrincipalKey(),
+			ObservedAtMillis: o.GetObservedAtMillis(),
+			ExpiresAtMillis:  o.GetExpiresAtMillis(),
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -60,5 +75,10 @@ func Started(running *chatv1.TurnHandle, capture selection.Capture) *chatv1.Turn
 	// The resolution is of the captured selection.
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
-	return &chatv1.TurnStarted{Handle: running, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
+	return &chatv1.TurnStarted{
+		Handle:     running,
+		Selection:  selected(capture.Selection),
+		Resolution: resolved(resolution),
+		Required:   controlled(capture.Required),
+	}
 }

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -130,17 +130,24 @@ func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
 // owner is what the key's service asks beside the file: a record in memory that
 // keeps the real rules, and no client.
 type owner struct {
-	capability.SettingsRecord
+	capabilityport.SettingsRecord
 	document *document.Object
 }
 
 func (o *owner) Record(_ context.Context, change request.Change) connector.Recorded {
 	next, err := changes.Over(change, o.document)
 	if err != nil {
-		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: o.document}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     err.Error(),
+			Document: o.document,
+		}
 	}
 	o.document = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 func (o *owner) Current(context.Context) *document.Object { return o.document }
@@ -185,9 +192,11 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 	const kept, unknown = "CONNECTOR_CREDENTIAL_STORE_FAILED", "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
 	broken := errors.New("input/output error")
 	for label, c := range map[string]struct {
-		held, typed string
+		held  string
+		typed string
 		// refused fails the rename, which carried is made for all that.
-		refused, carried bool
+		refused bool
+		carried bool
 		// syncs is how many syncs of the folder fail.
 		syncs  int
 		then   func(t *testing.T, saved string)
@@ -197,31 +206,106 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 		// asked is how many syncs of the folder the change took.
 		asked int
 	}{
-		"the rename was refused": {held: first, typed: second, refused: true,
-			status: connector.RecordRefused, code: kept, now: first},
-		"the rename was refused, no key yet": {typed: second, refused: true,
-			status: connector.RecordRefused, code: kept},
-		"the rename's answer was lost": {held: first, typed: second, refused: true, carried: true,
-			status: connector.RecordDone, now: second, asked: 1},
-		"the folder was not synced once": {held: first, typed: second, syncs: 1,
-			status: connector.RecordDone, now: second, asked: 2},
-		"the folder was not synced once, no key yet": {typed: second, syncs: 1,
-			status: connector.RecordDone, now: second, asked: 2},
-		"the same key, the rename refused": {held: first, typed: first, refused: true,
-			status: connector.RecordDone, now: first, asked: 1},
-		"the folder cannot be synced": {held: first, typed: second, syncs: 2,
-			status: connector.RecordUnknown, code: unknown, now: second, asked: 2},
-		"the answer lost, the folder cannot be synced": {held: first, typed: second, refused: true, carried: true, syncs: 1,
-			status: connector.RecordUnknown, code: unknown, now: second, asked: 1},
-		"a key of nobody": {held: first, typed: second, refused: true, then: puts(third),
-			status: connector.RecordUnknown, code: unknown, now: third},
-		"the old key is gone": {held: first, typed: second, refused: true, then: puts(""),
-			status: connector.RecordUnknown, code: unknown},
-		"a key where none was": {typed: second, refused: true, then: puts(third),
-			status: connector.RecordUnknown, code: unknown, now: third},
-		"the file is not safe to read back": {held: first, typed: second, refused: true,
-			then:   func(_ *testing.T, saved string) { _ = os.Chmod(saved, 0o640) },
-			status: connector.RecordUnknown, code: unknown, now: first},
+		"the rename was refused": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			status:  connector.RecordRefused,
+			code:    kept,
+			now:     first,
+		},
+		"the rename was refused, no key yet": {
+			typed:   second,
+			refused: true,
+			status:  connector.RecordRefused,
+			code:    kept,
+		},
+		"the rename's answer was lost": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			carried: true,
+			status:  connector.RecordDone,
+			now:     second,
+			asked:   1,
+		},
+		"the folder was not synced once": {
+			held:   first,
+			typed:  second,
+			syncs:  1,
+			status: connector.RecordDone,
+			now:    second,
+			asked:  2,
+		},
+		"the folder was not synced once, no key yet": {
+			typed:  second,
+			syncs:  1,
+			status: connector.RecordDone,
+			now:    second,
+			asked:  2,
+		},
+		"the same key, the rename refused": {
+			held:    first,
+			typed:   first,
+			refused: true,
+			status:  connector.RecordDone,
+			now:     first,
+			asked:   1,
+		},
+		"the folder cannot be synced": {
+			held:   first,
+			typed:  second,
+			syncs:  2,
+			status: connector.RecordUnknown,
+			code:   unknown,
+			now:    second,
+			asked:  2,
+		},
+		"the answer lost, the folder cannot be synced": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			carried: true,
+			syncs:   1,
+			status:  connector.RecordUnknown,
+			code:    unknown,
+			now:     second,
+			asked:   1,
+		},
+		"a key of nobody": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			then:    puts(third),
+			status:  connector.RecordUnknown,
+			code:    unknown,
+			now:     third,
+		},
+		"the old key is gone": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			then:    puts(""),
+			status:  connector.RecordUnknown,
+			code:    unknown,
+		},
+		"a key where none was": {
+			typed:   second,
+			refused: true,
+			then:    puts(third),
+			status:  connector.RecordUnknown,
+			code:    unknown,
+			now:     third,
+		},
+		"the file is not safe to read back": {
+			held:    first,
+			typed:   second,
+			refused: true,
+			then:    func(_ *testing.T, saved string) { _ = os.Chmod(saved, 0o640) },
+			status:  connector.RecordUnknown,
+			code:    unknown,
+			now:     first,
+		},
 	} {
 		t.Run(label, func(t *testing.T) {
 			file, root := open(t)
@@ -264,10 +348,18 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				return nil
 			}
 			file.looked = func() { reads++ }
-			s := custody.New(custody.Deps{Authority: records, Records: records, Keys: keys, Process: records,
-				Left: func(context.Context) error { return nil }})
+			s := custodycap.New(custodycap.Deps{
+				Authority: records,
+				Records:   records,
+				Keys:      keys,
+				Process:   records,
+				Left:      func(context.Context) error { return nil },
+			})
 			typed := connector.NewSecret(c.typed)
-			out := s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed})
+			out := s.Change(context.Background(), capabilityport.KeyRequest{
+				TunnelID: tunnelAfter,
+				Key:      &typed,
+			})
 			if out.Status != c.status || out.Code != c.code || out.Recovery != nil {
 				t.Fatal(out.Status, out.Code, out.Recovery)
 			}
@@ -307,8 +399,16 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				}
 			}
 			file.rename, file.synced = os.Rename, func(string) error { return nil }
-			fence := &connector.KeyRecovery{Generation: held.Count("connectors.secureMcp.generation"), Revision: held.Count("revision")}
-			out = s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed, Named: true, Recovery: fence})
+			fence := &connector.KeyRecovery{
+				Generation: held.Count("connectors.secureMcp.generation"),
+				Revision:   held.Count("revision"),
+			}
+			out = s.Change(context.Background(), capabilityport.KeyRequest{
+				TunnelID: tunnelAfter,
+				Key:      &typed,
+				Named:    true,
+				Recovery: fence,
+			})
 			if out.Status != connector.RecordDone || records.document.Flag("setup.connect.outcomeUnknown") {
 				t.Fatal(out.Status, out.Code)
 			}
@@ -347,7 +447,7 @@ func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
 		if _, _, err := file.Digest(); !errors.Is(err, errUnsafe) {
 			t.Error(label, "digest", err)
 		}
-		if err := file.Store(connector.NewSecret(second)); !errors.Is(err, repo.CredentialKept) || !errors.Is(err, errUnsafe) {
+		if err := file.Store(connector.NewSecret(second)); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errUnsafe) {
 			t.Error(label, "store", err)
 		}
 	}
@@ -368,7 +468,10 @@ func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
 	if err := file.Store(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
-	for length, want := range map[int]error{512: nil, 513: errUnsafe} {
+	for length, want := range map[int]error{
+		512: nil,
+		513: errUnsafe,
+	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(strings.Repeat("k", length)), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -467,14 +570,14 @@ func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 		return errors.New("disk full")
 	}
 	err := file.Store(connector.NewSecret(second))
-	if !errors.Is(err, repo.CredentialKept) || strings.Contains(err.Error(), "fixture-runtime") {
+	if !errors.Is(err, repoport.CredentialKept) || strings.Contains(err.Error(), "fixture-runtime") {
 		t.Fatal(err)
 	}
 	if !regexp.MustCompile(`^\.control-plane-api-key\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$`).MatchString(temporary) {
 		t.Fatal("temporary name", temporary)
 	}
 	holds(t, root, first)
-	if err := file.Store(connector.NewSecret("short")); !errors.Is(err, repo.CredentialKept) || !errors.Is(err, errInvalid) {
+	if err := file.Store(connector.NewSecret("short")); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errInvalid) {
 		t.Fatal(err)
 	}
 	holds(t, root, first)
@@ -518,7 +621,7 @@ func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 	}
 	file.synced = func(string) error { return errors.New("the folder was not synced") }
 	err := file.Store(connector.NewSecret(second))
-	if err == nil || errors.Is(err, repo.CredentialKept) {
+	if err == nil || errors.Is(err, repoport.CredentialKept) {
 		t.Fatal("a failed folder sync leaves the outcome unknown", err)
 	}
 	holds(t, root, second)

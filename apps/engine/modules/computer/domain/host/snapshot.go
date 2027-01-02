@@ -18,9 +18,11 @@ type Snapshot struct {
 // tunnel client is given.
 type Resources struct {
 	// Executable runs the files of Directory.
-	Executable, Directory string
+	Executable string
+	Directory  string
 	// Home and Temp are what the tunnel client is given as HOME and TMPDIR.
-	Home, Temp string
+	Home string
+	Temp string
 	// Client is the tunnel client the app carries, nil only where a test fixture
 	// chooses one.
 	Client *tunnel.Executable

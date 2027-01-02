@@ -37,5 +37,20 @@ func (c *liveConversation) result(ctx context.Context) (*conversation.Result, er
 	if !view.HasResult {
 		return nil, domain.ErrLifecycleUnsettled
 	}
-	return &conversation.Result{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID(), ProviderReplyID: h.output.ReplyID(), ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete(), Acknowledged: view.DeliveryAcknowledged}, nil
+	return &conversation.Result{
+		Binding:                h.fixed,
+		ProviderConversationID: c.providerID,
+		ProviderUserTurnID:     h.output.UserID(),
+		ProviderReplyID:        h.output.ReplyID(),
+		ResultID:               view.Result.ID,
+		Requested:              h.target.Selection,
+		Observed:               h.verification.Observed.Projection(),
+		Text:                   h.output.Text(),
+		Evidence:               h.verification.Evidence(h.target.Selection, h.target.Resolution),
+		Phase:                  string(view.Phase),
+		Outcome:                string(view.Result.Outcome),
+		Code:                   view.Result.Code,
+		Complete:               view.Result.Outcome == turn.Completed && h.output.Complete(),
+		Acknowledged:           view.DeliveryAcknowledged,
+	}, nil
 }

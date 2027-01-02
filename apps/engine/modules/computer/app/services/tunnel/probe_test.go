@@ -30,12 +30,24 @@ func (s *served) done(probed *ProbeResult) Done {
 
 func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 	s := serve(t)
-	probed := s.done(s.probe(ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/picked"}}))
+	probed := s.done(s.probe(ProbeCommand{
+		Host:      host,
+		Selection: tunnel.Selection{Path: "/picked"},
+	}))
 	if probed.End != endOK || probed.Probed.Executable.Path != "/client" || probed.Probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
 		t.Fatal(probed)
 	}
-	expected := tunnel.Executable{Path: "/client", SHA256: "digest"}
-	s.done(s.probe(ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/client", Expected: &expected}}))
+	expected := tunnel.Executable{
+		Path:   "/client",
+		SHA256: "digest",
+	}
+	s.done(s.probe(ProbeCommand{
+		Host: host,
+		Selection: tunnel.Selection{
+			Path:     "/client",
+			Expected: &expected,
+		},
+	}))
 	if got := s.owner.selected[1].Expected; got == nil || *got != expected {
 		t.Fatal(got)
 	}
@@ -47,7 +59,10 @@ func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 // A client is chosen only where the connection's owner admits it: before its file
 // is run and once more after it. A lost answer admits nothing.
 func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
-	picked := ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/picked"}}
+	picked := ProbeCommand{
+		Host:      host,
+		Selection: tunnel.Selection{Path: "/picked"},
+	}
 	for name, row := range map[string]struct {
 		judge judge
 		code  string

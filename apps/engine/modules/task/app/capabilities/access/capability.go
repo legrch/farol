@@ -5,7 +5,7 @@ package access
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -14,12 +14,14 @@ import (
 type Deps struct {
 	Origin codex.ProfileOrigin
 	// Work and Agents give the grant of a stored task by its own journal row.
-	Work   capability.AgentWork
-	Agents capability.AgentGrants
+	Work   capabilityport.AgentWork
+	Agents capabilityport.AgentGrants
 	Clock  clock.Clock
 }
 
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Work == nil || d.Agents == nil || d.Clock == nil {
@@ -29,6 +31,6 @@ func New(d Deps) (*Capability, error) {
 }
 
 // live reports a whole grant of this lifetime that may see and has not expired.
-func (c *Capability) live(grant *capability.HandoffGrant) bool {
+func (c *Capability) live(grant *capabilityport.HandoffGrant) bool {
 	return grant != nil && grant.Selection != nil && grant.Authority != nil && grant.Origin == c.d.Origin && grant.See && c.d.Clock.Now().Before(grant.ExpiresAt)
 }

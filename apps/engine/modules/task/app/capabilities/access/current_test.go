@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -35,9 +35,11 @@ func TestOnlyAWholeLiveGrantOfThisLifetimeIsCurrent(t *testing.T) {
 
 // unselected is a route that chose nothing, which the engine of the fixture
 // cannot publish.
-type unselected struct{ e *handofffixture.Engine }
+type unselected struct {
+	e *handofffixture.Engine
+}
 
-func (u unselected) Current(context.Context) (*capability.HandoffGrant, error) {
+func (u unselected) Current(context.Context) (*capabilityport.HandoffGrant, error) {
 	grant := u.e.Grant
 	grant.Authority = handofffixture.Proofless{}
 	return &grant, nil

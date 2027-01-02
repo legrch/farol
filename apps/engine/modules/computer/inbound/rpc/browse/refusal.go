@@ -35,5 +35,8 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 func refused(code string) (*envelope.Outcome, error) {
-	return &envelope.Outcome{Status: "refused", Code: code}, nil
+	return &envelope.Outcome{
+		Status: "refused",
+		Code:   code,
+	}, nil
 }

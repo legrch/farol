@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	settingspeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
@@ -22,7 +22,7 @@ type decoder struct {
 	err   error
 }
 
-func (d *decoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
+func (d *decoder) Decode(raw []byte) (clientport.TaskCurrentSettingsFacts, error) {
 	d.calls++
 	d.seen = append(d.seen, string(raw))
 	if d.hook != nil {
@@ -31,13 +31,17 @@ func (d *decoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
-	return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, d.err
+	return clientport.TaskCurrentSettingsFacts{Status: "settings-invalid"}, d.err
 }
 
-func model() capability.TaskSettingsPolicyIdentityResolver {
-	return policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+func model() capabilityport.TaskSettingsPolicyIdentityResolver {
+	return policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
 }
-func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settingsapi.Request, want error) {
+func failure(t *testing.T, c *settingspeer.Server, ctx context.Context, in settingspeer.Request, want error) {
 	t.Helper()
 	out, err := c.Compare(ctx, in)
 	if out != nil || !errors.Is(err, want) {
@@ -47,13 +51,19 @@ func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settin
 func TestContractCopyAndIndependentResponses(t *testing.T) {
 	before, candidate := []byte("before"), []byte("candidate")
 	d := &decoder{}
-	c := settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{}))
-	out, err := c.Compare(context.Background(), settingsapi.Request{Before: before, Candidate: candidate})
+	c := settingspeer.New(settingssvc.New(d, model(), settingsclient.JSONComparator{}))
+	out, err := c.Compare(context.Background(), settingspeer.Request{
+		Before:    before,
+		Candidate: candidate,
+	})
 	if err != nil || out == nil || out.Changed || d.calls != 2 || string(before) != "before" || string(candidate) != "candidate" {
 		t.Fatalf("%+v %v", out, err)
 	}
 	out.Changed = true
-	out, err = c.Compare(context.Background(), settingsapi.Request{Before: before, Candidate: candidate})
+	out, err = c.Compare(context.Background(), settingspeer.Request{
+		Before:    before,
+		Candidate: candidate,
+	})
 	if err != nil || out.Changed {
 		t.Fatal("retained response state")
 	}
@@ -63,36 +73,51 @@ func TestContractCopyAndIndependentResponses(t *testing.T) {
 	d.calls = 0
 	d.seen = nil
 	d.hook = func() { candidate[0] = 'x' }
-	out, err = c.Compare(context.Background(), settingsapi.Request{Before: []byte("before"), Candidate: candidate})
+	out, err = c.Compare(context.Background(), settingspeer.Request{
+		Before:    []byte("before"),
+		Candidate: candidate,
+	})
 	if err != nil || out.Changed || len(d.seen) != 2 || d.seen[1] != `{"status":"settings-invalid"}` {
 		t.Fatal("request alias escaped")
 	}
 }
 func TestContractRefusesWithoutResponse(t *testing.T) {
-	in := settingsapi.Request{Before: []byte(`{"status":"settings-invalid"}`), Candidate: []byte(`{"status":"settings-invalid"}`)}
-	c := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, model(), settingsclient.JSONComparator{}))
-	failure(t, nil, context.Background(), in, settingsapi.ErrUnavailable)
-	failure(t, settingsapi.New(nil), context.Background(), in, settingsapi.ErrUnavailable)
-	failure(t, c, nil, in, settingsapi.ErrUnavailable)
+	in := settingspeer.Request{
+		Before:    []byte(`{"status":"settings-invalid"}`),
+		Candidate: []byte(`{"status":"settings-invalid"}`),
+	}
+	c := settingspeer.New(settingssvc.New(settingsclient.JSONDecoder{}, model(), settingsclient.JSONComparator{}))
+	failure(t, nil, context.Background(), in, settingspeer.ErrUnavailable)
+	failure(t, settingspeer.New(nil), context.Background(), in, settingspeer.ErrUnavailable)
+	failure(t, c, nil, in, settingspeer.ErrUnavailable)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	failure(t, c, ctx, in, settingsapi.ErrUnavailable)
-	for _, raw := range [][]byte{nil, []byte(`null`), []byte(`{"status":"settings-invalid","extra":true}`), []byte(strings.Repeat(" ", settings.MaxSnapshotBytes+1))} {
-		failure(t, c, context.Background(), settingsapi.Request{Before: raw, Candidate: in.Candidate}, settingsapi.ErrInvalid)
-		failure(t, c, context.Background(), settingsapi.Request{Before: in.Before, Candidate: raw}, settingsapi.ErrInvalid)
+	failure(t, c, ctx, in, settingspeer.ErrUnavailable)
+	for _, raw := range [][]byte{nil, []byte(`null`), []byte(`{"status":"settings-invalid","extra":true}`), []byte(strings.Repeat(" ", settingssvc.MaxSnapshotBytes+1))} {
+		failure(t, c, context.Background(), settingspeer.Request{
+			Before:    raw,
+			Candidate: in.Candidate,
+		}, settingspeer.ErrInvalid)
+		failure(t, c, context.Background(), settingspeer.Request{
+			Before:    in.Before,
+			Candidate: raw,
+		}, settingspeer.ErrInvalid)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	d := &decoder{hook: cancel}
-	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), ctx, in, settingsapi.ErrUnavailable)
+	failure(t, settingspeer.New(settingssvc.New(d, model(), settingsclient.JSONComparator{})), ctx, in, settingspeer.ErrUnavailable)
 	if d.calls != 1 {
 		t.Fatal("continued after cancellation")
 	}
 	d = &decoder{err: errors.New("private settings path")}
-	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), context.Background(), in, settingsapi.ErrInvalid)
+	failure(t, settingspeer.New(settingssvc.New(d, model(), settingsclient.JSONComparator{})), context.Background(), in, settingspeer.ErrInvalid)
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {
-	var missing *settings.Service
+	var missing *settingssvc.Service
 	raw := []byte(`{"status":"settings-invalid"}`)
-	failure(t, settingsapi.New(missing), context.Background(), settingsapi.Request{Before: raw, Candidate: raw}, settingsapi.ErrUnavailable)
+	failure(t, settingspeer.New(missing), context.Background(), settingspeer.Request{
+		Before:    raw,
+		Candidate: raw,
+	}, settingspeer.ErrUnavailable)
 }

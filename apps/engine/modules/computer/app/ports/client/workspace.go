@@ -13,10 +13,12 @@ import (
 // A nil ExactFilePaths grants a subtree; a nonnil empty slice grants no files.
 // The native boundary must verify ApprovedRoot and all physical path facts.
 type Descriptor struct {
-	FilePolicy                  authority.FilePolicy
-	WorkspaceID, Root           string
-	ApprovedRoot                workspace.Root
-	DeniedPaths, ExactFilePaths []string
+	FilePolicy     authority.FilePolicy
+	WorkspaceID    string
+	Root           string
+	ApprovedRoot   workspace.Root
+	DeniedPaths    []string
+	ExactFilePaths []string
 }
 
 type ReadRequest struct {
@@ -35,7 +37,8 @@ type ReadResponse struct {
 	FileSHA256 string
 	// Physical and ApprovedPhysical are the live effective-root and
 	// approved-ancestor identities this read opened and rechecked (internal).
-	Physical, ApprovedPhysical workspace.Root
+	Physical         workspace.Root
+	ApprovedPhysical workspace.Root
 }
 
 type ListRequest struct {
@@ -112,10 +115,13 @@ type Files interface {
 // ReadDiagnosticSnapshot is the authority a read diagnostic is bound to: the
 // caller, the grant and the workspace descriptor it was admitted with.
 type ReadDiagnosticSnapshot struct {
-	WorkspaceID, RelativePath, AuthorityID, ComputerID string
-	Identity                                           authority.Identity
-	ParticipantID                                      string
-	ComputerGeneration                                 uint64
-	Mode                                               authority.Mode
-	Descriptor                                         Descriptor
+	WorkspaceID        string
+	RelativePath       string
+	AuthorityID        string
+	ComputerID         string
+	Identity           authority.Identity
+	ParticipantID      string
+	ComputerGeneration uint64
+	Mode               authority.Mode
+	Descriptor         Descriptor
 }

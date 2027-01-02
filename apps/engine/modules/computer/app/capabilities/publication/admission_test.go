@@ -8,19 +8,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // Pure concurrency doubles; no filesystem, approval, journal or live admission.
-type activationCurrent struct{ calls int }
+type activationCurrent struct {
+	calls int
+}
 
 func (c *activationCurrent) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	c.calls++
 	return inspect(&authority.Binding{})
 }
 
-func admission(t *testing.T, s *Capability, fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
+func admission(t *testing.T, s *Capability, fence uint64, current peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission {
 	t.Helper()
 	return s.Admission(fence, current)
 }
@@ -52,7 +54,10 @@ func (g *attemptGate) Unlock() { g.h.fence.Unlock() }
 // during a disclosure waits for it.
 func TestActivationSerializesWithdrawalWithCurrentDisclosure(t *testing.T) {
 	h := &harness{}
-	fenceGate := &attemptGate{h: h, attempts: make(chan struct{}, 1)}
+	fenceGate := &attemptGate{
+		h:        h,
+		attempts: make(chan struct{}, 1),
+	}
 	d := h.dependencies()
 	d.Fence = fenceGate
 	g, err := New(d)
@@ -125,7 +130,7 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 	cancel()
 	var none context.Context
 	for name, c := range map[string]struct {
-		a       peer.CurrentTaskAdmission
+		a       peerport.CurrentTaskAdmission
 		ctx     context.Context
 		inspect func(*authority.Binding) error
 	}{

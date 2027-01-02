@@ -6,37 +6,72 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 // selecting answers as it is told and keeps what it was asked.
 type selecting struct {
-	facts    *source.Facts
-	approval approval.Response
+	facts    *sourcepeer.Facts
+	approval approvalpeer.Response
 	answer   any
 	fails    error
 }
 
-func (s *selecting) Carry(_ context.Context, facts *source.Facts, decision approval.Response) (any, error) {
+func (s *selecting) Carry(_ context.Context, facts *sourcepeer.Facts, decision approvalpeer.Response) (any, error) {
 	s.facts, s.approval = facts, decision
 	return s.answer, s.fails
 }
 
 func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
-	task := &selecting{answer: "selection", fails: errors.New("refused")}
-	decision := authority.Approval{Generation: 9, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess}}}
-	measured := &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
-	out, err := Client{task: task}.Carry(t.Context(), &peer.DocumentFacts{Snapshot: []byte("facts"), NowMillis: 7, Controls: measured}, decision)
-	want := &source.Facts{Settings: []byte("facts"), NowMillis: 7, Controls: &source.Controls{ExecutableSHA256: "x", MessageLacking: true,
-		Interrupt: &source.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}
-	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approval.Project(decision)) {
+	task := &selecting{
+		answer: "selection",
+		fails:  errors.New("refused"),
+	}
+	decision := authority.Approval{
+		Generation: 9,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.WriteAccess,
+		}},
+	}
+	measured := &settings.Controls{
+		ExecutableSHA256: "x",
+		MessageLacking:   true,
+		Interrupt: &settings.Control{
+			Kind:             "k",
+			Protocol:         "p",
+			BaseSchemaSHA256: "b",
+			SchemaSHA256:     "s",
+		},
+	}
+	out, err := Client{task: task}.Carry(t.Context(), &peerport.DocumentFacts{
+		Snapshot:  []byte("facts"),
+		NowMillis: 7,
+		Controls:  measured,
+	}, decision)
+	want := &sourcepeer.Facts{
+		Settings:  []byte("facts"),
+		NowMillis: 7,
+		Controls: &sourcepeer.Controls{
+			ExecutableSHA256: "x",
+			MessageLacking:   true,
+			Interrupt: &sourcepeer.Control{
+				Kind:             "k",
+				Protocol:         "p",
+				BaseSchemaSHA256: "b",
+				SchemaSHA256:     "s",
+			},
+		},
+	}
+	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approvalpeer.Project(decision)) {
 		t.Fatalf("%v %v %+v %+v", out, err, task.facts, task.approval)
 	}
-	if _, _ = (Client{task: task}).Carry(t.Context(), &peer.DocumentFacts{}, decision); task.facts.Controls != nil {
+	if _, _ = (Client{task: task}).Carry(t.Context(), &peerport.DocumentFacts{}, decision); task.facts.Controls != nil {
 		t.Fatal("a measurement was invented")
 	}
 	if _, _ = (Client{task: task}).Carry(t.Context(), nil, decision); task.facts != nil {
@@ -51,8 +86,14 @@ func TestMeasuredReadsTheLastMeasurement(t *testing.T) {
 	if measured() != nil {
 		t.Fatal("something was invented")
 	}
-	last = &settings.Controls{ExecutableSHA256: "x", Message: &settings.Control{Kind: "k"}}
-	if got := measured(); !reflect.DeepEqual(got, &source.Controls{ExecutableSHA256: "x", Message: &source.Control{Kind: "k"}}) {
+	last = &settings.Controls{
+		ExecutableSHA256: "x",
+		Message:          &settings.Control{Kind: "k"},
+	}
+	if got := measured(); !reflect.DeepEqual(got, &sourcepeer.Controls{
+		ExecutableSHA256: "x",
+		Message:          &sourcepeer.Control{Kind: "k"},
+	}) {
 		t.Fatalf("%+v", got)
 	}
 }

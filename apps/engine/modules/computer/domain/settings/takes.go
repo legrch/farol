@@ -54,7 +54,10 @@ func TakenByChoice(before, candidate *document.Object) bool {
 	if !TakesAway(before, candidate) {
 		return false
 	}
-	left := Reduction{Before: before, Lowered: candidate}.left(before)
+	left := Reduction{
+		Before:  before,
+		Lowered: candidate,
+	}.left(before)
 	return left == nil || TakesAway(before, left)
 }
 

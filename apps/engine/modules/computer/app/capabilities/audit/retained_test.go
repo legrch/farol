@@ -14,7 +14,10 @@ import (
 func TestRetainedReadsUnderTheGivenNames(t *testing.T) {
 	s, store, _ := composed(t)
 	appended(t, s, entry(t, 1, nil))
-	store.counters = map[string]audit.Counters{writer: {WriteFailures: 5}, "other": {WriteFailures: 2}}
+	store.counters = map[string]audit.Counters{
+		writer:  {WriteFailures: 5},
+		"other": {WriteFailures: 2},
+	}
 	store.corrupt, store.incomplete = 1, true
 	s.own.DroppedEntries = 4
 	pruned := store.pruned

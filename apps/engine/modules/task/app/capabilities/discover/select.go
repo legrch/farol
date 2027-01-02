@@ -3,12 +3,12 @@ package discover
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-var _ capability.CodexSelector = (*Capability)(nil)
+var _ capabilityport.CodexSelector = (*Capability)(nil)
 
 // Select answers the one executable an agent may be started with. The saved one,
 // the zero value where none was saved, is taken where it is still what was
@@ -66,7 +66,10 @@ func (c *Capability) choose(ctx context.Context, saved codex.Expected, needs dem
 }
 
 func expectation(candidate codex.Candidate) codex.Expected {
-	return codex.Expected{Path: candidate.Path, SHA256: candidate.Digest}
+	return codex.Expected{
+		Path:   candidate.Path,
+		SHA256: candidate.Digest,
+	}
 }
 
 // qualify runs an offered file once for as long as it stays that file. Only a

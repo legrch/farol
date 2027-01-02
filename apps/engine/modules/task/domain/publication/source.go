@@ -25,22 +25,39 @@ type Facts struct {
 // Source is the derived Task source. Generations and instants
 // keep their spelling; the join parses them.
 type Source struct {
-	ProjectID, WorkspaceID                                          string
-	Project, Writer                                                 task.Root
-	ModelAlias, Model, Effort, ConfigDigest                         string
-	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome string
-	Protocol, BaseSchemaSHA256, HandoffSchemaSHA256                 string
-	Sandbox, ApprovalPolicy                                         string
-	GrantedAt, ExpiresAt                                            string
-	HostGeneration, ComputerGeneration                              string
-	GrantHostGeneration, GrantComputerGeneration                    string
-	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
-	ProjectBoundCreateStatus                                        bool
-	Followup                                                        *Control
+	ProjectID                  string
+	WorkspaceID                string
+	Project                    task.Root
+	Writer                     task.Root
+	ModelAlias                 string
+	Model                      string
+	Effort                     string
+	ConfigDigest               string
+	ExecutablePath             string
+	ExecutableSHA256           string
+	SocketPath                 string
+	ExpectedCodexHome          string
+	Protocol                   string
+	BaseSchemaSHA256           string
+	HandoffSchemaSHA256        string
+	Sandbox                    string
+	ApprovalPolicy             string
+	GrantedAt                  string
+	ExpiresAt                  string
+	HostGeneration             string
+	ComputerGeneration         string
+	GrantHostGeneration        string
+	GrantComputerGeneration    string
+	VerifiedWorkspaceID        string
+	VerifiedComputerGeneration string
+	Access                     string
+	ProjectBoundCreateStatus   bool
+	Followup                   *Control
 	// Measured says that this run of the desktop read this executable's schema and
 	// found no message proof. Without it a missing one is not known to be lacking.
-	Measured           bool
-	Message, Interrupt *Control
+	Measured  bool
+	Message   *Control
+	Interrupt *Control
 }
 
 // With is the source with what was measured of its own executable. A measurement

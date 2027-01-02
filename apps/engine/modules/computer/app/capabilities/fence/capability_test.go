@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -25,17 +25,19 @@ var ctx = context.Background()
 // without doing it.
 type faults struct {
 	*fencerepo.Repo
-	write, sync, release error
-	admission            error // answered by the release of an admission
-	removals             int   // how many removals succeed before one fails
-	writes               int   // how many writes succeed before one fails
-	closing              error // answered by a removal that was made
+	write     error
+	sync      error
+	release   error
+	admission error // answered by the release of an admission
+	removals  int   // how many removals succeed before one fails
+	writes    int   // how many writes succeed before one fails
+	closing   error // answered by a removal that was made
 }
 
 var errDisk = errors.New("disk")
 
 type broken struct {
-	repo.FenceLock
+	repoport.FenceLock
 	err error
 }
 
@@ -78,12 +80,18 @@ func fixture(t *testing.T) (*Capability, *faults, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	faulty := &faults{Repo: real, removals: 1000}
+	faulty := &faults{
+		Repo:     real,
+		removals: 1000,
+	}
 	return New(faulty, time.Now), faulty, root
 }
 
 func raise(s *Capability, id, task string) error {
-	err := s.Raise(ctx, fence.Operation{ID: id, Task: task})
+	err := s.Raise(ctx, fence.Operation{
+		ID:   id,
+		Task: task,
+	})
 	return err
 }
 
@@ -104,7 +112,10 @@ func admitted(t *testing.T, s *Capability) error {
 func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
 	s, store, _ := fixture(t)
 	raise := func(id string) {
-		if err := s.Raise(ctx, fence.Operation{ID: id, Task: "task"}); err != nil {
+		if err := s.Raise(ctx, fence.Operation{
+			ID:   id,
+			Task: "task",
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +149,10 @@ func TestADroppedAdmissionStillHoldsTheFence(t *testing.T) {
 		runtime.GC()
 		time.Sleep(50 * time.Millisecond)
 	}
-	err := s.Raise(ctx, fence.Operation{ID: "op", Task: "task"})
+	err := s.Raise(ctx, fence.Operation{
+		ID:   "op",
+		Task: "task",
+	})
 	if !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal("the dropped admission gave the fence up", err)
 	}

@@ -15,7 +15,11 @@ func TestThePendingEditIsReadFromTheDocument(t *testing.T) {
 	}
 	held, found := PendingOf(saved.With("computer.pendingEdit", document.New().With("backend", "go").With("operationId", "o").
 		With("computerGeneration", 2.0)))
-	if !found || held != (Pending{Backend: "go", OperationID: "o", ComputerGeneration: 2}) {
+	if !found || held != (Pending{
+		Backend:            "go",
+		OperationID:        "o",
+		ComputerGeneration: 2,
+	}) {
 		t.Fatal(held)
 	}
 }

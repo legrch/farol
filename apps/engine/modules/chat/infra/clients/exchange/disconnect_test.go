@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -18,11 +18,14 @@ import (
 // took and for one it never did, and nothing is queued after it. Each deadline
 // here is ten seconds away.
 func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
-	for name, delivered := range map[string]bool{"delivered": true, "queued": false} {
+	for name, delivered := range map[string]bool{
+		"delivered": true,
+		"queued":    false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			b, _, command := exchangeFixture(t)
 			done := beginBrowserCall(b, context.Background(), command)
-			var call *client.Handout
+			var call *clientport.Handout
 			if delivered {
 				call = nextBrowserCall(t, b)
 			} else {
@@ -31,13 +34,17 @@ func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
 				}
 			}
 			b.Disconnect()
-			if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || result.reply != nil {
+			if result := awaitBrowserCall(t, done); !errors.Is(result.err, clientport.ErrPageGone) || result.reply != nil {
 				t.Fatal(result.reply, result.err)
 			}
-			if call != nil && complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
+			if call != nil && complete(b, wire.BrowserReply{
+				CommandId: call.ID,
+				Kind:      "send",
+				Body:      json.RawMessage(`{}`),
+			}) == nil {
 				t.Fatal("late reply admitted")
 			}
-			if reply, err := b.Exchange(context.Background(), command); !errors.Is(err, client.ErrPageGone) || reply != nil || b.State().Live != 0 {
+			if reply, err := b.Exchange(context.Background(), command); !errors.Is(err, clientport.ErrPageGone) || reply != nil || b.State().Live != 0 {
 				t.Fatal("queued after the pipe ended:", reply, err)
 			}
 		})
@@ -58,7 +65,7 @@ func TestNoCommandIsQueuedAfterThePipeEnded(t *testing.T) {
 	<-asked
 	b.Disconnect()
 	close(named)
-	if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || !errors.Is(result.err, client.ErrNotHandedOut) {
+	if result := awaitBrowserCall(t, done); !errors.Is(result.err, clientport.ErrPageGone) || !errors.Is(result.err, clientport.ErrNotHandedOut) {
 		t.Fatal(result.reply, result.err)
 	}
 	if issued := b.State().Issued; issued != 0 {
@@ -87,10 +94,10 @@ func TestOnlyAnUndeliveredCommandIsProvenNotHandedOut(t *testing.T) {
 				}
 				end(b, cancel)
 				result := <-done
-				if result.err == nil || errors.Is(result.err, client.ErrNotHandedOut) == delivered {
+				if result.err == nil || errors.Is(result.err, clientport.ErrNotHandedOut) == delivered {
 					t.Error(name, delivered, result.err)
 				}
-				if name == "pipe" && !errors.Is(result.err, client.ErrPageGone) {
+				if name == "pipe" && !errors.Is(result.err, clientport.ErrPageGone) {
 					t.Error("the end of the pipe is not told", result.err)
 				}
 				// A peer that attached once has the command's whole time.

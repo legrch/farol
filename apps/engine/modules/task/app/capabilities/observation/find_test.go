@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -13,11 +13,11 @@ import (
 
 // one is a journal with one row that no create of these tests could store.
 type one struct {
-	capability.ProfileJournal
-	row repo.Snapshot
+	capabilityport.ProfileJournal
+	row repoport.Snapshot
 }
 
-func (o one) Read(context.Context, string) (*repo.Snapshot, error) { return &o.row, nil }
+func (o one) Read(context.Context, string) (*repoport.Snapshot, error) { return &o.row, nil }
 
 func TestATaskOfAChatIsNotShown(t *testing.T) {
 	e := handofffixture.Start(t)
@@ -28,14 +28,23 @@ func TestATaskOfAChatIsNotShown(t *testing.T) {
 		shown     bool
 	}{
 		"its own task": {task.Parent{}, task.AdmissionBinding{OwnerID: "owner"}, true},
-		"a Chat task":  {task.Parent{ThreadID: "chat", TurnID: "turn"}, task.AdmissionBinding{OwnerID: "owner"}, false},
-		"of no owner":  {task.Parent{}, task.AdmissionBinding{}, false},
+		"a Chat task": {task.Parent{
+			ThreadID: "chat",
+			TurnID:   "turn",
+		}, task.AdmissionBinding{OwnerID: "owner"}, false},
+		"of no owner": {task.Parent{}, task.AdmissionBinding{}, false},
 	} {
 		var admission task.ExecutionAdmission
 		if owner := c.admission.OwnerID; owner != "" {
 			admission = admissionOf(owner, "task")
 		}
-		row := repo.Snapshot{Task: restored(t, task.Stored{ID: "task", Binding: granted.Selection.Binding(), Parent: c.parent, Admission: admission, Run: task.Run{Lifecycle: task.Unknown}})}
+		row := repoport.Snapshot{Task: restored(t, task.Stored{
+			ID:        "task",
+			Binding:   granted.Selection.Binding(),
+			Parent:    c.parent,
+			Admission: admission,
+			Run:       task.Run{Lifecycle: task.Unknown},
+		})}
 		e.Records.ProfileJournal = one{journal, row}
 		found, err := e.Observation.Find(context.Background(), &granted, "task")
 		if c.shown && (found == nil || err != nil) || !c.shown && (found != nil || err != domain.ErrNotFound) {
@@ -56,12 +65,28 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }
 
 // admissionOf is a closed admission of the owner.
 func admissionOf(ownerID, taskID string) task.ExecutionAdmission {
-	return task.ExecutionAdmission{Binding: task.AdmissionBinding{OwnerID: ownerID, SessionID: "session", TaskID: taskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, State: task.AdmissionClosed}
+	return task.ExecutionAdmission{
+		Binding: task.AdmissionBinding{
+			OwnerID:       ownerID,
+			SessionID:     "session",
+			TaskID:        taskID,
+			TaskEpoch:     1,
+			ParticipantID: "participant",
+			TurnID:        "farol-turn",
+		},
+		State: task.AdmissionClosed,
+	}
 }

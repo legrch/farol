@@ -9,7 +9,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/netgex/rpc"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -18,7 +20,6 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // limit is how long a request body may be.
@@ -29,15 +30,19 @@ type Server struct {
 	// writes binds the root's current write operations to the slot; it is
 	// called once per request and what it returns is not kept.
 	writes func() mutationsvc.Slotted
-	slot   capability.Slot
+	slot   capabilityport.Slot
 	// check confirms that a request's execution still names the live slot.
 	check func(context.Context, identity.Execution) error
 }
 
 // New returns the server of slot. connector returns the write operations over
 // the root's current state.
-func New(connector func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, identity.Execution) error) *Server {
-	return &Server{writes: func() mutationsvc.Slotted { return mutationsvc.For(connector(), slot) }, slot: slot, check: check}
+func New(connector func() *mutationsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error) *Server {
+	return &Server{
+		writes: func() mutationsvc.Slotted { return mutationsvc.For(connector(), slot) },
+		slot:   slot,
+		check:  check,
+	}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
@@ -64,11 +69,17 @@ func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecut
 	if err := s.check(ctx, execution(current)); err != nil {
 		return nil, err
 	}
-	command := mutationsvc.ConnectorCommand{WorkspaceID: workspace, Operation: op}
+	command := mutationsvc.ConnectorCommand{
+		WorkspaceID: workspace,
+		Operation:   op,
+	}
 	operation := invocation.Operation(ctx)
 	path, _ := target(op)
-	out, err := s.writes().Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
-		Request: command})
+	out, err := s.writes().Mutate(ctx, mutationsvc.MutateCommand{
+		OperationID: operation,
+		CallID:      call,
+		Request:     command,
+	})
 	var held *mutation.ConnectorOutcome
 	if out != nil {
 		held = out.Response

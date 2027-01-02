@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -24,7 +24,7 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 		return none, domain.ErrUnavailable
 	}
 	var saved agentSaved
-	err := p.published.WithCurrent(ctx, func(held publicationapi.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publicationpeer.Current) error {
 		agent := Selected(held.Carried).Agent
 		if err := readable(held, agent != nil); err != nil {
 			return err
@@ -33,7 +33,7 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 		saved.grant.ExpiresAt = held.ExpiresAt
 		return nil
 	})
-	if errors.Is(err, publicationapi.ErrUnavailable) {
+	if errors.Is(err, publicationpeer.ErrUnavailable) {
 		err = domain.ErrUnavailable
 	}
 	if err != nil {
@@ -51,7 +51,10 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 func (in *agentSaved) copied() agentSaved {
 	grant := in.grant
 	grant.Workspaces, grant.Excluded = slices.Clone(grant.Workspaces), slices.Clone(grant.Excluded)
-	return agentSaved{settings: slices.Clone(in.settings), grant: grant}
+	return agentSaved{
+		settings: slices.Clone(in.settings),
+		grant:    grant,
+	}
 }
 
 // decoded takes the host and the model policy out of the published settings.
@@ -65,7 +68,10 @@ func (a Agents) decoded(saved agentSaved) (publication.AgentFacts, error) {
 	if err != nil {
 		return none, domain.ErrUnavailable
 	}
-	out := publication.AgentFacts{Grant: saved.grant, HostGeneration: generation}
+	out := publication.AgentFacts{
+		Grant:          saved.grant,
+		HostGeneration: generation,
+	}
 	out.Host.Path, _ = facts.NativeHosts.Host["executablePath"].(string)
 	out.Host.SHA256, _ = facts.NativeHosts.Host["executableSha256"].(string)
 	if string(facts.Tasks) != "null" {

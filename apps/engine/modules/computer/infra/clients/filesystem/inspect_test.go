@@ -2,10 +2,11 @@ package filesystem
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"os"
 	"path/filepath"
 	"testing"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Disposable native directories: this is filesystem evidence, not a provider test.
@@ -13,7 +14,10 @@ func TestInspectAcceptsChangingChildrenWithoutListingThem(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "new-child", []byte("changed during inspection")) }
-	result, err := w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+	result, err := w.Inspect(context.Background(), clientport.ListRequest{
+		Workspace:    d,
+		RelativePath: ".",
+	})
 	if err != nil || result == nil || result.ApprovedRoot != d.ApprovedRoot || result.RelativePath != "." {
 		t.Fatalf("inspection: %+v %v", result, err)
 	}
@@ -40,7 +44,10 @@ func TestInspectRejectsDirectoryReplacement(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			out, err := w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: relative})
+			out, err := w.Inspect(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: relative,
+			})
 			if out != nil {
 				t.Fatalf("replaced directory disclosed: %+v", out)
 			}
@@ -60,14 +67,20 @@ func TestInspectRejectsSymlinkDeniedPathAndCancellation(t *testing.T) {
 	for _, relative := range []string{"link", "../outside", "child"} {
 		selected := d
 		selected.DeniedPaths = []string{"child"}
-		out, err := New(d.Root+"-home").Inspect(context.Background(), client.ListRequest{Workspace: selected, RelativePath: relative})
+		out, err := New(d.Root+"-home").Inspect(context.Background(), clientport.ListRequest{
+			Workspace:    selected,
+			RelativePath: relative,
+		})
 		if err == nil || out != nil {
 			t.Fatalf("unsafe inspection accepted %s: %+v %v", relative, out, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := New(d.Root+"-home").Inspect(ctx, client.ListRequest{Workspace: d, RelativePath: "."})
+	out, err := New(d.Root+"-home").Inspect(ctx, clientport.ListRequest{
+		Workspace:    d,
+		RelativePath: ".",
+	})
 	if out != nil {
 		t.Fatal("cancelled inspection disclosed")
 	}
@@ -82,7 +95,10 @@ func TestInspectRejectsAccessBoundaryChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+	out, err := w.Inspect(context.Background(), clientport.ListRequest{
+		Workspace:    d,
+		RelativePath: ".",
+	})
 	if out != nil {
 		t.Fatal("changed access disclosed")
 	}

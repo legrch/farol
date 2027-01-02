@@ -15,10 +15,31 @@ const historyLimit = 4096
 
 func originalValue(o session.Original) codec.Object {
 	return codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: o.OperationID},
-		{Name: "binding", Value: o.Binding.Value()}, {Name: "source", Value: string(o.Source)},
-		{Name: "sourceBoundary", Value: o.SourceBoundary}, {Name: "variant", Value: string(o.Variant)},
-		{Name: "history", Value: o.History},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: o.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: o.Binding.Value(),
+		}, {
+			Name:  "source",
+			Value: string(o.Source),
+		},
+		{
+			Name:  "sourceBoundary",
+			Value: o.SourceBoundary,
+		}, {
+			Name:  "variant",
+			Value: string(o.Variant),
+		},
+		{
+			Name:  "history",
+			Value: o.History,
+		},
 	}
 }
 

@@ -9,10 +9,47 @@ import (
 )
 
 func capturedRecord() Record {
-	b := Binding{ProfileID: "profile", BackendGeneration: "generation", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
-	w := journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
-	p := Publication{Binding: b, HandoffID: "handoff", ReceiptDigest: [32]byte{7}}
-	return Record{Version: 1, Stage: Captured, Origin: LiveOwner, Publication: p, Receipt: journal.RetirementReceipt{Write: w, PublicationDigest: p.ReceiptDigest}}
+	b := Binding{
+		ProfileID:         "profile",
+		BackendGeneration: "generation",
+		BuildID:           "build",
+		HostLifetimeID:    "host",
+		ChildLaunchID:     "child",
+		ParentRoot: journal.Root{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 501,
+		},
+		ChatRoot: journal.Root{
+			Device:   1,
+			Inode:    3,
+			OwnerUID: 501,
+		},
+	}
+	w := journal.RetirementWrite{
+		Scope: journal.Scope{
+			ProfileID:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+		},
+		Root:     b.ChatRoot,
+		Revision: 1,
+		Turns:    []journal.RetirementTurn{},
+	}
+	p := Publication{
+		Binding:       b,
+		HandoffID:     "handoff",
+		ReceiptDigest: [32]byte{7},
+	}
+	return Record{
+		Version:     1,
+		Stage:       Captured,
+		Origin:      LiveOwner,
+		Publication: p,
+		Receipt: journal.RetirementReceipt{
+			Write:             w,
+			PublicationDigest: p.ReceiptDigest,
+		},
+	}
 }
 
 func TestTransitionRequiresAdjacentStepsAndKnownDigest(t *testing.T) {
@@ -22,7 +59,13 @@ func TestTransitionRequiresAdjacentStepsAndKnownDigest(t *testing.T) {
 	done := CopyRecord(ack)
 	zero := 0
 	digest := [32]byte{1}
-	done.Stage, done.Terminal = Terminated, &Terminal{Publication: r.Publication, Kind: NormalExit, StopMode: GracefulStop, ExitCode: &zero, KnownACKDigest: digest}
+	done.Stage, done.Terminal = Terminated, &Terminal{
+		Publication:    r.Publication,
+		Kind:           NormalExit,
+		StopMode:       GracefulStop,
+		ExitCode:       &zero,
+		KnownACKDigest: digest,
+	}
 	for _, tc := range []struct {
 		prev   *Record
 		next   Record

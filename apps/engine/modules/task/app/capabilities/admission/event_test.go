@@ -11,7 +11,8 @@ import (
 
 type blockingEventStore struct {
 	*disk
-	entered, release chan struct{}
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (s *blockingEventStore) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
@@ -22,9 +23,16 @@ func (s *blockingEventStore) RecordEvent(ctx context.Context, e task.ExecutionEv
 
 func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testing.T) {
 	for _, fence := range []bool{false, true} {
-		t.Run(map[bool]string{false: "current", true: "fenced"}[fence], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "current",
+			true:  "fenced",
+		}[fence], func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			store := &blockingEventStore{disk: m, entered: make(chan struct{}), release: make(chan struct{})}
+			store := &blockingEventStore{
+				disk:    m,
+				entered: make(chan struct{}),
+				release: make(chan struct{}),
+			}
 			var record executionSink
 			_, route, _ := executionOwner(t, store, &record)
 			before, _ := j.Read(filesystemCtx, "task")

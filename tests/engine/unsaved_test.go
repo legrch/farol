@@ -66,8 +66,13 @@ func (e *engine) holding(client tunnel) (release func()) {
 	e.pushes++
 	count := strconv.Itoa(e.pushes)
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: count,
-		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
-			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+count)
+		Resources: &wire.ComputerDesktopResources{
+			Executable: client.executable.Path,
+			Directory:  filepath.Join(e.fx.root, "tmp"),
+			Home:       &client.host.Home,
+			Temp:       &client.host.Temp,
+			Client:     &client.executable,
+		}}, "push-"+count)
 	held := data[wire.ComputerAuthorityHeld](e.t, "ComputerAuthorityHeld",
 		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"}, "hold"))
 	if held.Status != "done" {
@@ -83,7 +88,10 @@ func (e *engine) holding(client tunnel) (release func()) {
 func (e *engine) flowStarts(operation string) string {
 	e.t.Helper()
 	made := data[wire.ComputerConnectorStarted](e.t, "ComputerConnectorStarted",
-		e.ok("computer.connector.start", wire.ComputerConnectorStart{Kind: "start", Resume: new(true)}, operation))
+		e.ok("computer.connector.start", wire.ComputerConnectorStart{
+			Kind:   "start",
+			Resume: new(true),
+		}, operation))
 	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 
@@ -91,7 +99,10 @@ func (e *engine) flowStarts(operation string) string {
 func (e *engine) flowStops(operation string) string {
 	e.t.Helper()
 	made := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", Resume: new(true)}, operation))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:   "owner",
+			Resume: new(true),
+		}, operation))
 	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 

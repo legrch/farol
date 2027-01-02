@@ -5,14 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func initialize(t *testing.T, w *world) (*Capability, Outcome) {
 	t.Helper()
-	s := New(Deps{Documents: w, History: w, NewID: func() string { return computerID }})
+	s := New(Deps{
+		Documents: w,
+		History:   w,
+		NewID:     func() string { return computerID },
+	})
 	result := s.Initialize(context.Background(), false)
 	return s, result
 }
@@ -52,7 +56,10 @@ func TestALoadMigratesUnderOneRevision(t *testing.T) {
 }
 
 func TestAWithdrawalThatCannotBeSavedIsStillShown(t *testing.T) {
-	w := &world{file: unbound(t), save: errPort}
+	w := &world{
+		file: unbound(t),
+		save: errPort,
+	}
 	s, got := initialize(t, w)
 	outcome(t, got, Done, "")
 	shown := s.Snapshot(context.Background())
@@ -71,7 +78,10 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 
 	// The migration is submitted, never lands and is not read back.
 	old := unbound(t)
-	w := &world{t: t, file: old}
+	w := &world{
+		t:    t,
+		file: old,
+	}
 	w.on = map[string]func(){"saved": func() { w.file, w.loads = old, 1 }}
 	w.submit = errPort
 	s, _ := initialize(t, w)
@@ -87,9 +97,20 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	// The withdrawal is held in memory, and the fallback reading of a later
 	// write finds the old file.
 	old = unbound(t)
-	w = &world{t: t, file: old, save: errPort}
-	s = New(Deps{Documents: w, History: w, Tasks: w, Leases: w, Delivery: true,
-		NewID: func() string { return computerID }, WithTimeout: context.WithTimeout})
+	w = &world{
+		t:    t,
+		file: old,
+		save: errPort,
+	}
+	s = New(Deps{
+		Documents:   w,
+		History:     w,
+		Tasks:       w,
+		Leases:      w,
+		Delivery:    true,
+		NewID:       func() string { return computerID },
+		WithTimeout: context.WithTimeout,
+	})
 	s.Initialize(ctx, false)
 	if !s.Attach(w) {
 		t.Fatal("not bound")
@@ -128,7 +149,10 @@ func (f failing) Load() (*document.Object, error) { return nil, f.err }
 // default is written over the loss, at this start or a later one; nor where the
 // history cannot be asked.
 func TestADocumentLostAfterAnApprovalIsNotReplacedByADefault(t *testing.T) {
-	for name, w := range map[string]*world{"approved": {approved: true}, "history unreadable": {history: errPort}} {
+	for name, w := range map[string]*world{
+		"approved":           {approved: true},
+		"history unreadable": {history: errPort},
+	} {
 		for range 2 {
 			s, got := initialize(t, w)
 			outcome(t, got, Refused, "SETTINGS_READ_FAILED")
@@ -142,7 +166,10 @@ func TestADocumentLostAfterAnApprovalIsNotReplacedByADefault(t *testing.T) {
 		}
 	}
 	// A saved document is read whatever the history says.
-	w := &world{file: verified(t), history: errPort}
+	w := &world{
+		file:    verified(t),
+		history: errPort,
+	}
 	_, got := initialize(t, w)
 	outcome(t, got, Done, "")
 }
@@ -155,16 +182,26 @@ func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, row := range map[string]struct {
-		file   repo.Documents
+		file   repoport.Documents
 		status Status
 	}{
 		"not submitted":    {&world{save: errPort}, Refused},
 		"after the rename": {&world{submit: errPort}, Unknown},
-		"unreadable":       {&second{world: &world{}, err: errPort}, Unknown},
-		"missing":          {&second{world: &world{}}, Unknown},
-		"different":        {&second{world: &world{}, document: another}, Unknown},
+		"unreadable": {&second{
+			world: &world{},
+			err:   errPort,
+		}, Unknown},
+		"missing": {&second{world: &world{}}, Unknown},
+		"different": {&second{
+			world:    &world{},
+			document: another,
+		}, Unknown},
 	} {
-		s := New(Deps{Documents: row.file, History: &world{}, NewID: func() string { return computerID }})
+		s := New(Deps{
+			Documents: row.file,
+			History:   &world{},
+			NewID:     func() string { return computerID },
+		})
 		result := s.Initialize(context.Background(), false)
 		if err != nil {
 			t.Fatal(err)

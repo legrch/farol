@@ -25,17 +25,36 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (
 	seen := s.owner.Watch(waiting, in.GetAfter())
 	reports := make([]*computerv1.ConnectorReport, 0, len(seen.Reports))
 	for _, report := range seen.Reports {
-		reports = append(reports, &computerv1.ConnectorReport{Sequence: report.Sequence, Binding: binding(report.Binding),
-			ComputerGeneration: report.ComputerGeneration, ConnectorGeneration: report.ConnectorGeneration,
-			Code: text(report.Code), Disposition: optional(report.Disposition)})
+		reports = append(reports, &computerv1.ConnectorReport{
+			Sequence:            report.Sequence,
+			Binding:             binding(report.Binding),
+			ComputerGeneration:  report.ComputerGeneration,
+			ConnectorGeneration: report.ConnectorGeneration,
+			Code:                text(report.Code),
+			Disposition:         optional(report.Disposition),
+		})
 	}
 	var stops *uint64
 	if seen.OwnerStops > 0 {
 		stops = &seen.OwnerStops
 	}
-	return &computerv1.ConnectorObserved{Sequence: seen.Sequence, OwnerStops: stops, Step: optional(string(seen.Step)), Outcome: optional(statuses[seen.Outcome]), Running: seen.Running, Unresolved: seen.Unresolved,
-		Starting: seen.Starting, Busy: seen.Busy, Reserved: seen.Reserved, RuntimeGeneration: optional(seen.Runtime),
-		Session: session(seen.Session), Folder: optional(string(seen.Folder)), Restoring: seen.Restoring,
-		EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping,
-		Restarts: restarts(seen.Restarts), Reports: reports}, nil
+	return &computerv1.ConnectorObserved{
+		Sequence:          seen.Sequence,
+		OwnerStops:        stops,
+		Step:              optional(string(seen.Step)),
+		Outcome:           optional(statuses[seen.Outcome]),
+		Running:           seen.Running,
+		Unresolved:        seen.Unresolved,
+		Starting:          seen.Starting,
+		Busy:              seen.Busy,
+		Reserved:          seen.Reserved,
+		RuntimeGeneration: optional(seen.Runtime),
+		Session:           session(seen.Session),
+		Folder:            optional(string(seen.Folder)),
+		Restoring:         seen.Restoring,
+		EarlierClient:     optional(string(seen.Earlier)),
+		KeepsStopping:     seen.KeepsStopping,
+		Restarts:          restarts(seen.Restarts),
+		Reports:           reports,
+	}, nil
 }

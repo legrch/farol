@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
-func (JSONComparator) Equal(before, candidate capability.TaskSettingsProjection) (bool, error) {
+func (JSONComparator) Equal(before, candidate capabilityport.TaskSettingsProjection) (bool, error) {
 	left, err := json.Marshal(before)
 	if err != nil {
 		return false, err

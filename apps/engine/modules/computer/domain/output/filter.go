@@ -60,7 +60,10 @@ func hasOpaqueEncoding(value string) bool {
 }
 
 func empty(state, reason string) process.AuditExcerpt {
-	return process.AuditExcerpt{State: state, Reason: reason}
+	return process.AuditExcerpt{
+		State:  state,
+		Reason: reason,
+	}
 }
 
 // Source holds one complete field until the application runs its scalar filter.
@@ -120,20 +123,33 @@ func Filtered(filtered string) process.AuditExcerpt {
 		}
 	}
 	if len(filtered) <= excerptLimit {
-		return process.AuditExcerpt{State: "filtered", Text: filtered}
+		return process.AuditExcerpt{
+			State: "filtered",
+			Text:  filtered,
+		}
 	}
 	end := excerptLimit
 	for end > 0 && !utf8.ValidString(filtered[:end]) {
 		end--
 	}
-	return process.AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
+	return process.AuditExcerpt{
+		State: "filtered-truncated",
+		Text:  filtered[:end],
+	}
 }
 
 // Capture describes how much of the original process output was collected.
 type Capture struct {
-	Stdout, Stderr                                                               []byte
-	OutputDrained, OutputLimited                                                 bool
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
+	Stdout        []byte
+	Stderr        []byte
+	OutputDrained bool
+	OutputLimited bool
+	StdoutOffset  uint64
+	StderrOffset  uint64
+	StdoutNext    uint64
+	StderrNext    uint64
+	StdoutBytes   uint64
+	StderrBytes   uint64
 }
 
 func (in Capture) Complete() bool {

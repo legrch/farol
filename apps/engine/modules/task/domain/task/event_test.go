@@ -9,7 +9,22 @@ import (
 )
 
 func executionEvent(n uint64) ExecutionEvent {
-	return ExecutionEvent{RunID: "run", DispatchID: "dispatch", EventID: strconv.FormatUint(n, 10), StreamID: "selected-stream", Generation: 1, SourceSequence: n, TimestampMillis: 100, Kind: ToolStarted, Source: RuntimeEvidence, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, ItemID: "item"}
+	return ExecutionEvent{
+		RunID:           "run",
+		DispatchID:      "dispatch",
+		EventID:         strconv.FormatUint(n, 10),
+		StreamID:        "selected-stream",
+		Generation:      1,
+		SourceSequence:  n,
+		TimestampMillis: 100,
+		Kind:            ToolStarted,
+		Source:          RuntimeEvidence,
+		Reference: Reference{
+			ThreadID: "thread",
+			TurnID:   "turn",
+		},
+		ItemID: "item",
+	}
 }
 func TestBoundedEventTailDedupAndGap(t *testing.T) {
 	var log EventLog

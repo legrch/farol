@@ -9,12 +9,14 @@ import (
 // projections and cannot replace these witnesses. An unreserved NOT_DISPATCHED
 // cancellation needs no browser witness or release.
 type RetirementTurn struct {
-	Binding                                                 turn.TurnBinding
-	Snapshot                                                turn.Snapshot
-	AcknowledgedRevision, SettledRevision, ReleasedRevision uint64
-	Quiescence                                              turn.QuiescenceEvidence
-	Disposal                                                turn.DisposalEvidence
-	ResultPublication                                       ResultPublication `json:",omitzero"`
+	Binding              turn.TurnBinding
+	Snapshot             turn.Snapshot
+	AcknowledgedRevision uint64
+	SettledRevision      uint64
+	ReleasedRevision     uint64
+	Quiescence           turn.QuiescenceEvidence
+	Disposal             turn.DisposalEvidence
+	ResultPublication    ResultPublication `json:",omitzero"`
 }
 
 // Settled reports whether the turn, its revisions and its evidence leave nothing
@@ -36,10 +38,11 @@ func (t RetirementTurn) Settled() bool {
 }
 
 type RetirementWrite struct {
-	Scope                      Scope
-	Root                       Root
-	PreviousRevision, Revision uint64
-	Turns                      []RetirementTurn
+	Scope            Scope
+	Root             Root
+	PreviousRevision uint64
+	Revision         uint64
+	Turns            []RetirementTurn
 }
 
 type RetirementReceipt struct {

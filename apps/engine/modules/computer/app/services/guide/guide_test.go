@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
@@ -43,7 +43,12 @@ func TestFullChoiceUsesOnlyTheScopeShown(t *testing.T) {
 }
 
 func TestFullCommit(t *testing.T) {
-	for _, tc := range []struct{ name, state, saved, calls string }{
+	for _, tc := range []struct {
+		name  string
+		state string
+		saved string
+		calls string
+	}{
 		{"unbound", "done", "full", "[stop commands verify start]"},
 		{"refusal", "refused", "none", "[stop commands]"},
 		{"moved", "changed", "none", "[stop]"},
@@ -429,9 +434,10 @@ func TestPartialChangesStaySaved(t *testing.T) {
 
 func TestWithdrawalOnEveryEarlyEnd(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		read        int
-		want, calls string
+		name  string
+		read  int
+		want  string
+		calls string
 	}{
 		{"stale consent", 0, "changed", "[commands]"},
 		{"refused stop", 0, "failed", "[stop commands]"},
@@ -493,9 +499,12 @@ func TestRunsInSavedOrder(t *testing.T) {
 
 func TestStartAfterFolderChange(t *testing.T) {
 	for _, tc := range []struct {
-		name                           string
-		live, owed, refused, connected bool
-		want                           string
+		name      string
+		live      bool
+		owed      bool
+		refused   bool
+		connected bool
+		want      string
 	}{
 		{"stopped", false, false, false, false, "[access verify check]"},
 		{"configured", false, true, false, true, "[verify check start]"},
@@ -565,7 +574,8 @@ func TestOwnerDisconnectRefusesTheDispatchedStart(t *testing.T) {
 
 func TestClassifiedPause(t *testing.T) {
 	for _, tc := range []struct {
-		status, want string
+		status string
+		want   string
 	}{
 		{"refused", "failed"},
 		{"failed", "failed"},
@@ -622,7 +632,10 @@ func TestCachedOrReplacedFolderCannotConfirmStop(t *testing.T) {
 	list := f.d.List("computer.workspaces")
 	list[0] = list[0].(*document.Object).With("rootIdentity.inode", "999")
 	changed := f.d.With("computer.workspaces", list)
-	for id, snapshot := range map[string]*document.Object{"cached": ready, "changed": changed} {
+	for id, snapshot := range map[string]*document.Object{
+		"cached":  ready,
+		"changed": changed,
+	} {
 		f.d = snapshot
 		f.req.OperationID = id
 		if f.ask() != "unknown" || fmt.Sprint(f.calls) != "[stop]" {
@@ -632,7 +645,10 @@ func TestCachedOrReplacedFolderCannotConfirmStop(t *testing.T) {
 }
 
 func TestWithdrawalsPrecedeGrantsAndSurviveLostAnswers(t *testing.T) {
-	for _, tc := range []struct{ lost, want string }{
+	for _, tc := range []struct {
+		lost string
+		want string
+	}{
 		{"stop", "[stop access commands git]"},
 		{"access", "[stop access commands git]"},
 		{"commands", "[stop access commands]"},
@@ -749,7 +765,13 @@ func TestFullIsSavedWhileCheckingTheFolders(t *testing.T) {
 }
 
 func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
-	for _, tc := range []struct{ kind, status, state, id, calls string }{
+	for _, tc := range []struct {
+		kind   string
+		status string
+		state  string
+		id     string
+		calls  string
+	}{
 		{"verify", "refused", "failed", "one", "[stop commands verify]"},
 		{"check", "refused", "failed", "two", "[stop commands verify check]"},
 		{"verify", "unknown", "unknown", "one", "[stop commands verify]"},
@@ -908,7 +930,11 @@ func TestClosingAfterTheFullWriteKeepsItsOutcome(t *testing.T) {
 
 // Off and Workspace only already restored what their own write withdrew.
 func TestEveryCommandSwitchRestores(t *testing.T) {
-	for _, tc := range []struct{ from, to, calls string }{
+	for _, tc := range []struct {
+		from  string
+		to    string
+		calls string
+	}{
 		{"full", "workspace", "[stop commands verify git verify verify git verify check start]"},
 		{"none", "workspace", "[stop commands verify git verify verify git verify check start]"},
 		{"full", "none", "[stop commands verify check start]"},
@@ -929,21 +955,25 @@ func TestEveryCommandSwitchRestores(t *testing.T) {
 
 // checked answers the guide's check with what the folder's owner said.
 type checked struct {
-	capability.GuideFolder
+	capabilityport.GuideFolder
 	outcome connector.Outcome
 }
 
-func (c checked) Check(context.Context, capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
-	return &capability.FolderCheckResult{Outcome: c.outcome}, nil
+func (c checked) Check(context.Context, capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+	return &capabilityport.FolderCheckResult{Outcome: c.outcome}, nil
 }
 
 func TestACheckIsJudgedAsTheGuideShowsIt(t *testing.T) {
 	for _, one := range []struct {
-		outcome      connector.Outcome
-		status, code string
+		outcome connector.Outcome
+		status  string
+		code    string
 	}{
 		{connector.Succeeded(), "done", ""},
-		{connector.Outcome{Status: connector.RecordDone, Code: "WORKSPACE_PATH_REFUSED"}, "failed", "WORKSPACE_PATH_REFUSED"},
+		{connector.Outcome{
+			Status: connector.RecordDone,
+			Code:   "WORKSPACE_PATH_REFUSED",
+		}, "failed", "WORKSPACE_PATH_REFUSED"},
 		{connector.Declined("WORKSPACE_ROOT_CHANGED"), "refused", "WORKSPACE_ROOT_CHANGED"},
 		{connector.Uncertain("SETTINGS_WRITE_FAILED"), "unknown", "SETTINGS_WRITE_FAILED"},
 	} {
@@ -957,15 +987,18 @@ func TestACheckIsJudgedAsTheGuideShowsIt(t *testing.T) {
 // Synthetic document owner. No native folder or connector is touched.
 type fixture struct {
 	*Service
-	d                *document.Object
-	req              access.Request
-	calls            []string
-	stops, confirmed uint64
-	owed, added      bool
-	returning        *permission
-	before           func(access.Step)
-	read             func()
-	fail, status     string
+	d         *document.Object
+	req       access.Request
+	calls     []string
+	stops     uint64
+	confirmed uint64
+	owed      bool
+	added     bool
+	returning *permission
+	before    func(access.Step)
+	read      func()
+	fail      string
+	status    string
 }
 
 const runtimePath = "connectors.secureMcp.runtime"
@@ -1035,8 +1068,34 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{d: v.(*document.Object), req: access.Request{OperationID: "first", WorkspaceID: "one", Generation: 1, ConnectorGeneration: 1, Credential: "stored", TunnelID: "t", ExecutableSHA256: "sha", BuildID: "build", FolderIDs: []string{"two", "one"}, Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace", PreviousCommands: "none", CommandGeneration: new(uint64(0))}}
-	f.Service = New(Deps{Settings: f, Authority: f, Connection: f, Resume: f, Folder: f, BuildID: "build", NewID: func() string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.calls)+1) }})
+	f := &fixture{
+		d: v.(*document.Object),
+		req: access.Request{
+			OperationID:         "first",
+			WorkspaceID:         "one",
+			Generation:          1,
+			ConnectorGeneration: 1,
+			Credential:          "stored",
+			TunnelID:            "t",
+			ExecutableSHA256:    "sha",
+			BuildID:             "build",
+			FolderIDs:           []string{"two", "one"},
+			Access:              "write",
+			FilePolicy:          "approved-roots-v1",
+			Commands:            "workspace",
+			PreviousCommands:    "none",
+			CommandGeneration:   new(uint64(0)),
+		},
+	}
+	f.Service = New(Deps{
+		Settings:   f,
+		Authority:  f,
+		Connection: f,
+		Resume:     f,
+		Folder:     f,
+		BuildID:    "build",
+		NewID:      func() string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.calls)+1) },
+	})
 	return f
 }
 
@@ -1050,7 +1109,10 @@ func (f *fixture) NewlyAdded(id string, generation uint64) bool {
 
 // permission answers for the owner of the resume: one start for each live
 // connector that a change ended, and none once the owner stopped it.
-type permission struct{ owed, stopped bool }
+type permission struct {
+	owed    bool
+	stopped bool
+}
 
 func (p *permission) Ended(live bool) { p.owed = p.owed || live }
 
@@ -1084,7 +1146,7 @@ func (f *fixture) Current(context.Context) *document.Object {
 	return f.d
 }
 
-func (f *fixture) StopGuide(ctx context.Context) capability.GuideOutcome {
+func (f *fixture) StopGuide(ctx context.Context) capabilityport.GuideOutcome {
 	answer := f.ApplyGuide(ctx, access.Step{Kind: "stop"})
 	answer.StopNumber = f.stops
 	if f.returning != nil && answer.Status == "done" {
@@ -1093,32 +1155,50 @@ func (f *fixture) StopGuide(ctx context.Context) capability.GuideOutcome {
 	return answer
 }
 
-func (f *fixture) StartGuide(ctx context.Context, n uint64) capability.GuideOutcome {
+func (f *fixture) StartGuide(ctx context.Context, n uint64) capabilityport.GuideOutcome {
 	if n != f.stops || f.returning != nil && f.returning.GivesBack() != "" {
-		return capability.GuideOutcome{Status: "refused"}
+		return capabilityport.GuideOutcome{Status: "refused"}
 	}
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
 }
 
-func (f *fixture) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
-	got := f.ApplyGuide(ctx, access.Step{Kind: "check", WorkspaceID: c.WorkspaceID, CheckID: c.CheckID, Generation: c.Generation})
-	status := map[string]connector.RecordStatus{"done": connector.RecordDone, "failed": connector.RecordDone, "refused": connector.RecordRefused}[got.Status]
+func (f *fixture) Check(ctx context.Context, c capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+	got := f.ApplyGuide(ctx, access.Step{
+		Kind:        "check",
+		WorkspaceID: c.WorkspaceID,
+		CheckID:     c.CheckID,
+		Generation:  c.Generation,
+	})
+	status := map[string]connector.RecordStatus{
+		"done":    connector.RecordDone,
+		"failed":  connector.RecordDone,
+		"refused": connector.RecordRefused,
+	}[got.Status]
 	if status == 0 {
 		status = connector.RecordUnknown
 	}
-	return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: status, Code: got.Code}}, nil
+	return &capabilityport.FolderCheckResult{Outcome: connector.Outcome{
+		Status: status,
+		Code:   got.Code,
+	}}, nil
 }
 
-func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideOutcome {
+func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capabilityport.GuideOutcome {
 	if f.before != nil {
 		f.before(s)
 	}
 	f.calls = append(f.calls, s.Kind)
 	if f.fail == s.Kind && f.status != "unknown" {
-		return capability.GuideOutcome{Status: f.status, Code: "denied"}
+		return capabilityport.GuideOutcome{
+			Status: f.status,
+			Code:   "denied",
+		}
 	}
 	if s.Revision != nil && *s.Revision != f.d.Count("revision") {
-		return capability.GuideOutcome{Status: "refused", Code: "WORKSPACE_ROOT_CHANGED"}
+		return capabilityport.GuideOutcome{
+			Status: "refused",
+			Code:   "WORKSPACE_ROOT_CHANGED",
+		}
 	}
 	list := f.d.List("computer.workspaces")
 	i := 0
@@ -1166,9 +1246,12 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideO
 	list[i] = w
 	f.d = f.d.With("computer.workspaces", list).With("computer.generation", g)
 	if f.fail == s.Kind {
-		return capability.GuideOutcome{Status: "unknown", Code: "lost"}
+		return capabilityport.GuideOutcome{
+			Status: "unknown",
+			Code:   "lost",
+		}
 	}
-	return capability.GuideOutcome{Status: "done"}
+	return capabilityport.GuideOutcome{Status: "done"}
 }
 
 func (f *fixture) ask() string {

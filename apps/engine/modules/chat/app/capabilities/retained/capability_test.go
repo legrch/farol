@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -22,10 +22,11 @@ const (
 
 // disk is the record as a store holds it; answer is what its next changes say.
 type disk struct {
-	record       *conversation.Record
-	answer       repo.SavedConversationWrite
-	failure      error
-	loads, saves int
+	record  *conversation.Record
+	answer  repoport.SavedConversationWrite
+	failure error
+	loads   int
+	saves   int
 	// asides counts what was set aside; kept is the record of the last one.
 	asides int
 	kept   *conversation.Record
@@ -40,10 +41,11 @@ type disk struct {
 
 // ledger is the shared operation as its owner answers for it.
 type ledger struct {
-	held              operation.Record
-	found             bool
-	unread, undropped error
-	dismissals        int
+	held       operation.Record
+	found      bool
+	unread     error
+	undropped  error
+	dismissals int
 }
 
 func (l *ledger) Read(context.Context) (operation.Record, bool, error) {
@@ -68,9 +70,9 @@ func (d *disk) Load(context.Context) (*conversation.Record, error) {
 }
 
 // What could not be read is moved away with the record.
-func (d *disk) SetAside(context.Context) repo.SavedConversationWrite {
+func (d *disk) SetAside(context.Context) repoport.SavedConversationWrite {
 	d.asides++
-	if d.answer != repo.SavedConversationRefused {
+	if d.answer != repoport.SavedConversationRefused {
 		d.kept, d.record, d.failure, d.untold = d.record, nil, nil, true
 	}
 	return d.answer
@@ -78,26 +80,26 @@ func (d *disk) SetAside(context.Context) repo.SavedConversationWrite {
 
 func (d *disk) Untold(context.Context) (bool, error) { return d.untold, d.unlisted }
 
-func (d *disk) Told(context.Context) repo.SavedConversationWrite {
+func (d *disk) Told(context.Context) repoport.SavedConversationWrite {
 	d.tellings++
-	if d.answer != repo.SavedConversationRefused {
+	if d.answer != repoport.SavedConversationRefused {
 		d.untold = false
 	}
 	return d.answer
 }
 
 // A change that is not proven may have happened: it does here.
-func (d *disk) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
+func (d *disk) Save(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	d.saves++
-	if d.answer != repo.SavedConversationRefused {
+	if d.answer != repoport.SavedConversationRefused {
 		d.record = &record
 	}
 	return d.answer
 }
 
-func (d *disk) Clear(context.Context) repo.SavedConversationWrite {
+func (d *disk) Clear(context.Context) repoport.SavedConversationWrite {
 	d.saves++
-	if d.answer != repo.SavedConversationRefused {
+	if d.answer != repoport.SavedConversationRefused {
 		d.record = nil
 	}
 	return d.answer
@@ -105,8 +107,8 @@ func (d *disk) Clear(context.Context) repo.SavedConversationWrite {
 
 type stopped struct{}
 
-func (stopped) Now() time.Time                           { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
-func (stopped) After(time.Duration, func()) client.Alarm { return nil }
+func (stopped) Now() time.Time                               { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
+func (stopped) After(time.Duration, func()) clientport.Alarm { return nil }
 
 type silent struct{}
 
@@ -125,28 +127,41 @@ func (o outcome) Observe(context.Context) (bool, <-chan struct{}, error) {
 // lane is the read-only task's slot: busy refuses it, held is what it keeps and
 // released says what a command left.
 type lane struct {
-	held     *capability.Preview
+	held     *capabilityport.Preview
 	busy     bool
-	released []*capability.Preview
+	released []*capabilityport.Preview
 }
 
-func (l *lane) Take() (*capability.Preview, error) {
+func (l *lane) Take() (*capabilityport.Preview, error) {
 	if l.busy {
 		return nil, domain.ErrPreviewBusy
 	}
 	return l.held, nil
 }
 
-func (l *lane) Release(held *capability.Preview) { l.released = append(l.released, held) }
+func (l *lane) Release(held *capabilityport.Preview) { l.released = append(l.released, held) }
 
 func stored() *conversation.Record {
-	return &conversation.Record{State: conversation.RecordRetained, OperationID: action, Address: address, UpdatedAt: "2026-12-22T10:00:00.000Z"}
+	return &conversation.Record{
+		State:       conversation.RecordRetained,
+		OperationID: action,
+		Address:     address,
+		UpdatedAt:   "2026-12-22T10:00:00.000Z",
+	}
 }
 
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Capability {
 	t.Helper()
-	service, err := New(Deps{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
+	service, err := New(Deps{
+		Previews: &lane{},
+		Settings: outcome{changed: make(chan struct{})},
+		Gate:     new(sync.Mutex),
+		Records:  d,
+		Shared:   &d.shared,
+		Clock:    stopped{},
+		Log:      silent{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +169,22 @@ func started(t *testing.T, d *disk) *Capability {
 }
 
 func written(record *conversation.Record) *disk {
-	return &disk{record: record, answer: repo.SavedConversationWritten}
+	return &disk{
+		record: record,
+		answer: repoport.SavedConversationWritten,
+	}
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Deps{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
+	whole := Deps{
+		Previews: &lane{},
+		Settings: outcome{changed: make(chan struct{})},
+		Gate:     new(sync.Mutex),
+		Records:  &disk{},
+		Shared:   &ledger{},
+		Clock:    stopped{},
+		Log:      silent{},
+	}
 	for name, without := range map[string]func(*Deps){
 		"reserve":  func(p *Deps) { p.Previews = nil },
 		"settings": func(p *Deps) { p.Settings = nil },
@@ -181,11 +207,25 @@ func TestNewNeedsEveryPort(t *testing.T) {
 func told(state conversation.View) conversation.Known {
 	switch state {
 	case "new":
-		return conversation.Known{State: state, Continuity: "not_observed"}
+		return conversation.Known{
+			State:      state,
+			Continuity: "not_observed",
+		}
 	case "retained":
-		return conversation.Known{State: state, Continuity: state}
+		return conversation.Known{
+			State:      state,
+			Continuity: state,
+		}
 	case "review_required":
-		return conversation.Known{State: state, Continuity: state, Refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED"}
+		return conversation.Known{
+			State:      state,
+			Continuity: state,
+			Refusal:    "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+		}
 	}
-	return conversation.Known{State: "unavailable", Continuity: "unavailable", Refusal: "CHATGPT_CONVERSATION_STATE_FAILED"}
+	return conversation.Known{
+		State:      "unavailable",
+		Continuity: "unavailable",
+		Refusal:    "CHATGPT_CONVERSATION_STATE_FAILED",
+	}
 }

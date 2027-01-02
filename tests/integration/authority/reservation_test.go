@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -17,13 +17,16 @@ import (
 
 // keyed is what stands around a key change and a rename beside it.
 type keyed struct {
-	capability.AuthorityRecords
-	capability.OriginalStops
-	capability.Admissions
-	capability.AuthorityStarts
-	capability.AuthoritySlot
+	capabilityport.AuthorityRecords
+	capabilityport.OriginalStops
+	capabilityport.Admissions
+	capabilityport.AuthorityStarts
+	capabilityport.AuthoritySlot
 
-	claimed, busy, pending, unread bool
+	claimed bool
+	busy    bool
+	pending bool
+	unread  bool
 }
 
 func (*keyed) Current(context.Context) *document.Object { return nil }
@@ -61,17 +64,33 @@ func (*keyed) Announce(context.Context, request.Change) func(bool) string {
 func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	ctx := context.Background()
 	w := &keyed{}
-	held := reservation.New(reservation.Deps{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
-	changes := authoritycap.New(authoritycap.Deps{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w,
-		Reservation: held, Commanded: func(context.Context, bool) {}})
+	held := reservationcap.New(reservationcap.Deps{
+		Desktop: w,
+		Slot:    w,
+		Stops:   w,
+		Starts:  w,
+		Records: w,
+	})
+	changes := authoritycap.New(authoritycap.Deps{
+		Records:     w,
+		Stops:       w,
+		Desktop:     w,
+		Starts:      w,
+		Slot:        w,
+		Reservation: held,
+		Commanded:   func(context.Context, bool) {},
+	})
 	release, reserved := held.ReserveKeyChange(ctx)
 	if reserved.Status != connector.RecordDone || release == nil || !w.claimed {
 		t.Fatal(reserved)
 	}
 	other, err := changes.Apply(ctx, authoritycap.ApplyCommand{Command: `{"kind":"computer.rename","name":"x"}`,
-		Change: &authority.Change{Kind: "rename", Input: []byte(`{"name":"x"}`)}})
+		Change: &authority.Change{
+			Kind:  "rename",
+			Input: []byte(`{"name":"x"}`),
+		}})
 	must(t, err)
-	if other.Status != authoritycap.Refused || other.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || other.HeldBy != capability.HolderChange {
+	if other.Status != authoritycap.Refused || other.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || other.HeldBy != capabilityport.HolderChange {
 		t.Fatal("a change beside the key change", other.Status, other.Code)
 	}
 	if release, again := held.ReserveKeyChange(ctx); release != nil || again.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {

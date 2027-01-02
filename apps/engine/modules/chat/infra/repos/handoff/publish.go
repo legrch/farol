@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -23,13 +23,17 @@ type preparation struct {
 	settled bool
 }
 
-var _ repo.HandoffPreparation = (*preparation)(nil)
+var _ repoport.HandoffPreparation = (*preparation)(nil)
 
 // after is the head of record r, encoded as raw, following head.
 func after(head *handoff.Head, r handoff.Record, raw []byte) *handoff.Head {
-	return &handoff.Head{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+	return &handoff.Head{
+		Record:               &r,
+		Digest:               sha256.Sum256(raw),
+		EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0,
+	}
 }
-func (r *Repo) Publish(ctx context.Context, p repo.HandoffParams) (*handoff.Head, error) {
+func (r *Repo) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -68,7 +72,7 @@ func (r *Repo) Publish(ctx context.Context, p repo.HandoffParams) (*handoff.Head
 // Prepare writes a Terminated step's attempt and keeps it open; its commit is
 // written only by Finalize. Until then the repository's own reads, like every
 // other reader, refuse the step as UNKNOWN.
-func (r *Repo) Prepare(ctx context.Context, p repo.HandoffParams) (repo.HandoffPreparation, error) {
+func (r *Repo) Prepare(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -98,7 +102,15 @@ func (r *Repo) Prepare(ctx context.Context, p repo.HandoffParams) (repo.HandoffP
 	if err != nil {
 		return nil, s.uncertain()
 	}
-	s.provisional = &preparation{owner: s, index: index, expected: p.PriorDigest, record: p.Record, raw: raw, prefix: prefix(), held: held}
+	s.provisional = &preparation{
+		owner:    s,
+		index:    index,
+		expected: p.PriorDigest,
+		record:   p.Record,
+		raw:      raw,
+		prefix:   prefix(),
+		held:     held,
+	}
 	return s.provisional, nil
 }
 

@@ -20,7 +20,10 @@ func TestAnEffectThatIsServedOnceSpendsItsID(t *testing.T) {
 	}
 	ask := func(operation, body string) *envelope.Outcome {
 		t.Helper()
-		out, err := method.Handle(t.Context(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+		out, err := method.Handle(t.Context(), envelope.Request{
+			OperationID: operation,
+			Body:        json.RawMessage(body),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +56,10 @@ func TestReplayOnlyReturnsTheFirstAnswerToTheSameRequest(t *testing.T) {
 	call := acknowledge
 	call.Replay = func(*wire.ChatOperationKey) bool { return true }
 	method := call.Once(fence.New().Claim, "repeated", passed)(opened(t, service))
-	req := envelope.Request{OperationID: "one", Body: []byte(body)}
+	req := envelope.Request{
+		OperationID: "one",
+		Body:        []byte(body),
+	}
 	for range 2 {
 		out, err := method.Handle(t.Context(), req)
 		if err != nil || out.Status != "ok" || service.calls != 1 {

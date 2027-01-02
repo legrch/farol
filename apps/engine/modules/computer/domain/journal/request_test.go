@@ -42,7 +42,10 @@ func TestStopRequestPurposeScopeClosed(t *testing.T) {
 }
 
 func TestStopChildIdentityAndModeAreFixedBeforeStop(t *testing.T) {
-	for _, selection := range []struct{ command, mode string }{
+	for _, selection := range []struct {
+		command string
+		mode    string
+	}{
 		{"computer.confirm-workspace", "legacy-confirm"},
 		{"computer.rebind-workspace", "enrolled-rebind"},
 	} {

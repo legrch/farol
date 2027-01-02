@@ -18,7 +18,10 @@ const otherID = "00000000-0000-4000-8000-000000000003"
 // requested uses the same validated input as the desktop. Tests of the
 // writer need its full outcome, including the publication and the hold.
 func requested(kind, input string) request.Change {
-	command, err := request.Asked{Kind: kind, Input: []byte(input)}.Command("")
+	command, err := request.Asked{
+		Kind:  kind,
+		Input: []byte(input),
+	}.Command("")
 	if err != nil {
 		panic(kind + ": " + err.Error())
 	}
@@ -56,10 +59,21 @@ func afterChange(t *testing.T, before *document.Object, command request.Change) 
 // it by the desktop. It publishes what it may.
 func relaunch(t *testing.T, w *world) *Capability {
 	t.Helper()
-	next := &world{t: t, file: w.file, served: true, mark: mark{held: w.mark.held}}
+	next := &world{
+		t:      t,
+		file:   w.file,
+		served: true,
+		mark:   mark{held: w.mark.held},
+	}
 	s, _ := started(t, next)
 	s.Publish(t.Context(), Left{})
-	*w = world{t: t, file: next.file, served: next.served, published: next.published, mark: next.mark}
+	*w = world{
+		t:         t,
+		file:      next.file,
+		served:    next.served,
+		published: next.published,
+		mark:      next.mark,
+	}
 	s, _ = started(t, w)
 	s.Publish(t.Context(), Left{})
 	w.asked, w.mark.asked = nil, nil
@@ -84,7 +98,10 @@ func routed(t *testing.T) *document.Object {
 // A host check that is not saved withdraws the Task route in memory alone. The
 // file still has it, so what the owner took away with it stays held.
 func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
-	elsewhere := request.Change{Edit: codexAt("/y/codex"), Host: true}
+	elsewhere := request.Change{
+		Edit: codexAt("/y/codex"),
+		Host: true,
+	}
 	for name, row := range map[string]struct {
 		fail   func(*Capability, *world)
 		take   request.Change
@@ -93,10 +110,16 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 		"another Codex file":             {func(_ *Capability, w *world) { w.save = errPort }, elsewhere, nil},
 		"a writer lost during the write": {func(s *Capability, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
 		"the route off and a failed check": {func(_ *Capability, w *world) { w.save = errPort }, requested("clearCodexRoute", "{}"),
-			&request.Change{Edit: settings.HostFailed("unreachable", ""), Host: true}},
+			&request.Change{
+				Edit: settings.HostFailed("unreachable", ""),
+				Host: true,
+			}},
 		"the route off over a writer lost after a failed check": {func(s *Capability, w *world) {
 			w.save = errPort
-			if change(t, s, request.Change{Edit: settings.HostFailed("unreachable", ""), Host: true}).Status == Done {
+			if change(t, s, request.Change{
+				Edit: settings.HostFailed("unreachable", ""),
+				Host: true,
+			}).Status == Done {
 				t.Fatal("the check is saved")
 			}
 			s.lose()
@@ -128,8 +151,14 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 // provenCodex is a check of the chosen Codex that proved its handoff.
 func provenCodex(t *testing.T) settings.Host {
 	t.Helper()
-	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
-		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	host := settings.Host{
+		ExecutablePath:   "/x/codex",
+		ExecutableSHA256: hex("a"),
+		Version:          "1.2.3",
+		Protocol:         "codex-app-server/v2",
+		SchemaSHA256:     hex("b"),
+		BuildID:          hex("c"),
+	}
 	evidence, err := document.Decode([]byte(`{
 		"handoff":{"executablePath":"/x/codex","executableSha256":"` + hex("a") + `","baseSchemaSha256":"` + hex("b") + `","status":"supported",
 			"contract":{"version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + hex("d") + `","projectBoundCreateStatus":true}},
@@ -165,7 +194,10 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 				t.Fatal(got.Status, got.Code, got.Withheld)
 			}
 			w.save = nil
-			got := change(t, s, request.Change{Edit: settings.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
+			got := change(t, s, request.Change{
+				Edit: settings.RecordHost(row.found, "2026-10-04T10:00:00.000Z"),
+				Host: true,
+			})
 			outcome(t, got, Done, "")
 			if before, now := saved.Get(row.moved), w.file.Get(row.moved); now == nil || before == now || !got.Withheld {
 				t.Fatal(before, now, got.Withheld)
@@ -206,7 +238,10 @@ func TestWhatEndsAHold(t *testing.T) {
 			outcome(t, owned(t, s, another(false)), Done, "")
 		}, false},
 	} {
-		for when, relaunched := range map[string]bool{"in this engine": false, "after a relaunch": true} {
+		for when, relaunched := range map[string]bool{
+			"in this engine":   false,
+			"after a relaunch": true,
+		} {
 			t.Run(name+", "+when, func(t *testing.T) {
 				s, w := open(t, verified(t))
 				w.save = errPort
@@ -225,7 +260,11 @@ func TestWhatEndsAHold(t *testing.T) {
 
 // A mark that says no more than that something is held ends by his word alone.
 func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
-	w := &world{t: t, file: verified(t), mark: mark{held: settings.HeldAccess{Unknown: true}}}
+	w := &world{
+		t:    t,
+		file: verified(t),
+		mark: mark{held: settings.HeldAccess{Unknown: true}},
+	}
 	s := relaunch(t, w)
 	for _, command := range []request.Change{removal, another(true), rename} {
 		outcome(t, owned(t, s, command), Done, "")
@@ -242,9 +281,16 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 	s, w := open(t, taken)
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]settings.HeldAccess{"known": w.mark.held, "unknown": {Unknown: true}} {
+	for name, held := range map[string]settings.HeldAccess{
+		"known":   w.mark.held,
+		"unknown": {Unknown: true},
+	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{t: t, file: taken, mark: mark{held: held}}
+			w := &world{
+				t:    t,
+				file: taken,
+				mark: mark{held: held},
+			}
 			s := relaunch(t, w)
 			withheld(t, s, w, true)
 			w.mark.remove, w.mark.write = errPort, errPort
@@ -259,7 +305,11 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 			withheld(t, s, w, false)
 			withheld(t, relaunch(t, w), w, false)
 			// A word that is not saved leaves the hold in the mark.
-			w = &world{t: t, file: taken, mark: mark{held: held}}
+			w = &world{
+				t:    t,
+				file: taken,
+				mark: mark{held: held},
+			}
 			s = relaunch(t, w)
 			w.save = errPort
 			outcome(t, owned(t, s, keep), Refused, codeWriteFailed)
@@ -278,10 +328,26 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := w.mark.held
 	made := afterChange(t, saved, removal)
-	w = &world{t: t, file: made, mark: mark{held: held}}
+	w = &world{
+		t:    t,
+		file: made,
+		mark: mark{held: held},
+	}
 	withheld(t, relaunch(t, w), w, false)
-	w = &world{t: t, file: saved, loads: 1, mark: mark{held: held}}
-	s = New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Delivery: true, NewID: func() string { return computerID }})
+	w = &world{
+		t:     t,
+		file:  saved,
+		loads: 1,
+		mark:  mark{held: held},
+	}
+	s = New(Deps{
+		Documents: w,
+		Held:      &w.mark,
+		Timers:    systemTimers{},
+		History:   w,
+		Delivery:  true,
+		NewID:     func() string { return computerID },
+	})
 	if got := s.Initialize(t.Context(), false); got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got)
 	}
@@ -297,16 +363,48 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 		for at := range 17 {
 			paths = append(paths, root+"/"+strconv.Itoa(at))
 		}
-		folders = append(folders, document.New(document.Pair{Key: "workspaceId", Value: id}, document.Pair{Key: "root", Value: root},
-			document.Pair{Key: "label", Value: "F"}, document.Pair{Key: "access", Value: "read"}, document.Pair{Key: "excludedPaths", Value: paths},
-			document.Pair{Key: "rootIdentity", Value: document.New(document.Pair{Key: "device", Value: "1"}, document.Pair{Key: "inode", Value: strconv.Itoa(n + 2)})}))
+		folders = append(folders, document.New(document.Pair{
+			Key:   "workspaceId",
+			Value: id,
+		}, document.Pair{
+			Key:   "root",
+			Value: root,
+		},
+			document.Pair{
+				Key:   "label",
+				Value: "F",
+			}, document.Pair{
+				Key:   "access",
+				Value: "read",
+			}, document.Pair{
+				Key:   "excludedPaths",
+				Value: paths,
+			},
+			document.Pair{
+				Key: "rootIdentity",
+				Value: document.New(document.Pair{
+					Key:   "device",
+					Value: "1",
+				}, document.Pair{
+					Key:   "inode",
+					Value: strconv.Itoa(n + 2),
+				}),
+			}))
 	}
 	before := verified(t).With("setup.computer.verified", nil).With("computer.workspaces", folders)
 	after := before.With("computer.workspaces", folders[1:])
 	held := settings.HeldAccess{Reductions: []settings.Reduction{{Before: before, Lowered: after}}}
-	w := &world{t: t, file: after, mark: mark{held: held}}
+	w := &world{
+		t:    t,
+		file: after,
+		mark: mark{held: held},
+	}
 	withheld(t, relaunch(t, w), w, false)
-	w = &world{t: t, file: before, mark: mark{held: held}}
+	w = &world{
+		t:    t,
+		file: before,
+		mark: mark{held: held},
+	}
 	withheld(t, relaunch(t, w), w, true)
 }
 
@@ -421,7 +519,10 @@ func filePolicy(policy authority.FilePolicy) request.Change {
 // Where nobody knows what became of the Stop before it, the announced change is
 // held as one that was not saved, and what is published is withdrawn.
 func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
-	for name, lost := range map[string]bool{"a writer that goes on": false, "a lost writer": true} {
+	for name, lost := range map[string]bool{
+		"a writer that goes on": false,
+		"a lost writer":         true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
 			mine := asOwner(t.Context())
@@ -507,7 +608,10 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 	for name, row := range map[string]struct {
 		mark error
 		code string
-	}{"marked": {nil, ""}, "not marked": {errPort, codeUnconfirmedHeldHere}} {
+	}{
+		"marked":     {nil, ""},
+		"not marked": {errPort, codeUnconfirmedHeldHere},
+	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
 			mine := asOwner(t.Context())
@@ -654,7 +758,10 @@ func TestAnAnswerDoesNotSayThatServedAccessIsHeld(t *testing.T) {
 		"during the change": {func(*Capability, *world) {}, Unknown},
 		"by a lost writer":  {func(s *Capability, _ *world) { s.Cut(t.Context()) }, Refused},
 	} {
-		for hold, failed := range map[string]error{"held": nil, "served": errPort} {
+		for hold, failed := range map[string]error{
+			"held":   nil,
+			"served": errPort,
+		} {
 			t.Run(name+", "+hold, func(t *testing.T) {
 				s, w := open(t, verified(t))
 				w.withdraw, w.hold, w.save, w.mark.write, w.mark.remove = errPort, failed, errPort, errPort, errPort
@@ -719,11 +826,19 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	held := w.mark.held
 	made := afterChange(t, saved, removal)
 	since := afterChange(t, made, another(true))
-	w = &world{t: t, file: since, mark: mark{held: held}}
+	w = &world{
+		t:    t,
+		file: since,
+		mark: mark{held: held},
+	}
 	withheld(t, relaunch(t, w), w, false)
 	// The folder that was taken away is held beside the new one.
 	both := afterChange(t, saved, another(true))
-	w = &world{t: t, file: both, mark: mark{held: held}}
+	w = &world{
+		t:    t,
+		file: both,
+		mark: mark{held: held},
+	}
 	withheld(t, relaunch(t, w), w, true)
 }
 

@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -28,7 +28,7 @@ type world struct {
 	t   *testing.T
 	doc *document.Object
 	// journal and unreadable are what the historical journal answers.
-	journal    *capability.FolderRecorded
+	journal    *capabilityport.FolderRecorded
 	unreadable error
 	calls      []string
 	// landed are the writes that reach the document though their answer is
@@ -42,7 +42,7 @@ type world struct {
 	recorded  map[string]connector.Recorded
 	failed    error
 	unsent    bool
-	offered   *capability.FolderOffer
+	offered   *capabilityport.FolderOffer
 	ackFailed error
 }
 
@@ -54,12 +54,18 @@ func opened(t *testing.T, name string) (*world, *Service) {
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, recorded: map[string]connector.Recorded{}}
+	w := &world{
+		t:        t,
+		recorded: map[string]connector.Recorded{},
+	}
 	for _, one := range table.Cases {
 		if one.Name == "document:"+name {
 			value, err := document.Decode([]byte(one.Document))
@@ -72,7 +78,12 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Deps{WithTimeout: context.WithTimeout, Records: w, Edits: w, Journal: w})
+	return w, New(Deps{
+		WithTimeout: context.WithTimeout,
+		Records:     w,
+		Edits:       w,
+		Journal:     w,
+	})
 }
 
 func (w *world) note(call string) { w.calls = append(w.calls, call) }
@@ -105,10 +116,17 @@ func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	}
 	next, err := change(w.doc)
 	if err != nil {
-		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.doc}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     err.Error(),
+			Document: w.doc,
+		}
 	}
 	w.doc = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 // named is how a change is noted.
@@ -124,12 +142,16 @@ func named(change request.Change) string {
 func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
 	if change.Closed || change.Revision != nil && *change.Revision != w.doc.Count("revision") {
 		w.note(named(change))
-		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     "AUTHORITY_CHANGE_IN_PROGRESS",
+			Document: w.doc,
+		}
 	}
 	return w.write(named(change), func(before *document.Object) (*document.Object, error) { return changes.Over(change, before) })
 }
 
-func (w *world) Read(context.Context, delivery.Pending) (*capability.FolderRecorded, error) {
+func (w *world) Read(context.Context, delivery.Pending) (*capabilityport.FolderRecorded, error) {
 	w.note("journal")
 	if w.reading != nil {
 		w.reading()
@@ -141,10 +163,10 @@ func (w *world) Clear(context.Context, string) connector.Recorded {
 	return w.write("clear", settings.ClearEdit)
 }
 
-func (w *world) offer(kind string) (*capability.FolderOffer, error) {
+func (w *world) offer(kind string) (*capabilityport.FolderOffer, error) {
 	w.note(kind)
 	if w.unsent {
-		return nil, capability.EditUnsent
+		return nil, capabilityport.EditUnsent
 	}
 	if w.offered == nil {
 		return nil, errors.New("SYNTHETIC_LOST_ANSWER")
@@ -153,18 +175,24 @@ func (w *world) offer(kind string) (*capability.FolderOffer, error) {
 	return &out, nil
 }
 
-func (w *world) Observe(context.Context, delivery.Pending) (*capability.FolderOffer, error) {
+func (w *world) Observe(context.Context, delivery.Pending) (*capabilityport.FolderOffer, error) {
 	return w.offer("observe")
 }
 
-func (w *world) Acknowledge(context.Context, capability.FolderReceipt) error {
+func (w *world) Acknowledge(context.Context, capabilityport.FolderReceipt) error {
 	w.note("ack")
 	return w.ackFailed
 }
 
 // completed is an edit that wrote.
-var completed = &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "1"}, OperationID: pendedA, WorkspaceID: folderA,
-	Phase: "completed", Written: &mutation.Receipt{RelativePath: "a.txt"}, Retention: "durable"}
+var completed = &capabilityport.FolderOffer{
+	Receipt:     capabilityport.FolderReceipt{ID: "1"},
+	OperationID: pendedA,
+	WorkspaceID: folderA,
+	Phase:       "completed",
+	Written:     &mutation.Receipt{RelativePath: "a.txt"},
+	Retention:   "durable",
+}
 
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {
@@ -216,7 +244,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 		return w, s
 	}
 	w, s := over("legacy")
-	w.journal = &capability.FolderRecorded{Phase: "prepared"}
+	w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveCommand{OperationID: pendedA})
 	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
 	for _, kind := range []string{"uncertain", "clear"} {
@@ -228,8 +256,9 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 
 // Only a record that may have taken effect holds its acknowledgement back.
 func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
-	for name, record := range map[string]*capability.FolderRecorded{
-		"never admitted": nil, "failed": {Phase: "failed", Failure: "WORKSPACE_MUTATION_CONFLICT"},
+	for name, record := range map[string]*capabilityport.FolderRecorded{
+		"never admitted": nil,
+		"failed":         {Phase: "failed", Failure: "WORKSPACE_MUTATION_CONFLICT"},
 	} {
 		w, s := opened(t, "legacy")
 		w.journal = record

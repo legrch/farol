@@ -9,8 +9,9 @@ import (
 
 func TestALabelIsTrimmedAndBounded(t *testing.T) {
 	for name, one := range map[string]struct {
-		in, out string
-		ok      bool
+		in  string
+		out string
+		ok  bool
 	}{
 		"trimmed":            {"\ufeff  notes\u00a0", "notes", true},
 		"empty":              {" \t ", "", false},
@@ -26,8 +27,17 @@ func TestALabelIsTrimmedAndBounded(t *testing.T) {
 }
 
 func TestSavedValuesAreRecognised(t *testing.T) {
-	if !Measured(authority.RootIdentity{Device: "1", Inode: "18446744073709551615"}) ||
-		Measured(authority.RootIdentity{Device: "", Inode: "2"}) || Measured(authority.RootIdentity{Device: "1", Inode: "-2"}) {
+	if !Measured(authority.RootIdentity{
+		Device: "1",
+		Inode:  "18446744073709551615",
+	}) ||
+		Measured(authority.RootIdentity{
+			Device: "",
+			Inode:  "2",
+		}) || Measured(authority.RootIdentity{
+		Device: "1",
+		Inode:  "-2",
+	}) {
 		t.Fatal("identity")
 	}
 	if !Identifier("00000000-0000-4000-8000-000000000001") || Identifier("00000000-0000-1000-8000-000000000001") {
@@ -39,7 +49,10 @@ func TestSavedValuesAreRecognised(t *testing.T) {
 }
 
 func TestWhatAPickNames(t *testing.T) {
-	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	identity := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
 	for name, one := range map[string]struct {
 		answer   PickAnswer
 		root     string

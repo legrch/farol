@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
@@ -130,7 +130,10 @@ func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
 func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
 	newer := `{"schema":2,"operationId":"` + one + `","kind":"readonly","phase":"delivery_acknowledged",` +
 		`"createdAt":"2026-12-01T10:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","result":null}`
-	for name, text := range map[string]string{"cut short": "{", "newer": newer} {
+	for name, text := range map[string]string{
+		"cut short": "{",
+		"newer":     newer,
+	} {
 		d := profile(t)
 		must(t, os.MkdirAll(filepath.Dir(d.path()), 0o700))
 		must(t, os.WriteFile(d.path(), []byte(text), 0o600))
@@ -283,8 +286,8 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 	for _, fresh := range []bool{true, false} {
 		for name, held := range map[string]*lending{
 			"busy":            {busy: true},
-			"cannot be used":  {err: client.ErrLeaseUnavailable},
-			"lost on arrival": {verify: client.ErrLeaseLost},
+			"cannot be used":  {err: clientport.ErrLeaseUnavailable},
+			"lost on arrival": {verify: clientport.ErrLeaseLost},
 		} {
 			d := profile(t)
 			first, _ := freshly(t, d)
@@ -292,7 +295,14 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			before := d.file()
 			records, err := operationrepo.New(d.state)
 			must(t, err)
-			s, err := New(Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: d.clock, Log: d.log})
+			s, err := New(Deps{
+				SaveObservation: savedObservation,
+				Gate:            &sync.Mutex{},
+				Records:         records,
+				Lease:           held,
+				Clock:           d.clock,
+				Log:             d.log,
+			})
 			must(t, err)
 			result, err := s.Recover(background, fresh, "")
 			if result != nil || !errors.Is(err, errExcluded) || failure.Of(err) != failure.Refused {
@@ -312,11 +322,11 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 
 func TestAPreviewThatAFreshStartCannotDiscardLeavesTheJournalClosed(t *testing.T) {
 	for name, c := range map[string]struct {
-		save func(func() error, repo.OperationHold) error
+		save func(func() error, repoport.OperationHold) error
 		want error
 		kind failure.Kind
 	}{
-		"not saved": {func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }, ErrUnavailable, failure.Refused},
+		"not saved": {func(func() error, repoport.OperationHold) error { return repoport.ErrOperationUnsaved }, ErrUnavailable, failure.Refused},
 		"unproven":  {landsUnknown, errUnconfirmed, failure.Unknown},
 	} {
 		d := profile(t)
@@ -342,11 +352,11 @@ func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
 		want  error
 		kind  failure.Kind
 	}{
-		"unreadable": {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnreadable } }, ErrUnavailable, failure.Refused},
-		"unsafe":     {true, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnsafe } }, errUnsafe, failure.Refused},
-		"corrupt":    {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationCorrupt } }, errCorrupt, failure.Refused},
+		"unreadable": {false, func(s *store) { s.loaded = func() error { return repoport.ErrOperationUnreadable } }, ErrUnavailable, failure.Refused},
+		"unsafe":     {true, func(s *store) { s.loaded = func() error { return repoport.ErrOperationUnsafe } }, errUnsafe, failure.Refused},
+		"corrupt":    {false, func(s *store) { s.loaded = func() error { return repoport.ErrOperationCorrupt } }, errCorrupt, failure.Refused},
 		"unsaved": {false, func(s *store) {
-			s.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
+			s.saved = func(func() error, repoport.OperationHold) error { return repoport.ErrOperationUnsaved }
 		}, ErrUnavailable, failure.Refused},
 		"unproven": {false, func(s *store) { s.saved = landsUnknown }, errUnconfirmed, failure.Unknown},
 	} {

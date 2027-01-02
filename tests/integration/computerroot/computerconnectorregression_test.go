@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -77,7 +77,11 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "lost-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "lost-open",
+		Body:        body,
+	})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("lost publication was not passed through as an unclassified-or-unknown failure", out, err)
 	}
@@ -110,7 +114,11 @@ func TestComputerConnectorFailedReadbackAfterAdmitIsUnknownWithItsCause(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "readback-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "readback-open",
+		Body:        body,
+	})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown || !errors.Is(err, readback) {
 		t.Fatal("failed readback was not unknown with its cause", out, err)
 	}
@@ -129,7 +137,11 @@ func TestComputerConnectorPreAdmitRefusalStaysRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "pre-admit-open",
+		Body:        body,
+	})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 		t.Fatal("pre-Admit refusal changed class", out, err)
 	}
@@ -156,7 +168,11 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 		t.Fatal(err)
 	}
 	method := connectorOpening(s)
-	out, err := method.Handle(ctx, envelope.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
+	out, err := method.Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: "cancel-open",
+		Body:        body,
+	})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("cancelled Open after publication was not unknown", out, err)
 	}
@@ -174,7 +190,11 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	before, journal, _, _, in := newConnectorFixture(t)
 	early, stop := context.WithCancel(context.Background())
 	stop()
-	out, err = connectorOpening(before).Handle(early, envelope.Request{RequestID: "request", OperationID: "early-open", Body: body})
+	out, err = connectorOpening(before).Handle(early, envelope.Request{
+		RequestID:   "request",
+		OperationID: "early-open",
+		Body:        body,
+	})
 	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
 		t.Fatal("cancellation before publication changed its refusal", out, err)
 	}
@@ -191,7 +211,11 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if body, err = json.Marshal(in); err != nil {
 		t.Fatal(err)
 	}
-	out, err = connectorOpening(failed).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "start-open", Body: body})
+	out, err = connectorOpening(failed).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "start-open",
+		Body:        body,
+	})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("endpoint start failure after publication lost its cause or certainty", out, err)
 	}
@@ -219,7 +243,11 @@ func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "partial-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "partial-open",
+		Body:        body,
+	})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("partial start failure gave an endpoint or lost its cause or uncertainty", out, err)
 	}
@@ -237,13 +265,17 @@ func hasCode(err error, code string) bool {
 		return true
 	}
 	switch wrapped := err.(type) {
-	case interface{ Unwrap() []error }:
+	case interface {
+		Unwrap() []error
+	}:
 		for _, cause := range wrapped.Unwrap() {
 			if hasCode(cause, code) {
 				return true
 			}
 		}
-	case interface{ Unwrap() error }:
+	case interface {
+		Unwrap() error
+	}:
 		return hasCode(wrapped.Unwrap(), code)
 	}
 	return false
@@ -254,7 +286,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in client.ReadRequest) (*client.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	return n.Settings.Read(ctx, in)
 }
@@ -274,7 +306,18 @@ func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := out.Execution
-	request := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "withdrawn-read", WorkspaceId: "work", RelativePath: "note.md"}
+	request := wire.ComputerReadRequest{
+		OwnerId:       e.OwnerId,
+		SessionId:     e.SessionId,
+		TaskId:        e.TaskId,
+		TaskEpoch:     e.TaskEpoch,
+		ParticipantId: e.ParticipantId,
+		TurnId:        e.TurnId,
+		Generation:    e.Generation,
+		CallId:        "withdrawn-read",
+		WorkspaceId:   "work",
+		RelativePath:  "note.md",
+	}
 	result := computerInvoke(t, endpoint.methods["computer.workspace.read"], request)
 	if result.Status != "refused" || wire.Validate("ComputerReadRefusal", result.Data) != nil {
 		t.Fatal("withdrawal lost its known wire refusal", result)
@@ -315,7 +358,7 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	}
 	// The session test TestOpenRunsItsStepsInOrder pins that the publication
 	// runs after its slot is installed, startup uncertain.
-	j.onPublish = func(capability.ConnectorLaunch) { p.log = append(p.log, "publish") }
+	j.onPublish = func(capabilityport.ConnectorLaunch) { p.log = append(p.log, "publish") }
 	start := s.Dial
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")
@@ -324,7 +367,10 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 		}
 		transport, err := start(ctx, b, methods)
 		if transport != nil {
-			transport = connectorProbedTransport{ConnectorTransport: transport, probe: p}
+			transport = connectorProbedTransport{
+				ConnectorTransport: transport,
+				probe:              p,
+			}
 		}
 		if p.wrapStart != nil {
 			return p.wrapStart(transport, err)
@@ -342,7 +388,7 @@ func (p *connectorOpenProbe) take() []string {
 }
 
 type connectorProbedTransport struct {
-	client.ConnectorTransport
+	clientport.ConnectorTransport
 	probe    *connectorOpenProbe
 	endpoint *connector.Endpoint // replaces the started endpoint when set
 }
@@ -375,7 +421,7 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 // the next recovery checkpoint finds it unsettled. It is admitted past the
 // reservation, which the admissions of the owners respect.
 func connectorPendLedger(s *computerConnector) {
-	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(write.Attempt))
+	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(writecap.Attempt))
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
@@ -389,7 +435,9 @@ func connectorStoreUnavailable(err error) bool {
 
 // routeStoreUnavailable is the refusal of the route's own constructor.
 func routeStoreUnavailable(err error) bool {
-	var failures interface{ Unwrap() []error }
+	var failures interface {
+		Unwrap() []error
+	}
 	if !errors.As(err, &failures) {
 		return false
 	}
@@ -412,70 +460,164 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 	with := func(prefix []string, steps ...string) []string { return append(slices.Clone(prefix), steps...) }
 	isSentinel := func(err error) bool { return errors.Is(err, sentinel) }
 	for _, test := range []struct {
-		name                string
-		recovery, lifecycle bool
-		inject              func(s *computerConnector, j *connectorJournalFixture, p *connectorOpenProbe, cancel context.CancelFunc)
-		log                 []string
-		transport           bool
-		cause               func(error) bool
+		name      string
+		recovery  bool
+		lifecycle bool
+		inject    func(s *computerConnector, j *connectorJournalFixture, p *connectorOpenProbe, cancel context.CancelFunc)
+		log       []string
+		transport bool
+		cause     func(error) bool
 	}{
-		{name: "participant publication reply lost", inject: func(_ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
-			j.lost = true
-		}, log: with(approvals, "publish"), cause: func(err error) bool { return strings.Contains(err.Error(), "lost publication response") }},
-		{name: "route", inject: func(s *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
-			j.afterAdmit = func() { s.root.native = nil }
-		}, log: with(approvals, "publish"), cause: routeStoreUnavailable},
-		{name: "endpoint start error", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.wrapStart = func(connectorEndpoint, error) (connectorEndpoint, error) { return nil, sentinel }
-		}, log: with(approvals, "publish", "start"), cause: isSentinel},
-		{name: "endpoint start without transport", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.wrapStart = func(connectorEndpoint, error) (connectorEndpoint, error) { return nil, nil }
-		}, log: with(approvals, "publish", "start"), cause: connectorStoreUnavailable},
-		{name: "partial endpoint start", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.wrapStart = func(transport connectorEndpoint, _ error) (connectorEndpoint, error) { return transport, sentinel }
-		}, log: with(approvals, "publish", "start"), transport: true, cause: isSentinel},
-		{name: "endpoint binding mismatch", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.wrapStart = func(transport connectorEndpoint, err error) (connectorEndpoint, error) {
-				endpoint := transport.Endpoint()
-				endpoint.Binding.RuntimeID = "other-runtime"
-				probed := transport.(connectorProbedTransport)
-				probed.endpoint = &endpoint
-				return probed, err
-			}
-		}, log: with(approvals, "publish", "start"), transport: true, cause: connectorStoreUnavailable},
-		{name: "invalid endpoint", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.wrapStart = func(transport connectorEndpoint, err error) (connectorEndpoint, error) {
-				endpoint := transport.Endpoint()
-				endpoint.Token = ""
-				probed := transport.(connectorProbedTransport)
-				probed.endpoint = &endpoint
-				return probed, err
-			}
-		}, log: with(approvals, "publish", "start"), transport: true, cause: connectorStoreUnavailable},
-		{name: "launch publication", lifecycle: true, inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.launch = func(file, digest string, _ error) (string, string, error) { return file, digest, sentinel }
-		}, log: with(approvals, "publish", "start", "launch"), transport: true, cause: isSentinel},
-		{name: "invalid launch receipt", lifecycle: true, inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.launch = func(file, _ string, err error) (string, string, error) { return file, "not-a-digest", err }
-		}, log: with(approvals, "publish", "start", "launch"), transport: true, cause: connectorStoreUnavailable},
-		{name: "reconnect after withdrawal", inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.beforeStart = func() { _, _ = s.root.rootState().Withdraw() }
-		}, log: with(approvals, "publish", "start"), transport: true, cause: func(err error) bool { return hasCode(err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") }},
-		{name: "reconnect after cancellation", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, cancel context.CancelFunc) {
-			p.beforeStart = cancel
-		}, log: with(approvals, "publish", "start"), transport: true, cause: func(err error) bool { return hasCode(err, "WORKSPACE_REQUEST_CANCELLED") }},
-		{name: "recovery check after publication", recovery: true, inject: func(s *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
-			j.afterAdmit = func() { connectorPendLedger(s) }
-		}, log: with(recovery, "publish", "approval"), cause: connectorStoreUnavailable},
-		{name: "recovery check before launch", recovery: true, lifecycle: true, inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.beforeStart = func() { connectorPendLedger(s) }
-		}, log: with(recovery, "publish", "approval", "start", "approval"), transport: true, cause: connectorStoreUnavailable},
-		{name: "recovery check after reconnect", recovery: true, inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.beforeStart = func() { connectorPendLedger(s) }
-		}, log: with(recovery, "publish", "approval", "start", "approval"), transport: true, cause: connectorStoreUnavailable},
-		{name: "recovery check after launch", recovery: true, lifecycle: true, inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
-			p.afterLaunch = func() { connectorPendLedger(s) }
-		}, log: with(recovery, "publish", "approval", "start", "approval", "launch", "approval"), transport: true, cause: connectorStoreUnavailable},
+		{
+			name: "participant publication reply lost",
+			inject: func(_ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
+				j.lost = true
+			},
+			log:   with(approvals, "publish"),
+			cause: func(err error) bool { return strings.Contains(err.Error(), "lost publication response") },
+		},
+		{
+			name: "route",
+			inject: func(s *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
+				j.afterAdmit = func() { s.root.native = nil }
+			},
+			log:   with(approvals, "publish"),
+			cause: routeStoreUnavailable,
+		},
+		{
+			name: "endpoint start error",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.wrapStart = func(connectorEndpoint, error) (connectorEndpoint, error) { return nil, sentinel }
+			},
+			log:   with(approvals, "publish", "start"),
+			cause: isSentinel,
+		},
+		{
+			name: "endpoint start without transport",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.wrapStart = func(connectorEndpoint, error) (connectorEndpoint, error) { return nil, nil }
+			},
+			log:   with(approvals, "publish", "start"),
+			cause: connectorStoreUnavailable,
+		},
+		{
+			name: "partial endpoint start",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.wrapStart = func(transport connectorEndpoint, _ error) (connectorEndpoint, error) { return transport, sentinel }
+			},
+			log:       with(approvals, "publish", "start"),
+			transport: true,
+			cause:     isSentinel,
+		},
+		{
+			name: "endpoint binding mismatch",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.wrapStart = func(transport connectorEndpoint, err error) (connectorEndpoint, error) {
+					endpoint := transport.Endpoint()
+					endpoint.Binding.RuntimeID = "other-runtime"
+					probed := transport.(connectorProbedTransport)
+					probed.endpoint = &endpoint
+					return probed, err
+				}
+			},
+			log:       with(approvals, "publish", "start"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
+		{
+			name: "invalid endpoint",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.wrapStart = func(transport connectorEndpoint, err error) (connectorEndpoint, error) {
+					endpoint := transport.Endpoint()
+					endpoint.Token = ""
+					probed := transport.(connectorProbedTransport)
+					probed.endpoint = &endpoint
+					return probed, err
+				}
+			},
+			log:       with(approvals, "publish", "start"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
+		{
+			name:      "launch publication",
+			lifecycle: true,
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.launch = func(file, digest string, _ error) (string, string, error) { return file, digest, sentinel }
+			},
+			log:       with(approvals, "publish", "start", "launch"),
+			transport: true,
+			cause:     isSentinel,
+		},
+		{
+			name:      "invalid launch receipt",
+			lifecycle: true,
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.launch = func(file, _ string, err error) (string, string, error) { return file, "not-a-digest", err }
+			},
+			log:       with(approvals, "publish", "start", "launch"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
+		{
+			name: "reconnect after withdrawal",
+			inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.beforeStart = func() { _, _ = s.root.rootState().Withdraw() }
+			},
+			log:       with(approvals, "publish", "start"),
+			transport: true,
+			cause:     func(err error) bool { return hasCode(err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") },
+		},
+		{
+			name: "reconnect after cancellation",
+			inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, cancel context.CancelFunc) {
+				p.beforeStart = cancel
+			},
+			log:       with(approvals, "publish", "start"),
+			transport: true,
+			cause:     func(err error) bool { return hasCode(err, "WORKSPACE_REQUEST_CANCELLED") },
+		},
+		{
+			name:     "recovery check after publication",
+			recovery: true,
+			inject: func(s *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
+				j.afterAdmit = func() { connectorPendLedger(s) }
+			},
+			log:   with(recovery, "publish", "approval"),
+			cause: connectorStoreUnavailable,
+		},
+		{
+			name:      "recovery check before launch",
+			recovery:  true,
+			lifecycle: true,
+			inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.beforeStart = func() { connectorPendLedger(s) }
+			},
+			log:       with(recovery, "publish", "approval", "start", "approval"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
+		{
+			name:     "recovery check after reconnect",
+			recovery: true,
+			inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.beforeStart = func() { connectorPendLedger(s) }
+			},
+			log:       with(recovery, "publish", "approval", "start", "approval"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
+		{
+			name:      "recovery check after launch",
+			recovery:  true,
+			lifecycle: true,
+			inject: func(s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
+				p.afterLaunch = func() { connectorPendLedger(s) }
+			},
+			log:       with(recovery, "publish", "approval", "start", "approval", "launch", "approval"),
+			transport: true,
+			cause:     connectorStoreUnavailable,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var s *computerConnector
@@ -589,7 +731,10 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 				t.Fatal(err)
 			}
 			return context.Background()
-		}, outcome{claimed: true, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			class:   storeUnavailable,
+		}},
 		{"unknown root", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			s.root.rootState().Cross()
 			return context.Background()
@@ -597,30 +742,53 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 		{"foreign publication", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
 			in.Publication.ApprovalDigest = strings.Repeat("c", 64)
 			return context.Background()
-		}, outcome{claimed: true, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			class:   storeUnavailable,
+		}},
 		{"approval refresh", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.approval.ExpiresAt = j.approval.ExpiresAt.Add(time.Second)
 			return context.Background()
-		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			log:     []string{"approval"},
+			class:   storeUnavailable,
+		}},
 		{"settings authority after refresh", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			p.onApproval = func() {
 				p.onApproval = nil
 				s.root.rootState().Cross()
 			}
 			return context.Background()
-		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			log:     []string{"approval"},
+			class:   storeUnavailable,
+		}},
 		{"current approval", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.revision = 3 // older than the Settings publication's Store revision
 			return context.Background()
-		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			log:     []string{"approval", "approval"},
+			class:   storeUnavailable,
+		}},
 		{"zero connector generation", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
 			in.ConnectorGeneration = "0"
 			return context.Background()
-		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: storeUnavailable}},
+		}, outcome{
+			claimed: true,
+			log:     []string{"approval", "approval"},
+			class:   storeUnavailable,
+		}},
 		{"owner constructor", func(_ *testing.T, _ *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			j.clock.now = j.approval.ExpiresAt.Add(time.Second)
 			return context.Background()
-		}, outcome{claimed: true, log: []string{"approval", "approval"}, class: "AUTHORITY_EXPIRED"}},
+		}, outcome{
+			claimed: true,
+			log:     []string{"approval", "approval"},
+			class:   "AUTHORITY_EXPIRED",
+		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, j, _, _, in := newConnectorFixture(t)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -39,20 +39,20 @@ func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *t
 }
 
 func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
-	for name, mutate := range map[string]func(*repo.HistoryMatch){
-		"anchor":              func(v *repo.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
-		"owner":               func(v *repo.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
-		"operation":           func(v *repo.HistoryMatch) { v.Turn.Binding.OperationID = "other" },
-		"old-backend":         func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
-		"root":                func(v *repo.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
-		"build":               func(v *repo.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
-		"receipt":             func(v *repo.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
-		"unacknowledged":      func(v *repo.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
-		"unsettled":           func(v *repo.HistoryMatch) { v.Turn.Quiescence.Confirmed = false },
-		"current-backend":     func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "generation-2" },
-		"unreleased":          func(v *repo.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
-		"incomplete":          func(v *repo.HistoryMatch) { v.Turn.Snapshot.DeliveryAcknowledged = false },
-		"missing-publication": func(v *repo.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
+	for name, mutate := range map[string]func(*repoport.HistoryMatch){
+		"anchor":              func(v *repoport.HistoryMatch) { v.Anchor.HeadDigest[0]++ },
+		"owner":               func(v *repoport.HistoryMatch) { v.Turn.Binding.OwnerID = "other" },
+		"operation":           func(v *repoport.HistoryMatch) { v.Turn.Binding.OperationID = "other" },
+		"old-backend":         func(v *repoport.HistoryMatch) { v.Origin.Binding.BackendGeneration = "other" },
+		"root":                func(v *repoport.HistoryMatch) { v.Origin.Binding.ChatRoot.Inode++ },
+		"build":               func(v *repoport.HistoryMatch) { v.Origin.Binding.BuildID = "other" },
+		"receipt":             func(v *repoport.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
+		"unacknowledged":      func(v *repoport.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
+		"unsettled":           func(v *repoport.HistoryMatch) { v.Turn.Quiescence.Confirmed = false },
+		"current-backend":     func(v *repoport.HistoryMatch) { v.Origin.Binding.BackendGeneration = "generation-2" },
+		"unreleased":          func(v *repoport.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
+		"incomplete":          func(v *repoport.HistoryMatch) { v.Turn.Snapshot.DeliveryAcknowledged = false },
+		"missing-publication": func(v *repoport.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, s, _, results, _ := historyFixture(t)
@@ -106,5 +106,8 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 }
 
 func queryOf(entry Entry) ReadQuery {
-	return ReadQuery{BackendGeneration: entry.Binding.BackendGeneration, OperationID: entry.Binding.OperationID}
+	return ReadQuery{
+		BackendGeneration: entry.Binding.BackendGeneration,
+		OperationID:       entry.Binding.OperationID,
+	}
 }

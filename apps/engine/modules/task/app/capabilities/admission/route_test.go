@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -20,7 +20,11 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
 	i, next := filesystemCreate(t, task.Codex)
-	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
+	if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	}); err != nil || !out.Claimed {
 		t.Fatal(out, err)
 	}
 	reservationCurrent(t, r, true)
@@ -105,7 +109,11 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 		r, _ := o.Select(ownerSelection())
 		i, next := filesystemCreate(t, task.Codex)
-		if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
+		if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+			Intent:   i,
+			Revision: 0,
+			Prepared: next,
+		}); err != nil || !out.Claimed {
 			t.Fatal(out, err)
 		}
 		return j, m, o, r
@@ -166,7 +174,11 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	// A journal mutex held across IO must not be waited for.
 	t.Run("journal-busy", func(t *testing.T) {
 		j, _, _, r := admitted(t)
-		held := &parked{Context: filesystemCtx, entered: make(chan struct{}), release: make(chan struct{})}
+		held := &parked{
+			Context: filesystemCtx,
+			entered: make(chan struct{}),
+			release: make(chan struct{}),
+		}
 		read := make(chan error, 1)
 		go func() {
 			_, err := j.Read(held, "task")
@@ -214,8 +226,9 @@ func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
 // pausedStanding holds a writer at the moment it publishes.
 type pausedStanding struct {
 	atomic.Pointer[task.Standing]
-	pause            atomic.Bool
-	entered, release chan struct{}
+	pause   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (p *pausedStanding) Store(next *task.Standing) {
@@ -231,7 +244,10 @@ func (p *pausedStanding) Store(next *task.Standing) {
 func TestSendableReturnsWhileAWriterPublishes(t *testing.T) {
 	_, m := filesystemFixture(t)
 	o, r, _, _ := reservationOwner(t, m)
-	cell := &pausedStanding{entered: make(chan struct{}), release: make(chan struct{})}
+	cell := &pausedStanding{
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	cell.Store(o.seen.Load())
 	cell.pause.Store(true)
 	o.seen = cell
@@ -270,7 +286,10 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	published := func(t *testing.T, o *Capability, r *Route, create error) {
 		t.Helper()
 		got := o.seen.Load()
-		if got == nil || *got != (task.Standing{Binding: o.binding, ClosedEpoch: o.closedEpoch}) {
+		if got == nil || *got != (task.Standing{
+			Binding:     o.binding,
+			ClosedEpoch: o.closedEpoch,
+		}) {
 			t.Fatal("stale publication", got, o.binding, o.closedEpoch)
 		}
 		if got := r.Sendable(task.Create); got != create {

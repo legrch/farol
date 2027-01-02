@@ -27,13 +27,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -55,9 +55,23 @@ func id(n string) string { return "00000000-0000-4000-8000-0000000000" + n }
 var buildID = strings.Repeat("a", 64)
 
 type plan struct {
-	Closed, Running, Starting, Busy, Unresolved, Held, Unconfigured bool
+	Closed       bool
+	Running      bool
+	Starting     bool
+	Busy         bool
+	Unresolved   bool
+	Held         bool
+	Unconfigured bool
 
-	Document, Custody, Continuity, Binding, Mismatch, Closure, Confirmed, Removal, Apply string
+	Document   string
+	Custody    string
+	Continuity string
+	Binding    string
+	Mismatch   string
+	Closure    string
+	Confirmed  string
+	Removal    string
+	Apply      string
 
 	Unconfirmed []any
 	On          [][2]string
@@ -65,13 +79,14 @@ type plan struct {
 }
 
 type row struct {
-	Name, Text string
-	Command    json.RawMessage
-	Plan       plan
-	R          string
-	E          []string
-	Journal    []map[string]any
-	D          string
+	Name    string
+	Text    string
+	Command json.RawMessage
+	Plan    plan
+	R       string
+	E       []string
+	Journal []map[string]any
+	D       string
 }
 
 func must(t *testing.T, err error) {
@@ -85,7 +100,9 @@ func load(t *testing.T, name string) []row {
 	t.Helper()
 	raw, err := os.ReadFile(fixtures + name)
 	must(t, err)
-	var table struct{ Cases []row }
+	var table struct {
+		Cases []row
+	}
 	must(t, json.Unmarshal(raw, &table))
 	return table.Cases
 }
@@ -97,9 +114,9 @@ type bench struct {
 	plan    plan
 	hooks   [][2]string
 	holder  *settingscap.Capability
-	service *authority.Capability
+	service *authoritycap.Capability
 	// reservation is the one holder of a change.
-	reservation *reservation.Capability
+	reservation *reservationcap.Capability
 	events      []string
 	journal     []map[string]any
 	save        bool
@@ -107,8 +124,9 @@ type bench struct {
 	asked       int
 	claimed     bool
 	// stops counts the lifecycle's Stops, proven names the confirmed one.
-	stops, proven int
-	ids           int
+	stops  int
+	proven int
+	ids    int
 	// generation is the running connector's, "1" where a test names none.
 	generation string
 }
@@ -179,15 +197,15 @@ type documents struct {
 	d *bench
 }
 
-func (s documents) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (s documents) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	if s.d.save {
 		s.d.save = false
-		return repo.DocumentWrite{Written: document.NotWritten}
+		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
 	written := s.Repo.SaveConditional(p)
 	if s.d.lost && written.Written == document.Committed {
 		s.d.lost = false
-		return repo.DocumentWrite{Written: document.Unknown}
+		return repoport.DocumentWrite{Written: document.Unknown}
 	}
 	return written
 }
@@ -218,7 +236,10 @@ func (d *bench) TransitionStatus(context.Context) (journal.Custody, error) {
 	if d.plan.Continuity == "throws" {
 		return journal.Custody{}, errSynthetic
 	}
-	return journal.Custody{Restricted: d.plan.Continuity == "pending", Delivery: "not_recorded"}, nil
+	return journal.Custody{
+		Restricted: d.plan.Continuity == "pending",
+		Delivery:   "not_recorded",
+	}, nil
 }
 
 func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
@@ -237,7 +258,10 @@ func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 }
 func (d *bench) BeginStop(context.Context) (connector.StartRevision, error) {
 	d.stops++
-	return connector.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
+	return connector.StartRevision{
+		Lifetime: id("a1"),
+		Stop:     d.stops,
+	}, d.note("lifecycle:begin")
 }
 func (d *bench) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
 func (d *bench) ConfirmStop(_ context.Context, seen connector.StartRevision) error {
@@ -247,8 +271,12 @@ func (d *bench) ConfirmStop(_ context.Context, seen connector.StartRevision) err
 	}
 	return err
 }
-func (d *bench) ConfirmedStop(_ context.Context, seen connector.StartRevision) (capability.ConfirmedStop, bool) {
-	return capability.ConfirmedStop{LifecycleID: id("a1"), StopRevision: "1", PreparationRevision: "0"},
+func (d *bench) ConfirmedStop(_ context.Context, seen connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
+	return capabilityport.ConfirmedStop{
+			LifecycleID:         id("a1"),
+			StopRevision:        "1",
+			PreparationRevision: "0",
+		},
 		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
 }
 
@@ -267,8 +295,13 @@ func (d *bench) Claim() (func(), bool) {
 // under the real owner of the connector's stops.
 
 func (d *bench) Binding() (identity.Binding, bool) {
-	return identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
-		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
+	return identity.Binding{
+		BuildID:             buildID,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: cmp.Or(d.generation, "1"),
+	}, d.plan.Binding != "none"
 }
 func (d *bench) close() (connector.Closure, error) {
 	if err := d.note("connector:close"); err != nil {
@@ -278,8 +311,17 @@ func (d *bench) close() (connector.Closure, error) {
 		return connector.Closure{}, nil
 	}
 	recovery := "recovery"
-	reply := wire.ComputerConnectorClosed{Recovery: &recovery, Closed: true, Binding: wire.ComputerConnectorBinding{
-		BuildId: buildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}}
+	reply := wire.ComputerConnectorClosed{
+		Recovery: &recovery,
+		Closed:   true,
+		Binding: wire.ComputerConnectorBinding{
+			BuildId:             buildID,
+			ProfileId:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeId:           "runtime",
+			ConnectorGeneration: "1",
+		},
+	}
 	if d.plan.Closure == "runtime" {
 		reply.Binding.RuntimeId = "other"
 	}
@@ -290,23 +332,33 @@ func (d *bench) close() (connector.Closure, error) {
 	must(d.t, err)
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
-	return connector.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
-		Binding: identity.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
+	return connector.Closure{
+		Closed:      d.plan.Closure != "open",
+		OperationID: id("c1"),
+		Digest:      hex.EncodeToString(sum[:]),
+		Binding: identity.Binding{
+			BackendGeneration: reply.Binding.BackendGeneration,
+			RuntimeID:         reply.Binding.RuntimeId,
+		},
+	}, nil
 }
 
 type authorityTunnel struct {
-	capability.StartTunnel
+	capabilityport.StartTunnel
 	d *bench
 }
 
 func (c authorityTunnel) State() tunnel.State {
-	return tunnel.State{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
+	return tunnel.State{
+		Running:    c.d.plan.Running,
+		Unresolved: c.d.plan.Unresolved,
+	}
 }
 func (c authorityTunnel) Closing(bool) {}
 func (c authorityTunnel) Stop() error  { return c.d.note("connector:stop") }
 
 type session struct {
-	capability.StartSession
+	capabilityport.StartSession
 	d *bench
 }
 
@@ -314,45 +366,67 @@ func (s session) Binding() (identity.Binding, bool)            { return s.d.Bind
 func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
-	return connector.Session{Binding: binding, Open: open}
+	return connector.Session{
+		Binding: binding,
+		Open:    open,
+	}
 }
-func (s session) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
+func (s session) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
 	return s.d.close()
 }
 
 // onDesktop is what the owner of the stops asks the desktop.
-type onDesktop struct{ capability.StartDesktop }
+type onDesktop struct {
+	capabilityport.StartDesktop
+}
 
 func (onDesktop) Facts() host.Facts { return host.Facts{} }
 
 // starts is the real owner of the connector's stops. A start under way and an
 // effect of unknown outcome are the row's.
 type starts struct {
-	*start.Capability
+	*startcap.Capability
 	d       *bench
-	stopped capability.StartTunnel
+	stopped capabilityport.StartTunnel
 }
 
 func (s starts) State() connector.Process {
-	return connector.Process{Running: s.stopped.State().Running, Starting: s.d.plan.Starting, Unresolved: s.d.plan.Unresolved}
+	return connector.Process{
+		Running:    s.stopped.State().Running,
+		Starting:   s.d.plan.Starting,
+		Unresolved: s.d.plan.Unresolved,
+	}
 }
 
 // benchSlot is the slot of a row's desktop, which no check asks for here.
 type benchSlot struct {
 	*bench
-	capability.CheckSlot
+	capabilityport.CheckSlot
 }
 
 // over composes the owner of the stops of a change over a row's desktop.
-func over(d *bench, starting capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
-	holder := start.New(start.Deps{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
-		Lifecycle: starting, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
+func over(d *bench, starting capabilityport.StartLifecycle, stopped capabilityport.StartTunnel, sessions capabilityport.StartSession) starts {
+	holder := startcap.New(startcap.Deps{
+		Records:     nothingShown{},
+		Stops:       unrecorded{d},
+		Slot:        d,
+		Reservation: reserved{d},
+		Lifecycle:   starting,
+		Tunnel:      stopped,
+		Session:     sessions,
+		Desktop:     onDesktop{},
+		Log:         unlogged{},
+		RowID:       func() string { return "row" },
+		Now:         time.Now,
+	})
 	return starts{holder, d, stopped}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
 // the steps the change is recorded to take.
-type unrecorded struct{ *bench }
+type unrecorded struct {
+	*bench
+}
 
 func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
@@ -360,7 +434,9 @@ func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
 func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 
 // reserved is the start owner's view of the reservation the change holds.
-type reserved struct{ d *bench }
+type reserved struct {
+	d *bench
+}
 
 func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
 	return r.d.reservation.HoldStart(ctx)
@@ -374,7 +450,10 @@ func (r reserved) Stands(ctx context.Context) bool {
 
 // Revision and Prepare complete the lifecycle as a start sees it.
 func (d *bench) Revision(context.Context) (connector.StartRevision, error) {
-	return connector.StartRevision{Lifetime: id("a1"), Stop: d.stops}, nil
+	return connector.StartRevision{
+		Lifetime: id("a1"),
+		Stop:     d.stops,
+	}, nil
 }
 func (d *bench) Prepare(context.Context, string, connector.StartRevision) error { return errSynthetic }
 
@@ -419,7 +498,10 @@ func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (journal.Sto
 	case "build":
 		asked.BuildID = strings.Repeat("b", 64)
 	}
-	return journal.StopEntry{Request: asked, Phase: journal.StopEffectIntent}, true, nil
+	return journal.StopEntry{
+		Request: asked,
+		Phase:   journal.StopEffectIntent,
+	}, true, nil
 }
 
 func (d *bench) Advance(
@@ -440,29 +522,50 @@ func (d *bench) Advance(
 func open(t *testing.T, given plan, text string) *bench {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	d := &bench{t: t, root: root, plan: given, hooks: slices.Clone(given.On)}
+	d := &bench{
+		t:     t,
+		root:  root,
+		plan:  given,
+		hooks: slices.Clone(given.On),
+	}
 	must(t, os.Mkdir(filepath.Join(root, "state"), 0o700))
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.holder = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	d.holder = settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: documents{file, d},
+		NewID:     func() string { return id("aa") },
+	})
 	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
-	deps := authority.Deps{
-		Records: d.holder, Stops: d, Continuity: d, Lifecycle: d,
-		Starts: over(d, d, authorityTunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
-		Desktop: d, Now: func() time.Time { return at },
-		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
+	deps := authoritycap.Deps{
+		Records:    d.holder,
+		Stops:      d,
+		Continuity: d,
+		Lifecycle:  d,
+		Starts:     over(d, d, authorityTunnel{d: d}, session{d: d}),
+		Session:    d,
+		Slot:       benchSlot{bench: d},
+		Ended:      func(bool) {},
+		Desktop:    d,
+		Now:        func() time.Time { return at },
+		NewID:      func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
 	if given.Unconfigured {
 		deps.Records = nil
 	}
-	d.reservation = reservation.New(reservation.Deps{Desktop: deps.Desktop, Slot: deps.Slot,
-		Stops: deps.Stops, Starts: deps.Starts, Records: deps.Records})
+	d.reservation = reservationcap.New(reservationcap.Deps{
+		Desktop: deps.Desktop,
+		Slot:    deps.Slot,
+		Stops:   deps.Stops,
+		Starts:  deps.Starts,
+		Records: deps.Records,
+	})
 	deps.Reservation = d.reservation
-	d.service = authority.New(deps)
+	d.service = authoritycap.New(deps)
 	return d
 }
 
@@ -493,18 +596,18 @@ func TestAuthorityChangeRows(t *testing.T) {
 // expected is the status the desktop's answer stands for, which it has no word
 // for: a lost write or an unconfirmed stop is unknown, and a drain that stops
 // being current is unknown once the journal was handed its stop.
-func expected(c row) authority.Status {
+func expected(c row) authoritycap.Status {
 	switch c.R {
 	case "ok":
-		return authority.Done
+		return authoritycap.Done
 	case "throws", "CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_WRITE_FAILED":
-		return authority.Unknown
+		return authoritycap.Unknown
 	case "AUTHORITY_CHANGE_IN_PROGRESS":
 		if len(c.Journal) != 0 {
-			return authority.Unknown
+			return authoritycap.Unknown
 		}
 	}
-	return authority.Refused
+	return authoritycap.Refused
 }
 
 func replay(t *testing.T, c row, texts map[string]string) {
@@ -526,27 +629,33 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	must(t, err)
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
-	result, err := (authority.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
-		// The key change's owner asks for the authority itself.
-		if keyed {
-			release, refused := d.reservation.ReserveKeyChange(ctx)
-			if release == nil {
-				return refused, nil
+	result, err := (authoritycap.Writer{
+		Authority: d.service,
+		Apply: func(ctx context.Context) (connector.Recorded, error) {
+			// The key change's owner asks for the authority itself.
+			if keyed {
+				release, refused := d.reservation.ReserveKeyChange(ctx)
+				if release == nil {
+					return refused, nil
+				}
+				defer release()
 			}
-			defer release()
-		}
-		must(t, d.note("apply"))
-		switch d.plan.Apply {
-		case "throws":
-			return connector.Recorded{}, errSynthetic
-		case "refused":
-			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
-		}
-		return connector.Recorded{Status: connector.RecordDone}, nil
-	}}).Change(ctx, authority.ChangeCommand{Command: command})
+			must(t, d.note("apply"))
+			switch d.plan.Apply {
+			case "throws":
+				return connector.Recorded{}, errSynthetic
+			case "refused":
+				return connector.Recorded{
+					Status: connector.RecordRefused,
+					Code:   "WORKSPACE_NOT_FOUND",
+				}, nil
+			}
+			return connector.Recorded{Status: connector.RecordDone}, nil
+		},
+	}).Change(ctx, authoritycap.ChangeCommand{Command: command})
 	must(t, err)
 	answer, wanted := result.Code, c.R
-	if result.Status == authority.Done {
+	if result.Status == authoritycap.Done {
 		answer = "ok"
 	}
 	// A change that fails outside a drain reaches the desktop's caller as an
@@ -589,7 +698,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.
-	if result.Status == authority.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
+	if result.Status == authoritycap.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
 		t.Error("refused although it wrote")
 	}
 	// No reservation and no slot outlives a change.
@@ -609,13 +718,16 @@ func TestAuthorityDigestRows(t *testing.T) {
 	must(t, err)
 	var table struct {
 		Cases []struct {
-			Name                                string
-			Command                             json.RawMessage
-			CommandDigest, RequestDigest        string
-			Text, SettingsDigest, ConsentDigest string
-			Approval                            map[string]any
-			PriorReceiptDigest                  *string
-			RemovalDigest                       string
+			Name               string
+			Command            json.RawMessage
+			CommandDigest      string
+			RequestDigest      string
+			Text               string
+			SettingsDigest     string
+			ConsentDigest      string
+			Approval           map[string]any
+			PriorReceiptDigest *string
+			RemovalDigest      string
 		}
 	}
 	must(t, json.Unmarshal(raw, &table))
@@ -653,7 +765,12 @@ func TestAuthorityDigestRows(t *testing.T) {
 					t.Errorf("approval %v\nthe desktop %v", got, stated(c.Approval))
 				}
 			case "receipt":
-				removal := journal.Removal{ParentOperationID: id("01"), EffectID: id("04"), RootDevice: "1", RootInode: "2"}
+				removal := journal.Removal{
+					ParentOperationID: id("01"),
+					EffectID:          id("04"),
+					RootDevice:        "1",
+					RootInode:         "2",
+				}
 				if c.PriorReceiptDigest != nil {
 					removal.Prior = *c.PriorReceiptDigest
 				}
@@ -736,7 +853,7 @@ func spelled(t *testing.T, approval any) map[string]any {
 // overlapped is the launch root's owner; begun runs once a change's Stop of the
 // lifecycle has answered, and only the first time.
 type overlapped struct {
-	*lifecycle.Capability
+	*lifecyclecap.Capability
 	begun func()
 }
 
@@ -764,30 +881,49 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
 		idle := over(d, lifetime, authorityTunnel{d: d}, session{d: d})
 		stops := idle.Capability
-		d.reservation = reservation.New(reservation.Deps{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
-			Starts: idle, Records: d.holder})
-		changes := authority.New(authority.Deps{Records: d.holder, Stops: d, Reservation: d.reservation,
-			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
-			Now: clock{}.Now, NewID: func() string { return id("01") }})
+		d.reservation = reservationcap.New(reservationcap.Deps{
+			Desktop: d,
+			Slot:    benchSlot{bench: d},
+			Stops:   d,
+			Starts:  idle,
+			Records: d.holder,
+		})
+		changes := authoritycap.New(authoritycap.Deps{
+			Records:     d.holder,
+			Stops:       d,
+			Reservation: d.reservation,
+			Continuity:  d,
+			Lifecycle:   lifetime,
+			Starts:      idle,
+			Session:     d,
+			Slot:        benchSlot{bench: d},
+			Ended:       func(bool) {},
+			Desktop:     d,
+			Now:         clock{}.Now,
+			NewID:       func() string { return id("01") },
+		})
 		d.service = changes
-		var stopped capability.ConnectionStopped
+		var stopped capabilityport.ConnectionStopped
 		done := make(chan struct{})
 		lifetime.begun = func() {
 			go func() {
 				defer close(done)
-				stopped = stops.Stop(ctx, capability.ConnectionStop{Owner: true})
+				stopped = stops.Stop(ctx, capabilityport.ConnectionStop{Owner: true})
 			}()
 			synctest.Wait()
 		}
 		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
 		must(t, err)
 		object, _ := command.(*document.Object)
-		result, err := (authority.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		}}).Change(ctx, authority.ChangeCommand{Command: object})
+		result, err := (authoritycap.Writer{
+			Authority: changes,
+			Apply: func(context.Context) (connector.Recorded, error) {
+				return connector.Recorded{Status: connector.RecordDone}, nil
+			},
+		}).Change(ctx, authoritycap.ChangeCommand{Command: object})
 		must(t, err)
 		<-done
-		if result.Status != authority.Done || stopped.Status != connector.RecordDone {
+		if result.Status != authoritycap.Done || stopped.Status != connector.RecordDone {
 			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
 		}
 	})

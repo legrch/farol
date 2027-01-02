@@ -10,10 +10,25 @@ import (
 
 // pending and observed are the two rows of one operation of the engine's own.
 var (
-	pending = audit.Own{Source: "You", Kind: "connection.stop", Outcome: audit.OutcomePending,
-		Lifecycle: &audit.Lifecycle{ID: "00000000-0000-4000-8000-000000000001", Phase: "started"}}
-	observed = audit.Own{Source: "You", Kind: "connection.stop", Outcome: "unknown", Code: "CONNECTOR_STOP_UNCONFIRMED",
-		Lifecycle: &audit.Lifecycle{ID: "00000000-0000-4000-8000-000000000001", Phase: "observed"}}
+	pending = audit.Own{
+		Source:  "You",
+		Kind:    "connection.stop",
+		Outcome: audit.OutcomePending,
+		Lifecycle: &audit.Lifecycle{
+			ID:    "00000000-0000-4000-8000-000000000001",
+			Phase: "started",
+		},
+	}
+	observed = audit.Own{
+		Source:  "You",
+		Kind:    "connection.stop",
+		Outcome: "unknown",
+		Code:    "CONNECTOR_STOP_UNCONFIRMED",
+		Lifecycle: &audit.Lifecycle{
+			ID:    "00000000-0000-4000-8000-000000000001",
+			Phase: "observed",
+		},
+	}
 )
 
 // A row that cannot be written is left out, and the caller is told nothing.

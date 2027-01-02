@@ -17,14 +17,14 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 var (
-	_ capability.Admissions    = (*Capability)(nil)
-	_ capability.StartDesktop  = (*Capability)(nil)
-	_ capability.ResumeDesktop = (*Capability)(nil)
+	_ capabilityport.Admissions    = (*Capability)(nil)
+	_ capabilityport.StartDesktop  = (*Capability)(nil)
+	_ capabilityport.ResumeDesktop = (*Capability)(nil)
 )
 
 // Capability is the one owner of the desktop's facts.
@@ -48,7 +48,11 @@ type Capability struct {
 // New composes the owner. Nothing is known until the first push. recheck may be
 // nil, which confirms nothing further.
 func New(recheck func(context.Context, string, string) error) *Capability {
-	return &Capability{recheck: recheck, mu: gate.New(), entries: map[string]host.Kind{}}
+	return &Capability{
+		recheck: recheck,
+		mu:      gate.New(),
+		entries: map[string]host.Kind{},
+	}
 }
 
 // closed reports that nothing is admitted. The caller holds mu.

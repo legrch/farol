@@ -3,8 +3,8 @@ package grant
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -13,14 +13,14 @@ import (
 // current approval policy. Expiry is time only: execution reissues it from the
 // current approval for every operation. Revoked or missing participants are
 // absent from the snapshot and refuse; nothing is re-admitted or restored.
-func (r *Capability) ResumeConnector(ctx context.Context, input capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
-	var result capability.ConnectorPublication
+func (r *Capability) ResumeConnector(ctx context.Context, input capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
+	var result capabilityport.ConnectorPublication
 	if !input.Host.Client.Valid() || input.Host.ProfileID != r.profileID {
 		return result, unavailable()
 	}
-	var before repo.ApprovalStatus
+	var before repoport.ApprovalStatus
 	var expected authority.Participant
-	err := r.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, a *authority.Approval) error {
+	err := r.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, a *authority.Approval) error {
 		if a == nil || !authority.SameApprovalPolicy(*a, input.Approval) {
 			return unavailable()
 		}
@@ -46,12 +46,12 @@ func (r *Capability) ResumeConnector(ctx context.Context, input capability.Conne
 		return nil
 	})
 	if err != nil {
-		return capability.ConnectorPublication{}, err
+		return capabilityport.ConnectorPublication{}, err
 	}
 	// Bind the readback to one unchanged revision; a concurrent write refuses.
 	after, err := r.store.Status(ctx)
 	if err != nil || after.Revision != before.Revision {
-		return capability.ConnectorPublication{}, unavailable()
+		return capabilityport.ConnectorPublication{}, unavailable()
 	}
 	result.Revision = after.Revision
 	return result, nil

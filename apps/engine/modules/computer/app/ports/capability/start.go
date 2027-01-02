@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -88,16 +88,21 @@ type StartLifecycle interface {
 
 // OpenRequest asks for one connector session.
 type OpenRequest struct {
-	RequestID, OperationID                  string
-	RuntimeID                               string
-	ComputerGeneration, ConnectorGeneration uint64
-	IntentDigest                            string
+	RequestID           string
+	OperationID         string
+	RuntimeID           string
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+	IntentDigest        string
 	// RecoveryFrom is the closed binding a recovery replaces.
 	RecoveryFrom *identity.Binding
 }
 
 // Opened is the launch contract of an opened session.
-type Opened struct{ LaunchFile, LaunchSHA256 string }
+type Opened struct {
+	LaunchFile   string
+	LaunchSHA256 string
+}
 
 // CloseOrder says why a session is closed, and the parent operation id where it
 // is closed under an original stop.
@@ -132,9 +137,9 @@ type StartSession interface {
 type StartTunnel interface {
 	Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
 	Verify(context.Context, tunnel.Executable) error
-	Configure(context.Context, client.TunnelConfiguration) error
-	Doctor(context.Context, client.TunnelDoctor) error
-	Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error)
+	Configure(context.Context, clientport.TunnelConfiguration) error
+	Doctor(context.Context, clientport.TunnelDoctor) error
+	Start(context.Context, clientport.TunnelStart) (*clientport.TunnelStarted, error)
 	Stop() error
 	Closing(bool)
 	State() tunnel.State
@@ -165,5 +170,5 @@ type LaunchRecovery interface {
 type StartDesktop interface {
 	Facts() host.Facts
 	// Resources confirms the current execution resources before a start.
-	Resources(context.Context) (client.TunnelResources, error)
+	Resources(context.Context) (clientport.TunnelResources, error)
 }

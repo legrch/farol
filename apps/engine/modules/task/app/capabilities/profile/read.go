@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
-func (c *Capability) Read(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error) error {
+func (c *Capability) Read(ctx context.Context, in capabilityport.HandoffScope, read func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error) error {
 	if err := c.seal(ctx, &in); err != nil {
 		return err
 	}

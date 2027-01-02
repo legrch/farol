@@ -27,7 +27,11 @@ func NewQueue(profile, backend string) (*Queue, error) {
 	if !opaque.Valid(profile) || !opaque.Valid(backend) {
 		return nil, domain.ErrTurnInvalid
 	}
-	return &Queue{profile: profile, backend: backend, entries: make(map[string]Turn)}, nil
+	return &Queue{
+		profile: profile,
+		backend: backend,
+		entries: make(map[string]Turn),
+	}, nil
 }
 
 // Clone is a private candidate for journal-before-publication application writes.
@@ -115,7 +119,12 @@ func (q *Queue) Reserve() (Reservation, error) {
 		if busy {
 			continue
 		}
-		reservation := Reservation{BackendGeneration: q.backend, Identity: t.identity(), Ordinal: uint8(slot + 1), Generation: q.generations[slot] + 1}
+		reservation := Reservation{
+			BackendGeneration: q.backend,
+			Identity:          t.identity(),
+			Ordinal:           uint8(slot + 1),
+			Generation:        q.generations[slot] + 1,
+		}
 		changed, err := t.reserve(reservation)
 		if err != nil {
 			return Reservation{}, err

@@ -1,7 +1,7 @@
 package task
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -40,12 +40,15 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 
 // filesystemReplace gives up on the pending message or stop of a task for a stop
 // that takes its place. One that the provider acknowledged is known, not given up.
-func filesystemReplace(image *filesystemImage, before repo.Snapshot, id string) error {
+func filesystemReplace(image *filesystemImage, before repoport.Snapshot, id string) error {
 	if before.Pending != id {
 		return domain.ErrConflict
 	}
 	if action := image.Operations[id].Intent.Action; action != task.Message && action != task.Cancel {
 		return domain.ErrUnknown
 	}
-	return filesystemSettle(image, id, task.Receipt{State: task.Rejected, Code: task.NeverKnown}, before.Task)
+	return filesystemSettle(image, id, task.Receipt{
+		State: task.Rejected,
+		Code:  task.NeverKnown,
+	}, before.Task)
 }

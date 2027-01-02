@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -23,31 +23,117 @@ import (
 // that are values. pkg/fence proves the kernel's part.
 func fenceFixture(t *testing.T) (Config, processclient.Command, processclient.SeatbeltSelection, process.Invocation, func(string) (authority.RootIdentity, error)) {
 	t.Helper()
-	command := processclient.Command{WorkspaceID: "work", Root: "/approved/work", Cwd: "/approved/work/project", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent, MutationOwnership: authority.TaskOwnership,
-		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner"}, ComputerID: "computer", ComputerGeneration: 17, AuthorityID: "authority",
-			Policy: authority.Policy{FilePolicy: authority.RootScopedFiles, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands,
-				Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/approved/work/project", Mode: authority.Subtree, Access: authority.WriteAccess}}}}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
+	command := processclient.Command{
+		WorkspaceID: "work",
+		Root:        "/approved/work",
+		Cwd:         "/approved/work/project",
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+	}
+	participant := authority.Participant{
+		ParticipantID:     "participant",
+		Role:              authority.Agent,
+		MutationOwnership: authority.TaskOwnership,
+		Grant: authority.Grant{
+			Identity:           authority.Identity{OwnerID: "owner"},
+			ComputerID:         "computer",
+			ComputerGeneration: 17,
+			AuthorityID:        "authority",
+			Policy: authority.Policy{
+				FilePolicy:   authority.RootScopedFiles,
+				Capabilities: []authority.Capability{authority.Shell},
+				Commands:     authority.WorkspaceCommands,
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/approved/work/project",
+					Mode:        authority.Subtree,
+					Access:      authority.WriteAccess,
+				}},
+			},
+		},
+	}
+	approval := authority.Approval{
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   17,
+		FilePolicy:   authority.RootScopedFiles,
+		Commands:     authority.WorkspaceCommands,
 		Capabilities: []authority.Capability{authority.Shell},
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: command.Root, RootIdentity: command.RootIdentity, Access: authority.WriteAccess, ShellVerified: true}}}
-	s := processclient.SeatbeltSelection{FilePolicy: authority.RootScopedFiles, Snapshot: authority.Snapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work",
-		Home: "/owner/home", ScratchIdentity: authority.RootIdentity{Device: "1", Inode: "9"}, Network: authority.NoNetwork, Git: processclient.RootScopedGit}
-	system := fence.System{Engine: fence.Pin{Path: "/opt/farol/farol", SHA256: strings.Repeat("e", 64)}, Trees: []string{"/usr"},
-		Tools: []fence.Pin{{Path: "/usr/bin/bash", SHA256: strings.Repeat("a", 64)}, {Path: "/usr/bin/git", SHA256: strings.Repeat("b", 64)}},
-		Files: []fence.File{{Path: "/dev/null", Write: true}}, Path: []string{"/usr/local/bin", "/usr/bin"}}
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID:   "work",
+			Root:          command.Root,
+			RootIdentity:  command.RootIdentity,
+			Access:        authority.WriteAccess,
+			ShellVerified: true,
+		}},
+	}
+	s := processclient.SeatbeltSelection{
+		FilePolicy: authority.RootScopedFiles,
+		Snapshot: authority.Snapshot{
+			Participant: &participant,
+			Approval:    &approval,
+		},
+		RuntimeID:   "cli",
+		WorkspaceID: "work",
+		Home:        "/owner/home",
+		ScratchIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "9",
+		},
+		Network: authority.NoNetwork,
+		Git:     processclient.RootScopedGit,
+	}
+	system := fence.System{
+		Engine: fence.Pin{
+			Path:   "/opt/farol/farol",
+			SHA256: strings.Repeat("e", 64),
+		},
+		Trees: []string{"/usr"},
+		Tools: []fence.Pin{{
+			Path:   "/usr/bin/bash",
+			SHA256: strings.Repeat("a", 64),
+		}, {
+			Path:   "/usr/bin/git",
+			SHA256: strings.Repeat("b", 64),
+		}},
+		Files: []fence.File{{Path: "/dev/null", Write: true}},
+		Path:  []string{"/usr/local/bin", "/usr/bin"},
+	}
 	s.MechanismSHA256, s.Scratch = system.Engine.SHA256, "/tmp/farol-shell-1"
-	s.ProtectedState = &processclient.ProtectedBundle{Path: "/owner/home/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "8"}}
+	s.ProtectedState = &processclient.ProtectedBundle{
+		Path: "/owner/home/.farol/computer",
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "8",
+		},
+	}
 	s.Executables = nil
 	for _, tool := range system.Tools {
 		s.Executables = append(s.Executables, processclient.ExecutablePin(tool))
 	}
 	command.Executable, command.ExecutableSHA256 = system.Tools[0].Path, system.Tools[0].SHA256
-	invocation := process.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: []string{"-c", "true"}, Input: []byte("in")}
-	identity := func(string) (authority.RootIdentity, error) {
-		return authority.RootIdentity{Device: "1", Inode: "31"}, nil
+	invocation := process.Invocation{
+		RuntimeID:   "cli",
+		SessionID:   "session",
+		ModelID:     "model",
+		AdmissionID: "authority",
+		Arguments:   []string{"-c", "true"},
+		Input:       []byte("in"),
 	}
-	return Config{RuntimeID: "cli", System: system, Lifetime: context.Background(), Clock: systemClock{}}, command, s, invocation, identity
+	identity := func(string) (authority.RootIdentity, error) {
+		return authority.RootIdentity{
+			Device: "1",
+			Inode:  "31",
+		}, nil
+	}
+	return Config{
+		RuntimeID: "cli",
+		System:    system,
+		Lifetime:  context.Background(),
+		Clock:     systemClock{},
+	}, command, s, invocation, identity
 }
 
 type systemClock struct{}
@@ -55,9 +141,22 @@ type systemClock struct{}
 func (systemClock) Now() time.Time { return time.Now() }
 
 func addScope(s *processclient.SeatbeltSelection, id, root string, access authority.Access) {
-	s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces, authority.Scope{WorkspaceID: id, Root: root, Mode: authority.Subtree, Access: access})
-	s.Snapshot.Approval.Workspaces = append(s.Snapshot.Approval.Workspaces, authority.ApprovedWorkspace{WorkspaceID: id, Root: root, Access: access, ShellVerified: true,
-		RootIdentity: authority.RootIdentity{Device: "1", Inode: "29"}})
+	s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces, authority.Scope{
+		WorkspaceID: id,
+		Root:        root,
+		Mode:        authority.Subtree,
+		Access:      access,
+	})
+	s.Snapshot.Approval.Workspaces = append(s.Snapshot.Approval.Workspaces, authority.ApprovedWorkspace{
+		WorkspaceID:   id,
+		Root:          root,
+		Access:        access,
+		ShellVerified: true,
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "29",
+		},
+	})
 }
 
 type completion interface {
@@ -93,7 +192,10 @@ func TestARefusedStartKeepsNoDirectory(t *testing.T) {
 	if _, scratch, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) { return nil, fence.ErrUnknown }); err == nil || !exists(scratch) {
 		t.Error("an unknown start lost its directory", err)
 	}
-	double := &fencedDouble{result: ended(), ended: make(chan struct{})}
+	double := &fencedDouble{
+		result: ended(),
+		ended:  make(chan struct{}),
+	}
 	if _, scratch, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) { return double, fence.ErrUnknown }); err == nil {
 		t.Error("a possible start", err)
 	} else {
@@ -162,19 +264,31 @@ func TestFencedStartNeedsItsLeaseAndTheMeasuredTools(t *testing.T) {
 	p.tools = func(context.Context) ([]fence.Pin, error) { return config.System.Tools[:1], nil }
 	now, check := config.Clock.Now(), func(context.Context) error { return nil }
 	for name, test := range map[string]struct {
-		request client.Spawn
+		request clientport.Spawn
 		reason  string
 	}{
-		"expired":       {client.Spawn{Deadline: now, Check: check}, fence.Admission},
-		"too long":      {client.Spawn{Deadline: now.Add(authority.ProcessExecutionLifetime + time.Second), Check: check}, fence.Admission},
-		"no check":      {client.Spawn{Deadline: now.Add(time.Second)}, fence.Admission},
-		"changed tools": {client.Spawn{Deadline: now.Add(time.Second), Check: check}, fence.Executable},
+		"expired": {clientport.Spawn{
+			Deadline: now,
+			Check:    check,
+		}, fence.Admission},
+		"too long": {clientport.Spawn{
+			Deadline: now.Add(authority.ProcessExecutionLifetime + time.Second),
+			Check:    check,
+		}, fence.Admission},
+		"no check": {clientport.Spawn{Deadline: now.Add(time.Second)}, fence.Admission},
+		"changed tools": {clientport.Spawn{
+			Deadline: now.Add(time.Second),
+			Check:    check,
+		}, fence.Executable},
 	} {
 		if child, err := p.Spawn(context.Background(), test.request); child != nil || reasonOf(err) != test.reason {
 			t.Error(name, err)
 		}
 		// Each start is the only one, whatever it answered.
-		if child, err := p.Spawn(context.Background(), client.Spawn{Deadline: now.Add(time.Second), Check: check}); child != nil || err == nil || reasonOf(err) != "" {
+		if child, err := p.Spawn(context.Background(), clientport.Spawn{
+			Deadline: now.Add(time.Second),
+			Check:    check,
+		}); child != nil || err == nil || reasonOf(err) != "" {
 			t.Error(name, "a second attempt", err)
 		}
 		p.attempted = false
@@ -194,7 +308,7 @@ func TestMain(m *testing.M) {
 }
 
 // realFence is the whole route on a Linux host: approval, plan, kernel, child.
-func realFence(t *testing.T, script, input string, write bool) (*prepared, client.Spawn, string) {
+func realFence(t *testing.T, script, input string, write bool) (*prepared, clientport.Spawn, string) {
 	t.Helper()
 	if !fence.Supported {
 		t.Skip("NOT RUN: this platform has no fence")
@@ -227,7 +341,10 @@ func realFence(t *testing.T, script, input string, write bool) (*prepared, clien
 	s.MechanismSHA256, s.Home = system.Engine.SHA256, filepath.Join(base, "home")
 	s.Scratch, s.ScratchIdentity = at("farol-shell-1")
 	state, stateIdentity := at("state")
-	s.ProtectedState = &processclient.ProtectedBundle{Path: state, Identity: stateIdentity}
+	s.ProtectedState = &processclient.ProtectedBundle{
+		Path:     state,
+		Identity: stateIdentity,
+	}
 	command.Root, command.RootIdentity = at("work")
 	command.Cwd, command.Write, command.Executable, command.ExecutableSHA256 = command.Root, write, system.Tools[0].Path, system.Tools[0].SHA256
 	s.Snapshot.Approval.Workspaces[0].Root, s.Snapshot.Participant.Grant.Workspaces[0].Root = command.Root, command.Root
@@ -236,10 +353,13 @@ func realFence(t *testing.T, script, input string, write bool) (*prepared, clien
 	if err != nil {
 		t.Fatal(err)
 	}
-	return selected.(*prepared), client.Spawn{Deadline: config.Clock.Now().Add(time.Minute), Check: func(context.Context) error { return nil }}, base
+	return selected.(*prepared), clientport.Spawn{
+		Deadline: config.Clock.Now().Add(time.Minute),
+		Check:    func(context.Context) error { return nil },
+	}, base
 }
 
-func finished(t *testing.T, child client.Child) *process.Observation {
+func finished(t *testing.T, child clientport.Child) *process.Observation {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

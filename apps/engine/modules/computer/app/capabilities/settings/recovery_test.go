@@ -17,7 +17,11 @@ func TestTheRecordOfAnEditIsNotHeldAsAChangeOfTheOwner(t *testing.T) {
 		s, w := open(t, verified(t))
 		expected := slotFor(t, s)
 		fail(s, w)
-		got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true})
+		got := replace(t, s, Replacing{
+			Expected:   expected,
+			Next:       pending(),
+			Invalidate: true,
+		})
 		shown := s.Snapshot(t.Context())
 		if got.Written == document.Committed || shown.Withheld || w.served {
 			t.Error(name, got.Written, shown.Withheld, w.served)

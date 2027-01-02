@@ -6,14 +6,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func hostOf(runtime string) connector.Host {
-	return connector.Host{Client: identity.ChatGPT, RuntimeID: runtime}
+	return connector.Host{
+		Client:    identity.ChatGPT,
+		RuntimeID: runtime,
+	}
 }
 
 // The accessors return copies: changing a returned value never changes the
@@ -33,7 +36,11 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 	if slot.transport != h.transport || slot.Closing() || slot.startupUncertain {
 		t.Fatal("started slot", slot)
 	}
-	if slot.opened.Endpoint != (connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}) {
+	if slot.opened.Endpoint != (connector.Endpoint{
+		Binding:    h.binding,
+		SocketPath: "/fixture.sock",
+		Token:      "token",
+	}) {
 		t.Fatal("opened endpoint")
 	}
 }
@@ -42,9 +49,20 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 // writes.
 func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	h := newHarness(t)
-	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
-	execution := identity.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
-	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: execution}
+	slot := h.service.install(slotSpec[parts]{
+		Guard:      guardDouble{h.calls},
+		Owner:      h.owner,
+		Attachment: parts{"first"},
+	})
+	execution := identity.Execution{
+		OwnerID:    "owner",
+		TurnID:     "turn",
+		Generation: "1",
+	}
+	slot.opened = connector.Opened{
+		Endpoint:  h.transport.endpoint,
+		Execution: execution,
+	}
 	file, digest := "launch.json", "digest"
 	slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest
 	if slot.Binding() != h.binding || slot.Execution() != execution || *slot.opened.LaunchFile != "launch.json" {
@@ -52,7 +70,7 @@ func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	}
 }
 
-var _ capability.Slot = SlotPort[parts]{}
+var _ capabilityport.Slot = SlotPort[parts]{}
 
 // portHome answers from facts, which a test changes between calls, and records
 // each question.
@@ -75,8 +93,12 @@ func newPortHome() *portHome {
 		return func(p parts) bool { return answer(name) && p.name == "first" }
 	}
 	h.SlotHome = SlotHome[parts]{
-		Composed: func() bool { return answer("composed") }, Writes: func() bool { return answer("writes") },
-		Guarded: of("guarded"), Joins: of("joins"), Routed: of("routed"), Issues: of("issues"),
+		Composed: func() bool { return answer("composed") },
+		Writes:   func() bool { return answer("writes") },
+		Guarded:  of("guarded"),
+		Joins:    of("joins"),
+		Routed:   of("routed"),
+		Issues:   of("issues"),
 	}
 	return h
 }
@@ -112,7 +134,10 @@ func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 // fails ends the reading.
 func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 	home := newPortHome()
-	slotPort := PortOf(&Slot[parts]{host: hostOf("runtime"), attachment: parts{"first"}}, &home.SlotHome)
+	slotPort := PortOf(&Slot[parts]{
+		host:       hostOf("runtime"),
+		attachment: parts{"first"},
+	}, &home.SlotHome)
 	for _, tc := range []struct {
 		name string
 		call func() bool
@@ -138,12 +163,20 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	refused := errors.New("refused")
 	host := hostOf("runtime")
-	slot := &Slot[parts]{host: host, publication: identity.Publication{Fence: "1"}, attachment: parts{"first"},
-		opened: connector.Opened{Commands: authority.WorkspaceCommands, Execution: identity.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: identity.Binding{RuntimeID: "runtime"}}}}
+	slot := &Slot[parts]{
+		host:        host,
+		publication: identity.Publication{Fence: "1"},
+		attachment:  parts{"first"},
+		opened: connector.Opened{
+			Commands:  authority.WorkspaceCommands,
+			Execution: identity.Execution{OwnerID: "owner"},
+			Endpoint:  connector.Endpoint{Binding: identity.Binding{RuntimeID: "runtime"}},
+		},
+	}
 	var kind authority.Capability = "read"
 	home := &SlotHome[parts]{
 		Sealed: func(p parts) authority.Approval { return authority.Approval{OwnerID: p.name} },
-		Admit: func(_ context.Context, p parts, got authority.Capability) (capability.Execution, error) {
+		Admit: func(_ context.Context, p parts, got authority.Capability) (capabilityport.Execution, error) {
 			if p.name != "first" || got != kind {
 				t.Fatal("admitted", p, got)
 			}
@@ -178,7 +211,9 @@ func (g guardDouble) WithConnectorCurrent(_ context.Context, _ connector.Host, i
 	return inspect(true)
 }
 
-type backgroundStore struct{ snapshot authority.Snapshot }
+type backgroundStore struct {
+	snapshot authority.Snapshot
+}
 
 func (s backgroundStore) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	return inspect(s.snapshot)

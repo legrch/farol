@@ -17,7 +17,9 @@ func compact(t *testing.T, raw []byte) string {
 }
 
 func TestTheNoticeOfAnInterruptedCommandIsTheDesktopsRow(t *testing.T) {
-	var recorded struct{ Interrupted []json.RawMessage }
+	var recorded struct {
+		Interrupted []json.RawMessage
+	}
 	fixture(t, "desktop-rows.json", &recorded)
 	want := compact(t, recorded.Interrupted[0])
 	var row Entry
@@ -41,9 +43,16 @@ func TestANoticeIsKnownByItsCommand(t *testing.T) {
 	if first != "0a0b32ed-23a2-8863-8f50-72a85d7b1dc2" || first == NoticeID("second") || !uuidPattern.MatchString(first) {
 		t.Fatal(first)
 	}
-	commands := map[string]int64{"first": 10, "second": 20}
+	commands := map[string]int64{
+		"first":  10,
+		"second": 20,
+	}
 	other := "OPERATION_OUTCOME_UNKNOWN"
-	if got := Unnoticed([]Entry{{}, {ID: first, At: 30, Code: &other}}, commands, 40, 0); !slices.Equal(got, []string{NoticeID("second"), first}) {
+	if got := Unnoticed([]Entry{{}, {
+		ID:   first,
+		At:   30,
+		Code: &other,
+	}}, commands, 40, 0); !slices.Equal(got, []string{NoticeID("second"), first}) {
 		t.Fatal(got)
 	}
 	if got := Unnoticed([]Entry{Interrupted(first, 5)}, commands, 40, 0); !slices.Equal(got, []string{NoticeID("second")}) {

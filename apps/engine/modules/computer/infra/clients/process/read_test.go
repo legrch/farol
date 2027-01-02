@@ -86,7 +86,10 @@ func TestChildCompletionLateContextAfterDoneRefuses(t *testing.T) {
 
 func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 	c := &Child{full: true}
-	out, diag := streamWriter{child: c}, streamWriter{child: c, stderr: true}
+	out, diag := streamWriter{child: c}, streamWriter{
+		child:  c,
+		stderr: true,
+	}
 	diag.Write([]byte("diagnostic"))
 	block := make([]byte, process.MaximumOutput+9)
 	for i := range block {
@@ -115,9 +118,21 @@ func TestCacheReleaseNeedsKnownSettlement(t *testing.T) {
 			code := 1
 			root := &ownedDouble{result: make(chan waited, 1)}
 			releases := 0
-			child := &Child{process: root, supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{}),
-				signalUnknown: mode == "unknown-control", releaseCaches: func() { releases++ }}
-			root.result <- waited{result: exit{Code: &code, Waited: mode != "unknown-wait", Drained: mode != "undrained", supervisorExited: mode != "unknown-supervisor", groupGone: mode != "missing-group"}}
+			child := &Child{
+				process:       root,
+				supervisor:    process.SupervisorRunning,
+				root:          process.RootRunning,
+				done:          make(chan struct{}),
+				signalUnknown: mode == "unknown-control",
+				releaseCaches: func() { releases++ },
+			}
+			root.result <- waited{result: exit{
+				Code:             &code,
+				Waited:           mode != "unknown-wait",
+				Drained:          mode != "undrained",
+				supervisorExited: mode != "unknown-supervisor",
+				groupGone:        mode != "missing-group",
+			}}
 			child.wait()
 			if (mode == "settled" && releases != 1) || (mode != "settled" && releases != 0) {
 				t.Fatalf("releases: %d", releases)
@@ -129,7 +144,10 @@ func TestCacheReleaseNeedsKnownSettlement(t *testing.T) {
 // These CPU tests start no OS child and perform no signal or PID lookup. Stream
 // doubles exercise the actual witness; they do not qualify native EOF/no-fork.
 func TestCommandOutputDrainedExitErrorWithoutEOF(t *testing.T) {
-	cmd := &exec.Cmd{Stdout: io.Discard, Stderr: io.Discard}
+	cmd := &exec.Cmd{
+		Stdout: io.Discard,
+		Stderr: io.Discard,
+	}
 	if commandOutputDrained(cmd, &exec.ExitError{}) {
 		t.Fatal("ExitError hid missing independent stdout/stderr EOF evidence")
 	}
@@ -137,9 +155,14 @@ func TestCommandOutputDrainedExitErrorWithoutEOF(t *testing.T) {
 
 func drainedCommand(t *testing.T) *exec.Cmd {
 	t.Helper()
-	cmd := &exec.Cmd{Stdout: &drainWitness{writer: io.Discard}, Stderr: &drainWitness{writer: io.Discard}}
+	cmd := &exec.Cmd{
+		Stdout: &drainWitness{writer: io.Discard},
+		Stderr: &drainWitness{writer: io.Discard},
+	}
 	for _, writer := range []io.Writer{cmd.Stdout, cmd.Stderr} {
-		if _, err := io.Copy(writer, struct{ io.Reader }{bytes.NewReader([]byte{0, 255, 'A'})}); err != nil {
+		if _, err := io.Copy(writer, struct {
+			io.Reader
+		}{bytes.NewReader([]byte{0, 255, 'A'})}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,11 +202,15 @@ func TestCommandOutputDrainedRequiresBothIndependentCopies(t *testing.T) {
 	}
 }
 
-type drainErrorReader struct{ err error }
+type drainErrorReader struct {
+	err error
+}
 
 func (r drainErrorReader) Read([]byte) (int, error) { return 0, r.err }
 
-type drainErrorWriter struct{ err error }
+type drainErrorWriter struct {
+	err error
+}
 
 func (w drainErrorWriter) Write([]byte) (int, error) { return 0, w.err }
 
@@ -236,13 +263,21 @@ func TestDirectLeafDrainDoesNotConfirmDescendants(t *testing.T) {
 	for _, signal := range []bool{false, true} {
 		cmd := drainedCommand(t)
 		code := 7
-		result := exit{Code: &code, Waited: true, Drained: commandOutputDrained(cmd, &exec.ExitError{})}
+		result := exit{
+			Code:    &code,
+			Waited:  true,
+			Drained: commandOutputDrained(cmd, &exec.ExitError{}),
+		}
 		if signal {
 			result.Code, result.Signal = nil, 9
 		}
 		root := &ownedDouble{result: make(chan waited, 1)}
 		root.result <- waited{result: result}
-		child := &Child{handle: "synthetic-leaf", process: root, done: make(chan struct{})}
+		child := &Child{
+			handle:  "synthetic-leaf",
+			process: root,
+			done:    make(chan struct{}),
+		}
 		child.wait()
 		observed, err := child.Read(context.Background(), process.Window{})
 		if err != nil || !observed.Waited || !observed.OutputDrained || observed.GroupCleanup != process.CleanupUnverified || observed.DescendantCleanup != process.CleanupUnverified {

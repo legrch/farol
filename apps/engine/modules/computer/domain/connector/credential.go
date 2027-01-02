@@ -13,7 +13,9 @@ import (
 // and encodes as a placeholder; only Reveal gives the value, and only the key
 // file asks for it. The value sits behind a pointer, so that a value holding a
 // Secret in an unexported field prints an address.
-type Secret struct{ value *string }
+type Secret struct {
+	value *string
+}
 
 const redacted = "[redacted]"
 
@@ -178,7 +180,10 @@ func SelectClient(settings Settings, client ClientSelection, now string) (Delta,
 	if connector.TunnelClient != nil && connector.TunnelClient.ClientSelection == client {
 		return Delta{}, nil
 	}
-	connector.TunnelClient = &TunnelClient{ClientSelection: client, VerifiedAt: now}
+	connector.TunnelClient = &TunnelClient{
+		ClientSelection: client,
+		VerifiedAt:      now,
+	}
 	// The tunnel and the key stay, so what ChatGPT confirmed stays too.
 	next := settings
 	next.Revision++

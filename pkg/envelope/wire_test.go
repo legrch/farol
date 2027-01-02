@@ -8,10 +8,16 @@ import (
 )
 
 func TestValidateValue(t *testing.T) {
-	if err := ValidateValue("Context", wire.Context{ProfileId: "profile", BackendGeneration: "generation"}); err != nil {
+	if err := ValidateValue("Context", wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "generation",
+	}); err != nil {
 		t.Fatal("valid value refused", err)
 	}
-	if err := ValidateValue("Context", map[string]any{"profileId": 1, "backendGeneration": "generation"}); err == nil {
+	if err := ValidateValue("Context", map[string]any{
+		"profileId":         1,
+		"backendGeneration": "generation",
+	}); err == nil {
 		t.Fatal("wrong type admitted")
 	}
 	if err := ValidateValue("Context", make(chan int)); err == nil {
@@ -37,7 +43,11 @@ func TestOneHandshakeHoldsEveryDeclaredMethod(t *testing.T) {
 }
 
 func TestDecimal(t *testing.T) {
-	for want, v := range map[string]uint64{"0": 0, "7": 7, "18446744073709551615": math.MaxUint64} {
+	for want, v := range map[string]uint64{
+		"0":                    0,
+		"7":                    7,
+		"18446744073709551615": math.MaxUint64,
+	} {
 		if got := Decimal(v); got != want {
 			t.Fatalf("Decimal(%d) = %q, want %q", v, got, want)
 		}

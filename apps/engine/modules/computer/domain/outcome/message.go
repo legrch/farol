@@ -8,7 +8,10 @@ import (
 // readsBack are the reads that look back at an effect: their own failure tells
 // nothing of it, and an outcome they answer as unknown never says to do the
 // effect again.
-var readsBack = map[string]struct{ subject, never string }{
+var readsBack = map[string]struct {
+	subject string
+	never   string
+}{
 	"computer_mutation_read":     {"whether that change was made", "Do not send that change again: read the file and compare."},
 	"computer_shell_read":        {"what the command did", "Do not start that command again, with this operationId or a new one."},
 	"coding_task_operation_read": {"what became of that request", "Do not send that request again under a new operationId."},

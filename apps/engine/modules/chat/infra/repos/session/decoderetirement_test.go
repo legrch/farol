@@ -5,7 +5,12 @@ package session
 import "testing"
 
 func TestDecodeRetirementKeepsTheCursorWithItsEpoch(t *testing.T) {
-	r := Retirement{OperationID: "detach", Binding: binding, Epoch: 7, SourceCursor: "cursor-7"}
+	r := Retirement{
+		OperationID:  "detach",
+		Binding:      binding,
+		Epoch:        7,
+		SourceCursor: "cursor-7",
+	}
 	value := parsed(t, string(must(EncodeRetirement(r))(t)))
 	if got, err := DecodeRetirement(value, binding); err != nil || got != r {
 		t.Fatal(got, err)

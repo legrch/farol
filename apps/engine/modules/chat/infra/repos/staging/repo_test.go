@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -66,14 +66,29 @@ func TestAStateDirectoryMustBeClean(t *testing.T) {
 func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 	r, root, pick := scene(t)
 	image, note := "\x89PNG\r\n\x1a\nimage", "private note"
-	files, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{pick("a.png", image), pick("b.txt", note)}})
+	files, err := r.Stage(ctx, repoport.StageParams{
+		ID:    operationID,
+		Paths: []string{pick("a.png", image), pick("b.txt", note)},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	own := filepath.Join(root, operationID)
 	want := []task.File{
-		{Name: "a.png", MIME: "image/png", Bytes: int64(len(image)), SHA256: digest.Of([]byte(image)), Path: filepath.Join(own, "a.png")},
-		{Name: "b.txt", MIME: "text/plain", Bytes: int64(len(note)), SHA256: digest.Of([]byte(note)), Path: filepath.Join(own, "b.txt")},
+		{
+			Name:   "a.png",
+			MIME:   "image/png",
+			Bytes:  int64(len(image)),
+			SHA256: digest.Of([]byte(image)),
+			Path:   filepath.Join(own, "a.png"),
+		},
+		{
+			Name:   "b.txt",
+			MIME:   "text/plain",
+			Bytes:  int64(len(note)),
+			SHA256: digest.Of([]byte(note)),
+			Path:   filepath.Join(own, "b.txt"),
+		},
 	}
 	if len(files) != 2 || files[0] != want[0] || files[1] != want[1] {
 		t.Fatal(files)
@@ -88,7 +103,10 @@ func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 		t.Fatal("not private")
 	}
 	// An operation stages once.
-	if _, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{pick("c.txt", "x")}}); err != domain.ErrAttachmentStaging {
+	if _, err := r.Stage(ctx, repoport.StageParams{
+		ID:    operationID,
+		Paths: []string{pick("c.txt", "x")},
+	}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	if r.Verify(ctx, files) != nil {
@@ -119,7 +137,10 @@ func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {
 	}
 	absent(t, root)
 	for _, id := range []string{operationID, otherID} {
-		if _, err := r.Stage(ctx, repo.StageParams{ID: id, Paths: []string{pick("a.txt", "x")}}); err != nil {
+		if _, err := r.Stage(ctx, repoport.StageParams{
+			ID:    id,
+			Paths: []string{pick("a.txt", "x")},
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,7 +170,10 @@ func TestARootThatIsALinkIsNotEntered(t *testing.T) {
 	if err := errors.Join(os.Mkdir(filepath.Join(elsewhere, operationID), 0o700), os.Symlink(elsewhere, root)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{pick("a.txt", "x")}}); err != domain.ErrAttachmentStaging {
+	if _, err := r.Stage(ctx, repoport.StageParams{
+		ID:    operationID,
+		Paths: []string{pick("a.txt", "x")},
+	}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	if r.Remove(ctx, operationID) != domain.ErrAttachmentStaging || r.Sweep(ctx) != domain.ErrAttachmentStaging {

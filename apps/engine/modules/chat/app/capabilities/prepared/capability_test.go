@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -32,7 +32,7 @@ func (unarmed) Stop() bool { return true }
 // effects records what the service did, in order, and fails where it is told to.
 type effects struct {
 	// The ledger's other methods are not the task's to ask.
-	capability.Ledger
+	capabilityport.Ledger
 	done []string
 	// fail has the error a step answers.
 	fail    map[string]error
@@ -66,32 +66,60 @@ func (e *effects) Intent(context.Context, string) (operation.Record, bool, error
 
 func (e *effects) Retain(_ context.Context, id string, result operation.Result, _ bool) (operation.Record, error) {
 	e.ended = result
-	return operation.Record{ID: id, Kind: operation.Attachment, Phase: operation.Retained, Result: result, HasResult: true}, e.step("retain")
+	return operation.Record{
+		ID:        id,
+		Kind:      operation.Attachment,
+		Phase:     operation.Retained,
+		Result:    result,
+		HasResult: true,
+	}, e.step("retain")
 }
 
 // keeper is the owner of the saved conversation.
-type keeper struct{ *effects }
+type keeper struct {
+	*effects
+}
 
 func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
 	k.left = &page
-	return conversation.Known{State: "retained", Continuity: conversation.View(outcome)}, k.step("keep " + id)
+	return conversation.Known{
+		State:      "retained",
+		Continuity: conversation.View(outcome),
+	}, k.step("keep " + id)
 }
 
-func (e *effects) Stage(_ context.Context, p repo.StageParams) ([]task.File, error) {
-	return []task.File{{Name: "a.txt", MIME: "text/plain", Bytes: 1, SHA256: "x", Path: "/staging/" + p.ID + "/a.txt"}}, e.step("stage")
+func (e *effects) Stage(_ context.Context, p repoport.StageParams) ([]task.File, error) {
+	return []task.File{{
+		Name:   "a.txt",
+		MIME:   "text/plain",
+		Bytes:  1,
+		SHA256: "x",
+		Path:   "/staging/" + p.ID + "/a.txt",
+	}}, e.step("stage")
 }
 func (e *effects) Verify(context.Context, []task.File) error { return e.step("verify") }
 func (e *effects) Remove(context.Context, string) error      { return e.step("remove") }
 func (e *effects) Sweep(context.Context) error               { return e.step("sweep") }
 
-func (e *effects) Now() time.Time                           { return e.now }
-func (e *effects) After(time.Duration, func()) client.Alarm { return unarmed{} }
-func (e *effects) Println(...any)                           {}
+func (e *effects) Now() time.Time                               { return e.now }
+func (e *effects) After(time.Duration, func()) clientport.Alarm { return unarmed{} }
+func (e *effects) Println(...any)                               {}
 
 func started(t *testing.T) (*Capability, *effects) {
 	t.Helper()
-	e := &effects{fail: map[string]error{}, granted: true, now: time.Now()}
-	s, err := New(Deps{Gate: &sync.Mutex{}, Ledger: e, Saved: keeper{e}, Files: e, Clock: e, Log: e})
+	e := &effects{
+		fail:    map[string]error{},
+		granted: true,
+		now:     time.Now(),
+	}
+	s, err := New(Deps{
+		Gate:   &sync.Mutex{},
+		Ledger: e,
+		Saved:  keeper{e},
+		Files:  e,
+		Clock:  e,
+		Log:    e,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +127,17 @@ func started(t *testing.T) (*Capability, *effects) {
 }
 
 func facts() task.Facts {
-	return task.Facts{Build: "build", Settings: &task.Settings{
-		Account: "digest", AccountBuild: "build", Generation: "3", Verified: "w", VerifiedGeneration: "3",
-		Workspaces: []task.Workspace{{ID: "w", Identified: true}},
-	}}
+	return task.Facts{
+		Build: "build",
+		Settings: &task.Settings{
+			Account:            "digest",
+			AccountBuild:       "build",
+			Generation:         "3",
+			Verified:           "w",
+			VerifiedGeneration: "3",
+			Workspaces:         []task.Workspace{{ID: "w", Identified: true}},
+		},
+	}
 }
 
 // preview is what one preparation asks for.
@@ -130,11 +165,21 @@ func prepare(caller context.Context, s *Capability, p preview) (*made, error) {
 }
 
 func attach(id string) preview {
-	return preview{ID: id, Kind: operation.Attachment, Facts: facts(), Paths: []string{"/picked/a.txt"}}
+	return preview{
+		ID:    id,
+		Kind:  operation.Attachment,
+		Facts: facts(),
+		Paths: []string{"/picked/a.txt"},
+	}
 }
 
 func readonly(id string) preview {
-	return preview{ID: id, Kind: operation.Readonly, Workspace: "w", Facts: facts()}
+	return preview{
+		ID:        id,
+		Kind:      operation.Readonly,
+		Workspace: "w",
+		Facts:     facts(),
+	}
 }
 
 func prepared(t *testing.T, s *Capability, cmd preview) {

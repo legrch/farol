@@ -17,7 +17,9 @@ func (r *Capability[M, P]) ReserveRecovery(ctx context.Context, client identity.
 }
 
 // reserveRecoveryCommand asks to hold the ledger for one recovery Open.
-type reserveRecoveryCommand struct{ Client identity.Client }
+type reserveRecoveryCommand struct {
+	Client identity.Client
+}
 
 // reserveRecoveryResult reports whether the reservation was taken.
 type reserveRecoveryResult struct {

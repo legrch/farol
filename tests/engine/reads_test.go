@@ -58,9 +58,16 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 	var searches []string
 	for range 4 {
 		searches = append(searches, c.start("computer.workspace.search",
-			c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), ""))
+			c.target(map[string]any{
+				"workspaceId":  fx.folder,
+				"relativePath": "slow.txt",
+				"pattern":      slowPattern,
+			}), ""))
 	}
-	read := c.start("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	read := c.start("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "status.txt",
+	}), "")
 	if got := data[wire.ComputerReadResponse](t, "ComputerReadResponse", c.outcome(read)); got.Text != before {
 		t.Fatalf("read: %q", got.Text)
 	}
@@ -93,7 +100,11 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 
 	search := func(from *connector) string {
 		return from.start("computer.workspace.search",
-			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), "")
+			from.target(map[string]any{
+				"workspaceId":  fx.folder,
+				"relativePath": "slow.txt",
+				"pattern":      slowPattern,
+			}), "")
 	}
 	first := time.Now()
 	var held []string
@@ -105,7 +116,10 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 	time.Sleep(time.Second)
 	began := time.Now()
 	ninth := search(other)
-	read := other.start("computer.workspace.read", other.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	read := other.start("computer.workspace.read", other.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "status.txt",
+	}), "")
 	if got := data[wire.ComputerReadResponse](t, "ComputerReadResponse", other.outcome(read)); got.Text != before {
 		t.Fatalf("read: %q", got.Text)
 	}
@@ -142,7 +156,11 @@ func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 
 	search := func(from *connector) string {
 		return from.start("computer.workspace.search",
-			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": slowPattern}), "")
+			from.target(map[string]any{
+				"workspaceId":  fx.folder,
+				"relativePath": "slow.txt",
+				"pattern":      slowPattern,
+			}), "")
 	}
 	var held []string
 	for range 8 {
@@ -193,7 +211,10 @@ func TestAReadOverTheWireKeepsItsAnswers(t *testing.T) {
 		t.Fatalf("the connector offers %q", c.identity.Capabilities)
 	}
 	ask := func(extra map[string]any) map[string]any {
-		body := map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}
+		body := map[string]any{
+			"workspaceId":  fx.folder,
+			"relativePath": "status.txt",
+		}
 		maps.Copy(body, extra)
 		return c.target(body)
 	}
@@ -202,7 +223,10 @@ func TestAReadOverTheWireKeepsItsAnswers(t *testing.T) {
 	if whole.Text != text || whole.Bytes != strconv.Itoa(len(text)) || whole.Sha256 != digest(text) || whole.Page != nil {
 		t.Errorf("the whole file: %+v", whole)
 	}
-	part := data[wire.ComputerReadResponse](t, "ComputerReadResponse", c.ok("computer.workspace.read", ask(map[string]any{"range": map[string]any{"offset": "0", "length": 4}}), ""))
+	part := data[wire.ComputerReadResponse](t, "ComputerReadResponse", c.ok("computer.workspace.read", ask(map[string]any{"range": map[string]any{
+		"offset": "0",
+		"length": 4,
+	}}), ""))
 	if part.Text != "<a> " || part.Bytes != "4" || part.Page == nil || part.Page.Offset != "0" || part.Page.Size != strconv.Itoa(len(text)) || value(part.Page.NextOffset) != "4" {
 		t.Errorf("a part: %+v", part)
 	}
@@ -230,7 +254,10 @@ func TestAReadOverTheWireKeepsItsAnswers(t *testing.T) {
 
 	// A caller of an earlier engine is refused by the wire before any method.
 	current := *c.ctx
-	c.ctx = &wire.Context{ProfileId: current.ProfileId, BackendGeneration: "an-earlier-engine"}
+	c.ctx = &wire.Context{
+		ProfileId:         current.ProfileId,
+		BackendGeneration: "an-earlier-engine",
+	}
 	if got := c.refused("computer.workspace.read", ask(nil), ""); got != "stale backend context" {
 		t.Errorf("an old generation: %q", got)
 	}

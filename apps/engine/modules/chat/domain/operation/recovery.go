@@ -59,5 +59,8 @@ func recovered(held Record, at time.Time) Record {
 		held.Phase = Retained
 		return held
 	}
-	return retained(held, Result{State: OutcomeUnknown, Code: Interrupted}, at)
+	return retained(held, Result{
+		State: OutcomeUnknown,
+		Code:  Interrupted,
+	}, at)
 }

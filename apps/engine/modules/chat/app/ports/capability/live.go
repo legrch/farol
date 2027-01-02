@@ -50,21 +50,24 @@ type Turns interface {
 // NewTurn is one new turn. Previous names the handle it follows; without one the
 // turn begins a conversation. The caller has validated the operation ID.
 type NewTurn struct {
-	OperationID, SessionID string
-	Previous               *string
-	Prompt                 string
-	Required               selection.RequiredControls
-	Selection              selection.Selection
-	Resolution             selection.ModelResolution
+	OperationID string
+	SessionID   string
+	Previous    *string
+	Prompt      string
+	Required    selection.RequiredControls
+	Selection   selection.Selection
+	Resolution  selection.ModelResolution
 }
 
 // TurnStart is one owner-confirmed account observation and configured request.
 type TurnStart struct {
-	OperationID, SessionID, Prompt string
-	Policy                         selection.TaskPolicy
-	Request                        selection.ModelRequest
-	Profiles                       []selection.BrowserProfile
-	Observation                    approval.AccountObservation
+	OperationID string
+	SessionID   string
+	Prompt      string
+	Policy      selection.TaskPolicy
+	Request     selection.ModelRequest
+	Profiles    []selection.BrowserProfile
+	Observation approval.AccountObservation
 }
 
 // StartedTurn names the admitted turn and the capture it was built from.

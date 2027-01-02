@@ -24,8 +24,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -53,8 +53,8 @@ const (
 )
 
 var (
-	_ capability.GuideAuthority = (*Capability)(nil)
-	_ capability.ResumeFolders  = (*Capability)(nil)
+	_ capabilityport.GuideAuthority = (*Capability)(nil)
+	_ capabilityport.ResumeFolders  = (*Capability)(nil)
 )
 
 // Outcome is the answer to one command, with the document as it then stands.
@@ -66,29 +66,29 @@ type Outcome struct {
 
 // Deps are the owners around one change.
 type Deps struct {
-	Records    capability.AuthorityRecords
-	Stops      capability.OriginalStops
-	Continuity repo.ContinuityCustody
-	Lifecycle  capability.ExecutionLifecycle
+	Records    capabilityport.AuthorityRecords
+	Stops      capabilityport.OriginalStops
+	Continuity repoport.ContinuityCustody
+	Lifecycle  capabilityport.ExecutionLifecycle
 	// Starts is the owner of the connector's starts and stops. It is composed
 	// after this one.
-	Starts capability.AuthorityStarts
+	Starts capabilityport.AuthorityStarts
 	// Reservation is the one holder of a change. It is composed before this one.
-	Reservation capability.AuthorityReservation
-	Session     capability.AuthoritySession
+	Reservation capabilityport.AuthorityReservation
+	Session     capabilityport.AuthoritySession
 	// Ended hears that a stop was confirmed, and whether it ended a live
 	// connector: one with an open session, also where its client had died.
 	Ended   func(live bool)
-	Desktop capability.Admissions
+	Desktop capabilityport.Admissions
 	// Folders makes what an admitted command of the owner asks of the folders.
 	// What it asks of the settings is made by Records.
-	Folders capability.AuthorityFolders
+	Folders capabilityport.AuthorityFolders
 	// BuildID is the build this process is.
 	BuildID string
 	// Codex checks what a command names before that is admitted.
-	Codex capability.AuthorityCodex
+	Codex capabilityport.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.
-	Slot capability.AuthoritySlot
+	Slot capabilityport.AuthoritySlot
 	// Commanded is told as a command of the owner begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Now       func() time.Time
@@ -103,7 +103,9 @@ type Deps struct {
 }
 
 // Capability is the one owner of a change of the Computer's authority.
-type Capability struct{ deps Deps }
+type Capability struct {
+	deps Deps
+}
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
@@ -115,7 +117,11 @@ func (s *Capability) answer(ctx context.Context, status Status, code string) Out
 	if s.deps.Records != nil {
 		shown = s.deps.Records.Current(ctx)
 	}
-	return Outcome{Status: status, Code: code, Document: shown}
+	return Outcome{
+		Status:   status,
+		Code:     code,
+		Document: shown,
+	}
 }
 
 func (s *Capability) refused(ctx context.Context, code string) Outcome {
@@ -130,5 +136,8 @@ func (s *Capability) unknown(ctx context.Context, code string) Outcome {
 // the change is made.
 func (s *Capability) folderFacts(connecting bool) folder.Facts {
 	held := s.deps.Desktop.Facts()
-	return folder.Facts{Connecting: connecting, Closed: held.Closed}
+	return folder.Facts{
+		Connecting: connecting,
+		Closed:     held.Closed,
+	}
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -16,7 +16,7 @@ type granted struct {
 	fixed   authority.ExecutionLease
 }
 
-var _ repo.AccessRepository = (*granted)(nil)
+var _ repoport.AccessRepository = (*granted)(nil)
 
 func (l *granted) Deadline() time.Time {
 	return l.fixed.Deadline()
@@ -45,6 +45,9 @@ func (l *granted) WithSnapshot(ctx context.Context, id string, inspect func(auth
 		}
 		// Callback and response construction finish under both current owners.
 		// Current expiry may shorten/refuse the lease, but cannot extend it.
-		return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+		return inspect(authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		})
 	})
 }

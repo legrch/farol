@@ -7,7 +7,13 @@ import (
 )
 
 func describe(d profile.Directory) Root {
-	return Root{Path: d.Path, Device: d.Meta.Device, Inode: d.Meta.Inode, OwnerUID: d.Meta.UID, Mode: d.Meta.Mode & 07777}
+	return Root{
+		Path:     d.Path,
+		Device:   d.Meta.Device,
+		Inode:    d.Meta.Inode,
+		OwnerUID: d.Meta.UID,
+		Mode:     d.Meta.Mode & 07777,
+	}
 }
 
 func directoryValid(m profile.Metadata, uid uint32, parent bool) bool {
@@ -40,7 +46,12 @@ func (s *owner) pin(name string) error {
 		return fail(Refused)
 	}
 	index := len(s.dirs)
-	s.dirs = append(s.dirs, profile.Directory{FD: fd, Parent: parent, Name: name, Path: filepath.Join(p.Path, name)})
+	s.dirs = append(s.dirs, profile.Directory{
+		FD:     fd,
+		Parent: parent,
+		Name:   name,
+		Path:   filepath.Join(p.Path, name),
+	})
 	opened, err := s.os.Stat(fd)
 	s.dirs[index].Meta = opened
 	if err != nil {

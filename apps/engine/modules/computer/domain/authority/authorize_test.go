@@ -8,8 +8,10 @@ import (
 
 func TestActionBoundariesAndCurrentRevocation(t *testing.T) {
 	cases := []struct {
-		name, code, source string
-		change             func(*Participant, *Approval, *Action)
+		name   string
+		code   string
+		source string
+		change func(*Participant, *Approval, *Action)
 	}{
 		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(p *Participant, a *Approval, x *Action) { x.OwnerID = "foreign" }},
 		{"session", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *Participant, a *Approval, x *Action) { x.SessionID = "foreign" }},
@@ -171,7 +173,11 @@ func TestFullGrantCannotStartOrRenewAfterCommandsNarrow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Create(*grant, ParticipantAdmission{ParticipantID: "main", Role: Main, MutationOwnership: TaskOwnership})
+	p, err := Create(*grant, ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              Main,
+		MutationOwnership: TaskOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +198,9 @@ func TestFullGrantCannotStartOrRenewAfterCommandsNarrow(t *testing.T) {
 
 func TestAgentWorkBelowTheApprovedFolder(t *testing.T) {
 	roots := []struct {
-		root         string
-		equal, below bool
+		root  string
+		equal bool
+		below bool
 	}{
 		{root: "/work", equal: true},
 		{root: "/work/repo", below: true},
@@ -363,7 +370,10 @@ func TestAgentWorkAcrossCommandsHistoryAndRestrictions(t *testing.T) {
 					a.Workspaces[0].GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
 					variant.change(&a, &p)
 					got := AgentWork(p, a, "work", row.root, now)
-					cell := map[Access]string{ReadAccess: "r", WriteAccess: "w"}[got.Access]
+					cell := map[Access]string{
+						ReadAccess:  "r",
+						WriteAccess: "w",
+					}[got.Access]
 					if got.ShellVerified {
 						cell += "S"
 					}

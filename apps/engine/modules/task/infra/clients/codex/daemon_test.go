@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -28,8 +28,9 @@ import (
 // wrote, and the home it keeps its server in. No Codex is involved.
 type daemonFixture struct {
 	t          *testing.T
-	root, home string
-	host       client.CodexHost
+	root       string
+	home       string
+	host       clientport.CodexHost
 	daemon     *Daemon
 	inspection codex.Inspection
 	inspected  int
@@ -57,13 +58,25 @@ func standDaemon(t *testing.T) *daemonFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	f := &daemonFixture{t: t, root: root, home: filepath.Join(root, "h"), inspection: codex.Inspection{Verified: true, Trusted: true}}
+	f := &daemonFixture{
+		t:    t,
+		root: root,
+		home: filepath.Join(root, "h"),
+		inspection: codex.Inspection{
+			Verified: true,
+			Trusted:  true,
+		},
+	}
 	f.daemon = NewDaemon(root, filepath.Join(root, "scratch"), f)
 	t.Cleanup(func() { f.closed() })
 	script := "#!/bin/sh\n" + `[ "$1 $2" = "app-server daemon" ] || exit 64` + "\n" + `echo "$3" >> "$0.asked"; env > "$0.environment"; . "$0.$3"` + "\n"
 	f.write(filepath.Join(root, "codex"), script)
 	sum := sha256.Sum256([]byte(script))
-	f.host = client.CodexHost{Executable: filepath.Join(root, "codex"), SHA256: hex.EncodeToString(sum[:]), Home: f.home}
+	f.host = clientport.CodexHost{
+		Executable: filepath.Join(root, "codex"),
+		SHA256:     hex.EncodeToString(sum[:]),
+		Home:       f.home,
+	}
 	f.write(filepath.Join(f.release(), "bin/codex"), "managed")
 	if err := os.Symlink(f.release(), filepath.Join(codex.DaemonPackage(f.home), "current")); err != nil {
 		t.Fatal(err)
@@ -259,7 +272,12 @@ func (f *daemonFixture) app() string {
 // that took its name gets no command.
 func TestEnsureGivesNoCommandToAReplacedExecutable(t *testing.T) {
 	const replace = `printf '#!/bin/sh\necho "$3" >> "$0.replacement"\n' > "$0.new"; chmod 700 "$0.new"; mv "$0.new" "$0"`
-	for name, tc := range map[string]struct{ version, start, code, asked string }{
+	for name, tc := range map[string]struct {
+		version string
+		start   string
+		code    string
+		asked   string
+	}{
 		"during version":          {replace + "; exit 1", "", codex.DaemonIdentityMismatch, "version"},
 		"during a stopped answer": {replace + `; echo '{"status":"stopped"}'`, "", codex.DaemonIdentityMismatch, "version"},
 		"during start":            {`echo '{"status":"stopped"}'`, replace, codex.DaemonStartUnknown, "version start"},

@@ -96,9 +96,10 @@ func (fx *fixture) hears() *told {
 
 // waited is the handshake as the desktop waits for it.
 type waited struct {
-	answered      bool
-	took, longest time.Duration // the whole wait, and the longest with no news
-	said          int           // how often the count grew
+	answered bool
+	took     time.Duration
+	longest  time.Duration // the whole wait, and the longest with no news
+	said     int           // how often the count grew
 }
 
 func (e *engine) waits(t *testing.T, id string, said *told) (w waited) {
@@ -149,7 +150,13 @@ func journal(t *testing.T, records int) *fixture {
 	must(t, err)
 	var held struct {
 		Record struct {
-			Identity struct{ Scope, OperationID, OwnerID, ProfileID, ComputerID string }
+			Identity struct {
+				Scope       string
+				OperationID string
+				OwnerID     string
+				ProfileID   string
+				ComputerID  string
+			}
 		}
 	}
 	must(t, json.Unmarshal(made, &held))
@@ -210,7 +217,10 @@ func (v *volume) serve(listener int) {
 	var late sync.WaitGroup
 	defer func() { late.Wait(); _ = unix.Close(listener) }()
 	answer := func(id uint64) {
-		reply := verdict{ID: id, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
+		reply := verdict{
+			ID:    id,
+			Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE,
+		}
 		_, _, _ = unix.Syscall(unix.SYS_IOCTL, uintptr(listener), unix.SECCOMP_IOCTL_NOTIF_SEND, uintptr(unsafe.Pointer(&reply)))
 	}
 	for {
@@ -228,7 +238,10 @@ func (v *volume) serve(listener int) {
 		if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(listener), unix.SECCOMP_IOCTL_NOTIF_RECV, uintptr(unsafe.Pointer(&n))); errno != 0 {
 			continue // The caller died.
 		}
-		call := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
+		call := trapped{
+			notice: n,
+			thread: strconv.Itoa(int(n.Process)),
+		}
 		if uintptr(n.Call) != unix.SYS_OPENAT || !journaled(call.named(0, 1)) {
 			answer(n.ID)
 			continue
@@ -275,7 +288,10 @@ func TestAStartOverAVolumeThatStopsAnsweringStandsStill(t *testing.T) {
 	t.Parallel()
 	const records = 1500
 	fx := journal(t, records)
-	fx.wrap = (&volume{each: 20 * time.Millisecond, after: records / 2}).wrap
+	fx.wrap = (&volume{
+		each:  20 * time.Millisecond,
+		after: records / 2,
+	}).wrap
 	said := fx.hears()
 	e := fx.launch(t)
 	// The desktop ends such a start; nothing but a kill reaches that read.

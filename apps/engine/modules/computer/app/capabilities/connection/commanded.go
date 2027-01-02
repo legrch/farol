@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Commanded says that a command which this owner does not run begins, or that it
@@ -17,7 +17,7 @@ func (s *Capability) Commanded(ctx context.Context, answered bool) {
 		s.followUp()
 	} else {
 		s.cancelOwed()
-		s.deps.Starts.Signal(ctx, capability.ConnectionChanging)
+		s.deps.Starts.Signal(ctx, capabilityport.ConnectionChanging)
 	}
 	s.move()
 }

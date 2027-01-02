@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -19,16 +19,16 @@ import (
 
 // renewalStore reaches a refresh's currentness check and records its bound.
 type renewalStore struct {
-	repo.PublicationStore
+	repoport.PublicationStore
 	bound time.Duration
 }
 
-func (s *renewalStore) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (s *renewalStore) WithOwnerApproval(ctx context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	s.bound = 0
 	if until, ok := ctx.Deadline(); ok {
 		s.bound = time.Until(until)
 	}
-	return inspect(repo.ApprovalStatus{}, nil)
+	return inspect(repoport.ApprovalStatus{}, nil)
 }
 
 // renewalOwner records that a refresh chose its scope.
@@ -42,23 +42,35 @@ func (o renewalOwner) WithCurrent(context.Context, func(*authority.Binding) erro
 	return errors.New("refused by " + o.name)
 }
 
-type renewalCodec struct{ client.PublicationCodec }
+type renewalCodec struct {
+	clientport.PublicationCodec
+}
 
 type renewalClock struct{}
 
 func (renewalClock) Now() time.Time { return time.Now() }
 
-func renewalRoot(t *testing.T, store repo.PublicationStore) (*Capability, *sync.Mutex) {
+func renewalRoot(t *testing.T, store repoport.PublicationStore) (*Capability, *sync.Mutex) {
 	t.Helper()
 	effects := &sync.Mutex{}
-	s, err := New(Deps{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	s, err := New(Deps{
+		Effects:    effects,
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: store, Codec: renewalCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock: func() clock.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
-		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") },
-		Native: func() bool { return true }})
+		Store:              store,
+		Codec:              renewalCodec{},
+		Identity:           func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
+		Clock:              func() clock.Clock { return renewalClock{} },
+		Timers:             systemclock.System{},
+		NewID:              func() (string, error) { return "id", nil },
+		Unavailable:        func() error { return errors.New("unavailable") },
+		PublicationUnknown: func() error { return errors.New("unknown") },
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,13 +78,18 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*Capability, *sync.
 }
 
 // slotParts is an attachment that holds the scopes of its slot.
-type slotParts struct{ Renewals }
+type slotParts struct {
+	Renewals
+}
 
 func slotSession(root *Capability) Session[*slotParts] {
-	return Session[*slotParts]{Publications: root, Slot: func(p *slotParts) *Renewals { return &p.Renewals },
-		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+	return Session[*slotParts]{
+		Publications: root,
+		Slot:         func(p *slotParts) *Renewals { return &p.Renewals },
+		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return nil, errors.New("foreign publication")
-		}}
+		},
+	}
 }
 
 func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {

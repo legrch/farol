@@ -16,11 +16,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -32,7 +34,6 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // private makes a directory of this user alone and removes it at the end.
@@ -64,13 +65,14 @@ func bounded(t *testing.T) context.Context {
 // owners of one launch root, as the core composes them.
 type product struct {
 	lifetime *lifecyclecap.Capability
-	listener client.ConnectorTransport
+	listener clientport.ConnectorTransport
 	file     string
 	digest   string
 	// held, when set, keeps a write under way until it is closed.
-	entered, held chan struct{}
-	mu            sync.Mutex
-	writes        int
+	entered chan struct{}
+	held    chan struct{}
+	mu      sync.Mutex
+	writes  int
 }
 
 // member opens the membership of one connection as boot does.
@@ -94,15 +96,21 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := fence.New(store, time.Now)
+	raised := fencecap.New(store, time.Now)
 	lifetime, err := lifecyclecap.New(repository, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &product{lifetime: lifetime, entered: make(chan struct{}, 1)}
+	p := &product{
+		lifetime: lifetime,
+		entered:  make(chan struct{}, 1),
+	}
 	methods := map[string]envelope.Method{
 		"computer.workspace.list": {Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
-			return &envelope.Outcome{Status: "ok", Data: r.Body}, nil
+			return &envelope.Outcome{
+				Status: "ok",
+				Data:   r.Body,
+			}, nil
 		}},
 		"computer.workspace.write": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 			p.mu.Lock()
@@ -115,9 +123,21 @@ func compose(t *testing.T) *product {
 			return &envelope.Outcome{Status: "ok"}, nil
 		}},
 	}
-	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	sessions := lifecyclerpc.Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
+	binding := wire.ComputerConnectorBinding{
+		BuildId:             "build",
+		ProfileId:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "1",
+	}
+	sessions := lifecyclerpc.Sessions(func() *lifecyclesvc.Service {
+		return lifecyclesvc.New(lifecyclesvc.Deps{
+			Gate:     &sync.Mutex{},
+			Root:     lifetime,
+			Fence:    raised,
+			Timers:   clock.System{},
+			Patience: 20 * time.Millisecond,
+		})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
 	started, err := connectorrpc.Listen(connectorrpc.Published(), sessions)(serving, binding, methods)
@@ -154,16 +174,35 @@ func compose(t *testing.T) *product {
 }
 
 func opened(endpoint connector.Endpoint) connector.Opened {
-	return connector.Opened{Endpoint: endpoint, AdmissionOperationID: "admission", Commands: "workspace",
-		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
+	return connector.Opened{
+		Endpoint:             endpoint,
+		AdmissionOperationID: "admission",
+		Commands:             "workspace",
+		Execution: identity.Execution{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task",
+			TaskEpoch:     "1",
+			ParticipantID: "participant",
+			TurnID:        "turn",
+			Generation:    "1",
+		},
+	}
 }
 
-func write(operation string) client.MemberCall {
-	return client.MemberCall{Method: "computer.workspace.write", OperationID: operation, Body: []byte(`{}`)}
+func write(operation string) clientport.MemberCall {
+	return clientport.MemberCall{
+		Method:      "computer.workspace.write",
+		OperationID: operation,
+		Body:        []byte(`{}`),
+	}
 }
 
-func list(body string) client.MemberCall {
-	return client.MemberCall{Method: "computer.workspace.list", Body: []byte(body)}
+func list(body string) clientport.MemberCall {
+	return clientport.MemberCall{
+		Method: "computer.workspace.list",
+		Body:   []byte(body),
+	}
 }
 
 // kind requires a classified failure that never names the token.

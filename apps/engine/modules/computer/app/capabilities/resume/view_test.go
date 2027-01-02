@@ -6,20 +6,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Farol says that it is restoring from the run that starts until the connection
 // is back or it will not try by itself.
 func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
-	refused := func(code string) capability.ConnectionAnswer {
-		return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: code}
+	refused := func(code string) capabilityport.ConnectionAnswer {
+		return capabilityport.ConnectionAnswer{
+			Status: connector.RecordRefused,
+			Code:   code,
+		}
 	}
 	t.Run("while the start is under way", func(t *testing.T) {
 		w := compose(t, ready())
 		under := false
-		w.start = func(context.Context) capability.ConnectionAnswer {
+		w.start = func(context.Context) capabilityport.ConnectionAnswer {
 			under = w.restoring()
 			return refused(string(domain.ErrConnectorStart))
 		}
@@ -32,14 +35,14 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	})
 	t.Run("not where nothing may resume", func(t *testing.T) {
 		w := compose(t, ready())
-		crashed := func(command *capability.ConnectionLaunch) { command.PreviousRunClean = false }
+		crashed := func(command *capabilityport.ConnectionLaunch) { command.PreviousRunClean = false }
 		if got := w.launch(crashed); got != skipped || w.restoring() {
 			t.Fatal(got, w.restoring())
 		}
 	})
 	t.Run("not after the owner's Stop", func(t *testing.T) {
 		w := compose(t, ready())
-		w.start = func(context.Context) capability.ConnectionAnswer {
+		w.start = func(context.Context) capabilityport.ConnectionAnswer {
 			return refused(string(domain.ErrConnectorRunning))
 		}
 		if got := w.launch(); got != waiting || !w.restoring() {
@@ -65,7 +68,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	t.Run("not for a mark over a run that did not end cleanly", func(t *testing.T) {
 		w := compose(t, marked(ready()))
 		w.taken["slot"] = true
-		crashed := func(command *capability.ConnectionLaunch) { command.PreviousRunClean = false }
+		crashed := func(command *capabilityport.ConnectionLaunch) { command.PreviousRunClean = false }
 		if got := w.launch(crashed); got != waiting || w.restoring() {
 			t.Fatal(got, w.restoring())
 		}

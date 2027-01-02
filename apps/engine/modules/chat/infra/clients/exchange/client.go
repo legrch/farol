@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/pkg/exchange"
 )
@@ -37,18 +37,21 @@ const attachWindow = 2 * time.Second
 
 // unsent is the reason a command was never handed out, which proves that it had
 // no effect.
-type unsent struct{ error }
+type unsent struct {
+	error
+}
 
 func (e unsent) Unwrap() error { return e.error }
 
 func (unsent) Is(target error) bool {
-	return target == client.ErrNotHandedOut
+	return target == clientport.ErrNotHandedOut
 }
 
 // Config is one backend's exchange as composition builds it.
 type Config struct {
 	// The one backend whose commands are taken.
-	ProfileID, BackendGeneration string
+	ProfileID         string
+	BackendGeneration string
 	// ValidID reports whether the page's wire can name a backend so.
 	ValidID func(string) bool
 	// NewID names one command. It never gives an ID twice.
@@ -82,8 +85,8 @@ type Client struct {
 }
 
 var (
-	_ client.Exchange = (*Client)(nil)
-	_ client.Mailbox  = (*Client)(nil)
+	_ clientport.Exchange = (*Client)(nil)
+	_ clientport.Mailbox  = (*Client)(nil)
 )
 
 // New returns the exchange of one backend, which lives as long as ctx.
@@ -97,7 +100,14 @@ func New(ctx context.Context, config Config) (*Client, error) {
 		end()
 		return nil, errExchangeInvalid
 	}
-	return &Client{ctx: ctx, config: config, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
+	return &Client{
+		ctx:      ctx,
+		config:   config,
+		queue:    queue,
+		pipe:     pipe,
+		end:      end,
+		attached: make(chan struct{}),
+	}, nil
 }
 
 // State observes the underlying queue. It grants no custody of any call.

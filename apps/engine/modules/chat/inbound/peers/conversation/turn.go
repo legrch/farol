@@ -3,18 +3,20 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // turns is what Turns asks of the owner of the live turns.
 type turns interface {
-	Retain(string, turn.TurnBinding, capability.LiveConversation, func(context.Context) error) error
+	Retain(string, turn.TurnBinding, capabilityport.LiveConversation, func(context.Context) error) error
 }
 
 // Turns reaches the one registry of live turns with the Handles of the Facade. It
 // keeps no turn itself.
-type Turns struct{ service turns }
+type Turns struct {
+	service turns
+}
 
 // NewTurns reaches the registry of the turns of the Facade's Chat owner.
 func NewTurns(service turns) *Turns {
@@ -28,7 +30,7 @@ func (t *Turns) Retain(_ context.Context, id string, binding Binding, live *Hand
 	return t.service.Retain(id, toBinding(binding), live.retained(), beforeSend)
 }
 
-func (h *Handle) retained() capability.LiveConversation {
+func (h *Handle) retained() capabilityport.LiveConversation {
 	if h == nil {
 		return nil
 	}

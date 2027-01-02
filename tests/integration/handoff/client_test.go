@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // An ordinary connector lease lasts this long. The check of one create against
 // it holds for the stand-in only: its executable is far smaller than a real one.
 const lease = 15 * time.Second
 
-func observe(t *testing.T, driver client.Provider, f *fixture, ref task.Reference) client.Observation {
+func observe(t *testing.T, driver clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
 	t.Helper()
 	observed, err := driver.Observe(context.Background(), f.selection.Binding, ref)
 	if err != nil {
@@ -33,7 +33,7 @@ func observe(t *testing.T, driver client.Provider, f *fixture, ref task.Referenc
 	return observed
 }
 
-func create(t *testing.T, driver *codex.Client, f *fixture) task.Reference {
+func create(t *testing.T, driver *codexclient.Client, f *fixture) task.Reference {
 	t.Helper()
 	receipt, err := driver.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
 	if err != nil || receipt.State != task.Known || receipt.Lifecycle != task.Running || !receipt.Reference.Complete(task.Codex) {
@@ -96,7 +96,12 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "thread/resume": 1, "turn/start": 2, "turn/steer": 1}); !maps.Equal(got, want) {
+	if got, want := f.server.mutations(), (map[string]int{
+		"thread/start":  1,
+		"thread/resume": 1,
+		"turn/start":    2,
+		"turn/steer":    1,
+	}); !maps.Equal(got, want) {
 		t.Fatal(got)
 	}
 	turns := f.server.turns(ref.ThreadID)
@@ -121,11 +126,17 @@ func TestAcceptedTurnOutlivesALostReplyAndTheEngine(t *testing.T) {
 	}
 	f.server.finish(t, lost.Reference.ThreadID, "done without an engine")
 	second, _ := f.client(t)
-	got := observe(t, second, f, task.Reference{ThreadID: lost.Reference.ThreadID, TurnID: turns[0].id})
+	got := observe(t, second, f, task.Reference{
+		ThreadID: lost.Reference.ThreadID,
+		TurnID:   turns[0].id,
+	})
 	if got.Lifecycle != task.Completed || got.Result != "done without an engine" {
 		t.Fatal(got)
 	}
-	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "turn/start": 1}); !maps.Equal(got, want) {
+	if got, want := f.server.mutations(), (map[string]int{
+		"thread/start": 1,
+		"turn/start":   1,
+	}); !maps.Equal(got, want) {
 		t.Fatal(got)
 	}
 }
@@ -332,7 +343,7 @@ func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
 func TestAServerReplacedDuringTheLastCheckGetsNothing(t *testing.T) {
 	f := newFixture(t)
 	selected := func() {
-		f.selection.Server = codex.ServerOf(f.selection.SocketPath)
+		f.selection.Server = codexclient.ServerOf(f.selection.SocketPath)
 		f.followup.Selection, f.interrupt.Selection, f.message.Selection = f.selection, f.selection, f.selection
 	}
 	selected()

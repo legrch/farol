@@ -3,28 +3,28 @@ package start
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Signal applies one event to the supervision, which refuses none. It starts no
 // observation.
-func (s *Capability) Signal(ctx context.Context, event capability.ConnectionEvent) {
+func (s *Capability) Signal(ctx context.Context, event capabilityport.ConnectionEvent) {
 	s.mu.Lock()
 	switch event {
 	// ConnectionSuspended expires what was observed; an admitted recovery waits.
-	case capability.ConnectionSuspended:
+	case capabilityport.ConnectionSuspended:
 		s.supervision.Suspend()
 		s.again = false
 		s.mu.Unlock()
 		return
-	case capability.ConnectionResumed:
+	case capabilityport.ConnectionResumed:
 		s.supervision.Resume()
-	case capability.ConnectionChanging, capability.ConnectionStopping:
+	case capabilityport.ConnectionChanging, capabilityport.ConnectionStopping:
 		s.supervision.Invalidate()
 		s.again = false
-	case capability.ConnectionAbandoned:
+	case capabilityport.ConnectionAbandoned:
 		s.abandoned = true
-	case capability.ConnectionClosed:
+	case capabilityport.ConnectionClosed:
 		s.supervision.Close()
 		s.again = false
 		s.closes++
@@ -32,10 +32,10 @@ func (s *Capability) Signal(ctx context.Context, event capability.ConnectionEven
 	close(s.wake)
 	s.wake = make(chan struct{})
 	s.mu.Unlock()
-	if event == capability.ConnectionClosed {
+	if event == capabilityport.ConnectionClosed {
 		s.endLeftOnClose()
 	}
-	if event == capability.ConnectionStopping {
+	if event == capabilityport.ConnectionStopping {
 		if original, captured := s.capture(ctx); captured {
 			s.spend(original.key())
 		}

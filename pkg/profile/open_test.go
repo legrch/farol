@@ -19,11 +19,23 @@ import (
 
 // scenario is one row of testdata/scenarios.json.
 type scenario struct {
-	Name, Call, Computer, Refusal, Profile string
-	Recorded                               *string
-	Create, Mutations, Untouched           bool
-	Gone                                   []string
-	Setup                                  []struct{ Op, Path, Mode, Content, From string }
+	Name      string
+	Call      string
+	Computer  string
+	Refusal   string
+	Profile   string
+	Recorded  *string
+	Create    bool
+	Mutations bool
+	Untouched bool
+	Gone      []string
+	Setup     []struct {
+		Op      string
+		Path    string
+		Mode    string
+		Content string
+		From    string
+	}
 }
 
 // stateDirectory is a new private state directory by its real path.

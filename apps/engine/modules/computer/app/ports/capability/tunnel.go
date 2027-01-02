@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -14,7 +14,7 @@ type TunnelOwner interface {
 	// is and for any host before there is one. It builds nothing.
 	Fits(tunnel.Host) string
 	// Use answers the owner of this host, and builds it for the first one.
-	Use(tunnel.Host) (client.Tunnel, string)
+	Use(tunnel.Host) (clientport.Tunnel, string)
 	// Judged is who judges what the desktop asks, nil for nobody.
 	Judged() TunnelJudge
 	// Shut reports that the owner is being closed: no work is taken any more.

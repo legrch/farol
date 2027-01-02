@@ -60,9 +60,10 @@ func TestFieldAccessorsRejectMissingNullAndWrongTypes(t *testing.T) {
 
 func TestNextCursorStates(t *testing.T) {
 	for _, tc := range []struct {
-		raw          string
-		cursor       string
-		last, usable bool
+		raw    string
+		cursor string
+		last   bool
+		usable bool
 	}{
 		{`{}`, "", false, false},
 		{`{"nextCursor":null}`, "", true, true},

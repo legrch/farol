@@ -25,7 +25,11 @@ func (e *edited) Rest() (*edited, bool) { return nil, false }
 func newEditedLedger(t *testing.T) (*harness, *book[*edited]) {
 	t.Helper()
 	h := newHarness(t)
-	l, err := newBook[*edited](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
+	l, err := newBook[*edited](Deps{
+		Gate:   h.gate,
+		Claims: h.claims,
+		Ready:  h.probe.port(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,8 +37,16 @@ func newEditedLedger(t *testing.T) (*harness, *book[*edited]) {
 }
 
 func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
-	want := ledger.Edit{Workspace: "work", Path: "note.md", Generation: 3}
-	other := ledger.Edit{Workspace: "work", Path: "other.md", Generation: 3}
+	want := ledger.Edit{
+		Workspace:  "work",
+		Path:       "note.md",
+		Generation: 3,
+	}
+	other := ledger.Edit{
+		Workspace:  "work",
+		Path:       "other.md",
+		Generation: 3,
+	}
 	for _, test := range []struct {
 		name   string
 		record *edited
@@ -44,10 +56,22 @@ func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
 	}{
 		{"absent", nil, false, 0, 0},
 		{"connector scoped", &edited{record: &record{settled: true}}, true, ledger.SettingsCrossed, 0},
-		{"another edit", &edited{record: &record{settled: true}, edit: &other}, true, ledger.SettingsCrossed, 0},
-		{"pending", &edited{record: &record{pending: true}, edit: &want}, true, ledger.SettingsPending, 0},
-		{"settled", &edited{record: &record{settled: true}, edit: &want}, true, ledger.SettingsReadable, 1},
-		{"unsettled", &edited{record: &record{}, edit: &want}, true, ledger.SettingsReadable, 1},
+		{"another edit", &edited{
+			record: &record{settled: true},
+			edit:   &other,
+		}, true, ledger.SettingsCrossed, 0},
+		{"pending", &edited{
+			record: &record{pending: true},
+			edit:   &want,
+		}, true, ledger.SettingsPending, 0},
+		{"settled", &edited{
+			record: &record{settled: true},
+			edit:   &want,
+		}, true, ledger.SettingsReadable, 1},
+		{"unsettled", &edited{
+			record: &record{},
+			edit:   &want,
+		}, true, ledger.SettingsReadable, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, l := newEditedLedger(t)

@@ -13,18 +13,28 @@ import (
 
 const MaxSegments = 128
 
-type Segment struct{ ID, Text string }
+type Segment struct {
+	ID   string
+	Text string
+}
 type State struct {
-	userID, replyID             string
-	accepted, complete          bool
-	limit                       int
-	previousUser, previousReply string
-	segments                    []Segment
-	text                        string
+	userID        string
+	replyID       string
+	accepted      bool
+	complete      bool
+	limit         int
+	previousUser  string
+	previousReply string
+	segments      []Segment
+	text          string
 }
 
 func New(limit int, previousUser, previousReply string) State {
-	return State{limit: limit, previousUser: previousUser, previousReply: previousReply}
+	return State{
+		limit:         limit,
+		previousUser:  previousUser,
+		previousReply: previousReply,
+	}
 }
 func (s State) UserID() string  { return s.userID }
 func (s State) ReplyID() string { return s.replyID }

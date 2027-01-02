@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -16,9 +16,11 @@ import (
 
 // Drop the receipt only after the fake workspace has checked its lease and
 // performed the effect. A missing terminal save alone could leave a known result.
-type lostMutationReceipt struct{ *chatMutationNative }
+type lostMutationReceipt struct {
+	*chatMutationNative
+}
 
-func (n lostMutationReceipt) Mutate(ctx context.Context, in client.MutationRequest) (*mutation.Receipt, error) {
+func (n lostMutationReceipt) Mutate(ctx context.Context, in clientport.MutationRequest) (*mutation.Receipt, error) {
 	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
 		return nil, err
 	}
@@ -117,7 +119,16 @@ func newSharedClaimFixture(t *testing.T) sharedClaimFixture {
 		return sharedMutationResult{out.Phase, err}
 	}
 	settings := func() sharedMutationResult {
-		edit := wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+		edit := wire.ComputerSettingsEditRequest{
+			Publication:    in.Publication,
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("b", 64),
+			Edits: []wire.ComputerTextEdit{{
+				OldText: "old",
+				NewText: "new",
+			}},
+		}
 		// The owner execution takes its deadline from the context; the
 		// fixture clock is far past the bounded test context's wall deadline.
 		out, err := s.mutations().edit(context.WithoutCancel(ctx), "shared", edit)
@@ -126,8 +137,16 @@ func newSharedClaimFixture(t *testing.T) sharedClaimFixture {
 		}
 		return sharedMutationResult{out.Phase, err}
 	}
-	return sharedClaimFixture{ctx: ctx, root: s.root, journal: journal, native: native,
-		entries: map[string]func() sharedMutationResult{"connector": connector, "settings": settings}}
+	return sharedClaimFixture{
+		ctx:     ctx,
+		root:    s.root,
+		journal: journal,
+		native:  native,
+		entries: map[string]func() sharedMutationResult{
+			"connector": connector,
+			"settings":  settings,
+		},
+	}
 }
 
 // replayAfterClaim holds the first entry after its claim and before its

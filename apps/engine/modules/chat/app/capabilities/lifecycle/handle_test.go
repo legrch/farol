@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
 // contendedGate reports a Lock that has to wait for the current holder.
@@ -39,14 +39,14 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 	gate := &contendedGate{blocked: make(chan struct{}, 1)}
 	s.deps.Gate = gate
 	h := admit(t, s, "1")
-	service, _ := admission.New(h)
-	contract := admissionapi.New(service)
+	service, _ := admissioncap.New(h)
+	contract := admissionpeer.New(service)
 	entered, release := make(chan struct{}), make(chan struct{})
 	releaseReader := sync.OnceFunc(func() { close(release) })
 	defer releaseReader()
 	readDone := make(chan error, 1)
 	go func() {
-		readDone <- contract.WithCurrent(context.Background(), func(b *admissionapi.TaskBinding) error {
+		readDone <- contract.WithCurrent(context.Background(), func(b *admissionpeer.TaskBinding) error {
 			if b == nil {
 				return errors.New("missing current")
 			}
@@ -95,11 +95,11 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	s, j, b, r := holder(t)
 	h := admit(t, s, "1")
-	j.hook = func(repo.JournalWrite) { t.Fatal("journal IO in current gate") }
+	j.hook = func(repoport.JournalWrite) { t.Fatal("journal IO in current gate") }
 	b.prepareHook = func(browser.PrepareCommand) { t.Fatal("browser IO in current gate") }
-	r.hook = func(repo.RetainRequest) { t.Fatal("retention IO in current gate") }
+	r.hook = func(repoport.RetainRequest) { t.Fatal("retention IO in current gate") }
 	consumer := errors.New("consumer policy")
-	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
+	if err := h.WithCurrent(context.Background(), func(c *capabilityport.CurrentTurn) error {
 		if c == nil {
 			t.Fatal("missing current")
 		}
@@ -109,7 +109,7 @@ func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := h.WithCurrent(ctx, func(*capability.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, domain.ErrLifecycleCancelled) {
+	if err := h.WithCurrent(ctx, func(*capabilityport.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, domain.ErrLifecycleCancelled) {
 		t.Fatal(err)
 	}
 }

@@ -13,13 +13,15 @@ type TaskCurrentSettingsFacts struct {
 }
 
 type TaskCurrentNativeHosts struct {
-	Generation  string
-	Route, Host map[string]any
+	Generation string
+	Route      map[string]any
+	Host       map[string]any
 }
 
 type TaskCurrentComputer struct {
-	ComputerID, Generation string
-	Workspaces             []source.Workspace
+	ComputerID string
+	Generation string
+	Workspaces []source.Workspace
 }
 
 type TaskCurrentSetup struct {

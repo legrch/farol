@@ -33,8 +33,14 @@ func TestAStopIsRefusedUntilItsIntentAndUnknownAfter(t *testing.T) {
 	} {
 		s, w := open(t, verified(t))
 		d := w.file
-		command := settings.Selection{EffectID: "e", ExpectedRevision: row.revision, ExpectedDigest: settings.DocumentDigest(d),
-			ComputerGeneration: 1, ConnectorGeneration: 1, ConsentDigest: settings.ConsentDigest(d)}
+		command := settings.Selection{
+			EffectID:            "e",
+			ExpectedRevision:    row.revision,
+			ExpectedDigest:      settings.DocumentDigest(d),
+			ComputerGeneration:  1,
+			ConnectorGeneration: 1,
+			ConsentDigest:       settings.ConsentDigest(d),
+		}
 		writer := StopWriter{
 			Settings: s,
 			Rule:     stopped,

@@ -4,7 +4,9 @@ import "time"
 
 // Alarm is one pending call of Clock.After. Stop answers true when the function
 // will certainly not run.
-type Alarm interface{ Stop() bool }
+type Alarm interface {
+	Stop() bool
+}
 
 // Clock is the time, monotonic. After runs run on its own goroutine once d has
 // passed.

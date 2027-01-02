@@ -28,7 +28,15 @@ func fixture(t *testing.T, ids ...string) (*document.Object, Request) {
 		list = append(list, w)
 	}
 	d = d.With("computer.workspaces", list)
-	return d, Request{OperationID: "operation", WorkspaceID: ids[0], FolderIDs: ids, BuildID: "build", Generation: 1, ConnectorGeneration: 1, Credential: "missing"}
+	return d, Request{
+		OperationID:         "operation",
+		WorkspaceID:         ids[0],
+		FolderIDs:           ids,
+		BuildID:             "build",
+		Generation:          1,
+		ConnectorGeneration: 1,
+		Credential:          "missing",
+	}
 }
 
 func TestCommandChoices(t *testing.T) {
@@ -60,7 +68,15 @@ func TestCurrentFolderSet(t *testing.T) {
 	list := d.List("computer.workspaces")
 	for n := 1; n <= 34; n++ {
 		set := Describe(d.With("computer.workspaces", list))
-		if !reflect.DeepEqual(set, FolderSet{CommandChoices: []string{"none", "workspace", "full"}, Identified: uint32(n), Exclusions: uint32(n - 1), FolderLimit: 32, ExclusionLimit: 32, AddLimit: 32, CommandsReady: true}) {
+		if !reflect.DeepEqual(set, FolderSet{
+			CommandChoices: []string{"none", "workspace", "full"},
+			Identified:     uint32(n),
+			Exclusions:     uint32(n - 1),
+			FolderLimit:    32,
+			ExclusionLimit: 32,
+			AddLimit:       32,
+			CommandsReady:  true,
+		}) {
 			t.Fatal(n, set)
 		}
 		list = append(list, list[0].(*document.Object).With("excludedPaths", []any{"path"}))
@@ -144,8 +160,15 @@ func TestSequence(t *testing.T) {
 		granted bool
 		want    string
 	}{
-		{"grant all", Request{Access: "write", FilePolicy: "approved-roots-v1", Commands: "workspace"}, false, "stop access:a policy commands verify:a git:a verify:a verify:b git:b verify:a check:b start"},
-		{"explicit no", Request{Commands: "workspace", GitHistoryApproved: new(false)}, false, "stop commands verify:a check:b start"},
+		{"grant all", Request{
+			Access:     "write",
+			FilePolicy: "approved-roots-v1",
+			Commands:   "workspace",
+		}, false, "stop access:a policy commands verify:a git:a verify:a verify:b git:b verify:a check:b start"},
+		{"explicit no", Request{
+			Commands:           "workspace",
+			GitHistoryApproved: new(false),
+		}, false, "stop commands verify:a check:b start"},
 		{"revoke before opening", Request{GitHistoryApproved: new(false)}, true, "stop git:a verify:a check:b start"},
 		{"inherit while editing", Request{Access: "write"}, true, "stop access:a verify:a git:a verify:a check:b start"},
 		{"check only", Request{}, false, "stop verify:a check:b start"},
@@ -187,14 +210,21 @@ func TestSequence(t *testing.T) {
 						w := state.Folder(step.WorkspaceID)
 						if step.Kind == "verify" {
 							return settings.Verify(state, settings.VerifyCommand{
-								WorkspaceID: w.WorkspaceID, ExpectedGeneration: step.Generation,
-								BuildID: r.BuildID, CheckID: step.CheckID, RootIdentity: *w.RootIdentity,
+								WorkspaceID:        w.WorkspaceID,
+								ExpectedGeneration: step.Generation,
+								BuildID:            r.BuildID,
+								CheckID:            step.CheckID,
+								RootIdentity:       *w.RootIdentity,
 							})
 						}
 						return settings.Check(state, settings.CheckCommand{
-							Expected:    state.Evidence(w),
-							WorkspaceID: w.WorkspaceID, ExpectedGeneration: *step.Generation,
-							BuildID: r.BuildID, CheckID: step.CheckID, RootIdentity: *w.RootIdentity, Success: true,
+							Expected:           state.Evidence(w),
+							WorkspaceID:        w.WorkspaceID,
+							ExpectedGeneration: *step.Generation,
+							BuildID:            r.BuildID,
+							CheckID:            step.CheckID,
+							RootIdentity:       *w.RootIdentity,
+							Success:            true,
 						})
 					})(d)
 					if err != nil {
@@ -295,7 +325,10 @@ func TestReductions(t *testing.T) {
 	for _, value := range []string{"none", "verification", "workspace"} {
 		r.Commands, r.FilePolicy, r.Access = value, "approved-roots-v1", "write"
 		step, state := begin(t, d, r, false).Next(d)
-		if state != "" || step != (Step{Kind: "commands", Value: value}) {
+		if state != "" || step != (Step{
+			Kind:  "commands",
+			Value: value,
+		}) {
 			t.Fatal("withdrawal must precede grants and need no generation", step, state)
 		}
 	}
@@ -303,7 +336,18 @@ func TestReductions(t *testing.T) {
 		t.Fatal("widened stale consent", steps)
 	}
 	r.Access, r.Commands, r.GitHistoryApproved = "read", "none", new(false)
-	want := []Step{{Kind: "access", WorkspaceID: "a", Value: "read"}, {Kind: "commands", Value: "none"}, {Kind: "git", WorkspaceID: "a", Value: "false"}}
+	want := []Step{{
+		Kind:        "access",
+		WorkspaceID: "a",
+		Value:       "read",
+	}, {
+		Kind:  "commands",
+		Value: "none",
+	}, {
+		Kind:        "git",
+		WorkspaceID: "a",
+		Value:       "false",
+	}}
 	if got := Reductions(r, nil); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}
@@ -381,10 +425,11 @@ func TestVerificationRenewal(t *testing.T) {
 	primary := document.New().With("gitDirectory", "/a/.git").With("commonDirectory", "/a/.git")
 	other := document.New().With("gitDirectory", "/other/.git").With("commonDirectory", "/other/.git")
 	for _, tc := range []struct {
-		name          string
-		approved      bool
-		before, after *document.Object
-		accept        bool
+		name     string
+		approved bool
+		before   *document.Object
+		after    *document.Object
+		accept   bool
 	}{
 		{"revoked", false, primary, nil, true},
 		{"still-approved", true, primary, nil, false},
@@ -400,7 +445,12 @@ func TestVerificationRenewal(t *testing.T) {
 				}
 				return w
 			})
-			step := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
+			step := Step{
+				Kind:        "verify",
+				WorkspaceID: "a",
+				Generation:  new(d.Count("computer.generation")),
+				CheckID:     "issued",
+			}
 			after := measured(before.With("computer.generation", 2.0), step)
 			after = editFolder(after, "a", func(w *document.Object) *document.Object {
 				if tc.after == nil {
@@ -418,7 +468,12 @@ func TestVerificationRenewal(t *testing.T) {
 func TestAcknowledgedVerification(t *testing.T) {
 	d, r := fixture(t, "a")
 	d = d.With("computer.commands", "workspace")
-	step := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
+	step := Step{
+		Kind:        "verify",
+		WorkspaceID: "a",
+		Generation:  new(d.Count("computer.generation")),
+		CheckID:     "issued",
+	}
 	saved := measured(d.With("computer.generation", 2.0), step)
 	for _, tc := range []struct {
 		name  string
@@ -458,7 +513,12 @@ func TestStartAfterPickRequiresAnotherRuntime(t *testing.T) {
 	r.Continues = "addition"
 	r.PreviousRuntime = "before-pick"
 	p := begin(t, d, r, true)
-	verify := Step{Kind: "verify", WorkspaceID: "a", Generation: new(d.Count("computer.generation")), CheckID: "issued"}
+	verify := Step{
+		Kind:        "verify",
+		WorkspaceID: "a",
+		Generation:  new(d.Count("computer.generation")),
+		CheckID:     "issued",
+	}
 	saved := measured(d, verify)
 	if got := p.Accept(verify, d, saved); got != "" {
 		t.Fatal(got)

@@ -33,8 +33,9 @@ func (c storeCode) Error() string { return string(c) }
 // shape is no success.
 func TestRefusalClassification(t *testing.T) {
 	for name, c := range map[string]struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		"refused":      {domain.ErrHandoffRefused, "refused", "CHAT_HANDOFF_REFUSED"},
 		"invalid":      {domain.ErrHandoffInvalid, "refused", "CHAT_HANDOFF_INVALID"},
@@ -54,12 +55,18 @@ func TestRefusalClassification(t *testing.T) {
 		}
 	}
 	o := &owner{}
-	out := call(t, o, "core.retirement.prepare", envelope.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)})
+	out := call(t, o, "core.retirement.prepare", envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(`{"handoffId":"handoff-1"}`),
+	})
 	if out.Status != "ok" || out.Code != "" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` {
 		t.Fatal("exact success", out)
 	}
 	o.published = "other handoff"
-	out = call(t, o, "core.retirement.prepare", envelope.Request{OperationID: "operation", Body: []byte(`{"handoffId":"handoff-1"}`)})
+	out = call(t, o, "core.retirement.prepare", envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(`{"handoffId":"handoff-1"}`),
+	})
 	if out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" || out.Data != nil {
 		t.Fatal("malformed success was answered", out)
 	}

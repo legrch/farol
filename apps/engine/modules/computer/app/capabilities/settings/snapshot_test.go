@@ -28,7 +28,11 @@ type world struct {
 	file  *document.Object
 	asked []string
 	// save fails before the replacement, submit after it.
-	save, submit, withdraw, publish, tasks error
+	save     error
+	submit   error
+	withdraw error
+	publish  error
+	tasks    error
 	// stays has a save that was sent leave the old document.
 	stays bool
 	// hold is the engine's own stop of serving.
@@ -67,10 +71,11 @@ type world struct {
 // mark is the mark of what is withheld, in memory: what it holds, the failures a
 // test gives it and what was asked of it.
 type mark struct {
-	held          settings.HeldAccess
-	write, remove error
-	asked         []string
-	hang          map[string]chan struct{}
+	held   settings.HeldAccess
+	write  error
+	remove error
+	asked  []string
+	hang   map[string]chan struct{}
 }
 
 // verified is a document with one checked folder.
@@ -102,14 +107,29 @@ func verified(t *testing.T) *document.Object {
 // open is an owner over a saved document, loaded and serving.
 func open(t *testing.T, saved *document.Object) (*Capability, *world) {
 	t.Helper()
-	return started(t, &world{t: t, file: saved})
+	return started(t, &world{
+		t:    t,
+		file: saved,
+	})
 }
 
 // started is an owner over what the world holds, as the next start finds it.
 func started(t *testing.T, w *world) (*Capability, *world) {
 	t.Helper()
-	s := New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
-		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
+	s := New(Deps{
+		Documents:   w,
+		Held:        &w.mark,
+		Timers:      systemTimers{},
+		History:     w,
+		Stops:       w,
+		Tasks:       w,
+		Leases:      w,
+		Delivery:    true,
+		NewID:       func() string { return computerID },
+		WithTimeout: context.WithTimeout,
+		Hold:        (&holds{}).Hold,
+		Now:         func() time.Time { return w.now },
+	})
 	s.Initialize(context.Background(), false)
 	if !s.Attach(w) {
 		t.Fatal("not bound")
@@ -128,7 +148,10 @@ func change(t *testing.T, s *Capability, command request.Change, also ...stated)
 // A waiter that was not there for a withdrawal and the publication after it
 // therefore reads another publication than the one it held.
 func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
-	w := &world{t: t, file: verified(t)}
+	w := &world{
+		t:    t,
+		file: verified(t),
+	}
 	s, _ := initialize(t, w)
 	ctx := t.Context()
 	if held := s.Snapshot(ctx); held.Served.Kind != settings.ServedNone {

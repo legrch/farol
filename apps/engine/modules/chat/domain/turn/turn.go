@@ -63,7 +63,11 @@ func New(identity Identity, digest string) (Turn, error) {
 	if err != nil || !hexdigest.Valid(digest) {
 		return Turn{}, domain.ErrTurnInvalid
 	}
-	return Turn{question: question, digest: digest, phase: Admitted}, nil
+	return Turn{
+		question: question,
+		digest:   digest,
+		phase:    Admitted,
+	}, nil
 }
 
 func (t *Turn) identity() Identity { return t.question.to.run }
@@ -97,7 +101,10 @@ func (t Turn) Bind(r Reservation, d Document) (Turn, error) {
 	if !d.valid() {
 		return t, domain.ErrTurnInvalid
 	}
-	t.bound, t.binding = true, Binding{Reservation: r, Document: d}
+	t.bound, t.binding = true, Binding{
+		Reservation: r,
+		Document:    d,
+	}
 	return t, nil
 }
 
@@ -250,10 +257,18 @@ func (t Turn) Cancel(resultID string) (Turn, error) {
 	}
 	if t.question.Sent() {
 		t.phase = Unknown
-		t.result = Result{ID: resultID, Outcome: UnknownOutcome, Code: "CANCEL_AFTER_SEND"}
+		t.result = Result{
+			ID:      resultID,
+			Outcome: UnknownOutcome,
+			Code:    "CANCEL_AFTER_SEND",
+		}
 	} else {
 		t.phase = Cancelled
-		t.result = Result{ID: resultID, Outcome: CancelledOutcome, Code: "NOT_DISPATCHED"}
+		t.result = Result{
+			ID:      resultID,
+			Outcome: CancelledOutcome,
+			Code:    "NOT_DISPATCHED",
+		}
 		// Reserved/prepared surfaces still require separate cleanup evidence.
 		t.settled = !t.reserved
 	}

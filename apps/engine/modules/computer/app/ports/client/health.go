@@ -17,7 +17,8 @@ type ConnectorHealthQuery struct {
 // ConnectorHealth is a detached presentation value. Recent transport does not
 // establish an attachment, owner-command success or permission to retry.
 type ConnectorHealth struct {
-	State, Reason              string
+	State                      string
+	Reason                     string
 	ObservedAtMillis           *uint64
 	ValidUntilMillis           *uint64
 	LastPollSuccessMillis      *uint64
@@ -29,15 +30,19 @@ type ConnectorHealth struct {
 // ConnectorPollingQuery carries numeric helper reports only, never
 // credentials, raw labels, URLs or an authority claim. Nil means unobserved.
 type ConnectorPollingQuery struct {
-	Cycles, Errors, LastSuccessMillis *uint64
+	Cycles            *uint64
+	Errors            *uint64
+	LastSuccessMillis *uint64
 }
 
 // ConnectorPolling is a detached diagnostic observation. Recent means the
 // helper reports a recent poll, never an external call or permission to retry.
 type ConnectorPolling struct {
-	State                      string
-	ObservedAtMillis           uint64
-	Cycles, Errors, AgeSeconds *uint64
+	State            string
+	ObservedAtMillis uint64
+	Cycles           *uint64
+	Errors           *uint64
+	AgeSeconds       *uint64
 }
 
 // ConnectorObserver asks one slot's participant owner, reached through the

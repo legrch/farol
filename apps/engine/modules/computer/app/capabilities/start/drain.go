@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -16,13 +16,17 @@ import (
 // admission: it is not registered as what is under way, so that an attempt which
 // has not taken them yet, and will be refused there, does not turn the drain into
 // one that was never tried. Once begun it runs to its end.
-func (s *Capability) Drain(ctx context.Context) capability.ConnectionAnswer {
+func (s *Capability) Drain(ctx context.Context) capabilityport.ConnectionAnswer {
 	kept := context.WithoutCancel(ctx)
 	// An original stop that is pending is not crossed.
 	if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) || !s.stopClear(kept) {
 		return refused(domain.ErrConnectorAuthority)
 	}
-	switch _, end := s.turned(kept, order{ended: connector.EndedByChange, source: logOwner, own: true}, new(connector.StartRevision)); end {
+	switch _, end := s.turned(kept, order{
+		ended:  connector.EndedByChange,
+		source: logOwner,
+		own:    true,
+	}, new(connector.StartRevision)); end {
 	case haltConfirmed:
 		return answer(connector.RecordDone, "")
 	// The look which counts is the halt's own: what it did not begin is refused.

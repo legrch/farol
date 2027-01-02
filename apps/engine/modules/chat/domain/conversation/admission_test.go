@@ -66,7 +66,11 @@ func TestLabelsTakeTheFirstFreeNumber(t *testing.T) {
 	r = ok(t)(r.AdmitOwner("again", "again", "again"))
 	r = ok(t)(r.AdmitOwner("next", "next", "next"))
 	r = ok(t)(r.AdmitOwner("last", "last", "last"))
-	for id, label := range map[string]string{"again": "ChatGPT task 1", "next": "ChatGPT task 2", "last": "ChatGPT task 5"} {
+	for id, label := range map[string]string{
+		"again": "ChatGPT task 1",
+		"next":  "ChatGPT task 2",
+		"last":  "ChatGPT task 5",
+	} {
 		if task, _ := r.Tab(id); task.Label != label {
 			t.Fatalf("%s is %q, want %q", id, task.Label, label)
 		}

@@ -3,9 +3,9 @@ package turn
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -17,8 +17,11 @@ func refusal(err error) (*envelope.Outcome, error) {
 	var refused *domain.TurnRefusal
 	switch {
 	case errors.As(err, &refused):
-		return &envelope.Outcome{Status: "refused", Code: refused.Code}, nil
-	case errors.Is(err, capability.ErrNoTime), errors.Is(err, capability.ErrHandleRefused):
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   refused.Code,
+		}, nil
+	case errors.Is(err, capabilityport.ErrNoTime), errors.Is(err, capabilityport.ErrHandleRefused):
 		return envelope.InvalidRequest()
 	}
 	return nil, err
@@ -27,8 +30,11 @@ func refusal(err error) (*envelope.Outcome, error) {
 // unread is the answer of a read that failed. One that met a busy owner is a clean
 // refusal, so the caller may ask again instead of treating the answer as lost.
 func unread(err error) (*envelope.Outcome, error) {
-	if errors.Is(err, capability.ErrBusy) {
-		return &envelope.Outcome{Status: "refused", Code: string(conversation.Busy)}, nil
+	if errors.Is(err, capabilityport.ErrBusy) {
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   string(conversationpeer.Busy),
+		}, nil
 	}
 	return refusal(err)
 }

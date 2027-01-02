@@ -11,12 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
-	for name, tc := range map[string]struct{ version, start, asked string }{
+	for name, tc := range map[string]struct {
+		version string
+		start   string
+		asked   string
+	}{
 		"not running by its status": {`echo '{"status":"stopped"}'`, "alreadyRunning", "version start version"},
 		"running":                   {"running", "", "version"},
 	} {
@@ -35,8 +39,17 @@ func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			sum := sha256.Sum256([]byte("managed"))
-			want := codex.Server{Socket: codex.ControlSocket(f.home), ManagedPath: f.release() + "/bin/codex", ManagedDigest: hex.EncodeToString(sum[:]),
-				Version: "1", ServerIdentity: codex.ServerIdentity{Device: uint64(socket.Dev), Inode: uint64(socket.Ino), Made: socketNode(t, codex.ControlSocket(f.home)).made}}
+			want := codex.Server{
+				Socket:        codex.ControlSocket(f.home),
+				ManagedPath:   f.release() + "/bin/codex",
+				ManagedDigest: hex.EncodeToString(sum[:]),
+				Version:       "1",
+				ServerIdentity: codex.ServerIdentity{
+					Device: uint64(socket.Dev),
+					Inode:  uint64(socket.Ino),
+					Made:   socketNode(t, codex.ControlSocket(f.home)).made,
+				},
+			}
 			if err != nil || server != want || f.asked() != tc.asked {
 				t.Error(server, err, f.asked())
 			}
@@ -51,7 +64,7 @@ func TestEnsureRunsOneFlightAndALeavingCallerEndsOnlyItsWaiting(t *testing.T) {
 		server codex.Server
 		err    error
 	}
-	ask := func(ctx context.Context, host client.CodexHost) <-chan answer {
+	ask := func(ctx context.Context, host clientport.CodexHost) <-chan answer {
 		out := make(chan answer, 1)
 		go func() {
 			server, err := f.daemon.Ensure(ctx, host)
@@ -99,7 +112,12 @@ func TestEnsureBeginsNothingForAContextThatHasEnded(t *testing.T) {
 // A caller that leaves knows that it started nothing only before the start.
 func TestEnsureTellsALeavingCallerWhetherAStartWasBegun(t *testing.T) {
 	const held = `while [ ! -e "$0.go" ]; do sleep 0.01; done`
-	for name, tc := range map[string]struct{ version, start, asked, code string }{
+	for name, tc := range map[string]struct {
+		version string
+		start   string
+		asked   string
+		code    string
+	}{
 		"during version": {held, "", "version", codex.DaemonUnavailable},
 		"during start":   {`echo '{"status":"stopped"}'`, held, "version start", codex.DaemonStartUnknown},
 	} {

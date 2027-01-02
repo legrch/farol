@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -22,8 +22,14 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	receipt := p.publish(t, nil)
 	root := p.ingress
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
+	host := connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: 1,
+	}
+	guard := publicationcap.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
 		"publish": func() error {
 			_, err := root.Publish(ctx, "gate-publish", publishing{})
@@ -34,7 +40,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 			return root.root.Refresh(ctx)
 		},
 		"hold": func() error {
-			return (publication.Session[*connectorParts]{Publications: root.root}).HoldPublication(func() error { return nil })
+			return (publicationcap.Session[*connectorParts]{Publications: root.root}).HoldPublication(func() error { return nil })
 		},
 		"promote": func() error {
 			_, err := root.promoteRead(ctx, "gate-promote", readPromotion{})

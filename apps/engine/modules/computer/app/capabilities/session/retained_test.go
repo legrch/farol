@@ -19,15 +19,29 @@ func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
 	approval.Commands = authority.FullCommands
 	participant := authority.Participant{ParticipantID: "participant"}
 	participant.Grant.Commands = authority.FullCommands
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", ConnectorGeneration: 7}
+	host := connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		ConnectorGeneration: 7,
+	}
 	slot := &Slot[parts]{host: host}
-	ceiling := connector.ExecutionCeiling{Participant: participant, Approval: approval}
+	ceiling := connector.ExecutionCeiling{
+		Participant: participant,
+		Approval:    approval,
+	}
 	b, err := h.service.join(slot, ceiling, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.journal = backgroundStore{authority.Snapshot{Participant: &participant, Approval: &approval}}
-	r := running{owner: b, binding: authority.Binding{ParticipantID: "participant"}, deadline: h.clock.Now().Add(time.Minute)}
+	b.journal = backgroundStore{authority.Snapshot{
+		Participant: &participant,
+		Approval:    &approval,
+	}}
+	r := running{
+		owner:    b,
+		binding:  authority.Binding{ParticipantID: "participant"},
+		deadline: h.clock.Now().Add(time.Minute),
+	}
 	check := func(want bool) {
 		t.Helper()
 		calls := 0
@@ -226,7 +240,9 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 	})
 }
 
-type commandGuard struct{ closed bool }
+type commandGuard struct {
+	closed bool
+}
 
 func (g *commandGuard) Close() { g.closed = true }
 
@@ -243,9 +259,22 @@ func TestFailedTransportEndsFullCommandBeforeWithdrawalWait(t *testing.T) {
 		seal := slot.participant.Seal.Clone()
 		seal.Grant.Commands = authority.FullCommands
 		guard := &commandGuard{}
-		slot.participant.background = &background{seal: seal, approval: approval, guard: guard, revoke: guard, clock: h.clock,
-			journal: backgroundStore{authority.Snapshot{Participant: &seal, Approval: &approval}}}
-		command := running{owner: slot.participant.background, binding: authority.Binding{ParticipantID: seal.ParticipantID}, deadline: h.clock.Now().Add(time.Minute)}
+		slot.participant.background = &background{
+			seal:     seal,
+			approval: approval,
+			guard:    guard,
+			revoke:   guard,
+			clock:    h.clock,
+			journal: backgroundStore{authority.Snapshot{
+				Participant: &seal,
+				Approval:    &approval,
+			}},
+		}
+		command := running{
+			owner:    slot.participant.background,
+			binding:  authority.Binding{ParticipantID: seal.ParticipantID},
+			deadline: h.clock.Now().Add(time.Minute),
+		}
 		check := func() error {
 			return command.WithSnapshot(t.Context(), seal.ParticipantID, func(authority.Snapshot) error { return nil })
 		}

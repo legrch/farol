@@ -8,8 +8,10 @@ import (
 
 func TestPublicationConflict(t *testing.T) {
 	for _, tc := range []struct {
-		name, suffix, status string
-		delete               bool
+		name   string
+		suffix string
+		status string
+		delete bool
 	}{
 		{"exchange", "", "refused", false},
 		{"remove", "", "refused", true},

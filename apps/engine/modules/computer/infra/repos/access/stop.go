@@ -103,8 +103,10 @@ func (s *Repo) StopStatus(ctx context.Context) (StopState, error) {
 		return StopState{}, err
 	}
 	return StopState{
-		Ledger: s.stops.Clone(), Present: s.stopPresent,
-		Restricted: s.stops.Pending(), Delivery: "not_recorded",
+		Ledger:     s.stops.Clone(),
+		Present:    s.stopPresent,
+		Restricted: s.stops.Pending(),
+		Delivery:   "not_recorded",
 	}, nil
 }
 

@@ -27,11 +27,17 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 		done <- code
 	}()
 	sequence := 0
-	context := &wire.Context{ProfileId: "profile", BackendGeneration: "context-session-generation"}
+	context := &wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "context-session-generation",
+	}
 	call := func(method, body string) wire.Outcome {
 		t.Helper()
 		sequence++
-		params := wire.Call{Body: json.RawMessage(body), Context: context}
+		params := wire.Call{
+			Body:    json.RawMessage(body),
+			Context: context,
+		}
 		if method == "core.handshake" {
 			params.Context = nil
 		}
@@ -39,7 +45,12 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 			operation := "operation"
 			params.OperationId = &operation
 		}
-		request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:d0000000-0000-4000-8000-000000000001:" + strconv.Itoa(sequence), Method: method, Params: params})
+		request, err := json.Marshal(wire.Request{
+			Jsonrpc: "2.0",
+			Id:      "desktop-call:d0000000-0000-4000-8000-000000000001:" + strconv.Itoa(sequence),
+			Method:  method,
+			Params:  params,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +67,11 @@ func served(t *testing.T, args ...string) (func(method, body string) wire.Outcom
 		}
 		return *response.Result
 	}
-	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, BuildId: fixtureBuild, ProfileId: "profile"})
+	hello, _ := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		BuildId:       fixtureBuild,
+		ProfileId:     "profile",
+	})
 	if got := call("core.handshake", string(hello)); got.Status != "ok" {
 		t.Fatal(got)
 	}

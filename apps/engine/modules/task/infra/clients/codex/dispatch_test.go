@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,13 +47,25 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 			switch action {
 			case task.Message:
 				// The turn ended just before the message.
-				sent, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Message, OperationID: "steer", TaskID: "task-exact", Message: "bounded steer", DispatchID: "create"})
+				sent, err := service.Apply(ctx, capabilityport.HandoffEffect{
+					Action:      task.Message,
+					OperationID: "steer",
+					TaskID:      "task-exact",
+					Message:     "bounded steer",
+					DispatchID:  "create",
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				receipt, code = sent, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Cancel:
-				stopped, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()})
+				stopped, err := service.Apply(ctx, capabilityport.HandoffEffect{
+					Action:      task.Cancel,
+					OperationID: "stop",
+					TaskID:      "task-exact",
+					DispatchID:  "create",
+					Expected:    completeRef(),
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -64,14 +76,23 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 				}
 				status = "inProgress"
 				service, route = open(2, "follow-turn")
-				sent, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Continue, OperationID: "follow", TaskID: "task-exact", Message: "bounded follow-up", DispatchID: "create"})
+				sent, err := service.Apply(ctx, capabilityport.HandoffEffect{
+					Action:      task.Continue,
+					OperationID: "follow",
+					TaskID:      "task-exact",
+					Message:     "bounded follow-up",
+					DispatchID:  "create",
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				receipt, code = sent, "CODEX_COMPLETED_PARENT_REQUIRED"
 				status = "completed"
 			}
-			if receipt != (task.Receipt{State: task.Rejected, Code: code}) {
+			if receipt != (task.Receipt{
+				State: task.Rejected,
+				Code:  code,
+			}) {
 				t.Fatalf("refusal did not settle: %+v", receipt)
 			}
 			snapshot, err := route.Read(ctx, "task-exact")

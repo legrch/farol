@@ -4,7 +4,11 @@ import "context"
 
 // HistoryReadScope describes the current local reader. Its backend is the live
 // successor, distinct from each original retained turn's backend and identity.
-type HistoryReadScope struct{ ProfileID, BackendGeneration, OwnerID string }
+type HistoryReadScope struct {
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+}
 
 // HistoryReadAuthority belongs to trusted composition. Native root metadata,
 // old approval/admission, result IDs and a valid publication are not authority.

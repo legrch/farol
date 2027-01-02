@@ -14,13 +14,13 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -37,15 +37,15 @@ import (
 
 // The process family's former boot methods, rebuilt over the app operations
 // so these tests keep driving them by their old names.
-type connectorProcessSelection = func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error)
+type connectorProcessSelection = func(context.Context, capabilityport.Execution) (clientport.Prepared, clientport.ObservationWorkspace, error)
 
 // Keep the admitted execution fixed while the fixture changes its witnesses.
 type connectorProcessObservation struct {
-	capability.Slot
-	lease capability.Execution
+	capabilityport.Slot
+	lease capabilityport.Execution
 }
 
-func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
+func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.Capability) (capabilityport.Execution, error) {
 	if kind != authority.Read || ctx.Err() != nil {
 		return nil, errors.New("expected a live read")
 	}
@@ -58,36 +58,56 @@ func connectorProcessRefusal(code string) error {
 }
 
 func connectorProcessUnknown() error {
-	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{
+		Code:    "PROCESS_OUTCOME_UNKNOWN",
+		Unknown: true,
+	}
 }
 
 // startedProcess is one started command: the operation the test named and the
 // handle the start answered.
-type startedProcess struct{ OperationID, Handle string }
+type startedProcess struct {
+	OperationID string
+	Handle      string
+}
 
 func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*startedProcess, error) {
 	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, "")
 }
 
 func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, running string) (*startedProcess, error) {
-	var selected capability.ShellSelection
+	var selected capabilityport.ShellSelection
 	if selectLaunch != nil {
-		selected = func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		selected = func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return selectLaunch(ctx, lease)
 		}
 	}
 	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
-	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call,
-		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: running}})
+	out, err := start.Start(ctx, processsvc.StartCommand{
+		OperationID: operation,
+		CallID:      call,
+		Input: process.ShellInput{
+			WorkspaceID: "work",
+			RelativeCwd: ".",
+			Command:     running,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &startedProcess{OperationID: operation, Handle: out.Handle}, nil
+	return &startedProcess{
+		OperationID: operation,
+		Handle:      out.Handle,
+	}, nil
 }
 
 // processEnd is how one process ended, as the operations log asks for it.
 func (s *computerConnector) processEnd(ctx context.Context, operation, build, runtime string) (audit.Fact, bool) {
-	return s.Commands().ProcessEnd(ctx, audit.Reference{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	return s.Commands().ProcessEnd(ctx, audit.Reference{
+		OperationID: operation,
+		BuildID:     build,
+		RuntimeID:   runtime,
+	})
 }
 
 // detailsUnavailable reports an end whose details say that no excerpt could be
@@ -110,11 +130,14 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 	if err != nil {
 		return nil, err
 	}
-	return &connectorProcessObservation{Slot: route, lease: out}, nil
+	return &connectorProcessObservation{
+		Slot:  route,
+		lease: out,
+	}, nil
 }
 
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processWindow,
-	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*process.Reading, error) {
+	selectWorkspace func(process.Seal) (clientport.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
 	on := processsvc.For(observing.Runs(), selected, nil)
@@ -127,14 +150,22 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 
 // processWindow names one window of one child's output.
 type processWindow struct {
-	Tail                       bool
-	Handle                     string
-	StdoutOffset, StderrOffset uint64
+	Tail         bool
+	Handle       string
+	StdoutOffset uint64
+	StderrOffset uint64
 }
 
 func (w processWindow) query(operation string) processsvc.ReadQuery {
-	return processsvc.ReadQuery{OperationID: operation, Handle: w.Handle,
-		Window: process.Window{Tail: w.Tail, StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset}}
+	return processsvc.ReadQuery{
+		OperationID: operation,
+		Handle:      w.Handle,
+		Window: process.Window{
+			Tail:         w.Tail,
+			StdoutOffset: w.StdoutOffset,
+			StderrOffset: w.StderrOffset,
+		},
+	}
 }
 
 func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *process.Reading) (*wire.ComputerConnectorProcessResult, error) {
@@ -174,7 +205,8 @@ type connectorProcessJournalDouble struct {
 	// recorded answers as a journal that held the operation before this
 	// lifetime: with the stored record, or, after a restart changed the call,
 	// generation and deadline, with a refusal that keeps none.
-	recorded, rebound bool
+	recorded bool
+	rebound  bool
 }
 
 // storedProcessJournalDouble holds no stored result and counts the lookups.
@@ -183,30 +215,36 @@ type storedProcessJournalDouble struct {
 	lookups int
 }
 
-func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	j.lookups++
 	return nil, nil
 }
 
-func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
+func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (repoport.ProcessReservation, error) {
 	j.selections++
 	j.scope = scope
 	return j, nil
 }
 
-func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
+func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	j.reserves++
 	j.intent = intent
 	if j.reserveFail {
 		return nil, errors.New("controlled lost reservation ACK")
 	}
 	if j.rebound {
-		return nil, errors.Join(errors.New("controlled binding mismatch"), repo.ErrOperationRecorded)
+		return nil, errors.Join(errors.New("controlled binding mismatch"), repoport.ErrOperationRecorded)
 	}
 	if j.recorded {
-		return &repo.ProcessReceipt{Status: repo.Existing, Intent: intent}, nil
+		return &repoport.ProcessReceipt{
+			Status: repoport.Existing,
+			Intent: intent,
+		}, nil
 	}
-	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: intent}, nil
+	return &repoport.ProcessReceipt{
+		Status: repoport.Reserved,
+		Intent: intent,
+	}, nil
 }
 
 type connectorProcessNativeDouble struct {
@@ -248,7 +286,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease capabilityport.Execution) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -260,7 +298,7 @@ func (n *connectorProcessNativeDouble) Seal() process.Seal { return n.seal }
 
 func (n *connectorProcessNativeDouble) Handle() string { return "retained-child" }
 
-func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
+func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request clientport.Spawn) (clientport.Child, error) {
 	if n.journal.reserves != 1 || !request.Deadline.Equal(n.journal.intent.Deadline) {
 		return nil, &domain.NativeFailure{Unknown: true}
 	}
@@ -286,7 +324,7 @@ func (n *connectorProcessNativeDouble) unlocked() bool {
 	return ledgerGateFree(n.s) && connectorGuardFree(n.s)
 }
 
-func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
 	// A paging child is read while the root is busy, so a taken gate says
 	// nothing about who took it.
 	if n.paged == nil && !n.unlocked() {
@@ -296,7 +334,11 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*clien
 	if n.afterProbe != nil {
 		n.afterProbe()
 	}
-	return &client.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
+	return &clientport.ObservedWorkspace{
+		WorkspaceID:  n.seal.WorkspaceID,
+		Root:         n.seal.Root,
+		RootIdentity: n.seal.RootIdentity,
+	}, nil
 }
 
 func (n *connectorProcessNativeDouble) Read(_ context.Context, window process.Window) (*process.Observation, error) {
@@ -320,9 +362,20 @@ func (n *connectorProcessNativeDouble) Read(_ context.Context, window process.Wi
 	if stderr == nil {
 		stderr = []byte("err")
 	}
-	out := &process.Observation{Handle: n.Handle(), Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending,
-		Stdout: stdout, Stderr: stderr, StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset,
-		StdoutNext: window.StdoutOffset + uint64(len(stdout)), StderrNext: window.StderrOffset + uint64(len(stderr)), StdoutBytes: window.StdoutOffset + uint64(len(stdout)), StderrBytes: window.StderrOffset + uint64(len(stderr))}
+	out := &process.Observation{
+		Handle:            n.Handle(),
+		Root:              process.RootRunning,
+		GroupCleanup:      process.CleanupPending,
+		DescendantCleanup: process.CleanupPending,
+		Stdout:            stdout,
+		Stderr:            stderr,
+		StdoutOffset:      window.StdoutOffset,
+		StderrOffset:      window.StderrOffset,
+		StdoutNext:        window.StdoutOffset + uint64(len(stdout)),
+		StderrNext:        window.StderrOffset + uint64(len(stderr)),
+		StdoutBytes:       window.StdoutOffset + uint64(len(stdout)),
+		StderrBytes:       window.StderrOffset + uint64(len(stderr)),
+	}
 	if n.terminal {
 		code := 7
 		if n.terminalCode != nil {
@@ -341,7 +394,7 @@ func (n *connectorProcessNativeDouble) Read(_ context.Context, window process.Wi
 	return out, nil
 }
 
-func (n *connectorProcessNativeDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (n *connectorProcessNativeDouble) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	return nil, errors.New("observation must never cancel")
 }
 
@@ -365,11 +418,26 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
+	n := &connectorProcessNativeDouble{
+		s:         s,
+		journal:   j,
+		completed: make(chan struct{}),
+		waiting:   make(chan struct{}),
+		seal: process.Seal{
+			Digest:      strings.Repeat("a", 64),
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Cwd:         "/disposable",
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		},
+	}
 	t.Cleanup(func() {
 		s.endBackend()
 		var waits []<-chan struct{}
-		heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
+		heldLedger(s.mutations(), func(held repoport.LedgerHeld[*commandcap.Attempt]) {
 			for _, attempt := range held.Attempts() {
 				if attempt.CollectionDone() != nil {
 					waits = append(waits, attempt.CollectionDone())
@@ -400,7 +468,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+		s.root.processes = func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -490,7 +558,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				endAttempt(writesLedger(s.mutations()), "file", new(write.Attempt), settled)
+				endAttempt(writesLedger(s.mutations()), "file", new(writecap.Attempt), settled)
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
@@ -521,7 +589,10 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	} else if out == nil || out.State != process.Unknown {
 		t.Fatal("unknown was cleared", out, err)
 	}
-	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutation.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
+	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	}); out != nil || err == nil || journal.loads != 0 {
 		t.Fatal("file observer adopted process reservation")
 	}
 	if s.mutations().freezeForRetirement() == nil || native.spawns != 1 {
@@ -540,7 +611,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease capabilityport.Execution) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -572,7 +643,10 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			if out != nil || !errors.As(err, &refused) || !refused.Unknown || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
-			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false}); err != nil || disposition != ledger.SettledLedger {
+			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), repoport.RecoveryDispositionParams{
+				Client:   identity.ChatGPT,
+				Reserved: false,
+			}); err != nil || disposition != ledger.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
 			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
@@ -597,7 +671,10 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 			t.Fatal("a recorded operation was started again", out, err)
 		}
 		loads := journal.loads
-		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutation.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationsvc.ConnectorObservation{
+			WorkspaceID:  "work",
+			RelativePath: "note.md",
+		})
 		var classified *domain.AuthorityFailure
 		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
 			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
@@ -645,14 +722,16 @@ func TestConnectorProcessRootNormalOpenStillRefusesShell(t *testing.T) {
 // Synthetic messages deliberately carry secret-like content. These cases prove
 // the closed code boundary, not any native or live-provider behavior.
 func connectorPreparationCases() []struct {
-	name          string
-	err           error
-	code, outcome string
+	name    string
+	err     error
+	code    string
+	outcome string
 } {
 	return []struct {
-		name          string
-		err           error
-		code, outcome string
+		name    string
+		err     error
+		code    string
+		outcome string
 	}{
 		{"policy", fmt.Errorf("synthetic token=fixture-private /private/fixture: %w", connectorProcessRefusal("PROCESS_PREPARATION_POLICY_MISMATCH")), "PROCESS_PREPARATION_POLICY_MISMATCH", "refused"},
 		{"workspace", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
@@ -662,15 +741,24 @@ func connectorPreparationCases() []struct {
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
 		{"native-refused", &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
-		{"unknown", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
+		{"unknown", &domain.ProcessFailure{
+			Code:    "PROCESS_PREPARATION_UNKNOWN",
+			Unknown: true,
+		}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
 		{"native-unknown", &domain.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"native-filesystem", &domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
-		{"unknown-filesystem", &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unknown-filesystem", &domain.NativeFailure{
+			Unknown:               true,
+			FilesystemUnsupported: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"contract-secret", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"service-secret", &domain.ProcessFailure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"unlisted-unknown", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unlisted-unknown", &domain.ProcessFailure{
+			Code:    "SECRET_TOKEN_FIXTURE_PRIVATE",
+			Unknown: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	}
 }
 
@@ -678,7 +766,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+			selection := func(context.Context, capabilityport.Execution) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)
@@ -709,7 +797,10 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", native.selectLaunch)
 	var failure *domain.ProcessFailure
-	if out != nil || !errors.As(err, &failure) || *failure != (domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}) {
+	if out != nil || !errors.As(err, &failure) || *failure != (domain.ProcessFailure{
+		Code:    "PROCESS_OUTCOME_UNKNOWN",
+		Unknown: true,
+	}) {
 		t.Fatal("full ledger did not return the process ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims ||
@@ -743,8 +834,16 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 // claim set it was built with.
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
-	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := claim.New(claim.Deps{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	probe := &ledgerProbeGate{
+		root:   &s.root.mu,
+		ledger: s.mutations(),
+	}
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        probe,
+		Revoked:     s.root.revoked,
+		Valid:       envelope.ValidID,
+		Unavailable: workspace.Unavailable,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -804,7 +903,11 @@ func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorS
 }
 
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelResult, error) {
-	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle})
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{
+		CancelOperationID: cancelOperation,
+		OperationID:       operation,
+		Handle:            handle,
+	})
 	if err != nil {
 		return nil, err
 	}

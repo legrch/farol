@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 // These providers and atomic in-memory journals prove application policy only.
@@ -30,19 +30,26 @@ import (
 var ctx = context.Background()
 
 type fakeJournal struct {
-	repo.AdmissionJournal                            // what no test here reaches
-	mu                                               sync.Mutex
-	tasks                                            map[string]repo.Snapshot
-	ops                                              map[string]repo.OperationRecord
-	lineage                                          map[string]task.Reference
-	failAdmit, failFinish, failObserve, failProgress bool
+	repoport.AdmissionJournal // what no test here reaches
+	mu                        sync.Mutex
+	tasks                     map[string]repoport.Snapshot
+	ops                       map[string]repoport.OperationRecord
+	lineage                   map[string]task.Reference
+	failAdmit                 bool
+	failFinish                bool
+	failObserve               bool
+	failProgress              bool
 }
 
 func journal() *fakeJournal {
-	return &fakeJournal{tasks: map[string]repo.Snapshot{}, ops: map[string]repo.OperationRecord{}, lineage: map[string]task.Reference{}}
+	return &fakeJournal{
+		tasks:   map[string]repoport.Snapshot{},
+		ops:     map[string]repoport.OperationRecord{},
+		lineage: map[string]task.Reference{},
+	}
 }
 
-func (j *fakeJournal) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
+func (j *fakeJournal) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op, ok := j.ops[id]
@@ -52,7 +59,7 @@ func (j *fakeJournal) Lookup(_ context.Context, id string) (*repo.OperationRecor
 	return &op, nil
 }
 
-func (j *fakeJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
+func (j *fakeJournal) Read(_ context.Context, id string) (*repoport.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s, ok := j.tasks[id]
@@ -62,11 +69,14 @@ func (j *fakeJournal) Read(_ context.Context, id string) (*repo.Snapshot, error)
 	return &s, nil
 }
 
-func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *fakeJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[p.Intent.OperationID]; ok {
-		return &repo.Admission{Operation: op, Snapshot: j.tasks[p.Intent.TaskID]}, nil
+		return &repoport.Admission{
+			Operation: op,
+			Snapshot:  j.tasks[p.Intent.TaskID],
+		}, nil
 	}
 	snapshot, exists := j.tasks[p.Intent.TaskID]
 	if (p.Intent.Action == task.Create && exists) || (p.Intent.Action != task.Create && !exists) || snapshot.Revision != p.Revision {
@@ -78,7 +88,13 @@ func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admiss
 	if !exists {
 		snapshot.Task = p.Prepared
 	}
-	stored := task.Stored{Admission: p.Prepared.Admission(), ID: snapshot.Task.ID(), Binding: snapshot.Task.Binding(), Parent: snapshot.Task.Parent(), Run: snapshot.Task.Run()}
+	stored := task.Stored{
+		Admission: p.Prepared.Admission(),
+		ID:        snapshot.Task.ID(),
+		Binding:   snapshot.Task.Binding(),
+		Parent:    snapshot.Task.Parent(),
+		Run:       snapshot.Task.Run(),
+	}
 	changed, err := task.Restore(stored)
 	if err != nil {
 		return nil, err
@@ -86,16 +102,23 @@ func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admiss
 	snapshot.Task = changed
 	snapshot.Pending = p.Intent.OperationID
 	snapshot.Revision++
-	op := repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repoport.OperationRecord{
+		Intent:  p.Intent,
+		Receipt: task.Receipt{State: task.Uncertain},
+	}
 	j.ops[p.Intent.OperationID] = op
 	j.tasks[p.Intent.TaskID] = snapshot
 	if j.failAdmit {
 		return nil, errors.New("lost admit acknowledgement")
 	}
-	return &repo.Admission{Operation: op, Snapshot: snapshot, Claimed: true}, nil
+	return &repoport.Admission{
+		Operation: op,
+		Snapshot:  snapshot,
+		Claimed:   true,
+	}, nil
 }
 
-func (j *fakeJournal) Progress(_ context.Context, p repo.ProgressParams) error {
+func (j *fakeJournal) Progress(_ context.Context, p repoport.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op := j.ops[p.OperationID]
@@ -112,7 +135,7 @@ func (j *fakeJournal) Progress(_ context.Context, p repo.ProgressParams) error {
 	return nil
 }
 
-func (j *fakeJournal) Finish(_ context.Context, p repo.FinishParams) error {
+func (j *fakeJournal) Finish(_ context.Context, p repoport.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op := j.ops[p.OperationID]
@@ -136,7 +159,7 @@ func (j *fakeJournal) Finish(_ context.Context, p repo.FinishParams) error {
 	return nil
 }
 
-func (j *fakeJournal) Observe(_ context.Context, p repo.ObserveParams) error {
+func (j *fakeJournal) Observe(_ context.Context, p repoport.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s := j.tasks[p.Task.ID()]
@@ -155,14 +178,37 @@ func (j *fakeJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 }
 
 type fakeAuthority struct {
-	mu             sync.Mutex
-	binding        task.Binding
-	denied         bool
-	checks, denyAt int
+	mu      sync.Mutex
+	binding task.Binding
+	denied  bool
+	checks  int
+	denyAt  int
 }
 
 func binding(p task.Provider) task.Binding {
-	return task.Binding{Provider: p, ProfileID: "dev", HostID: "host-A", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "installed-model", Effort: "high", ConfigDigest: "config-A"}
+	return task.Binding{
+		Provider:    p,
+		ProfileID:   "dev",
+		HostID:      "host-A",
+		ProjectID:   "project",
+		WorkspaceID: "writer",
+		Project: task.Root{
+			Path:               "/fixture/project",
+			Device:             "1",
+			Inode:              "2",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		Writer: task.Root{
+			Path:               "/fixture/writer",
+			Device:             "1",
+			Inode:              "3",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		ModelAlias:   "selected",
+		Model:        "installed-model",
+		Effort:       "high",
+		ConfigDigest: "config-A",
+	}
 }
 
 func (a *fakeAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
@@ -180,11 +226,12 @@ func (a *fakeAuthority) Recheck(context.Context, task.Binding) error {
 }
 
 type fakeProvider struct {
-	calls, reads        int
+	calls               int
+	reads               int
 	caps                task.Capabilities
 	receipt             task.Receipt
 	dispatchErr         error
-	observation         client.Observation
+	observation         clientport.Observation
 	progress            []task.Reference
 	ignoreProgressError bool
 	dispatch            func(func(task.Reference) error)
@@ -194,7 +241,7 @@ func (p *fakeProvider) Supports(context.Context, task.Binding) (task.Capabilitie
 	return p.caps, nil
 }
 
-func (p *fakeProvider) DispatchObserved(_ context.Context, _ client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *fakeProvider) DispatchObserved(_ context.Context, _ clientport.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.calls++
 	if p.dispatch != nil {
 		p.dispatch(progress)
@@ -207,14 +254,32 @@ func (p *fakeProvider) DispatchObserved(_ context.Context, _ client.Dispatch, pr
 	return p.receipt, p.dispatchErr
 }
 
-func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
+func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
 	p.reads++
 	return p.observation, nil
 }
 
 func setup(p task.Provider) (driven, *fakeJournal, *fakeAuthority, *fakeProvider) {
 	ref := reference(p, "turn-1")
-	vendor := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
+	vendor := &fakeProvider{
+		caps: task.Capabilities{
+			Create:   true,
+			Continue: p == task.Codex,
+			Resume:   p == task.Claude,
+			Message:  p == task.Codex,
+			Cancel:   p == task.Codex,
+		},
+		receipt: task.Receipt{
+			State:     task.Known,
+			Reference: ref,
+			Lifecycle: task.Running,
+		},
+		observation: clientport.Observation{
+			Reference: ref,
+			Lifecycle: task.Completed,
+			Result:    "final",
+		},
+	}
 	j := journal()
 	a := &fakeAuthority{binding: binding(p)}
 	return newService(j, a, vendor), j, a, vendor
@@ -222,7 +287,10 @@ func setup(p task.Provider) (driven, *fakeJournal, *fakeAuthority, *fakeProvider
 
 func reference(p task.Provider, turn string) task.Reference {
 	if p == task.Codex {
-		return task.Reference{ThreadID: "thread", TurnID: turn}
+		return task.Reference{
+			ThreadID: "thread",
+			TurnID:   turn,
+		}
 	}
 	invocation := turn
 	if turn == "turn-1" {
@@ -231,11 +299,25 @@ func reference(p task.Provider, turn string) task.Reference {
 	if turn == "turn-2" {
 		invocation = "follow-up"
 	}
-	return task.Reference{SessionID: "session", InvocationID: invocation}
+	return task.Reference{
+		SessionID:    "session",
+		InvocationID: invocation,
+	}
 }
 
 func request(p task.Provider) createCommand {
-	return createCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: task.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
+	return createCommand{
+		OperationID: "create-1",
+		TaskID:      "task-1",
+		Message:     "bounded task",
+		Selection: task.Selection{
+			Provider:    p,
+			ProjectID:   "project",
+			WorkspaceID: "writer",
+			ModelAlias:  "selected",
+			Effort:      "high",
+		},
+	}
 }
 
 func create(t *testing.T, s driven, p task.Provider) {
@@ -261,7 +343,10 @@ func observed(s driven) (task.Task, error) {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, s.route.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
+	return next, s.route.Observe(ctx, repoport.ObserveParams{
+		Snapshot: *before,
+		Task:     next,
+	})
 }
 
 // complete ends the task's turn with its final text.
@@ -275,14 +360,28 @@ func complete(t *testing.T, s driven) {
 
 func TestConcurrentClaimHasOneWinner(t *testing.T) {
 	j := journal()
-	intent := task.Intent{OperationID: "op", TaskID: "task", Digest: "digest", Action: task.Create, Binding: binding(task.Codex)}
-	initial := restored(t, task.Stored{ID: "task", Binding: binding(task.Codex), Run: task.Run{Lifecycle: task.Unknown}})
+	intent := task.Intent{
+		OperationID: "op",
+		TaskID:      "task",
+		Digest:      "digest",
+		Action:      task.Create,
+		Binding:     binding(task.Codex),
+	}
+	initial := restored(t, task.Stored{
+		ID:      "task",
+		Binding: binding(task.Codex),
+		Run:     task.Run{Lifecycle: task.Unknown},
+	})
 	wins := 0
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for n := 0; n < 24; n++ {
 		wg.Go(func() {
-			a, err := j.Admit(ctx, repo.AdmitParams{Intent: intent, Revision: 0, Prepared: initial})
+			a, err := j.Admit(ctx, repoport.AdmitParams{
+				Intent:   intent,
+				Revision: 0,
+				Prepared: initial,
+			})
 			if err != nil {
 				t.Error(err)
 			}
@@ -303,41 +402,54 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 // route was selected from.
 type driven struct {
 	*turn
-	owner *admission.Capability
+	owner *admissioncap.Capability
 }
 
 // The commands name what each action takes of the effect.
 type createCommand struct {
-	OperationID, TaskID, Message string
-	Selection                    task.Selection
+	OperationID string
+	TaskID      string
+	Message     string
+	Selection   task.Selection
 }
 
 type continueCommand struct {
-	OperationID, TaskID, Message, ExpectedDispatchID string
+	OperationID        string
+	TaskID             string
+	Message            string
+	ExpectedDispatchID string
 }
 
 type messageCommand struct {
-	OperationID, TaskID, Message, ExpectedDispatchID string
+	OperationID        string
+	TaskID             string
+	Message            string
+	ExpectedDispatchID string
 }
 
 type cancelCommand struct {
-	OperationID, TaskID, ExpectedDispatchID string
-	ExpectedReference                       task.Reference
-	Replaces                                string
+	OperationID        string
+	TaskID             string
+	ExpectedDispatchID string
+	ExpectedReference  task.Reference
+	Replaces           string
 }
 
 // command is a change of the first dispatch of the fixture's task.
 type command struct {
-	OperationID, TaskID, Message string
-	Action                       task.Action
+	OperationID string
+	TaskID      string
+	Message     string
+	Action      task.Action
 }
 
 type answer struct {
-	OperationID, TaskID string
-	Receipt             task.Receipt
+	OperationID string
+	TaskID      string
+	Receipt     task.Receipt
 }
 
-func (s driven) send(ctx context.Context, e capability.HandoffEffect) (*answer, error) {
+func (s driven) send(ctx context.Context, e capabilityport.HandoffEffect) (*answer, error) {
 	receipt, err := s.Apply(ctx, e)
 	if err != nil {
 		if receipt != (task.Receipt{}) {
@@ -349,23 +461,54 @@ func (s driven) send(ctx context.Context, e capability.HandoffEffect) (*answer, 
 }
 
 func (s driven) Create(ctx context.Context, c createCommand) (*answer, error) {
-	return s.send(ctx, capability.HandoffEffect{Action: task.Create, OperationID: c.OperationID, TaskID: c.TaskID, Message: c.Message, Selection: c.Selection})
+	return s.send(ctx, capabilityport.HandoffEffect{
+		Action:      task.Create,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Message:     c.Message,
+		Selection:   c.Selection,
+	})
 }
 
 func (s driven) ContinueExact(ctx context.Context, c continueCommand) (*answer, error) {
-	return s.send(ctx, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, Message: c.Message, DispatchID: c.ExpectedDispatchID})
+	return s.send(ctx, capabilityport.HandoffEffect{
+		Action:      task.Continue,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Message:     c.Message,
+		DispatchID:  c.ExpectedDispatchID,
+	})
 }
 
 func (s driven) MessageExact(ctx context.Context, c messageCommand) (*answer, error) {
-	return s.send(ctx, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, Message: c.Message, DispatchID: c.ExpectedDispatchID})
+	return s.send(ctx, capabilityport.HandoffEffect{
+		Action:      task.Message,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Message:     c.Message,
+		DispatchID:  c.ExpectedDispatchID,
+	})
 }
 
 func (s driven) CancelExact(ctx context.Context, c cancelCommand) (*answer, error) {
-	return s.send(ctx, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.ExpectedDispatchID, Expected: c.ExpectedReference, Replaces: c.Replaces})
+	return s.send(ctx, capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		DispatchID:  c.ExpectedDispatchID,
+		Expected:    c.ExpectedReference,
+		Replaces:    c.Replaces,
+	})
 }
 
 func (s driven) change(ctx context.Context, c command) (*answer, error) {
-	e := capability.HandoffEffect{Action: c.Action, OperationID: c.OperationID, TaskID: c.TaskID, Message: c.Message, DispatchID: "create-1"}
+	e := capabilityport.HandoffEffect{
+		Action:      c.Action,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Message:     c.Message,
+		DispatchID:  "create-1",
+	}
 	if c.Action == task.Cancel {
 		e.Expected = reference(task.Codex, "turn-1")
 	}
@@ -380,44 +523,55 @@ func (s driven) legacy(t *testing.T, c command) (task.Receipt, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	intent := task.Intent{OperationID: c.OperationID, TaskID: c.TaskID, Action: c.Action, Binding: before.Task.Binding(), Expected: before.Task.Reference()}
+	intent := task.Intent{
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Action:      c.Action,
+		Binding:     before.Task.Binding(),
+		Expected:    before.Task.Reference(),
+	}
 	return s.execute(ctx, c.Message, intent, *before, "")
 }
 
 // unguarded asks for the stored answer of a change that names no dispatch.
 func (s driven) unguarded(ctx context.Context, c command) error {
-	_, _, err := s.replay(ctx, capability.HandoffEffect{Action: c.Action, OperationID: c.OperationID, TaskID: c.TaskID, Message: c.Message}, "", nil)
+	_, _, err := s.replay(ctx, capabilityport.HandoffEffect{
+		Action:      c.Action,
+		OperationID: c.OperationID,
+		TaskID:      c.TaskID,
+		Message:     c.Message,
+	}, "", nil)
 	return err
 }
 
 // asClient is a provider as the client of a lifetime. A turn reaches nothing
 // else of it.
 type asClient struct {
-	client.ProfileClient
-	vendor client.Provider
+	clientport.ProfileClient
+	vendor clientport.Provider
 }
 
 func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
 	return c.vendor.Supports(ctx, b)
 }
 
-func (c asClient) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c asClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return c.vendor.DispatchObserved(ctx, d, progress, record)
 }
 
-func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (client.Observation, error) {
+func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (clientport.Observation, error) {
 	return c.vendor.Observe(ctx, b, at)
 }
 
 func shared() *Capability {
-	c, err := New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
+	c, err := New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
 	}
 	return c
 }
 
-func build(r capability.SelectedJournal, a peer.Authority, p client.Provider, effects bool) (driven, error) {
+func build(r capabilityport.SelectedJournal, a peerport.Authority, p clientport.Provider, effects bool) (driven, error) {
 	built, err := shared().Build(r, asClient{vendor: p}, a, effects)
 	if err != nil {
 		return driven{}, err
@@ -426,13 +580,13 @@ func build(r capability.SelectedJournal, a peer.Authority, p client.Provider, ef
 }
 
 // newService is the effect turn of the first admission of the task over j.
-func newService(j repo.AdmissionJournal, a peer.Authority, p client.Provider) driven {
+func newService(j repoport.AdmissionJournal, a peerport.Authority, p clientport.Provider) driven {
 	return newServiceAt(j, a, p, 1)
 }
 
 // newServiceAt is the effect turn of a route that an owner of its own selected.
-func newServiceAt(j repo.AdmissionJournal, a peer.Authority, p client.Provider, epoch uint64) driven {
-	owner, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+func newServiceAt(j repoport.AdmissionJournal, a peerport.Authority, p clientport.Provider, epoch uint64) driven {
+	owner, err := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		panic(err)
 	}
@@ -468,7 +622,7 @@ func (s driven) following(t *testing.T, epoch uint64) driven {
 }
 
 // observing is the turn over the client that only reads.
-func observing(t *testing.T, j repo.AdmissionJournal, a peer.Authority, p client.Provider) driven {
+func observing(t *testing.T, j repoport.AdmissionJournal, a peerport.Authority, p clientport.Provider) driven {
 	t.Helper()
 	_, route := ownerRoute(t, j)
 	s, err := build(route, a, p, false)
@@ -479,12 +633,12 @@ func observing(t *testing.T, j repo.AdmissionJournal, a peer.Authority, p client
 }
 
 func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
-	within := budget.New(time.Now, context.WithDeadline)
+	within := budgetcap.New(time.Now, context.WithDeadline)
 	for _, deps := range []struct {
-		progress client.ProgressFactory
-		budget   capability.Budget
+		progress clientport.ProgressFactory
+		budget   capabilityport.Budget
 	}{
-		{nil, within}, {provider.NewProgress, nil},
+		{nil, within}, {providerclient.NewProgress, nil},
 	} {
 		s, err := New(deps.progress, deps.budget)
 		if s != nil || !errors.Is(err, domain.ErrUnavailable) {
@@ -499,11 +653,12 @@ func (*fakeJournal) Unreadable() bool { return false }
 
 type windowJournal struct {
 	*fakeJournal
-	afterAdmit, afterFinish func()
-	admits                  int
+	afterAdmit  func()
+	afterFinish func()
+	admits      int
 }
 
-func (j *windowJournal) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *windowJournal) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	j.admits++
 	out, err := j.fakeJournal.Admit(ctx, p)
 	if j.afterAdmit != nil {
@@ -512,7 +667,7 @@ func (j *windowJournal) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Ad
 	return out, err
 }
 
-func (j *windowJournal) Finish(ctx context.Context, p repo.FinishParams) error {
+func (j *windowJournal) Finish(ctx context.Context, p repoport.FinishParams) error {
 	err := j.fakeJournal.Finish(ctx, p)
 	if j.afterFinish != nil {
 		j.afterFinish()
@@ -525,7 +680,7 @@ type windowFixture struct {
 	journal   *windowJournal
 	authority *fakeAuthority
 	vendor    *fakeProvider
-	route     *admission.Route
+	route     *admissioncap.Route
 	kind      task.Provider
 	action    task.Action
 }
@@ -533,9 +688,13 @@ type windowFixture struct {
 func windowSetup(t *testing.T, kind task.Provider, action task.Action) *windowFixture {
 	t.Helper()
 	_, _, baseAuthority, baseProvider := setup(kind)
-	f := &windowFixture{journal: &windowJournal{fakeJournal: journal()},
+	f := &windowFixture{
+		journal:   &windowJournal{fakeJournal: journal()},
 		authority: baseAuthority,
-		vendor:    baseProvider, kind: kind, action: action}
+		vendor:    baseProvider,
+		kind:      kind,
+		action:    action,
+	}
 	owner, route := ownerRoute(t, f.journal)
 	f.route = route
 	selectService := func() {
@@ -610,10 +769,17 @@ func sum(canonical []byte) string {
 // not prove filesystem durability, host/process lifetime or provider capability.
 
 func selection(epoch uint64, turn string) task.CurrentBinding {
-	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: epoch, ParticipantID: "coding-participant", TurnID: turn}
+	return task.CurrentBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task-1",
+		TaskEpoch:     epoch,
+		ParticipantID: "coding-participant",
+		TurnID:        turn,
+	}
 }
 
-func ownedService(t *testing.T, r *admission.Route, a *fakeAuthority, f *fakeProvider) driven {
+func ownedService(t *testing.T, r *admissioncap.Route, a *fakeAuthority, f *fakeProvider) driven {
 	t.Helper()
 	s, err := build(r, a, f, true)
 	if err != nil {
@@ -622,9 +788,9 @@ func ownedService(t *testing.T, r *admission.Route, a *fakeAuthority, f *fakePro
 	return s
 }
 
-func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*admission.Capability, *admission.Route) {
+func ownerRoute(t *testing.T, j repoport.AdmissionJournal) (*admissioncap.Capability, *admissioncap.Route) {
 	t.Helper()
-	o, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+	o, err := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +801,7 @@ func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*admission.Capability, *
 	return o, r
 }
 
-func current(r capability.CurrentTaskAdmission) (*task.CurrentBinding, error) {
+func current(r capabilityport.CurrentTaskAdmission) (*task.CurrentBinding, error) {
 	var out *task.CurrentBinding
 	err := r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 		if b != nil {
@@ -647,7 +813,7 @@ func current(r capability.CurrentTaskAdmission) (*task.CurrentBinding, error) {
 	return out, err
 }
 
-func requireAbsent(t *testing.T, r capability.CurrentTaskAdmission, unavailable bool) {
+func requireAbsent(t *testing.T, r capabilityport.CurrentTaskAdmission, unavailable bool) {
 	t.Helper()
 	b, err := current(r)
 	if b != nil || (unavailable && !errors.Is(err, domain.ErrUnavailable)) || (!unavailable && err != nil) {
@@ -655,7 +821,7 @@ func requireAbsent(t *testing.T, r capability.CurrentTaskAdmission, unavailable 
 	}
 }
 
-func requireActive(t *testing.T, r *admission.Route) {
+func requireActive(t *testing.T, r *admissioncap.Route) {
 	t.Helper()
 	b, err := current(r)
 	if err != nil || b == nil || *b != r.Selection() {
@@ -685,11 +851,13 @@ func awaitError(t *testing.T, result <-chan error) error {
 
 type blockedJournal struct {
 	*fakeJournal
-	admit, finish    bool
-	entered, release chan struct{}
+	admit   bool
+	finish  bool
+	entered chan struct{}
+	release chan struct{}
 }
 
-func (j *blockedJournal) Admit(c context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *blockedJournal) Admit(c context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	if j.admit {
 		close(j.entered)
 		<-j.release
@@ -697,7 +865,7 @@ func (j *blockedJournal) Admit(c context.Context, p repo.AdmitParams) (*repo.Adm
 	return j.fakeJournal.Admit(c, p)
 }
 
-func (j *blockedJournal) Finish(c context.Context, p repo.FinishParams) error {
+func (j *blockedJournal) Finish(c context.Context, p repoport.FinishParams) error {
 	if j.finish {
 		close(j.entered)
 		<-j.release
@@ -717,7 +885,13 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }

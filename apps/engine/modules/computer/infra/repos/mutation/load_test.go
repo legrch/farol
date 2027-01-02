@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -17,7 +17,7 @@ func TestPreparedRestartIsObservationOnly(t *testing.T) {
 	// Independent injected successor observation, NOT native reopen qualification.
 	successor := newRepository(m)
 	a, err := successor.Admit(context.Background(), s)
-	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != mutation.Prepared || m.creates != 1 {
+	if err != nil || a.Status != repoport.MutationExisting || a.Record.Phase() != mutation.Prepared || m.creates != 1 {
 		t.Fatal("restart minted permit")
 	}
 	got, err := successor.Load(context.Background(), s.Binding().Identity)
@@ -72,7 +72,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		ctx := t.Context()
 		requireOwner := func(err error) {
 			t.Helper()
-			var other repo.OtherKind
+			var other repoport.OtherKind
 			foreign := identity.ChatGPT
 			if owner == identity.ChatGPT {
 				foreign = identity.ClaudeLocal
@@ -85,7 +85,10 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = r.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: id, Client: owner})
+		_, err = r.LoadProcessTerminal(ctx, repoport.LoadProcessTerminalParams{
+			Identity: id,
+			Client:   owner,
+		})
 		requireOwner(err)
 		m.files[key], err = encodeProcess(scope, intent)
 		if err != nil {
@@ -102,7 +105,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		_, err = r.Load(ctx, id)
 		requireOwner(err)
 		out, err := r.Admit(ctx, edit)
-		if err != nil || out.Status != repo.MutationHeld || out.Record != nil {
+		if err != nil || out.Status != repoport.MutationHeld || out.Record != nil {
 			t.Fatal("lost the command manifest", owner, out, err)
 		}
 	}

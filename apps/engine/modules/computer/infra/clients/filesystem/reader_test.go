@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Both ways of matching a line answer alike.
@@ -20,7 +20,10 @@ func TestSearchPureReaderMatchesAsTheSliceDoes(t *testing.T) {
 		expression := regexp.MustCompile(pattern)
 		for index, line := range lines {
 			want := expression.FindIndex([]byte(line))
-			got := expression.FindReaderIndex(&lineReader{line: []byte(line), check: func() error { return nil }})
+			got := expression.FindReaderIndex(&lineReader{
+				line:  []byte(line),
+				check: func() error { return nil },
+			})
 			if (want == nil) != (got == nil) || !slices.Equal(want, got) {
 				t.Errorf("%q on line %d: %v over a reader, %v over the bytes", pattern, index, got, want)
 			}
@@ -33,11 +36,19 @@ func TestSearchPureReaderMatchesAsTheSliceDoes(t *testing.T) {
 func TestSearchNativeStopsInsideALongLine(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "one.json", []byte(strings.Repeat("a", searchFileBytes)))
-	gate := &searchGate{places: make(chan struct{}, 1), lease: 300 * time.Millisecond, least: 100 * time.Millisecond}
+	gate := &searchGate{
+		places: make(chan struct{}, 1),
+		lease:  300 * time.Millisecond,
+		least:  100 * time.Millisecond,
+	}
 	w := New(d.Root + "-home")
 	w.searches = gate
 	began := time.Now()
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "one.json", Pattern: "a.{0,1000}z"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "one.json",
+		Pattern:      "a.{0,1000}z",
+	})
 	if took := time.Since(began); took > 3*time.Second {
 		t.Errorf("the search of one line took %s", took)
 	}
@@ -50,13 +61,21 @@ func TestSearchNativeStopsInsideALongLine(t *testing.T) {
 func TestSearchNativeThatWaitedEndsWithItsLease(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "slow.txt", []byte(strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000)))
-	gate := &searchGate{places: make(chan struct{}, 1), lease: 1500 * time.Millisecond, least: 200 * time.Millisecond}
+	gate := &searchGate{
+		places: make(chan struct{}, 1),
+		lease:  1500 * time.Millisecond,
+		least:  200 * time.Millisecond,
+	}
 	w := New(d.Root + "-home")
 	w.searches = gate
 	gate.places <- struct{}{}
 	time.AfterFunc(time.Second, func() { <-gate.places })
 	began := time.Now()
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "slow.txt", Pattern: "a.{0,1000}z"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "slow.txt",
+		Pattern:      "a.{0,1000}z",
+	})
 	if took := time.Since(began); took < time.Second || took > 3*time.Second {
 		t.Errorf("a search that waited a second of a lease of one and a half ended after %s", took)
 	}

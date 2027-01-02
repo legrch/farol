@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -16,7 +16,7 @@ var errUnsupported = errors.New("operations log unsupported")
 // Repo refuses every write here.
 type Repo struct{}
 
-var _ repo.Audit = (*Repo)(nil)
+var _ repoport.Audit = (*Repo)(nil)
 
 // New returns a repository that stores nothing.
 func New(string, audit.Limits, func() time.Time) *Repo {
@@ -28,7 +28,7 @@ func (*Repo) Append([]audit.Entry) error {
 }
 
 func (*Repo) Prune() error { return errUnsupported }
-func (*Repo) Read(repo.ReadParams) audit.Read {
+func (*Repo) Read(repoport.ReadParams) audit.Read {
 	return audit.Read{Incomplete: true}
 }
 
@@ -42,7 +42,7 @@ func (*Repo) SaveLabels([]audit.Label) error {
 	return errUnsupported
 }
 
-func (*Repo) SaveCounters(repo.SaveCountersParams) error {
+func (*Repo) SaveCounters(repoport.SaveCountersParams) error {
 	return errUnsupported
 }
 

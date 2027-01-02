@@ -1,7 +1,7 @@
 package handoff
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -9,12 +9,12 @@ import (
 
 // Open answers what the lifetime serves the handoff with. The first call opens
 // it, every call hears the same.
-func (c *Capability) Open() (*capability.HandoffParts, error) {
+func (c *Capability) Open() (*capabilityport.HandoffParts, error) {
 	return c.parts()
 }
 
 // build opens the lifetime and starts its reader.
-func (c *Capability) build(open func(launched func()) (capability.HandoffParts, error)) (*capability.HandoffParts, error) {
+func (c *Capability) build(open func(launched func()) (capabilityport.HandoffParts, error)) (*capabilityport.HandoffParts, error) {
 	parts, err := open(c.Wake)
 	if err := failed(err, !whole(parts)); err != nil {
 		return nil, err
@@ -24,7 +24,7 @@ func (c *Capability) build(open func(launched func()) (capability.HandoffParts, 
 }
 
 // whole says that no part is missing.
-func whole(p capability.HandoffParts) bool {
+func whole(p capabilityport.HandoffParts) bool {
 	return p.Origin != (codex.ProfileOrigin{}) && p.Journal != nil && p.Lifetime != nil && p.Access != nil && p.Observation != nil && p.Effects != nil
 }
 

@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -29,14 +29,19 @@ import (
 // selected executable/confinement policy and physical root approval. Environment
 // is explicit and never inherited. Output/journal values never include Command.
 type Command struct {
-	KeepStdinOpen                                        bool `json:",omitempty"`
-	WorkspaceID, Root, Cwd, Executable, ExecutableSHA256 string
-	RootIdentity                                         authority.RootIdentity
-	Args, Environment                                    []string
-	Input                                                []byte
-	Write                                                bool
-	Binding                                              *InvocationBinding  `json:",omitempty"`
-	Confinement                                          *ConfinementBinding `json:",omitempty"`
+	KeepStdinOpen    bool `json:",omitempty"`
+	WorkspaceID      string
+	Root             string
+	Cwd              string
+	Executable       string
+	ExecutableSHA256 string
+	RootIdentity     authority.RootIdentity
+	Args             []string
+	Environment      []string
+	Input            []byte
+	Write            bool
+	Binding          *InvocationBinding  `json:",omitempty"`
+	Confinement      *ConfinementBinding `json:",omitempty"`
 }
 
 // Qualification is the native policy producer selected by trusted boot. It must
@@ -50,12 +55,15 @@ type Qualification interface {
 	Qualify(context.Context, Command) error
 }
 
-type timer interface{ Stop() bool }
+type timer interface {
+	Stop() bool
+}
 type schedule func(time.Duration, func()) timer
 type exit struct {
 	Code             *int
 	Signal           int
-	Waited, Drained  bool
+	Waited           bool
+	Drained          bool
 	supervisorExited bool
 	groupGone        bool
 }
@@ -67,7 +75,7 @@ type boundary interface {
 	Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error)
 }
 type leaseBoundary interface {
-	StartLease(context.Context, Command, client.Spawn, io.Writer, io.Writer) (owned, error)
+	StartLease(context.Context, Command, clientport.Spawn, io.Writer, io.Writer) (owned, error)
 }
 
 type Prepared struct {
@@ -82,7 +90,7 @@ type Prepared struct {
 	retained  *Child
 }
 
-var _ client.Prepared = (*Prepared)(nil)
+var _ clientport.Prepared = (*Prepared)(nil)
 
 // NewPrepared constructs no OS process. The real os/exec boundary is used only by Spawn;
 // its required native qualification remains fail closed when unavailable.
@@ -134,8 +142,21 @@ func newPrepared(command Command, native boundary, now clock.Clock, scheduler sc
 		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	digest := sha256.Sum256(encoded)
-	seal := process.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
-	return &Prepared{command: command, seal: seal, boundary: native, clock: now, schedule: scheduler}, nil
+	seal := process.Seal{
+		Digest:       hex.EncodeToString(digest[:]),
+		WorkspaceID:  command.WorkspaceID,
+		Root:         command.Root,
+		Cwd:          command.Cwd,
+		RootIdentity: command.RootIdentity,
+		Write:        command.Write,
+	}
+	return &Prepared{
+		command:  command,
+		seal:     seal,
+		boundary: native,
+		clock:    now,
+		schedule: scheduler,
+	}, nil
 }
 
 // The limits of a caller's own command.
@@ -209,7 +230,7 @@ func boundedCommand(c Command, wrapped bool) bool {
 	return bytes <= text
 }
 func (p *Prepared) Seal() process.Seal { return p.seal }
-func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
+func (p *Prepared) Spawn(ctx context.Context, request clientport.Spawn) (clientport.Child, error) {
 	p.mutex.Lock()
 	if p.attempted {
 		p.mutex.Unlock()
@@ -224,7 +245,14 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
-	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
+	child := &Child{
+		full:        p.seal.Full,
+		handle:      "process-" + hex.EncodeToString(raw[:]),
+		root:        process.RootRunning,
+		group:       process.CleanupPending,
+		descendants: process.CleanupPending,
+		done:        make(chan struct{}),
+	}
 	execution := ctx
 	if p.execution != nil {
 		execution = p.execution

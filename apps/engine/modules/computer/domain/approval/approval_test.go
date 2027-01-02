@@ -64,23 +64,53 @@ type gitMetadata struct {
 }
 
 func (r row) facts() (snapshot.Computer, snapshot.Readiness) {
-	computer := snapshot.Computer{ComputerID: r.Computer.ComputerID, Generation: r.Computer.Generation, Commands: r.Computer.Commands, FilePolicy: r.Computer.FilePolicy}
+	computer := snapshot.Computer{
+		ComputerID: r.Computer.ComputerID,
+		Generation: r.Computer.Generation,
+		Commands:   r.Computer.Commands,
+		FilePolicy: r.Computer.FilePolicy,
+	}
 	for _, w := range r.Computer.Workspaces {
-		workspace := snapshot.Workspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		workspace := snapshot.Workspace{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Access:             w.Access,
+			ExcludedPaths:      w.ExcludedPaths,
+			GitHistoryApproved: w.GitHistoryApproved,
+		}
 		if w.RootIdentity != nil {
-			workspace.RootIdentity = &authority.RootIdentity{Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}
+			workspace.RootIdentity = &authority.RootIdentity{
+				Device: w.RootIdentity.Device,
+				Inode:  w.RootIdentity.Inode,
+			}
 		}
 		if w.GitMetadata != nil {
-			workspace.GitMetadata = &authority.GitMetadata{GitDirectory: w.GitMetadata.GitDirectory, CommonDirectory: w.GitMetadata.CommonDirectory}
+			workspace.GitMetadata = &authority.GitMetadata{
+				GitDirectory:    w.GitMetadata.GitDirectory,
+				CommonDirectory: w.GitMetadata.CommonDirectory,
+			}
 		}
 		if c := w.AccessCheck; c != nil {
-			workspace.AccessCheck = &snapshot.AccessCheck{ComputerGeneration: c.ComputerGeneration, BuildID: c.BuildID, RootIdentity: authority.RootIdentity{Device: c.RootIdentity.Device, Inode: c.RootIdentity.Inode}}
+			workspace.AccessCheck = &snapshot.AccessCheck{
+				ComputerGeneration: c.ComputerGeneration,
+				BuildID:            c.BuildID,
+				RootIdentity: authority.RootIdentity{
+					Device: c.RootIdentity.Device,
+					Inode:  c.RootIdentity.Inode,
+				},
+			}
 		}
 		computer.Workspaces = append(computer.Workspaces, workspace)
 	}
-	readiness := snapshot.Readiness{Reachable: r.Readiness.Reachable, OutcomeUnknown: r.Readiness.OutcomeUnknown}
+	readiness := snapshot.Readiness{
+		Reachable:      r.Readiness.Reachable,
+		OutcomeUnknown: r.Readiness.OutcomeUnknown,
+	}
 	if v := r.Readiness.Verified; v != nil {
-		readiness.Verified = &snapshot.Verification{ConfigRevision: v.ConfigRevision, BuildID: v.BuildID}
+		readiness.Verified = &snapshot.Verification{
+			ConfigRevision: v.ConfigRevision,
+			BuildID:        v.BuildID,
+		}
 	}
 	return computer, readiness
 }
@@ -163,13 +193,29 @@ func spell(a authority.Approval, saved []snapshot.Workspace) string {
 }
 
 func TestFolderProven(t *testing.T) {
-	root := authority.RootIdentity{Device: "1", Inode: "2"}
-	check := &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "current", RootIdentity: root}
-	ready := snapshot.Readiness{Reachable: snapshot.Reachable, Verified: &snapshot.Verification{ConfigRevision: 4, BuildID: "current"}}
+	root := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	check := &snapshot.AccessCheck{
+		ComputerGeneration: 4,
+		BuildID:            "current",
+		RootIdentity:       root,
+	}
+	ready := snapshot.Readiness{
+		Reachable: snapshot.Reachable,
+		Verified: &snapshot.Verification{
+			ConfigRevision: 4,
+			BuildID:        "current",
+		},
+	}
 	unknown, offline, stale := ready, ready, ready
 	unknown.OutcomeUnknown = true
 	offline.Reachable = snapshot.Unreachable
-	stale.Verified = &snapshot.Verification{ConfigRevision: 3, BuildID: "current"}
+	stale.Verified = &snapshot.Verification{
+		ConfigRevision: 3,
+		BuildID:        "current",
+	}
 	for _, row := range []struct {
 		name     string
 		commands authority.Commands
@@ -182,17 +228,35 @@ func TestFolderProven(t *testing.T) {
 		{"restricted", authority.WorkspaceCommands, authority.RootScopedFiles, check, ready, true},
 		{"no commands", authority.NoCommands, authority.RootScopedFiles, check, ready, true},
 		{"legacy", authority.WorkspaceCommands, authority.LegacyProtectedFiles, check, ready, true},
-		{"another build", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "old", RootIdentity: root}, ready, false},
-		{"another generation", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 3, BuildID: "current", RootIdentity: root}, ready, false},
-		{"another folder", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "current"}, ready, false},
+		{"another build", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{
+			ComputerGeneration: 4,
+			BuildID:            "old",
+			RootIdentity:       root,
+		}, ready, false},
+		{"another generation", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{
+			ComputerGeneration: 3,
+			BuildID:            "current",
+			RootIdentity:       root,
+		}, ready, false},
+		{"another folder", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{
+			ComputerGeneration: 4,
+			BuildID:            "current",
+		}, ready, false},
 		{"no check", authority.WorkspaceCommands, authority.RootScopedFiles, nil, ready, false},
 		{"unknown outcome", authority.WorkspaceCommands, authority.RootScopedFiles, check, unknown, false},
 		{"unreachable", authority.WorkspaceCommands, authority.RootScopedFiles, check, offline, false},
 		{"stale verification", authority.WorkspaceCommands, authority.RootScopedFiles, check, stale, false},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			computer := snapshot.Computer{Generation: 4, Commands: row.commands, FilePolicy: row.policy}
-			workspace := snapshot.Workspace{RootIdentity: &root, AccessCheck: row.check}
+			computer := snapshot.Computer{
+				Generation: 4,
+				Commands:   row.commands,
+				FilePolicy: row.policy,
+			}
+			workspace := snapshot.Workspace{
+				RootIdentity: &root,
+				AccessCheck:  row.check,
+			}
 			if got := FolderProven(computer, row.ready, workspace); got != row.want {
 				t.Fatalf("folder proven = %t, want %t", got, row.want)
 			}
@@ -240,8 +304,11 @@ func TestDeriveMatchesWireShape(t *testing.T) {
 // change what was derived.
 func TestDeriveCopiesSavedEvidence(t *testing.T) {
 	computer := snapshot.Computer{Workspaces: []snapshot.Workspace{{
-		WorkspaceID:   "work",
-		RootIdentity:  &authority.RootIdentity{Device: "1", Inode: "2"},
+		WorkspaceID: "work",
+		RootIdentity: &authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
 		GitMetadata:   &authority.GitMetadata{GitDirectory: "/work/.git"},
 		ExcludedPaths: []string{"/work/private"},
 	}}}
@@ -255,10 +322,13 @@ func TestDeriveCopiesSavedEvidence(t *testing.T) {
 
 func TestOnlyABoundSelectionWithinTheLimitsIsPublishable(t *testing.T) {
 	of := func(unbound bool, workspaces, exclusions int) Derived {
-		return Derived{Unbound: unbound, Approval: authority.Approval{
-			Workspaces:    make([]authority.ApprovedWorkspace, workspaces),
-			ExcludedPaths: make([]authority.Exclusion, exclusions),
-		}}
+		return Derived{
+			Unbound: unbound,
+			Approval: authority.Approval{
+				Workspaces:    make([]authority.ApprovedWorkspace, workspaces),
+				ExcludedPaths: make([]authority.Exclusion, exclusions),
+			},
+		}
 	}
 	for name, c := range map[string]struct {
 		derived Derived

@@ -11,11 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // Every native test owns only disposable t.TempDir roots. No application,
@@ -34,7 +35,15 @@ func nativeResultRoot(t *testing.T) Root {
 	if err := unix.Lstat(chat, &s); err != nil {
 		t.Fatal(err)
 	}
-	return Root{Path: chat, ProfileID: "profile", Identity: journal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
+	return Root{
+		Path:      chat,
+		ProfileID: "profile",
+		Identity: journal.Root{
+			Device:   uint64(s.Dev),
+			Inode:    uint64(s.Ino),
+			OwnerUID: s.Uid,
+		},
+	}
 }
 
 func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limits, mode string) *Repo {
@@ -51,7 +60,7 @@ func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limi
 	return n
 }
 
-func nativeResultRetain(t *testing.T, n *Repo, q repo.RetainRequest) *repo.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Repo, q repoport.RetainRequest) *repoport.RetainReceipt {
 	t.Helper()
 	r, err := n.Retain(context.Background(), q)
 	if err != nil {
@@ -216,14 +225,21 @@ func freshRoot(t *testing.T, path, profileID string) profile.Root {
 	if err := unix.Lstat(path, &s); err != nil {
 		t.Fatal(err)
 	}
-	return profile.Root{Path: path, ProfileID: profileID, Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid, Mode: uint32(s.Mode)}
+	return profile.Root{
+		Path:      path,
+		ProfileID: profileID,
+		Device:    uint64(s.Dev),
+		Inode:     uint64(s.Ino),
+		OwnerUID:  s.Uid,
+		Mode:      uint32(s.Mode),
+	}
 }
 
 // freshOnly leaves what an earlier fresh session leaves in an unused root, then
 // drops the named entry.
 func freshOnly(t *testing.T, root profile.Root, drop string) {
 	t.Helper()
-	s, err := fresh.Acquire(context.Background(), root, "earlier")
+	s, err := freshrepo.Acquire(context.Background(), root, "earlier")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +271,15 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		t.Helper()
 		before := rootEntries(t, path)
 		s := freshRoot(t, path, "profile")
-		root := Root{Path: path, ProfileID: s.ProfileID, Identity: journal.Root{Device: s.Device, Inode: s.Inode, OwnerUID: s.OwnerUID}}
+		root := Root{
+			Path:      path,
+			ProfileID: s.ProfileID,
+			Identity: journal.Root{
+				Device:   s.Device,
+				Inode:    s.Inode,
+				OwnerUID: s.OwnerUID,
+			},
+		}
 		n, err := NewNative(context.Background(), context.Background(), root, scopeFixture(), TextLimits(), "create")
 		if n != nil {
 			_ = n.Close()
@@ -270,7 +294,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 	}
 	t.Run("fresh session first", func(t *testing.T) {
 		root, path := setup(t)
-		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +312,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		}()
 		defer closeOwner()
 		before := rootEntries(t, path)
-		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 		if s != nil || err == nil {
 			t.Fatal("fresh session admitted beside an ordinary owner", err)
 		}
@@ -305,12 +329,16 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		defer release()
 		refused(t, path)
 	})
-	for name, drop := range map[string]string{"claim and session": "", "claim alone": "fresh-" + strings.Repeat("?", 64), "session alone": "fresh-session.claim"} {
+	for name, drop := range map[string]string{
+		"claim and session": "",
+		"claim alone":       "fresh-" + strings.Repeat("?", 64),
+		"session alone":     "fresh-session.claim",
+	} {
 		t.Run("fresh only root, "+name, func(t *testing.T) {
 			root, path := setup(t)
 			freshOnly(t, freshRoot(t, path, root.ProfileID), drop)
 			refused(t, path)
-			s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+			s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 			if err != nil {
 				t.Fatal("fresh session refused after an ordinary open", err)
 			}

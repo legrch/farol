@@ -23,7 +23,10 @@ type HeldAccess struct {
 // nothing else of either document counts. It has no Lowered where nobody knows
 // what was taken, and no Before where the loss is not what the owner chose, such
 // as a check that a rename ends: then the whole of Lowered is compared.
-type Reduction struct{ Before, Lowered *document.Object }
+type Reduction struct {
+	Before  *document.Object
+	Lowered *document.Object
+}
 
 // Over is next without what the reduction takes away.
 func (r Reduction) Over(next *document.Object) (*document.Object, error) {

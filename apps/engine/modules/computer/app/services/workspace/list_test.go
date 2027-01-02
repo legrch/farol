@@ -27,7 +27,11 @@ func TestListRevokedDescendantIsNotDisclosed(t *testing.T) {
 			s, p, a, n, _, r := fixture(t)
 			n.hook = func() {
 				if store == "grant" {
-					p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+					p.p.Grant.ExcludedPaths = []authority.Exclusion{{
+						WorkspaceID:       "work",
+						Path:              "/work/private",
+						RestrictionSource: authority.OwnerRestrictionSource,
+					}}
 				} else {
 					a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 				}

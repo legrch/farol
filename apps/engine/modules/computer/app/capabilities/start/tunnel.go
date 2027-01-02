@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -15,11 +15,13 @@ import (
 // tunnel configures, checks and starts the client, and records the runtime and
 // its launch. A step that a withdrawal refused says nothing about the
 // runtime.
-func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened) capability.ConnectionAnswer {
+func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capabilityport.Opened) capabilityport.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	computer, generation := held.Computer.Generation, held.Connector.Generation
 	runtime := connector.Attempt{
-		ConnectorGeneration: generation, ComputerGeneration: computer, BuildID: deps.BuildID,
+		ConnectorGeneration:  generation,
+		ComputerGeneration:   computer,
+		BuildID:              deps.BuildID,
 		LaunchContractSHA256: opened.LaunchSHA256,
 	}
 	if !a.permitted() {
@@ -36,9 +38,13 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 	}
 	mcp := deps.MCP
 	mcp.LaunchContract = opened.LaunchFile
-	if err := deps.Tunnel.Configure(a.kept, client.TunnelConfiguration{
-		Executable: selected, TunnelID: *held.Connector.TunnelID, CredentialReference: reference, MCP: mcp,
-		Check: question(a.permitted), Confirm: question(a.permitted),
+	if err := deps.Tunnel.Configure(a.kept, clientport.TunnelConfiguration{
+		Executable:          selected,
+		TunnelID:            *held.Connector.TunnelID,
+		CredentialReference: reference,
+		MCP:                 mcp,
+		Check:               question(a.permitted),
+		Confirm:             question(a.permitted),
 	}); err != nil {
 		if failure.Of(err) == failure.Unknown {
 			// The effect is unknown whether or not it can be recorded.
@@ -54,7 +60,10 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 		return a.withdrawn()
 	}
 	// The doctor only reads: a withdrawal ends it.
-	if err := deps.Tunnel.Doctor(a.ctx, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
+	if err := deps.Tunnel.Doctor(a.ctx, clientport.TunnelDoctor{
+		Executable: selected,
+		Check:      question(a.permitted),
+	}); err != nil {
 		// The doctor only reads, so a lost answer of it leaves no effect to keep
 		// as unknown: it is unreachable too.
 		return a.unreachable(runtime, "doctor", domain.ErrConnectorDoctor)
@@ -73,12 +82,18 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 		}
 		return err
 	}
-	started, err := deps.Tunnel.Start(a.kept, client.TunnelStart{
-		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
-		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
+	started, err := deps.Tunnel.Start(a.kept, clientport.TunnelStart{
+		Executable:           selected,
+		ConnectorGeneration:  generation,
+		ComputerGeneration:   computer,
+		BuildID:              deps.BuildID,
+		LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
 		// cancellation and an expiry; Check is asked during the wait too.
-		Check: question(a.alive), Wait: question(a.permitted), Recheck: recheck, Confirm: question(a.permitted),
+		Check:   question(a.alive),
+		Wait:    question(a.permitted),
+		Recheck: recheck,
+		Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	return a.observeClient(runtime, started, err)

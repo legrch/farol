@@ -3,7 +3,14 @@ package task
 import "testing"
 
 func TestMatchesUsesOnlyRequestedSelection(t *testing.T) {
-	b := Binding{Provider: Codex, ProjectID: "project", WorkspaceID: "workspace", ModelAlias: "alias", Effort: "high", Model: "installed"}
+	b := Binding{
+		Provider:    Codex,
+		ProjectID:   "project",
+		WorkspaceID: "workspace",
+		ModelAlias:  "alias",
+		Effort:      "high",
+		Model:       "installed",
+	}
 	s := Selection{Codex, "project", "workspace", "alias", "high"}
 	if !b.Matches(s) {
 		t.Fatal("installed model changed selection")

@@ -19,7 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -39,7 +39,7 @@ type Repo struct {
 	system string
 }
 
-var _ repo.Evidence = Repo{}
+var _ repoport.Evidence = Repo{}
 
 func unsafe() error {
 	return failure.New(failure.Refused, codeUnsafe)
@@ -63,7 +63,7 @@ func (f Repo) at(name string) error {
 }
 
 // Replace puts content at target with mode 0600 and answers its name.
-func (f Repo) Replace(ctx context.Context, p repo.ReplaceParams, publish func() bool) (string, error) {
+func (f Repo) Replace(ctx context.Context, p repoport.ReplaceParams, publish func() bool) (string, error) {
 	// The folder is taken as written, not cleaned: ".." after a link means the
 	// link's parent.
 	folder, name := filepath.Split(p.Target)

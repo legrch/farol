@@ -9,12 +9,17 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/pkg/fake"
 )
 
-func newScripted() *scripted { return &scripted{leaves: true, exited: make(chan struct{})} }
+func newScripted() *scripted {
+	return &scripted{
+		leaves: true,
+		exited: make(chan struct{}),
+	}
+}
 
 func hang(ctx context.Context) error {
 	<-ctx.Done()
@@ -41,15 +46,18 @@ func (s *scripted) request(ctx context.Context, what string, answer func(context
 	return answer(ctx)
 }
 
-func (s *scripted) Start(client.EngineLaunch) (client.Engine, error) { return s, nil }
+func (s *scripted) Start(clientport.EngineLaunch) (clientport.Engine, error) { return s, nil }
 
-func (s *scripted) Greet(ctx context.Context) (client.EngineIdentity, error) {
-	return client.EngineIdentity{ProfileID: "p", BuildID: "b"}, s.request(ctx, "greet", s.greet)
+func (s *scripted) Greet(ctx context.Context) (clientport.EngineIdentity, error) {
+	return clientport.EngineIdentity{
+		ProfileID: "p",
+		BuildID:   "b",
+	}, s.request(ctx, "greet", s.greet)
 }
 
 func (s *scripted) Prepare(ctx context.Context) error { return s.request(ctx, "prepare", s.prepare) }
 
-func (s *scripted) Tell(ctx context.Context, facts client.HostFacts) error {
+func (s *scripted) Tell(ctx context.Context, facts clientport.HostFacts) error {
 	s.told = append(s.told, facts)
 	return s.request(ctx, "tell", s.tell)
 }
@@ -67,7 +75,7 @@ func (s *scripted) Drain(ctx context.Context) error { return s.request(ctx, "dra
 
 func (s *scripted) Exited() <-chan struct{} { return s.exited }
 
-func (s *scripted) Exit() client.EngineExit { return s.exit }
+func (s *scripted) Exit() clientport.EngineExit { return s.exit }
 
 // fire fires the timers that are asked for, in turn, as each is asked for.
 func fire(t *testing.T, timers *fake.Timers, indexes ...int) {
@@ -92,7 +100,7 @@ func code(err error) string {
 	return ""
 }
 
-func (l *launches) Start(launch client.EngineLaunch) (client.Engine, error) {
+func (l *launches) Start(launch clientport.EngineLaunch) (clientport.Engine, error) {
 	l.said = append(l.said, launch)
 	return l.scripted, nil
 }
@@ -104,14 +112,22 @@ func (programs) Named(path string) (*tunnel.Executable, error) {
 	if path == "/unsafe" {
 		return nil, failure.New(failure.Refused, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
 	}
-	return &tunnel.Executable{Path: "/canonical" + path, SHA256: "digest"}, nil
+	return &tunnel.Executable{
+		Path:   "/canonical" + path,
+		SHA256: "digest",
+	}, nil
 }
 
 var began = time.Unix(1_000, 0)
 
 func connecting(engine *scripted) (*Service, *fake.Timers) {
 	timers := &fake.Timers{}
-	return New(Deps{Engines: engine, Programs: programs{}, Timers: timers, Now: func() time.Time { return began }}), timers
+	return New(Deps{
+		Engines:  engine,
+		Programs: programs{},
+		Timers:   timers,
+		Now:      func() time.Time { return began },
+	}), timers
 }
 
 var (
@@ -121,18 +137,26 @@ var (
 
 func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
 	for given, executable := range map[string]*tunnel.Executable{
-		"": nil, "/client": {Path: "/canonical/client", SHA256: "digest"},
+		"":        nil,
+		"/client": {Path: "/canonical/client", SHA256: "digest"},
 	} {
 		engine := newScripted()
 		service, timers := connecting(engine)
-		started, err := For(service, nil).Start(context.Background(), StartCommand{Home: "/home", Connect: true, Tunnel: given})
+		started, err := For(service, nil).Start(context.Background(), StartCommand{
+			Home:    "/home",
+			Connect: true,
+			Tunnel:  given,
+		})
 		if err != nil || !slices.Equal(engine.said(), connected) || len(timers.Durations()) != 0 {
 			t.Fatal(err, engine.said(), timers.Durations())
 		}
 		if _, err := started.Session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 			t.Fatal(err, engine.said())
 		}
-		facts := client.HostFacts{Home: "/home", Tunnel: executable}
+		facts := clientport.HostFacts{
+			Home:   "/home",
+			Tunnel: executable,
+		}
 		if len(engine.told) != 2 || !reflect.DeepEqual(engine.told[0], facts) || !engine.told[1].Quitting || !engine.until.Equal(began.Add(8*time.Second)) {
 			t.Fatal(engine.told, engine.until)
 		}
@@ -176,7 +200,10 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 	}
 	engine := newScripted()
 	service, _ := connecting(engine)
-	if _, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true, Tunnel: "/unsafe"}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
+	if _, err := For(service, nil).Start(context.Background(), StartCommand{
+		Connect: true,
+		Tunnel:  "/unsafe",
+	}); code(err) != "TUNNEL_CLIENT_EXECUTABLE_UNSAFE" || len(engine.said()) != 0 {
 		t.Fatal(err, engine.said())
 	}
 }
@@ -184,14 +211,16 @@ func TestAStartWithoutItsConnectorFails(t *testing.T) {
 // An engine that dies while its connector is started is asked nothing more: it
 // is reported as one that left by itself, with the code it left behind.
 func TestAnEngineThatDiesDuringTheConnectorsStart(t *testing.T) {
-	silent := func(context.Context) error { return client.ErrEngineSilent }
+	silent := func(context.Context) error { return clientport.ErrEngineSilent }
 	for step, edit := range map[string]func(*scripted){
 		"prepare": func(s *scripted) { s.prepare = silent },
 		"tell":    func(s *scripted) { s.tell = silent },
 		"connect": func(s *scripted) { s.connect = silent },
 	} {
-		for want, exit := range map[string]client.EngineExit{
-			codeEnded: {Code: 2}, "STORE_LOST": {Code: 1, Refusal: "STORE_LOST"}, CodeUnconfirmed: {},
+		for want, exit := range map[string]clientport.EngineExit{
+			codeEnded:       {Code: 2},
+			"STORE_LOST":    {Code: 1, Refusal: "STORE_LOST"},
+			CodeUnconfirmed: {},
 		} {
 			engine := newScripted()
 			edit(engine)
@@ -226,7 +255,10 @@ func TestASignalAfterARefusedStartKeepsItsCode(t *testing.T) {
 
 // The signal ends the wait for a start; the stop ends the start itself.
 func TestASignalDuringTheConnectorsStartStopsIt(t *testing.T) {
-	for stop, want := range map[error]string{nil: "", failure.New(failure.Unknown, "X"): CodeUnconfirmed} {
+	for stop, want := range map[error]string{
+		nil:                               "",
+		failure.New(failure.Unknown, "X"): CodeUnconfirmed,
+	} {
 		engine := newScripted()
 		ctx, ask := context.WithCancel(context.Background())
 		engine.connect = func(ctx context.Context) error { ask(); return hang(ctx) }
@@ -246,16 +278,29 @@ func TestAStartThatIsRefusedGivesTheEnginesCode(t *testing.T) {
 		left  string
 		want  string
 	}{
-		"answered":             {greet: answered, left: "OTHER_CODE", want: "PROFILE_PATH_REFUSED"},
-		"left behind":          {greet: errors.New("ended"), left: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", want: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"answered in words":    {greet: failure.New(failure.Refused, "incompatible backend identity"), want: codeStartRefused},
+		"answered": {greet: answered, left: "OTHER_CODE", want: "PROFILE_PATH_REFUSED"},
+		"left behind": {
+			greet: errors.New("ended"),
+			left:  "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+			want:  "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		},
+		"answered in words": {
+			greet: failure.New(failure.Refused, "incompatible backend identity"),
+			want:  codeStartRefused,
+		},
 		"a path is never said": {greet: errors.New("ended"), left: "/private/path", want: codeEnded},
 		"ended":                {greet: errors.New("ended"), want: codeEnded},
 	} {
 		engine := newScripted()
 		engine.greet = func(context.Context) error { return c.greet }
-		engine.exit = client.EngineExit{Code: 1, Refusal: c.left}
-		started, err := For(New(Deps{Engines: engine, Timers: &fake.Timers{}}), nil).Start(context.Background(), StartCommand{})
+		engine.exit = clientport.EngineExit{
+			Code:    1,
+			Refusal: c.left,
+		}
+		started, err := For(New(Deps{
+			Engines: engine,
+			Timers:  &fake.Timers{},
+		}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != c.want || !slices.Equal(engine.said(), []string{"greet", "close"}) {
 			t.Error(name, err, engine.said())
 		}
@@ -265,17 +310,23 @@ func TestAStartThatIsRefusedGivesTheEnginesCode(t *testing.T) {
 // An engine that refuses and does not leave may still hold the profile, which
 // is said in place of the refusal, whether the kill was seen to end it or not.
 func TestARefusedStartThatDoesNotLeaveIsUnconfirmed(t *testing.T) {
-	for name, fired := range map[string][]int{"killed": {0}, "never reaped": {0, 1}} {
+	for name, fired := range map[string][]int{
+		"killed":       {0},
+		"never reaped": {0, 1},
+	} {
 		engine := newScripted()
 		engine.leaves = false
 		engine.greet = func(context.Context) error { return failure.New(failure.Refused, "PROFILE_PATH_REFUSED") }
-		var entry client.EngineEntry = engine
+		var entry clientport.EngineEntry = engine
 		if len(fired) == 2 {
 			entry = immortal{engine}
 		}
 		timers := &fake.Timers{}
 		fire(t, timers, fired...)
-		started, err := For(New(Deps{Engines: entry, Timers: timers}), nil).Start(context.Background(), StartCommand{})
+		started, err := For(New(Deps{
+			Engines: entry,
+			Timers:  timers,
+		}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != CodeUnconfirmed || len(timers.Durations()) != 2 {
 			t.Error(name, started, err, timers.Durations())
 		}
@@ -283,9 +334,11 @@ func TestARefusedStartThatDoesNotLeaveIsUnconfirmed(t *testing.T) {
 }
 
 // immortal starts an engine that survives its kill.
-type immortal struct{ *scripted }
+type immortal struct {
+	*scripted
+}
 
-func (i immortal) Start(client.EngineLaunch) (client.Engine, error) {
+func (i immortal) Start(clientport.EngineLaunch) (clientport.Engine, error) {
 	return unkillable{i.scripted}, nil
 }
 
@@ -310,7 +363,10 @@ func TestAStartThatIsGivenUp(t *testing.T) {
 		if !c.leaves {
 			fire(t, timers, 0)
 		}
-		started, err := For(New(Deps{Engines: engine, Timers: timers}), nil).Start(ctx, StartCommand{})
+		started, err := For(New(Deps{
+			Engines: engine,
+			Timers:  timers,
+		}), nil).Start(ctx, StartCommand{})
 		if started != nil || code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), c.steps) {
 			t.Error(name, started, err, engine.said())
 		}
@@ -328,7 +384,7 @@ func TestAStartGivenUpBeforeItBeganStartsNothing(t *testing.T) {
 
 type absent struct{}
 
-func (absent) Start(client.EngineLaunch) (client.Engine, error) {
+func (absent) Start(clientport.EngineLaunch) (clientport.Engine, error) {
 	return nil, errors.New("fork/exec /private/path")
 }
 

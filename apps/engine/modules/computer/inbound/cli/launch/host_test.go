@@ -14,8 +14,9 @@ import (
 
 // application records what a host asks of one opened application.
 type application struct {
-	steps           []string
-	methods, closed error
+	steps   []string
+	methods error
+	closed  error
 }
 
 func (a *application) Methods() (string, error) {
@@ -45,19 +46,38 @@ func TestHostServesTheZeroSetWithoutALaunch(t *testing.T) {
 func TestHostClosesEveryOpenedApplication(t *testing.T) {
 	opening, methods, serving, closing := errors.New("open"), errors.New("methods"), errors.New("serve"), errors.New("close")
 	for name, c := range map[string]struct {
-		open, methods, serve, closed error
-		steps                        []string
-		want                         []error
+		open    error
+		methods error
+		serve   error
+		closed  error
+		steps   []string
+		want    []error
 	}{
-		"served":         {steps: []string{"open", "methods", "serve native", "close"}},
-		"open-refused":   {open: opening, steps: []string{"open"}, want: []error{opening}},
-		"methods-failed": {methods: methods, closed: closing, steps: []string{"open", "methods", "close"}, want: []error{methods, closing}},
-		"serve-failed":   {serve: serving, steps: []string{"open", "methods", "serve native", "close"}, want: []error{serving}},
-		"close-failed":   {closed: closing, steps: []string{"open", "methods", "serve native", "close"}, want: []error{closing}},
+		"served":       {steps: []string{"open", "methods", "serve native", "close"}},
+		"open-refused": {open: opening, steps: []string{"open"}, want: []error{opening}},
+		"methods-failed": {
+			methods: methods,
+			closed:  closing,
+			steps:   []string{"open", "methods", "close"},
+			want:    []error{methods, closing},
+		},
+		"serve-failed": {
+			serve: serving,
+			steps: []string{"open", "methods", "serve native", "close"},
+			want:  []error{serving},
+		},
+		"close-failed": {
+			closed: closing,
+			steps:  []string{"open", "methods", "serve native", "close"},
+			want:   []error{closing},
+		},
 	} {
 		launch := checkedLaunch()
 		ctx := context.WithValue(context.Background(), struct{}{}, name)
-		a := &application{methods: c.methods, closed: c.closed}
+		a := &application{
+			methods: c.methods,
+			closed:  c.closed,
+		}
 		err := Host(ctx, &launch, "generation", func(got context.Context, l testLaunch, generation string) (*application, error) {
 			if got != ctx || l != launch || generation != "generation" {
 				t.Fatal(name, "opened with other values")

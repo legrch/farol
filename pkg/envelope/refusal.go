@@ -21,5 +21,8 @@ func Refusal(err error) (*Outcome, error) {
 	case failure.Unavailable:
 		status = "unavailable"
 	}
-	return &Outcome{Status: status, Code: known.Code()}, nil
+	return &Outcome{
+		Status: status,
+		Code:   known.Code(),
+	}, nil
 }

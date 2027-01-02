@@ -305,7 +305,7 @@ const migrationCodes = [
   "GO_ONE_LINE",
   // ADR-0002: infra of a module is the mirror of app/ports.
   "GO_INFRA_SHAPE",
-  // ADR-0002: an imported package of a module has its plain name.
+  // ADR-0002: an imported package of a module has its name and its role.
   "GO_IMPORT_NAME",
   "GO_IMPORT_HIDDEN",
 ];
@@ -363,10 +363,13 @@ const bootFiles = new Set(["app", "commands", "server"]);
 const containerFiles = new Set([
   "authority",
   "chat",
+  "chatingress",
   "close",
   "commands",
   "computer",
+  "computeringress",
   "connector",
+  "connectorcalls",
   "container",
   "conversation",
   "operations",
@@ -379,8 +382,8 @@ const containerFiles = new Set([
 ]);
 // Fixtures construct these owners. Only their concrete wiring structs are public.
 const serveOwners = new Map([
-  ["boot/container/chat.go", ["ChatIngress"]],
-  ["boot/container/computer.go", ["ComputerIngress"]],
+  ["boot/container/chatingress.go", ["ChatIngress"]],
+  ["boot/container/computeringress.go", ["ComputerIngress"]],
   ["boot/container/connector.go", ["Connector", "ConnectorParts"]],
 ]);
 const bootLineBudget = 400;
@@ -715,14 +718,14 @@ function repositoryValueReports(file, tokens, report) {
   }
 }
 
-// ADR-0002: a type of the domain that New or Restore of its file makes is the
+// ADR-0002: a type of the domain that New, Rehydrate or Restore of its file makes is the
 // entity of the package. Its fields are private, so it changes only by its own
 // methods. A NewRecord or another named one may make a row, which stays open.
 function entityReports(file, tokens, report) {
   if (!/\/domain\/[^/]+\/[^/]+$/u.test(file)) return;
   const made = new Set();
   for (const { name, receiver, results } of declarations(tokens).functions)
-    if (!receiver && ["New", "Restore"].includes(name))
+    if (!receiver && ["New", "Rehydrate", "Restore"].includes(name))
       for (let k = results[0]; k < results[1]; k++)
         if (tokens[k].kind === "identifier" && tokens[k - 1]?.value !== ".")
           made.add(tokens[k].value);
@@ -2592,7 +2595,8 @@ function oneLineReports(file, tokens, functions, dependencies, report) {
 }
 
 // ADR-0002 operation shape: application services take Command or Query and
-// return Result; contracts and the wire keep Request and Response.
+// return Result, or only an error; contracts and the wire keep Request and
+// Response.
 function operationReports(file, zone, tokens, parsed, report) {
   const directory = path.posix.dirname(file);
   if (zone.service && !sessionPackages.has(directory))
@@ -2611,12 +2615,12 @@ function operationReports(file, zone, tokens, parsed, report) {
         params[0].slice(-3).join("") === "context.Context" &&
         input.length <= 2 &&
         [`${fn.name}Command`, `${fn.name}Query`].includes(input.at(-1)) &&
-        results === `( * ${fn.name}Result , error )`;
+        (results === "error" || results === `( * ${fn.name}Result , error )`);
       if (!valid)
         report(
           "GO_OPERATION_SHAPE",
           file,
-          `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error)`,
+          `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error), or error when nothing is worth returning`,
         );
       // One name for the input everywhere; a method that ignores it writes _.
       const wanted = input.at(-1)?.endsWith("Query") ? "q" : "cmd";
@@ -3586,82 +3590,49 @@ const infraFolder = (held, below) => {
 const infraShape =
   "infra holds only clients/<name>, peers/<name> and repos/<name>";
 
-// ADR-0002: an imported package of a module has its plain name. Only when two
-// packages of one file share a name does the one further from the domain yield
-// and add its layer. The layers go from the heart of a module outwards.
-const importLayers = [
-  ["domain", ""],
+// ADR-0002: an imported package of a module is called by its own name and the
+// role of the folder it lies in, always and not only in a collision. A package
+// of the domain has no role and keeps its plain name.
+const importRoles = new Map([
   ["app/services", "svc"],
   ["app/capabilities", "cap"],
   ["app/ports", "port"],
   ["inbound/rpc", "rpc"],
   ["inbound/cli", "cli"],
-  ["inbound/peers", "api"],
+  ["inbound/jobs", "job"],
+  ["inbound/peers", "peer"],
   ["infra/repos", "repo"],
   ["infra/clients", "client"],
   ["infra/peers", "peer"],
-];
-// A package from outside the modules yields to the layers up to this one,
-// app/services, and keeps its name before the others.
-const lastApplicationLayer = 1;
-const portsFolder = "app/ports";
+]);
 const importedModules = `${modulePath}/${engineRoot}/modules/`;
 
-// A folder that is a layer itself, and a nested package, come after all layers.
-function importLayer({ inside }) {
-  const at = importLayers.findIndex(
-    ([folder]) => folder === path.posix.dirname(inside),
-  );
-  return at < 0 ? importLayers.length : at;
-}
-
-// The name of each package of a module that one file imports.
+// The name of each package of a module that one file imports. Where two would
+// share a name, each that has a role says its module. Of two domain packages the
+// one a module is named after keeps its name, and a package in no layer yields
+// to one from outside the modules.
 function importNames(imported, outside) {
   const names = new Map();
-  const byName = new Map();
-  const group = (map, key, value) =>
-    map.set(key, [...(map.get(key) ?? []), value]);
+  const shared = new Map();
   for (const each of imported) {
-    const name = path.posix.basename(each.inside);
+    const own = path.posix.basename(each.inside);
+    const folder = path.posix.dirname(each.inside);
+    const role = importRoles.get(folder) ?? "";
+    const name = own.endsWith(role) ? own : own + role;
     names.set(each, name);
-    group(byName, name, each);
+    shared.set(name, [
+      ...(shared.get(name) ?? []),
+      { each, heart: folder === "domain" && !role },
+    ]);
   }
-  // The module goes in front of packages that still share a name, but the one a
-  // module is named after keeps it. A port says that it is one.
-  const addModules = (same) => {
-    if (same.length < 2) return;
-    for (const each of same) {
-      const name = path.posix.basename(each.inside);
-      if (path.posix.dirname(each.inside) === portsFolder) {
-        const second = imported.some(
-          (other) =>
-            other !== each &&
-            other.module === each.module &&
-            path.posix.dirname(other.inside) === portsFolder,
-        );
-        names.set(each, `${each.module}${second ? name : ""}port`);
-      } else if (each.module !== name && names.get(each) !== each.module + name)
-        names.set(each, each.module + names.get(each));
+  for (const [name, same] of shared) {
+    const hearts = same.filter(({ heart }) => heart).length;
+    for (const { each, heart } of same) {
+      const alone = same.length === 1 && !(outside.has(name) && !heart);
+      if (alone || (heart && (hearts === 1 || each.module === name))) continue;
+      names.set(each, each.module + name);
     }
-  };
-  const yielded = new Map();
-  for (const [name, same] of byName) {
-    const first = Math.min(...same.map(importLayer));
-    const taken = outside.has(name) && first > lastApplicationLayer;
-    const kept = [];
-    for (const each of same) {
-      const layer = importLayer(each);
-      if (!taken && layer === first) {
-        kept.push(each);
-        continue;
-      }
-      const suffix = importLayers[layer]?.[1];
-      names.set(each, suffix ? name + suffix : each.module + name);
-      group(yielded, names.get(each), each);
-    }
-    addModules(kept);
   }
-  for (const same of yielded.values()) addModules(same);
   return names;
 }
 
@@ -3824,9 +3795,13 @@ function importReports(root, childWorktrees, report) {
       uses.set(name, (uses.get(name) ?? 0) + 1);
     for (const each of imported) {
       const name = names.get(first.get(each.specifier));
-      // Two collisions of one file ask for the same name: its author chooses.
-      if (uses.get(name) > 1) continue;
-      if (each.found !== name)
+      if (uses.get(name) > 1)
+        report(
+          "GO_IMPORT_NAME",
+          file,
+          `imports ${each.specifier} as ${each.found}; another import has the name ${name} too: split the file`,
+        );
+      else if (each.found !== name)
         report(
           "GO_IMPORT_NAME",
           file,

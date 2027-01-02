@@ -49,12 +49,19 @@ func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*cha
 	if l.answer != nil {
 		return l.answer()
 	}
-	return &chatv1.OperationRecord{OperationId: in.GetOperationId(), Kind: "readonly", Phase: "prepared", CreatedAt: "then", UpdatedAt: "now"}, nil
+	return &chatv1.OperationRecord{
+		OperationId: in.GetOperationId(),
+		Kind:        "readonly",
+		Phase:       "prepared",
+		CreatedAt:   "then",
+		UpdatedAt:   "now",
+	}, nil
 }
 
 var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
-	Request: "ChatOperationKey", Response: "ChatOperationRecord",
-	Ended: func(*wire.ChatOperationKey) error { return errEnded },
+	Request:  "ChatOperationKey",
+	Response: "ChatOperationRecord",
+	Ended:    func(*wire.ChatOperationKey) error { return errEnded },
 }
 
 func opened(t *testing.T, service *ledger, chain ...connect.ServerInterceptor) rpc.Method {
@@ -83,7 +90,8 @@ func passed(err error) (*envelope.Outcome, error) { return nil, err }
 // call looked for the last time whether it is still there.
 type leaving struct {
 	context.Context
-	decoding, left bool
+	decoding bool
+	left     bool
 }
 
 func (l *leaving) Err() error {
@@ -107,10 +115,14 @@ func (a asking) Receive(message any) error {
 
 func TestAMethodWithoutANameHasNone(t *testing.T) {
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name: proto.String("plain.proto"), Syntax: proto.String("proto3"),
+		Name:        proto.String("plain.proto"),
+		Syntax:      proto.String("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("Empty")}},
-		Service: []*descriptorpb.ServiceDescriptorProto{{Name: proto.String("Plain"), Method: []*descriptorpb.MethodDescriptorProto{
-			{Name: proto.String("Call"), InputType: proto.String(".Empty"), OutputType: proto.String(".Empty")}}}},
+		Service: []*descriptorpb.ServiceDescriptorProto{{
+			Name: proto.String("Plain"),
+			Method: []*descriptorpb.MethodDescriptorProto{
+				{Name: proto.String("Call"), InputType: proto.String(".Empty"), OutputType: proto.String(".Empty")}},
+		}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -129,9 +141,10 @@ func TestOnlyAnAdmittedRequestIsAsked(t *testing.T) {
 	method := opened(t, service)
 	effect, read := acknowledge.Effect(passed)(method), acknowledge.Read(passed)(method)
 	for name, test := range map[string]struct {
-		method          envelope.Method
-		body, operation string
-		calls           int
+		method    envelope.Method
+		body      string
+		operation string
+		calls     int
 	}{
 		"effect":                         {effect, body, "operation", 1},
 		"effect without an operation ID": {effect, body, "", 0},
@@ -143,7 +156,10 @@ func TestOnlyAnAdmittedRequestIsAsked(t *testing.T) {
 		"a name of the contract":         {effect, `{"operation_id":"` + id + `"}`, "operation", 0},
 	} {
 		service.calls = 0
-		out, err := test.method.Handle(context.Background(), envelope.Request{OperationID: test.operation, Body: json.RawMessage(test.body)})
+		out, err := test.method.Handle(context.Background(), envelope.Request{
+			OperationID: test.operation,
+			Body:        json.RawMessage(test.body),
+		})
 		if err != nil || service.calls != test.calls {
 			t.Fatal(name, out, err, service.calls)
 		}
@@ -158,7 +174,10 @@ func TestOnlyAnAdmittedRequestIsAsked(t *testing.T) {
 
 func TestAnAnswerOutsideItsShapeIsNoAnswer(t *testing.T) {
 	service := &ledger{answer: func() (*chatv1.OperationRecord, error) { return &chatv1.OperationRecord{OperationId: "short"}, nil }}
-	out, err := acknowledge.Effect(passed)(opened(t, service)).Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+	out, err := acknowledge.Effect(passed)(opened(t, service)).Handle(context.Background(), envelope.Request{
+		OperationID: "operation",
+		Body:        json.RawMessage(body),
+	})
 	if out != nil || !errors.Is(err, ErrAnswer) || service.calls != 1 {
 		t.Error(out, err, service.calls)
 	}
@@ -178,7 +197,10 @@ func TestABodyIsAdmittedOnlyWithinItsLimit(t *testing.T) {
 	service, claims := &ledger{}, fence.New()
 	served := acknowledge.Once(claims.Claim, "repeated", passed).Beside()
 	method := opened(t, service)
-	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	request := envelope.Request{
+		OperationID: "one",
+		Body:        json.RawMessage(body),
+	}
 	if out, err := served.Within(len(body)-1)(method).Handle(t.Context(), request); err != nil || out.Status != "refused" || service.calls != 0 {
 		t.Fatal(out, err, service.calls)
 	}
@@ -204,7 +226,13 @@ func TestAnAnswerMayNameItsOutcome(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	service.answer = func() (*chatv1.OperationRecord, error) {
-		return &chatv1.OperationRecord{OperationId: id, Kind: "readonly", Phase: "result_retained", CreatedAt: "then", UpdatedAt: "now"}, nil
+		return &chatv1.OperationRecord{
+			OperationId: id,
+			Kind:        "readonly",
+			Phase:       "result_retained",
+			CreatedAt:   "then",
+			UpdatedAt:   "now",
+		}, nil
 	}
 	if out, err := method.Handle(t.Context(), request); err != nil || out.Status != "ok" || out.Code != "" {
 		t.Fatal(out, err)
@@ -218,8 +246,14 @@ func TestACallTakesTheShapeOfItsRequestFromItsBody(t *testing.T) {
 	named.Request = ""
 	service := &ledger{}
 	served := named.Effect(passed)(opened(t, service))
-	for request, want := range map[string]string{body: "ok", `{}`: "refused"} {
-		out, err := served.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(request)})
+	for request, want := range map[string]string{
+		body: "ok",
+		`{}`: "refused",
+	} {
+		out, err := served.Handle(t.Context(), envelope.Request{
+			OperationID: "one",
+			Body:        json.RawMessage(request),
+		})
 		if err != nil || out.Status != want {
 			t.Fatal(request, out, err)
 		}

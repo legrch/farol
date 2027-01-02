@@ -7,11 +7,12 @@ import (
 	"errors"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // Load returns the saved record, or nil when there is none. It creates the
@@ -31,7 +32,7 @@ func (r *Repo) Load(ctx context.Context) (*conversation.Record, error) {
 	case errors.Is(err, unix.ENOENT):
 		return nil, nil
 	case errors.Is(err, unix.ELOOP), errors.Is(err, unix.EACCES):
-		return nil, repo.ErrSavedConversationUnsafe
+		return nil, repoport.ErrSavedConversationUnsafe
 	case err != nil:
 		return nil, err
 	}
@@ -42,18 +43,18 @@ func (r *Repo) Load(ctx context.Context) (*conversation.Record, error) {
 		return nil, err
 	}
 	if !r.private(entry) {
-		return nil, repo.ErrSavedConversationUnsafe
+		return nil, repoport.ErrSavedConversationUnsafe
 	}
 	content, err := limit.Read(file, maximum)
 	if errors.Is(err, limit.ErrTooLarge) {
-		return nil, repo.ErrSavedConversationCorrupt
+		return nil, repoport.ErrSavedConversationCorrupt
 	}
 	if err != nil {
 		return nil, err
 	}
 	record, ok := decode(content)
 	if !ok {
-		return nil, repo.ErrSavedConversationCorrupt
+		return nil, repoport.ErrSavedConversationCorrupt
 	}
 	return &record, nil
 }

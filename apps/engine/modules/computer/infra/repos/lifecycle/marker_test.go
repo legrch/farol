@@ -283,8 +283,11 @@ func TestAMarkerChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 		gone   bool
 	}{
 		"mark": {change: func(r *Repo) error { _, err := r.Mark("made"); return err }, left: "made"},
-		"unmark": {change: func(r *Repo) error { return r.Unmark(lifecycle.Stopping) },
-			left: lifecycle.Stopping, gone: true},
+		"unmark": {
+			change: func(r *Repo) error { return r.Unmark(lifecycle.Stopping) },
+			left:   lifecycle.Stopping,
+			gone:   true,
+		},
 		"resume": {change: func(r *Repo) error { return r.Resume() }, left: lifecycle.Stopping, gone: true},
 	} {
 		t.Run(name, func(t *testing.T) {

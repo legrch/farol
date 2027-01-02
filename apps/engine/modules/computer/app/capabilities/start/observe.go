@@ -101,7 +101,10 @@ func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 		}
 		if sampled {
 			s.sampled(ctx, connectorSample{
-				runtime: original.RuntimeGeneration, state: health(verdict), took: s.deps.Now().Sub(asked)})
+				runtime: original.RuntimeGeneration,
+				state:   health(verdict),
+				took:    s.deps.Now().Sub(asked),
+			})
 		}
 		switch connector.Judge(verdict, sampled, number) {
 		case connector.MoveLeave:
@@ -114,8 +117,13 @@ func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 				return
 			}
 			recovered, disposition := s.recover(ctx, original, observed, s.resumed(epoch))
-			report := connection.Report{Binding: original.Binding, ComputerGeneration: original.ComputerGeneration,
-				ConnectorGeneration: original.ConnectorGeneration, Code: recovered.Code, Disposition: disposition}
+			report := connection.Report{
+				Binding:             original.Binding,
+				ComputerGeneration:  original.ComputerGeneration,
+				ConnectorGeneration: original.ConnectorGeneration,
+				Code:                recovered.Code,
+				Disposition:         disposition,
+			}
 			if recovered.Status == connector.RecordDone {
 				report.Code = codeRecovered
 			}
@@ -169,8 +177,10 @@ func (s *Capability) uncertain(ctx context.Context, original transport, epoch co
 		return
 	}
 	recorded := run.note(s.deps.Records.Record(run.kept, request.Runtime(connector.RuntimeObservation{
-		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
-		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
+		State:              connector.RuntimeUnknown,
+		RuntimeGeneration:  original.RuntimeGeneration,
+		ComputerGeneration: original.ComputerGeneration,
+		BuildID:            s.deps.BuildID,
 	}, s.deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		s.lose()

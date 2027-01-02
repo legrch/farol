@@ -20,5 +20,8 @@ func Composable(backend wire.Context, ownerID, computerID string, present ...boo
 
 // Peer projects only the public desktop context from an identity.
 func Peer(profileID, generation string) wire.Context {
-	return wire.Context{ProfileId: profileID, BackendGeneration: generation}
+	return wire.Context{
+		ProfileId:         profileID,
+		BackendGeneration: generation,
+	}
 }

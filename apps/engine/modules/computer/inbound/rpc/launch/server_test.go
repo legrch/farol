@@ -15,16 +15,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/netgex/rpc"
+
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 var ctx = context.Background()
@@ -43,8 +44,8 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelop
 
 // product is the owners of one launch root as the core composes them.
 type product struct {
-	lifetime *lifecycle.Capability
-	fence    *fence.Capability
+	lifetime *lifecyclecap.Capability
+	fence    *fencecap.Capability
 }
 
 func compose(t *testing.T) *product {
@@ -64,8 +65,8 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := fence.New(store, time.Now)
-	lifetime, err := lifecycle.New(repo, raised)
+	raised := fencecap.New(store, time.Now)
+	lifetime, err := lifecyclecap.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,10 @@ func (p *product) methods(t *testing.T) map[string]envelope.Method {
 
 // request is one call as the desktop sends it.
 func request(name, body string) envelope.Request {
-	r := envelope.Request{RequestID: "request", Body: json.RawMessage(body)}
+	r := envelope.Request{
+		RequestID: "request",
+		Body:      json.RawMessage(body),
+	}
 	if name != "computer.launch.observe" {
 		r.OperationID = "operation-desktop"
 	}
@@ -98,13 +102,14 @@ func ask(t *testing.T, methods map[string]envelope.Method, name string) (string,
 
 // owners stand for the two owners, count what they are asked and fail as told.
 type owners struct {
-	calls             int
-	observe, standing error
-	recorded          bool
-	now               capability.LaunchState
+	calls    int
+	observe  error
+	standing error
+	recorded bool
+	now      capabilityport.LaunchState
 }
 
-func (o *owners) Observe(context.Context) (capability.LaunchState, error) {
+func (o *owners) Observe(context.Context) (capabilityport.LaunchState, error) {
 	o.calls++
 	return o.now, o.observe
 }

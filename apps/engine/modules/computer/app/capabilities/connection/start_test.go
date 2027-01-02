@@ -7,14 +7,20 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 	ctx := context.Background()
-	w := &world{closed: true, start: capability.ConnectionAnswer{Status: Done, Evidence: &connection.Evidence{BuildID: "b"}}}
+	w := &world{
+		closed: true,
+		start: capabilityport.ConnectionAnswer{
+			Status:   Done,
+			Evidence: &connection.Evidence{BuildID: "b"},
+		},
+	}
 	s := serve(t, w)
 	if got := s.Start(ctx, StartCommand{}); got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got)
@@ -36,13 +42,22 @@ func TestAFirstStartWaitsForTheFolders(t *testing.T) {
 		code   string
 		calls  []string
 	}{
-		"settled":              {fine(), Done, "", []string{"folders", "supersede", "changing", "start", "started", "answered"}},
-		"refused":              {connector.LaunchWithdrawal{Status: Refused, Code: "R"}, Refused, "R", []string{"folders"}},
-		"unknown":              {connector.LaunchWithdrawal{Status: Unknown, Code: "U"}, Unknown, "U", []string{"folders"}},
+		"settled": {fine(), Done, "", []string{"folders", "supersede", "changing", "start", "started", "answered"}},
+		"refused": {connector.LaunchWithdrawal{
+			Status: Refused,
+			Code:   "R",
+		}, Refused, "R", []string{"folders"}},
+		"unknown": {connector.LaunchWithdrawal{
+			Status: Unknown,
+			Code:   "U",
+		}, Unknown, "U", []string{"folders"}},
 		"done and not settled": {connector.LaunchWithdrawal{Status: Done}, Unknown, "", []string{"folders"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{folders: row.found, start: capability.ConnectionAnswer{Status: Done}}
+			w := &world{
+				folders: row.found,
+				start:   capabilityport.ConnectionAnswer{Status: Done},
+			}
 			got := serve(t, w).Start(context.Background(), StartCommand{Launch: true})
 			if got.Status != row.status || got.Code != row.code {
 				t.Fatal(got)
@@ -51,7 +66,7 @@ func TestAFirstStartWaitsForTheFolders(t *testing.T) {
 		})
 	}
 	// No other start asks for them.
-	w := &world{start: capability.ConnectionAnswer{Status: Done}}
+	w := &world{start: capabilityport.ConnectionAnswer{Status: Done}}
 	if got := serve(t, w).Start(context.Background(), StartCommand{}); got.Status != Done {
 		t.Fatal(got)
 	}
@@ -70,7 +85,12 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 		"quit": func(w *world, _ *Capability) { w.set(func() { w.closed = true }) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{folders: fine(), start: capability.ConnectionAnswer{Status: Done}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+			w := &world{
+				folders: fine(),
+				start:   capabilityport.ConnectionAnswer{Status: Done},
+				stop:    capabilityport.ConnectionAnswer{Status: Done},
+				stopped: Done,
+			}
 			s := serve(t, w)
 			w.looking = func() { ends(w, s) }
 			if got := s.Start(ctx, StartCommand{Launch: true}); got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
@@ -87,8 +107,13 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 // is, and no connection check begins.
 func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 	ctx := context.Background()
-	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, start: capability.ConnectionAnswer{Status: Done},
-		halting: make(chan struct{}), halted: make(chan struct{})}
+	w := &world{
+		stop:    capabilityport.ConnectionAnswer{Status: Done},
+		stopped: Done,
+		start:   capabilityport.ConnectionAnswer{Status: Done},
+		halting: make(chan struct{}),
+		halted:  make(chan struct{}),
+	}
 	s := serve(t, w)
 	ended := make(chan *StopResult, 1)
 	go func() {
@@ -124,7 +149,11 @@ func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 // A Stop finds the start of the owner's own click, however far it got.
 func TestAStopWithdrawsAStart(t *testing.T) {
 	ctx := context.Background()
-	w := &world{starting: make(chan struct{}), stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	w := &world{
+		starting: make(chan struct{}),
+		stop:     capabilityport.ConnectionAnswer{Status: Done},
+		stopped:  Done,
+	}
 	s := serve(t, w)
 	ended := make(chan connection.Outcome, 1)
 	go func() {
@@ -159,8 +188,14 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 		"connect refused last": {func(w *world) { w.start.Status = Refused }, connect, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, document: withClient(first()), saves: saved("tunnel").With("revision", 3.0),
-				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
+			w := &world{
+				key:      capabilityport.KeyAnswer{Status: Done},
+				start:    capabilityport.ConnectionAnswer{Status: Done},
+				document: withClient(first()),
+				saves:    saved("tunnel").With("revision", 3.0),
+				stop:     capabilityport.ConnectionAnswer{Status: Done},
+				stopped:  Refused,
+			}
 			row.change(w)
 			s := serve(t, w)
 			s.Stop(ctx, StopCommand{By: connection.Owner})
@@ -179,7 +214,7 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 // told of no Connect. One that is not admitted does nothing at all.
 func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 	ctx := context.Background()
-	w := &world{start: capability.ConnectionAnswer{Status: Done}}
+	w := &world{start: capabilityport.ConnectionAnswer{Status: Done}}
 	s := serve(t, w)
 	if got := s.Start(ctx, StartCommand{Resume: true}); got.Status != Done {
 		t.Fatal(got)
@@ -202,10 +237,19 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 		"connect": func(s *Capability) { s.Connect(ctx, windowCommand()) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{key: capability.KeyAnswer{Status: Done}, document: withClient(first()), saves: saved("tunnel").With("revision", 3.0),
-				starting: make(chan struct{}), lateAfter: make(chan struct{}),
-				late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"},
-				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
+			w := &world{
+				key:       capabilityport.KeyAnswer{Status: Done},
+				document:  withClient(first()),
+				saves:     saved("tunnel").With("revision", 3.0),
+				starting:  make(chan struct{}),
+				lateAfter: make(chan struct{}),
+				late: &capabilityport.ConnectionAnswer{
+					Status: Unknown,
+					Code:   "S",
+				},
+				stop:    capabilityport.ConnectionAnswer{Status: Done},
+				stopped: Refused,
+			}
 			s := serve(t, w)
 			ended := make(chan struct{})
 			go func() { asks(s); close(ended) }()
@@ -224,8 +268,16 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 func TestAnOwnersStopDuringConnectKeepsItsHold(t *testing.T) {
 	ctx := context.Background()
 
-	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused, starting: make(chan struct{}),
-		lateAfter: make(chan struct{}), late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"}}
+	w := &world{
+		stop:      capabilityport.ConnectionAnswer{Status: Done},
+		stopped:   Refused,
+		starting:  make(chan struct{}),
+		lateAfter: make(chan struct{}),
+		late: &capabilityport.ConnectionAnswer{
+			Status: Unknown,
+			Code:   "S",
+		},
+	}
 	s := serve(t, w)
 	ended := make(chan struct{})
 	go func() { s.Start(ctx, StartCommand{}); close(ended) }()

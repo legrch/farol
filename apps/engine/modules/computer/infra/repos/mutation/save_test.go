@@ -87,7 +87,10 @@ func TestTerminalImmutabilityBindingAndInvalidStorage(t *testing.T) {
 	if err := r.Save(context.Background(), completed(t, s)); err != nil {
 		t.Fatal(err)
 	}
-	denied, _ := s.Refuse(mutation.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})
+	denied, _ := s.Refuse(mutation.Failure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+	})
 	code(t, r.Save(context.Background(), denied), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	code(t, r.Save(context.Background(), s), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	key, _ := recordKey(s.Binding().Identity)
@@ -102,7 +105,10 @@ func TestTerminalImmutabilityBindingAndInvalidStorage(t *testing.T) {
 func TestV1UnsupportedTerminalDoesNotRewriteKnownRecord(t *testing.T) {
 	r, m, s := fixture()
 	admitted(t, r, s)
-	f, err := s.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+	f, err := s.Refuse(mutation.Failure{
+		Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		Source: "authority-store",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

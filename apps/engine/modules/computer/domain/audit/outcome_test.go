@@ -52,14 +52,23 @@ func TestAnAnswerEndsAnOperationAsTheDesktopSaid(t *testing.T) {
 	}
 	for _, each := range recorded.Answers {
 		got := answered(each.Kind, each.Value, each.Rejected)
-		each.check(t, got, got.code != "", map[string]any{"kind": each.Kind, "value": each.Value, "rejected": each.Rejected})
+		each.check(t, got, got.code != "", map[string]any{
+			"kind":     each.Kind,
+			"value":    each.Value,
+			"rejected": each.Rejected,
+		})
 	}
 	got := coded("OPERATION_SYNC_THROW")
 	recorded.Thrown.check(t, got, true, "thrown")
 }
 
 func TestACodeSaysWhatItsListSays(t *testing.T) {
-	for code, want := range map[string]string{"server_error": outcomes["server_error"], "OPERATION_SYNC_THROW": unknown, unmapped: unknown, "not a code": ""} {
+	for code, want := range map[string]string{
+		"server_error":         outcomes["server_error"],
+		"OPERATION_SYNC_THROW": unknown,
+		unmapped:               unknown,
+		"not a code":           "",
+	} {
 		if outcomes[code] != want {
 			t.Error(code, outcomes[code])
 		}
@@ -127,29 +136,89 @@ func TestTheAnswersTheDesktopNamedStaySo(t *testing.T) {
 		return `{"ok":true,"evidence":{"kind":"chatgpt.deep-test-result",` + operation + `,"state":"` + state + `","code":` + code + `}}`
 	}
 	for _, each := range []struct {
-		kind, value, outcome, code string
-		rejected                   bool
+		kind     string
+		value    string
+		outcome  string
+		code     string
+		rejected bool
 	}{
-		{kind: "chatgpt.run-connection-test", value: deep("send_requested", "null"), outcome: done, code: "CHATGPT_SEND_REQUESTED"},
-		{kind: "chatgpt.run-deep-test", value: deep("failed_before_submit", `"CHATGPT_APP_SELECTION_LOST"`), outcome: refused, code: "CHATGPT_APP_SELECTION_LOST"},
-		{kind: "chatgpt.run-deep-test", value: deep("outcome_unknown", `"CHATGPT_APP_SELECTION_LOST"`), outcome: unknown, code: "CHATGPT_APP_SELECTION_LOST"},
-		{value: `{"status":"outcome_unknown","reason":"helper_lifetime_unknown"}`, outcome: unknown, code: "helper_lifetime_unknown"},
+		{
+			kind:    "chatgpt.run-connection-test",
+			value:   deep("send_requested", "null"),
+			outcome: done,
+			code:    "CHATGPT_SEND_REQUESTED",
+		},
+		{
+			kind:    "chatgpt.run-deep-test",
+			value:   deep("failed_before_submit", `"CHATGPT_APP_SELECTION_LOST"`),
+			outcome: refused,
+			code:    "CHATGPT_APP_SELECTION_LOST",
+		},
+		{
+			kind:    "chatgpt.run-deep-test",
+			value:   deep("outcome_unknown", `"CHATGPT_APP_SELECTION_LOST"`),
+			outcome: unknown,
+			code:    "CHATGPT_APP_SELECTION_LOST",
+		},
+		{
+			value:   `{"status":"outcome_unknown","reason":"helper_lifetime_unknown"}`,
+			outcome: unknown,
+			code:    "helper_lifetime_unknown",
+		},
 		{value: `{"ok":true,"code":"helper_lifetime_unknown"}`, outcome: unknown, code: "helper_lifetime_unknown"},
-		{value: `{"status":"refused","code":"PROCESS_PREPARATION_DEADLINE"}`, outcome: refused, code: "PROCESS_PREPARATION_DEADLINE"},
-		{value: `{"status":"unknown","code":"PROCESS_PREPARATION_DEADLINE"}`, outcome: unknown, code: "PROCESS_PREPARATION_DEADLINE"},
+		{
+			value:   `{"status":"refused","code":"PROCESS_PREPARATION_DEADLINE"}`,
+			outcome: refused,
+			code:    "PROCESS_PREPARATION_DEADLINE",
+		},
+		{
+			value:   `{"status":"unknown","code":"PROCESS_PREPARATION_DEADLINE"}`,
+			outcome: unknown,
+			code:    "PROCESS_PREPARATION_DEADLINE",
+		},
 		{value: `{"status":"refused","code":"OPERATION_FAILED"}`, outcome: refused, code: "OPERATION_FAILED"},
 		{value: `{"ok":false,"error":"UPDATE_NETWORK_FAILURE"}`, outcome: failed, code: "UPDATE_NETWORK_FAILURE"},
 		{value: `{"ok":false,"error":"?"}`, outcome: unknown, code: unmapped},
 		{kind: "computer_shell_read", value: `{"status":"ok","data":{"state":"running"}}`, outcome: done},
 		{kind: "computer_shell_cancel", value: `{"status":"ok","data":{"status":"requested"}}`, outcome: done},
 		{value: `{"status":"ok","data":{"state":"running"}}`, outcome: pending},
-		{kind: "computer_shell_read", value: `{"status":"ok","code":"PROCESS_OUTCOME_UNKNOWN","data":{"state":"running"}}`, outcome: unknown, code: "PROCESS_OUTCOME_UNKNOWN"},
-		{value: `{"kind":"completed","code":"PHYSICAL_SEND_ACKNOWLEDGED"}`, rejected: true, outcome: unknown, code: "PHYSICAL_SEND_ACKNOWLEDGED"},
+		{
+			kind:    "computer_shell_read",
+			value:   `{"status":"ok","code":"PROCESS_OUTCOME_UNKNOWN","data":{"state":"running"}}`,
+			outcome: unknown,
+			code:    "PROCESS_OUTCOME_UNKNOWN",
+		},
+		{
+			value:    `{"kind":"completed","code":"PHYSICAL_SEND_ACKNOWLEDGED"}`,
+			rejected: true,
+			outcome:  unknown,
+			code:     "PHYSICAL_SEND_ACKNOWLEDGED",
+		},
 		{value: `{}`, rejected: true, outcome: unknown, code: outcomeUnknown},
-		{value: `{"code":"CONNECTOR_STOP_UNCONFIRMED"}`, rejected: true, outcome: unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
-		{value: `{"code":"COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED"},
-		{value: `{"code":"COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED"},
-		{value: `{"code":"COMPUTER_MCP_LIFECYCLE_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_LIFECYCLE_UNVERIFIED"},
+		{
+			value:    `{"code":"CONNECTOR_STOP_UNCONFIRMED"}`,
+			rejected: true,
+			outcome:  unknown,
+			code:     "CONNECTOR_STOP_UNCONFIRMED",
+		},
+		{
+			value:    `{"code":"COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED","state":"outcome_unknown"}`,
+			rejected: true,
+			outcome:  unknown,
+			code:     "COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED",
+		},
+		{
+			value:    `{"code":"COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED","state":"outcome_unknown"}`,
+			rejected: true,
+			outcome:  unknown,
+			code:     "COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED",
+		},
+		{
+			value:    `{"code":"COMPUTER_MCP_LIFECYCLE_UNVERIFIED","state":"outcome_unknown"}`,
+			rejected: true,
+			outcome:  unknown,
+			code:     "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
+		},
 		{value: `{"status":0}`, outcome: unknown, code: unmapped},
 		{value: `{"status":999}`, outcome: unknown, code: unmapped},
 		{value: `{"status":200.5}`, outcome: unknown, code: unmapped},
@@ -171,8 +240,16 @@ func TestTheAnswersTheDesktopNamedStaySo(t *testing.T) {
 		{value: `{"ok":false}`, outcome: unknown, code: resultUnconfirmed},
 		{value: `{"code":"backend_child_closed"}`, outcome: unknown, code: "backend_child_closed"},
 		{value: `{"code":"backend_requested_clean_exit"}`, outcome: done, code: "backend_requested_clean_exit"},
-		{value: `{"code":"backend_requested_clean_exit","state":"pending"}`, outcome: pending, code: "backend_requested_clean_exit"},
-		{value: `{"code":"backend_requested_clean_exit","state":"outcome_unknown"}`, outcome: unknown, code: "backend_requested_clean_exit"},
+		{
+			value:   `{"code":"backend_requested_clean_exit","state":"pending"}`,
+			outcome: pending,
+			code:    "backend_requested_clean_exit",
+		},
+		{
+			value:   `{"code":"backend_requested_clean_exit","state":"outcome_unknown"}`,
+			outcome: unknown,
+			code:    "backend_requested_clean_exit",
+		},
 		{value: `{"outcome":"SAFE_TO_APPLY"}`, outcome: unknown},
 		{value: `{"ok":false,"error":{"name":"AbortError"}}`, outcome: unknown, code: "unconfirmed"},
 		{value: `{"ok":false,"error":{"code":"ABORT_ERR","name":"AbortError"}}`, outcome: unknown, code: "unconfirmed"},
@@ -198,7 +275,11 @@ func TestTheAnswersTheDesktopNamedStaySo(t *testing.T) {
 
 // A code that says unknown or pending outweighs the outcome stated beside it.
 func TestAStatedOutcomeYieldsToAnUncertainCode(t *testing.T) {
-	for code, want := range map[string]string{"backend_child_closed": unknown, "PROCESS_COMPLETION_PENDING": pending, "backend_requested_clean_exit": done} {
+	for code, want := range map[string]string{
+		"backend_child_closed":         unknown,
+		"PROCESS_COMPLETION_PENDING":   pending,
+		"backend_requested_clean_exit": done,
+	} {
 		if got, strange := recordable(verdict{done, code}, true); got != (verdict{want, code}) || strange {
 			t.Error(code, got, strange)
 		}

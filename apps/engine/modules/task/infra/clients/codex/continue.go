@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -16,13 +16,13 @@ import (
 // ended: completed, failed or interrupted.
 // The owning Task service must first persist a new intent with higher-epoch
 // admission and a new Farol turn. This producer never mints or advances either.
-func (c *Client) Continue(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Continue(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	return c.continueTurn(parent, d, progress, nil)
 }
 
 // prepare stages observed follow-up metadata inside the same dispatch gate. It
 // never publishes a partial new lineage or makes a second provider call.
-func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
+func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
 	if !c.selection.FullShell || !c.followup.valid(c.selection) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
@@ -72,7 +72,10 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if err != nil {
 		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
 	}
-	m, err := c.rpc(ctx, "thread/read", map[string]any{"threadId": i.Expected.ThreadID, "includeTurns": false})
+	m, err := c.rpc(ctx, "thread/read", map[string]any{
+		"threadId":     i.Expected.ThreadID,
+		"includeTurns": false,
+	})
 	if err != nil {
 		return refused("CODEX_PARENT_UNAVAILABLE"), nil
 	}
@@ -92,8 +95,12 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	// Loading subscribes this connection but starts no turn. Even a lost
 	// reply leaves a handed off task with no work sent.
 	m, err = c.mutationRPC(ctx, "thread/resume", map[string]any{
-		"threadId": i.Expected.ThreadID, "excludeTurns": true, "cwd": i.Binding.Writer.Path,
-		"model": i.Binding.Model, "sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy,
+		"threadId":       i.Expected.ThreadID,
+		"excludeTurns":   true,
+		"cwd":            i.Binding.Writer.Path,
+		"model":          i.Binding.Model,
+		"sandbox":        c.selection.Sandbox,
+		"approvalPolicy": c.selection.ApprovalPolicy,
 	}, i, qualified)
 	if resumed, matches := c.selection.checkedThread(m); err != nil || !matches || resumed != i.Expected.ThreadID {
 		return c.unanswered(errNotWritten, i, i.Expected)
@@ -131,7 +138,11 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if err := c.current(ctx, qualified.epoch); err != nil {
 		return uncertain()
 	}
-	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: ref,
+		Lifecycle: task.Running,
+	}, nil
 }
 
 // followupTurns checks the exact descending prefix, not an arbitrary matching
@@ -142,7 +153,13 @@ func (c *Client) followupTurns(ctx context.Context, parent, started task.Referen
 	if started != (task.Reference{}) {
 		limit = 2
 	}
-	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": parent.ThreadID, "cursor": nil, "limit": limit, "sortDirection": "desc", "itemsView": "notLoaded"})
+	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{
+		"threadId":      parent.ThreadID,
+		"cursor":        nil,
+		"limit":         limit,
+		"sortDirection": "desc",
+		"itemsView":     "notLoaded",
+	})
 	if err != nil {
 		return task.Unknown, false
 	}

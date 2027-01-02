@@ -15,7 +15,12 @@ const resume = "computer.resume.signal"
 const launched = `"environment":"e","buildEnvironment":"b","previousRunClean":true,"mayStart":true`
 
 func TestAKindTellsItsOwner(t *testing.T) {
-	bare := connectioncap.LaunchCommand{Environment: "e", BuildEnvironment: "b", PreviousRunClean: true, MayStart: true}
+	bare := connectioncap.LaunchCommand{
+		Environment:      "e",
+		BuildEnvironment: "b",
+		PreviousRunClean: true,
+		MayStart:         true,
+	}
 	successor := bare
 	successor.Successor, successor.Restarts = true, connector.Restarts{1, math.MaxInt64}
 	for name, row := range map[string]struct {
@@ -40,7 +45,13 @@ func TestAKindTellsItsOwner(t *testing.T) {
 
 func TestARunAnswersItsCodeAndOutcome(t *testing.T) {
 	body := `{"kind":"launch","launch":{` + launched + `}}`
-	owner := &recorder{outcome: connection.Outcome{Status: connectioncap.Unknown, Code: "CODE"}, run: "unknown"}
+	owner := &recorder{
+		outcome: connection.Outcome{
+			Status: connectioncap.Unknown,
+			Code:   "CODE",
+		},
+		run: "unknown",
+	}
 	answers(t, call(t, served(t, owner), resume, "operation", body), `{"status":"unknown","code":"CODE","outcome":"unknown"}`)
 }
 
@@ -50,11 +61,23 @@ func TestALaunchAnswersWhatItFoundOfTheFolders(t *testing.T) {
 		found connector.LaunchWithdrawal
 		want  string
 	}{
-		{connector.LaunchWithdrawal{Status: connectioncap.Done, Settled: true, Withdrawn: true}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
-		{connector.LaunchWithdrawal{Status: connectioncap.Refused, Code: "CODE", Drifts: []folder.Drift{folder.Different, folder.Unmeasured}, Vanished: 2},
+		{connector.LaunchWithdrawal{
+			Status:    connectioncap.Done,
+			Settled:   true,
+			Withdrawn: true,
+		}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
+		{connector.LaunchWithdrawal{
+			Status:   connectioncap.Refused,
+			Code:     "CODE",
+			Drifts:   []folder.Drift{folder.Different, folder.Unmeasured},
+			Vanished: 2,
+		},
 			`{"drifts":["different-object","unmeasured"],"vanished":2,"withdrawn":false,"code":"CODE"}`},
 	} {
-		owner := &recorder{run: "skipped", folders: &row.found}
+		owner := &recorder{
+			run:     "skipped",
+			folders: &row.found,
+		}
 		answers(t, call(t, served(t, owner), resume, "operation", `{"kind":"launch","launch":{`+launched+`}}`),
 			`{"status":"done","outcome":"skipped","folders":`+row.want+`}`)
 	}

@@ -119,7 +119,10 @@ func TestAFailedWriteOfTheKeyIsNotDone(t *testing.T) {
 func TestAKeyFenceRequiresTheDisplayedComputerAtTheWriter(t *testing.T) {
 	records, file := credentialRecords(t)
 	before := file.saved
-	got := records.Record(t.Context(), request.KeyBegun(&connector.KeyBinding{Revision: before.Count("revision"), ComputerID: "another"}))
+	got := records.Record(t.Context(), request.KeyBegun(&connector.KeyBinding{
+		Revision:   before.Count("revision"),
+		ComputerID: "another",
+	}))
 	if got.Status != connector.RecordRefused || file.saved != before {
 		t.Fatal(got.Status, got.Code)
 	}
@@ -135,7 +138,10 @@ func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory)
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
@@ -150,7 +156,10 @@ func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory)
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Deps{
+		Documents: file,
+		NewID:     func() string { return folderA },
+	})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -169,21 +178,47 @@ func TestEveryFolderChangeIsOneOfTheSettingsOwners(t *testing.T) {
 			t.Fatal(label, recorded.Status, recorded.Code)
 		}
 	}
-	identity := authority.RootIdentity{Device: "1", Inode: "40"}
-	done("add", out.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: "00000000-0000-4000-8000-0000000000aa", Root: "/farol-folders/new",
-		Label: "new", Home: "/farol-folders/home", Access: authority.ReadAccess, RootIdentity: &identity})))
+	identity := authority.RootIdentity{
+		Device: "1",
+		Inode:  "40",
+	}
+	done("add", out.Record(ctx, request.Added(settings.AddCommand{
+		WorkspaceID:  "00000000-0000-4000-8000-0000000000aa",
+		Root:         "/farol-folders/new",
+		Label:        "new",
+		Home:         "/farol-folders/home",
+		Access:       authority.ReadAccess,
+		RootIdentity: &identity,
+	})))
 	state, err := settings.Read(file.saved)
 	if err != nil || len(state.Computer.Workspaces) != 4 {
 		t.Fatal(err)
 	}
-	done("bind", out.Record(ctx, request.Bound(settings.BindCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b",
-		ExpectedRevision: state.Revision, ExpectedRoot: "/farol-folders/b", RootIdentity: authority.RootIdentity{Device: "1", Inode: "20"}})))
+	done("bind", out.Record(ctx, request.Bound(settings.BindCommand{
+		WorkspaceID:      "00000000-0000-4000-8000-00000000000b",
+		ExpectedRevision: state.Revision,
+		ExpectedRoot:     "/farol-folders/b",
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "20",
+		},
+	})))
 	state, err = settings.Read(file.saved)
 	if err != nil {
 		t.Fatal(err)
 	}
-	done("check", out.Record(ctx, request.Checked(settings.CheckCommand{WorkspaceID: folderA, Expected: state.Evidence(state.Folder(folderA)), ExpectedGeneration: file.saved.Count("computer.generation"),
-		BuildID: strings.Repeat("a", 64), RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Success: true, At: "2026-10-04T09:00:00.000Z"})))
+	done("check", out.Record(ctx, request.Checked(settings.CheckCommand{
+		WorkspaceID:        folderA,
+		Expected:           state.Evidence(state.Folder(folderA)),
+		ExpectedGeneration: file.saved.Count("computer.generation"),
+		BuildID:            strings.Repeat("a", 64),
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+		Success: true,
+		At:      "2026-10-04T09:00:00.000Z",
+	})))
 	revision := file.saved.Count("revision") + 1
 	refused := out.Record(ctx, request.Verified(settings.VerifyCommand{WorkspaceID: folderA}, &revision))
 	if refused.Status != connector.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
@@ -199,8 +234,13 @@ func TestAWithdrawalWritesNothingAfterQuit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := state.Computer.Workspaces[0]
-	gone := []settings.Observation{{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
-		AccessCheck: w.AccessCheck, Verified: state.Step.Verified}}
+	gone := []settings.Observation{{
+		WorkspaceID:  w.WorkspaceID,
+		Root:         w.Root,
+		RootIdentity: *w.RootIdentity,
+		AccessCheck:  w.AccessCheck,
+		Verified:     state.Step.Verified,
+	}}
 	writes := file.writes
 	closed := out.Record(ctx, request.Withdrawn(gone, true))
 	if closed.Status != connector.RecordRefused || closed.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || file.writes != writes {
@@ -227,8 +267,13 @@ func TestTheResumesWithdrawalTakesTheChecksAway(t *testing.T) {
 	if w.AccessCheck == nil {
 		t.Fatal("the row holds no check")
 	}
-	command := settings.CheckCommand{WorkspaceID: w.WorkspaceID, Expected: state.Evidence(&w), ExpectedGeneration: state.Computer.Generation,
-		BuildID: strings.Repeat("a", 64), RootIdentity: *w.RootIdentity}
+	command := settings.CheckCommand{
+		WorkspaceID:        w.WorkspaceID,
+		Expected:           state.Evidence(&w),
+		ExpectedGeneration: state.Computer.Generation,
+		BuildID:            strings.Repeat("a", 64),
+		RootIdentity:       *w.RootIdentity,
+	}
 	recorded := out.Record(ctx, request.Checked(command))
 	if recorded.Status != connector.RecordDone || recorded.Document.Count("revision") != state.Revision+1 {
 		t.Fatal(recorded.Status, recorded.Code)
@@ -287,9 +332,12 @@ func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {
 	}
 	save(owner.Record(ctx, request.Tunnel("tunnel_fixture")))
 	save(owner.Record(ctx, request.Credential(connector.CredentialStored)))
-	save(owner.Record(ctx, request.Client(connector.ClientSelection{ExecutablePath: "/opt/tunnel-client",
-		ExecutableSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Version: "1.0.0",
-		Protocol: "openai-tunnel-client/v1"}, time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC))))
+	save(owner.Record(ctx, request.Client(connector.ClientSelection{
+		ExecutablePath:   "/opt/tunnel-client",
+		ExecutableSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Version:          "1.0.0",
+		Protocol:         "openai-tunnel-client/v1",
+	}, time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC))))
 	save(owner.Record(ctx, request.Runtime(connector.RuntimeObservation{State: connector.RuntimeReady,
 		RuntimeGeneration:  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
 		ComputerGeneration: out.Current(ctx).Count("computer.generation"),

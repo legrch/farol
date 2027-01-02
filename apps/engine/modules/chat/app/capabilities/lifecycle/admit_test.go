@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -42,7 +42,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	if j.count() != 1 {
 		t.Fatal("invalid admission wrote journal")
 	}
-	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
+	if err := h.WithCurrent(context.Background(), func(c *capabilityport.CurrentTurn) error {
 		c.Binding.TaskID = "mutated"
 		c.Turn.Phase = turn.Delivered
 		return nil
@@ -55,7 +55,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
-	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, domain.ErrLifecycleMismatch) {
+	if err := forged.WithCurrent(context.Background(), func(*capabilityport.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, domain.ErrLifecycleMismatch) {
 		t.Fatal(err)
 	}
 }

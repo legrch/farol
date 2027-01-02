@@ -18,8 +18,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	chatport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	chatrepoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
@@ -30,13 +30,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	computerrepoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -47,21 +47,28 @@ import (
 )
 
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+var chatRoot = journal.Root{
+	Device:   1,
+	Inode:    3,
+	OwnerUID: 501,
+}
 
 type chatComputerJournal struct {
 	revision uint64
-	entries  []chatport.JournalEntry
+	entries  []chatrepoport.JournalEntry
 	fail     string
 	// hook runs once, inside the next commit.
 	hook func()
 }
 
-func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatport.JournalHead, error) {
-	return &chatport.JournalHead{Scope: s, Root: chatRoot}, nil
+func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatrepoport.JournalHead, error) {
+	return &chatrepoport.JournalHead{
+		Scope: s,
+		Root:  chatRoot,
+	}, nil
 }
 
-func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
+func (j *chatComputerJournal) Commit(_ context.Context, w chatrepoport.JournalWrite) (*chatrepoport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -74,7 +81,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite)
 	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &chatport.JournalReceipt{Write: w}, nil
+	return &chatrepoport.JournalReceipt{Write: w}, nil
 }
 
 // No case here retires through the scripted journal.
@@ -108,26 +115,69 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: view, ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
+		return browser.PreparedReply{
+			Readiness: "ready",
+			Saved:     state == "bound",
+			Binding: turn.Binding{
+				Reservation: r.Lease,
+				Document: turn.Document{
+					ProviderState:      turn.ProviderState(state),
+					ViewID:             view,
+					ViewGeneration:     r.Lease.Generation,
+					DocumentGeneration: r.Lease.Generation,
+					ConversationID:     cid,
+				},
+			},
+		}, nil
 	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
 		fact := func(value string) selection.ControlFact {
-			return selection.ControlFact{Value: value, Literal: value, Source: "public-control"}
+			return selection.ControlFact{
+				Value:   value,
+				Literal: value,
+				Source:  "public-control",
+			}
 		}
 		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{
+			Account:  p.account,
+			Binding:  r.Binding,
+			Pinned:   r.Requested,
+			Required: r.Required,
+			Observed: selection.Facts{
+				Model:            fact(r.Requested.ModelID),
+				Effort:           fact(r.Requested.Effort),
+				Mode:             fact(r.Requested.Mode),
+				Connector:        connector,
+				ObservedAtMillis: 1,
+			},
+			IntentDigest:       r.IntentDigest,
+			EvidenceID:         "proof-" + r.Binding.Reservation.Identity.OperationID,
+			PreviousUserTurnID: r.PreviousUserTurnID,
+			PreviousReplyID:    r.PreviousReplyID,
+		}}, nil
 	case browser.SendCommand:
 		p.sends++
 		p.prompt = r.Prompt
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+		return browser.SentReply{
+			Binding:        r.Binding,
+			VerificationID: r.Verification.EvidenceID,
+			Status:         "submitted",
+		}, nil
 	case browser.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
+		e := browser.Observation{
+			Binding:          r.Binding,
+			Sequence:         r.AfterSequence + 1,
+			ObservedAtMillis: 1,
+			UserTurnID:       "user-" + r.Binding.Reservation.Identity.TurnID,
+			ReplyID:          "reply-" + r.Binding.Reservation.Identity.TurnID,
+		}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -153,7 +203,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 
 type chatComputerFixture struct {
 	ingress  *container.ChatIngress
-	service  *lifecycle.Capability
+	service  *lifecyclecap.Capability
 	records  *chatComputerJournal
 	physical *chatComputerPhysical
 }
@@ -162,43 +212,100 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
 	physical := &chatComputerPhysical{}
-	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatComputerClock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{
+		ProfileID:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, physical, chatComputerClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, resultrepo.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := &chatComputerJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          records,
+		Browser:          adapter,
+		Results:          retained,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := container.NewChatIngress(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := container.NewChatIngress(service, wire.Context{
+		ProfileId:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatComputerFixture{ingress: ingress, service: service, records: records, physical: physical}
+	return &chatComputerFixture{
+		ingress:  ingress,
+		service:  service,
+		records:  records,
+		physical: physical,
+	}
 }
 
 func chatComputerInput(tools bool) wire.ChatCreate {
-	chosen := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
+	chosen := wire.BrowserSelection{
+		Provider:     "farol",
+		Alias:        "chatgpt",
+		AccountId:    "controlled-account",
+		ModelId:      "controlled-model",
+		Effort:       "low",
+		Mode:         "standard",
+		ToolsEnabled: tools,
+	}
 	if tools {
 		chosen.ConnectorId = "connector"
 		chosen.ConnectorGrantId = "grant"
 	}
-	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: chosen, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: chosen}}
+	return wire.ChatCreate{
+		Required: wire.BrowserRequiredControls{
+			Model:     true,
+			Effort:    true,
+			Mode:      true,
+			Connector: tools,
+		},
+		SessionId: "session",
+		Prompt:    "Controlled useful conversation",
+		Selection: chosen,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      strings.Repeat("a", 64),
+			TranslationId:     "configured",
+			Resolved:          chosen,
+		},
+	}
 }
 
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
-	command := turnsvc.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
+	command := turnsvc.CreateCommand{
+		OperationID: operation,
+		SessionID:   input.SessionId,
+		Previous:    input.PreviousHandle,
+		Prompt:      input.Prompt,
+	}
 	// The members of the wire have the names of the fields of the command.
-	for from, to := range map[any]any{&input.Required: &command.Required, &input.Selection: &command.Selection, &input.Resolution: &command.Resolution} {
+	for from, to := range map[any]any{
+		&input.Required:   &command.Required,
+		&input.Selection:  &command.Selection,
+		&input.Resolution: &command.Resolution,
+	} {
 		raw, err := json.Marshal(from)
 		if err != nil {
 			return nil, err
@@ -212,7 +319,21 @@ func createTurn(ctx context.Context, chat *container.ChatIngress, operation stri
 		return nil, err
 	}
 	b := out.Binding
-	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
+	return &wire.ChatHandle{
+		HandleId: out.Handle,
+		Binding: wire.ChatTurnBinding{
+			ProfileId:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+			OwnerId:           b.OwnerID,
+			SessionId:         b.SessionID,
+			TaskId:            b.TaskID,
+			TaskEpoch:         envelope.Decimal(b.TaskEpoch),
+			ParticipantId:     b.ParticipantID,
+			TurnId:            b.TurnID,
+			OperationId:       b.OperationID,
+			TurnGeneration:    envelope.Decimal(b.TurnGeneration),
+		},
+	}, nil
 }
 
 // heldTurn is a retained turn: its handle and the live turns it is one of.
@@ -227,7 +348,10 @@ func (h heldTurn) Send(ctx context.Context) error {
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{
+		Handle:         h.id,
+		DeadlineMillis: deadline,
+	})
 	return err
 }
 
@@ -256,7 +380,10 @@ func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+		Handle:   h.id,
+		ResultID: resultID,
+	})
 	return err
 }
 
@@ -373,13 +500,13 @@ func (s *chatComputerStore) RevokeParticipant(_ context.Context, id string) erro
 	return nil
 }
 
-func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, computerport.WithdrawOriginalStopParticipantParams) error {
+func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, computerrepoport.WithdrawOriginalStopParticipantParams) error {
 	return errors.New("unexpected original stop")
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
-func (s *chatComputerStore) StopStatus(context.Context) (access.StopState, error) {
-	return access.StopState{}, nil
+func (s *chatComputerStore) StopStatus(context.Context) (accessrepo.StopState, error) {
+	return accessrepo.StopState{}, nil
 }
 
 // StopRestricted is the connector Close view of the same fresh Stop custody.
@@ -388,31 +515,39 @@ func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
 	return state.Restricted, err
 }
 
-func (s *chatComputerStore) Status(context.Context) (access.Status, error) {
+func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 	if hook := s.onStatus; hook != nil {
 		s.onStatus = nil
 		hook()
 	}
 	if s.fault == "status-after" && s.admits > 0 {
-		return access.Status{}, errors.New("controlled status unavailable")
+		return accessrepo.Status{}, errors.New("controlled status unavailable")
 	}
-	return access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
+	return accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      s.approval.Generation,
+		ApprovalPresent: true,
+	}, nil
 }
 
-func (*chatComputerStore) UpdateApproval(context.Context, computerport.ApprovalParams) error {
+func (*chatComputerStore) UpdateApproval(context.Context, computerrepoport.ApprovalParams) error {
 	return errors.New("unexpected publication")
 }
 
-func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	return inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	return inspect(accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      a.Generation,
+		ApprovalPresent: true,
+	}, &a)
 }
 
-func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, computerport.ApprovalParams, func(func() error) error) error {
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, computerrepoport.ApprovalParams, func(func() error) error) error {
 	return errors.New("unexpected renewal")
 }
 
-func (s *chatComputerStore) Admit(ctx context.Context, p computerport.ParticipantParams) (*authority.Participant, error) {
+func (s *chatComputerStore) Admit(ctx context.Context, p computerrepoport.ParticipantParams) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || p.Revision != s.revision {
 		return nil, errors.New("controlled stale revision")
@@ -436,7 +571,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, p computerport.Participan
 	}
 	switch s.fault {
 	case "unknown":
-		return nil, &access.CommitFailure{Unknown: true}
+		return nil, &accessrepo.CommitFailure{Unknown: true}
 	case "nil":
 		return nil, nil
 	case "crossed":
@@ -452,7 +587,11 @@ func (s *chatComputerStore) Admit(ctx context.Context, p computerport.Participan
 func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
 	t.Helper()
 	ingress, store, native, clock := f.unpublished(t)
-	ingress.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", SettingsRevision: "1", PublishOperationId: "publication"}, store.approval, false)
+	ingress.publish(wire.ComputerAuthorityPublication{
+		StoreRevision:      "1",
+		SettingsRevision:   "1",
+		PublishOperationId: "publication",
+	}, store.approval, false)
 	return ingress, store, native, clock
 }
 
@@ -461,11 +600,43 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
-	approved := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Grants: memorygrants.New(), approval: approved, clock: clock, revision: 1}
+	approved := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    clock.Now().Add(time.Hour),
+	}
+	store := &chatComputerStore{
+		Grants:   memorygrants.New(),
+		approval: approved,
+		clock:    clock,
+		revision: 1,
+	}
 	store.PutApproval(approved)
 	native := &computerWorkspaceFixture{}
-	ingress := withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
+	ingress := withClaims(&ComputerIngress{
+		store:  store,
+		native: native,
+		clock:  clock,
+		peer: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+		ownerID:    "owner",
+		computerID: "computer",
+	})
 	ingress.attachChat(t, f.service)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
@@ -510,7 +681,12 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *Compu
 		cancel()
 		t.Fatal(err)
 	}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "chat-computer",
+		ProfileID:  "profile",
+		Generation: "backend",
+		Methods:    methods,
+	})
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -529,7 +705,12 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *Compu
 			t.Error("CPU chat/computer server did not close")
 		}
 	})
-	p := &taskfixture.TaskWireTestPeer{T: t, In: send, Out: receive, Scope: f.ingress.Peer()}
+	p := &taskfixture.TaskWireTestPeer{
+		T:     t,
+		In:    send,
+		Out:   receive,
+		Scope: f.ingress.Peer(),
+	}
 	r := p.Call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
@@ -557,7 +738,13 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
-		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
+		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{
+			Publication:  receipt,
+			SessionId:    "session",
+			TaskId:       "task",
+			TurnId:       "turn",
+			WorkspaceIds: []string{p.metadata.WorkspaceID},
+		})
 	}
 	out, err := admit("admit-replaced", *replaced)
 	var refused *failure.Error
@@ -614,7 +801,7 @@ func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal("a refused composition shared its Chat host", err)
 	}
-	if parent.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
+	if parentpeer.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
 		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }

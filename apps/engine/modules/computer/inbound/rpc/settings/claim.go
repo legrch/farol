@@ -25,7 +25,10 @@ func once(claim func(string) error, served invocation.Served) invocation.Served 
 			if request.OperationID != "" {
 				switch err := claim(request.OperationID); {
 				case errors.Is(err, fence.ErrReused):
-					return &envelope.Outcome{Status: "refused", Code: codeRepeated}, nil
+					return &envelope.Outcome{
+						Status: "refused",
+						Code:   codeRepeated,
+					}, nil
 				case err != nil:
 					return envelope.InvalidRequest()
 				}

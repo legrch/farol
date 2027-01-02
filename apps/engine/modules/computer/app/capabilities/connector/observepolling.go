@@ -3,12 +3,12 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func (c *Capability) ObservePolling(ctx context.Context, query client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
+func (c *Capability) ObservePolling(ctx context.Context, query clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
 	if ctx == nil {
 		return nil, failure()
 	}
@@ -18,7 +18,7 @@ func (c *Capability) ObservePolling(ctx context.Context, query client.ConnectorP
 			return nil, failure()
 		}
 	}
-	var result *client.ConnectorPolling
+	var result *clientport.ConnectorPolling
 	err := c.withCurrent(ctx, func(binding *authority.Binding) error {
 		if binding == nil {
 			return failure()
@@ -28,7 +28,13 @@ func (c *Capability) ObservePolling(ctx context.Context, query client.ConnectorP
 			return failure()
 		}
 		state, age := connector.JudgePolling(query.LastSuccessMillis, uint64(now))
-		result = &client.ConnectorPolling{State: string(state), ObservedAtMillis: uint64(now), Cycles: pollingCopy(query.Cycles), Errors: pollingCopy(query.Errors), AgeSeconds: age}
+		result = &clientport.ConnectorPolling{
+			State:            string(state),
+			ObservedAtMillis: uint64(now),
+			Cycles:           pollingCopy(query.Cycles),
+			Errors:           pollingCopy(query.Errors),
+			AgeSeconds:       age,
+		}
 		return nil
 	})
 	if err != nil {
@@ -46,6 +52,6 @@ func pollingCopy(value *uint64) *uint64 {
 }
 
 // ObservePolling is the owner's polling observation of one slot.
-func (s Session[A]) ObservePolling(ctx context.Context, attachment A, query client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
+func (s Session[A]) ObservePolling(ctx context.Context, attachment A, query clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
 	return s.owner(attachment).ObservePolling(ctx, query)
 }

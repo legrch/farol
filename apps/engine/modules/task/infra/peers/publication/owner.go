@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 const (
@@ -28,20 +28,20 @@ type Owners struct {
 	// of the file and the witness of its interrupt. Without one, nil or false,
 	// the proof of the remembered read stands. It speaks of the Codex of the
 	// settings, so it is asked of a read of the saved route alone.
-	Measured func() (executableSHA256 string, interrupt codex.InterruptSchemaWitness, held bool)
+	Measured func() (executableSHA256 string, interrupt codexclient.InterruptSchemaWitness, held bool)
 	// Reach gives what finds the shared server for a task of which nothing that
 	// can stop it is remembered. It may be made on its first use. Nil looks for
 	// none.
-	Reach func() (capability.AgentReach, error)
+	Reach func() (capabilityport.AgentReach, error)
 	// Home is the home of the Codex that Reach finds.
 	Home string
 }
 
-var _ capability.HandoffOwners = Owners{}
+var _ capabilityport.HandoffOwners = Owners{}
 
 // Owner has a grant only for the binding asked. A live one that names no
 // interrupt gives way to the selection that only stops, where that has its proof.
-func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	live := o.live(ctx, binding)
 	if live != nil && live.Capabilities.Cancel {
 		return live, nil
@@ -56,7 +56,7 @@ func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.Ha
 }
 
 // live is nil unless a current route names the binding.
-func (o Owners) live(ctx context.Context, binding task.Binding) *capability.HandoffGrant {
+func (o Owners) live(ctx context.Context, binding task.Binding) *capabilityport.HandoffGrant {
 	grants := o.Grants
 	grants.See, grants.Control = true, true
 	// Asked first: reading the grant makes the scratch folder, which a list or a
@@ -74,7 +74,7 @@ func (o Owners) live(ctx context.Context, binding task.Binding) *capability.Hand
 // stopOnly is nil without a remembered read of the binding and the proof of an
 // interrupt for its file and schema. It asks no publication, looks for no Codex
 // and opens no scratch: it works in the one of that read.
-func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.HandoffGrant {
+func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capabilityport.HandoffGrant {
 	if ctx == nil || ctx.Err() != nil || o.Grants.Verifier == nil || o.Grants.Now == nil {
 		return nil
 	}
@@ -84,20 +84,31 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 	if !ok {
 		return nil
 	}
-	read := func(context.Context) (codex.AuthoritySnapshot, error) { return o.cut(binding, from) }
+	read := func(context.Context) (codexclient.AuthoritySnapshot, error) { return o.cut(binding, from) }
 	selected, err := o.cut(binding, from)
 	if err != nil {
 		return nil
 	}
-	selection, construct := codex.ProfileCurrent(codex.SelectionAuthorityOptions{Selected: selected, ReadCurrent: read, Verifier: o.Grants.Verifier(), Now: o.Grants.Now})
+	selection, construct := codexclient.ProfileCurrent(codexclient.SelectionAuthorityOptions{
+		Selected:    selected,
+		ReadCurrent: read,
+		Verifier:    o.Grants.Verifier(),
+		Now:         o.Grants.Now,
+	})
 	authority, err := construct()
 	if err != nil {
 		return nil
 	}
-	return &capability.HandoffGrant{
-		Origin: o.Grants.Publication.Origin(), Selection: selection, Authority: authority,
-		Sandbox: selected.Selection.Sandbox, ApprovalPolicy: selected.Selection.ApprovalPolicy, ExpiresAt: selected.Selection.ExpiresAt,
-		See: true, Control: true, Capabilities: task.Capabilities{Cancel: true},
+	return &capabilityport.HandoffGrant{
+		Origin:         o.Grants.Publication.Origin(),
+		Selection:      selection,
+		Authority:      authority,
+		Sandbox:        selected.Selection.Sandbox,
+		ApprovalPolicy: selected.Selection.ApprovalPolicy,
+		ExpiresAt:      selected.Selection.ExpiresAt,
+		See:            true,
+		Control:        true,
+		Capabilities:   task.Capabilities{Cancel: true},
 	}
 }
 
@@ -109,8 +120,8 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 // none: Codex is written to only under the binding the task was started with. The
 // authority refuses a witness that does not cover the schema, and its verifier
 // measures the file at every use.
-func (o Owners) cut(binding task.Binding, from time.Time) (codex.AuthoritySnapshot, error) {
-	var none codex.AuthoritySnapshot
+func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.AuthoritySnapshot, error) {
+	var none codexclient.AuthoritySnapshot
 	read, made, ok := o.Grants.Retained.of(binding)
 	if !ok || read.Selection.Binding != binding {
 		return none, domain.ErrUnavailable
@@ -125,7 +136,7 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codex.AuthoritySnapsh
 		}
 	}
 	read.Selection.GrantedAt, read.Selection.ExpiresAt, read.Selection.StopOnly = from, from.Add(stopWindow), true
-	switch now := codex.ServerOf(read.Selection.SocketPath); {
+	switch now := codexclient.ServerOf(read.Selection.SocketPath); {
 	case made == saved:
 		// The turn is stopped at the server that listens now, not at the remembered one.
 		read.Selection.Server = now
@@ -134,7 +145,10 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codex.AuthoritySnapsh
 	}
 	// The two are left out here, not found missing: of a lost message or turn
 	// this selection knows nothing, which is not that Codex has none.
-	read.Followup, read.Message, read.Measured = codex.FollowupQualification{}, codex.MessageQualification{}, false
-	read.Interrupt = codex.InterruptQualification{Selection: read.Selection, Witness: proof}
+	read.Followup, read.Message, read.Measured = codexclient.FollowupQualification{}, codexclient.MessageQualification{}, false
+	read.Interrupt = codexclient.InterruptQualification{
+		Selection: read.Selection,
+		Witness:   proof,
+	}
 	return read, nil
 }

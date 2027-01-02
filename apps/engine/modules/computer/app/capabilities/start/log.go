@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -32,7 +32,10 @@ const (
 )
 
 // connectorOperation is one row's subject.
-type connectorOperation struct{ kind, source string }
+type connectorOperation struct {
+	kind   string
+	source string
+}
 
 // connectorEnd is what became of an operation as its row says it. The zero
 // value is one that did what was asked.
@@ -63,8 +66,9 @@ type connectorSample struct {
 // told it, and of which connector.
 type healthTold struct {
 	// gate guards the rest. It is not the log's: a row is written while it is held.
-	gate            gate.Lock
-	runtime, health string
+	gate    gate.Lock
+	runtime string
+	health  string
 }
 
 // beginRow writes the pending row of an operation and answers what writes the
@@ -73,15 +77,32 @@ type healthTold struct {
 // that does not answer holds back no start and no stop.
 func (s *Capability) beginRow(ctx context.Context, operation connectorOperation) func(context.Context, connectorEnd) {
 	id, begun := s.deps.RowID(), s.deps.Now()
-	s.deps.Log.Write(ctx, audit.Own{Source: operation.source, Kind: operation.kind, Outcome: audit.OutcomePending, Lifecycle: &audit.Lifecycle{ID: id, Phase: "started"}})
+	s.deps.Log.Write(ctx, audit.Own{
+		Source:  operation.source,
+		Kind:    operation.kind,
+		Outcome: audit.OutcomePending,
+		Lifecycle: &audit.Lifecycle{
+			ID:    id,
+			Phase: "started",
+		},
+	})
 	// Filled by the first end told; there is no second.
 	ended := make(chan struct{}, 1)
 	return func(ctx context.Context, end connectorEnd) {
 		select {
 		case ended <- struct{}{}:
 			outcome, code := audit.Settled(end.code, end.lost)
-			s.deps.Log.Write(ctx, audit.Own{Source: operation.source, Kind: operation.kind, Outcome: outcome, Code: code, Took: s.deps.Now().Sub(begun),
-				Lifecycle: &audit.Lifecycle{ID: id, Phase: "observed"}})
+			s.deps.Log.Write(ctx, audit.Own{
+				Source:  operation.source,
+				Kind:    operation.kind,
+				Outcome: outcome,
+				Code:    code,
+				Took:    s.deps.Now().Sub(begun),
+				Lifecycle: &audit.Lifecycle{
+					ID:    id,
+					Phase: "observed",
+				},
+			})
 		default:
 		}
 	}
@@ -110,17 +131,26 @@ func (s *Capability) sampled(ctx context.Context, sample connectorSample) {
 	}
 	s.last.health = sample.state
 	outcome, recorded := audit.Settled(code, false)
-	s.deps.Log.Write(ctx, audit.Own{Source: logFarol, Kind: logHealth, Outcome: outcome, Code: recorded, Took: sample.took})
+	s.deps.Log.Write(ctx, audit.Own{
+		Source:  logFarol,
+		Kind:    logHealth,
+		Outcome: outcome,
+		Code:    recorded,
+		Took:    sample.took,
+	})
 }
 
 // row opens the row of a start or a repair and answers what writes its end, or
 // leaves it to a halt where left says so. A start under a key change is part of its
 // caller's change, which has a row of its own.
-func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
+func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func(outcome capabilityport.ConnectionAnswer, left bool) capabilityport.ConnectionAnswer {
 	if intent.Reserved() {
-		return func(outcome capability.ConnectionAnswer, _ bool) capability.ConnectionAnswer { return outcome }
+		return func(outcome capabilityport.ConnectionAnswer, _ bool) capabilityport.ConnectionAnswer { return outcome }
 	}
-	operation := connectorOperation{kind: logStart, source: logOwner}
+	operation := connectorOperation{
+		kind:   logStart,
+		source: logOwner,
+	}
 	if intent.Repairs() {
 		operation.kind = logRepair
 	}
@@ -129,7 +159,7 @@ func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func
 	}
 	kept := context.WithoutCancel(ctx)
 	ended := s.beginRow(kept, operation)
-	return func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
+	return func(outcome capabilityport.ConnectionAnswer, left bool) capabilityport.ConnectionAnswer {
 		if left {
 			s.leaveRow(func(end halting) { ended(kept, haltedEnd(end)) })
 		} else {
@@ -141,8 +171,11 @@ func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func
 
 // startEnd is a start's end as the operations log says it. What was not done is
 // never told without a code: the log reads that as done.
-func startEnd(outcome capability.ConnectionAnswer) connectorEnd {
-	end := connectorEnd{code: outcome.Code, lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
+func startEnd(outcome capabilityport.ConnectionAnswer) connectorEnd {
+	end := connectorEnd{
+		code: outcome.Code,
+		lost: outcome.Attempt != nil && outcome.Attempt.Unknown,
+	}
 	if outcome.Status != connector.RecordDone && end.code == "" {
 		end.code = string(domain.ErrConnectorStart)
 	}
@@ -155,7 +188,10 @@ func haltedEnd(end halting) connectorEnd {
 	if end == haltConfirmed {
 		return connectorEnd{code: string(domain.ErrConnectorStart)}
 	}
-	return connectorEnd{code: string(domain.ErrConnectorUnknown), lost: true}
+	return connectorEnd{
+		code: string(domain.ErrConnectorUnknown),
+		lost: true,
+	}
 }
 
 // leaveRow leaves the end of the row of the attempt under way to a halt. One
@@ -234,6 +270,9 @@ func (s *Capability) haltRow(ctx context.Context, asked order) func(halting) {
 	if source == "" {
 		return func(halting) {}
 	}
-	ended := s.beginRow(ctx, connectorOperation{kind: logStop, source: source})
+	ended := s.beginRow(ctx, connectorOperation{
+		kind:   logStop,
+		source: source,
+	})
 	return func(end halting) { ended(ctx, stopEnd(end)) }
 }

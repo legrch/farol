@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -24,7 +24,10 @@ func TestOnlyTheFencedChangeSettlesAKey(t *testing.T) {
 	}
 	delete(f.answers, "complete")
 	f.calls = nil
-	for label, key := range map[string]string{"another key": firstKey, "no key": ""} {
+	for label, key := range map[string]string{
+		"another key": firstKey,
+		"no key":      "",
+	} {
 		out := configure(t, s, key, nil)
 		want(t, out, connector.RecordRefused, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN")
 		if out.Recovery == nil || len(f.calls) != 0 {
@@ -72,7 +75,7 @@ func TestANewKeySettlesTheFenceOfALostChange(t *testing.T) {
 			configure(t, s, otherKey, nil)
 		},
 		"the release was not written": func(t *testing.T, s *Capability, f *fake) {
-			f.storeErr, f.answers["release"] = repo.CredentialKept, connector.RecordUnknown
+			f.storeErr, f.answers["release"] = repoport.CredentialKept, connector.RecordUnknown
 			configure(t, s, otherKey, nil)
 		},
 	} {
@@ -104,8 +107,8 @@ func TestANewKeySettlesTheFenceOfALostChange(t *testing.T) {
 }
 
 func TestAStandingFenceStaysWhereAnythingElseIsUnknown(t *testing.T) {
-	set := func(path string, value any) func(*fake, *capability.KeyRequest) {
-		return func(f *fake, _ *capability.KeyRequest) { f.document = f.document.With(path, value) }
+	set := func(path string, value any) func(*fake, *capabilityport.KeyRequest) {
+		return func(f *fake, _ *capabilityport.KeyRequest) { f.document = f.document.With(path, value) }
 	}
 	record := func(text string) *document.Object {
 		value, err := document.Decode([]byte(text))
@@ -117,18 +120,18 @@ func TestAStandingFenceStaysWhereAnythingElseIsUnknown(t *testing.T) {
 	}
 	running := `{"state":"%s","runtimeGeneration":"` + runtimeID + `","computerGeneration":3,"buildId":"` + build + `","connectorGeneration":3,"observedAt":"t"}`
 	for name, c := range map[string]struct {
-		change func(*fake, *capability.KeyRequest)
+		change func(*fake, *capabilityport.KeyRequest)
 		code   string
 	}{
-		"no key":                 {func(_ *fake, c *capability.KeyRequest) { c.Key = nil }, "CONNECTOR_RECOVERY_STALE"},
-		"another generation":     {func(_ *fake, c *capability.KeyRequest) { c.Recovery.Generation++ }, "CONNECTOR_RECOVERY_STALE"},
-		"another revision":       {func(_ *fake, c *capability.KeyRequest) { c.Recovery.Revision-- }, "CONNECTOR_RECOVERY_STALE"},
-		"a key nobody holds":     {func(_ *fake, c *capability.KeyRequest) { c.Recovery.TunnelID = &c.TunnelID }, "CONNECTOR_RECOVERY_STALE"},
+		"no key":                 {func(_ *fake, c *capabilityport.KeyRequest) { c.Key = nil }, "CONNECTOR_RECOVERY_STALE"},
+		"another generation":     {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.Generation++ }, "CONNECTOR_RECOVERY_STALE"},
+		"another revision":       {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.Revision-- }, "CONNECTOR_RECOVERY_STALE"},
+		"a key nobody holds":     {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.TunnelID = &c.TunnelID }, "CONNECTOR_RECOVERY_STALE"},
 		"a saved runtime":        {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "ready"))), "CONNECTOR_RECOVERY_STALE"},
 		"an unknown runtime":     {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "outcome_unknown"))), "CONNECTOR_RECOVERY_STALE"},
-		"a running client":       {func(f *fake, _ *capability.KeyRequest) { f.running = true }, "CONNECTOR_STOP_REQUIRED"},
-		"an unresolved start":    {func(f *fake, _ *capability.KeyRequest) { f.unresolved = true }, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
-		"a client that was left": {func(f *fake, _ *capability.KeyRequest) { f.left = true }, "CONNECTOR_ALREADY_RUNNING"},
+		"a running client":       {func(f *fake, _ *capabilityport.KeyRequest) { f.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"an unresolved start":    {func(f *fake, _ *capabilityport.KeyRequest) { f.unresolved = true }, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+		"a client that was left": {func(f *fake, _ *capabilityport.KeyRequest) { f.left = true }, "CONNECTOR_ALREADY_RUNNING"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := lost(t)
@@ -154,7 +157,7 @@ func TestAnUnprovenKeyKeepsTheStandingFence(t *testing.T) {
 		code   string
 		calls  []string
 	}{
-		"kept":         {func(f *fake) { f.storeErr = fmt.Errorf("%w: disk full", repo.CredentialKept) }, connector.RecordRefused, "CONNECTOR_CREDENTIAL_STORE_FAILED", []string{"store"}},
+		"kept":         {func(f *fake) { f.storeErr = fmt.Errorf("%w: disk full", repoport.CredentialKept) }, connector.RecordRefused, "CONNECTOR_CREDENTIAL_STORE_FAILED", []string{"store"}},
 		"not known":    {func(f *fake) { f.storeErr = errors.New("sync") }, connector.RecordUnknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", []string{"store"}},
 		"another key":  {func(f *fake) { f.afterStore = func() { f.key = otherKey } }, connector.RecordUnknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", []string{"store", "digest"}},
 		"none":         {func(f *fake) { f.afterStore = func() { f.stored = false } }, connector.RecordUnknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", []string{"store", "digest"}},
@@ -232,9 +235,10 @@ func unsettled(t *testing.T) (*Capability, *fake, *Setup) {
 func TestAnotherKeyReplacesTheRetainedOne(t *testing.T) {
 	stored := []string{"store", "digest", "complete"}
 	for name, c := range map[string]struct {
-		tunnel, key string
-		change      func(*fake)
-		calls       []string
+		tunnel string
+		key    string
+		change func(*fake)
+		calls  []string
 	}{
 		"another key":                    {tunnel, newKey, func(*fake) {}, stored},
 		"the same key, another tunnel":   {"tunnel_other", otherKey, func(*fake) {}, stored},
@@ -263,7 +267,7 @@ func TestAReplacedKeyIsNotSettledAnyMore(t *testing.T) {
 		keeps  bool
 	}{
 		"a client was left": {func(f *fake) { f.left = true }, connector.RecordRefused, "CONNECTOR_ALREADY_RUNNING", true},
-		"the store kept it": {func(f *fake) { f.storeErr = repo.CredentialKept }, connector.RecordRefused, "CONNECTOR_CREDENTIAL_STORE_FAILED", true},
+		"the store kept it": {func(f *fake) { f.storeErr = repoport.CredentialKept }, connector.RecordRefused, "CONNECTOR_CREDENTIAL_STORE_FAILED", true},
 		"the store unknown": {func(f *fake) { f.storeErr = errors.New("sync") }, connector.RecordUnknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", false},
 		"another key there": {func(f *fake) { f.afterStore = func() { f.key = firstKey } }, connector.RecordUnknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", false},
 	} {
@@ -294,13 +298,21 @@ func TestTwoKeysForOneFenceAreOneChange(t *testing.T) {
 	f := lost(t)
 	later, named := serve(f), standing(f)
 	keys, codes := []string{newKey, firstKey}, make([]string, 2)
-	binding := connector.KeyBinding{Revision: f.document.Count("revision"), ComputerID: f.document.Text("computer.computerId")}
+	binding := connector.KeyBinding{
+		Revision:   f.document.Count("revision"),
+		ComputerID: f.document.Text("computer.computerId"),
+	}
 	var both sync.WaitGroup
 	for i, key := range keys {
 		both.Go(func() {
 			secret := connector.NewSecret(key)
 			// The caller holds the reservation: only the owner's own gate is left.
-			out := later.Configure(context.Background(), capability.KeyChange{TunnelID: tunnel, Key: &secret, Binding: binding, Recovery: named.Recovery})
+			out := later.Configure(context.Background(), capabilityport.KeyChange{
+				TunnelID: tunnel,
+				Key:      &secret,
+				Binding:  binding,
+				Recovery: named.Recovery,
+			})
 			codes[i] = out.Code
 		})
 	}

@@ -3,7 +3,7 @@
 package profile
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	nativeprofile "github.com/legrch/farol/pkg/profile"
 )
@@ -11,7 +11,7 @@ import (
 // Repo opens profiles. The zero value is ready.
 type Repo struct{}
 
-var _ repo.Profiles = Repo{}
+var _ repoport.Profiles = Repo{}
 
 // RefuseNewer refuses a profile that a newer build wrote.
 func (Repo) RefuseNewer(directory string) error {
@@ -29,12 +29,16 @@ func (Repo) AdmitHome(home string) error {
 }
 
 // Open opens the profile of the state directory for the Computer.
-func (Repo) Open(p repo.OpenParams) (repo.OpenedProfile, error) {
+func (Repo) Open(p repoport.OpenParams) (repoport.OpenedProfile, error) {
 	opened, err := nativeprofile.Open(p.Directory, p.ComputerID)
 	if err != nil {
-		return repo.OpenedProfile{}, err
+		return repoport.OpenedProfile{}, err
 	}
-	return repo.OpenedProfile{Binding: binding(opened.Binding), Create: opened.Create, Mutations: opened.Mutations}, nil
+	return repoport.OpenedProfile{
+		Binding:   binding(opened.Binding),
+		Create:    opened.Create,
+		Mutations: opened.Mutations,
+	}, nil
 }
 
 // NewID is the identifier of a new Computer.
@@ -49,5 +53,10 @@ func (Repo) ValidNewID(id string) bool {
 
 // binding is the kit's binding as the module holds it.
 func binding(b nativeprofile.Binding) profile.Binding {
-	return profile.Binding{ProfileID: b.ProfileID, Root: b.Root, Device: b.Device, Inode: b.Inode}
+	return profile.Binding{
+		ProfileID: b.ProfileID,
+		Root:      b.Root,
+		Device:    b.Device,
+		Inode:     b.Inode,
+	}
 }

@@ -36,20 +36,24 @@ func TestNativeRootScopedSeatbelt(t *testing.T) {
 }
 
 type rootScopedProbe struct {
-	Sysctls       []string
-	Reads, Writes map[string]string
-	Executables   map[string]string
-	Listeners     map[string]string
-	Renames       map[string][2]string
-	Links         map[string][2]string
+	Sysctls     []string
+	Reads       map[string]string
+	Writes      map[string]string
+	Executables map[string]string
+	Listeners   map[string]string
+	Renames     map[string][2]string
+	Links       map[string][2]string
 }
 
 type rootScopedProbeResult struct {
-	Sysctls                map[string]string
-	Reads, Writes, Network map[string]string
-	Executables            map[string]string
-	Renames                map[string]string
-	Links, AliasWrites     map[string]string
+	Sysctls     map[string]string
+	Reads       map[string]string
+	Writes      map[string]string
+	Network     map[string]string
+	Executables map[string]string
+	Renames     map[string]string
+	Links       map[string]string
+	AliasWrites map[string]string
 }
 
 func probeFailure(err error) string {
@@ -71,7 +75,16 @@ func TestNativeRootScopedProbeHelper(t *testing.T) {
 	if json.Unmarshal([]byte(os.Args[len(os.Args)-1]), &probe) != nil {
 		os.Exit(90)
 	}
-	out := rootScopedProbeResult{Sysctls: map[string]string{}, Reads: map[string]string{}, Writes: map[string]string{}, Network: map[string]string{}, Renames: map[string]string{}, Links: map[string]string{}, AliasWrites: map[string]string{}, Executables: map[string]string{}}
+	out := rootScopedProbeResult{
+		Sysctls:     map[string]string{},
+		Reads:       map[string]string{},
+		Writes:      map[string]string{},
+		Network:     map[string]string{},
+		Renames:     map[string]string{},
+		Links:       map[string]string{},
+		AliasWrites: map[string]string{},
+		Executables: map[string]string{},
+	}
 	for _, name := range probe.Sysctls {
 		_, err := syscall.Sysctl(name)
 		out.Sysctls[name] = probeFailure(err) // Never emit kernel/host values.
@@ -146,7 +159,10 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 		info, err := os.Lstat(path)
 		must(err)
 		id := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -159,16 +175,23 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 	for _, dir := range []string{root, home, secondary, filepath.Join(root, ".git"), filepath.Join(root, ".codex")} {
 		must(os.Mkdir(dir, 0700))
 	}
-	probe := rootScopedProbe{Reads: map[string]string{}, Writes: map[string]string{}, Listeners: map[string]string{},
-		Sysctls: []string{"kern.ostype", "kern.hostname", "kern.osrelease", "kern.version", "hw.machine", "kern.boottime"}}
+	probe := rootScopedProbe{
+		Reads:     map[string]string{},
+		Writes:    map[string]string{},
+		Listeners: map[string]string{},
+		Sysctls:   []string{"kern.ostype", "kern.hostname", "kern.osrelease", "kern.version", "hw.machine", "kern.boottime"},
+	}
 	for _, name := range probe.Sysctls {
 		_, err := syscall.Sysctl(name)
 		must(err) // Same nodes are readable before the native boundary.
 	}
 	for name, path := range map[string]string{
-		"env": filepath.Join(root, ".env"), "git": filepath.Join(root, ".git/config"),
-		"npm": filepath.Join(root, ".npmrc"), "agent": filepath.Join(root, ".codex/config.toml"),
-		"outside": filepath.Join(base, "outside.txt"), "home": filepath.Join(home, "private.txt"),
+		"env":       filepath.Join(root, ".env"),
+		"git":       filepath.Join(root, ".git/config"),
+		"npm":       filepath.Join(root, ".npmrc"),
+		"agent":     filepath.Join(root, ".codex/config.toml"),
+		"outside":   filepath.Join(base, "outside.txt"),
+		"home":      filepath.Join(home, "private.txt"),
 		"secondary": filepath.Join(secondary, "read.txt"),
 	} {
 		must(os.WriteFile(path, []byte("synthetic "+name+"\n"), 0600))
@@ -185,11 +208,19 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 	for name, path := range probe.Reads {
 		baseline[name] = hash(path) // All targets exist and are readable before confinement.
 	}
-	for name, dir := range map[string]string{"workspace": root, "secondary": secondary, "outside": base, "scratch": scratch} {
+	for name, dir := range map[string]string{
+		"workspace": root,
+		"secondary": secondary,
+		"outside":   base,
+		"scratch":   scratch,
+	} {
 		probe.Writes[name] = filepath.Join(dir, "write-probe")
 		must(os.WriteFile(probe.Writes[name], []byte("synthetic baseline\n"), 0600))
 	}
-	for network, address := range map[string]string{"tcp4": "127.0.0.1:0", "tcp6": "[::1]:0"} {
+	for network, address := range map[string]string{
+		"tcp4": "127.0.0.1:0",
+		"tcp6": "[::1]:0",
+	} {
 		listener, err := net.Listen(network, address)
 		must(err)
 		t.Cleanup(func() { _ = listener.Close() })
@@ -219,7 +250,10 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 			s.ProtectedImages = []ExecutablePin{{protected, hash(protected)}}
 		}
 		if protectBundle {
-			s.ProtectedBundle = &ProtectedBundle{Path: app, Identity: identity(app)}
+			s.ProtectedBundle = &ProtectedBundle{
+				Path:     app,
+				Identity: identity(app),
+			}
 			resources := filepath.Join(app, "Contents", "Resources")
 			must(os.MkdirAll(resources, 0700))
 			resource := filepath.Join(resources, "runtime-resource.js")
@@ -254,12 +288,18 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 		must(os.Mkdir(state, 0700))
 		file := filepath.Join(state, "state.txt")
 		must(os.WriteFile(file, []byte("synthetic baseline\n"), 0600))
-		s.ProtectedState = &ProtectedBundle{Path: state, Identity: identity(state)}
+		s.ProtectedState = &ProtectedBundle{
+			Path:     state,
+			Identity: identity(state),
+		}
 		binary, err := os.ReadFile(image)
 		must(err)
 		stateBinary := filepath.Join(state, "state-executable")
 		must(os.WriteFile(stateBinary, binary, 0700))
-		probe.Executables = map[string]string{"protected-state": stateBinary, "protected-state-data-alias": dataVolumePath + stateBinary}
+		probe.Executables = map[string]string{
+			"protected-state":            stateBinary,
+			"protected-state-data-alias": dataVolumePath + stateBinary,
+		}
 		probe.Reads["protected-state"] = file
 		probe.Writes["protected-state"] = file
 		baseline["protected-state"] = hash(file)
@@ -276,10 +316,18 @@ func nativeRootScopedSeatbelt(t *testing.T, write bool, protectImages bool, prot
 		must(os.Symlink(file, alias))
 		probe.Reads["protected-state-symlink"] = alias
 		baseline["protected-state-symlink"] = hash(file)
-		probe.Renames = map[string][2]string{"state": {state, state + "-moved"}, "state-parent": {parent, parent + "-moved"}, "state-data-alias": {dataVolumePath + state, dataVolumePath + state + "-moved"}, "state-parent-data-alias": {dataVolumePath + parent, dataVolumePath + parent + "-moved"}}
+		probe.Renames = map[string][2]string{
+			"state":                   {state, state + "-moved"},
+			"state-parent":            {parent, parent + "-moved"},
+			"state-data-alias":        {dataVolumePath + state, dataVolumePath + state + "-moved"},
+			"state-parent-data-alias": {dataVolumePath + parent, dataVolumePath + parent + "-moved"},
+		}
 		ordinary := filepath.Join(root, "ordinary-link-source")
 		must(os.WriteFile(ordinary, []byte("synthetic baseline\n"), 0600))
-		probe.Links = map[string][2]string{"protected": {file, filepath.Join(root, "state-hardlink")}, "ordinary": {ordinary, filepath.Join(root, "ordinary-hardlink")}}
+		probe.Links = map[string][2]string{
+			"protected": {file, filepath.Join(root, "state-hardlink")},
+			"ordinary":  {ordinary, filepath.Join(root, "ordinary-hardlink")},
+		}
 	}
 	s.Snapshot.Participant.Grant.Workspaces[0].Root = root
 	s.Snapshot.Approval.Workspaces[0].Root = root
@@ -435,7 +483,10 @@ func TestNativeBrainLikeLauncher(t *testing.T) {
 		info, err := os.Lstat(p)
 		must(err)
 		st := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(st.Dev), 10),
+			Inode:  strconv.FormatUint(st.Ino, 10),
+		}
 	}
 	hash := func(p string) string {
 		t.Helper()
@@ -452,15 +503,18 @@ func TestNativeBrainLikeLauncher(t *testing.T) {
 	must(os.Symlink("brain-like", filepath.Join(root, "brain-link")))
 	raw, err := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 	must(err)
-	var declaration struct{ Executables []ExecutablePin }
+	var declaration struct {
+		Executables []ExecutablePin
+	}
 	must(json.Unmarshal(raw, &declaration))
 	declared := map[string]ExecutablePin{}
 	for _, pin := range declaration.Executables {
 		declared[pin.Path] = pin
 	}
 	for _, scenario := range []struct {
-		name, entry string
-		candidate   bool
+		name      string
+		entry     string
+		candidate bool
 	}{
 		{"baseline-canonical", "brain-like", false},
 		{"baseline-printf-refused", "brain-like", true},

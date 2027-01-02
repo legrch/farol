@@ -3,12 +3,12 @@ package write
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestIdentityIsReadWhenCalled(t *testing.T) {
 	owner := "first"
-	c := New(Deps{Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: owner} }})
+	c := New(Deps{Identity: func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: owner} }})
 	owner = "later"
 	if c.Identity().OwnerID != "later" {
 		t.Fatal(c.Identity())

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	continuitycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
@@ -28,7 +28,10 @@ var (
 
 	// binding is the context of the task as an earlier version stored it.
 	binding = session.StoredBinding("thread-1")
-	summary = session.Content{Goal: "invented goal", NextSafeStep: "continue"}
+	summary = session.Content{
+		Goal:         "invented goal",
+		NextSafeStep: "continue",
+	}
 )
 
 // product is one process of the product over the store, ending itself after the
@@ -47,7 +50,7 @@ func (p *product) passed() {
 	}
 }
 
-func (p *product) Save(ctx context.Context, in repo.ContextSaveParams) error {
+func (p *product) Save(ctx context.Context, in repoport.ContextSaveParams) error {
 	defer p.passed()
 	return p.Repo.Save(ctx, in)
 }
@@ -67,17 +70,17 @@ func (p *product) PutCheckpoint(ctx context.Context, c session.Envelope) error {
 	return p.Repo.PutCheckpoint(ctx, c)
 }
 
-func (p *product) DeleteCheckpoint(ctx context.Context, in repo.DeleteCheckpointParams) error {
+func (p *product) DeleteCheckpoint(ctx context.Context, in repoport.DeleteCheckpointParams) error {
 	defer p.passed()
 	return p.Repo.DeleteCheckpoint(ctx, in)
 }
 
-func (p *product) DeleteAttempt(ctx context.Context, in repo.TraceParams) error {
+func (p *product) DeleteAttempt(ctx context.Context, in repoport.TraceParams) error {
 	defer p.passed()
 	return p.Repo.DeleteAttempt(ctx, in)
 }
 
-func (p *product) DeleteSummary(ctx context.Context, in repo.TraceParams) error {
+func (p *product) DeleteSummary(ctx context.Context, in repoport.TraceParams) error {
 	defer p.passed()
 	return p.Repo.DeleteSummary(ctx, in)
 }
@@ -95,7 +98,9 @@ type ids struct{}
 func (ids) Checkpoint() (string, error) { return "checkpoint-2", nil }
 
 // fences is the connector's side: a file for each fence, which holds its task.
-type fences struct{ *product }
+type fences struct {
+	*product
+}
 
 func (f fences) file(operation string) string { return filepath.Join(f.root, "fence-"+operation) }
 
@@ -124,7 +129,7 @@ func (f fences) raised() []string {
 	return files
 }
 
-func (f fences) Reconcile(ctx context.Context, open []client.FencedSummary) error {
+func (f fences) Reconcile(ctx context.Context, open []clientport.FencedSummary) error {
 	for _, operation := range f.raised() {
 		if err := f.Lower(ctx, operation); err != nil {
 			return err
@@ -177,10 +182,22 @@ func kept(t *testing.T, root string) *sessionrepo.Repo {
 }
 
 // begun is one process of the product over what root holds.
-func begun(t *testing.T, root string, remaining int) (*product, *continuity.Capability) {
+func begun(t *testing.T, root string, remaining int) (*product, *continuitycap.Capability) {
 	t.Helper()
-	p := &product{Repo: kept(t, root), t: t, root: root, remaining: remaining}
-	c := continuity.New(continuity.Deps{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
-		Records: sessionrepo.NewRecovery(root)})
+	p := &product{
+		Repo:      kept(t, root),
+		t:         t,
+		root:      root,
+		remaining: remaining,
+	}
+	c := continuitycap.New(continuitycap.Deps{
+		Store:   p,
+		Tasks:   p,
+		Traces:  p,
+		Fences:  fences{p},
+		Clock:   p,
+		IDs:     ids{},
+		Records: sessionrepo.NewRecovery(root),
+	})
 	return p, c
 }

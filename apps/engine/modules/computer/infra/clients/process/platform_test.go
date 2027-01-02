@@ -72,12 +72,19 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 	command.Executable = "/bin/bash"
 	policy.Executables = []ExecutablePin{{command.Executable, command.ExecutableSHA256}}
 	descriptor := RootScopedPlatformSupport{
-		ReleaseID: "fake-release", QualificationSHA256: strings.Repeat("c", 64), CompilerSHA256: strings.Repeat("d", 64),
-		OS: "darwin", OSBuild: "25A123", Architecture: "arm64", Compiler: rootScopedPlatformCompiler,
-		FilesystemClass: rootScopedPlatformClass, HostTrust: rootScopedPlatformTrust,
-		Backend:   ExecutablePin{"/Users/owner/Applications/Farol.app/Contents/Resources/backend", strings.Repeat("e", 64)},
-		Mechanism: ExecutablePin{seatbeltExecutable, policy.MechanismSHA256},
-		Imports:   []ExecutablePin{{"/usr/share/sandbox/dyld-support.sb", strings.Repeat("a", 64)}}, Executables: slices.Clone(policy.Executables),
+		ReleaseID:           "fake-release",
+		QualificationSHA256: strings.Repeat("c", 64),
+		CompilerSHA256:      strings.Repeat("d", 64),
+		OS:                  "darwin",
+		OSBuild:             "25A123",
+		Architecture:        "arm64",
+		Compiler:            rootScopedPlatformCompiler,
+		FilesystemClass:     rootScopedPlatformClass,
+		HostTrust:           rootScopedPlatformTrust,
+		Backend:             ExecutablePin{"/Users/owner/Applications/Farol.app/Contents/Resources/backend", strings.Repeat("e", 64)},
+		Mechanism:           ExecutablePin{seatbeltExecutable, policy.MechanismSHA256},
+		Imports:             []ExecutablePin{{"/usr/share/sandbox/dyld-support.sb", strings.Repeat("a", 64)}},
+		Executables:         slices.Clone(policy.Executables),
 	}
 	policy.ProtectedImages = []ExecutablePin{descriptor.Backend}
 	command.Environment = seatbeltEnvironment(policy, command.Write)
@@ -85,8 +92,13 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts := &platformFactsDouble{actual: platformFacts{descriptor.OS, descriptor.OSBuild, descriptor.Architecture}, owner: 501,
-		backendPath: descriptor.Backend.Path, files: map[string]platformFileFacts{}, directories: map[string]platformDirectoryFacts{}}
+	facts := &platformFactsDouble{
+		actual:      platformFacts{descriptor.OS, descriptor.OSBuild, descriptor.Architecture},
+		owner:       501,
+		backendPath: descriptor.Backend.Path,
+		files:       map[string]platformFileFacts{},
+		directories: map[string]platformDirectoryFacts{},
+	}
 	for i, pin := range platformPins(descriptor) {
 		mode, uid := os.FileMode(0755), uint32(501)
 		if i == 1 {
@@ -95,10 +107,24 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 		if i >= 2 && i < 2+len(descriptor.Imports) {
 			mode, uid = 0644, 0
 		}
-		facts.files[pin.Path] = platformFileFacts{identity: authority.RootIdentity{Device: "1", Inode: pin.Path}, size: 4096, path: pin.Path, sha256: pin.SHA256, mode: mode, uid: uid, links: 1}
+		facts.files[pin.Path] = platformFileFacts{
+			identity: authority.RootIdentity{
+				Device: "1",
+				Inode:  pin.Path,
+			},
+			size:   4096,
+			path:   pin.Path,
+			sha256: pin.SHA256,
+			mode:   mode,
+			uid:    uid,
+			links:  1,
+		}
 	}
 	for _, path := range []string{bound.Root, bound.Cwd, policy.Scratch} {
-		identity := authority.RootIdentity{Device: "1", Inode: "scope"}
+		identity := authority.RootIdentity{
+			Device: "1",
+			Inode:  "scope",
+		}
 		if path == bound.Root {
 			identity = bound.RootIdentity
 		}
@@ -143,7 +169,10 @@ func TestRootScopedPlatformAdmitsEveryFolderBesideTheLongestCommand(t *testing.T
 	for i := len(f.policy.Snapshot.Participant.Grant.Workspaces); i < 64; i++ {
 		root := fmt.Sprintf("/Users/owner/Documents/clients/2030/archive/services/backend/project-%02d", i)
 		addRootScope(&f.policy, fmt.Sprintf("folder-%02d", i), root, authority.WriteAccess)
-		f.facts.directories[root] = platformDirectoryFacts{root, "apfs", "/System/Volumes/Data", authority.RootIdentity{Device: "1", Inode: "29"}, true, false, ""}
+		f.facts.directories[root] = platformDirectoryFacts{root, "apfs", "/System/Volumes/Data", authority.RootIdentity{
+			Device: "1",
+			Inode:  "29",
+		}, true, false, ""}
 	}
 	command := copyCommand(f.original)
 	command.Confinement = nil
@@ -443,16 +472,25 @@ func TestRootScopedPlatformCallerCannotReplaceSelectedStrategy(t *testing.T) {
 
 func TestRootScopedPlatformRejectsEveryInvocationFieldAndWrappedArgument(t *testing.T) {
 	changes := map[string]func(*Command){
-		"workspace": func(c *Command) { c.WorkspaceID = "foreign" }, "root": func(c *Command) { c.Root = "/foreign" },
-		"cwd": func(c *Command) { c.Cwd = c.Root }, "device": func(c *Command) { c.RootIdentity.Device = "2" },
-		"inode": func(c *Command) { c.RootIdentity.Inode += "changed" }, "image": func(c *Command) { c.Executable = "/another/image" },
-		"image-sha": func(c *Command) { c.ExecutableSHA256 = strings.Repeat("9", 64) }, "argv": func(c *Command) { c.Args = append(c.Args, "extra") },
-		"env": func(c *Command) { c.Environment[0] += "changed" }, "stdin": func(c *Command) { c.Input = append(c.Input, 0) },
-		"write": func(c *Command) { c.Write = !c.Write }, "runtime": func(c *Command) { c.Binding.RuntimeID = "foreign" },
-		"session": func(c *Command) { c.Binding.SessionID = "foreign" }, "model": func(c *Command) { c.Binding.ModelID = "foreign" },
-		"admission": func(c *Command) { c.Binding.AdmissionID = "foreign" }, "no-binding": func(c *Command) { c.Binding = nil },
-		"profile":   func(c *Command) { c.Confinement.ProfileSHA256 = strings.Repeat("9", 64) },
-		"mechanism": func(c *Command) { c.Confinement.MechanismSHA256 = strings.Repeat("9", 64) }, "no-confinement": func(c *Command) { c.Confinement = nil },
+		"workspace":      func(c *Command) { c.WorkspaceID = "foreign" },
+		"root":           func(c *Command) { c.Root = "/foreign" },
+		"cwd":            func(c *Command) { c.Cwd = c.Root },
+		"device":         func(c *Command) { c.RootIdentity.Device = "2" },
+		"inode":          func(c *Command) { c.RootIdentity.Inode += "changed" },
+		"image":          func(c *Command) { c.Executable = "/another/image" },
+		"image-sha":      func(c *Command) { c.ExecutableSHA256 = strings.Repeat("9", 64) },
+		"argv":           func(c *Command) { c.Args = append(c.Args, "extra") },
+		"env":            func(c *Command) { c.Environment[0] += "changed" },
+		"stdin":          func(c *Command) { c.Input = append(c.Input, 0) },
+		"write":          func(c *Command) { c.Write = !c.Write },
+		"runtime":        func(c *Command) { c.Binding.RuntimeID = "foreign" },
+		"session":        func(c *Command) { c.Binding.SessionID = "foreign" },
+		"model":          func(c *Command) { c.Binding.ModelID = "foreign" },
+		"admission":      func(c *Command) { c.Binding.AdmissionID = "foreign" },
+		"no-binding":     func(c *Command) { c.Binding = nil },
+		"profile":        func(c *Command) { c.Confinement.ProfileSHA256 = strings.Repeat("9", 64) },
+		"mechanism":      func(c *Command) { c.Confinement.MechanismSHA256 = strings.Repeat("9", 64) },
+		"no-confinement": func(c *Command) { c.Confinement = nil },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
@@ -664,7 +702,18 @@ func TestRootScopedPlatformSystemRmHardlinkBoundary(t *testing.T) {
 	f := platformFixtureCPU(t)
 	rm := ExecutablePin{"/bin/rm", strings.Repeat("b", 64)}
 	f.descriptor.Executables = append(f.descriptor.Executables, rm)
-	f.facts.files[rm.Path] = platformFileFacts{identity: authority.RootIdentity{Device: "1", Inode: "rm"}, size: 4096, path: rm.Path, sha256: rm.SHA256, mode: 0555, uid: 0, links: 2}
+	f.facts.files[rm.Path] = platformFileFacts{
+		identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "rm",
+		},
+		size:   4096,
+		path:   rm.Path,
+		sha256: rm.SHA256,
+		mode:   0555,
+		uid:    0,
+		links:  2,
+	}
 	s, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, f.facts)
 	if err != nil {
 		t.Fatal("pinned system pair refused", err)
@@ -685,7 +734,11 @@ func TestRootScopedPlatformInvocationRefusesDirectoryReplacedAfterSelection(t *t
 		t.Run(name, func(t *testing.T) {
 			f := platformFixtureCPU(t)
 			s := f.selectCommand(t)
-			path := map[string]string{"cwd": f.original.Cwd, "scratch": f.policy.Scratch, "root": f.original.Root}[name]
+			path := map[string]string{
+				"cwd":     f.original.Cwd,
+				"scratch": f.policy.Scratch,
+				"root":    f.original.Root,
+			}[name]
 			v := f.facts.directories[path]
 			v.identity.Inode = "replacement"
 			f.facts.directories[path] = v
@@ -764,8 +817,14 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 	}
 	expected := []rootScopeBinding{
 		{"work", c.Root, "/approved/work/project", c.RootIdentity, authority.ReadAccess},
-		{"git-common", "/approved/git", "/approved/git/common", authority.RootIdentity{Device: "1", Inode: "29"}, authority.ReadAccess},
-		{"toolchain", "/approved/tools", "/approved/tools/bin", authority.RootIdentity{Device: "1", Inode: "29"}, authority.ReadAccess},
+		{"git-common", "/approved/git", "/approved/git/common", authority.RootIdentity{
+			Device: "1",
+			Inode:  "29",
+		}, authority.ReadAccess},
+		{"toolchain", "/approved/tools", "/approved/tools/bin", authority.RootIdentity{
+			Device: "1",
+			Inode:  "29",
+		}, authority.ReadAccess},
 	}
 	if !reflect.DeepEqual(launch.roots, expected) {
 		t.Fatalf("lost physical or effective bindings: %+v", launch.roots)
@@ -776,7 +835,10 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 	for _, index := range []int{1, 2} {
 		for _, field := range []string{"device", "inode", "ancestor"} {
 			p, a := s.Snapshot.Participant.Clone(), s.Snapshot.Approval.Clone()
-			snapshot := authority.Snapshot{Participant: &p, Approval: &a}
+			snapshot := authority.Snapshot{
+				Participant: &p,
+				Approval:    &a,
+			}
 			switch field {
 			case "device":
 				a.Workspaces[index].RootIdentity.Device = "7"
@@ -828,10 +890,23 @@ func rootScopedFixture(t *testing.T) (SeatbeltSelection, Command) {
 
 func addRootScope(s *SeatbeltSelection, id, root string, access authority.Access) {
 	s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces,
-		authority.Scope{WorkspaceID: id, Root: root, Mode: authority.Subtree, Access: access})
+		authority.Scope{
+			WorkspaceID: id,
+			Root:        root,
+			Mode:        authority.Subtree,
+			Access:      access,
+		})
 	s.Snapshot.Approval.Workspaces = append(s.Snapshot.Approval.Workspaces,
-		authority.ApprovedWorkspace{WorkspaceID: id, Root: root, Access: access, ShellVerified: true,
-			RootIdentity: authority.RootIdentity{Device: "1", Inode: "29"}})
+		authority.ApprovedWorkspace{
+			WorkspaceID:   id,
+			Root:          root,
+			Access:        access,
+			ShellVerified: true,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "29",
+			},
+		})
 }
 
 func TestRootScopedSeatbeltHasNoImplicitCredentialOrGitNames(t *testing.T) {
@@ -966,7 +1041,10 @@ func TestRootScopedSeatbeltUsesOnlyCurrentGrantedAdditionalRoots(t *testing.T) {
 		t.Fatal("read-only invocation retained secondary write access", err)
 	}
 	// A discovered .git path does not grant access; it is not read by this mode.
-	s.Snapshot.Approval.Workspaces[0].GitMetadata = &authority.GitMetadata{GitDirectory: "/unapproved/git", CommonDirectory: "/unapproved/common"}
+	s.Snapshot.Approval.Workspaces[0].GitMetadata = &authority.GitMetadata{
+		GitDirectory:    "/unapproved/git",
+		CommonDirectory: "/unapproved/common",
+	}
 	withoutImplicitGit, err := compileSeatbelt(s, c)
 	if err != nil || withoutImplicitGit.digest != readOnly.digest {
 		t.Fatal("Git discovery manufactured access or changed the selected profile", err)
@@ -1001,17 +1079,28 @@ func TestRootScopedSeatbeltRefusesOldRestrictionsAndMalformedAuthority(t *testin
 		"unknown-file-policy":  func(s *SeatbeltSelection, _ *Command) { s.FilePolicy = "all-access" },
 		"legacy-git-selection": func(s *SeatbeltSelection, _ *Command) { s.Git = WorkspaceGit },
 		"owner-exclusion": func(s *SeatbeltSelection, _ *Command) {
-			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/private"}}
+			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/approved/work/project/private",
+			}}
 		},
 		"task-exclusion": func(s *SeatbeltSelection, _ *Command) {
-			s.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/private"}}
+			s.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/approved/work/project/private",
+			}}
 		},
 		"cross-workspace-exclusion": func(s *SeatbeltSelection, _ *Command) {
 			addRootScope(s, "home", "/owner/home", authority.WriteAccess)
 			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: "/owner/home/private"}}
 		},
 		"extra-unapproved-root": func(s *SeatbeltSelection, _ *Command) {
-			s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces, authority.Scope{WorkspaceID: "foreign", Root: "/foreign", Mode: authority.Subtree, Access: authority.WriteAccess})
+			s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces, authority.Scope{
+				WorkspaceID: "foreign",
+				Root:        "/foreign",
+				Mode:        authority.Subtree,
+				Access:      authority.WriteAccess,
+			})
 		},
 		"duplicate-task-root": func(s *SeatbeltSelection, _ *Command) {
 			s.Snapshot.Participant.Grant.Workspaces = append(s.Snapshot.Participant.Grant.Workspaces, s.Snapshot.Participant.Grant.Workspaces[0])

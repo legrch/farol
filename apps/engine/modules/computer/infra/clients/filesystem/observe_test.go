@@ -17,9 +17,21 @@ func TestObserveRootInput(t *testing.T) {
 	}{
 		{"nil context", nil, workspace.Root{}},
 		{"cancelled", ctx, workspace.Root{}},
-		{"filesystem root", context.Background(), workspace.Root{Path: "/", Device: "1", Inode: "2"}},
-		{"relative", context.Background(), workspace.Root{Path: "relative", Device: "1", Inode: "2"}},
-		{"invalid identity", context.Background(), workspace.Root{Path: "/unopened", Device: "x", Inode: "2"}},
+		{"filesystem root", context.Background(), workspace.Root{
+			Path:   "/",
+			Device: "1",
+			Inode:  "2",
+		}},
+		{"relative", context.Background(), workspace.Root{
+			Path:   "relative",
+			Device: "1",
+			Inode:  "2",
+		}},
+		{"invalid identity", context.Background(), workspace.Root{
+			Path:   "/unopened",
+			Device: "x",
+			Inode:  "2",
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ObserveRoot(tc.ctx, tc.root)

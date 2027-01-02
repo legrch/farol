@@ -6,14 +6,16 @@ import (
 )
 
 type SearchRequest struct {
-	Workspace             Descriptor
-	RelativePath, Pattern string
+	Workspace    Descriptor
+	RelativePath string
+	Pattern      string
 }
 
 type SearchResponse struct {
 	// Binding is observed by the native boundary, not copied from policy alone.
-	Binding                    *DirectoryBinding
-	Matches                    []workspace.Match
-	ResultLimited, ScanLimited bool
-	Unshown                    folder.Unshown
+	Binding       *DirectoryBinding
+	Matches       []workspace.Match
+	ResultLimited bool
+	ScanLimited   bool
+	Unshown       folder.Unshown
 }

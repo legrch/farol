@@ -6,35 +6,38 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // facadeDouble is a labelled contract double of the published Facade. Its
 // capabilities are empty values: they carry no live owner.
 type facadeDouble struct {
-	admit, promote, withdraw error
-	absent                   bool
-	admitted                 conversation.Binding
-	digest                   string
-	input                    conversation.Input
-	owner, promoted          *conversation.ReadIntent
-	authorize                conversation.SendAuthorization
-	handle                   *conversation.Handle
+	admit     error
+	promote   error
+	withdraw  error
+	absent    bool
+	admitted  conversationpeer.Binding
+	digest    string
+	input     conversationpeer.Input
+	owner     *conversationpeer.ReadIntent
+	promoted  *conversationpeer.ReadIntent
+	authorize conversationpeer.SendAuthorization
+	handle    *conversationpeer.Handle
 	// held answers that many stages before the ordinary reply, in order.
 	held   []error
 	stages int
 }
 
-func (f *facadeDouble) AdmitReadIntent(_ context.Context, b conversation.Binding, digest string) (*conversation.ReadIntent, error) {
+func (f *facadeDouble) AdmitReadIntent(_ context.Context, b conversationpeer.Binding, digest string) (*conversationpeer.ReadIntent, error) {
 	f.admitted, f.digest = b, digest
 	if f.admit != nil || f.absent {
 		return nil, f.admit
 	}
-	f.owner = &conversation.ReadIntent{}
+	f.owner = &conversationpeer.ReadIntent{}
 	return f.owner, nil
 }
-func (f *facadeDouble) StageReadIntent(_ context.Context, owner *conversation.ReadIntent, in conversation.Input, authorize conversation.SendAuthorization) (*conversation.Handle, error) {
+func (f *facadeDouble) StageReadIntent(_ context.Context, owner *conversationpeer.ReadIntent, in conversationpeer.Input, authorize conversationpeer.SendAuthorization) (*conversationpeer.Handle, error) {
 	f.promoted, f.input, f.authorize = owner, in, authorize
 	f.stages++
 	if len(f.held) > 0 {
@@ -45,19 +48,41 @@ func (f *facadeDouble) StageReadIntent(_ context.Context, owner *conversation.Re
 	if f.promote != nil || f.absent {
 		return nil, f.promote
 	}
-	f.handle = &conversation.Handle{}
+	f.handle = &conversationpeer.Handle{}
 	return f.handle, nil
 }
-func (f *facadeDouble) WithdrawReadIntent(_ context.Context, owner *conversation.ReadIntent) error {
+func (f *facadeDouble) WithdrawReadIntent(_ context.Context, owner *conversationpeer.ReadIntent) error {
 	f.promoted = owner
 	return f.withdraw
 }
 
-var binding = intent.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}
+var binding = intent.Binding{
+	ProfileID:         "profile",
+	BackendGeneration: "backend",
+	OwnerID:           "owner",
+	SessionID:         "session",
+	TaskID:            "task",
+	TaskEpoch:         1,
+	ParticipantID:     "participant",
+	TurnID:            "turn",
+	OperationID:       "operation",
+	TurnGeneration:    2,
+}
 
-var chatForm = conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}
+var chatForm = conversationpeer.Binding{
+	ProfileID:         "profile",
+	BackendGeneration: "backend",
+	OwnerID:           "owner",
+	SessionID:         "session",
+	TaskID:            "task",
+	TaskEpoch:         1,
+	ParticipantID:     "participant",
+	TurnID:            "turn",
+	OperationID:       "operation",
+	TurnGeneration:    2,
+}
 
-func gate() conversation.AccountGate { return &sync.Mutex{} }
+func gate() conversationpeer.AccountGate { return &sync.Mutex{} }
 
 func TestAdmitKeepsTheExactOwnerOfThePublishedFacade(t *testing.T) {
 	ctx := context.Background()
@@ -91,22 +116,22 @@ func TestPortBindingKeepsEveryField(t *testing.T) {
 
 type retainedTurn struct {
 	id     string
-	given  conversation.Binding
-	live   *conversation.Handle
+	given  conversationpeer.Binding
+	live   *conversationpeer.Handle
 	before func(context.Context) error
 	err    error
 }
 
-func (r *retainedTurn) Retain(_ context.Context, id string, binding conversation.Binding, live *conversation.Handle, before func(context.Context) error) error {
+func (r *retainedTurn) Retain(_ context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, before func(context.Context) error) error {
 	r.id, r.given, r.live, r.before = id, binding, live, before
 	return r.err
 }
 
 func TestRegisterReportsTheIdentityChatKept(t *testing.T) {
 	turns := new(retainedTurn)
-	live := new(conversation.Handle)
+	live := new(conversationpeer.Handle)
 	refused := errors.New("publication withdrawn")
-	err := Register(turns)(t.Context(), "turn", conversation.Binding{TurnGeneration: 2}, live, func(context.Context) error { return refused })
+	err := Register(turns)(t.Context(), "turn", conversationpeer.Binding{TurnGeneration: 2}, live, func(context.Context) error { return refused })
 	if err != nil || turns.id != "turn" || turns.given.TurnGeneration != 2 || turns.live != live || turns.before(t.Context()) != refused {
 		t.Fatal(turns.id, turns.given, turns.live)
 	}
@@ -114,7 +139,7 @@ func TestRegisterReportsTheIdentityChatKept(t *testing.T) {
 
 func TestRegisterPropagatesRefusal(t *testing.T) {
 	refused := errors.New("retention refused")
-	err := Register(&retainedTurn{err: refused})(t.Context(), "turn", conversation.Binding{}, nil, nil)
+	err := Register(&retainedTurn{err: refused})(t.Context(), "turn", conversationpeer.Binding{}, nil, nil)
 	if err != refused {
 		t.Fatal(err)
 	}

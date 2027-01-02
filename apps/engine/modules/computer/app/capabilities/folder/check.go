@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -18,9 +18,9 @@ import (
 
 // Check inspects an already approved folder and records what it found. It
 // returns no name from the folder and changes no selection.
-func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
-	refuse := func(code string) (*capability.FolderCheckResult, error) {
-		return &capability.FolderCheckResult{Outcome: connector.Declined(code)}, nil
+func (s *Capability) Check(ctx context.Context, command capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+	refuse := func(code string) (*capabilityport.FolderCheckResult, error) {
+		return &capabilityport.FolderCheckResult{Outcome: connector.Declined(code)}, nil
 	}
 	state, shown := s.state(ctx)
 	if !shown {
@@ -49,7 +49,7 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 			return refuse(folder.CodeReadFailed)
 		}
 		if lost {
-			return &capability.FolderCheckResult{Outcome: connector.Uncertain(folder.Reads.Code(found))}, nil
+			return &capabilityport.FolderCheckResult{Outcome: connector.Uncertain(folder.Reads.Code(found))}, nil
 		}
 		// The folder was not read, so its last check stands, as in Verify.
 		if folder.Unapproved(found) {
@@ -57,7 +57,7 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 		}
 		code, writable = found, seen.WritableByOthers
 	// Not measured is not gone: a recorded refusal would withdraw the evidence.
-	case !errors.Is(err, repo.RootGone):
+	case !errors.Is(err, repoport.RootGone):
 		return refuse(folder.CodeReadFailed)
 	}
 	if !folder.ValidCheck(command.CheckID, s.deps.BuildID, *w.RootIdentity) {
@@ -66,27 +66,41 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 	kept, cancel := s.kept(ctx)
 	defer cancel()
 	recorded := s.deps.Records.Record(kept, request.Checked(settings.CheckCommand{
-		WorkspaceID: w.WorkspaceID, Expected: evidence, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
-		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: settings.Moment(s.deps.Now()),
+		WorkspaceID:        w.WorkspaceID,
+		Expected:           evidence,
+		ExpectedGeneration: generation,
+		BuildID:            s.deps.BuildID,
+		CheckID:            command.CheckID,
+		RootIdentity:       *w.RootIdentity,
+		Success:            code == "",
+		WritableByOthers:   writable,
+		At:                 settings.Moment(s.deps.Now()),
 	}))
 	// A save with a code says what of it could not be recorded, which the owner
 	// is told over the folder's own refusal.
 	if recorded.Status != connector.RecordDone || recorded.Code != "" {
-		return &capability.FolderCheckResult{Outcome: recorded.Outcome()}, nil
+		return &capabilityport.FolderCheckResult{Outcome: recorded.Outcome()}, nil
 	}
 	if code != "" {
-		return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: connector.RecordDone, Code: folder.Reads.Code(code)}}, nil
+		return &capabilityport.FolderCheckResult{Outcome: connector.Outcome{
+			Status: connector.RecordDone,
+			Code:   folder.Reads.Code(code),
+		}}, nil
 	}
-	return &capability.FolderCheckResult{Outcome: connector.Succeeded()}, nil
+	return &capabilityport.FolderCheckResult{Outcome: connector.Succeeded()}, nil
 }
 
 // inspect checks that the same directory stood at the path on both sides
 // of one inspection. A lost inspection may have renewed the approval. A read
 // that could not start or a failed measurement gives no evidence to save.
 func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
-	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost bool, failed error) {
-	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
-	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {
+	measured authority.RootIdentity) (seen capabilityport.FolderInspection, code string, lost bool, failed error) {
+	scope := capabilityport.FolderScope{
+		Generation:   generation,
+		WorkspaceID:  w.WorkspaceID,
+		RelativePath: ".",
+	}
+	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capabilityport.FolderInspection, error) {
 		return s.deps.Browser.Inspect(ctx, scope)
 	})
 	switch {
@@ -97,12 +111,16 @@ func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w sn
 		return seen, folder.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)
-	if found == nil || found.Root != (workspace.Root{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
+	if found == nil || found.Root != (workspace.Root{
+		Path:   w.Root,
+		Device: measured.Device,
+		Inode:  measured.Inode,
+	}) ||
 		!shown || current.Computer.Generation != generation {
 		return seen, folder.CodeRootChanged, false, nil
 	}
 	switch after, err := s.identity(ctx, bound, w.Root); {
-	case errors.Is(err, repo.RootGone) || err == nil && after != measured:
+	case errors.Is(err, repoport.RootGone) || err == nil && after != measured:
 		return seen, folder.CodeRootChanged, false, nil
 	case err != nil:
 		return seen, "", false, err

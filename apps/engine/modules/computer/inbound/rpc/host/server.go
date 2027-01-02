@@ -9,21 +9,24 @@ package host
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/netgex/rpc"
+
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // codeRepeated answers an operation ID already consumed.
 const codeRepeated = "computer_desktop_repeated"
 
 // Server holds the one owner of the facts.
-type Server struct{ owner *host.Capability }
+type Server struct {
+	owner *hostcap.Capability
+}
 
 // New returns the server over owner.
-func New(owner *host.Capability) *Server {
+func New(owner *hostcap.Capability) *Server {
 	return &Server{owner}
 }
 

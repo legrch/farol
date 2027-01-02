@@ -14,7 +14,10 @@ func TestRetirementAcknowledgesOnlyItsOwnPublication(t *testing.T) {
 	m := &recordingPublisher{}
 	cells := &retirementCells{}
 	r := cells.retirement(t, m)
-	exact := AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...))}
+	exact := AcknowledgeCommand{
+		HandoffID:     "handoff-1",
+		ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...)),
+	}
 	if out, err := r.Acknowledge(context.Background(), exact); out != nil || err != domain.ErrHandoffRefused {
 		t.Fatal("ACK before prepare", out, err)
 	}

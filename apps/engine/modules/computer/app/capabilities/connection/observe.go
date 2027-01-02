@@ -77,7 +77,10 @@ func (s *Capability) check() {
 		s.checks--
 		for _, report := range reports {
 			s.reported++
-			s.reports = append(s.reports, connection.Reported{Sequence: s.reported, Report: report})
+			s.reports = append(s.reports, connection.Reported{
+				Sequence: s.reported,
+				Report:   report,
+			})
 		}
 		s.reports = s.reports[max(len(s.reports)-maxReports, 0):]
 		s.mu.Unlock()

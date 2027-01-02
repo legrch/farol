@@ -9,9 +9,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -31,9 +31,9 @@ type Capability struct {
 	// gate serializes one connector owner. Trusted root supplies a distinct one with
 	// synchronous, no-IO Lock/Unlock; never share it with Store or guard.
 	gate                 gate.Gate
-	journal              capability.ConnectorJournal
-	guard                capability.CurrentConnectorGuard
-	launch               capability.ConnectorLaunch
+	journal              capabilityport.ConnectorJournal
+	guard                capabilityport.CurrentConnectorGuard
+	launch               capabilityport.ConnectorLaunch
 	ceiling              connector.ExecutionCeiling
 	binding              authority.Binding
 	phase                phase
@@ -44,15 +44,15 @@ type Capability struct {
 }
 
 var (
-	_ capability.ConnectorParticipant = (*Capability)(nil)
-	_ peer.CurrentTaskAdmission       = (*Capability)(nil)
-	_ client.ConnectorObserver[*int]  = Session[*int]{}
+	_ capabilityport.ConnectorParticipant = (*Capability)(nil)
+	_ peerport.CurrentTaskAdmission       = (*Capability)(nil)
+	_ clientport.ConnectorObserver[*int]  = Session[*int]{}
 )
 
 // New is for trusted root, never a wire handler. It performs no persistence and
 // starts pending even when the journal already contains this participant. Root
 // must supply freshly minted lifetime correlations and a qualified host guard.
-func New(ownerGate gate.Gate, journal capability.ConnectorJournal, guard capability.CurrentConnectorGuard, now clock.Clock, launch capability.ConnectorLaunch) (*Capability, error) {
+func New(ownerGate gate.Gate, journal capabilityport.ConnectorJournal, guard capabilityport.CurrentConnectorGuard, now clock.Clock, launch capabilityport.ConnectorLaunch) (*Capability, error) {
 	h := launch.Host
 	i := launch.Admission
 	if ownerGate == nil || journal == nil || guard == nil || now == nil || !h.Client.Valid() || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
@@ -67,13 +67,26 @@ func New(ownerGate gate.Gate, journal capability.ConnectorJournal, guard capabil
 	if err != nil {
 		return nil, err
 	}
-	c := &Capability{gate: ownerGate, journal: journal, guard: guard, launch: launch, clock: now,
-		ceiling: connector.ExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
-		binding: authority.Binding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
+	c := &Capability{
+		gate:    ownerGate,
+		journal: journal,
+		guard:   guard,
+		launch:  launch,
+		clock:   now,
+		ceiling: connector.ExecutionCeiling{
+			Participant: p.Clone(),
+			Approval:    launch.Approval.Clone(),
+		},
+		binding: authority.Binding{
+			Identity:      i.Identity,
+			ParticipantID: p.ParticipantID,
+			TurnID:        launch.TurnCorrelation,
+		},
+	}
 	return c, nil
 }
 
-func cloneLaunch(v capability.ConnectorLaunch) capability.ConnectorLaunch {
+func cloneLaunch(v capabilityport.ConnectorLaunch) capabilityport.ConnectorLaunch {
 	v.Approval = v.Approval.Clone()
 	v.Admission.Policy = (authority.Grant{Policy: v.Admission.Policy}).Clone().Policy
 	return v
@@ -165,7 +178,7 @@ type Session[A comparable] struct {
 	Unavailable func() error
 }
 
-var _ client.ConnectorObserver[*int] = Session[*int]{}
+var _ clientport.ConnectorObserver[*int] = Session[*int]{}
 
 func (s Session[A]) owner(attachment A) *Capability {
 	var none A

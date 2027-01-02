@@ -32,12 +32,18 @@ func Workspace(call Call, reply Reply, answers, refusal string, valid Shapes) Ve
 		case !echoes(call.Body, data, false):
 			return unknown(crossedWorkspace)
 		}
-		return Verdict{Status: "ok", Data: data}
+		return Verdict{
+			Status: "ok",
+			Data:   data,
+		}
 	}
 	if reply.Code == "" {
 		return unknown(invalidWorkspace)
 	}
-	verdict := Verdict{Status: reply.Status, Code: reply.Code}
+	verdict := Verdict{
+		Status: reply.Status,
+		Code:   reply.Code,
+	}
 	if !reply.Held {
 		return verdict
 	}

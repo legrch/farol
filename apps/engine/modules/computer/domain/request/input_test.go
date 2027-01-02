@@ -23,7 +23,10 @@ func first(t *testing.T) *document.Object {
 
 func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	for _, row := range []struct{ kind, input string }{
+	for _, row := range []struct {
+		kind  string
+		input string
+	}{
 		{"", `{}`},
 		{"forget", `{}`},
 		{"resume", `{}`},
@@ -60,7 +63,10 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 		// Another text would be saved in the place of half of a pair.
 		{"rename", `{"name":"a\ud83d"}`},
 	} {
-		if command, err := (Asked{Kind: row.kind, Input: []byte(row.input)}).Command(""); err != domain.ErrPolicyInput || command.Rule != nil || command.Edit != nil {
+		if command, err := (Asked{
+			Kind:  row.kind,
+			Input: []byte(row.input),
+		}).Command(""); err != domain.ErrPolicyInput || command.Rule != nil || command.Edit != nil {
 			t.Errorf("%s %s was read", row.kind, row.input)
 		}
 	}
@@ -69,7 +75,10 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 // A pair is one character, and an escape that a name only spells is none.
 func TestANameWithAPairIsReadAsItIs(t *testing.T) {
 	for _, name := range []string{`\ud83d\ude00`, `\\ud83d`} {
-		if _, err := (Asked{Kind: "rename", Input: []byte(`{"name":"` + name + `"}`)}).Command(""); err != nil {
+		if _, err := (Asked{
+			Kind:  "rename",
+			Input: []byte(`{"name":"` + name + `"}`),
+		}).Command(""); err != nil {
 			t.Error(name, err)
 		}
 	}
@@ -80,7 +89,10 @@ func TestANameWithAPairIsReadAsItIs(t *testing.T) {
 // after the input makes it none: the rules behind it are given what a document
 // spells.
 func TestTheRawInputIsReadOnce(t *testing.T) {
-	change, err := (Asked{Kind: "rename", Input: []byte(`{"name":"First","name":"Last"} `)}).Decided()
+	change, err := (Asked{
+		Kind:  "rename",
+		Input: []byte(`{"name":"First","name":"Last"} `),
+	}).Decided()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +101,10 @@ func TestTheRawInputIsReadOnce(t *testing.T) {
 		t.Fatal(next.Text("computer.name"), err)
 	}
 	for _, input := range []string{`{"name":"First"}x`, `{"name":"First"} {}`, `{"name":"First"},`, `{"name":"a\ud83d"}`} {
-		if _, err := (Asked{Kind: "rename", Input: []byte(input)}).Decided(); err == nil {
+		if _, err := (Asked{
+			Kind:  "rename",
+			Input: []byte(input),
+		}).Decided(); err == nil {
 			t.Error(input, "was read")
 		}
 	}
@@ -124,8 +139,9 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 	signedIn := `{"state":"authenticated","binding":{"documentGeneration":1,"sequence":2},"check":{"buildId":"` + digest +
 		`","binding":{"documentGeneration":1,"sequence":1}}}`
 	for _, row := range []struct {
-		kind, input string
-		asked       func(*Change) bool
+		kind  string
+		input string
+		asked func(*Change) bool
 	}{
 		{"rename", `{"name":" Mac "}`, func(c *Change) bool { return c.Rule != nil && c.Edit == nil && !c.SkipUnchanged }},
 		{"access", `{"workspaceId":"w","access":"read"}`, func(c *Change) bool { return c.SkipUnchanged }},
@@ -147,7 +163,11 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 		}},
 		{"clearCodexHost", `{}`, func(c *Change) bool { return c.Host }},
 	} {
-		command, err := (Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}).Command("")
+		command, err := (Asked{
+			Kind:     row.kind,
+			Revision: &revision,
+			Input:    []byte(row.input),
+		}).Command("")
 		if err != nil {
 			t.Fatalf("%s: %v", row.kind, err)
 		}
@@ -190,7 +210,10 @@ func setUp(t *testing.T, build string) *document.Object {
 func TestAFirstFinishIsJudgedHere(t *testing.T) {
 	build := strings.Repeat("a", 64)
 	ask := func(input string) (Change, error) {
-		return (Asked{Kind: "journey", Input: []byte(input)}).Command(build)
+		return (Asked{
+			Kind:  "journey",
+			Input: []byte(input),
+		}).Command(build)
 	}
 	complete, seen := setUp(t, build), signedInFinish
 	command, err := ask(seen("authenticated", build))
@@ -215,7 +238,10 @@ func TestAFirstFinishIsJudgedHere(t *testing.T) {
 }
 
 func TestInvalidChangeHasNoCommand(t *testing.T) {
-	asked := Asked{Kind: "rename", Input: []byte("{}")}
+	asked := Asked{
+		Kind:  "rename",
+		Input: []byte("{}"),
+	}
 	if command, err := asked.Command(""); err != domain.ErrPolicyInput || command.Decided() != nil {
 		t.Fatal(command, err)
 	}

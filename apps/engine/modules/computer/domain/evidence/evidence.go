@@ -110,26 +110,56 @@ type Tasks struct {
 // holds none.
 func Report(facts Facts, operations *Operations, settings Settings) ([]byte, error) {
 	members := []document.Pair{
-		{Key: "schema", Value: 2.0},
-		{Key: "kind", Value: "farol_support"},
-		{Key: "generatedAt", Value: facts.GeneratedAt},
-		{Key: "build", Value: facts.Build.value()},
-		{Key: "runtime", Value: object(
-			"state", facts.Runtime.State, "errorCode", nil, "identity", optional(facts.Runtime.Identity))},
-		{Key: "capabilities", Value: object(
-			"nativeFilesystem", facts.Capabilities.NativeFilesystem,
-			"nativeAgent", facts.Capabilities.NativeAgent,
-			"liveProvider", facts.Capabilities.LiveProvider)},
-		{Key: "embedded", Value: object(
-			"node", facts.Embedded.Node, "electron", optional(facts.Embedded.Electron), "chrome", optional(facts.Embedded.Chrome))},
+		{
+			Key:   "schema",
+			Value: 2.0,
+		},
+		{
+			Key:   "kind",
+			Value: "farol_support",
+		},
+		{
+			Key:   "generatedAt",
+			Value: facts.GeneratedAt,
+		},
+		{
+			Key:   "build",
+			Value: facts.Build.value(),
+		},
+		{
+			Key: "runtime",
+			Value: object(
+				"state", facts.Runtime.State, "errorCode", nil, "identity", optional(facts.Runtime.Identity)),
+		},
+		{
+			Key: "capabilities",
+			Value: object(
+				"nativeFilesystem", facts.Capabilities.NativeFilesystem,
+				"nativeAgent", facts.Capabilities.NativeAgent,
+				"liveProvider", facts.Capabilities.LiveProvider),
+		},
+		{
+			Key: "embedded",
+			Value: object(
+				"node", facts.Embedded.Node, "electron", optional(facts.Embedded.Electron), "chrome", optional(facts.Embedded.Chrome)),
+		},
 	}
 	members = append(members, facts.found()...)
 	members = append(members,
-		document.Pair{Key: "configuration", Value: settings.configuration()},
-		document.Pair{Key: "nativeAgentVerification", Value: settings.verification()},
-		document.Pair{Key: "tasks", Value: object(
-			"total", float64(facts.Tasks.Total), "running", float64(facts.Tasks.Running),
-			"waiting", float64(facts.Tasks.Waiting), "failed", float64(facts.Tasks.Failed), "countsFrom", "current")},
+		document.Pair{
+			Key:   "configuration",
+			Value: settings.configuration(),
+		},
+		document.Pair{
+			Key:   "nativeAgentVerification",
+			Value: settings.verification(),
+		},
+		document.Pair{
+			Key: "tasks",
+			Value: object(
+				"total", float64(facts.Tasks.Total), "running", float64(facts.Tasks.Running),
+				"waiting", float64(facts.Tasks.Waiting), "failed", float64(facts.Tasks.Failed), "countsFrom", "current"),
+		},
 	)
 	rest := document.New(members...)
 	alone := append(document.Indented(rest), '\n')
@@ -151,7 +181,10 @@ func Report(facts Facts, operations *Operations, settings Settings) ([]byte, err
 // counts the others.
 func fitted(rest []document.Pair, operations Operations) ([]byte, error) {
 	for omitted := 0; ; {
-		members := append([]document.Pair{{Key: "operations", Value: operations.value(omitted)}}, rest...)
+		members := append([]document.Pair{{
+			Key:   "operations",
+			Value: operations.value(omitted),
+		}}, rest...)
 		content := append(document.Indented(document.New(members...)), '\n')
 		excess := len(content) - totalBytes
 		if excess <= 0 {
@@ -181,7 +214,10 @@ func object(members ...any) *document.Object {
 	pairs := make([]document.Pair, 0, len(members)/2)
 	for i := 0; i+1 < len(members); i += 2 {
 		key, _ := members[i].(string)
-		pairs = append(pairs, document.Pair{Key: key, Value: members[i+1]})
+		pairs = append(pairs, document.Pair{
+			Key:   key,
+			Value: members[i+1],
+		})
 	}
 	return document.New(pairs...)
 }

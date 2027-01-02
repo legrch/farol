@@ -11,15 +11,16 @@ package task
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/netgex/rpc"
+
+	preparedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Mapping is how the adapters beside this one spell what they own. Composition
@@ -33,12 +34,12 @@ type Mapping struct {
 
 // Server holds the one owner of the prepared task.
 type Server struct {
-	tasks   *task.Service
+	tasks   *tasksvc.Service
 	mapping Mapping
 }
 
 // New returns the server over tasks.
-func New(tasks *task.Service, mapping Mapping) *Server {
+func New(tasks *tasksvc.Service, mapping Mapping) *Server {
 	return &Server{tasks, mapping}
 }
 
@@ -66,5 +67,5 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // left is the refusal of a call that ended before the owner was asked: the
 // owner's own answer to a caller that left, and nothing was done.
 func left[Body any](*Body) error {
-	return prepared.ErrUnavailable
+	return preparedcap.ErrUnavailable
 }

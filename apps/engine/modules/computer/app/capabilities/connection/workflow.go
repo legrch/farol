@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -91,14 +91,20 @@ func (w *workflow) admit() func() {
 	w.connection.overtake()
 	release, denied := w.connection.deps.Reservation.ReserveKeyChange(w.ctx)
 	if release == nil {
-		w.result.Outcome = connection.Outcome{Status: denied.Status, Code: denied.Code}
+		w.result.Outcome = connection.Outcome{
+			Status: denied.Status,
+			Code:   denied.Code,
+		}
 		return nil
 	}
 	return release
 }
 
 func (w *workflow) binding() connector.KeyBinding {
-	return connector.KeyBinding{Revision: w.revision, ComputerID: w.command.ComputerID}
+	return connector.KeyBinding{
+		Revision:   w.revision,
+		ComputerID: w.command.ComputerID,
+	}
 }
 
 func (w *workflow) loadSettings() bool {
@@ -119,7 +125,10 @@ func (w *workflow) current() bool {
 	origin := w.connection.deps.Records.Current(w.ctx)
 	next, ok := connection.Follow(origin, w.binding(), w.held.Computer.Generation)
 	if !ok {
-		w.result.Outcome = connection.Outcome{Status: Refused, Code: changed}
+		w.result.Outcome = connection.Outcome{
+			Status: Refused,
+			Code:   changed,
+		}
 		return false
 	}
 	w.held = next
@@ -134,12 +143,18 @@ func (w *workflow) discover() bool {
 		return false
 	}
 	published := w.connection.discover(w.ctx, w.held, w.command.Fixture)
-	w.result.Outcome = connection.Outcome{Status: published.Status, Code: published.Code}
+	w.result.Outcome = connection.Outcome{
+		Status: published.Status,
+		Code:   published.Code,
+	}
 	if w.result.Status != Done || w.result.Code != "" {
 		return false
 	}
 	if published.Document == nil {
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
+		w.result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 		return false
 	}
 	w.revision = published.Document.Count("revision")
@@ -147,7 +162,10 @@ func (w *workflow) discover() bool {
 		return false
 	}
 	if w.held.Connector.TunnelClient == nil {
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
+		w.result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 		return false
 	}
 	return true
@@ -164,11 +182,14 @@ func (w *workflow) stopForReplacement() bool {
 	if halted.Status != Done || halted.Code != "" {
 		w.result.Outcome = halted.Outcome
 		w.result.StopSettles = halted.Status == Unknown &&
-			(halted.Code == string(domain.ErrConnectorStopUnconfirmed) || halted.Code == client.TunnelEarlierClient)
+			(halted.Code == string(domain.ErrConnectorStopUnconfirmed) || halted.Code == clientport.TunnelEarlierClient)
 		return false
 	}
 	if halted.revision == 0 {
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
+		w.result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 		return false
 	}
 	w.revision = halted.revision
@@ -176,7 +197,10 @@ func (w *workflow) stopForReplacement() bool {
 		return false
 	}
 	if w.held.Connector.Runtime != nil {
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
+		w.result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 		return false
 	}
 	return true
@@ -189,14 +213,17 @@ func (w *workflow) saveKey() bool {
 	if !w.current() || !w.enter(connection.StepKeySaved) {
 		return false
 	}
-	change := capability.KeyChange{
+	change := capabilityport.KeyChange{
 		Binding:  w.binding(),
 		TunnelID: w.command.TunnelID,
 		Key:      w.command.Key,
 		Recovery: w.command.Recovery,
 	}
 	saved := w.connection.deps.Keys.Configure(context.WithoutCancel(w.ctx), change)
-	w.result.Outcome, w.result.Recovery = connection.Outcome{Status: saved.Status, Code: saved.Code}, saved.Recovery
+	w.result.Outcome, w.result.Recovery = connection.Outcome{
+		Status: saved.Status,
+		Code:   saved.Code,
+	}, saved.Recovery
 	if saved.Status != Done || saved.Code != "" {
 		return false
 	}
@@ -209,18 +236,27 @@ func (w *workflow) saveKey() bool {
 		return false
 	}
 	if !connection.KeySaved(w.held, w.command.TunnelID) {
-		w.result.Outcome, w.result.Step = connection.Outcome{Status: Unknown, Code: connection.CodeStep}, connection.StepKeySaved
+		w.result.Outcome, w.result.Step = connection.Outcome{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}, connection.StepKeySaved
 		return false
 	}
 	return true
 }
 
 func (w *workflow) start() bool {
-	c := connection.Connection{Saved: w.held, Process: w.connection.deps.Starts.State()}
+	c := connection.Connection{
+		Saved:   w.held,
+		Process: w.connection.deps.Starts.State(),
+	}
 	plan := c.PlanStart(w.connection.deps.BuildID, w.command.Key != nil)
 	switch plan {
 	case connection.Unresolved:
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: string(domain.ErrConnectorUnknown)}
+		w.result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   string(domain.ErrConnectorUnknown),
+		}
 		return false
 	case connection.CheckRunning:
 		return true
@@ -252,14 +288,20 @@ func (w *workflow) checkHealth() {
 	w.result.Attempt = nil
 	w.result.Evidence = nil
 	shown, read := w.connection.saved(w.ctx)
-	c := connection.Connection{Saved: shown, Process: w.connection.deps.Starts.State()}
+	c := connection.Connection{
+		Saved:   shown,
+		Process: w.connection.deps.Starts.State(),
+	}
 	if !read || !c.CanSample(w.connection.deps.BuildID, evidence) {
 		w.result.Outcome = connection.Refused(domain.ErrConnectorAppChanged)
 		return
 	}
 	polling, code := w.connection.health(w.ctx, c.Process)
 	if code != "" {
-		w.result.Outcome = connection.Outcome{Status: Refused, Code: code}
+		w.result.Outcome = connection.Outcome{
+			Status: Refused,
+			Code:   code,
+		}
 		return
 	}
 	latest, read := w.connection.saved(w.ctx)

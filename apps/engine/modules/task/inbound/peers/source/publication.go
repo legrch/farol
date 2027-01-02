@@ -12,11 +12,17 @@ type Facts struct {
 
 // Controls is one measurement of the further controls of one Codex file.
 type Controls struct {
-	ExecutableSHA256   string
-	Message, Interrupt *Control
+	ExecutableSHA256 string
+	Message          *Control
+	Interrupt        *Control
 	// MessageLacking says that this Codex lacks what a message needs.
 	MessageLacking bool
 }
 
 // Control is the schema witness of one further control.
-type Control struct{ Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string }
+type Control struct {
+	Kind             string
+	Protocol         string
+	BaseSchemaSHA256 string
+	SchemaSHA256     string
+}

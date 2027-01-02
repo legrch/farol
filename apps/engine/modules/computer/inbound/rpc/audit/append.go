@@ -18,7 +18,10 @@ func (s *Server) Append(ctx context.Context, in *computerv1.OperationLogAppendRe
 	slot := attached(ctx)
 	items := make([]audit.Item, len(in.GetEntries()))
 	for n, item := range in.GetEntries() {
-		items[n] = audit.Item{Event: item.GetEvent(), Workspace: item.WorkspaceId}
+		items[n] = audit.Item{
+			Event:     item.GetEvent(),
+			Workspace: item.WorkspaceId,
+		}
 		if !s.desktop {
 			items[n].Client = &slot.client
 		}
@@ -27,5 +30,8 @@ func (s *Server) Append(ctx context.Context, in *computerv1.OperationLogAppendRe
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.OperationLogAppendResponse{Entries: entries, Saved: saved}, nil
+	return &computerv1.OperationLogAppendResponse{
+		Entries: entries,
+		Saved:   saved,
+	}, nil
 }

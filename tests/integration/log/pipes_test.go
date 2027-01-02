@@ -10,8 +10,8 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -21,7 +21,7 @@ import (
 
 // journal is an operations directory in memory.
 type journal struct {
-	repo.Audit
+	repoport.Audit
 	kinds  []string
 	labels []audit.Label
 }
@@ -32,20 +32,30 @@ func (j *journal) Append(entries []audit.Entry) error {
 	}
 	return nil
 }
-func (*journal) Prune() error                               { return nil }
-func (j *journal) Labels() []audit.Label                    { return j.labels }
-func (j *journal) SaveLabels(labels []audit.Label) error    { j.labels = labels; return nil }
-func (*journal) SaveCounters(repo.SaveCountersParams) error { return nil }
-func (*journal) Writer() string                             { return "owner" }
-func (*journal) NewID() string                              { return "99999999-0000-4000-8000-000000000001" }
+func (*journal) Prune() error                                   { return nil }
+func (j *journal) Labels() []audit.Label                        { return j.labels }
+func (j *journal) SaveLabels(labels []audit.Label) error        { j.labels = labels; return nil }
+func (*journal) SaveCounters(repoport.SaveCountersParams) error { return nil }
+func (*journal) Writer() string                                 { return "owner" }
+func (*journal) NewID() string                                  { return "99999999-0000-4000-8000-000000000001" }
 
 // The log as the launch opens it: only the desktop tells the names of the
 // workspaces, and only its closing flush ends the log's work and begins the
 // record of the stop.
 func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	store, timers := &journal{}, &fake.Timers{}
-	log := operations.New(t.Context(), operations.Deps{Timers: timers, Gate: &sync.Mutex{}, Now: time.Now, Stored: true, Log: auditcap.New(auditcap.Deps{
-		Repository: store, Clock: fake.Clock{At: time.UnixMilli(1_790_000_000_000)}, Limits: audit.Kept, Gate: &sync.Mutex{}})})
+	log := operationscap.New(t.Context(), operationscap.Deps{
+		Timers: timers,
+		Gate:   &sync.Mutex{},
+		Now:    time.Now,
+		Stored: true,
+		Log: auditcap.New(auditcap.Deps{
+			Repository: store,
+			Clock:      fake.Clock{At: time.UnixMilli(1_790_000_000_000)},
+			Limits:     audit.Kept,
+			Gate:       &sync.Mutex{},
+		}),
+	})
 	pipes, err := auditrpc.Open(log)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +72,10 @@ func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	}
 	call := func(methods map[string]envelope.Method, method, body string) *envelope.Outcome {
 		t.Helper()
-		out, err := methods[method].Handle(context.Background(), envelope.Request{RequestID: "r", Body: []byte(body)})
+		out, err := methods[method].Handle(context.Background(), envelope.Request{
+			RequestID: "r",
+			Body:      []byte(body),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

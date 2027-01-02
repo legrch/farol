@@ -10,9 +10,11 @@ import (
 // Binding identifies the first binding acknowledged during one verification.
 // The verification itself can advance the generation again.
 type Binding struct {
-	WorkspaceID, CheckID           string
-	RootIdentity                   authority.RootIdentity
-	Generation, VerifiedGeneration uint64
+	WorkspaceID        string
+	CheckID            string
+	RootIdentity       authority.RootIdentity
+	Generation         uint64
+	VerifiedGeneration uint64
 }
 
 // Drift is how a saved folder compares with the directory now at its path. It
@@ -79,7 +81,9 @@ func Primary(root string, git *authority.GitMetadata) bool {
 // Verification is what one verification of a folder records about how it was
 // made.
 type Verification struct {
-	Profile, Protocol, RuntimeGeneration string
+	Profile           string
+	Protocol          string
+	RuntimeGeneration string
 }
 
 // VerificationOf names one, false for values the document cannot carry. An empty
@@ -97,7 +101,11 @@ func VerificationOf(access authority.Access, runtime, build, checkID string, roo
 	if access == authority.WriteAccess {
 		protocol = "mutable-workspace/1"
 	}
-	return Verification{Profile: "computer.local." + string(access) + "/1", Protocol: protocol, RuntimeGeneration: runtime}, true
+	return Verification{
+		Profile:           "computer.local." + string(access) + "/1",
+		Protocol:          protocol,
+		RuntimeGeneration: runtime,
+	}, true
 }
 
 func canonical(found *authority.GitMetadata) bool {
@@ -108,9 +116,13 @@ func canonical(found *authority.GitMetadata) bool {
 // that a caller does not take it for absent. What the file policy or the owner's
 // exclusions deny is never counted.
 type Unshown struct {
-	Links, HardLinks, Special, Unnamed uint32
+	Links     uint32
+	HardLinks uint32
+	Special   uint32
+	Unnamed   uint32
 	// A search's own: files over the size it reads or that are not text, and that
 	// it stopped at its time or byte budget before every file.
-	TooLarge, NotText uint32
-	StoppedEarly      bool
+	TooLarge     uint32
+	NotText      uint32
+	StoppedEarly bool
 }

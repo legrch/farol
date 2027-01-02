@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -22,7 +22,7 @@ import (
 // the same event. A sent turn that was released, or whose end is not known, has
 // nothing more to show: another observation may have come first.
 func (c *liveConversation) Observe(ctx context.Context, deadline uint64) error {
-	return known(busy(c.observe(ctx, deadline)), domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
+	return known(busy(c.observe(ctx, deadline)), domain.ErrLifecycleUnavailable, clientport.ErrNotHandedOut)
 }
 
 func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
@@ -52,18 +52,23 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return domain.ErrLifecycleBusy
 	}
-	request := browser.ObserveCommand{Binding: before.Binding, AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
+	request := browser.ObserveCommand{
+		Binding:        before.Binding,
+		AfterSequence:  h.sourceSequence,
+		Limit:          1,
+		DeadlineMillis: deadline,
+	}
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
 	reply, err := s.deps.Browser.Observe(request)
 	// No browser was asked, so nothing was read.
-	if errors.Is(err, client.ErrNotHandedOut) {
+	if errors.Is(err, clientport.ErrNotHandedOut) {
 		return domain.ErrLifecycleUnavailable
 	}
 	// A read that the end of the pipe cut leaves what is known as it is, and
 	// does not stand in the way of a Send that still has to be written.
-	if errors.Is(err, client.ErrPageGone) {
+	if errors.Is(err, clientport.ErrPageGone) {
 		return domain.ErrLifecycleUnsettled
 	}
 	if err != nil {
@@ -161,14 +166,22 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		}
 	case browser.Completed:
 		if !duplicate {
-			view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, []byte(state.Text()), &state)
+			view, err = h.finish(internal, before.Binding, turn.Result{
+				ID:      h.fixed.OperationID,
+				Outcome: turn.Completed,
+				Code:    "PROVIDER_COMPLETED",
+			}, []byte(state.Text()), &state)
 		}
 	case browser.Refused, browser.OutcomeUnknown:
 		outcome, code := turn.Refused, "PROVIDER_REFUSED"
 		if event.Kind == browser.OutcomeUnknown {
 			outcome, code = turn.UnknownOutcome, "PROVIDER_OUTCOME_UNKNOWN"
 		}
-		view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
+		view, err = h.finish(internal, before.Binding, turn.Result{
+			ID:      h.fixed.OperationID,
+			Outcome: outcome,
+			Code:    code,
+		}, []byte(state.Text()), &state)
 	case browser.AwaitingOwner:
 		if before.Phase != turn.AwaitingOwner {
 			view, err = h.transition(internal, awaitOwner(before.Binding))
@@ -176,7 +189,12 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	case browser.Quiescent:
 		// This event's settlement is already written when its release found the
 		// journal held.
-		evidence := turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}
+		evidence := turn.QuiescenceEvidence{
+			Binding:   before.Binding,
+			ResultID:  before.Result.ID,
+			Sequence:  event.Sequence,
+			Confirmed: true,
+		}
 		if quiescence != evidence {
 			view, err = h.transition(internal, settle(evidence))
 		}
@@ -228,12 +246,17 @@ func (h *handle) acceptProvider(ctx context.Context, b turn.Binding, cid string)
 	if h.target.Mode != conversation.NewSaved || !opaque.Valid(cid) {
 		return nil, domain.ErrLifecycleMismatch
 	}
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		if _, exists := s.providerOwners[cid]; exists {
-			return repo.JournalEntry{}, domain.ErrLifecycleMismatch
+			return repoport.JournalEntry{}, domain.ErrLifecycleMismatch
 		}
 		after, err := q.AcceptConversation(b, cid)
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Accept, Before: before, After: after}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.Accept,
+			Before:  before,
+			After:   after,
+		}, err
 	})
 	if err != nil {
 		return nil, err

@@ -14,16 +14,41 @@ import (
 // them, or learns to keep, does not leave by itself.
 func TestEntryIsAnAllowlist(t *testing.T) {
 	text := func(s string) *string { return &s }
-	full := audit.Entry{ID: "id", At: 1, Source: "ChatGPT", Kind: "computer_shell_start", Outcome: "unknown",
-		RequestID: text("REQUEST-CANARY"), DiagnosticBinding: text("BINDING-CANARY"),
-		ReadDiagnostic: &audit.Diagnostic{Stage: "STAGE-CANARY", Reason: "REASON-CANARY"},
-		Target:         audit.Target{Command: text("other")},
+	full := audit.Entry{
+		ID:                "id",
+		At:                1,
+		Source:            "ChatGPT",
+		Kind:              "computer_shell_start",
+		Outcome:           "unknown",
+		RequestID:         text("REQUEST-CANARY"),
+		DiagnosticBinding: text("BINDING-CANARY"),
+		ReadDiagnostic: &audit.Diagnostic{
+			Stage:  "STAGE-CANARY",
+			Reason: "REASON-CANARY",
+		},
+		Target: audit.Target{Command: text("other")},
 		Execution: &audit.Execution{Schema: "farol.operation/2",
-			OperationRef: &audit.Reference{Owner: "computer.process", OperationID: "op", BuildID: "build", RuntimeID: "runtime",
-				Binding: "accepted", BackendGeneration: text("GENERATION-CANARY")},
-			ExecutionFacts: &audit.Facts{GroupCleanup: "confirmed", DescendantCleanup: "unverified"},
-			AuditDetails: &audit.Details{Command: audit.Excerpt{State: "filtered", Text: text("COMMAND-CANARY")},
-				Stdout: audit.Excerpt{State: "filtered", Text: text("OUTPUT-CANARY")}}}}
+			OperationRef: &audit.Reference{
+				Owner:             "computer.process",
+				OperationID:       "op",
+				BuildID:           "build",
+				RuntimeID:         "runtime",
+				Binding:           "accepted",
+				BackendGeneration: text("GENERATION-CANARY"),
+			},
+			ExecutionFacts: &audit.Facts{
+				GroupCleanup:      "confirmed",
+				DescendantCleanup: "unverified",
+			},
+			AuditDetails: &audit.Details{Command: audit.Excerpt{
+				State: "filtered",
+				Text:  text("COMMAND-CANARY"),
+			},
+				Stdout: audit.Excerpt{
+					State: "filtered",
+					Text:  text("OUTPUT-CANARY"),
+				}}},
+	}
 	got := string(document.Compact(entry(full)))
 	if strings.Contains(got, "CANARY") {
 		t.Fatal(got)
@@ -60,7 +85,10 @@ func TestActiveOperationsNeedACompleteRead(t *testing.T) {
 // it before that end was written.
 func TestAnEndedOperationIsNotUnderWay(t *testing.T) {
 	step := func(id, phase string) audit.Entry {
-		return audit.Entry{Lifecycle: &audit.Lifecycle{ID: id, Phase: phase}}
+		return audit.Entry{Lifecycle: &audit.Lifecycle{
+			ID:    id,
+			Phase: phase,
+		}}
 	}
 	got := Operations{Entries: []audit.Entry{step("running", "started"), step("ended", "observed"), {}},
 		Active: []string{"running", "ended", "unwritten"}}.value(0).List("activeLifecycleIds")
@@ -120,10 +148,16 @@ func TestOnlyTheSchemasWordsLeaveTheCounts(t *testing.T) {
 	rejected := func(kind string, issues ...audit.Issue) Operations {
 		return Operations{Counters: audit.Counters{RecentRejections: []audit.Rejection{{Kind: kind, Issues: issues}}}}
 	}
-	other := audit.Rejection{Kind: "unrecognized", Issues: []audit.Issue{{Path: "unrecognized", Code: "unrecognized"}}}
+	other := audit.Rejection{
+		Kind:   "unrecognized",
+		Issues: []audit.Issue{{Path: "unrecognized", Code: "unrecognized"}},
+	}
 	for _, planted := range []string{canary, "sk-live-abc123", "192.168.1.20", "mail.example.com", "ghp_abc123",
 		"target.sk-live-abc123", "target.ghp_abc123…", "custom.host", ""} {
-		operations := rejected(planted, audit.Issue{Path: planted, Code: planted})
+		operations := rejected(planted, audit.Issue{
+			Path: planted,
+			Code: planted,
+		})
 		if got := operations.Closed().Counters.RecentRejections; !reflect.DeepEqual(got, []audit.Rejection{other}) {
 			t.Error(planted, got)
 		}

@@ -21,10 +21,12 @@ var ErrStopAsked = errors.New("connector: a Stop was asked")
 // before the start and between the steps of the readiness wait; it must not
 // block or call back into the tunnel.
 type TunnelStart struct {
-	Executable                              tunnel.Executable
-	ConnectorGeneration, ComputerGeneration uint64
-	BuildID, LaunchContractSHA256           string
-	Check                                   func(context.Context) error
+	Executable           tunnel.Executable
+	ConnectorGeneration  uint64
+	ComputerGeneration   uint64
+	BuildID              string
+	LaunchContractSHA256 string
+	Check                func(context.Context) error
 	// Wait is asked as long as Start waits for an earlier client's lock, so
 	// that the start's own withdrawal ends the wait: Confirm is asked once.
 	// Nil asks nothing.
@@ -39,20 +41,28 @@ type TunnelStart struct {
 
 // TunnelMCP names the MCP command the configured client runs: the program, the
 // name of its command and the launch contract file.
-type TunnelMCP struct{ Program, Command, LaunchContract string }
+type TunnelMCP struct {
+	Program        string
+	Command        string
+	LaunchContract string
+}
 
 // TunnelResources is where the running app has what the desktop told of its
 // execution resources. A start goes on only while they are confirmed and in
 // place.
-type TunnelResources struct{ Executable, Directory string }
+type TunnelResources struct {
+	Executable string
+	Directory  string
+}
 
 // TunnelConfiguration writes the client's one profile. CredentialReference is
 // the absolute file: reference to the key; the key itself never passes here.
 type TunnelConfiguration struct {
-	Executable                    tunnel.Executable
-	TunnelID, CredentialReference string
-	MCP                           TunnelMCP
-	Check                         func(context.Context) error
+	Executable          tunnel.Executable
+	TunnelID            string
+	CredentialReference string
+	MCP                 TunnelMCP
+	Check               func(context.Context) error
 	// Confirm is TunnelStart's, asked right before the write.
 	Confirm func(context.Context) error
 }
@@ -88,8 +98,10 @@ const (
 // TunnelStarted is the result of one start. HealthURL is set only when ready,
 // Code only otherwise.
 type TunnelStarted struct {
-	Outcome                            TunnelOutcome
-	RuntimeGeneration, HealthURL, Code string
+	Outcome           TunnelOutcome
+	RuntimeGeneration string
+	HealthURL         string
+	Code              string
 }
 
 // Tunnel owns at most one tunnel-client process. A configuration and a start

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -27,9 +27,9 @@ import (
 // proves durable participant growth only, not a host, socket or MCP client.
 type participantConnectorFixture struct {
 	root     string
-	binding  access.Binding
+	binding  accessrepo.Binding
 	clock    *computerClockFixture
-	store    *access.Repo
+	store    *accessrepo.Repo
 	approval authority.Approval
 	receipt  wire.ComputerAuthorityPublication
 	// renewable publishes the record with consent to renew it.
@@ -42,20 +42,49 @@ func newParticipantConnectorFixture(t *testing.T) *participantConnectorFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &participantConnectorFixture{root: filepath.Join(base, "computer"), binding: access.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
-		clock: &computerClockFixture{now: time.UnixMilli(1900000000000)}}
+	f := &participantConnectorFixture{
+		root: filepath.Join(base, "computer"),
+		binding: accessrepo.Binding{
+			ProfileID:  "profile",
+			OwnerID:    "owner",
+			ComputerID: "computer",
+		},
+		clock: &computerClockFixture{now: time.UnixMilli(1900000000000)},
+	}
 	if err = os.Mkdir(f.root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if f.store, err = access.Create(f.root, f.binding, f.clock); err != nil {
+	if f.store, err = accessrepo.Create(f.root, f.binding, f.clock); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.store.Close() })
-	f.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: f.clock.Now().Add(authority.TaskGrantLifetime)}
+	f.approval = authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    f.clock.Now().Add(authority.TaskGrantLifetime),
+	}
 	f.approve(t, f.approval)
-	f.receipt = wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
+	f.receipt = wire.ComputerAuthorityPublication{
+		Fence:              "1",
+		StoreRevision:      "1",
+		SettingsRevision:   "8",
+		Generation:         "3",
+		ApprovalDigest:     strings.Repeat("a", 64),
+		PublishOperationId: "publication",
+	}
 	return f
 }
 
@@ -65,7 +94,10 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status.Revision, Approval: a}); err != nil {
+	if err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status.Revision,
+		Approval: a,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	f.approval = a.Clone()
@@ -73,23 +105,38 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 
 // unrenewableStore refuses every renewal of the owner approval before it
 // writes.
-type unrenewableStore struct{ access.Held }
+type unrenewableStore struct {
+	accessrepo.Held
+}
 
-func (unrenewableStore) UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error {
+func (unrenewableStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
 // grant is the owner of the connector's participant over the fixture's current Store.
-func (f *participantConnectorFixture) grant() (*grant.Capability, error) {
+func (f *participantConnectorFixture) grant() (*grantcap.Capability, error) {
 	store := f.store
-	return grant.New(grant.Deps{Store: access.NewPublication(func() access.Held { return store }), ProfileID: f.binding.ProfileID, Clock: f.clock})
+	return grantcap.New(grantcap.Deps{
+		Store:     accessrepo.NewPublication(func() accessrepo.Held { return store }),
+		ProfileID: f.binding.ProfileID,
+		Clock:     f.clock,
+	})
 }
 
 // connector starts one backend lifetime over the fixture's current Store.
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
-	root := withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
-		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}})
+	root := withClaims(&ComputerIngress{
+		store:      f.store,
+		native:     &workspacefixture.Settings{},
+		clock:      f.clock,
+		ownerID:    "owner",
+		computerID: "computer",
+		peer: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: backend,
+		},
+	})
 	f.receipt = root.publish(f.receipt, f.approval, f.renewable)
 	journal, err := f.grant()
 	if err != nil {
@@ -99,7 +146,11 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s, err := composeConnector(ctx, root, journal, f.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
-		endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
+		endpoint.value = wire.ComputerConnectorEndpoint{
+			Binding:    b,
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		}
 		endpoint.methods = methods
 		return endpoint, nil
 	}, f.store, f.store)
@@ -110,7 +161,12 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 }
 
 func (f *participantConnectorFixture) open(generation string) wire.ComputerConnectorOpen {
-	return wire.ComputerConnectorOpen{Publication: f.receipt, RuntimeId: "runtime", ConnectorGeneration: generation, LaunchDigest: strings.Repeat("b", 64)}
+	return wire.ComputerConnectorOpen{
+		Publication:         f.receipt,
+		RuntimeId:           "runtime",
+		ConnectorGeneration: generation,
+		LaunchDigest:        strings.Repeat("b", 64),
+	}
 }
 
 // participants reads the durable snapshot bytes: total and revoked records.
@@ -218,7 +274,10 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 					t.Fatal("same generation was not resumed", err)
 				}
 				reason := "owner_stop"
-				if _, err = s.Close(context.Background(), "close-stop", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding, Reason: &reason}); err != nil {
+				if _, err = s.Close(context.Background(), "close-stop", wire.ComputerConnectorClose{
+					Binding: out.Endpoint.Binding,
+					Reason:  &reason,
+				}); err != nil {
 					t.Fatal(err)
 				}
 				if total, revoked := f.participants(t); total != 1 || revoked != 1 {
@@ -257,7 +316,7 @@ func TestComputerConnectorRestartMidGenerationAdmitsOneNewParticipant(t *testing
 		t.Fatal(err)
 	}
 	var err error
-	if f.store, err = access.OpenMode(context.Background(), "open", f.root, f.binding, f.clock); err != nil {
+	if f.store, err = accessrepo.OpenMode(context.Background(), "open", f.root, f.binding, f.clock); err != nil {
 		t.Fatal("restart could not reopen the Store", err)
 	}
 	restarted, _ := f.connector(t, "backend-restarted")
@@ -451,7 +510,16 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			}
 			e := out.Execution
 			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],
-				wire.ComputerCatalogueRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "catalogue"})
+				wire.ComputerCatalogueRequest{
+					OwnerId:       e.OwnerId,
+					SessionId:     e.SessionId,
+					TaskId:        e.TaskId,
+					TaskEpoch:     e.TaskEpoch,
+					ParticipantId: e.ParticipantId,
+					TurnId:        e.TurnId,
+					Generation:    e.Generation,
+					CallId:        "catalogue",
+				})
 			// Process observation reads the same lease snapshot (observe.go).
 			lease, leaseErr := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List)
 			var leased time.Time
@@ -542,12 +610,12 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
 
-func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
+func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
 	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
 
-func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
+func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
 	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }
@@ -578,7 +646,10 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 	for _, mode := range []string{"same generation", "other generation", "revocation unknown", "not live", "snapshot failure"} {
 		t.Run(mode, func(t *testing.T) {
 			s, j, _, _, in := newConnectorFixture(t)
-			probe := &retainedJournalProbe{resumableJournalFixture: &resumableJournalFixture{connectorJournalFixture: j}, s: s}
+			probe := &retainedJournalProbe{
+				resumableJournalFixture: &resumableJournalFixture{connectorJournalFixture: j},
+				s:                       s,
+			}
 			s.Journal = probe
 			first, err := s.Open(context.Background(), "first", in)
 			if err != nil {
@@ -659,7 +730,10 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 			} else if mode == "not live" {
 				want = []string{out.Execution.ParticipantId}
 			}
-			if !slices.Equal(probe.withdrawn, want) || j.publications != map[bool]int{false: 1, true: 2}[mode == "other generation" || mode == "not live"] {
+			if !slices.Equal(probe.withdrawn, want) || j.publications != map[bool]int{
+				false: 1,
+				true:  2,
+			}[mode == "other generation" || mode == "not live"] {
 				t.Fatal("participants revoked or published the wrong number of times", probe.withdrawn, j.publications)
 			}
 		})

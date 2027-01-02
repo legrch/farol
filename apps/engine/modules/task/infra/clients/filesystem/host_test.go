@@ -15,7 +15,10 @@ const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI
 
 func TestTheBundledCodexOfChatGPTIsOneOfItsPlaces(t *testing.T) {
 	places := placesOf("/home/owner", "arm64").Fixed
-	if places[1] != (codex.Place{Path: bundled, Source: codex.SourceChatGPTApp}) || places[0].Source != places[1].Source {
+	if places[1] != (codex.Place{
+		Path:   bundled,
+		Source: codex.SourceChatGPTApp,
+	}) || places[0].Source != places[1].Source {
 		t.Fatal(places)
 	}
 }
@@ -39,8 +42,13 @@ func TestPlacesAreTheDesktopsPlaces(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	architectures := map[string]string{"nothing arm64": "arm64", "nothing x64": "amd64", "nothing other arch": "riscv64",
-		"npm versions arm64": "arm64", "npm versions x64": "amd64"}
+	architectures := map[string]string{
+		"nothing arm64":      "arm64",
+		"nothing x64":        "amd64",
+		"nothing other arch": "riscv64",
+		"npm versions arm64": "arm64",
+		"npm versions x64":   "amd64",
+	}
 	compared := 0
 	for _, scenario := range fixture.Scenarios {
 		architecture, ok := architectures[scenario.Name]

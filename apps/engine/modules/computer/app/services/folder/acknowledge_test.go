@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -16,7 +16,7 @@ func TestAnOutcomeIsAcknowledgedOverItsReceipt(t *testing.T) {
 	w, s := opened(t, "pending")
 	ask := AcknowledgeCommand{OperationID: pendedA}
 	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
-	w.offered = &capability.FolderOffer{OperationID: pendedA}
+	w.offered = &capabilityport.FolderOffer{OperationID: pendedA}
 	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA})).Outcome, connector.RecordUnknown, folder.CodeInProgress)
 	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
 	if w.called("ack") != 0 {
@@ -74,8 +74,10 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 		t.Fatal(err)
 	}
 	type ending struct {
-		phase, failure   string
-		receipt, offered bool
+		phase   string
+		failure string
+		receipt bool
+		offered bool
 	}
 	ends := map[string]ending{
 		"lost":                      {},
@@ -102,7 +104,12 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 		t.Run("observe/"+name, func(t *testing.T) {
 			w, s := opened(t, "pending")
 			id := pendedA
-			offer := &capability.FolderOffer{OperationID: id, WorkspaceID: folderA, Phase: row.phase, Failure: row.failure}
+			offer := &capabilityport.FolderOffer{
+				OperationID: id,
+				WorkspaceID: folderA,
+				Phase:       row.phase,
+				Failure:     row.failure,
+			}
 			if row.receipt {
 				offer.Receipt = completed.Receipt
 			}
@@ -116,8 +123,11 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 			case "result pending":
 
 				w, s = opened(t, "legacy")
-				w.journal = &capability.FolderRecorded{Phase: "prepared"}
-				w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordRefused, Code: folder.CodeWriteFailed}
+				w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
+				w.recorded["uncertain"] = connector.Recorded{
+					Status: connector.RecordRefused,
+					Code:   folder.CodeWriteFailed,
+				}
 			case "unavailable":
 				w.doc = nil
 			case "missing pending edit":
@@ -136,7 +146,10 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 		}
 		t.Run("journal/"+name, func(t *testing.T) {
 			w, s := opened(t, "legacy")
-			w.journal = &capability.FolderRecorded{Phase: "failed", Failure: row.failure}
+			w.journal = &capabilityport.FolderRecorded{
+				Phase:   "failed",
+				Failure: row.failure,
+			}
 			seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
 			checkOffer(t, ctx, s, pendedA, seen.Offered, true)
 		})

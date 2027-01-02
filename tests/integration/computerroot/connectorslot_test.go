@@ -7,15 +7,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -25,9 +25,16 @@ var connectorFixtureToken = strings.Repeat("a", 64)
 // open composes a connector over in and opens its slot.
 func (in *connectorInputs) open(t *testing.T) (*computerConnector, *connectorSlot) {
 	t.Helper()
-	s := &computerConnector{Connector: in.composed(t), root: in.held}
-	if _, err := s.Open(context.Background(), "open", wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: "runtime",
-		ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}); err != nil {
+	s := &computerConnector{
+		Connector: in.composed(t),
+		root:      in.held,
+	}
+	if _, err := s.Open(context.Background(), "open", wire.ComputerConnectorOpen{
+		Publication:         in.publish,
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "9007199254740993",
+		LaunchDigest:        strings.Repeat("b", 64),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Shutdown() })
@@ -40,11 +47,11 @@ func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 	if composed.SlotPort(first) != composed.SlotPort(first) || composed.SlotPort(first) == composed.SlotPort(second) || composed.SlotPort(first) == other.SlotPort(first) {
 		t.Fatal("slot identity changed")
 	}
-	bare := session.PortOf[*connectorParts](first, nil)
+	bare := sessioncap.PortOf[*connectorParts](first, nil)
 	if (&container.Connector{}).SlotPort(first) != bare || bare == composed.SlotPort(first) {
 		t.Fatal("slot identity changed without a composition")
 	}
-	empty := session.PortOf[*connectorParts](nil, nil)
+	empty := sessioncap.PortOf[*connectorParts](nil, nil)
 	if empty.Routed() || empty.Ready() {
 		t.Fatal("no slot reported facts")
 	}
@@ -56,18 +63,23 @@ func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 // A connector's ports answer from its own root and the slot's parts.
 func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	in := connectorComposition(t)
-	edits := write.Writer{}
-	in.edits = func() write.Writer { return edits }
+	edits := writecap.Writer{}
+	in.edits = func() writecap.Writer { return edits }
 	s, slot := in.open(t)
 	port, parts := s.SlotPort(slot), slot.Attachment()
 	if !port.Routed() || port.Ready() {
 		t.Fatal("a composed root without a mutation owner")
 	}
 	// The writer is read when asked, never at construction.
-	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
-		edits = write.Writer{Joined: tc.joined}
+	for _, tc := range []struct {
+		records bool
+		joined  bool
+	}{{false, false}, {false, true}, {true, false}, {true, true}} {
+		edits = writecap.Writer{Joined: tc.joined}
 		if tc.records {
-			edits.Records = &struct{ write.Records }{}
+			edits.Records = &struct {
+				writecap.Records
+			}{}
 		}
 		if port.Ready() != (tc.records && tc.joined) {
 			t.Fatal("writes", tc)
@@ -89,7 +101,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	if port.Routed() || port.Ready() {
 		t.Fatal("parts without a route")
 	}
-	parts.Route = &execution.Capability{Sealed: authority.Approval{OwnerID: "owner"}}
+	parts.Route = &executioncap.Capability{Sealed: authority.Approval{OwnerID: "owner"}}
 	if port.Routed() || port.Ready() || port.Sealed().OwnerID != "owner" {
 		t.Fatal("route without an issuer")
 	}
@@ -99,7 +111,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	if lease, err := port.Admit(t.Context(), authority.Read); lease != nil || err != refused {
 		t.Fatal("admit", lease, err)
 	}
-	parts.Route.Clock = access.Clock{}
+	parts.Route.Clock = accessrepo.Clock{}
 	if !port.Routed() {
 		t.Fatal("issuer")
 	}
@@ -113,7 +125,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	c := in.composed(t)
 	dialled := errors.New("dialled")
 	var bound wire.ComputerConnectorBinding
-	c.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
+	c.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (clientport.ConnectorTransport, error) {
 		bound = b
 		if len(methods) != 1 {
 			t.Fatal("socket methods", methods)
@@ -121,11 +133,14 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		return nil, dialled
 	}
 	parts, guard := c.Guard(connector.Host{}, identity.Publication{}, 1)
-	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(in.root) {
+	if parts.Guard == nil || guard != capabilityport.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(in.root) {
 		t.Fatal("guard of another root")
 	}
 	parts.Methods = map[string]envelope.Method{"one": {}}
-	if _, err := c.Start(context.Background(), parts, identity.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != dialled || bound.RuntimeId != "runtime" {
+	if _, err := c.Start(context.Background(), parts, identity.Binding{
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "1",
+	}); err != dialled || bound.RuntimeId != "runtime" {
 		t.Fatal("start", err, bound)
 	}
 }
@@ -133,15 +148,21 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 // The socket of a slot serves writes over a writer with records, and commands
 // over the shell selected then.
 func TestSlotServesWritesAndCommandsOfTheMoment(t *testing.T) {
-	for _, tc := range []struct{ records, shell bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
+	for _, tc := range []struct {
+		records bool
+		shell   bool
+	}{{false, false}, {false, true}, {true, false}, {true, true}} {
 		in := connectorComposition(t)
-		edits := write.Writer{}
+		edits := writecap.Writer{}
 		if tc.records {
-			edits = write.Writer{Records: connectorRecords{}, Joined: true}
+			edits = writecap.Writer{
+				Records: connectorRecords{},
+				Joined:  true,
+			}
 		}
-		in.edits = func() write.Writer { return edits }
+		in.edits = func() writecap.Writer { return edits }
 		if tc.shell {
-			in.shell = func() capability.ShellSelection { return connectorShell }
+			in.shell = func() capabilityport.ShellSelection { return connectorShell }
 		}
 		in.open(t)
 		_, writes := in.endpoint.methods["computer.workspace.write"]

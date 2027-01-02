@@ -30,7 +30,13 @@ func TestNativeTheSocketAdmitsExactlyThePublishedMethods(t *testing.T) {
 		for _, name := range names {
 			methods[name] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) { return nil, nil }}
 		}
-		binding := wire.ComputerConnectorBinding{BuildId: BuildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "published", ConnectorGeneration: "1"}
+		binding := wire.ComputerConnectorBinding{
+			BuildId:             BuildID,
+			ProfileId:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeId:           "published",
+			ConnectorGeneration: "1",
+		}
 		endpoint, err := dial(t.Context(), binding, methods)
 		if err != nil {
 			return false

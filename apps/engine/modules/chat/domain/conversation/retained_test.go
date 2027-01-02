@@ -16,7 +16,12 @@ var at = time.Date(2026, 11, 24, 12, 0, 0, 123456789, time.FixedZone("east", 2*3
 func TestNewRecord(t *testing.T) {
 	address := " \ufeff" + saved + "\t\n"
 	record, ok := NewRecord(action, &address, at)
-	want := Record{State: RecordRetained, OperationID: action, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
+	want := Record{
+		State:       RecordRetained,
+		OperationID: action,
+		Address:     saved,
+		UpdatedAt:   "2026-11-24T10:00:00.123Z",
+	}
 	if !ok || record != want {
 		t.Fatalf("%+v %v", record, ok)
 	}
@@ -38,7 +43,12 @@ func TestNewRecord(t *testing.T) {
 }
 
 func TestRecordValid(t *testing.T) {
-	record := Record{State: RecordRetained, OperationID: action, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
+	record := Record{
+		State:       RecordRetained,
+		OperationID: action,
+		Address:     saved,
+		UpdatedAt:   "2026-11-24T10:00:00.123Z",
+	}
 	if !record.Valid() {
 		t.Fatal("a whole record is refused")
 	}

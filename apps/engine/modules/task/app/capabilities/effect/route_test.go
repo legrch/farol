@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -18,7 +18,7 @@ import (
 )
 
 // connector is the party of a connector without a saved route.
-func (e *engine) connector() capability.HandoffParty {
+func (e *engine) connector() capabilityport.HandoffParty {
 	return e.Party(handofffixture.Allowed)
 }
 
@@ -51,9 +51,10 @@ func TestAChangeReachesTheSecondProjectUnderItsFolderAndID(t *testing.T) {
 	e := &engine{made}
 	w := e.Ways()
 	for _, step := range []struct {
-		action              task.Action
-		dispatch, operation string
-		begin               bool
+		action    task.Action
+		dispatch  string
+		operation string
+		begin     bool
 	}{{task.Message, "second", "steer", true}, {task.Continue, "second", "next", true}, {task.Cancel, "next", "stop", false}} {
 		if step.action == task.Continue {
 			e.Codex.End("second", task.Completed, "")
@@ -171,12 +172,12 @@ func TestAStoredStopWhoseCodexIsGoneIsUnknown(t *testing.T) {
 
 // moving is the agents' grant with something that happens around it.
 type moving struct {
-	capability.AgentGrants
+	capabilityport.AgentGrants
 	before func(*publication.Candidate) error
 	after  func()
 }
 
-func (m moving) Execute(ctx context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
+func (m moving) Execute(ctx context.Context, candidate publication.Candidate) (*capabilityport.HandoffGrant, error) {
 	if err := m.before(&candidate); err != nil {
 		return nil, err
 	}
@@ -192,11 +193,17 @@ func TestAChangeAfterTheLookStoresOrSendsNothing(t *testing.T) {
 			stale  bool
 			want   error
 		}{
-			"server replaced before the grant": {before: func(*publication.Candidate) error { return domain.ErrIdentity }, want: domain.ErrUnavailable},
-			"another binding is granted": {before: func(c *publication.Candidate) error {
-				c.Binding.ProjectID = "another"
-				return nil
-			}, want: domain.ErrIdentity},
+			"server replaced before the grant": {
+				before: func(*publication.Candidate) error { return domain.ErrIdentity },
+				want:   domain.ErrUnavailable,
+			},
+			"another binding is granted": {
+				before: func(c *publication.Candidate) error {
+					c.Binding.ProjectID = "another"
+					return nil
+				},
+				want: domain.ErrIdentity,
+			},
 			"publication changed before the write": {before: func(*publication.Candidate) error { return nil }, stale: true},
 		} {
 			e, w, id := ready(t, action)

@@ -6,15 +6,15 @@ import (
 	"context"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Attach starts the proxy of exactly that executable at exactly that socket. The
 // proxy forwards bytes; it starts no Codex and owns none.
-func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client.CodexConnection, error) {
-	if !filesystem.Canonical(host.Home) {
+func (c *Connections) Attach(ctx context.Context, host clientport.CodexHost) (clientport.CodexConnection, error) {
+	if !filesystemclient.Canonical(host.Home) {
 		return nil, failure(codex.RouteUnavailable)
 	}
 	stamp, err := executable(ctx, host)
@@ -32,7 +32,15 @@ func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client
 	if err != nil {
 		return nil, failure(codex.RouteUnavailable)
 	}
-	attached := &connection{owner: c, host: host, socket: socket, stamp: stamp, folder: folder, next: 1, ended: make(chan struct{})}
+	attached := &connection{
+		owner:  c,
+		host:   host,
+		socket: socket,
+		stamp:  stamp,
+		folder: folder,
+		next:   1,
+		ended:  make(chan struct{}),
+	}
 	if err := attached.start(); err != nil {
 		_ = os.RemoveAll(folder)
 		return nil, failure(codex.ProxyLaunchFailed)
@@ -60,7 +68,10 @@ func (c *connection) initialize(ctx context.Context) error {
 		if err := c.ws.handshake(); err != nil {
 			return err
 		}
-		said, err := c.ask("initialize", map[string]any{"clientInfo": map[string]any{"name": "farol-shared-handoff", "version": "1"},
+		said, err := c.ask("initialize", map[string]any{"clientInfo": map[string]any{
+			"name":    "farol-shared-handoff",
+			"version": "1",
+		},
 			"capabilities": map[string]any{"experimentalApi": true}})
 		if err != nil {
 			return err
@@ -68,6 +79,9 @@ func (c *connection) initialize(ctx context.Context) error {
 		if _, named := str(said, "userAgent"); !named || !equals(said, "codexHome", c.host.Home) || !equals(said, "platformFamily", "unix") || !equals(said, "platformOs", "macos") {
 			return failure(codex.ProxyInvalidIdentity)
 		}
-		return c.tell(map[string]any{"method": "initialized", "params": map[string]any{}})
+		return c.tell(map[string]any{
+			"method": "initialized",
+			"params": map[string]any{},
+		})
 	})
 }

@@ -10,7 +10,11 @@ import (
 func TestConfirmSavesTheCallOfThisTunnelAndKeyOnce(t *testing.T) {
 	before := observed(t, fresh(), RuntimeReady)
 	after := wrote(t, before)(Confirm(before, recordNow))
-	want := Confirmation{TunnelID: "tunnel-1", ConnectorGeneration: before.Connector.Generation, ConfirmedAt: recordNow}
+	want := Confirmation{
+		TunnelID:            "tunnel-1",
+		ConnectorGeneration: before.Connector.Generation,
+		ConfirmedAt:         recordNow,
+	}
 	if !after.Connector.Confirmed() || *after.Connector.Confirmation != want || after.Revision != before.Revision+1 ||
 		after.Connect.NeedsAction != nil {
 		t.Fatalf("%+v %+v", after.Connector.Confirmation, after.Connect)
@@ -58,12 +62,18 @@ func TestAConfirmationEndsWithItsTunnelItsKeyOrItsApp(t *testing.T) {
 	}
 	before := confirmed(t)
 	chosen := wrote(t, before)(SelectApp(before, AppSelection{
-		Name: "Farol", TunnelID: "tunnel-1", ConnectorGeneration: before.Connector.Generation}))
+		Name:                "Farol",
+		TunnelID:            "tunnel-1",
+		ConnectorGeneration: before.Connector.Generation,
+	}))
 	if !chosen.Connector.Confirmed() {
 		t.Error("the first choice of an app ends the confirmation")
 	}
 	other := wrote(t, chosen)(SelectApp(chosen, AppSelection{
-		Name: "Other", TunnelID: "tunnel-1", ConnectorGeneration: chosen.Connector.Generation}))
+		Name:                "Other",
+		TunnelID:            "tunnel-1",
+		ConnectorGeneration: chosen.Connector.Generation,
+	}))
 	if other.Connector.Confirmed() {
 		t.Error("another app keeps the confirmation")
 	}
@@ -78,7 +88,10 @@ func TestAConfirmationFollowsAGenerationThatKeepsTheKey(t *testing.T) {
 	moved := confirmed
 	moved.Computer.Generation++
 	folders := wrote(t, moved)(Invalidate(moved), nil)
-	for name, after := range map[string]Settings{"the tunnel client": client, "the folders": folders} {
+	for name, after := range map[string]Settings{
+		"the tunnel client": client,
+		"the folders":       folders,
+	} {
 		if after.Connector.Generation == confirmed.Connector.Generation || !after.Connector.Confirmed() ||
 			after.Connector.Confirmation.ConfirmedAt != recordNow {
 			t.Errorf("%s: %+v", name, after.Connector)
@@ -106,7 +119,10 @@ func TestConfirmationSurvivesStopAndRestartWithoutKeepingTheRuntime(t *testing.T
 		t.Fatal("past contact was lost or treated as a running connector")
 	}
 	restarted := wrote(t, stopped)(ObserveRuntime(stopped, RuntimeObservation{
-		State: RuntimeReady, RuntimeGeneration: "next", ComputerGeneration: stopped.Computer.Generation, BuildID: "next-build",
+		State:              RuntimeReady,
+		RuntimeGeneration:  "next",
+		ComputerGeneration: stopped.Computer.Generation,
+		BuildID:            "next-build",
 	}, "2026-12-24T10:00:00.000Z"))
 	if !restarted.Running("next-build") || !restarted.Connector.Confirmed() || restarted.Connector.Confirmation.ConfirmedAt != recordNow {
 		t.Fatal("restart lost the first contact or failed to publish the next runtime")

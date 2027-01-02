@@ -16,7 +16,8 @@ func (s *Capability) SaveObservation(ctx context.Context, state, code, partition
 		return failure.New(failure.Refused, codeUnavailable)
 	}
 	change := request.Change{
-		Rule: settings.RecoverObservation(state, code, partition, s.deps.BuildID, stamp(updated)), SkipUnchanged: true,
+		Rule:          settings.RecoverObservation(state, code, partition, s.deps.BuildID, stamp(updated)),
+		SkipUnchanged: true,
 	}
 	answer := s.Change(ctx, change)
 	switch answer.Status {

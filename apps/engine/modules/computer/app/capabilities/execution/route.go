@@ -1,6 +1,6 @@
 package execution
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+import clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 
 // Native is the file client owned by this route.
-func (c *Capability) Native() client.Workspace { return c.native }
+func (c *Capability) Native() clientport.Workspace { return c.native }

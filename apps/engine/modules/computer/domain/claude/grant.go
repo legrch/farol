@@ -22,7 +22,10 @@ type Folder struct {
 }
 
 func Default() Grant {
-	return Grant{Generation: 1, Commands: authority.NoCommands}
+	return Grant{
+		Generation: 1,
+		Commands:   authority.NoCommands,
+	}
 }
 
 func (g Grant) Valid() bool {

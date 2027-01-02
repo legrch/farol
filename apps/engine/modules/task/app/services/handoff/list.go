@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -46,8 +46,8 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		out := &ListResult{Rows: []Row{}}
 		// readers has the grant of each binding asked, nil where its rows are left
 		// out, and told those whose rows the answer speaks of.
-		readers := map[task.Binding]*capability.HandoffGrant{}
-		var told []*capability.HandoffGrant
+		readers := map[task.Binding]*capabilityport.HandoffGrant{}
+		var told []*capabilityport.HandoffGrant
 		for _, found := range stored {
 			t := found.Snapshot.Task
 			if t.ID() <= q.Cursor || !one.own(t.Binding(), t.Parent(), t.Admission().Binding) {
@@ -92,7 +92,7 @@ const maxRows = 50
 
 // listing is the reading grant of a listed binding, nil where its rows are left
 // out.
-func (c call) listing(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (c call) listing(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	reader, err := c.Access.Reading(ctx, c.by, binding)
 	switch {
 	case task.RowAlone(err):
@@ -105,7 +105,7 @@ func (c call) listing(ctx context.Context, binding task.Binding) (*capability.Ha
 
 // discloseJournal ends a list, for one of the grants whose rows it speaks of. A
 // grant that is lost by then withholds the whole list, whatever refused it.
-func (c call) discloseJournal(ctx context.Context, reader *capability.HandoffGrant) error {
+func (c call) discloseJournal(ctx context.Context, reader *capabilityport.HandoffGrant) error {
 	if c.Access.Reread(ctx, c.by, reader) != nil {
 		return domain.ErrUnavailable
 	}

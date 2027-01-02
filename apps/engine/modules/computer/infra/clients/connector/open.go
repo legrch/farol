@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/id"
@@ -52,19 +52,25 @@ const handshakeTime = 2 * time.Second
 const maxHello = 8192
 
 // Entry is the member side of the socket.
-type Entry struct{ Timers client.Timers }
+type Entry struct {
+	Timers clientport.Timers
+}
 
 var (
-	_ client.MemberEntry = Entry{}
-	_ client.IDs         = IDs{}
-	_ client.Member      = (*session)(nil)
+	_ clientport.MemberEntry = Entry{}
+	_ clientport.IDs         = IDs{}
+	_ clientport.Member      = (*session)(nil)
 )
 
 // Open connects, greets the listener with the endpoint's token and makes the
 // handshake. It sends each message once and keeps no token.
-func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (client.Member, error) {
+func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (clientport.Member, error) {
 	binding := BindingToWire(endpoint.Binding)
-	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: endpoint.SocketPath, Token: endpoint.Token})
+	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{
+		Binding:    binding,
+		SocketPath: endpoint.SocketPath,
+		Token:      endpoint.Token,
+	})
 	if err != nil || wire.Validate("ComputerConnectorEndpoint", offered) != nil ||
 		!filepath.IsAbs(endpoint.SocketPath) || strings.ContainsRune(endpoint.SocketPath, 0) {
 		return nil, failure.New(failure.Refused, codeEndpoint)
@@ -85,8 +91,17 @@ func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (client.Me
 	}
 	// Ending the context closes the stream, which ends any read or write of it.
 	stop := context.AfterFunc(bounded, func() { _ = conn.Close() })
-	s := &session{conn: conn, timers: e.Timers, binding: binding, nonce: nonce, turn: make(chan struct{}, 1), pending: map[string]*pending{},
-		changed: make(chan struct{}), done: make(chan struct{}), read: make(chan struct{})}
+	s := &session{
+		conn:    conn,
+		timers:  e.Timers,
+		binding: binding,
+		nonce:   nonce,
+		turn:    make(chan struct{}, 1),
+		pending: map[string]*pending{},
+		changed: make(chan struct{}),
+		done:    make(chan struct{}),
+		read:    make(chan struct{}),
+	}
 	err = s.greet(endpoint.Token)
 	if !stop() && err == nil {
 		err = failure.New(failure.Unavailable, codeUnavailable)
@@ -105,7 +120,10 @@ func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (client.Me
 // greet is the listener's greeting and the handshake, before anything reads
 // beside it. Neither has an effect, so no failure of them is unknown.
 func (s *session) greet(token string) error {
-	hello, err := json.Marshal(wire.ComputerConnectorHello{Binding: s.binding, Token: token})
+	hello, err := json.Marshal(wire.ComputerConnectorHello{
+		Binding: s.binding,
+		Token:   token,
+	})
 	if err != nil || len(hello) > maxHello || wire.Validate("ComputerConnectorHello", hello) != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
@@ -122,12 +140,22 @@ func (s *session) greet(token string) error {
 		json.Unmarshal(raw, &bound) != nil || bound != s.binding {
 		return failure.New(failure.Refused, codeIdentity)
 	}
-	body, err := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: bound.BuildId, ProfileId: bound.ProfileId})
+	body, err := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       bound.BuildId,
+		ProfileId:     bound.ProfileId,
+	})
 	if err != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
 	requestID := s.requestID(1)
-	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: requestID, Method: "core.handshake", Params: wire.Call{Body: body}})
+	request, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      requestID,
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: body},
+	})
 	if err != nil || wire.Validate("Request", request) != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}

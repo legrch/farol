@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -59,13 +59,17 @@ func (g *probeGate) TryLock() bool {
 
 // record is a ledger record double.
 type record struct {
-	pending, settled bool
-	failure          error
-	owner            string
+	pending bool
+	settled bool
+	failure error
+	owner   string
 }
 
 func (r *record) Entry() ledger.Entry {
-	return ledger.Entry{Edit: &ledger.Edit{}, Phase: ledger.PhaseOf(r.pending, r.settled)}
+	return ledger.Entry{
+		Edit:  &ledger.Edit{},
+		Phase: ledger.PhaseOf(r.pending, r.settled),
+	}
 }
 func (r *record) Finish(o ledger.Outcome) {
 	r.failure, r.pending, r.settled = o.Failure, o.Phase() == ledger.Pending, o.Phase() == ledger.Settled
@@ -100,7 +104,7 @@ type harness struct {
 	concurrent bool
 	// onRevoked, when set, runs inside the claim's revocation read.
 	onRevoked func()
-	claims    *claim.Capability
+	claims    *claimcap.Capability
 	// asked is every ID the claim set was asked to claim before a revocation.
 	asked  []string
 	ledger *book[*record]
@@ -109,28 +113,44 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{root: &probeGate{}, gate: &probeGate{}}
-	h.probe = &probe{ready: true, gate: h.gate, t: t}
+	h := &harness{
+		root: &probeGate{},
+		gate: &probeGate{},
+	}
+	h.probe = &probe{
+		ready: true,
+		gate:  h.gate,
+		t:     t,
+	}
 	var err error
-	h.claims, err = claim.New(claim.Deps{Gate: h.root, Revoked: func() bool {
-		if !h.root.held.Load() {
-			t.Error("revocation read without the claim gate")
-		}
-		if !h.concurrent && h.gate.held.Load() {
-			t.Error("claim under the ledger gate")
-		}
-		if h.onRevoked != nil {
-			h.onRevoked()
-		}
-		return h.revoked
-	}, Valid: func(id string) bool {
-		h.asked = append(h.asked, id)
-		return id != "" && id != "invalid"
-	}, Unavailable: func() error { return errUnavailable }})
+	h.claims, err = claimcap.New(claimcap.Deps{
+		Gate: h.root,
+		Revoked: func() bool {
+			if !h.root.held.Load() {
+				t.Error("revocation read without the claim gate")
+			}
+			if !h.concurrent && h.gate.held.Load() {
+				t.Error("claim under the ledger gate")
+			}
+			if h.onRevoked != nil {
+				h.onRevoked()
+			}
+			return h.revoked
+		},
+		Valid: func(id string) bool {
+			h.asked = append(h.asked, id)
+			return id != "" && id != "invalid"
+		},
+		Unavailable: func() error { return errUnavailable },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.ledger, err = newBook[*record](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
+	h.ledger, err = newBook[*record](Deps{
+		Gate:   h.gate,
+		Claims: h.claims,
+		Ready:  h.probe.port(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +159,7 @@ func newHarness(t *testing.T) *harness {
 
 // spent claims id and reports the refusal, which an ID claimed before gets.
 func (h *harness) spent(id string) bool {
-	_, err := h.claims.Claim(context.Background(), claim.ClaimCommand{OperationID: id})
+	_, err := h.claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
 	return err != nil
 }
 

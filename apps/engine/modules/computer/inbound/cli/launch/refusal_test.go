@@ -11,15 +11,21 @@ import (
 
 func TestRefusalCodes(t *testing.T) {
 	for reason, code := range map[error]string{
-		domain.ErrSettingsUnsafe: "SETTINGS_UNSAFE", domain.ErrSettingsCorrupt: "SETTINGS_CORRUPT", domain.ErrSettingsTooLarge: "SETTINGS_CORRUPT",
-		domain.ErrSettingsRename: "CONFIG_RENAME_REQUIRED", errors.New("/private/path"): "SETTINGS_READ_FAILED",
+		domain.ErrSettingsUnsafe:    "SETTINGS_UNSAFE",
+		domain.ErrSettingsCorrupt:   "SETTINGS_CORRUPT",
+		domain.ErrSettingsTooLarge:  "SETTINGS_CORRUPT",
+		domain.ErrSettingsRename:    "CONFIG_RENAME_REQUIRED",
+		errors.New("/private/path"): "SETTINGS_READ_FAILED",
 	} {
 		if got := refusalCode(profile.DocumentFailure(reason)); got != code {
 			t.Fatal(got)
 		}
 	}
 	// The service's own values keep the codes of the profile kit's failures.
-	for reason, code := range map[error]nativeprofile.Code{domain.ErrProfileBinding: nativeprofile.Invalid, domain.ErrProfileStorage: nativeprofile.Storage} {
+	for reason, code := range map[error]nativeprofile.Code{
+		domain.ErrProfileBinding: nativeprofile.Invalid,
+		domain.ErrProfileStorage: nativeprofile.Storage,
+	} {
 		if got := refusalCode(reason); got != string(code) || reason.Error() != string(code) {
 			t.Error(reason, got)
 		}

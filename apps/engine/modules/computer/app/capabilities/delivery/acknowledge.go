@@ -3,11 +3,11 @@ package delivery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Acknowledge clears the pending edit of a shown outcome.
-func (d *Capability) Acknowledge(ctx context.Context, receipt capability.FolderReceipt) error {
+func (d *Capability) Acknowledge(ctx context.Context, receipt capabilityport.FolderReceipt) error {
 	if err := d.Ready(ctx); err != nil {
 		return err
 	}
@@ -16,7 +16,7 @@ func (d *Capability) Acknowledge(ctx context.Context, receipt capability.FolderR
 
 // acknowledge accepts only the ID this lifetime gave the receipt of exactly this
 // pending. It never initializes: a lifetime that offered nothing has no receipt.
-func (d *Capability) acknowledge(ctx context.Context, shown capability.FolderReceipt) error {
+func (d *Capability) acknowledge(ctx context.Context, shown capabilityport.FolderReceipt) error {
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen || d.owner == nil {

@@ -19,10 +19,11 @@ const reviewedVersion = "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b (git sh
 
 // probed is a supervisor over a picked link whose client answers by script.
 type probed struct {
-	supervisor       *Client
-	selected, target string
-	digest           string
-	asked            [][]string
+	supervisor *Client
+	selected   string
+	target     string
+	digest     string
+	asked      [][]string
 }
 
 func newProbed(t *testing.T, answer func([]string) (string, string, error)) *probed {
@@ -31,9 +32,18 @@ func newProbed(t *testing.T, answer func([]string) (string, string, error)) *pro
 	must(t, err)
 	target := filepath.Join(base, "client-target")
 	must(t, os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o755))
-	p := &probed{selected: filepath.Join(base, "tunnel-client"), target: target, digest: digestOf(t, target)}
+	p := &probed{
+		selected: filepath.Join(base, "tunnel-client"),
+		target:   target,
+		digest:   digestOf(t, target),
+	}
 	must(t, os.Symlink(target, p.selected))
-	p.supervisor, err = New(Config{Root: filepath.Join(base, "root"), Home: base, Temp: base, Anchor: []string{"/anchor"}})
+	p.supervisor, err = New(Config{
+		Root:   filepath.Join(base, "root"),
+		Home:   base,
+		Temp:   base,
+		Anchor: []string{"/anchor"},
+	})
 	must(t, err)
 	p.supervisor.system.run = func(_ context.Context, run command) (bool, error) {
 		if run.path != target || run.directory != base || run.timeout != probeCommandTimeout {
@@ -68,11 +78,17 @@ func reviewed(version string) func([]string) (string, string, error) {
 }
 
 func TestProbeAsksTheReviewedSurfacesOnce(t *testing.T) {
-	for name, version := range map[string]string{"bare": reviewedVersion, "labeled": "tunnel-client version " + reviewedVersion} {
+	for name, version := range map[string]string{
+		"bare":    reviewedVersion,
+		"labeled": "tunnel-client version " + reviewedVersion,
+	} {
 		p := newProbed(t, reviewed(version))
 		got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected})
 		must(t, err)
-		want := tunnel.Probed{Executable: tunnel.Executable{Path: p.target, SHA256: p.digest},
+		want := tunnel.Probed{Executable: tunnel.Executable{
+			Path:   p.target,
+			SHA256: p.digest,
+		},
 			Version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b"}
 		if *got != want {
 			t.Fatal(name, *got)
@@ -94,22 +110,50 @@ func TestProbeRefuses(t *testing.T) {
 		want   string
 		asked  int
 	}{
-		"discovery drift": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+		"discovery drift": {
+			answer: reviewed(reviewedVersion),
+			want:   "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
 			change: func(p *probed, s *tunnel.Selection) {
-				s.Expected = &tunnel.Executable{Path: p.target, SHA256: strings.Repeat("f", 64)}
-			}},
-		"writable": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
-			change: func(p *probed, _ *tunnel.Selection) { must(t, os.Chmod(p.target, 0o777)) }},
-		"relative": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_SELECTION_INVALID",
-			change: func(_ *probed, s *tunnel.Selection) { s.Path = "tunnel-client" }},
-		"trailing":      {answer: incompatible("0.0.14+build trailing junk\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
-		"prefix":        {answer: incompatible("prefix 0.0.14+build\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
-		"two lines":     {answer: incompatible("0.0.14+build\nunexpected\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
-		"other build":   {answer: incompatible("0.0.14+build (git sha: 1234567)\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
-		"long version":  {answer: reviewed("1.0.0-" + strings.Repeat("a", 251)), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
-		"both streams":  {answer: func([]string) (string, string, error) { return "1.0.0", "1.0.0", nil }, want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+				s.Expected = &tunnel.Executable{
+					Path:   p.target,
+					SHA256: strings.Repeat("f", 64),
+				}
+			},
+		},
+		"writable": {
+			answer: reviewed(reviewedVersion),
+			want:   "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+			change: func(p *probed, _ *tunnel.Selection) { must(t, os.Chmod(p.target, 0o777)) },
+		},
+		"relative": {
+			answer: reviewed(reviewedVersion),
+			want:   "TUNNEL_CLIENT_SELECTION_INVALID",
+			change: func(_ *probed, s *tunnel.Selection) { s.Path = "tunnel-client" },
+		},
+		"trailing":  {answer: incompatible("0.0.14+build trailing junk\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"prefix":    {answer: incompatible("prefix 0.0.14+build\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"two lines": {answer: incompatible("0.0.14+build\nunexpected\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"other build": {
+			answer: incompatible("0.0.14+build (git sha: 1234567)\n"),
+			want:   "TUNNEL_CLIENT_INCOMPATIBLE",
+			asked:  1,
+		},
+		"long version": {
+			answer: reviewed("1.0.0-" + strings.Repeat("a", 251)),
+			want:   "TUNNEL_CLIENT_INCOMPATIBLE",
+			asked:  1,
+		},
+		"both streams": {
+			answer: func([]string) (string, string, error) { return "1.0.0", "1.0.0", nil },
+			want:   "TUNNEL_CLIENT_INCOMPATIBLE",
+			asked:  1,
+		},
 		"missing flags": {answer: incompatible("1.0.0"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 2},
-		"failed":        {answer: func([]string) (string, string, error) { return "", "", errors.New("exit 1") }, want: "TUNNEL_CLIENT_PROBE_FAILED", asked: 1},
+		"failed": {
+			answer: func([]string) (string, string, error) { return "", "", errors.New("exit 1") },
+			want:   "TUNNEL_CLIENT_PROBE_FAILED",
+			asked:  1,
+		},
 	} {
 		p := newProbed(t, c.answer)
 		selection := tunnel.Selection{Path: p.selected}
@@ -154,7 +198,12 @@ func TestProbeReadsTheStreamsOfARealClient(t *testing.T) {
 	path := filepath.Join(base, "tunnel-client")
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\ncase $1 in\n--version) echo 1.0.0 >&2 ;;\n*) echo '"+
 		"--profile --profile-dir --tunnel-id --control-plane-api-key-ref --health-listen-addr --mcp-command --json --explain --health.listen-addr --health.url-file --pid.file' ;;\nesac\n"), 0o755))
-	s, err := New(Config{Root: filepath.Join(base, "root"), Home: base, Temp: base, Anchor: []string{"/anchor"}})
+	s, err := New(Config{
+		Root:   filepath.Join(base, "root"),
+		Home:   base,
+		Temp:   base,
+		Anchor: []string{"/anchor"},
+	})
 	must(t, err)
 	got, err := s.Probe(context.Background(), tunnel.Selection{Path: path})
 	must(t, err)

@@ -20,8 +20,13 @@ const QualifiedGitRead GitPolicy = "qualified-read"
 // a .git pointer. Root measures these identities in its separately scheduled
 // lane. Compilation and preflight cannot certify effective object confinement.
 type GitReadSelection struct {
-	Executable, Worktree, GitDirectory, CommonDirectory             string
-	WorktreeIdentity, GitDirectoryIdentity, CommonDirectoryIdentity authority.RootIdentity
+	Executable              string
+	Worktree                string
+	GitDirectory            string
+	CommonDirectory         string
+	WorktreeIdentity        authority.RootIdentity
+	GitDirectoryIdentity    authority.RootIdentity
+	CommonDirectoryIdentity authority.RootIdentity
 }
 
 type GitReadView string
@@ -70,8 +75,9 @@ func validGitReadSelection(s GitReadSelection) bool {
 // The seal holds the exact directory identities as well as the approved ancestor
 // used for descriptor-relative preflight. No path adds a read/exec/write rule.
 type gitReadDirectory struct {
-	ApprovedRoot, Path string
-	Identity           authority.RootIdentity
+	ApprovedRoot string
+	Path         string
+	Identity     authority.RootIdentity
 }
 
 func gitReadBindings(s SeatbeltSelection, command Command, roots []rootScopeBinding) ([]gitReadDirectory, error) {
@@ -246,11 +252,12 @@ func validGitRuntime(r *GitRuntimeResources, executables []ExecutablePin) bool {
 }
 
 type gitRuntimeDirectoryFacts struct {
-	platform          platformDirectoryFacts
-	mode              os.FileMode
-	uid               uint32
-	entries           string
-	modified, changed string
+	platform platformDirectoryFacts
+	mode     os.FileMode
+	uid      uint32
+	entries  string
+	modified string
+	changed  string
 }
 type gitRuntimeFactPort interface {
 	gitRuntimeFile(context.Context, string) (platformFileFacts, error)

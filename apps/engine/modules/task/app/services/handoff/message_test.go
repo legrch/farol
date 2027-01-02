@@ -22,7 +22,12 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 			t.Fatal(out, err)
 		}
 	}
-	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {OperationID: "other", TaskID: id, DispatchID: "op", Message: " "}} {
+	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {
+		OperationID: "other",
+		TaskID:      id,
+		DispatchID:  "op",
+		Message:     " ",
+	}} {
 		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), wrong); !errors.Is(err, domain.ErrInvalid) || e.Codex.Sent() != 2 {
 			t.Fatal(wrong, err)
 		}
@@ -33,7 +38,10 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "op")); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("the create's operation taken for a message", err)
 	}
-	for operation, want := range map[string]error{"other": domain.ErrNotFound, "steer": domain.ErrConflict} {
+	for operation, want := range map[string]error{
+		"other": domain.ErrNotFound,
+		"steer": domain.ErrConflict,
+	} {
 		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
 			t.Fatal(operation, err)
 		}
@@ -49,7 +57,10 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 	// Two are asked by the service, the others where the intent is stored. There a
 	// stop that was refused is tried once more, and its caller asked again.
-	for action, least := range map[task.Action]int{task.Message: 3, task.Cancel: 2} {
+	for action, least := range map[task.Action]int{
+		task.Message: 3,
+		task.Cancel:  2,
+	} {
 		refusals := 0
 		for at, stored := 0, false; !stored; at++ {
 			e := start(t)
@@ -168,20 +179,41 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 	writes := false
 	// Full commands, with write access on other folders only until it is given.
 	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
-		return publication.AgentAccess{Commands: "full", Allowed: true, Read: true,
-			Write: writes || q.Root != "/fixture/project"}.Covers(q.Sandbox), nil
+		return publication.AgentAccess{
+			Commands: "full",
+			Allowed:  true,
+			Read:     true,
+			Write:    writes || q.Root != "/fixture/project",
+		}.Covers(q.Sandbox), nil
 	}
 	service := e.call(handofffixture.Allowed)
 	message := func(dispatch, operation string) error {
-		_, err := service.Message(ctx, MessageCommand{OperationID: operation, TaskID: id, DispatchID: dispatch, Message: "and this", DeadlineMillis: deadline()})
+		_, err := service.Message(ctx, MessageCommand{
+			OperationID:    operation,
+			TaskID:         id,
+			DispatchID:     dispatch,
+			Message:        "and this",
+			DeadlineMillis: deadline(),
+		})
 		return err
 	}
 	next := func(operation string) error {
-		_, err := service.Continue(ctx, ContinueCommand{OperationID: operation, TaskID: id, DispatchID: "op", Message: "go on", DeadlineMillis: deadline()})
+		_, err := service.Continue(ctx, ContinueCommand{
+			OperationID:    operation,
+			TaskID:         id,
+			DispatchID:     "op",
+			Message:        "go on",
+			DeadlineMillis: deadline(),
+		})
 		return err
 	}
 	stop := func(dispatch, operation string) error {
-		_, err := service.Stop(ctx, StopCommand{OperationID: operation, TaskID: id, DispatchID: dispatch, DeadlineMillis: deadline()})
+		_, err := service.Stop(ctx, StopCommand{
+			OperationID:    operation,
+			TaskID:         id,
+			DispatchID:     dispatch,
+			DeadlineMillis: deadline(),
+		})
 		return err
 	}
 	refused := func(name string, call func() error) {

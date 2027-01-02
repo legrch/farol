@@ -86,7 +86,11 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 	task := owned(1)
 	task.ObservedModel, task.ObservedMode, task.HasComputer, task.Pinned = "model", "mode", true, true
 	task.Agent = summary(AgentFailed, DeliveryNone)
-	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Active}
+	task.Context = ContextSummary{
+		Presence: Reported,
+		Epoch:    1,
+		Phase:    session.Active,
+	}
 	task.ConversationURL = "https://chatgpt.com/c/a"
 	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}))
 	found, _ := r.Tab("task-1")
@@ -131,7 +135,10 @@ func TestTransitionsOfOneStateDoNotShareIt(t *testing.T) {
 
 func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	idle := owned(1)
-	r := ok(t)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Tab{idle}}))
+	r := ok(t)(Registry{}.Restore(Stored{
+		Revision: maxInteger,
+		Tasks:    []Tab{idle},
+	}))
 	refused(t, r, domain.ErrRevision)(r.AdmitOwner("task-2", "session-2", "turn-2"))
 	refused(t, r, domain.ErrRevision)(r.Rename("task-1", "Other"))
 	refused(t, r, domain.ErrRevision)(r.Pin("task-1", true))
@@ -143,7 +150,10 @@ func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 }
 
 func snapshot(r Registry) Registry {
-	return Registry{revision: r.revision, entries: slices.Clone(r.entries)}
+	return Registry{
+		revision: r.revision,
+		entries:  slices.Clone(r.entries),
+	}
 }
 
 func same(a, b Registry) bool {
@@ -192,7 +202,11 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	case "window":
 		next, err = r.Window(id, d.random.IntN(2) == 0)
 	case "context":
-		next, err = r.SetContext(id, ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Phase(d.pick("active", "blocked", "outcome_unknown"))})
+		next, err = r.SetContext(id, ContextSummary{
+			Presence: Reported,
+			Epoch:    1,
+			Phase:    session.Phase(d.pick("active", "blocked", "outcome_unknown")),
+		})
 	case "conversation":
 		next, err = r.SetConversation(id, d.pick("", "https://chatgpt.com/c/a", "https://chatgpt.com/c/b"))
 	case "rename":

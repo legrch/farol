@@ -16,8 +16,9 @@ func value(t *testing.T, text string) any {
 
 func TestShaped(t *testing.T) {
 	for _, tc := range []struct {
-		schema, shape string
-		want          bool
+		schema string
+		shape  string
+		want   bool
 	}{
 		{`{"type":"string"}`, "string", true}, {`{"type":["null","string"]}`, "string|null", true},
 		{`{"type":["string"]}`, "string|null", false}, {`{"type":["string","null","integer"]}`, "string|null", false},
@@ -46,7 +47,13 @@ func TestChildTellsNothingFromNull(t *testing.T) {
 	if !present(child(object, "a", "b")) || present(child(object, "a", "c")) || present(child(object, "a", "b", "c")) {
 		t.Error("child")
 	}
-	for reference, want := range map[any]string{"#/definitions/A_1": "A_1", "#/definitions/a-b": "", "other": "", 3: "", nil: ""} {
+	for reference, want := range map[any]string{
+		"#/definitions/A_1": "A_1",
+		"#/definitions/a-b": "",
+		"other":             "",
+		3:                   "",
+		nil:                 "",
+	} {
 		if got := referred(reference); got != want {
 			t.Error(reference, got)
 		}

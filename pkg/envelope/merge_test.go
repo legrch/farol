@@ -9,7 +9,10 @@ import (
 
 func method(code string) Method {
 	return Method{Handle: func(context.Context, Request) (*Outcome, error) {
-		return &Outcome{Status: "ok", Code: code}, nil
+		return &Outcome{
+			Status: "ok",
+			Code:   code,
+		}, nil
 	}}
 }
 
@@ -28,7 +31,10 @@ func call(t *testing.T, m Method) (*Outcome, error) {
 }
 
 func TestMergeUnionsSetsWithoutChangingThem(t *testing.T) {
-	first := map[string]Method{"a.one": method("first"), "a.two": method("first")}
+	first := map[string]Method{
+		"a.one": method("first"),
+		"a.two": method("first"),
+	}
 	second := map[string]Method{"b.one": method("second")}
 	merged, err := Merge(first, nil, second, map[string]Method{})
 	if err != nil {
@@ -59,7 +65,10 @@ func TestMergeOfNothingIsAnEmptyMap(t *testing.T) {
 func TestMergeRefusesADuplicateInsteadOfReplacingIt(t *testing.T) {
 	// The history and retired-archive sets were once merged by plain assignment.
 	history := map[string]Method{"chat.history.list": method("history")}
-	archive := map[string]Method{"chat.history.list": method("archive"), "chat.retired.read": method("archive")}
+	archive := map[string]Method{
+		"chat.history.list": method("archive"),
+		"chat.retired.read": method("archive"),
+	}
 	merged, err := Merge(history, archive)
 	var conflict *MethodConflictError
 	if !errors.As(err, &conflict) || conflict.Name != "chat.history.list" {
@@ -93,12 +102,25 @@ func TestWhenBuildsOnlyAnEnabledSet(t *testing.T) {
 
 func TestGuardRefusesBeforeAndAfterTheHandler(t *testing.T) {
 	admitted, calls := true, 0
-	handler := Method{Concurrent: true, Lane: Lane{Name: "one", Body: "Empty"}, AfterReply: func(Request, bool) {}, Handle: func(context.Context, Request) (*Outcome, error) {
-		calls++
-		return &Outcome{Status: "ok"}, nil
-	}}
+	handler := Method{
+		Concurrent: true,
+		Lane: Lane{
+			Name: "one",
+			Body: "Empty",
+		},
+		AfterReply: func(Request, bool) {},
+		Handle: func(context.Context, Request) (*Outcome, error) {
+			calls++
+			return &Outcome{Status: "ok"}, nil
+		},
+	}
 	input := map[string]Method{"core.one": handler}
-	unavailable := func() *Outcome { return &Outcome{Status: "unknown", Code: "CLAIM_UNCONFIRMED"} }
+	unavailable := func() *Outcome {
+		return &Outcome{
+			Status: "unknown",
+			Code:   "CLAIM_UNCONFIRMED",
+		}
+	}
 	guarded := Guard(input, func() bool { return admitted }, unavailable)
 	if !guarded["core.one"].Concurrent || guarded["core.one"].AfterReply == nil || guarded["core.one"].Lane != handler.Lane {
 		t.Fatal("guard dropped a registered field")
@@ -122,7 +144,12 @@ func TestGuardRefusesWhenTheClaimIsLostDuringTheHandler(t *testing.T) {
 		admitted = false
 		return &Outcome{Status: "ok"}, fail
 	}}
-	guarded := Guard(map[string]Method{"core.two": handler}, func() bool { return admitted }, func() *Outcome { return &Outcome{Status: "unknown", Code: "LOST"} })
+	guarded := Guard(map[string]Method{"core.two": handler}, func() bool { return admitted }, func() *Outcome {
+		return &Outcome{
+			Status: "unknown",
+			Code:   "LOST",
+		}
+	})
 	out, err := call(t, guarded["core.two"])
 	if err != nil || out.Code != "LOST" {
 		t.Fatalf("a result computed after the claim was lost was returned: %v %v", out, err)
@@ -142,7 +169,10 @@ func TestGuardOfNothingIsEmpty(t *testing.T) {
 }
 
 func TestGuardKeepsAMissingHandlerMissing(t *testing.T) {
-	guarded := Guard(map[string]Method{"core.none": {}, "core.some": method("x")}, func() bool { return true }, func() *Outcome { return nil })
+	guarded := Guard(map[string]Method{
+		"core.none": {},
+		"core.some": method("x"),
+	}, func() bool { return true }, func() *Outcome { return nil })
 	none, present := guarded["core.none"]
 	if !present || len(guarded) != 2 {
 		t.Fatalf("guard dropped the method with no handler instead of leaving it for validation: %v", names(guarded))
@@ -159,7 +189,12 @@ func TestGuardWhenLeavesADisabledSetUnguarded(t *testing.T) {
 	input := map[string]Method{"core.one": method("own")}
 	asked := 0
 	admitted := func() bool { asked++; return false }
-	unavailable := func() *Outcome { return &Outcome{Status: "unknown", Code: "LOST"} }
+	unavailable := func() *Outcome {
+		return &Outcome{
+			Status: "unknown",
+			Code:   "LOST",
+		}
+	}
 	open := GuardWhen(false, input, admitted, unavailable)
 	if out, err := call(t, open["core.one"]); err != nil || out.Code != "own" || asked != 0 {
 		t.Fatal("disabled guard refused or asked", out, err, asked)

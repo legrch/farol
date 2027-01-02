@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // retainedRoutes bounds what one run remembers.
@@ -34,7 +34,7 @@ const (
 )
 
 type route struct {
-	read   codex.AuthoritySnapshot
+	read   codexclient.AuthoritySnapshot
 	origin origin
 	// window is that of the stop's selection, unstarted until one is asked.
 	window window
@@ -45,13 +45,16 @@ type route struct {
 // the binding, unless that is of a newer route: a read may arrive late. What was
 // reached is of no route: it replaces and is replaced by any. The oldest goes
 // when it is full.
-func (k *Retained) retain(read codex.AuthoritySnapshot, from origin, now time.Time) {
+func (k *Retained) retain(read codexclient.AuthoritySnapshot, from origin, now time.Time) {
 	if k == nil || now.Before(read.Selection.GrantedAt) || !now.Before(read.Selection.ExpiresAt) {
 		return
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	entry := route{read: read, origin: from}
+	entry := route{
+		read:   read,
+		origin: from,
+	}
 	if at := k.at(read.Selection.Binding); at >= 0 {
 		if from != reached && k.routes[at].origin != reached && older(read, k.routes[at].read) {
 			return
@@ -66,14 +69,14 @@ func (k *Retained) retain(read codex.AuthoritySnapshot, from origin, now time.Ti
 }
 
 // older says that read is of a route from before the one held was read.
-func older(read, held codex.AuthoritySnapshot) bool {
+func older(read, held codexclient.AuthoritySnapshot) bool {
 	return read.HostGeneration < held.HostGeneration || read.ComputerGeneration < held.ComputerGeneration ||
 		read.Selection.GrantedAt.Before(held.Selection.GrantedAt)
 }
 
 // of is the read held of the binding, and who made it.
-func (k *Retained) of(binding task.Binding) (codex.AuthoritySnapshot, origin, bool) {
-	var none codex.AuthoritySnapshot
+func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, origin, bool) {
+	var none codexclient.AuthoritySnapshot
 	if k == nil {
 		return none, saved, false
 	}

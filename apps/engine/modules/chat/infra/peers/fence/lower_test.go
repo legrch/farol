@@ -6,12 +6,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
-func (r *recorded) Lower(_ context.Context, request fence.LowerRequest) (*fence.LowerResponse, error) {
+func (r *recorded) Lower(_ context.Context, request fencepeer.LowerRequest) (*fencepeer.LowerResponse, error) {
 	r.said = append(r.said, request)
-	return &fence.LowerResponse{}, r.err
+	return &fencepeer.LowerResponse{}, r.err
 }
 
 func TestLowerMapsTheRequestAndKeepsTheError(t *testing.T) {
@@ -23,7 +23,7 @@ func TestLowerMapsTheRequestAndKeepsTheError(t *testing.T) {
 			t.Fatal(err, failed)
 		}
 
-		if !reflect.DeepEqual(double.said, []any{fence.LowerRequest{OperationID: "op"}}) {
+		if !reflect.DeepEqual(double.said, []any{fencepeer.LowerRequest{OperationID: "op"}}) {
 			t.Fatal(double.said)
 		}
 	}

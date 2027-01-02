@@ -16,21 +16,36 @@ import (
 // Request binds the choices to the Computer and connector the owner saw.
 type Request struct {
 	// Only the engine knows whether the folder is that of the last addition.
-	NewlyAdded                                                   bool
-	Continues                                                    string
-	PreviousRuntime, PreviousCommands                            string
-	OperationID, WorkspaceID, Access, Commands, FilePolicy       string
-	GitHistoryApproved                                           *bool
-	BuildID, TunnelID, Credential, ExecutableSHA256, SelectedApp string
-	CommandGeneration                                            *uint64
-	Generation, ConnectorGeneration                              uint64
-	FolderIDs                                                    []string
+	NewlyAdded          bool
+	Continues           string
+	PreviousRuntime     string
+	PreviousCommands    string
+	OperationID         string
+	WorkspaceID         string
+	Access              string
+	Commands            string
+	FilePolicy          string
+	GitHistoryApproved  *bool
+	BuildID             string
+	TunnelID            string
+	Credential          string
+	ExecutableSHA256    string
+	SelectedApp         string
+	CommandGeneration   *uint64
+	Generation          uint64
+	ConnectorGeneration uint64
+	FolderIDs           []string
 }
 
 // Step is one effect. The caller supplies a fresh CheckID for verify and check.
 type Step struct {
-	Kind, WorkspaceID, Value, CheckID       string
-	Generation, Revision, CommandGeneration *uint64
+	Kind              string
+	WorkspaceID       string
+	Value             string
+	CheckID           string
+	Generation        *uint64
+	Revision          *uint64
+	CommandGeneration *uint64
 	// Binding is supplied only by the verification that first bound the folder.
 	Binding *folder.Binding
 }
@@ -43,24 +58,36 @@ func (s Step) CommitsFull() bool {
 // Plan advances only after the caller acknowledges the effect and supplies its
 // saved result. A settings revision alone says nothing about a folder grant.
 type Plan struct {
-	request     Request
-	saved       *document.Object
-	steps       []Step
-	previous    string
-	ready, owed bool
+	request  Request
+	saved    *document.Object
+	steps    []Step
+	previous string
+	ready    bool
+	owed     bool
 }
 
 // Reductions lists each withdrawal that can still run over stale consent.
 func Reductions(req Request, saved *document.Object) []Step {
 	var steps []Step
 	if req.Access == "read" {
-		steps = append(steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
+		steps = append(steps, Step{
+			Kind:        "access",
+			WorkspaceID: req.WorkspaceID,
+			Value:       "read",
+		})
 	}
 	if admission.WithdrawsCommands(req.Commands, req.PreviousCommands) && admission.WithdrawsCommands(req.Commands, saved.Text("computer.commands")) {
-		steps = append(steps, Step{Kind: "commands", Value: req.Commands})
+		steps = append(steps, Step{
+			Kind:  "commands",
+			Value: req.Commands,
+		})
 	}
 	if req.GitHistoryApproved != nil && !*req.GitHistoryApproved {
-		steps = append(steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
+		steps = append(steps, Step{
+			Kind:        "git",
+			WorkspaceID: req.WorkspaceID,
+			Value:       "false",
+		})
 	}
 	return steps
 }
@@ -165,7 +192,13 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	}
 	// A change that found no connection takes over none that an earlier one
 	// ended. Full continues no change, so the owner's choice of it takes it over.
-	p := &Plan{request: req, saved: d, owed: (req.Commands == "full" || req.PreviousRuntime != "") && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
+	p := &Plan{
+		request:  req,
+		saved:    d,
+		owed:     (req.Commands == "full" || req.PreviousRuntime != "") && owed,
+		previous: d.Text(mcp + ".runtime.runtimeGeneration"),
+		ready:    d.Text(mcp+".runtime.state") == "ready",
+	}
 	p.prepare(d, target)
 	return p, ""
 }
@@ -179,10 +212,14 @@ func (p *Plan) Owe() {
 // FolderSet describes the current publication candidates. Add checks the
 // length of the entire saved list, including folders without an identity.
 type FolderSet struct {
-	Identified, Exclusions, FolderLimit, ExclusionLimit, AddLimit uint32
-	CommandsReady                                                 bool
-	CommandChoices                                                []string
-	ShellRefusal                                                  string
+	Identified     uint32
+	Exclusions     uint32
+	FolderLimit    uint32
+	ExclusionLimit uint32
+	AddLimit       uint32
+	CommandsReady  bool
+	CommandChoices []string
+	ShellRefusal   string
 }
 
 // Describe includes every saved folder in command consent. Only an
@@ -232,10 +269,17 @@ func (p *Plan) prepare(d, target *document.Object) {
 		p.steps = append(p.steps, Step{Kind: "stop"})
 	}
 	if req.Commands == "full" {
-		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands, CommandGeneration: req.CommandGeneration})
+		p.steps = append(p.steps, Step{
+			Kind:              "commands",
+			Value:             req.Commands,
+			CommandGeneration: req.CommandGeneration,
+		})
 		// Full approves no Git history. Only the check it withdraws comes back.
 		if id := identified(d, target); id != "" {
-			p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id})
+			p.steps = append(p.steps, Step{
+				Kind:        "verify",
+				WorkspaceID: id,
+			})
 		}
 		return
 	}
@@ -246,43 +290,85 @@ func (p *Plan) prepare(d, target *document.Object) {
 	readOnly := accessChanged && req.Access == "read"
 	reduceCommands := commandsChanged && admission.WithdrawsCommands(req.Commands, d.Text("computer.commands"))
 	if readOnly {
-		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"})
+		p.steps = append(p.steps, Step{
+			Kind:        "access",
+			WorkspaceID: req.WorkspaceID,
+			Value:       "read",
+		})
 	}
 	if reduceCommands || req.Commands == "none" {
-		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
+		p.steps = append(p.steps, Step{
+			Kind:  "commands",
+			Value: req.Commands,
+		})
 	}
 	git := req.GitHistoryApproved
 	if git != nil && !*git && target.Flag("gitHistoryApproved") && !readOnly && !reduceCommands {
-		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
+		p.steps = append(p.steps, Step{
+			Kind:        "git",
+			WorkspaceID: req.WorkspaceID,
+			Value:       "false",
+		})
 	}
 	if accessChanged && !readOnly {
-		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: req.Access})
+		p.steps = append(p.steps, Step{
+			Kind:        "access",
+			WorkspaceID: req.WorkspaceID,
+			Value:       req.Access,
+		})
 	}
 	if req.FilePolicy != "" && req.FilePolicy != d.Text("computer.filePolicy") {
-		p.steps = append(p.steps, Step{Kind: "policy", Value: req.FilePolicy})
+		p.steps = append(p.steps, Step{
+			Kind:  "policy",
+			Value: req.FilePolicy,
+		})
 	}
 	if commandsChanged && !reduceCommands {
-		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands, CommandGeneration: req.CommandGeneration})
+		p.steps = append(p.steps, Step{
+			Kind:              "commands",
+			Value:             req.Commands,
+			CommandGeneration: req.CommandGeneration,
+		})
 	}
 
 	approved := target.Flag("gitHistoryApproved") && !accessChanged && !commandsChanged
-	p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
+	p.steps = append(p.steps, Step{
+		Kind:        "verify",
+		WorkspaceID: req.WorkspaceID,
+	})
 	if git != nil && *git && !approved {
-		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "true"}, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
+		p.steps = append(p.steps, Step{
+			Kind:        "git",
+			WorkspaceID: req.WorkspaceID,
+			Value:       "true",
+		}, Step{
+			Kind:        "verify",
+			WorkspaceID: req.WorkspaceID,
+		})
 	}
 	if git != nil && *git && req.Commands == "workspace" {
 		secondary := false
 		for _, w := range folders(d) {
 			id := w.Text("workspaceId")
 			if id != req.WorkspaceID && (commandsChanged || !w.Flag("gitHistoryApproved")) {
-				p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id}, Step{Kind: "git", WorkspaceID: id, Value: "true"})
+				p.steps = append(p.steps, Step{
+					Kind:        "verify",
+					WorkspaceID: id,
+				}, Step{
+					Kind:        "git",
+					WorkspaceID: id,
+					Value:       "true",
+				})
 				secondary = true
 			}
 		}
 		// Each Git grant clears Computer verification. Restore it once
 		// after the last grant so the remaining checks can grant Shell.
 		if secondary {
-			p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
+			p.steps = append(p.steps, Step{
+				Kind:        "verify",
+				WorkspaceID: req.WorkspaceID,
+			})
 		}
 	}
 }
@@ -332,7 +418,10 @@ func (p *Plan) Next(d *document.Object) (Step, string) {
 	for _, w := range state.Computer.Workspaces {
 		unbound := p.request.Commands == "full" && w.RootIdentity == nil
 		if !unbound && !checked(d, state, w, p.request.BuildID) {
-			return Step{Kind: "check", WorkspaceID: w.WorkspaceID}.bound(d), ""
+			return Step{
+				Kind:        "check",
+				WorkspaceID: w.WorkspaceID,
+			}.bound(d), ""
 		}
 	}
 	if p.ready || p.owed && configured(d) {

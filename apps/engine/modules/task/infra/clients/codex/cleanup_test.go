@@ -60,7 +60,10 @@ type clientCloseProcess struct {
 }
 
 func newClientCloseProcess() *clientCloseProcess {
-	return &clientCloseProcess{closeCalled: make(chan struct{}), exited: make(chan struct{})}
+	return &clientCloseProcess{
+		closeCalled: make(chan struct{}),
+		exited:      make(chan struct{}),
+	}
 }
 
 func (p *clientCloseProcess) Read([]byte) (int, error) {
@@ -144,8 +147,19 @@ func (b *clientCloseBoundary) releaseLaunch() { b.release.Do(func() { close(b.re
 func newClientCloseFixture(t *testing.T, process Process) (*Client, *clientCloseBoundary) {
 	t.Helper()
 	s := testSelection()
-	b := &clientCloseBoundary{selection: s, started: make(chan struct{}), cancelled: make(chan struct{}), released: make(chan struct{}), process: process}
-	c, err := New(Options{Selection: s, Boundary: b, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }})
+	b := &clientCloseBoundary{
+		selection: s,
+		started:   make(chan struct{}),
+		cancelled: make(chan struct{}),
+		released:  make(chan struct{}),
+		process:   process,
+	}
+	c, err := New(Options{
+		Selection: s,
+		Boundary:  b,
+		Now:       func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:   func(context.Context, task.Binding) error { return nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +200,10 @@ func TestClientCleanupLateExitBeforeTimerDeliveryRemainsUnknown(t *testing.T) {
 	c.mu.Lock()
 	c.closed.Store(true)
 	c.closeStarted = true
-	c.closeCtx = delayedDeadlineContext{Context: context.Background(), deadline: time.Now().Add(-time.Second)}
+	c.closeCtx = delayedDeadlineContext{
+		Context:  context.Background(),
+		deadline: time.Now().Add(-time.Second),
+	}
 	c.closeCancel = func() {}
 	c.mu.Unlock()
 	c.scheduleCleanup()

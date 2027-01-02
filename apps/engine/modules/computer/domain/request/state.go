@@ -63,24 +63,46 @@ type folder struct {
 }
 
 func (i identity) value() authority.RootIdentity {
-	return authority.RootIdentity{Device: i.Device, Inode: i.Inode}
+	return authority.RootIdentity{
+		Device: i.Device,
+		Inode:  i.Inode,
+	}
 }
 
 func (c *check) value() *snapshot.AccessCheck {
 	if c == nil {
 		return nil
 	}
-	return &snapshot.AccessCheck{CheckID: c.CheckID, ComputerGeneration: c.ComputerGeneration, BuildID: c.BuildID,
-		VerifiedAt: c.VerifiedAt, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers}
+	return &snapshot.AccessCheck{
+		CheckID:            c.CheckID,
+		ComputerGeneration: c.ComputerGeneration,
+		BuildID:            c.BuildID,
+		VerifiedAt:         c.VerifiedAt,
+		RootIdentity:       c.RootIdentity.value(),
+		WritableByOthers:   c.WritableByOthers,
+	}
 }
 
 // saved is the part the settings rules read and change.
 func (f facts) saved() settings.State {
 	c := f.Computer
-	computer := snapshot.Computer{ComputerID: c.ComputerID, Generation: c.Generation, Name: c.Name, Commands: c.Commands, FilePolicy: c.FilePolicy}
+	computer := snapshot.Computer{
+		ComputerID: c.ComputerID,
+		Generation: c.Generation,
+		Name:       c.Name,
+		Commands:   c.Commands,
+		FilePolicy: c.FilePolicy,
+	}
 	for _, w := range c.Workspaces {
-		out := snapshot.Workspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access,
-			ExcludedPaths: append([]string{}, w.ExcludedPaths...), GitHistoryApproved: w.GitHistoryApproved, AccessCheck: w.AccessCheck.value()}
+		out := snapshot.Workspace{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Label:              w.Label,
+			Access:             w.Access,
+			ExcludedPaths:      append([]string{}, w.ExcludedPaths...),
+			GitHistoryApproved: w.GitHistoryApproved,
+			AccessCheck:        w.AccessCheck.value(),
+		}
 		if w.RootIdentity != nil {
 			out.RootIdentity = new(w.RootIdentity.value())
 		}
@@ -89,25 +111,45 @@ func (f facts) saved() settings.State {
 		}
 		computer.Workspaces = append(computer.Workspaces, out)
 	}
-	return settings.State{Revision: f.Revision, Computer: computer, Step: snapshot.Readiness{
-		Configured: f.Step.Configured, Reachable: f.Step.Reachable, Verified: f.Step.Verified,
-		NeedsAction: f.Step.NeedsAction, Unavailable: f.Step.Unavailable, OutcomeUnknown: f.Step.OutcomeUnknown,
-	}}
+	return settings.State{
+		Revision: f.Revision,
+		Computer: computer,
+		Step: snapshot.Readiness{
+			Configured:     f.Step.Configured,
+			Reachable:      f.Step.Reachable,
+			Verified:       f.Step.Verified,
+			NeedsAction:    f.Step.NeedsAction,
+			Unavailable:    f.Step.Unavailable,
+			OutcomeUnknown: f.Step.OutcomeUnknown,
+		},
+	}
 }
 
 // record is the part the connector rules read and change.
 func (f facts) record() connector.Settings {
-	computer := connector.Computer{Generation: f.Computer.Generation, Verification: f.Step.Verified}
+	computer := connector.Computer{
+		Generation:   f.Computer.Generation,
+		Verification: f.Step.Verified,
+	}
 	for _, w := range f.Computer.Workspaces {
 		out := connector.Workspace{WorkspaceID: w.WorkspaceID}
 		if w.RootIdentity != nil {
 			out.RootIdentity = new(connector.RootIdentity(*w.RootIdentity))
 		}
 		if c := w.AccessCheck; c != nil {
-			out.AccessCheck = &connector.AccessCheck{BuildID: c.BuildID, ComputerGeneration: c.ComputerGeneration,
-				VerifiedAt: c.VerifiedAt, RootIdentity: connector.RootIdentity(c.RootIdentity)}
+			out.AccessCheck = &connector.AccessCheck{
+				BuildID:            c.BuildID,
+				ComputerGeneration: c.ComputerGeneration,
+				VerifiedAt:         c.VerifiedAt,
+				RootIdentity:       connector.RootIdentity(c.RootIdentity),
+			}
 		}
 		computer.Workspaces = append(computer.Workspaces, out)
 	}
-	return connector.Settings{Revision: f.Revision, Computer: computer, Connector: f.Connector, Connect: f.Connect}
+	return connector.Settings{
+		Revision:  f.Revision,
+		Computer:  computer,
+		Connector: f.Connector,
+		Connect:   f.Connect,
+	}
 }

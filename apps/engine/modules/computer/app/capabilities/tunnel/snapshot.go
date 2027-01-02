@@ -12,7 +12,10 @@ func (c *Capability) Snapshot() tunnel.Snapshot {
 	c.revision++
 	// The count first: a state read after a Stop must not carry an older one.
 	c.mutex.Lock()
-	state, owner := tunnel.Snapshot{Stops: c.stops, Revision: c.revision}, c.owner
+	state, owner := tunnel.Snapshot{
+		Stops:    c.stops,
+		Revision: c.revision,
+	}, c.owner
 	c.mutex.Unlock()
 	if owner != nil {
 		state.State = owner.State()

@@ -5,7 +5,10 @@ package account
 // Scope is independently pinned by trusted composition, including the
 // backend incarnation. It is not inferred from a request or a provider snapshot.
 type Scope struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID string
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	SessionID         string
 }
 
 // Approval is an independent immutable value projection, not a capability.

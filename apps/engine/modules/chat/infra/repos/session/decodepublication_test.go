@@ -30,8 +30,14 @@ func publicationLine(p Publication) ([]byte, string, error) {
 	value := p.Value()
 	sum := Digest(value)
 	data, err := line(publicationCode, publicationKind,
-		codec.Member{Name: "request", Value: value},
-		codec.Member{Name: "requestSHA256", Value: sum})
+		codec.Member{
+			Name:  "request",
+			Value: value,
+		},
+		codec.Member{
+			Name:  "requestSHA256",
+			Value: sum,
+		})
 	return data, sum, err
 }
 
@@ -45,7 +51,13 @@ func publicationRecord(t *testing.T, p Publication) ([]byte, string) {
 }
 
 func TestAPublicationShapeItCannotReadIsRefused(t *testing.T) {
-	for _, value := range []any{nil, codec.Object{}, codec.Object{{Name: "checkpoint", Value: nil}, {Name: "expected", Value: nil}}} {
+	for _, value := range []any{nil, codec.Object{}, codec.Object{{
+		Name:  "checkpoint",
+		Value: nil,
+	}, {
+		Name:  "expected",
+		Value: nil,
+	}}} {
 		if _, ok := readPublication(value); ok {
 			t.Errorf("%s accepted", session.Encode(value))
 		}
@@ -77,15 +89,40 @@ func TestOnlyTheOrderedRepresentationIsRead(t *testing.T) {
 	text := "s"
 	valid := decodedPublication(t)
 	for name, value := range map[string]any{
-		"int": 1, "int64": int64(1), "pointer": &text, "nil pointer": (*string)(nil), "map": map[string]any{},
-		"not a number": math.NaN(), "infinity": math.Inf(1), "strings": []string{"a"},
-		"bytes that are not text": "\xff", "a pair held in halves": "\xed\xa0\xbd\xed\xb8\x80",
-		"a repeated name":      codec.Object{{Name: "a", Value: 1.0}, {Name: "a", Value: 2.0}},
-		"a name out of order":  codec.Object{{Name: "b", Value: 1.0}, {Name: "1", Value: 2.0}},
-		"a name that is bytes": codec.Object{{Name: "\xff", Value: 1.0}},
-		"a cycle":              cycle,
+		"int":                     1,
+		"int64":                   int64(1),
+		"pointer":                 &text,
+		"nil pointer":             (*string)(nil),
+		"map":                     map[string]any{},
+		"not a number":            math.NaN(),
+		"infinity":                math.Inf(1),
+		"strings":                 []string{"a"},
+		"bytes that are not text": "\xff",
+		"a pair held in halves":   "\xed\xa0\xbd\xed\xb8\x80",
+		"a repeated name": codec.Object{{
+			Name:  "a",
+			Value: 1.0,
+		}, {
+			Name:  "a",
+			Value: 2.0,
+		}},
+		"a name out of order": codec.Object{{
+			Name:  "b",
+			Value: 1.0,
+		}, {
+			Name:  "1",
+			Value: 2.0,
+		}},
+		"a name that is bytes": codec.Object{{
+			Name:  "\xff",
+			Value: 1.0,
+		}},
+		"a cycle": cycle,
 	} {
-		history := []any{codec.Object{{Name: "nested", Value: []any{value}}}}
+		history := []any{codec.Object{{
+			Name:  "nested",
+			Value: []any{value},
+		}}}
 		request := valid
 		request.Expected.Source.History = history
 		if name != "a cycle" {
@@ -95,7 +132,13 @@ func TestOnlyTheOrderedRepresentationIsRead(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	legitimate := []any{nil, "\xed\xa0\x80", codec.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
+	legitimate := []any{nil, "\xed\xa0\x80", codec.Object{{
+		Name:  "1",
+		Value: nil,
+	}, {
+		Name:  "a",
+		Value: false,
+	}}, []any(nil)}
 	request := valid
 	request.Expected.Source.History = legitimate
 	request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
@@ -122,7 +165,13 @@ func decodedPublication(t *testing.T) Publication {
 func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 	binding := recordBinding(t)
 	history := func() []any {
-		return []any{codec.Object{{Name: "role", Value: "user"}, {Name: "parts", Value: []any{"one"}}}}
+		return []any{codec.Object{{
+			Name:  "role",
+			Value: "user",
+		}, {
+			Name:  "parts",
+			Value: []any{"one"},
+		}}}
 	}
 	change := func(list []any) {
 		list[0].(codec.Object)[1].Value.([]any)[0] = "changed"
@@ -168,7 +217,10 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 	}
 	change(request.Expected.Source.History)
 	change(members(members(members(members(wire)["request"])["expected"])["source"])["history"].([]any))
-	for name, p := range map[string]Publication{"checked": checked, "decoded": read} {
+	for name, p := range map[string]Publication{
+		"checked": checked,
+		"decoded": read,
+	} {
 		if got := Digest(p.Value()); got != sum {
 			t.Errorf("%s publication changed with its input", name)
 		}

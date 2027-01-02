@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -91,12 +91,15 @@ func TestAPageThatIsGoneBeforeTheSendLeavesTheIntentPending(t *testing.T) {
 // From the Send on the outcome is unknown and is written so. Where that write
 // is not confirmed the owner stays at fault.
 func TestAPageThatIsGoneDuringTheSendWritesItAsUnknown(t *testing.T) {
-	for name, saved := range map[string]bool{"saved": true, "the save fails": false} {
+	for name, saved := range map[string]bool{
+		"saved":          true,
+		"the save fails": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
 			b.gone = "send"
-			j.hook = func(w repo.JournalWrite) {
+			j.hook = func(w repoport.JournalWrite) {
 				if !saved && w.Entry.Kind == "send-settled" {
 					j.fault = "error"
 				}
@@ -133,7 +136,10 @@ func TestAMessageThatWasNotHandedOutIsSettledAsNotSent(t *testing.T) {
 		if err := c.Send(ctx, 100); err == nil {
 			t.Fatal(step, "sent after it ended")
 		}
-		if want := map[string]int{"verify-send": 0, "send": 1}[step]; len(b.sent) != want {
+		if want := map[string]int{
+			"verify-send": 0,
+			"send":        1,
+		}[step]; len(b.sent) != want {
 			t.Fatal(step, len(b.sent))
 		}
 	}

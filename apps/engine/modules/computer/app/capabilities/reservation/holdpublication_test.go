@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // A publication and a start of the connector exclude each other whichever comes
@@ -18,7 +18,7 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 		"running":  {func(w *world, _ *Capability) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
 		"starting": {func(w *world, _ *Capability) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
 		"a start that holds the authority": {func(_ *world, s *Capability) {
-			_, _ = s.Take(capability.HolderStart, "")
+			_, _ = s.Take(capabilityport.HolderStart, "")
 		}, "CONNECTOR_STOP_REQUIRED"},
 		// The owner's Connect starts under the hold of its key change.
 		"a start under a key change": {func(w *world, s *Capability) {
@@ -27,7 +27,7 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 		}, "CONNECTOR_STOP_REQUIRED"},
 		"a key change": {func(_ *world, s *Capability) { _, _ = s.ReserveKeyChange(ctx) }, codeTransition},
 		"another change": {func(_ *world, s *Capability) {
-			_, _ = s.Take(capability.HolderChange, "")
+			_, _ = s.Take(capabilityport.HolderChange, "")
 		}, codeTransition},
 	} {
 		s, w := open(t)
@@ -46,11 +46,11 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 	if code != "" || release == nil {
 		t.Fatal(code)
 	}
-	if start, _ := s.Take(capability.HolderStart, ""); start != nil {
+	if start, _ := s.Take(capabilityport.HolderStart, ""); start != nil {
 		t.Fatal("a start beside a publication")
 	}
 	release()
-	if start, _ := s.Take(capability.HolderStart, ""); start == nil {
+	if start, _ := s.Take(capabilityport.HolderStart, ""); start == nil {
 		t.Fatal("the publication kept the authority")
 	}
 }

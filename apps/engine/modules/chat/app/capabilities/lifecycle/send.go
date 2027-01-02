@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -16,7 +16,7 @@ import (
 )
 
 func (c *liveConversation) Send(ctx context.Context, deadline uint64) error {
-	return known(busy(c.send(ctx, deadline)), domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
+	return known(busy(c.send(ctx, deadline)), domain.ErrLifecycleUnavailable, clientport.ErrNotHandedOut)
 }
 
 func (c *liveConversation) send(ctx context.Context, deadline uint64) error {
@@ -88,22 +88,28 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	}
 	var target conversation.Target
 	var intentDigest string
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		// Promotion publishes these together under Gate. Validate and retain one
 		// coherent snapshot before dispatch; a pre-stage read can miss promotion.
 		target, intentDigest = h.target, h.digest
 		if target.Mode != "" {
 			digest, err := s.intentDigest(h.fixed, target, prompt)
 			if err != nil || digest != intentDigest {
-				return repo.JournalEntry{}, domain.ErrLifecycleMismatch
+				return repoport.JournalEntry{}, domain.ErrLifecycleMismatch
 			}
 		}
 		binding, err := q.ActiveBinding(h.fixed.Identity())
 		if err != nil {
-			return repo.JournalEntry{}, err
+			return repoport.JournalEntry{}, err
 		}
 		after, err := q.Dispatch(binding)
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Dispatch, Before: before, After: after, Effect: "send"}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.Dispatch,
+			Before:  before,
+			After:   after,
+			Effect:  "send",
+		}, err
 	})
 	if err != nil {
 		return nil, err
@@ -123,10 +129,18 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	var verification browser.SendVerification
 	notHandedOut := false
 	if !frozen && target.Mode != "" {
-		request := browser.VerifySendCommand{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
+		request := browser.VerifySendCommand{
+			Binding:            binding,
+			Required:           target.Required,
+			Requested:          target.Selection,
+			IntentDigest:       intentDigest,
+			PreviousUserTurnID: target.PreviousUserTurnID,
+			PreviousReplyID:    target.PreviousReplyID,
+			DeadlineMillis:     deadlineMillis,
+		}
 		proof, err := s.deps.Browser.VerifySend(request)
-		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
-		if !notHandedOut && errors.Is(err, client.ErrPageGone) {
+		notHandedOut = errors.Is(err, clientport.ErrNotHandedOut)
+		if !notHandedOut && errors.Is(err, clientport.ErrPageGone) {
 			return nil, domain.ErrLifecycleUnsettled
 		}
 		if !notHandedOut && (err != nil || !browser.ValidVerification(request, proof)) {
@@ -148,18 +162,28 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 			return nil, err
 		}
 	}
-	notSent := &client.SendResponse{VerificationID: verification.EvidenceID, Binding: binding, Status: client.NotSent}
-	var reply *client.SendResponse
+	notSent := &clientport.SendResponse{
+		VerificationID: verification.EvidenceID,
+		Binding:        binding,
+		Status:         clientport.NotSent,
+	}
+	var reply *clientport.SendResponse
 	var browserErr error
 	if frozen || notHandedOut {
 		reply = notSent
-	} else if request, err := s.authorizeSend(ctx, m, browser.SendCommand{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis}); err != nil {
+	} else if request, err := s.authorizeSend(ctx, m, browser.SendCommand{
+		Verification:   verification,
+		Binding:        binding,
+		IntentDigest:   intentDigest,
+		Prompt:         prompt,
+		DeadlineMillis: deadlineMillis,
+	}); err != nil {
 		// No physical call occurred. Settle through the same known not-sent
 		// result path; failure to retain/commit still fences the owning mutation.
 		reply = notSent
 	} else {
 		reply, browserErr = s.deps.Browser.Send(*request)
-		if notHandedOut = errors.Is(browserErr, client.ErrNotHandedOut); notHandedOut {
+		if notHandedOut = errors.Is(browserErr, clientport.ErrNotHandedOut); notHandedOut {
 			reply, browserErr = notSent, nil
 		}
 	}
@@ -167,17 +191,21 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	code := "SEND_OUTCOME_UNKNOWN"
 	if browserErr == nil && reply != nil && reply.Binding == binding && (target.Mode == "" || reply.VerificationID == verification.EvidenceID) {
 		switch reply.Status {
-		case client.Submitted:
+		case clientport.Submitted:
 			outcome = ""
-		case client.NotSent:
+		case clientport.NotSent:
 			outcome, code = turn.Failed, turn.NotSent
-		case client.SendUnknown:
+		case clientport.SendUnknown:
 		}
 	}
 	if err := s.effectCurrent(ctx, m); err != nil {
 		return nil, err
 	}
-	result := turn.Result{ID: failureResultID, Outcome: outcome, Code: code}
+	result := turn.Result{
+		ID:      failureResultID,
+		Outcome: outcome,
+		Code:    code,
+	}
 	if outcome == turn.Failed {
 		// A known failure result is retained before result-ready publication.
 		if s.deps.Results == nil {
@@ -197,16 +225,25 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 			return nil, err
 		}
 	}
-	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		after := before
 		var err error
 		if outcome != "" {
 			after, err = q.Finish(before.Binding, result)
 		}
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.SendSettled, Before: before, After: after, Closed: outcome != ""}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.SendSettled,
+			Before:  before,
+			After:   after,
+			Closed:  outcome != "",
+		}, err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &dispatch{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
+	return &dispatch{
+		Turn:         m.entry.After,
+		NotHandedOut: notHandedOut,
+	}, nil
 }

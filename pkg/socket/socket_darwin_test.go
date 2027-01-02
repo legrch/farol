@@ -23,11 +23,14 @@ func TestPeerUserReadsTheDarwinCredential(t *testing.T) {
 		err        error
 		want       bool
 	}{
-		"current":        {&unix.Xucred{Uid: current}, nil, true},
-		"foreign":        {&unix.Xucred{Uid: current + 1}, nil, false},
-		"failed read":    {&unix.Xucred{Uid: current}, unix.ENOTCONN, false},
-		"unknown layout": {&unix.Xucred{Version: 1, Uid: current}, nil, false},
-		"no credential":  {nil, nil, false},
+		"current":     {&unix.Xucred{Uid: current}, nil, true},
+		"foreign":     {&unix.Xucred{Uid: current + 1}, nil, false},
+		"failed read": {&unix.Xucred{Uid: current}, unix.ENOTCONN, false},
+		"unknown layout": {&unix.Xucred{
+			Version: 1,
+			Uid:     current,
+		}, nil, false},
+		"no credential": {nil, nil, false},
 	} {
 		read := func(_, level, opt int) (*unix.Xucred, error) {
 			if level != unix.SOL_LOCAL || opt != unix.LOCAL_PEERCRED {

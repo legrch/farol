@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -21,14 +21,18 @@ import (
 
 // ForGrant selects once, from the connector participant's effective commands.
 // A refusal from either producer never consults the other one.
-func ForGrant(commands authority.Commands, restricted func() capability.ShellSelection, lifetime context.Context, now clock.Clock) capability.ShellSelection {
+func ForGrant(commands authority.Commands, restricted func() capabilityport.ShellSelection, lifetime context.Context, now clock.Clock) capabilityport.ShellSelection {
 	if commands != authority.FullCommands {
 		return restricted()
 	}
 	return fullSelection(lifetime, now, loginAccount)
 }
 
-type account struct{ name, home, shell string }
+type account struct {
+	name  string
+	home  string
+	shell string
+}
 
 func loginAccount(ctx context.Context) (account, error) {
 	uid := strconv.Itoa(os.Getuid())
@@ -160,12 +164,19 @@ func (a account) workspaceLogin(root, gitBin string) processclient.Login {
 			dirs = append(dirs, physical)
 		}
 	}
-	return processclient.Login{User: a.name, Shell: a.shell, Lang: os.Getenv("LANG"), Path: strings.Join(dirs, ":"),
-		GoCache: os.Getenv("GOCACHE"), GoModCache: os.Getenv("GOMODCACHE"), NPMCache: os.Getenv("npm_config_cache")}
+	return processclient.Login{
+		User:       a.name,
+		Shell:      a.shell,
+		Lang:       os.Getenv("LANG"),
+		Path:       strings.Join(dirs, ":"),
+		GoCache:    os.Getenv("GOCACHE"),
+		GoModCache: os.Getenv("GOMODCACHE"),
+		NPMCache:   os.Getenv("npm_config_cache"),
+	}
 }
 
-func fullSelection(lifetime context.Context, now clock.Clock, lookup func(context.Context) (account, error)) capability.ShellSelection {
-	return func(ctx context.Context, lease capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+func fullSelection(lifetime context.Context, now clock.Clock, lookup func(context.Context) (account, error)) capabilityport.ShellSelection {
+	return func(ctx context.Context, lease capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || now == nil || !now.Now().Before(lease.Deadline()) {
 			return nil, nil, ErrUnavailable
 		}
@@ -187,12 +198,22 @@ func fullSelection(lifetime context.Context, now clock.Clock, lookup func(contex
 				}
 				root = folder.Root
 			}
-			action := authority.Action{Identity: lease.Binding().Identity, Operation: authority.Operation{Kind: authority.Shell, WorkspaceID: in.WorkspaceID, Write: true}}
+			action := authority.Action{
+				Identity: lease.Binding().Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Shell,
+					WorkspaceID: in.WorkspaceID,
+					Write:       true,
+				},
+			}
 			if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
 				return err
 			}
 			participant, approval := p.Clone(), a.Clone()
-			snapshot = authority.Snapshot{Participant: &participant, Approval: &approval}
+			snapshot = authority.Snapshot{
+				Participant: &participant,
+				Approval:    &approval,
+			}
 			return nil
 		})
 		if err != nil {

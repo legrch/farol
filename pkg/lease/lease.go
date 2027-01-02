@@ -37,9 +37,11 @@ const (
 // Lease takes the lock for one generation in one role. Constructing it touches
 // nothing.
 type Lease struct {
-	path, generation, role string
-	wait                   func(<-chan struct{}, time.Duration)
-	write                  func(*os.File, []byte) error
+	path       string
+	generation string
+	role       string
+	wait       func(<-chan struct{}, time.Duration)
+	write      func(*os.File, []byte) error
 }
 
 // New takes the state directory that holds the lease file. The generation is
@@ -55,8 +57,11 @@ func New(directory, generation, role string) (*Lease, error) {
 		return nil, ErrInvalid
 	}
 	return &Lease{
-		path: filepath.Join(directory, fileName), generation: generation, role: role,
-		wait: sleep, write: record,
+		path:       filepath.Join(directory, fileName),
+		generation: generation,
+		role:       role,
+		wait:       sleep,
+		write:      record,
 	}, nil
 }
 

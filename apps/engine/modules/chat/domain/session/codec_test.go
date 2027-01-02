@@ -9,8 +9,17 @@ import (
 )
 
 func TestReadRefusesWhatTheSchemaRefuses(t *testing.T) {
-	operation := &Operation{Request: Request{"o", RetainedAgent, "b"}, SourceEpoch: 1, SummaryDispatch: Observed}
-	base := Session{binding: Binding{"a", "a", "a", "a", "a", "a", "a"}, epoch: 1, phase: Quiescing, operation: operation}
+	operation := &Operation{
+		Request:         Request{"o", RetainedAgent, "b"},
+		SourceEpoch:     1,
+		SummaryDispatch: Observed,
+	}
+	base := Session{
+		binding:   Binding{"a", "a", "a", "a", "a", "a", "a"},
+		epoch:     1,
+		phase:     Quiescing,
+		operation: operation,
+	}
 	if _, ok := Read(base.Value()); !ok {
 		t.Fatal("base")
 	}
@@ -28,15 +37,24 @@ func TestReadRefusesWhatTheSchemaRefuses(t *testing.T) {
 		}
 		return out
 	}
-	long := codec.Object{{Name: "operationId", Value: "o"}}
+	long := codec.Object{{
+		Name:  "operationId",
+		Value: "o",
+	}}
 	for name, value := range map[string]any{
-		"binding": set(base.Value(), "binding", codec.Object{}), "epoch": set(base.Value(), "epoch", 0.0),
-		"phase": set(base.Value(), "phase", "resubmit"), "operation": set(base.Value(), "operation", long),
-		"checkpoint": set(base.Value(), "lastCheckpointId", ""), "completed": set(base.Value(), "lastCompletedOperationId", ""),
-		"blocked": set(base.Value(), "blockedCode", string(bytes.Repeat([]byte("a"), 161))),
-		"request": set(base.Value(), "lastCompletedRequest", Request{"other", RetainedAgent, "b"}.Value()),
-		"shape":   set(base.Value(), "lastCompletedRequest", long),
-		"extra":   append(base.Value(), codec.Member{Name: "extra", Value: nil}),
+		"binding":    set(base.Value(), "binding", codec.Object{}),
+		"epoch":      set(base.Value(), "epoch", 0.0),
+		"phase":      set(base.Value(), "phase", "resubmit"),
+		"operation":  set(base.Value(), "operation", long),
+		"checkpoint": set(base.Value(), "lastCheckpointId", ""),
+		"completed":  set(base.Value(), "lastCompletedOperationId", ""),
+		"blocked":    set(base.Value(), "blockedCode", string(bytes.Repeat([]byte("a"), 161))),
+		"request":    set(base.Value(), "lastCompletedRequest", Request{"other", RetainedAgent, "b"}.Value()),
+		"shape":      set(base.Value(), "lastCompletedRequest", long),
+		"extra": append(base.Value(), codec.Member{
+			Name:  "extra",
+			Value: nil,
+		}),
 		"missing": base.Value()[1:],
 		"absent":  nil,
 	} {

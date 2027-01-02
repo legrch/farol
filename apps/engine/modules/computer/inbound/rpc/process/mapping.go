@@ -14,13 +14,27 @@ import (
 )
 
 func execution(in *computerv1.ConnectorExecution) identity.Execution {
-	return identity.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
+	return identity.Execution{
+		OwnerID:       in.GetOwnerId(),
+		SessionID:     in.GetSessionId(),
+		TaskID:        in.GetTaskId(),
+		TaskEpoch:     in.GetTaskEpoch(),
+		ParticipantID: in.GetParticipantId(),
+		TurnID:        in.GetTurnId(),
+		Generation:    in.GetGeneration(),
+	}
 }
 
 func executionMessage(held identity.Execution) *computerv1.ConnectorExecution {
-	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
-		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
+	return &computerv1.ConnectorExecution{
+		OwnerId:       held.OwnerID,
+		SessionId:     held.SessionID,
+		TaskId:        held.TaskID,
+		TaskEpoch:     held.TaskEpoch,
+		ParticipantId: held.ParticipantID,
+		TurnId:        held.TurnID,
+		Generation:    held.Generation,
+	}
 }
 
 // offset is one canonical decimal output offset within the exact integer range.
@@ -60,12 +74,31 @@ func ProcessResult(current identity.Execution, in *computerv1.ConnectorProcessRe
 	if !page(o.Stdout, in.GetStdoutOffset(), o.StdoutDropped, stdoutOffset, stdoutNext, stdoutBytes) || !page(o.Stderr, in.GetStderrOffset(), o.StderrDropped, stderrOffset, stderrNext, stderrBytes) {
 		return invalid()
 	}
-	result := &computerv1.ConnectorProcessResult{Execution: executionMessage(current), CallId: in.GetCallId(), OperationId: in.GetOperationId(), Handle: in.GetHandle(),
-		State: string(out.State), RootState: string(o.Root), RootWaited: o.Waited, ExitSignal: uint32(o.ExitSignal),
-		GroupCleanup: string(o.GroupCleanup), DescendantCleanup: string(o.DescendantCleanup),
-		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr), StdoutOffset: stdoutOffset, StderrOffset: stderrOffset,
-		StdoutNext: stdoutNext, StderrNext: stderrNext, StdoutBytes: stdoutBytes, StderrBytes: stderrBytes,
-		OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
+	result := &computerv1.ConnectorProcessResult{
+		Execution:          executionMessage(current),
+		CallId:             in.GetCallId(),
+		OperationId:        in.GetOperationId(),
+		Handle:             in.GetHandle(),
+		State:              string(out.State),
+		RootState:          string(o.Root),
+		RootWaited:         o.Waited,
+		ExitSignal:         uint32(o.ExitSignal),
+		GroupCleanup:       string(o.GroupCleanup),
+		DescendantCleanup:  string(o.DescendantCleanup),
+		StdoutBase64:       base64.StdEncoding.EncodeToString(o.Stdout),
+		StderrBase64:       base64.StdEncoding.EncodeToString(o.Stderr),
+		StdoutOffset:       stdoutOffset,
+		StderrOffset:       stderrOffset,
+		StdoutNext:         stdoutNext,
+		StderrNext:         stderrNext,
+		StdoutBytes:        stdoutBytes,
+		StderrBytes:        stderrBytes,
+		OutputLimitReached: o.OutputLimitReached,
+		OutputDrained:      o.OutputDrained,
+		CancelRequested:    o.CancelRequested,
+		TimedOut:           o.TimedOut,
+		AuthorityLost:      o.AuthorityLost,
+	}
 	if o.StdoutDropped != 0 {
 		result.StdoutDropped = &o.StdoutDropped
 	}

@@ -22,7 +22,10 @@ func refused(err error) answer { return answer{refusal: err} }
 
 // Every step over every phase, and over nothing.
 func TestEveryStepOverEveryPhase(t *testing.T) {
-	completed := Result{State: Completed, Deltas: 3}
+	completed := Result{
+		State:  Completed,
+		Deltas: 3,
+	}
 	phases := []Phase{"", Prepared, Intended, Retained, Acknowledged}
 	step := func(name string, run func(Record, bool) (Record, bool, error), want ...answer) {
 		t.Helper()
@@ -63,7 +66,10 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 		return Retain(held, found, one, completed, now)
 	}, refused(domain.ErrOperationNotFound), refused(domain.ErrOperationTransition), answer{to: Retained}, repeated, refused(domain.ErrOperationTransition))
 	step("retain another result", func(held Record, found bool) (Record, bool, error) {
-		return Retain(held, found, one, Result{State: Completed, Deltas: 4}, now)
+		return Retain(held, found, one, Result{
+			State:  Completed,
+			Deltas: 4,
+		}, now)
 	}, refused(domain.ErrOperationNotFound), refused(domain.ErrOperationTransition), answer{to: Retained}, refused(domain.ErrOperationConflict), refused(domain.ErrOperationTransition))
 	step("refuse", func(held Record, found bool) (Record, bool, error) {
 		return Refuse(held, found, one, Result{State: FailedBeforeSubmit}, now)
@@ -94,7 +100,10 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 }
 
 func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
-	bad := Result{State: Completed, Code: "lower"}
+	bad := Result{
+		State: Completed,
+		Code:  "lower",
+	}
 	for name, c := range map[string]struct {
 		run  func() (Record, bool, error)
 		want error
@@ -104,7 +113,10 @@ func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
 		"intend":               {func() (Record, bool, error) { return Intend(in(Prepared), true, "x", now) }, domain.ErrOperationValue},
 		"retain":               {func() (Record, bool, error) { return Retain(in(Intended), true, one, bad, now) }, domain.ErrOperationValue},
 		"refuse": {func() (Record, bool, error) {
-			return Refuse(in(Prepared), true, one, Result{State: NotAuthenticated, Code: "x"}, now)
+			return Refuse(in(Prepared), true, one, Result{
+				State: NotAuthenticated,
+				Code:  "x",
+			}, now)
 		}, domain.ErrOperationValue},
 		"refuse done": {func() (Record, bool, error) { return Refuse(in(Prepared), true, one, Result{State: Completed}, now) }, domain.ErrOperationTransition},
 	} {
@@ -121,9 +133,20 @@ func TestARequestOnlySentIsNeverRetained(t *testing.T) {
 }
 
 func TestARefusalBeforeDispatchKeepsNoAttachmentFacts(t *testing.T) {
-	given := Result{State: NotAuthenticated, Code: "A", Deltas: 1, Attachments: 9, Bytes: -1, Cleanup: "x"}
+	given := Result{
+		State:       NotAuthenticated,
+		Code:        "A",
+		Deltas:      1,
+		Attachments: 9,
+		Bytes:       -1,
+		Cleanup:     "x",
+	}
 	next, write, err := Refuse(in(Prepared), true, one, given, now)
-	want := Result{State: NotAuthenticated, Code: "A", Deltas: 1}
+	want := Result{
+		State:  NotAuthenticated,
+		Code:   "A",
+		Deltas: 1,
+	}
 	if err != nil || !write || next.Result != want || !next.HasResult || next.Phase != Retained {
 		t.Fatal(next, write, err)
 	}

@@ -19,23 +19,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	taskdomain "github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
-	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -47,7 +47,7 @@ type taskPublicationStore struct {
 	unknown bool
 }
 
-func (s *taskPublicationStore) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+func (s *taskPublicationStore) UpdateApproval(ctx context.Context, p repoport.ApprovalParams) error {
 	if ctx.Err() != nil || p.Revision != s.revision {
 		return errors.New("controlled stale publication")
 	}
@@ -55,7 +55,7 @@ func (s *taskPublicationStore) UpdateApproval(ctx context.Context, p repo.Approv
 	s.approval, s.revision = p.Approval.Clone(), s.revision+1
 	s.PutApproval(p.Approval)
 	if s.unknown {
-		return &access.CommitFailure{Unknown: true}
+		return &accessrepo.CommitFailure{Unknown: true}
 	}
 	return nil
 }
@@ -64,7 +64,7 @@ type taskPublicationFixture struct {
 	f        *taskProfileTestFixture
 	ingress  *ComputerIngress
 	store    *taskPublicationStore
-	metadata source.CodexSource
+	metadata sourcepeer.CodexSource
 	input    publishedRoute
 	grant    authority.Approval
 	sequence int
@@ -77,46 +77,108 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	x := f.task.Pipe.Selection
 	i, store, _, _ := f.chat.unpublished(t)
 	store.clock.now = x.GrantedAt.Add(time.Minute)
-	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}
+	p := &taskPublicationFixture{
+		f:       f,
+		ingress: i,
+		store:   &taskPublicationStore{chatComputerStore: store},
+	}
 	i.store = p.store
-	root := func(r task.Root) source.Root {
-		return source.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
+	root := func(r task.Root) sourcepeer.Root {
+		return sourcepeer.Root{
+			Path:               r.Path,
+			Device:             r.Device,
+			Inode:              r.Inode,
+			GitCommonDirectory: r.GitCommonDirectory,
+		}
 	}
 	effort := x.Binding.Effort
-	p.metadata = source.CodexSource{ProjectID: x.Binding.ProjectID, WorkspaceID: x.Binding.WorkspaceID, Project: root(x.Binding.Project), Writer: root(x.Binding.Writer), ModelAlias: x.Binding.ModelAlias, Model: x.Binding.Model, Effort: &effort, ConfigDigest: x.Binding.ConfigDigest,
-		ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256, Protocol: x.Protocol, BaseSchemaSHA256: strings.Repeat("e", 64), HandoffSchemaSHA256: x.SchemaSHA256,
-		Followup:   &source.Followup{Kind: codex.FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)},
-		SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome, Sandbox: x.Sandbox, ApprovalPolicy: x.ApprovalPolicy, GrantedAt: x.GrantedAt.Format(time.RFC3339Nano), ExpiresAt: x.ExpiresAt.Format(time.RFC3339Nano),
-		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7", VerifiedWorkspaceID: x.Binding.WorkspaceID, VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true}
-	p.grant = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: x.Binding.WorkspaceID, Root: x.Binding.Writer.Path, Access: authority.WriteAccess,
-			RootIdentity:       authority.RootIdentity{Device: x.Binding.Writer.Device, Inode: x.Binding.Writer.Inode},
-			GitMetadata:        &authority.GitMetadata{GitDirectory: x.Binding.Writer.Path + "/.git", CommonDirectory: x.Binding.Writer.GitCommonDirectory},
-			GitHistoryApproved: true}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}, Network: authority.ApprovedNetwork, Commands: authority.FullCommands,
-		ExpiresAt: time.UnixMilli(x.ExpiresAt.Add(time.Hour).UnixMilli()).UTC()}
-	p.input = publishedRoute{HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }}
+	p.metadata = sourcepeer.CodexSource{
+		ProjectID:           x.Binding.ProjectID,
+		WorkspaceID:         x.Binding.WorkspaceID,
+		Project:             root(x.Binding.Project),
+		Writer:              root(x.Binding.Writer),
+		ModelAlias:          x.Binding.ModelAlias,
+		Model:               x.Binding.Model,
+		Effort:              &effort,
+		ConfigDigest:        x.Binding.ConfigDigest,
+		ExecutablePath:      x.ExecutablePath,
+		ExecutableSHA256:    x.ExecutableSHA256,
+		Protocol:            x.Protocol,
+		BaseSchemaSHA256:    strings.Repeat("e", 64),
+		HandoffSchemaSHA256: x.SchemaSHA256,
+		Followup: &sourcepeer.Followup{
+			Kind:             codexclient.FollowupSchemaKind,
+			Protocol:         x.Protocol,
+			BaseSchemaSHA256: x.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("d", 64),
+		},
+		SocketPath:                 x.SocketPath,
+		ExpectedCodexHome:          x.ExpectedCodexHome,
+		Sandbox:                    x.Sandbox,
+		ApprovalPolicy:             x.ApprovalPolicy,
+		GrantedAt:                  x.GrantedAt.Format(time.RFC3339Nano),
+		ExpiresAt:                  x.ExpiresAt.Format(time.RFC3339Nano),
+		HostGeneration:             "3",
+		ComputerGeneration:         "7",
+		GrantHostGeneration:        "3",
+		GrantComputerGeneration:    "7",
+		VerifiedWorkspaceID:        x.Binding.WorkspaceID,
+		VerifiedComputerGeneration: "7",
+		Access:                     "write",
+		ProjectBoundCreateStatus:   true,
+	}
+	p.grant = authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: x.Binding.WorkspaceID,
+			Root:        x.Binding.Writer.Path,
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: x.Binding.Writer.Device,
+				Inode:  x.Binding.Writer.Inode,
+			},
+			GitMetadata: &authority.GitMetadata{
+				GitDirectory:    x.Binding.Writer.Path + "/.git",
+				CommonDirectory: x.Binding.Writer.GitCommonDirectory,
+			},
+			GitHistoryApproved: true,
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell},
+		Network:      authority.ApprovedNetwork,
+		Commands:     authority.FullCommands,
+		ExpiresAt:    time.UnixMilli(x.ExpiresAt.Add(time.Hour).UnixMilli()).UTC(),
+	}
+	p.input = publishedRoute{
+		HostID:      x.Binding.HostID,
+		ScratchRoot: x.ScratchRoot,
+		Now:         func() time.Time { return x.GrantedAt.Add(time.Minute) },
+	}
 	return p
 }
 
 // publishedRoute is where the fixture's publication is read.
 type publishedRoute struct {
-	HostID, ScratchRoot string
-	Now                 func() time.Time
+	HostID      string
+	ScratchRoot string
+	Now         func() time.Time
 }
 
 // These low-level publication/authority fixtures deliberately use controlled
 // derived DTOs (including non-Settings IDs). Real owning-service derivation and
 // closed raw-facts ingress are covered separately in taskcurrentsource_test.go.
-type fixtureTaskSource struct{ result *source.Response }
+type fixtureTaskSource struct {
+	result *sourcepeer.Response
+}
 
-func (f fixtureTaskSource) Resolve(context.Context, source.Request) (*source.Response, error) {
+func (f fixtureTaskSource) Resolve(context.Context, sourcepeer.Request) (*sourcepeer.Response, error) {
 	return f.result, nil
 }
 
 // sourceAnswer is the owner's answer over a copy of a source.
-func sourceAnswer(metadata *source.CodexSource) *source.Response {
-	answer := &source.Response{Status: "absent"}
+func sourceAnswer(metadata *sourcepeer.CodexSource) *sourcepeer.Response {
+	answer := &sourcepeer.Response{Status: "absent"}
 	if metadata != nil {
 		answer.Status = "available"
 	}
@@ -135,25 +197,30 @@ func sourceAnswer(metadata *source.CodexSource) *source.Response {
 
 // derivedPublication is what a publication carries of a source under one
 // approval.
-func derivedPublication(p *taskPublicationFixture, metadata *source.CodexSource, grant authority.Approval) (*publication.Publication, error) {
+func derivedPublication(p *taskPublicationFixture, metadata *sourcepeer.CodexSource, grant authority.Approval) (*publication.Publication, error) {
 	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(metadata)}}
 	return publicationcap.New(owner, p.ingress.peer.ProfileId).Joined(context.Background(), &publication.Facts{Snapshot: []byte("{}")}, publishedGrant(grant))
 }
 
-func (p *taskPublicationFixture) sourceFacts(t *testing.T, metadata *source.CodexSource) *peer.DocumentFacts {
+func (p *taskPublicationFixture) sourceFacts(t *testing.T, metadata *sourcepeer.CodexSource) *peerport.DocumentFacts {
 	t.Helper()
 	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(metadata)}
-	return &peer.DocumentFacts{Snapshot: []byte("{}")}
+	return &peerport.DocumentFacts{Snapshot: []byte("{}")}
 }
 
-func (p *taskPublicationFixture) publish(t *testing.T, m *source.CodexSource) *wire.ComputerAuthorityPublication {
+func (p *taskPublicationFixture) publish(t *testing.T, m *sourcepeer.CodexSource) *wire.ComputerAuthorityPublication {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("withdraw-%d", p.sequence))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := p.ingress.Publish(context.Background(), fmt.Sprintf("publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.grant, Facts: p.sourceFacts(t, m)})
+	r, err := p.ingress.Publish(context.Background(), fmt.Sprintf("publish-%d", p.sequence), publishing{
+		withdrawn:        *d,
+		SettingsRevision: fmt.Sprint(p.sequence),
+		Approval:         p.grant,
+		Facts:            p.sourceFacts(t, m),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,23 +239,30 @@ func (p *taskPublicationFixture) requireFreeIDs(t *testing.T, taskID, turnID str
 	// and the Store its own: give both the present.
 	p.store.clock.now = time.UnixMilli(time.Now().UnixMilli()).UTC()
 	p.grant.ExpiresAt = p.store.clock.now.Add(time.Hour)
-	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{p.grant.Workspaces[0].WorkspaceID}}
+	in := readIntentAdmission{
+		Publication:  *p.publish(t, nil),
+		SessionId:    "session",
+		TaskId:       taskID,
+		TurnId:       turnID,
+		WorkspaceIds: []string{p.grant.Workspaces[0].WorkspaceID},
+	}
 	if out, err := p.ingress.Admit(context.Background(), "probe-free-ids", in); err != nil || out == nil {
 		t.Fatal("Task and Turn IDs were not left free", out, err)
 	}
 }
 
-func (p *taskPublicationFixture) read() (codex.AuthoritySnapshot, error) {
+func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 }
 
 type taskPublicationVerifier struct {
-	delegate         codex.SelectionVerifier
-	armed            atomic.Bool
-	entered, release chan struct{}
+	delegate codexclient.SelectionVerifier
+	armed    atomic.Bool
+	entered  chan struct{}
+	release  chan struct{}
 }
 
-func (v *taskPublicationVerifier) Verify(ctx context.Context, s codex.Selection) error {
+func (v *taskPublicationVerifier) Verify(ctx context.Context, s codexclient.Selection) error {
 	if v.armed.Swap(false) {
 		close(v.entered)
 		select {
@@ -207,7 +281,13 @@ func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testin
 	if err != nil || p.ingress.rootState().Active() {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Admit(context.Background(), "admit-computer", readIntentAdmission{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
+	_, err = p.ingress.Admit(context.Background(), "admit-computer", readIntentAdmission{
+		Publication:  *receipt,
+		SessionId:    "second-session",
+		TaskId:       "second-task",
+		TurnId:       "second-turn",
+		WorkspaceIds: []string{p.metadata.WorkspaceID},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +306,12 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: before, ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return p.read() }, Verifier: p.f.task.Pipe, Now: p.input.Now})
+			a, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+				Selected:    before,
+				ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return p.read() },
+				Verifier:    p.f.task.Pipe,
+				Now:         p.input.Now,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -240,12 +325,21 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			case "unknown":
 				p.ingress.poison()
 			case "restricted":
-				p.grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: p.metadata.WorkspaceID, Path: p.metadata.Writer.Path + "/secret", RestrictionSource: authority.ComputerApprovalSource}}
+				p.grant.ExcludedPaths = []authority.Exclusion{{
+					WorkspaceID:       p.metadata.WorkspaceID,
+					Path:              p.metadata.Writer.Path + "/secret",
+					RestrictionSource: authority.ComputerApprovalSource,
+				}}
 				d, e := p.ingress.Deactivate(context.Background(), "restricted-withdraw")
 				if e != nil {
 					t.Fatal(e)
 				}
-				_, e = p.ingress.Publish(context.Background(), "restricted-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.grant, Facts: p.sourceFacts(t, &p.metadata)})
+				_, e = p.ingress.Publish(context.Background(), "restricted-publish", publishing{
+					withdrawn:        *d,
+					SettingsRevision: "2",
+					Approval:         p.grant,
+					Facts:            p.sourceFacts(t, &p.metadata),
+				})
 				if e == nil || p.store.updates != 1 {
 					t.Fatal("unsupported restriction published", e)
 				}
@@ -254,7 +348,15 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 					t.Error(err)
 				}
 			case "same-fence":
-				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{withdrawn: withdrawn{Fence: receipt.Fence, StoreRevision: receipt.StoreRevision}, SettingsRevision: "2", Approval: p.grant, Facts: p.sourceFacts(t, &p.metadata)})
+				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{
+					withdrawn: withdrawn{
+						Fence:         receipt.Fence,
+						StoreRevision: receipt.StoreRevision,
+					},
+					SettingsRevision: "2",
+					Approval:         p.grant,
+					Facts:            p.sourceFacts(t, &p.metadata),
+				})
 				if e == nil || p.store.updates != 1 {
 					t.Fatal("same fence republished", e)
 				}
@@ -288,7 +390,12 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Publish(context.Background(), "unknown-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.grant, Facts: p.sourceFacts(t, &p.metadata)})
+	_, err = p.ingress.Publish(context.Background(), "unknown-publish", publishing{
+		withdrawn:        *d,
+		SettingsRevision: "2",
+		Approval:         p.grant,
+		Facts:            p.sourceFacts(t, &p.metadata),
+	})
 	if err == nil {
 		t.Fatal("controlled lost storage ACK accepted")
 	}
@@ -303,7 +410,10 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 // keeps the published witness for native dispatch verification.
 func TestTaskPublicationAcceptsStaleSavedPairAndKeepsLiveWriterWitness(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	p.grant.Workspaces[0].RootIdentity = authority.RootIdentity{Device: "16777231", Inode: "1"}
+	p.grant.Workspaces[0].RootIdentity = authority.RootIdentity{
+		Device: "16777231",
+		Inode:  "1",
+	}
 	p.publish(t, &p.metadata)
 	got, err := p.read()
 	if err != nil {
@@ -316,7 +426,11 @@ func TestTaskPublicationAcceptsStaleSavedPairAndKeepsLiveWriterWitness(t *testin
 
 // parkedPublication parks the next Publish inside its Store write.
 func parkedPublication(p *taskPublicationFixture) *retirementPublicationStore {
-	store := &retirementPublicationStore{taskPublicationStore: p.store, entered: make(chan struct{}), release: make(chan struct{})}
+	store := &retirementPublicationStore{
+		taskPublicationStore: p.store,
+		entered:              make(chan struct{}),
+		release:              make(chan struct{}),
+	}
 	p.ingress.store = store
 	return store
 }
@@ -334,7 +448,15 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Fatal("withdrawal", d, err)
 	}
 	request := func(fence string) publishing {
-		return publishing{withdrawn: withdrawn{Fence: fence, StoreRevision: d.StoreRevision}, SettingsRevision: "5", Approval: p.grant, Renewable: true}
+		return publishing{
+			withdrawn: withdrawn{
+				Fence:         fence,
+				StoreRevision: d.StoreRevision,
+			},
+			SettingsRevision: "5",
+			Approval:         p.grant,
+			Renewable:        true,
+		}
 	}
 	refusedBeforeClaim := func(what string, operation string, in publishing) {
 		t.Helper()
@@ -356,7 +478,12 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	activeClaims := operationClaims(active.ingress)
-	if out, err := active.ingress.Publish(ctx, "publish-active", publishing{withdrawn: *w, SettingsRevision: "5", Approval: active.grant, Renewable: true}); out != nil ||
+	if out, err := active.ingress.Publish(ctx, "publish-active", publishing{
+		withdrawn:        *w,
+		SettingsRevision: "5",
+		Approval:         active.grant,
+		Renewable:        true,
+	}); out != nil ||
 		!reflect.DeepEqual(err, workspace.Unavailable()) || operationClaims(active.ingress) != activeClaims || active.store.updates != 0 {
 		t.Fatal("active fence", out, err)
 	}
@@ -371,7 +498,14 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(raw)
-	want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: "2", SettingsRevision: "5", Generation: "7", ApprovalDigest: hex.EncodeToString(digest[:]), PublishOperationId: "publish-receipt"}
+	want := wire.ComputerAuthorityPublication{
+		Fence:              "2",
+		StoreRevision:      "2",
+		SettingsRevision:   "5",
+		Generation:         "7",
+		ApprovalDigest:     hex.EncodeToString(digest[:]),
+		PublishOperationId: "publish-receipt",
+	}
 	if *out != want || p.ingress.receipt() != want || !published.Renewable || published.Current != nil || published.RefreshCount != 0 ||
 		publicationpeer.Selected(published.Carried()) != (taskSelection{}) || operationClaims(p.ingress) != claims+1 || p.store.updates != 1 ||
 		!p.ingress.rootState().Inactive(2) || p.ingress.rootState().Unknown() {
@@ -406,7 +540,11 @@ func TestRootPublicationDeactivateCrossingTheStoreWriteIsUnknown(t *testing.T) {
 	store := parkedPublication(p)
 	published := make(chan error, 1)
 	go func() {
-		out, err := p.ingress.Publish(ctx, "publish-crossed", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.grant})
+		out, err := p.ingress.Publish(ctx, "publish-crossed", publishing{
+			withdrawn:        *d,
+			SettingsRevision: "1",
+			Approval:         p.grant,
+		})
 		if out != nil {
 			err = errors.Join(err, errors.New("crossed publication returned a receipt"))
 		}
@@ -446,8 +584,12 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if err != nil || d.Fence != "3" {
 		t.Fatal(err)
 	}
-	out, err := p.ingress.Publish(ctx, "publish-unknown", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.grant})
-	if out != nil || !access.OutcomeUnknown(err) {
+	out, err := p.ingress.Publish(ctx, "publish-unknown", publishing{
+		withdrawn:        *d,
+		SettingsRevision: "2",
+		Approval:         p.grant,
+	})
+	if out != nil || !accessrepo.OutcomeUnknown(err) {
 		t.Fatal("unknown commit", out, err)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != 4 || p.ingress.rootState().Active() || !reflect.DeepEqual(p.ingress.known(), retained) || p.store.updates != 2 {
@@ -457,7 +599,14 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if out, err := p.ingress.Deactivate(ctx, "withdraw-poisoned"); out != nil || err == nil || p.ingress.rootState().Revision() != 4 {
 		t.Fatal("poisoned withdrawal", out, err)
 	}
-	if out, err := p.ingress.Publish(ctx, "publish-poisoned", publishing{withdrawn: withdrawn{Fence: "4", StoreRevision: "3"}, SettingsRevision: "3", Approval: p.grant}); out != nil || err == nil || p.store.updates != 2 {
+	if out, err := p.ingress.Publish(ctx, "publish-poisoned", publishing{
+		withdrawn: withdrawn{
+			Fence:         "4",
+			StoreRevision: "3",
+		},
+		SettingsRevision: "3",
+		Approval:         p.grant,
+	}); out != nil || err == nil || p.store.updates != 2 {
 		t.Fatal("poisoned publication wrote", out, err)
 	}
 	if route, err := p.ingress.route.Selected(); route != nil || err == nil {
@@ -489,12 +638,22 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	store := parkedPublication(p)
 	published := make(chan *wire.ComputerAuthorityPublication, 1)
 	go func() {
-		out, _ := p.ingress.Publish(ctx, "publish-serialized", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.grant})
+		out, _ := p.ingress.Publish(ctx, "publish-serialized", publishing{
+			withdrawn:        *d,
+			SettingsRevision: "2",
+			Approval:         p.grant,
+		})
 		published <- out
 	}()
 	<-store.entered
 	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
-		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
+		return p.ingress.Admit(ctx, operation, readIntentAdmission{
+			Publication:  receipt,
+			SessionId:    "session-" + turn,
+			TaskId:       "task-" + turn,
+			TurnId:       turn,
+			WorkspaceIds: []string{p.metadata.WorkspaceID},
+		})
 	}
 	type admitted struct {
 		out *intent.Receipt
@@ -538,7 +697,13 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
 			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
-				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
+				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{
+					Publication:  receipt,
+					SessionId:    "session-" + turn,
+					TaskId:       "task-" + turn,
+					TurnId:       turn,
+					WorkspaceIds: []string{p.metadata.WorkspaceID},
+				})
 			}
 			receipt := p.publish(t, nil)
 			done := make(chan error, 1)
@@ -577,7 +742,13 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	ctx := context.Background()
 	p := newTaskPublicationFixture(t)
 	probe := probeRootClaims(t, p.ingress)
-	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}
+	in := readIntentAdmission{
+		Publication:  *p.publish(t, nil),
+		SessionId:    "session",
+		TaskId:       "task",
+		TurnId:       "turn",
+		WorkspaceIds: []string{p.metadata.WorkspaceID},
+	}
 	entries := len(p.f.chat.records.entries)
 	var done <-chan error
 	probe.before = func() { done = pendingWithdrawal(t, p.ingress) }
@@ -624,7 +795,12 @@ func TestWithdrawalRefusesConnectorOpenBeforeRefresh(t *testing.T) {
 	s := readConnector(t, f, &connectorEndpointFixture{})
 	t.Cleanup(func() { _ = s.Shutdown() })
 	ctx := context.Background()
-	in := wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}
+	in := wire.ComputerConnectorOpen{
+		Publication:         p.ingress.receipt(),
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "1",
+		LaunchDigest:        strings.Repeat("b", 64),
+	}
 	// Refresh needs effects. A refused preflight must finish while we hold it.
 	p.ingress.effects.Lock()
 	done := pendingWithdrawal(t, p.ingress)
@@ -653,7 +829,11 @@ func TestWithdrawalRefusesConnectorOpenBeforeRefresh(t *testing.T) {
 }
 
 // rootClaimSite is which root locks the caller held when a claim began.
-type rootClaimSite struct{ effects, fence, projection bool }
+type rootClaimSite struct {
+	effects    bool
+	fence      bool
+	projection bool
+}
 
 // rootClaimProbe is the root's claim gate with a witness, as P7's ledger
 // probe: each claim records the root locks its caller holds, then takes the
@@ -671,7 +851,11 @@ func (g *rootClaimProbe) Lock() {
 		g.before = nil
 		hook()
 	}
-	site := rootClaimSite{effects: mutexHeld(&g.root.effects), fence: mutexHeld(&g.root.guard.mu), projection: writeHeld(&g.root.approvalProjection)}
+	site := rootClaimSite{
+		effects:    mutexHeld(&g.root.effects),
+		fence:      mutexHeld(&g.root.guard.mu),
+		projection: writeHeld(&g.root.approvalProjection),
+	}
 	g.root.mu.Lock()
 	g.sites = append(g.sites, site)
 }
@@ -688,7 +872,12 @@ func (g *rootClaimProbe) Unlock() {
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
-	claims, err := claim.New(claim.Deps{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        probe,
+		Revoked:     root.revoked,
+		Valid:       envelope.ValidID,
+		Unavailable: workspace.Unavailable,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -727,7 +916,13 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		}
 	}
 	request := func(turn string) readIntentAdmission {
-		return readIntentAdmission{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}}
+		return readIntentAdmission{
+			Publication:  *receipt,
+			SessionId:    "session-" + turn,
+			TaskId:       "task-" + turn,
+			TurnId:       turn,
+			WorkspaceIds: []string{p.metadata.WorkspaceID},
+		}
 	}
 	out, err := p.ingress.Admit(ctx, "admit-crossed", request("crossed"))
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
@@ -759,7 +954,11 @@ func (p *taskPublicationFixture) publishOnce(t *testing.T, operation string, edi
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.grant}
+	request := publishing{
+		withdrawn:        *d,
+		SettingsRevision: fmt.Sprint(p.sequence),
+		Approval:         p.grant,
+	}
 	if edit != nil {
 		edit(&request)
 	}
@@ -770,14 +969,54 @@ func (p *taskPublicationFixture) publishOnce(t *testing.T, operation string, edi
 // taken over the published approval's JSON encoding: absent collections,
 // non-ASCII text, line separators and HTML-escaped characters included.
 func TestPublicationReceiptIsByteStable(t *testing.T) {
-	full := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{
-		{WorkspaceID: "work", Root: "/fixture/<a&b>/über-\u2028\u2029-日本", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
-			GitMetadata: &authority.GitMetadata{GitDirectory: "/fixture/<g>&/.git", CommonDirectory: "/fixture/.git"}, GitHistoryApproved: true, ShellVerified: true},
-		{WorkspaceID: "second", Root: "/fixture/second", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "3", Inode: "4"}}},
-		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "work", Path: `тайна/<secret>&"q".txt`, RestrictionSource: authority.ComputerApprovalSource}},
-		Capabilities:  []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		FilePolicy: authority.RootScopedFiles, ExpiresAt: time.UnixMilli(1900000000123).UTC()}
-	empty := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.UnixMilli(1900000000000).UTC()}
+	full := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		Workspaces: []authority.ApprovedWorkspace{
+			{
+				WorkspaceID: "work",
+				Root:        "/fixture/<a&b>/über-\u2028\u2029-日本",
+				Access:      authority.WriteAccess,
+				RootIdentity: authority.RootIdentity{
+					Device: "1",
+					Inode:  "2",
+				},
+				GitMetadata: &authority.GitMetadata{
+					GitDirectory:    "/fixture/<g>&/.git",
+					CommonDirectory: "/fixture/.git",
+				},
+				GitHistoryApproved: true,
+				ShellVerified:      true,
+			},
+			{
+				WorkspaceID: "second",
+				Root:        "/fixture/second",
+				Access:      authority.ReadAccess,
+				RootIdentity: authority.RootIdentity{
+					Device: "3",
+					Inode:  "4",
+				},
+			}},
+		ExcludedPaths: []authority.Exclusion{{
+			WorkspaceID:       "work",
+			Path:              `тайна/<secret>&"q".txt`,
+			RestrictionSource: authority.ComputerApprovalSource,
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		FilePolicy:   authority.RootScopedFiles,
+		ExpiresAt:    time.UnixMilli(1900000000123).UTC(),
+	}
+	empty := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		Network:    authority.NoNetwork,
+		Commands:   authority.NoCommands,
+		ExpiresAt:  time.UnixMilli(1900000000000).UTC(),
+	}
 	for name, tc := range map[string]struct {
 		grant  authority.Approval
 		digest string
@@ -793,8 +1032,14 @@ func TestPublicationReceiptIsByteStable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := wire.ComputerAuthorityPublication{Fence: "2", StoreRevision: fmt.Sprint(revision + 1), SettingsRevision: "1", Generation: "7",
-				ApprovalDigest: tc.digest, PublishOperationId: "golden"}
+			want := wire.ComputerAuthorityPublication{
+				Fence:              "2",
+				StoreRevision:      fmt.Sprint(revision + 1),
+				SettingsRevision:   "1",
+				Generation:         "7",
+				ApprovalDigest:     tc.digest,
+				PublishOperationId: "golden",
+			}
 			if *receipt != want {
 				t.Fatalf("receipt %+v, want %+v", *receipt, want)
 			}
@@ -810,15 +1055,22 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 		want     error
 		resolved bool
 	}{
-		"task source": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
-			r.Facts = p.sourceFacts(t, &p.metadata)
-			r.Facts.NowMillis = 9007199254740992
-		}, want: taskdomain.ErrUnavailable},
-		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
-			metadata := p.metadata
-			metadata.VerifiedWorkspaceID = "other"
-			r.Facts = p.sourceFacts(t, &metadata)
-		}, want: taskdomain.ErrUnavailable, resolved: true},
+		"task source": {
+			edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
+				r.Facts = p.sourceFacts(t, &p.metadata)
+				r.Facts.NowMillis = 9007199254740992
+			},
+			want: taskdomain.ErrUnavailable,
+		},
+		"codex selection": {
+			edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
+				metadata := p.metadata
+				metadata.VerifiedWorkspaceID = "other"
+				r.Facts = p.sourceFacts(t, &metadata)
+			},
+			want:     taskdomain.ErrUnavailable,
+			resolved: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
@@ -827,7 +1079,7 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 			_, err := p.publishOnce(t, "refused", func(r *publishing) {
 				tc.edit(t, p, r)
 				if resolver := p.ingress.taskCurrentSource; resolver != nil {
-					p.ingress.taskCurrentSource = sourceResolverFunc(func(ctx context.Context, in source.Request) (*source.Response, error) {
+					p.ingress.taskCurrentSource = sourceResolverFunc(func(ctx context.Context, in sourcepeer.Request) (*sourcepeer.Response, error) {
 						resolved = true
 						return resolver.Resolve(ctx, in)
 					})
@@ -849,12 +1101,12 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 
 // publishedJoin is the one call the join pins below make, so their expectations
 // stay fixed when the join changes its owner.
-func publishedJoin(p *taskPublicationFixture, m *source.CodexSource, grant authority.Approval) (*codex.AuthoritySnapshot, error) {
+func publishedJoin(p *taskPublicationFixture, m *sourcepeer.CodexSource, grant authority.Approval) (*codexclient.AuthoritySnapshot, error) {
 	joined, err := derivedPublication(p, m, grant)
-	return codex.Published(joined), err
+	return codexclient.Published(joined), err
 }
 
-func copyPublished(m source.CodexSource) source.CodexSource {
+func copyPublished(m sourcepeer.CodexSource) sourcepeer.CodexSource {
 	effort, followup := *m.Effort, *m.Followup
 	m.Effort, m.Followup = &effort, &followup
 	return m
@@ -872,31 +1124,76 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := codex.Selection{FullShell: true,
-		Binding: task.Binding{Provider: task.Codex, ProfileID: p.ingress.peer.ProfileId, ProjectID: m.ProjectID, WorkspaceID: m.WorkspaceID,
-			Project:    task.Root{Path: m.Project.Path, Device: m.Project.Device, Inode: m.Project.Inode, GitCommonDirectory: m.Project.GitCommonDirectory},
-			Writer:     task.Root{Path: m.Writer.Path, Device: m.Writer.Device, Inode: m.Writer.Inode, GitCommonDirectory: m.Writer.GitCommonDirectory},
-			ModelAlias: m.ModelAlias, Model: m.Model, Effort: *m.Effort, ConfigDigest: m.ConfigDigest},
-		ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSHA256, SocketPath: m.SocketPath, ExpectedCodexHome: m.ExpectedCodexHome,
-		Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSHA256, Sandbox: m.Sandbox, ApprovalPolicy: m.ApprovalPolicy,
-		GrantedAt: granted.UTC(), ExpiresAt: expires.UTC(),
+	selection := codexclient.Selection{
+		FullShell: true,
+		Binding: task.Binding{
+			Provider:    task.Codex,
+			ProfileID:   p.ingress.peer.ProfileId,
+			ProjectID:   m.ProjectID,
+			WorkspaceID: m.WorkspaceID,
+			Project: task.Root{
+				Path:               m.Project.Path,
+				Device:             m.Project.Device,
+				Inode:              m.Project.Inode,
+				GitCommonDirectory: m.Project.GitCommonDirectory,
+			},
+			Writer: task.Root{
+				Path:               m.Writer.Path,
+				Device:             m.Writer.Device,
+				Inode:              m.Writer.Inode,
+				GitCommonDirectory: m.Writer.GitCommonDirectory,
+			},
+			ModelAlias:   m.ModelAlias,
+			Model:        m.Model,
+			Effort:       *m.Effort,
+			ConfigDigest: m.ConfigDigest,
+		},
+		ExecutablePath:    m.ExecutablePath,
+		ExecutableSHA256:  m.ExecutableSHA256,
+		SocketPath:        m.SocketPath,
+		ExpectedCodexHome: m.ExpectedCodexHome,
+		Protocol:          m.Protocol,
+		SchemaSHA256:      m.HandoffSchemaSHA256,
+		Sandbox:           m.Sandbox,
+		ApprovalPolicy:    m.ApprovalPolicy,
+		GrantedAt:         granted.UTC(),
+		ExpiresAt:         expires.UTC(),
 	}
-	want := codex.AuthoritySnapshot{
-		State: codex.AuthorityReady, Selection: selection,
-		HostGeneration: 3, ComputerGeneration: 7, GrantHostGeneration: 3, GrantComputerGeneration: 7,
-		Approved: true, Access: codex.WorkspaceWrite,
-		VerifiedWorkspaceID: m.VerifiedWorkspaceID, VerifiedComputerGeneration: 7,
-		Handoff: codex.HandoffQualification{ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSHA256,
-			Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSHA256, HostGeneration: 3, ProjectBoundCreateStatus: true},
-		Followup: codex.FollowupQualification{Selection: selection, Witness: codex.FollowupSchemaWitness{
-			Kind: m.Followup.Kind, Protocol: m.Followup.Protocol, BaseSchemaSHA256: m.Followup.BaseSchemaSHA256, SchemaSHA256: m.Followup.SchemaSHA256}},
+	want := codexclient.AuthoritySnapshot{
+		State:                      codexclient.AuthorityReady,
+		Selection:                  selection,
+		HostGeneration:             3,
+		ComputerGeneration:         7,
+		GrantHostGeneration:        3,
+		GrantComputerGeneration:    7,
+		Approved:                   true,
+		Access:                     codexclient.WorkspaceWrite,
+		VerifiedWorkspaceID:        m.VerifiedWorkspaceID,
+		VerifiedComputerGeneration: 7,
+		Handoff: codexclient.HandoffQualification{
+			ExecutablePath:           m.ExecutablePath,
+			ExecutableSHA256:         m.ExecutableSHA256,
+			Protocol:                 m.Protocol,
+			SchemaSHA256:             m.HandoffSchemaSHA256,
+			HostGeneration:           3,
+			ProjectBoundCreateStatus: true,
+		},
+		Followup: codexclient.FollowupQualification{
+			Selection: selection,
+			Witness: codexclient.FollowupSchemaWitness{
+				Kind:             m.Followup.Kind,
+				Protocol:         m.Followup.Protocol,
+				BaseSchemaSHA256: m.Followup.BaseSchemaSHA256,
+				SchemaSHA256:     m.Followup.SchemaSHA256,
+			},
+		},
 	}
 	got, err := publishedJoin(p, &m, grant)
 	if err != nil || got == nil || *got != want {
 		t.Fatalf("joined snapshot = %+v, %v; want %+v", got, err, want)
 	}
 	m.Effort, m.Followup = nil, nil
-	want.Selection.Binding.Effort, want.Followup = "", codex.FollowupQualification{}
+	want.Selection.Binding.Effort, want.Followup = "", codexclient.FollowupQualification{}
 	if got, err = publishedJoin(p, &m, grant); err != nil || got == nil || *got != want {
 		t.Fatalf("absent effort and follow-up = %+v, %v; want %+v", got, err, want)
 	}
@@ -906,47 +1203,47 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 }
 
 func TestTaskPublicationJoinRefusesEachBrokenFact(t *testing.T) {
-	type edit = func(*source.CodexSource, *authority.Approval)
-	src := func(f func(*source.CodexSource)) edit {
-		return func(m *source.CodexSource, _ *authority.Approval) { f(m) }
+	type edit = func(*sourcepeer.CodexSource, *authority.Approval)
+	src := func(f func(*sourcepeer.CodexSource)) edit {
+		return func(m *sourcepeer.CodexSource, _ *authority.Approval) { f(m) }
 	}
 	approved := func(f func(*authority.Approval)) edit {
-		return func(_ *source.CodexSource, a *authority.Approval) { f(a) }
+		return func(_ *sourcepeer.CodexSource, a *authority.Approval) { f(a) }
 	}
 	instant := func(x time.Time) string { return x.Format(time.RFC3339Nano) }
-	granted := func(m *source.CodexSource) time.Time {
+	granted := func(m *sourcepeer.CodexSource) time.Time {
 		x, _ := time.Parse(time.RFC3339Nano, m.GrantedAt)
 		return x
 	}
 	cases := map[string]edit{
-		"invalid wire value":     src(func(m *source.CodexSource) { m.ProjectID = "" }),
-		"unbound create status":  src(func(m *source.CodexSource) { m.ProjectBoundCreateStatus = false }),
-		"base is handoff schema": src(func(m *source.CodexSource) { m.BaseSchemaSHA256 = m.HandoffSchemaSHA256 }),
-		"zero host generation":   src(func(m *source.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "0", "0" }),
-		"unsafe host generation": src(func(m *source.CodexSource) {
+		"invalid wire value":     src(func(m *sourcepeer.CodexSource) { m.ProjectID = "" }),
+		"unbound create status":  src(func(m *sourcepeer.CodexSource) { m.ProjectBoundCreateStatus = false }),
+		"base is handoff schema": src(func(m *sourcepeer.CodexSource) { m.BaseSchemaSHA256 = m.HandoffSchemaSHA256 }),
+		"zero host generation":   src(func(m *sourcepeer.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "0", "0" }),
+		"unsafe host generation": src(func(m *sourcepeer.CodexSource) {
 			m.HostGeneration, m.GrantHostGeneration = "9007199254740992", "9007199254740992"
 		}),
-		"text host generation":   src(func(m *source.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "x", "x" }),
-		"crossed host grant":     src(func(m *source.CodexSource) { m.GrantHostGeneration = "4" }),
-		"crossed computer grant": src(func(m *source.CodexSource) { m.GrantComputerGeneration = "8" }),
-		"crossed verified":       src(func(m *source.CodexSource) { m.VerifiedComputerGeneration = "8" }),
+		"text host generation":   src(func(m *sourcepeer.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "x", "x" }),
+		"crossed host grant":     src(func(m *sourcepeer.CodexSource) { m.GrantHostGeneration = "4" }),
+		"crossed computer grant": src(func(m *sourcepeer.CodexSource) { m.GrantComputerGeneration = "8" }),
+		"crossed verified":       src(func(m *sourcepeer.CodexSource) { m.VerifiedComputerGeneration = "8" }),
 		"crossed approval":       approved(func(a *authority.Approval) { a.Generation = 8 }),
-		"unverified workspace":   src(func(m *source.CodexSource) { m.VerifiedWorkspaceID = "other" }),
-		"crossed git directory":  src(func(m *source.CodexSource) { m.Project.GitCommonDirectory = "/other/.git" }),
-		"relative project":       src(func(m *source.CodexSource) { m.Project.Path = "relative" }),
-		"root executable":        src(func(m *source.CodexSource) { m.ExecutablePath = "/" }),
-		"unclean socket":         src(func(m *source.CodexSource) { m.SocketPath = "/a/../socket" }),
-		"trailing home":          src(func(m *source.CodexSource) { m.ExpectedCodexHome += "/" }),
-		"empty home segment":     src(func(m *source.CodexSource) { m.ExpectedCodexHome = "/a//home" }),
-		"dot socket segment":     src(func(m *source.CodexSource) { m.SocketPath = "/a/./socket" }),
-		"nul socket":             src(func(m *source.CodexSource) { m.SocketPath = "/a\x00b" }),
-		"long socket":            src(func(m *source.CodexSource) { m.SocketPath = "/" + strings.Repeat("a", 4096) }),
-		"unparsed grant":         src(func(m *source.CodexSource) { m.GrantedAt = "yesterday" }),
-		"unparsed expiry":        src(func(m *source.CodexSource) { m.ExpiresAt = "tomorrow" }),
-		"sub-millisecond grant":  src(func(m *source.CodexSource) { m.GrantedAt = instant(granted(m).Add(time.Microsecond)) }),
-		"sub-millisecond expiry": src(func(m *source.CodexSource) { m.ExpiresAt = instant(granted(m).Add(time.Hour + time.Microsecond)) }),
-		"expiry at grant":        src(func(m *source.CodexSource) { m.ExpiresAt = m.GrantedAt }),
-		"grant beyond twelve hours": func(m *source.CodexSource, a *authority.Approval) {
+		"unverified workspace":   src(func(m *sourcepeer.CodexSource) { m.VerifiedWorkspaceID = "other" }),
+		"crossed git directory":  src(func(m *sourcepeer.CodexSource) { m.Project.GitCommonDirectory = "/other/.git" }),
+		"relative project":       src(func(m *sourcepeer.CodexSource) { m.Project.Path = "relative" }),
+		"root executable":        src(func(m *sourcepeer.CodexSource) { m.ExecutablePath = "/" }),
+		"unclean socket":         src(func(m *sourcepeer.CodexSource) { m.SocketPath = "/a/../socket" }),
+		"trailing home":          src(func(m *sourcepeer.CodexSource) { m.ExpectedCodexHome += "/" }),
+		"empty home segment":     src(func(m *sourcepeer.CodexSource) { m.ExpectedCodexHome = "/a//home" }),
+		"dot socket segment":     src(func(m *sourcepeer.CodexSource) { m.SocketPath = "/a/./socket" }),
+		"nul socket":             src(func(m *sourcepeer.CodexSource) { m.SocketPath = "/a\x00b" }),
+		"long socket":            src(func(m *sourcepeer.CodexSource) { m.SocketPath = "/" + strings.Repeat("a", 4096) }),
+		"unparsed grant":         src(func(m *sourcepeer.CodexSource) { m.GrantedAt = "yesterday" }),
+		"unparsed expiry":        src(func(m *sourcepeer.CodexSource) { m.ExpiresAt = "tomorrow" }),
+		"sub-millisecond grant":  src(func(m *sourcepeer.CodexSource) { m.GrantedAt = instant(granted(m).Add(time.Microsecond)) }),
+		"sub-millisecond expiry": src(func(m *sourcepeer.CodexSource) { m.ExpiresAt = instant(granted(m).Add(time.Hour + time.Microsecond)) }),
+		"expiry at grant":        src(func(m *sourcepeer.CodexSource) { m.ExpiresAt = m.GrantedAt }),
+		"grant beyond twelve hours": func(m *sourcepeer.CodexSource, a *authority.Approval) {
 			m.ExpiresAt = instant(granted(m).Add(12*time.Hour + time.Millisecond))
 			a.ExpiresAt = granted(m).Add(24 * time.Hour)
 		},
@@ -954,23 +1251,26 @@ func TestTaskPublicationJoinRefusesEachBrokenFact(t *testing.T) {
 		"unapproved workspace":   approved(func(a *authority.Approval) { a.Workspaces[0].WorkspaceID = "other" }),
 		"second workspace match": approved(func(a *authority.Approval) { a.Workspaces = append(a.Workspaces, a.Workspaces[0]) }),
 		"other writer root":      approved(func(a *authority.Approval) { a.Workspaces[0].Root = "/other/writer" }),
-		"long writer device":     src(func(m *source.CodexSource) { m.Writer.Device = strings.Repeat("1", 21) }),
-		"long writer inode":      src(func(m *source.CodexSource) { m.Writer.Inode = strings.Repeat("1", 21) }),
+		"long writer device":     src(func(m *sourcepeer.CodexSource) { m.Writer.Device = strings.Repeat("1", 21) }),
+		"long writer inode":      src(func(m *sourcepeer.CodexSource) { m.Writer.Inode = strings.Repeat("1", 21) }),
 		"no git metadata":        approved(func(a *authority.Approval) { a.Workspaces[0].GitMetadata = nil }),
 		"other git metadata":     approved(func(a *authority.Approval) { a.Workspaces[0].GitMetadata.CommonDirectory = "/other/.git" }),
 		"no history approval":    approved(func(a *authority.Approval) { a.Workspaces[0].GitHistoryApproved = false }),
 		"other access":           approved(func(a *authority.Approval) { a.Workspaces[0].Access = authority.ReadAccess }),
-		"write sandbox without write access": func(m *source.CodexSource, a *authority.Approval) {
+		"write sandbox without write access": func(m *sourcepeer.CodexSource, a *authority.Approval) {
 			m.Access, m.Sandbox = "read", "workspace-write"
 			a.Workspaces[0].Access = authority.ReadAccess
 		},
 		"excluded path": approved(func(a *authority.Approval) {
-			a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: a.Workspaces[0].WorkspaceID, Path: a.Workspaces[0].Root + "/secret"}}
+			a.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: a.Workspaces[0].WorkspaceID,
+				Path:        a.Workspaces[0].Root + "/secret",
+			}}
 		}),
-		"followup protocol":       src(func(m *source.CodexSource) { m.Followup.Protocol = "codex-app-server/v3" }),
-		"followup base":           src(func(m *source.CodexSource) { m.Followup.BaseSchemaSHA256 = strings.Repeat("a", 64) }),
-		"followup is handoff":     src(func(m *source.CodexSource) { m.Followup.SchemaSHA256 = m.HandoffSchemaSHA256 }),
-		"followup is base schema": src(func(m *source.CodexSource) { m.Followup.SchemaSHA256 = m.BaseSchemaSHA256 }),
+		"followup protocol":       src(func(m *sourcepeer.CodexSource) { m.Followup.Protocol = "codex-app-server/v3" }),
+		"followup base":           src(func(m *sourcepeer.CodexSource) { m.Followup.BaseSchemaSHA256 = strings.Repeat("a", 64) }),
+		"followup is handoff":     src(func(m *sourcepeer.CodexSource) { m.Followup.SchemaSHA256 = m.HandoffSchemaSHA256 }),
+		"followup is base schema": src(func(m *sourcepeer.CodexSource) { m.Followup.SchemaSHA256 = m.BaseSchemaSHA256 }),
 	}
 	p := newTaskPublicationFixture(t)
 	for name, change := range cases {
@@ -1005,7 +1305,7 @@ func TestTaskPublicationJoinAcceptsItsBoundaries(t *testing.T) {
 	grant.Workspaces = append(grant.Workspaces, other)
 	grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: other.Root + "/secret"}}
 	got, err := publishedJoin(p, &m, grant)
-	if err != nil || got == nil || got.Access != codex.WorkspaceRead || got.HostGeneration != 9007199254740991 ||
+	if err != nil || got == nil || got.Access != codexclient.WorkspaceRead || got.HostGeneration != 9007199254740991 ||
 		!got.Selection.GrantedAt.Equal(x) || got.Selection.GrantedAt.Location() != time.UTC {
 		t.Fatal("boundary pair refused", got, err)
 	}
@@ -1024,7 +1324,7 @@ func TestTaskPublicationReadRebindsHostScratchAndFollowupTogether(t *testing.T) 
 	m.Followup = nil
 	p.publish(t, &m)
 	got, err = p.ingress.currentCodexAuthority(context.Background(), "other-host", "/other/scratch")
-	if err != nil || got.Selection.ScratchRoot != "/other/scratch" || got.Followup != (codex.FollowupQualification{}) {
+	if err != nil || got.Selection.ScratchRoot != "/other/scratch" || got.Followup != (codexclient.FollowupQualification{}) {
 		t.Fatal("absent follow-up was invented", got, err)
 	}
 }
@@ -1064,14 +1364,14 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 
 // currentCodexAuthority reads the root's publication in one visit, as Task's
 // peer does.
-func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codex.AuthoritySnapshot, error) {
+func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
 }
 
 // publishedGrant is the grant a publication's join is given: Task's mapping of
 // Computer's projection of one approval.
 func publishedGrant(grant authority.Approval) publication.Grant {
-	return approvalpeer.Grant(approval.Project(grant))
+	return taskapprovalpeer.Grant(computerapprovalpeer.Project(grant))
 }
 
 // The grant a source is joined with keeps the approval's order and duplicates,
@@ -1079,14 +1379,53 @@ func publishedGrant(grant authority.Approval) publication.Grant {
 // excluded workspace.
 func TestTaskPublicationGrantKeepsOrderAbsentGitAndExclusions(t *testing.T) {
 	expires := time.Unix(1900000000, 7)
-	plain := authority.ApprovedWorkspace{WorkspaceID: "plain", Root: "/plain", Access: authority.ReadAccess, ShellVerified: true}
-	got := publishedGrant(authority.Approval{Generation: 9, ExpiresAt: expires,
-		Workspaces:    []authority.ApprovedWorkspace{plain, {WorkspaceID: "git", Root: "/git", Access: authority.WriteAccess, GitMetadata: &authority.GitMetadata{GitDirectory: "/git/.git", CommonDirectory: "/common"}, GitHistoryApproved: true}, plain},
-		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "git", Path: "a"}, {WorkspaceID: "plain", Path: "b"}, {WorkspaceID: "git", Path: "c"}}})
-	ungit := publication.GrantWorkspace{WorkspaceID: "plain", Root: "/plain", Access: "read"}
-	want := publication.Grant{Generation: 9, ExpiresAt: expires,
-		Workspaces: []publication.GrantWorkspace{ungit, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}, ungit},
-		Excluded:   []string{"git", "plain", "git"}}
+	plain := authority.ApprovedWorkspace{
+		WorkspaceID:   "plain",
+		Root:          "/plain",
+		Access:        authority.ReadAccess,
+		ShellVerified: true,
+	}
+	got := publishedGrant(authority.Approval{
+		Generation: 9,
+		ExpiresAt:  expires,
+		Workspaces: []authority.ApprovedWorkspace{plain, {
+			WorkspaceID: "git",
+			Root:        "/git",
+			Access:      authority.WriteAccess,
+			GitMetadata: &authority.GitMetadata{
+				GitDirectory:    "/git/.git",
+				CommonDirectory: "/common",
+			},
+			GitHistoryApproved: true,
+		}, plain},
+		ExcludedPaths: []authority.Exclusion{{
+			WorkspaceID: "git",
+			Path:        "a",
+		}, {
+			WorkspaceID: "plain",
+			Path:        "b",
+		}, {
+			WorkspaceID: "git",
+			Path:        "c",
+		}},
+	})
+	ungit := publication.GrantWorkspace{
+		WorkspaceID: "plain",
+		Root:        "/plain",
+		Access:      "read",
+	}
+	want := publication.Grant{
+		Generation: 9,
+		ExpiresAt:  expires,
+		Workspaces: []publication.GrantWorkspace{ungit, {
+			WorkspaceID:        "git",
+			Root:               "/git",
+			Access:             "write",
+			GitCommonDirectory: "/common",
+			HistoryApproved:    true,
+		}, ungit},
+		Excluded: []string{"git", "plain", "git"},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("grant %+v", got)
 	}
@@ -1105,13 +1444,22 @@ func TestComputerPublishesWithoutACodexHostOrAModelPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts := &peer.DocumentFacts{Snapshot: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"1","route":null,"host":null},` +
+	facts := &peerport.DocumentFacts{Snapshot: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"1","route":null,"host":null},` +
 		`"computer":{"computerId":"computer","generation":"7","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}
-	out, err := p.ingress.Publish(ctx, "bare-publish", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.grant, Facts: facts})
+	out, err := p.ingress.Publish(ctx, "bare-publish", publishing{
+		withdrawn:        *d,
+		SettingsRevision: "1",
+		Approval:         p.grant,
+		Facts:            facts,
+	})
 	if err != nil || out == nil {
 		t.Fatal(out, err)
 	}
-	agent, err := publicationpeer.Agents{Publication: publicationpeer.New(p.ingress.published, envelope.ValidID), Settings: settings.JSONDecoder{}, Now: time.Now}.Facts(ctx)
+	agent, err := publicationpeer.Agents{
+		Publication: publicationpeer.New(p.ingress.published, envelope.ValidID),
+		Settings:    settingsclient.JSONDecoder{},
+		Now:         time.Now,
+	}.Facts(ctx)
 	if err != nil || agent.Host.Path != "" || agent.Policy != nil || agent.HostGeneration != 1 || agent.Grant.Generation != p.grant.Generation {
 		t.Fatal(agent, err)
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -24,13 +24,19 @@ type started struct {
 // child: it is settled and its collection is over.
 func (s *started) finish(err error, beforeStart bool) {
 	c, attempt, operation := s.c, s.attempt, s.operation
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt.endStart = nil
 		if !beforeStart && attempt.service != nil {
 			attempt.handle = attempt.service.Handle()
 		}
 		s.draining = held.State().DrainingFor(attempt.Client())
-		held.Finish(repo.LedgerFinishParams{ID: operation, Outcome: ledger.Outcome{Failure: err, Settled: beforeStart}})
+		held.Finish(repoport.LedgerFinishParams{
+			ID: operation,
+			Outcome: ledger.Outcome{
+				Failure: err,
+				Settled: beforeStart,
+			},
+		})
 		if beforeStart {
 			close(attempt.collectionDone)
 		}
@@ -39,13 +45,13 @@ func (s *started) finish(err error, beforeStart bool) {
 
 // Originate keeps the original scope on the attempt, then asks the journal for
 // the reservation of exactly that scope.
-func (s *started) Originate(selected process.ConnectorScope) (repo.ProcessReservation, error) {
+func (s *started) Originate(selected process.ConnectorScope) (repoport.ProcessReservation, error) {
 	if selected.Host.Client != s.attempt.Client() {
 		err := refuse("PROCESS_UNAVAILABLE")
 		s.finish(err, true)
 		return nil, err
 	}
-	s.c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { s.attempt.execution.Origin = selected })
+	s.c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) { s.attempt.execution.Origin = selected })
 	reservation, err := s.c.d.Journal.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = refuse("PROCESS_UNAVAILABLE")
@@ -62,12 +68,12 @@ func (s *started) Refuse(err error) {
 
 // Run takes the attempt's engine, makes ONE Dispatch and hands the child to its
 // collector.
-func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, error) {
+func (s *started) Run(ctx context.Context, run capabilityport.CommandRun) (string, error) {
 	c, attempt, operation := s.c, s.attempt, s.operation
 	service := run.Process
 	var err error
 	blocked := false
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, run.Workspace
 		attempt.inputOpen = attempt.full && run.KeepOpen
 		if attempt.full {
@@ -92,14 +98,14 @@ func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, e
 	// has no child to collect or settle, and later reads are of the stored
 	// result. The caller is still told that the outcome is not known.
 	if service.Recorded() {
-		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
 			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
 		})
 		s.finish(err, true)
 		return "", err
 	}
 	if !service.Started() && neverSpawned(err) {
-		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.unstarted = true })
+		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) { attempt.unstarted = true })
 	}
 	// Once Dispatch was entered, errors can follow durable reservation or
 	// dispatch. Even terminal memory observation is not a durable result

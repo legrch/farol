@@ -9,14 +9,47 @@ import (
 )
 
 func retainedFixture() Retained {
-	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	f := selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}.Projection()
-	return Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
-		Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+	s := selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "account",
+		ModelID:   "model",
+		Effort:    "low",
+	}
+	f := selection.Facts{
+		Model: selection.ControlFact{
+			Value:   "model",
+			Literal: "Model",
+			Source:  selection.FactPublicControl,
+		},
+		ObservedAtMillis: 1,
+	}.Projection()
+	return Retained{
+		ProviderConversationID: "conversation",
+		ProviderUserTurnID:     "user",
+		ProviderReplyID:        "reply",
+		Requested:              s,
+		Observed:               f,
+		Complete:               true,
+		Evidence: selection.Evidence{
+			Requested:         s,
+			Admitted:          s,
+			Observed:          f,
+			ResolutionSource:  "unknown",
+			AdmissionSource:   "chat-policy",
+			ObservationSource: "field-facts",
+			PinnedSource:      "configured-pinned-scope",
+			EvidenceID:        "evidence",
+		},
+	}
 }
 
 func TestRetainedConversationRejectsUnboundedOrContradictoryHistory(t *testing.T) {
-	result := turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}
+	result := turn.Result{
+		ID:      "result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	}
 	if !retainedFixture().Valid(result, []byte("answer")) {
 		t.Fatal("valid historical delivery refused")
 	}
@@ -59,11 +92,22 @@ func TestRetainedConversationKnownNotSentHasNoInventedIdentity(t *testing.T) {
 	r := retainedFixture()
 	r.Complete = false
 	r.ProviderConversationID, r.ProviderUserTurnID, r.ProviderReplyID = "", "", ""
-	result := turn.Result{ID: "result", Outcome: turn.Failed, Code: "SEND_NOT_SENT"}
+	result := turn.Result{
+		ID:      "result",
+		Outcome: turn.Failed,
+		Code:    "SEND_NOT_SENT",
+	}
 	if !r.Valid(result, nil) {
 		t.Fatal("verified not-sent metadata refused")
 	}
-	r.Evidence = selection.Evidence{Requested: r.Requested, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (selection.Facts{}).Projection()}
+	r.Evidence = selection.Evidence{
+		Requested:         r.Requested,
+		ResolutionSource:  "unknown",
+		AdmissionSource:   "unknown",
+		ObservationSource: "unknown",
+		PinnedSource:      "configured-pinned-scope",
+		Observed:          (selection.Facts{}).Projection(),
+	}
 	r.Observed = r.Evidence.Observed
 	if !r.Valid(result, nil) {
 		t.Fatal("unverified historical metadata refused")

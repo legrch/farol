@@ -22,7 +22,11 @@ func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
 			}
 			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
 				r := cmd.(browser.SendCommand)
-				reply := browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}
+				reply := browser.SentReply{
+					Binding:        r.Binding,
+					VerificationID: r.Verification.EvidenceID,
+					Status:         "submitted",
+				}
 				switch fault {
 				case "error":
 					return nil, errors.New("private raw transport diagnostic")
@@ -57,7 +61,10 @@ func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
 
 func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		t.Run(map[bool]string{false: "followup", true: "lost-send"}[lost], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "followup",
+			true:  "lost-send",
+		}[lost], func(t *testing.T) {
 			s, e, r, i := serviceFixture(t)
 			ctx := context.Background()
 			c, err := createOn(s, ctx, i)

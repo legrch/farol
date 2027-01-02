@@ -100,7 +100,8 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
   shutdown and `commands.go` holds the one-shot roots. Each module has its file,
   `chat.go`, `computer.go` and `task.go`, and subjects have their own:
-  `authority.go`, `connector.go`, `operations.go`, `profile.go`, `settings.go`
+  `authority.go`, `chatingress.go`, `computeringress.go`, `connector.go`,
+  `connectorcalls.go`, `conversation.go`, `operations.go`, `profile.go`, `settings.go`
   and `workspace.go` ([ADR-0005](0005-assembly-container.md)).
 - Module constructors build and connect. Required owners are checked once
   before serving. Modules own decisions and callbacks. The consumer's
@@ -114,7 +115,7 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `err`, with no nested call, conversion, function literal, `&&` or `||` in
   its arguments). Each file has at most 400 lines. Outside the container
   the module namespace is the only top-level type. The container admits private
-  wiring structs and keeps the five public owners, each in the file of its
+  wiring structs and keeps the four public wiring types, each in the file of its
   subject, for the whole-graph fixtures.
 - Reusable mechanisms live in `pkg`; decisions live in modules.
 
@@ -123,8 +124,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - Application services take a `Command` or `Query` and return a `Result`:
   `func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error)`.
   The input type is named after the method (`<Method>Command` or
-  `<Method>Query`); the result is `*<Method>Result`. A command is always
-  called `cmd` and a query `q`.
+  `<Method>Query`); the result is `*<Method>Result`. An operation with nothing
+  worth returning returns only `error`, never an empty result. A command is
+  always called `cmd` and a query `q`.
 - `Request`/`Response` are used at published contracts and the desktop wire,
   never as application types; contracts never declare `Command`/`Query` types.
   The checker enforces the suffixes for types declared in `app/services` and
@@ -456,7 +458,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                                                                                                                                 |
 | `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                                                                                                                                        |
 | `GO_DOMAIN_ERROR`         | An error value of a domain, or a type with the method `Error() string`, outside `domain/errors.go`; another file directly in `domain/`; a package of a module imported by `errors.go`.                                                                                  |
-| `GO_DOMAIN_ENTITY`        | An exported field of a domain type that a `New` or a `Restore` of the same file makes.                                                                                                                                                                                  |
+| `GO_DOMAIN_ENTITY`        | An exported field of a domain type that a `New`, a `Rehydrate` or a `Restore` of the same file makes.                                                                                                                                                                   |
 | `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                                                                                                                                   |
 | `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                                                                                                                                    |
 
@@ -538,37 +540,45 @@ raises amounts; use it only for a reviewed reason (for example a move that
 carries an existing finding to a new path), where the added rows are visible
 in the diff.
 
+### One field on a line
+
+Give each struct field and each interface method its own line. Split names
+that share a type, so `First, Second int` becomes `First int` and `Second int`
+on separate lines. In a literal with two or more named fields, put each field
+on its own line. A table row in a `_test.go` file may occupy one line of up to
+120 characters. Empty structs and literals with one field may stay on one line.
+
+Run `go run ./tests/tooling/field-lines` to list violations and
+`go run ./tests/tooling/field-lines -write` to fix them.
+
 ### Names of imported packages
 
-A package of a module has its plain name in an import, without an alias. Only
-when two packages of one file share a name does the one further from the domain
-yield and add its layer (`GO_IMPORT_NAME`; the rule of the owner's sister
-project, adopted 2026-12-31). The layers below `apps/engine/modules/<module>/`,
-from the heart outwards, with the name a package takes when it yields:
+The owner's rule of 2 January 2027, shared with the sister project, applies
+even to a single import (`GO_IMPORT_NAME`). Under `apps/engine/modules/<module>/`,
+domain packages keep their plain name. Append the folder's role to the package
+name once, so `turn` in `app/services` becomes `turnsvc` and `turnsvc` stays
+`turnsvc`. Omit the alias when the package already has the required name.
 
-| Layer                     | Yields as      |
-| ------------------------- | -------------- |
-| `domain/<name>`           | never yields   |
-| `app/services/<name>`     | `<name>svc`    |
-| `app/capabilities/<name>` | `<name>cap`    |
-| `app/ports/<name>`        | `<module>port` |
-| `inbound/rpc/<name>`      | `<name>rpc`    |
-| `inbound/cli/<name>`      | `<name>cli`    |
-| `inbound/peers/<name>`    | `<name>api`    |
-| `infra/repos/<name>`      | `<name>repo`   |
-| `infra/clients/<name>`    | `<name>client` |
-| `infra/peers/<name>`      | `<name>peer`   |
+| Folder                         | Role     |
+| ------------------------------ | -------- |
+| `domain`                       | none     |
+| `app/services`                 | `svc`    |
+| `app/capabilities`             | `cap`    |
+| `app/ports`                    | `port`   |
+| `inbound/rpc`                  | `rpc`    |
+| `inbound/cli`                  | `cli`    |
+| `inbound/jobs`                 | `job`    |
+| `inbound/peers`, `infra/peers` | `peer`   |
+| `infra/repos`                  | `repo`   |
+| `infra/clients`                | `client` |
 
-- Two packages of one layer take their module in front. The one its module is
-  named after stays plain. Ports say that they are ports: `taskport`, and
-  `taskrepoport` when the file imports a second port package of the module.
-- A nested package (`inbound/rpc/<a>/<name>`) and every other
-  folder that is in no layer yields after all layers, as `<module><name>`.
-- A package from outside the modules (the standard library, `gen`, `pkg`, the
-  kernel, `boot`, `tests/support`) gives way to the domain and the services.
-  The other layers give way to it.
-- When two collisions of one file would end in the same name, its author
-  chooses.
+- When imports in one file share a name, prefix each package that has a role
+  with its module, as in `chatrepoport` and `taskrepoport`.
+- Of two domain packages, the one its module is named after stays plain.
+  Prefix the other with its module. A package outside these layers, including
+  a nested package, also takes its module prefix when it shares a name with
+  a domain package or an import from outside the modules.
+- If two collisions still produce the same name, the author splits the file.
 - A variable never hides an imported package (`GO_IMPORT_HIDDEN`): rename the
   variable.
 

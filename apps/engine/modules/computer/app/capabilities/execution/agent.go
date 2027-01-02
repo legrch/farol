@@ -6,7 +6,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-type AgentQuery struct{ OwnerID, WorkspaceID, Root string }
+type AgentQuery struct {
+	OwnerID     string
+	WorkspaceID string
+	Root        string
+}
 type AgentResult struct {
 	Access     authority.AgentAccess
 	Generation uint64

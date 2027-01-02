@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -12,7 +12,8 @@ import (
 // HealthResult is a detached presentation value. Recent transport does not
 // establish an attachment, owner-command success or permission to retry.
 type HealthResult struct {
-	State, Reason              string
+	State                      string
+	Reason                     string
 	ObservedAtMillis           *uint64
 	ValidUntilMillis           *uint64
 	LastPollSuccessMillis      *uint64
@@ -46,7 +47,10 @@ func (s *Capability[A]) Health(ctx context.Context, binding identity.Binding, ex
 	if !slot.observable(binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObserveHealth(ctx, slot.attachment, client.ConnectorHealthQuery{ExpectedInstanceID: expectedInstanceID, Snapshot: snapshot})
+	observed, err := s.observer.ObserveHealth(ctx, slot.attachment, clientport.ConnectorHealthQuery{
+		ExpectedInstanceID: expectedInstanceID,
+		Snapshot:           snapshot,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +84,15 @@ func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Bind
 	return healthResultOf(observed), nil
 }
 
-func healthResultOf(h *client.ConnectorHealth) *HealthResult {
-	return &HealthResult{State: h.State, Reason: h.Reason, ObservedAtMillis: h.ObservedAtMillis, ValidUntilMillis: h.ValidUntilMillis,
-		LastPollSuccessMillis: h.LastPollSuccessMillis, LastResponseAcceptedMillis: h.LastResponseAcceptedMillis,
-		NextRetryMillis: h.NextRetryMillis, LocalReady: h.LocalReady}
+func healthResultOf(h *clientport.ConnectorHealth) *HealthResult {
+	return &HealthResult{
+		State:                      h.State,
+		Reason:                     h.Reason,
+		ObservedAtMillis:           h.ObservedAtMillis,
+		ValidUntilMillis:           h.ValidUntilMillis,
+		LastPollSuccessMillis:      h.LastPollSuccessMillis,
+		LastResponseAcceptedMillis: h.LastResponseAcceptedMillis,
+		NextRetryMillis:            h.NextRetryMillis,
+		LocalReady:                 h.LocalReady,
+	}
 }

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -64,7 +64,9 @@ func (g *publicationGate) HoldWithdrawal(ctx context.Context, run func(context.C
 	return g.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
 }
 
-type parts struct{ name string }
+type parts struct {
+	name string
+}
 
 type rootDouble struct {
 	calls       *calls
@@ -154,7 +156,7 @@ type stopDouble struct {
 	statusErr   error
 }
 
-func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, p repo.ValidateOriginalStopConnectorParams) error {
+func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, p repoport.ValidateOriginalStopConnectorParams) error {
 	s.calls.add("validate stop %s %s %s %s %s", p.ParentID, p.BuildID, p.BackendGeneration, p.RuntimeID, p.ConnectorGeneration)
 	return s.validateErr
 }
@@ -164,7 +166,9 @@ func (s *stopDouble) StopRestricted(context.Context) (bool, error) {
 	return s.restricted, s.statusErr
 }
 
-type clockDouble struct{ now time.Time }
+type clockDouble struct {
+	now time.Time
+}
 
 func (c *clockDouble) Now() time.Time { return c.now }
 
@@ -192,13 +196,35 @@ func newHarness(t *testing.T) *harness {
 func newHarnessWith(t *testing.T, configure func(*Deps[parts])) *harness {
 	t.Helper()
 	c := &calls{}
-	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
-		root: &rootDouble{calls: c}, stop: &stopDouble{calls: c},
-		owner:   &ownerDouble{calls: c},
-		binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
-	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
+	h := &harness{
+		t:         t,
+		calls:     c,
+		admission: fake.NewAdmission(),
+		clock:     &clockDouble{now: time.UnixMilli(1900000000000)},
+		root:      &rootDouble{calls: c},
+		stop:      &stopDouble{calls: c},
+		owner:     &ownerDouble{calls: c},
+		binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "7",
+		},
+	}
+	h.transport = &transportDouble{
+		calls: c,
+		endpoint: connector.Endpoint{
+			Binding:    h.binding,
+			SocketPath: "/fixture.sock",
+			Token:      "token",
+		},
+	}
 	h.ports = newOpenPorts(c, h.clock.now)
-	h.observer = &observerDouble{calls: c, admission: h.admission}
+	h.observer = &observerDouble{
+		calls:     c,
+		admission: h.admission,
+	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h.lifetime = lifetime
@@ -217,10 +243,27 @@ func newHarnessWith(t *testing.T, configure func(*Deps[parts])) *harness {
 
 // dependencies are the harness's complete ports.
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Deps[parts] {
-	return Deps[parts]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
-		Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
-		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
-		Settings: h.ports, Gate: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
+	return Deps[parts]{
+		Client:       identity.ChatGPT,
+		Policy:       connector.LaunchPolicy,
+		Lifetime:     lifetime,
+		Cancel:       cancel,
+		Admission:    h.admission,
+		Clock:        h.clock,
+		Timers:       h.ports.timers,
+		Root:         h.root,
+		OriginalStop: h.stop,
+		Restriction:  h.stop,
+		Unavailable:  func() error { return errUnavailable },
+		Settings:     h.ports,
+		Gate:         h.ports,
+		Home:         h.ports,
+		IDs:          h.ports,
+		Codec:        h.ports,
+		Parts:        h.ports,
+		Journal:      h.ports,
+		Observer:     h.observer,
+	}
 }
 
 // copyCurrent returns a distinct slot with the current slot's state, which no
@@ -257,21 +300,44 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 		h.t.Fatal(err)
 	}
 	defer h.service.admission.Leave()
-	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{Client: h.service.client, RuntimeID: h.binding.RuntimeID},
-		Publication: identity.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
+	slot := h.service.install(slotSpec[parts]{
+		Guard: guardDouble{h.calls},
+		Host: connector.Host{
+			Client:    h.service.client,
+			RuntimeID: h.binding.RuntimeID,
+		},
+		Publication: identity.Publication{
+			Fence:      "1",
+			Generation: "3",
+		},
+		Owner:      h.owner,
+		Attachment: parts{name},
+	})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false
-	slot.participant = &participant{Client: slot.host.Client, Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
+	slot.participant = &participant{
+		Client:     slot.host.Client,
+		Generation: h.binding.ConnectorGeneration,
+		Seal:       sealOf("participant-" + name),
+	}
 	h.service.runRenewal(slot, renewal)
 	return slot
 }
 
 // closed is what one Close answered.
-type closeResult struct{ Recovery string }
+type closeResult struct {
+	Recovery string
+}
 
 func (h *harness) close(operation string, change func(*connector.CloseCommand)) (*closeResult, error) {
-	cmd := connector.CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer"}
+	cmd := connector.CloseCommand{
+		OperationID: operation,
+		Binding:     h.binding,
+		Ordinary:    true,
+		OwnerID:     "owner",
+		ComputerID:  "computer",
+	}
 	acknowledge := func(recovery string) (string, error) {
 		h.calls.add("acknowledge %s", recovery)
 		return "digest-" + operation, nil
@@ -346,7 +412,9 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 	}
 }
 
-type guardDouble struct{ calls *calls }
+type guardDouble struct {
+	calls *calls
+}
 
 func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testing.T) {
 	h := newHarness(t)
@@ -377,7 +445,10 @@ func TestEnterRefusesAnEndedContext(t *testing.T) {
 	var nilCtx context.Context
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, ctx := range map[string]context.Context{"nil": nilCtx, "cancelled": cancelled} {
+	for name, ctx := range map[string]context.Context{
+		"nil":       nilCtx,
+		"cancelled": cancelled,
+	} {
 		if err := h.service.enter(ctx); !errors.Is(err, errUnavailable) {
 			t.Fatal(name, "context was not refused with the Service's refusal", err)
 		}
@@ -420,7 +491,7 @@ func TestEveryOperationWaitsForTheOneAdmission(t *testing.T) {
 			return err
 		},
 		"verify close": func() error {
-			return h.service.VerifyOriginalClose(context.Background(), capability.OriginalClose{})
+			return h.service.VerifyOriginalClose(context.Background(), capabilityport.OriginalClose{})
 		},
 		"hold": func() error {
 			err := h.service.enter(context.Background())
@@ -472,17 +543,18 @@ type observerDouble struct {
 	calls     *calls
 	admission *fake.Admission
 
-	health, stopped *client.ConnectorHealth
-	polling         *client.ConnectorPolling
-	healthErr       error
-	stoppedErr      error
-	pollingErr      error
-	onStopped       func()
-	onPolling       func()
+	health     *clientport.ConnectorHealth
+	stopped    *clientport.ConnectorHealth
+	polling    *clientport.ConnectorPolling
+	healthErr  error
+	stoppedErr error
+	pollingErr error
+	onStopped  func()
+	onPolling  func()
 
-	healthQuery     client.ConnectorHealthQuery
+	healthQuery     clientport.ConnectorHealthQuery
 	stoppedInstance string
-	pollingQuery    client.ConnectorPollingQuery
+	pollingQuery    clientport.ConnectorPollingQuery
 }
 
 func (o *observerDouble) step(format string, args ...any) {
@@ -494,7 +566,7 @@ func (o *observerDouble) step(format string, args ...any) {
 
 func millis(v uint64) *uint64 { return &v }
 
-func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
+func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
 	o.step("observe health %s", a.name)
 	o.healthQuery = q
 	if o.healthErr != nil {
@@ -503,10 +575,18 @@ func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q client.Conn
 	if o.health != nil {
 		return o.health, nil
 	}
-	return &client.ConnectorHealth{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: millis(10), ValidUntilMillis: millis(20),
-		LastPollSuccessMillis: millis(30), LastResponseAcceptedMillis: millis(40), NextRetryMillis: millis(50)}, nil
+	return &clientport.ConnectorHealth{
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           millis(10),
+		ValidUntilMillis:           millis(20),
+		LastPollSuccessMillis:      millis(30),
+		LastResponseAcceptedMillis: millis(40),
+		NextRetryMillis:            millis(50),
+	}, nil
 }
-func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*client.ConnectorHealth, error) {
+func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*clientport.ConnectorHealth, error) {
 	o.step("observe stopped %s", a.name)
 	o.stoppedInstance = expected
 	if o.onStopped != nil {
@@ -518,9 +598,14 @@ func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, e
 	if o.stopped != nil {
 		return o.stopped, nil
 	}
-	return &client.ConnectorHealth{State: "stopped", Reason: "owner_stopped", ObservedAtMillis: millis(10), ValidUntilMillis: millis(20)}, nil
+	return &clientport.ConnectorHealth{
+		State:            "stopped",
+		Reason:           "owner_stopped",
+		ObservedAtMillis: millis(10),
+		ValidUntilMillis: millis(20),
+	}, nil
 }
-func (o *observerDouble) ObservePolling(_ context.Context, a parts, q client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
+func (o *observerDouble) ObservePolling(_ context.Context, a parts, q clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
 	o.step("observe polling %s", a.name)
 	o.pollingQuery = q
 	if o.onPolling != nil {
@@ -532,7 +617,13 @@ func (o *observerDouble) ObservePolling(_ context.Context, a parts, q client.Con
 	if o.polling != nil {
 		return o.polling, nil
 	}
-	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 7, Cycles: millis(1), Errors: millis(2), AgeSeconds: millis(3)}, nil
+	return &clientport.ConnectorPolling{
+		State:            "recent",
+		ObservedAtMillis: 7,
+		Cycles:           millis(1),
+		Errors:           millis(2),
+		AgeSeconds:       millis(3),
+	}, nil
 }
 
 func (h *harness) requireAdmissionFree() {
@@ -544,17 +635,27 @@ func (h *harness) requireAdmissionFree() {
 
 // observeState is everything an observation could touch.
 type observedState struct {
-	current                         *Slot[parts]
-	closing, uncertain              bool
-	closed                          closedSlot[parts]
-	hasClosed, hasRetained          bool
-	opens                           int
-	digest, closedParent, operation string
+	current      *Slot[parts]
+	closing      bool
+	uncertain    bool
+	closed       closedSlot[parts]
+	hasClosed    bool
+	hasRetained  bool
+	opens        int
+	digest       string
+	closedParent string
+	operation    string
 }
 
 func (h *harness) state() observedState {
-	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
-		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
+	state := observedState{
+		current:      h.service.current,
+		opens:        len(h.service.recentOpens),
+		digest:       h.service.closedDigest,
+		closedParent: h.service.closedParentID,
+		operation:    h.service.closedOperationID,
+		hasRetained:  h.service.retained != nil,
+	}
 	if slot := state.current; slot != nil {
 		state.closing, state.uncertain = slot.Closing(), slot.startupUncertain
 	}
@@ -625,10 +726,21 @@ func TestCloseAndShutdownJoinARenewalInFlight(t *testing.T) {
 func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
 	build, owner := "early", "early"
 	named := IdentityOf(func() string { return build }, func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+		return authority.PublicationIdentity{
+			ProfileID:         "profile",
+			BackendGeneration: "backend",
+			OwnerID:           owner,
+			ComputerID:        "computer",
+		}
 	})
 	build, owner = "build", "owner"
-	want := client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	want := clientport.ConnectorIdentity{
+		BuildID:           "build",
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
 	if got := named(); got != want {
 		t.Fatal(got)
 	}

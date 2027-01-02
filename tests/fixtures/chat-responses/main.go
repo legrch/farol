@@ -15,16 +15,16 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -56,7 +56,12 @@ type state struct {
 }
 
 func newState(scenario string) *state {
-	return &state{receipt: receipt{Classification: "controlled-go-chat-cpu-peer", Scenario: scenario, Methods: map[string]methodCount{}, Commits: map[string]int{}}}
+	return &state{receipt: receipt{
+		Classification: "controlled-go-chat-cpu-peer",
+		Scenario:       scenario,
+		Methods:        map[string]methodCount{},
+		Commits:        map[string]int{},
+	}}
 }
 func (s *state) snapshot() receipt {
 	s.mu.Lock()
@@ -74,12 +79,19 @@ func (s *state) snapshot() receipt {
 }
 
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
-
-func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: scope, Root: chatRoot}, nil
+var chatRoot = journal.Root{
+	Device:   1,
+	Inode:    3,
+	OwnerUID: 501,
 }
-func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+
+func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
+	return &repoport.JournalHead{
+		Scope: scope,
+		Root:  chatRoot,
+	}, nil
+}
+func (s *state) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -90,7 +102,7 @@ func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalR
 	}
 	s.revision = w.Revision
 	s.receipt.Commits[string(w.Entry.Kind)]++
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }
 
 // The scenarios end with the process, so none retires.
@@ -111,16 +123,48 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		if r.Target.Mode == "owned-saved" {
 			mode, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(mode), ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
+		return browser.PreparedReply{
+			Readiness: "ready",
+			Saved:     mode == "bound",
+			Binding: turn.Binding{
+				Reservation: r.Lease,
+				Document: turn.Document{
+					ProviderState:      turn.ProviderState(mode),
+					ViewID:             fmt.Sprintf("view-%d", r.Lease.Ordinal),
+					ViewGeneration:     r.Lease.Generation,
+					DocumentGeneration: r.Lease.Generation,
+					ConversationID:     cid,
+				},
+			},
+		}, nil
 	case browser.VerifySendCommand:
 		fact := func(v string) selection.ControlFact {
-			return selection.ControlFact{Value: v, Literal: v, Source: "public-control"}
+			return selection.ControlFact{
+				Value:   v,
+				Literal: v,
+				Source:  "public-control",
+			}
 		}
 		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{
+			Binding:  r.Binding,
+			Pinned:   r.Requested,
+			Required: r.Required,
+			Observed: selection.Facts{
+				Model:            fact(r.Requested.ModelID),
+				Effort:           fact(r.Requested.Effort),
+				Mode:             fact(r.Requested.Mode),
+				Connector:        connector,
+				ObservedAtMillis: clock{}.NowMillis(),
+			},
+			IntentDigest:       r.IntentDigest,
+			EvidenceID:         "proof-" + r.Binding.Reservation.Identity.OperationID,
+			PreviousUserTurnID: r.PreviousUserTurnID,
+			PreviousReplyID:    r.PreviousReplyID,
+		}}, nil
 	case browser.SendCommand:
 		s.mu.Lock()
 		s.receipt.PhysicalSendAttempts++
@@ -130,12 +174,22 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		if lost {
 			return nil, errors.New("fixture_reply_lost_after_accepted_send")
 		}
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+		return browser.SentReply{
+			Binding:        r.Binding,
+			VerificationID: r.Verification.EvidenceID,
+			Status:         "submitted",
+		}, nil
 	case browser.ObserveCommand:
 		s.mu.Lock()
 		s.receipt.Observations++
 		s.mu.Unlock()
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
+		e := browser.Observation{
+			Binding:          r.Binding,
+			Sequence:         r.AfterSequence + 1,
+			ObservedAtMillis: clock{}.NowMillis(),
+			UserTurnID:       "user-" + r.Binding.Reservation.Identity.TurnID,
+			ReplyID:          "reply-" + r.Binding.Reservation.Identity.TurnID,
+		}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -163,28 +217,47 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 		return nil, nil, errors.New("fixture_scenario_invalid")
 	}
 	s := newState(scenario)
-	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
-	exchange, err := container.BrowserExchange(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
+	scope := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
+	exchange, err := container.BrowserExchange(ctx, wire.Context{
+		ProfileId:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
-	var browserPort client.Exchange = s
+	var browserPort clientport.Exchange = s
 	if scenario == "reciprocal" {
 		browserPort = exchange
 	}
-	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, browserPort, clock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{
+		ProfileID:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, browserPort, clock{})
 	if err != nil {
 		return nil, nil, err
 	}
-	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, resultrepo.TextLimits())
 	if err != nil {
 		return nil, nil, err
 	}
-	owner, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: s, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	owner, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          s,
+		Browser:          adapter,
+		Results:          retained,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		return nil, nil, err
 	}
-	ingress, err := container.NewChatIngress(owner, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := container.NewChatIngress(owner, wire.Context{
+		ProfileId:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, "owner")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -216,7 +289,12 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 		}
 		methods[name] = method
 	}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: scope.ProfileID, Generation: scope.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    fixtureBuild,
+		ProfileID:  scope.ProfileID,
+		Generation: scope.BackendGeneration,
+		Methods:    methods,
+	})
 	return server, s, err
 }
 func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {

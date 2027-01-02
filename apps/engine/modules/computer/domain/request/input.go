@@ -38,22 +38,37 @@ func (asked Asked) Command(buildID string) (Change, error) {
 // Asked carries the measured values, caller's time and optional revision.
 // Command checks the closed input shape before reading a document.
 type Asked struct {
-	Kind, Now string
-	Revision  *uint64
-	Input     []byte
+	Kind     string
+	Now      string
+	Revision *uint64
+	Input    []byte
 }
 
 // ruled are the kinds a domain rule decides, with what each asks of the write.
 var ruled = map[string]func(*Change){
-	"add": nil, "remove": nil, "exclude": nil, "rename": nil, "check": nil, "bind": nil, "uncertain": nil,
-	"selectClient": nil, "selectTunnel": nil, "recordCredential": nil, "selectApp": nil,
-	"publishStop": nil, "verify": nil,
-	"claude": unchanged,
-	"access": unchanged, "history": unchanged, "commands": unchanged, "policy": unchanged,
+	"add":                nil,
+	"remove":             nil,
+	"exclude":            nil,
+	"rename":             nil,
+	"check":              nil,
+	"bind":               nil,
+	"uncertain":          nil,
+	"selectClient":       nil,
+	"selectTunnel":       nil,
+	"recordCredential":   nil,
+	"selectApp":          nil,
+	"publishStop":        nil,
+	"verify":             nil,
+	"claude":             unchanged,
+	"access":             unchanged,
+	"history":            unchanged,
+	"commands":           unchanged,
+	"policy":             unchanged,
 	"drift":              unchanged,
 	"beginCredential":    fenced,
-	"completeCredential": settlement, "releaseCredential": settlement,
-	"observeRuntime": shown,
+	"completeCredential": settlement,
+	"releaseCredential":  settlement,
+	"observeRuntime":     shown,
 }
 
 func unchanged(c *Change) {
@@ -82,7 +97,11 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 	// The owner's word that the saved settings are what he wants.
 	"keep": func(*document.Object, Asked, string) (Change, error) {
 		same := func(held *document.Object) (*document.Object, error) { return held, nil }
-		return Change{Rule: same, SkipUnchanged: true, Keep: true}, nil
+		return Change{
+			Rule:          same,
+			SkipUnchanged: true,
+			Keep:          true,
+		}, nil
 	},
 	"general": func(in *document.Object, _ Asked, _ string) (Change, error) {
 		return Change{Edit: settings.General(in)}, nil
@@ -97,8 +116,11 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 			return Change{}, err
 		}
 		dismissed := in.Flag("dismissed")
-		return Change{Edit: settings.Journey(in.Text("currentStep"), dismissed), Finishing: dismissed,
-			Proof: func(held *document.Object) bool { return settings.Complete(held, seen, buildID) }}, nil
+		return Change{
+			Edit:      settings.Journey(in.Text("currentStep"), dismissed),
+			Finishing: dismissed,
+			Proof:     func(held *document.Object) bool { return settings.Complete(held, seen, buildID) },
+		}, nil
 	},
 	"observeChatGpt": func(in *document.Object, asked Asked, _ string) (Change, error) {
 		seen, err := settings.SightingOf(in.At("observation"))
@@ -108,7 +130,10 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 		return Change{Edit: settings.Observe(seen, asked.Now, in.Flag("preserve"))}, nil
 	},
 	"clearCodexHost": func(*document.Object, Asked, string) (Change, error) {
-		return Change{Edit: settings.ClearHost, Host: true}, nil
+		return Change{
+			Edit: settings.ClearHost,
+			Host: true,
+		}, nil
 	},
 	"clearCodexRoute": func(*document.Object, Asked, string) (Change, error) {
 		return RouteForgotten(), nil

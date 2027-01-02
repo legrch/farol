@@ -70,12 +70,13 @@ type answer[R any] struct {
 // Call is one registered command and its single answer. Its owner must
 // settle it exactly once with Release or Fence after Wait returns.
 type Call[R any] struct {
-	queue                *Queue[R]
-	command              Command
-	ctx                  context.Context
-	cancel               context.CancelFunc
-	delivered, completed bool
-	answer               chan answer[R]
+	queue     *Queue[R]
+	command   Command
+	ctx       context.Context
+	cancel    context.CancelFunc
+	delivered bool
+	completed bool
+	answer    chan answer[R]
 }
 
 // Queue holds at most limit live calls. Memory is bounded by those live calls:
@@ -83,14 +84,15 @@ type Call[R any] struct {
 // Readiness is only a wake-up; a command stays with its call until a poll
 // admits it under the lock.
 type Queue[R any] struct {
-	ctx              context.Context
-	limit            int
-	mu               sync.Mutex
-	calls            []*Call[R] // live calls in registration order
-	changed          chan struct{}
-	stopped          chan struct{}
-	issued           uint64
-	fenced, quiesced bool
+	ctx      context.Context
+	limit    int
+	mu       sync.Mutex
+	calls    []*Call[R] // live calls in registration order
+	changed  chan struct{}
+	stopped  chan struct{}
+	issued   uint64
+	fenced   bool
+	quiesced bool
 }
 
 // New returns a queue for one transport lifetime bounded by ctx.
@@ -98,7 +100,12 @@ func New[R any](ctx context.Context, limit int) (*Queue[R], error) {
 	if ctx == nil || ctx.Err() != nil || limit < 1 {
 		return nil, ErrUnavailable
 	}
-	return &Queue[R]{ctx: ctx, limit: limit, changed: make(chan struct{}), stopped: make(chan struct{})}, nil
+	return &Queue[R]{
+		ctx:     ctx,
+		limit:   limit,
+		changed: make(chan struct{}),
+		stopped: make(chan struct{}),
+	}, nil
 }
 
 // Deadline converts a wire deadline in Unix milliseconds into an instant that
@@ -122,7 +129,13 @@ func (q *Queue[R]) Submit(ctx context.Context, until time.Time, command Command)
 		return nil, ErrUnavailable
 	}
 	callCtx, cancel := context.WithDeadline(ctx, until)
-	call := &Call[R]{queue: q, command: command, ctx: callCtx, cancel: cancel, answer: make(chan answer[R], 1)}
+	call := &Call[R]{
+		queue:   q,
+		command: command,
+		ctx:     callCtx,
+		cancel:  cancel,
+		answer:  make(chan answer[R], 1),
+	}
 	q.mu.Lock()
 	err := q.admit(command.ID)
 	if err == nil {
@@ -336,7 +349,10 @@ func (q *Queue[R]) Complete(id string, accept func(sent Command) (R, error)) err
 		var zero R
 		value, err = zero, late
 	}
-	call.answer <- answer[R]{value: value, err: err}
+	call.answer <- answer[R]{
+		value: value,
+		err:   err,
+	}
 	return err
 }
 
@@ -360,7 +376,12 @@ func (q *Queue[R]) Quiesce() error {
 func (q *Queue[R]) State() State {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	state := State{Issued: q.issued, Live: len(q.calls), Quiesced: q.quiesced, Fenced: q.fenced}
+	state := State{
+		Issued:   q.issued,
+		Live:     len(q.calls),
+		Quiesced: q.quiesced,
+		Fenced:   q.fenced,
+	}
 	for _, call := range q.calls {
 		if !call.delivered && !call.completed {
 			command := call.command

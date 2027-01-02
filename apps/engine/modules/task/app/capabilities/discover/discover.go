@@ -38,7 +38,11 @@ func (c *Capability) Discover(ctx context.Context) (codex.Discovery, error) {
 			looked = append(looked, name)
 		}
 	}
-	return codex.Discovery{Candidates: codex.Choose(found), Searched: looked, Incomplete: len(unjudged) > 0}, nil
+	return codex.Discovery{
+		Candidates: codex.Choose(found),
+		Searched:   looked,
+		Incomplete: len(unjudged) > 0,
+	}, nil
 }
 
 // places are the fixed paths and then the listed ones; searched names each

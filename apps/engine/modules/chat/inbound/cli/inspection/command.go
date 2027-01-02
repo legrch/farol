@@ -5,18 +5,18 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	inspectionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/pipe"
 )
 
 // Record binds the host reply for one terminal observation.
-type Record func(context.Context, inspection.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error)
+type Record func(context.Context, inspectionsvc.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error)
 
 // Bind installs the service that records the command and confirms its reply.
-func (d *Deps) Bind(service *inspection.Service) {
-	d.Record = func(ctx context.Context, cmd inspection.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
-		return inspection.For(service, acknowledge).RecordTerminal(ctx, cmd)
+func (d *Deps) Bind(service *inspectionsvc.Service) {
+	d.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error) {
+		return inspectionsvc.For(service, acknowledge).RecordTerminal(ctx, cmd)
 	}
 }
 

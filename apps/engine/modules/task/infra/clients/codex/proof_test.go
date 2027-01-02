@@ -41,7 +41,12 @@ func TestEnsureRefusesAnotherServer(t *testing.T) {
 				f.t.Fatal(err)
 			}
 		},
-		"no signature of OpenAI": func(f *daemonFixture) { f.inspection = codex.Inspection{Verified: true, Team: "another"} },
+		"no signature of OpenAI": func(f *daemonFixture) {
+			f.inspection = codex.Inspection{
+				Verified: true,
+				Team:     "another",
+			}
+		},
 		"no socket": func(f *daemonFixture) {
 			if err := os.Remove(codex.ControlSocket(f.home)); err != nil {
 				f.t.Fatal(err)
@@ -94,7 +99,10 @@ func TestEnsureAsksForTheSignatureOfAnUnchangedFileOnce(t *testing.T) {
 		t.Fatal("asked of an unchanged file ", f.inspected)
 	}
 	f.write(f.release()+"/bin/codex", "another")
-	f.inspection = codex.Inspection{Verified: true, Team: "another"}
+	f.inspection = codex.Inspection{
+		Verified: true,
+		Team:     "another",
+	}
 	f.refused(codex.DaemonIdentityMismatch)
 	f.refused(codex.DaemonIdentityMismatch)
 	if f.inspected != 3 {

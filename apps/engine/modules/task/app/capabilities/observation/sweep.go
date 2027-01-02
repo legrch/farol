@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -15,15 +15,19 @@ import (
 // released start can coexist with a new one. Rotate in task ID order so a missing
 // turn cannot starve the next task. A terminal event alone cannot
 // establish the final text, and a missing turn is never an invitation to send.
-func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.HandoffGrant) (none capability.HandoffSwept, err error) {
-	busy := capability.HandoffSwept{Unfinished: true, Last: after, Grant: kept}
+func (c *Capability) Sweep(ctx context.Context, after string, kept *capabilityport.HandoffGrant) (none capabilityport.HandoffSwept, err error) {
+	busy := capabilityport.HandoffSwept{
+		Unfinished: true,
+		Last:       after,
+		Grant:      kept,
+	}
 	rows, held, err := c.closeUnstarted(ctx)
 	if errors.Is(err, errTurnstile) {
 		return busy, nil
 	} else if err != nil {
 		return none, err
 	}
-	var ahead, behind []repo.Snapshot
+	var ahead, behind []repoport.Snapshot
 	for _, row := range rows {
 		before := row.Snapshot
 		t := before.Task
@@ -59,16 +63,20 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.H
 		if err != nil {
 			return none, err
 		}
-		return capability.HandoffSwept{Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1, Last: before.Task.ID(), Grant: grant}, nil
+		return capabilityport.HandoffSwept{
+			Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1,
+			Last:       before.Task.ID(),
+			Grant:      grant,
+		}, nil
 	}
-	return capability.HandoffSwept{Unfinished: held}, nil
+	return capabilityport.HandoffSwept{Unfinished: held}, nil
 }
 
 var errTurnstile = errors.New("another call is inside")
 
 // closeUnstarted rejects the creates that never asked for a turn and answers the
 // journal's rows. held says that one of those creates is still claimed.
-func (c *Capability) closeUnstarted(ctx context.Context) (rows []repo.ProfileTask, held bool, err error) {
+func (c *Capability) closeUnstarted(ctx context.Context) (rows []repoport.ProfileTask, held bool, err error) {
 	release := c.d.Lifetime.TryHold(ctx)
 	if release == nil {
 		return nil, false, errTurnstile
@@ -82,7 +90,7 @@ func (c *Capability) closeUnstarted(ctx context.Context) (rows []repo.ProfileTas
 		if !row.Unstarted || row.Snapshot.Task.Admission().Binding.OwnerID != c.d.Origin.OwnerID {
 			continue
 		}
-		if err := c.Reject(ctx, row.Snapshot); err == capability.ErrHandoffHeld {
+		if err := c.Reject(ctx, row.Snapshot); err == capabilityport.ErrHandoffHeld {
 			held = true
 		} else if err != nil {
 			return nil, false, err
@@ -93,7 +101,7 @@ func (c *Capability) closeUnstarted(ctx context.Context) (rows []repo.ProfileTas
 
 // kept is the grant of the last look where it still is one for this binding, and
 // otherwise a new one.
-func (c *Capability) kept(ctx context.Context, grant *capability.HandoffGrant, binding task.Binding) (*capability.HandoffGrant, error) {
+func (c *Capability) kept(ctx context.Context, grant *capabilityport.HandoffGrant, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	if grant != nil && grant.Selection.Binding().Same(binding) && c.d.Clock.Now().Before(grant.ExpiresAt) &&
 		grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
 		return grant, nil

@@ -9,7 +9,10 @@ import (
 )
 
 func TestAFailedOriginalStopWithdrawalNeverFallsBackToTheOrdinaryOne(t *testing.T) {
-	for name, failure := range map[string]error{"failed": authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"), "succeeded": nil} {
+	for name, failure := range map[string]error{
+		"failed":    authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"),
+		"succeeded": nil,
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			publish(t, f)

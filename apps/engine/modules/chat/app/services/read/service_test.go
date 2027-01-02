@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -24,9 +24,15 @@ const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 
 var (
 	ctx     = context.Background()
-	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
+	receipt = peerport.ReadReceipt{
+		TaskID:      id,
+		OperationID: "admission",
+	}
 	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
-	running = read.Turn{HandleID: "handle", Binding: turn.TurnBinding{TurnID: "turn"}}
+	running = read.Turn{
+		HandleID: "handle",
+		Binding:  turn.TurnBinding{TurnID: "turn"},
+	}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")
@@ -34,11 +40,11 @@ var (
 
 // slot is the preview's slot as the capability keeps it.
 type slot struct {
-	held *capability.Preview
+	held *capabilityport.Preview
 	busy bool
 }
 
-func (s *slot) Take() (*capability.Preview, error) {
+func (s *slot) Take() (*capabilityport.Preview, error) {
 	if s.busy {
 		return nil, domain.ErrPreviewBusy
 	}
@@ -46,7 +52,7 @@ func (s *slot) Take() (*capability.Preview, error) {
 	return s.held, nil
 }
 
-func (s *slot) Release(held *capability.Preview) { s.held, s.busy = held, false }
+func (s *slot) Release(held *capabilityport.Preview) { s.held, s.busy = held, false }
 
 // world is every port of one Service. Each call is said, and fails with the
 // error set for it.
@@ -55,7 +61,7 @@ type world struct {
 	said    []string
 	fail    map[string]error
 	busy    bool
-	file    peer.ReadFile
+	file    peerport.ReadFile
 	shown   string
 	wrong   bool
 	unseen  bool
@@ -83,25 +89,25 @@ func (w *world) heard(want ...string) {
 	w.said = nil
 }
 
-func (w *world) Admit(_ context.Context, a peer.ReadAdmission) (peer.ReadReceipt, error) {
+func (w *world) Admit(_ context.Context, a peerport.ReadAdmission) (peerport.ReadReceipt, error) {
 	if a.OperationID != "envelope" || a.TaskID != id || a.Workspace != "w" || a.Digest != "digest" {
 		w.t.Error(a)
 	}
 	return receipt, w.say("admit")
 }
-func (w *world) Read(_ context.Context, r peer.ReadReceipt, folder, path string) (peer.ReadFile, error) {
+func (w *world) Read(_ context.Context, r peerport.ReadReceipt, folder, path string) (peerport.ReadFile, error) {
 	if r != receipt || folder != "w" || path != "note.md" {
 		w.t.Error(r, folder, path)
 	}
 	return w.file, w.say("read")
 }
-func (w *world) Approve(_ context.Context, action string, r peer.ReadReceipt, principal string, seen approval.AccountObservation) error {
+func (w *world) Approve(_ context.Context, action string, r peerport.ReadReceipt, principal string, seen approval.AccountObservation) error {
 	if action != "approval" || r != receipt || principal != "key" || seen.PrincipalKey != "key" {
 		w.t.Error(action, r, principal, seen)
 	}
 	return w.say("approve")
 }
-func (w *world) Resolve(_ context.Context, action string, r peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
+func (w *world) Resolve(_ context.Context, action string, r peerport.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
 	if action == "send" || r != receipt || digest != [32]byte{7} {
 		w.t.Error(action, r, digest)
 	}
@@ -114,14 +120,14 @@ func (w *world) Resolve(_ context.Context, action string, r peer.ReadReceipt, di
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, action string, r peer.ReadReceipt, c selection.Capture, prompt string) (read.Turn, bool, error) {
+func (w *world) Promote(_ context.Context, action string, r peerport.ReadReceipt, c selection.Capture, prompt string) (read.Turn, bool, error) {
 	if action != "send" || r != receipt || c != capture || prompt == "" {
 		w.t.Error(action, r, c, prompt)
 	}
 	w.now += w.slow
 	return running, w.busy, w.say("promote")
 }
-func (w *world) Withdraw(_ context.Context, action string, r peer.ReadReceipt) error {
+func (w *world) Withdraw(_ context.Context, action string, r peerport.ReadReceipt) error {
 	if action == "" || r != receipt {
 		w.t.Error(action, r)
 	}
@@ -131,7 +137,7 @@ func (w *world) Withdraw(_ context.Context, action string, r peer.ReadReceipt) e
 // held is the owner of the prepared task.
 type held struct {
 	// The task's other methods are not the read-only operation's to ask.
-	capability.Prepared
+	capabilityport.Prepared
 	*world
 }
 
@@ -147,14 +153,16 @@ func (h held) Current(_ context.Context, kind operation.Kind, workspace, named, 
 	}
 	return "", h.over, h.say("judge")
 }
-func (h held) Cancel(_ context.Context, named string, keepRecord bool) (*capability.PreparedCancellation, error) {
+func (h held) Cancel(_ context.Context, named string, keepRecord bool) (*capabilityport.PreparedCancellation, error) {
 	if !keepRecord {
 		h.t.Error(named, keepRecord)
 	}
 	return nil, h.say("forget")
 }
 
-type models struct{ *world }
+type models struct {
+	*world
+}
 
 func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, account string) (*selection.Capture, error) {
 	if policy.DefaultHarness != "harness" || account != "key" {
@@ -164,7 +172,9 @@ func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _
 	return &chosen, m.say("choose")
 }
 
-type sending struct{ *world }
+type sending struct {
+	*world
+}
 
 func (s sending) Send(_ context.Context, handle string) (bool, error) {
 	if handle != "handle" {
@@ -177,13 +187,28 @@ func (s sending) Send(_ context.Context, handle string) (bool, error) {
 func (w *world) NowMillis() uint64 { return w.now }
 
 func (w *world) parts() Deps {
-	return Deps{Previews: &slot{}, Tasks: held{world: w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
-		NewID: func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] }}
+	return Deps{
+		Previews: &slot{},
+		Tasks:    held{world: w},
+		Intents:  w,
+		Models:   models{w},
+		Sender:   sending{w},
+		Clock:    w,
+		NewID:    func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] },
+	}
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, fail: map[string]error{}, during: map[string]func(){}, file: peer.ReadFile{Text: "text", Bytes: 4}}
+	w := &world{
+		t:      t,
+		fail:   map[string]error{},
+		during: map[string]func(){},
+		file: peerport.ReadFile{
+			Text:  "text",
+			Bytes: 4,
+		},
+	}
 	service, err := New(w.parts())
 	if err != nil {
 		t.Fatal(err)
@@ -193,18 +218,40 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) prepare() (*PrepareResult, error) {
-	return w.service.Prepare(ctx, PrepareCommand{OperationID: "envelope", ID: id, Shown: w.shown, SessionID: "session", TurnID: "turn",
-		Workspace: "w", Label: "Work", Path: "note.md", Digest: "digest", Facts: task.Facts{Build: "then"}})
+	return w.service.Prepare(ctx, PrepareCommand{
+		OperationID: "envelope",
+		ID:          id,
+		Shown:       w.shown,
+		SessionID:   "session",
+		TurnID:      "turn",
+		Workspace:   "w",
+		Label:       "Work",
+		Path:        "note.md",
+		Digest:      "digest",
+		Facts:       task.Facts{Build: "then"},
+	})
 }
 
 func (w *world) approve() error {
-	_, err := w.service.Approve(ctx, ApproveCommand{OperationID: "approval", ID: id, PrincipalKey: "key", Seen: approval.AccountObservation{PrincipalKey: "key"}})
+	_, err := w.service.Approve(ctx, ApproveCommand{
+		OperationID:  "approval",
+		ID:           id,
+		PrincipalKey: "key",
+		Seen:         approval.AccountObservation{PrincipalKey: "key"},
+	})
 	return err
 }
 
 func (w *world) submit(saved bool) (*SubmitResult, error) {
-	return Submissions{Service: w.service}.For(func(selection.Capture) bool { return !w.wrong }).Submit(ctx, SubmitCommand{OperationID: "send", ID: id, Facts: task.Facts{Build: "now"}, Saved: saved, Confirmed: !w.unseen, Digest: [32]byte{7},
-		Policy: selection.TaskPolicy{DefaultHarness: "harness"}})
+	return Submissions{Service: w.service}.For(func(selection.Capture) bool { return !w.wrong }).Submit(ctx, SubmitCommand{
+		OperationID: "send",
+		ID:          id,
+		Facts:       task.Facts{Build: "now"},
+		Saved:       saved,
+		Confirmed:   !w.unseen,
+		Digest:      [32]byte{7},
+		Policy:      selection.TaskPolicy{DefaultHarness: "harness"},
+	})
 }
 
 // previewed is a world with a preview, and approved one with its account too.
@@ -230,8 +277,13 @@ func approved(t *testing.T) *world {
 
 func TestAServiceNeedsAllItsPorts(t *testing.T) {
 	for name, drop := range map[string]func(*Deps){
-		"previews": func(d *Deps) { d.Previews = nil }, "tasks": func(d *Deps) { d.Tasks = nil }, "intents": func(d *Deps) { d.Intents = nil },
-		"models": func(d *Deps) { d.Models = nil }, "sender": func(d *Deps) { d.Sender = nil }, "clock": func(d *Deps) { d.Clock = nil }, "ids": func(d *Deps) { d.NewID = nil },
+		"previews": func(d *Deps) { d.Previews = nil },
+		"tasks":    func(d *Deps) { d.Tasks = nil },
+		"intents":  func(d *Deps) { d.Intents = nil },
+		"models":   func(d *Deps) { d.Models = nil },
+		"sender":   func(d *Deps) { d.Sender = nil },
+		"clock":    func(d *Deps) { d.Clock = nil },
+		"ids":      func(d *Deps) { d.NewID = nil },
 	} {
 		parts := (&world{t: t}).parts()
 		drop(&parts)
@@ -252,7 +304,11 @@ func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 		if err := w.approve(); err != domain.ErrPreviewBusy {
 			t.Error("approve", err)
 		}
-		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "again", Code: domain.ErrPreviewBusy.Code()}) {
+		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+			ID:   id,
+			Next: "again",
+			Code: domain.ErrPreviewBusy.Code(),
+		}) {
 			t.Error("discard", out, err)
 		}
 		if _, err := w.submit(true); err != domain.ErrPreviewBusy {

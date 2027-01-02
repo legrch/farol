@@ -9,8 +9,9 @@ import (
 
 func TestAFailureKeepsItsClass(t *testing.T) {
 	for _, row := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{failure.New(failure.Refused, "CODE"), "refused", "CODE"},
 		// A step's failure is told as refused also where nothing is ready.

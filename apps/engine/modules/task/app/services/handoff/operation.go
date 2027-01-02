@@ -14,10 +14,11 @@ type OperationQuery struct {
 // OperationResult is always Accepted: an operation that is not in the journal
 // answers domain.ErrNotFound.
 type OperationResult struct {
-	OperationID, TaskID string
-	Action              task.Action
-	Accepted            bool
-	Receipt             task.Receipt
+	OperationID string
+	TaskID      string
+	Action      task.Action
+	Accepted    bool
+	Receipt     task.Receipt
 }
 
 // Operation is how a caller learns what became of an answer it never got. It asks
@@ -44,7 +45,13 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 		// Result is the only connector operation that can disclose retained text.
 		receipt := op.Receipt
 		receipt.Result = ""
-		out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
+		out := &OperationResult{
+			OperationID: op.Intent.OperationID,
+			TaskID:      op.Intent.TaskID,
+			Action:      op.Intent.Action,
+			Accepted:    true,
+			Receipt:     receipt,
+		}
 		if err := one.closing(ctx, reader, nil); err != nil {
 			return nil, err
 		}

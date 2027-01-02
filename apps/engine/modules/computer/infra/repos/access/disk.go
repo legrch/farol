@@ -18,7 +18,8 @@ const lockName = "computer-access.lock"
 
 type disk struct {
 	root          string
-	dir, lock     int
+	dir           int
+	lock          int
 	identity      unix.Stat_t
 	lockIdentity  unix.Stat_t
 	syncDirectory func(int) error
@@ -67,7 +68,15 @@ func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*d
 	if err != nil {
 		return nil, refuse(err)
 	}
-	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: descriptor.RenameNew, cleanup: cleanup}
+	d := &disk{
+		root:          root,
+		dir:           dir,
+		lock:          -1,
+		syncDirectory: unix.Fsync,
+		syncSnapshot:  unix.Fsync,
+		publishMark:   descriptor.RenameNew,
+		cleanup:       cleanup,
+	}
 	fail := func(primary error) (*disk, error) {
 		return nil, refuse(primary, d.close())
 	}

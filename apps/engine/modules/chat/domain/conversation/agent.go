@@ -62,8 +62,12 @@ func (a AgentSummary) pending() bool {
 // which assignment it was and where it ran is kept.
 func (a AgentSummary) abandoned() AgentSummary {
 	return AgentSummary{
-		Presence: Reported, Binding: a.Binding, Phase: AgentUnknown, WorkspaceID: a.WorkspaceID,
-		Delivery: DeliveryNone, Enforcement: EnforcementNone,
+		Presence:    Reported,
+		Binding:     a.Binding,
+		Phase:       AgentUnknown,
+		WorkspaceID: a.WorkspaceID,
+		Delivery:    DeliveryNone,
+		Enforcement: EnforcementNone,
 	}
 }
 

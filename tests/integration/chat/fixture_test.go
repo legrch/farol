@@ -11,10 +11,11 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"golang.org/x/sys/unix"
+
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // mutableProfile is the first launch over a new profile with mutation storage.
@@ -31,8 +32,21 @@ func mutableProfile(t *testing.T, owner, desktop string) role.Launch {
 	if err := unix.Lstat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	return role.Launch{Profile: profile.Binding{ProfileID: freshID(t), Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
-		OwnerID: owner, ComputerID: freshID(t), Home: root, StoreMode: "create", HostLifetimeID: role.Host, ChildLaunchID: role.Child, SettingsMutations: true}
+	return role.Launch{
+		Profile: profile.Binding{
+			ProfileID: freshID(t),
+			Root:      root,
+			Device:    uint64(stat.Dev),
+			Inode:     stat.Ino,
+		},
+		OwnerID:           owner,
+		ComputerID:        freshID(t),
+		Home:              root,
+		StoreMode:         "create",
+		HostLifetimeID:    role.Host,
+		ChildLaunchID:     role.Child,
+		SettingsMutations: true,
+	}
 }
 
 // freshID is a new version 4 UUID.
@@ -110,12 +124,17 @@ func workspaceBelow(t *testing.T, base, content string) (folder, file string) {
 	return folder, file
 }
 
-func seamMutationRoot(t *testing.T, computer string) mutation.Root {
+func seamMutationRoot(t *testing.T, computer string) mutationrepo.Root {
 	t.Helper()
 	q, err := os.Lstat(computer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := q.Sys().(*syscall.Stat_t)
-	return mutation.Root{Path: computer, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
+	return mutationrepo.Root{
+		Path:     computer,
+		Device:   uint64(s.Dev),
+		Inode:    s.Ino,
+		OwnerUID: s.Uid,
+	}
 }

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	settingspeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
@@ -17,8 +17,12 @@ import (
 // compose builds the real decoder, model-policy service and comparison service
 // exactly as boot does.
 func compose() func(context.Context, []byte, []byte) (bool, error) {
-	policyRule := policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
-	return Client{owner: settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policyRule, settingsclient.JSONComparator{}))}.compared
+	policyRule := policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
+	return Client{owner: settingspeer.New(settingssvc.New(settingsclient.JSONDecoder{}, policyRule, settingsclient.JSONComparator{}))}.compared
 }
 
 // Synthetic saved settings prove CPU-only comparison, never host, account or
@@ -55,18 +59,18 @@ var compareChangedFixture = strings.Replace(compareParsedFixture, "fixture-model
 
 // comparing answers as it is told and keeps what it was asked.
 type comparing struct {
-	asked  settingsapi.Request
-	answer *settingsapi.Response
+	asked  settingspeer.Request
+	answer *settingspeer.Response
 	fails  error
 }
 
-func (c *comparing) Compare(_ context.Context, request settingsapi.Request) (*settingsapi.Response, error) {
+func (c *comparing) Compare(_ context.Context, request settingspeer.Request) (*settingspeer.Response, error) {
 	c.asked = request
 	return c.answer, c.fails
 }
 
 func TestTasksCompareTheFactsOfBothDocuments(t *testing.T) {
-	owner := &comparing{answer: &settingsapi.Response{Changed: true}}
+	owner := &comparing{answer: &settingspeer.Response{Changed: true}}
 	first, err := document.Default("00000000-0000-4000-8000-000000000001")
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +80,7 @@ func TestTasksCompareTheFactsOfBothDocuments(t *testing.T) {
 	if err != nil || !changed || !strings.Contains(before, `"generation":"1"`) || !strings.Contains(after, `"generation":"2"`) {
 		t.Fatalf("%v %v\n%s\n%s", changed, err, before, after)
 	}
-	for _, failing := range []*comparing{{}, {answer: &settingsapi.Response{}, fails: errors.New("unavailable")}} {
+	for _, failing := range []*comparing{{}, {answer: &settingspeer.Response{}, fails: errors.New("unavailable")}} {
 		if changed, err := (Client{owner: failing}).Changed(t.Context(), first, first); changed || err == nil || err.Error() != "TASK_CURRENT_SETTINGS_UNAVAILABLE" {
 			t.Fatal(changed, err)
 		}
@@ -86,8 +90,9 @@ func TestTasksCompareTheFactsOfBothDocuments(t *testing.T) {
 func TestComparedAnswersChangeOrEquality(t *testing.T) {
 	invalid, parsed := compareInvalidFixture, compareParsedFixture
 	for name, row := range map[string]struct {
-		before, candidate string
-		changed           bool
+		before    string
+		candidate string
+		changed   bool
 	}{
 		"equal":                {parsed, parsed, false},
 		"changed":              {parsed, compareChangedFixture, true},

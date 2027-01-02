@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -19,8 +19,8 @@ type DeliveryDeps struct {
 	Identity delivery.Identity // Generation is ignored; it comes from the first Load.
 	// Gate serializes one owner. Ports execute under it and must not reenter.
 	Gate     gate.Gate
-	Store    repo.DeliveryStore
-	Outcomes capability.SettingsEdits
+	Store    repoport.DeliveryStore
+	Outcomes capabilityport.SettingsEdits
 	NewID    func() (string, error)
 }
 
@@ -28,22 +28,27 @@ type DeliveryDeps struct {
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
 // they nor the Store's own transport may call back into the Capability.
 type Capability struct {
-	dependencies             DeliveryDeps
-	owner                    *owner
-	initialAttempted, frozen bool
-	initialErr               error
-	receipts                 map[string]*receipt
-	receiptIDs               map[string]string
+	dependencies     DeliveryDeps
+	owner            *owner
+	initialAttempted bool
+	frozen           bool
+	initialErr       error
+	receipts         map[string]*receipt
+	receiptIDs       map[string]string
 }
 
-var _ capability.FolderEdits = (*Capability)(nil)
+var _ capabilityport.FolderEdits = (*Capability)(nil)
 
 // New returns a delivery that has read nothing yet.
 func New(d DeliveryDeps) (*Capability, error) {
 	if d.Identity == (delivery.Identity{}) || d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.NewID == nil {
 		return nil, errInvalid
 	}
-	return &Capability{dependencies: d, receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
+	return &Capability{
+		dependencies: d,
+		receipts:     make(map[string]*receipt),
+		receiptIDs:   make(map[string]string),
+	}, nil
 }
 
 // initialize reads the store, and reconciles a retained pending over a second
@@ -89,7 +94,7 @@ func refusedRecord(err error) bool {
 
 // offer registers one receipt ID per pending before the outcome crosses the wire,
 // so the Outcomes port answers only what the wire can carry.
-func (d *Capability) offer(ctx context.Context, pending delivery.Pending) (*capability.FolderOffer, error) {
+func (d *Capability) offer(ctx context.Context, pending delivery.Pending) (*capabilityport.FolderOffer, error) {
 	receipt, err := d.owner.offer(ctx, pending)
 	if errors.Is(err, errNotReady) {
 		return shown(pending, "", nil, 0), nil
@@ -125,19 +130,27 @@ func (d *Capability) open(ctx context.Context) error {
 // proven recognizes requests cancelled before observation.
 func proven(ctx context.Context, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil && errors.Is(err, errNotWritten) {
-		return fmt.Errorf("%w: %w", capability.EditUnsent, err)
+		return fmt.Errorf("%w: %w", capabilityport.EditUnsent, err)
 	}
 	return err
 }
 
-var retentions = map[retention]string{durable: "durable", memoryOnly: "memory_only"}
+var retentions = map[retention]string{
+	durable:    "durable",
+	memoryOnly: "memory_only",
+}
 
 // shown is one offer: the outcome found of the pending edit under its receipt,
 // or the pending edit alone while it has none.
-func shown(held delivery.Pending, id string, result *mutation.Outcome, kept retention) *capability.FolderOffer {
-	out := &capability.FolderOffer{
-		Receipt:     capability.FolderReceipt{ID: id, Pending: held},
-		OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Retention: retentions[kept],
+func shown(held delivery.Pending, id string, result *mutation.Outcome, kept retention) *capabilityport.FolderOffer {
+	out := &capabilityport.FolderOffer{
+		Receipt: capabilityport.FolderReceipt{
+			ID:      id,
+			Pending: held,
+		},
+		OperationID: held.OperationID,
+		WorkspaceID: held.WorkspaceID,
+		Retention:   retentions[kept],
 	}
 	if result == nil {
 		return out

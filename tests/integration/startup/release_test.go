@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/role"
 )
@@ -22,7 +22,7 @@ import (
 // endingTunnel is a tunnel owner that confirms any file and closes with the given
 // outcome.
 type endingTunnel struct {
-	client.Tunnel
+	clientport.Tunnel
 	outcome error
 }
 
@@ -35,19 +35,29 @@ func (endingTunnel) Verify(context.Context, tunnel.Executable) error { return ni
 // the end of the process.
 func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	unconfirmed := errors.New("CONNECTOR_STOP_UNCONFIRMED")
-	for name, ended := range map[string]error{"ended": nil, "not known to have ended": unconfirmed} {
+	for name, ended := range map[string]error{
+		"ended":                   nil,
+		"not known to have ended": unconfirmed,
+	} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.First(t)
-			c := tunnelcap.New(tunnelcap.Deps{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
+			c := tunnelcap.New(tunnelcap.Deps{Build: func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			}})
-			service := tunnelsvc.New(tunnelsvc.Deps{Tunnel: c, Timers: clock.System{}})
+			service := tunnelsvc.New(tunnelsvc.Deps{
+				Tunnel: c,
+				Timers: clock.System{},
+			})
 			runtime, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID, c, service)
 			if err != nil {
 				t.Fatal(err)
 			}
 			// The first call of a start builds the owner.
-			owner, code := c.Use(tunnel.Host{Root: "/root", Home: "/home", Temp: "/temp"})
+			owner, code := c.Use(tunnel.Host{
+				Root: "/root",
+				Home: "/home",
+				Temp: "/temp",
+			})
 			if code != "" {
 				t.Fatal(code, runtime.Close())
 			}
@@ -57,8 +67,12 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err := runtime.Close(); !errors.Is(err, ended) {
 				t.Fatal(err)
 			}
-			next, err := access.OpenMode(context.Background(), "open", filepath.Join(launch.Profile.Root, "computer"),
-				access.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, access.Clock{})
+			next, err := accessrepo.OpenMode(context.Background(), "open", filepath.Join(launch.Profile.Root, "computer"),
+				accessrepo.Binding{
+					ProfileID:  launch.Profile.ProfileID,
+					OwnerID:    launch.OwnerID,
+					ComputerID: launch.ComputerID,
+				}, accessrepo.Clock{})
 			if err == nil {
 				defer func() { _ = next.Close() }()
 			}

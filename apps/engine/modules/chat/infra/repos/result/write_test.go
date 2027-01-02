@@ -15,7 +15,11 @@ import (
 
 func TestNativeResultBoundsAcrossLifetimesNoEviction(t *testing.T) {
 	root := nativeResultRoot(t)
-	limits := Limits{Results: 2, ResultBytes: 4, TotalBytes: 5}
+	limits := Limits{
+		Results:     2,
+		ResultBytes: 4,
+		TotalBytes:  5,
+	}
 	n := nativeResultOwner(t, root, scopeFixture(), limits, "create")
 	q := requestFixture()
 	q.Payload = []byte{0, 255, 1, 2}

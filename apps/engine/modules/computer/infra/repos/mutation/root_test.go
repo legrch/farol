@@ -7,7 +7,11 @@ import (
 )
 
 func TestNewRefusesAnUnboundRootBeforeOpeningStorage(t *testing.T) {
-	good := Root{Path: "/bound/root", Device: 1, Inode: 2}
+	good := Root{
+		Path:   "/bound/root",
+		Device: 1,
+		Inode:  2,
+	}
 	if !validRoot(good) {
 		t.Fatal("canonical bound root refused")
 	}
@@ -31,8 +35,19 @@ func TestNewRefusesAnUnboundRootBeforeOpeningStorage(t *testing.T) {
 }
 
 func TestRootOfNamesEveryFieldOfTheComputerRoot(t *testing.T) {
-	root := RootOf(profile.Root{Path: "/computer", ProfileID: "profile", Device: 41, Inode: 43, OwnerUID: 507})
-	if root != (Root{Path: "/computer", Device: 41, Inode: 43, OwnerUID: 507}) {
+	root := RootOf(profile.Root{
+		Path:      "/computer",
+		ProfileID: "profile",
+		Device:    41,
+		Inode:     43,
+		OwnerUID:  507,
+	})
+	if root != (Root{
+		Path:     "/computer",
+		Device:   41,
+		Inode:    43,
+		OwnerUID: 507,
+	}) {
 		t.Fatalf("computer root = %+v", root)
 	}
 }

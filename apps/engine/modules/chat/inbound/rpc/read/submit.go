@@ -31,7 +31,11 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	}
 	// The digest is that of the model question alone. The lists keep their order
 	// in it.
-	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(&chatv1.ReadSubmit{Policy: in.GetPolicy(), Requested: in.GetRequested(), Profiles: in.GetProfiles()})
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(&chatv1.ReadSubmit{
+		Policy:    in.GetPolicy(),
+		Requested: in.GetRequested(),
+		Profiles:  in.GetProfiles(),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +44,12 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	s.mapping.Submit(in.GetFacts(), &cmd)
 	cmd.Saved, cmd.Confirmed = in.GetSaved(), in.GetConfirmed()
 	cmd.Digest = sha256.Sum256(raw)
-	cmd.Request = selection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode}
+	cmd.Request = selection.ModelRequest{
+		Harness:       asked.Harness,
+		Model:         asked.Model,
+		Effort:        asked.Effort,
+		RequestedMode: asked.Mode,
+	}
 	out, err := s.reads.For(s.answerable).Submit(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -58,7 +67,21 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 // be answered for it, spelled as an answer is, fits the wire.
 func (s *Server) answerable(capture selection.Capture) bool {
 	// A handle of the wire's shape stands for the turn.
-	sample := &chatv1.TurnHandle{HandleId: "h", Binding: &chatv1.TurnBinding{ProfileId: "p", BackendGeneration: "b", OwnerId: "o", SessionId: "s", TaskId: "t", TaskEpoch: 1, ParticipantId: "a", TurnId: "u", OperationId: "i", TurnGeneration: 1}}
+	sample := &chatv1.TurnHandle{
+		HandleId: "h",
+		Binding: &chatv1.TurnBinding{
+			ProfileId:         "p",
+			BackendGeneration: "b",
+			OwnerId:           "o",
+			SessionId:         "s",
+			TaskId:            "t",
+			TaskEpoch:         1,
+			ParticipantId:     "a",
+			TurnId:            "u",
+			OperationId:       "i",
+			TurnGeneration:    1,
+		},
+	}
 	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(s.mapping.Started(sample, capture))
 	return err == nil && wire.Validate("ChatStarted", data) == nil
 }
@@ -66,6 +89,19 @@ func (s *Server) answerable(capture selection.Capture) bool {
 // handle is the queued turn in the contract.
 func handle(turn read.Turn) *chatv1.TurnHandle {
 	b := turn.Binding
-	return &chatv1.TurnHandle{HandleId: turn.HandleID, Binding: &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID,
-		TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}}
+	return &chatv1.TurnHandle{
+		HandleId: turn.HandleID,
+		Binding: &chatv1.TurnBinding{
+			ProfileId:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+			OwnerId:           b.OwnerID,
+			SessionId:         b.SessionID,
+			TaskId:            b.TaskID,
+			TaskEpoch:         b.TaskEpoch,
+			ParticipantId:     b.ParticipantID,
+			TurnId:            b.TurnID,
+			OperationId:       b.OperationID,
+			TurnGeneration:    b.TurnGeneration,
+		},
+	}
 }

@@ -5,9 +5,16 @@ import (
 )
 
 func TestCommandBindsWorkspaceModeAndDirectory(t *testing.T) {
-	in := ShellInput{WorkspaceID: "work", RelativeCwd: "."}
+	in := ShellInput{
+		WorkspaceID: "work",
+		RelativeCwd: ".",
+	}
 	cmd, ok := New(in, false)
-	seal := Seal{WorkspaceID: "work", Root: "/root", Cwd: "/root"}
+	seal := Seal{
+		WorkspaceID: "work",
+		Root:        "/root",
+		Cwd:         "/root",
+	}
 	if !ok || !cmd.Matches(seal) {
 		t.Fatal("wrong workspace binding")
 	}
@@ -43,9 +50,15 @@ func TestCommandChecksInputBeforeSelection(t *testing.T) {
 			t.Fatal("accepted invalid workspace input")
 		}
 	}
-	in := ShellInput{RelativeCwd: "/outside", KeepStdinOpen: true}
+	in := ShellInput{
+		RelativeCwd:   "/outside",
+		KeepStdinOpen: true,
+	}
 	cmd, ok := New(in, true)
-	if !ok || !cmd.Input().Write || !cmd.Matches(Seal{Full: true, Write: true}) {
+	if !ok || !cmd.Input().Write || !cmd.Matches(Seal{
+		Full:  true,
+		Write: true,
+	}) {
 		t.Fatal("Full mode lost write access or required a workspace root")
 	}
 	in.Stdin = "input"

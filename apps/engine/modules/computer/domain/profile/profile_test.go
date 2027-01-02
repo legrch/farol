@@ -8,8 +8,11 @@ import (
 
 func TestComputer(t *testing.T) {
 	for name, c := range map[string]struct {
-		claimed, recorded, saved, want string
-		err                            error
+		claimed  string
+		recorded string
+		saved    string
+		want     string
+		err      error
 	}{
 		"nothing names one":                   {},
 		"only claimed":                        {claimed: "a"},

@@ -86,7 +86,10 @@ func (w *tracing) starts(t *testing.T, e *engine) {
 	must(t, err)
 	kept := e.command.Stderr
 	e.command.Stderr = said
-	e.command.SysProcAttr = &syscall.SysProcAttr{Ptrace: true, Setpgid: true}
+	e.command.SysProcAttr = &syscall.SysProcAttr{
+		Ptrace:  true,
+		Setpgid: true,
+	}
 	started := make(chan error, 1)
 	go func() {
 		// Only the thread that started a traced process may drive it. It stays

@@ -10,8 +10,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -21,23 +21,26 @@ import (
 // Deps supplies the clock and the current route for each operation.
 type Deps struct {
 	Clock clock.Clock
-	Route func() (capability.ReadRoute, error)
+	Route func() (capabilityport.ReadRoute, error)
 }
 
 type Service struct {
 	clock clock.Clock
-	route func() (capability.ReadRoute, error)
+	route func() (capabilityport.ReadRoute, error)
 }
 
 func New(dependencies Deps) *Service {
-	return &Service{clock: dependencies.Clock, route: dependencies.Route}
+	return &Service{
+		clock: dependencies.Clock,
+		route: dependencies.Route,
+	}
 }
 
 // leased belongs to one operation, including all passes of discovery.
 type leased struct {
-	workspace client.Workspace
+	workspace clientport.Workspace
 	clock     clock.Clock
-	access    capability.ExecutionAccessRepository
+	access    capabilityport.ExecutionAccessRepository
 	selected  authority.Binding
 }
 
@@ -59,13 +62,16 @@ func admissionFailure(err error, selection bool) error {
 	refusal := workspace.RouteFailure(err)
 	var decided *domain.WorkspaceFailure
 	if selection || !errors.As(refusal, &decided) || decided == nil {
-		return &AdmissionError{Cause: refusal, Selection: selection}
+		return &AdmissionError{
+			Cause:     refusal,
+			Selection: selection,
+		}
 	}
 	return decided
 }
 
 // current asks the owner on every call, even after a refusal.
-func (s *Service) current(ctx context.Context) (capability.ReadRoute, error) {
+func (s *Service) current(ctx context.Context) (capabilityport.ReadRoute, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -91,7 +97,7 @@ func (s *Service) take(ctx context.Context, expected authority.Binding, kind aut
 	return s.bind(route, access, err)
 }
 
-func (s *Service) bind(route capability.ReadRoute, lease capability.ExecutionAccessRepository, err error) (leased, error) {
+func (s *Service) bind(route capabilityport.ReadRoute, lease capabilityport.ExecutionAccessRepository, err error) (leased, error) {
 	if err != nil {
 		return leased{}, admissionFailure(err, false)
 	}
@@ -106,34 +112,51 @@ func (s *Service) bind(route capability.ReadRoute, lease capability.ExecutionAcc
 	if !mutation.Identifier(binding.OwnerID, 80) || !mutation.Identifier(binding.SessionID, 120) || !mutation.Identifier(binding.TaskID, 120) || !mutation.Identifier(binding.TurnID, 120) || !mutation.Identifier(binding.ParticipantID, 120) {
 		return leased{}, workspace.RouteFailure(authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant"))
 	}
-	return leased{clock: s.clock, workspace: native, access: lease, selected: binding}, nil
+	return leased{
+		clock:     s.clock,
+		workspace: native,
+		access:    lease,
+		selected:  binding,
+	}, nil
 }
 
 type caller struct {
-	identity                  authority.Identity
-	participantID             string
-	workspaceID, relativePath string
+	identity      authority.Identity
+	participantID string
+	workspaceID   string
+	relativePath  string
 }
 
 type admission struct {
-	action                              authority.Action
-	descriptor                          client.Descriptor
-	mode                                authority.Mode
-	authorityID, computerID             string
-	computerGeneration                  uint64
-	grantExclusions, approvalExclusions []authority.Exclusion
+	action             authority.Action
+	descriptor         clientport.Descriptor
+	mode               authority.Mode
+	authorityID        string
+	computerID         string
+	computerGeneration uint64
+	grantExclusions    []authority.Exclusion
+	approvalExclusions []authority.Exclusion
 }
 
 // present checks the transport again after the admission of a discovery call.
 func present(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return &domain.WorkspaceFailure{Code: "WORKSPACE_REQUEST_CANCELLED", Source: "transport", Retry: "never"}
+		return &domain.WorkspaceFailure{
+			Code:   "WORKSPACE_REQUEST_CANCELLED",
+			Source: "transport",
+			Retry:  "never",
+		}
 	}
 	return nil
 }
 
 func (s leased) caller(workspaceID, relativePath string) caller {
-	return caller{identity: s.selected.Identity, participantID: s.selected.ParticipantID, workspaceID: workspaceID, relativePath: relativePath}
+	return caller{
+		identity:      s.selected.Identity,
+		participantID: s.selected.ParticipantID,
+		workspaceID:   workspaceID,
+		relativePath:  relativePath,
+	}
 }
 
 func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*authority.Participant, *authority.Approval) error) error {
@@ -176,14 +199,24 @@ func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*
 	return nil
 }
 
-func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (client.Descriptor, error) {
+func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (clientport.Descriptor, error) {
 	denied, exact, err := authority.Confinement(scope, p, a)
 	if err != nil {
-		return client.Descriptor{}, err
+		return clientport.Descriptor{}, err
 	}
 	approved, _ := authority.FindApproved(a, scope.WorkspaceID)
-	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: workspace.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
-		DeniedPaths: denied, ExactFilePaths: exact}, nil
+	return clientport.Descriptor{
+		FilePolicy:  a.FilePolicy,
+		WorkspaceID: scope.WorkspaceID,
+		Root:        scope.Root,
+		ApprovedRoot: workspace.Root{
+			Path:   approved.Root,
+			Device: approved.RootIdentity.Device,
+			Inode:  approved.RootIdentity.Inode,
+		},
+		DeniedPaths:    denied,
+		ExactFilePaths: exact,
+	}, nil
 }
 
 func (s leased) admit(ctx context.Context, caller caller, kind authority.Capability) (*admission, error) {
@@ -200,7 +233,14 @@ func (s leased) admit(ctx context.Context, caller caller, kind authority.Capabil
 		if !valid {
 			return authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 		}
-		action := authority.Action{Identity: caller.identity, Operation: authority.Operation{Kind: kind, WorkspaceID: caller.workspaceID, Path: target}}
+		action := authority.Action{
+			Identity: caller.identity,
+			Operation: authority.Operation{
+				Kind:        kind,
+				WorkspaceID: caller.workspaceID,
+				Path:        target,
+			},
+		}
 		if err := authority.AuthorizeComputer(*p, *a, action, s.clock.Now()); err != nil {
 			return err
 		}
@@ -214,7 +254,16 @@ func (s leased) admit(ctx context.Context, caller caller, kind authority.Capabil
 		if err := cancelled(ctx); err != nil {
 			return err
 		}
-		admitted = &admission{action: action, descriptor: d, mode: scope.Mode, authorityID: p.Grant.AuthorityID, computerID: p.Grant.ComputerID, computerGeneration: p.Grant.ComputerGeneration, grantExclusions: slices.Clone(p.Grant.ExcludedPaths), approvalExclusions: slices.Clone(a.ExcludedPaths)}
+		admitted = &admission{
+			action:             action,
+			descriptor:         d,
+			mode:               scope.Mode,
+			authorityID:        p.Grant.AuthorityID,
+			computerID:         p.Grant.ComputerID,
+			computerGeneration: p.Grant.ComputerGeneration,
+			grantExclusions:    slices.Clone(p.Grant.ExcludedPaths),
+			approvalExclusions: slices.Clone(a.ExcludedPaths),
+		}
 		return nil
 	})
 	if err != nil {
@@ -276,7 +325,10 @@ func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}
+	native := clientport.ReadRequest{
+		Workspace:    cloneDescriptor(admitted.descriptor),
+		RelativePath: q.RelativePath,
+	}
 	if q.Range != nil {
 		native.Range = new(*q.Range)
 	}
@@ -304,8 +356,15 @@ func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	}
 	var response *ReadResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ReadResult{Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
-			Physical: result.Physical, ApprovedPhysical: result.ApprovedPhysical, Page: result.Page.Clone()}
+		response = &ReadResult{
+			Text:             result.Text,
+			Bytes:            result.Bytes,
+			SHA256:           result.SHA256,
+			FileSHA256:       result.FileSHA256,
+			Physical:         result.Physical,
+			ApprovedPhysical: result.ApprovedPhysical,
+			Page:             result.Page.Clone(),
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -328,7 +387,7 @@ func nativeFailure(err error) error {
 	return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 }
 
-func cloneDescriptor(d client.Descriptor) client.Descriptor {
+func cloneDescriptor(d clientport.Descriptor) clientport.Descriptor {
 	d.DeniedPaths = slices.Clone(d.DeniedPaths)
 	d.ExactFilePaths = slices.Clone(d.ExactFilePaths)
 	return d
@@ -348,9 +407,21 @@ func nativeReadFailure(err error) error {
 }
 
 func (s leased) readDiagnosticBinding(c caller, a admission) (string, error) {
-	binding, err := s.workspace.BindReadDiagnostic(client.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
-		client.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
-			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
+	binding, err := s.workspace.BindReadDiagnostic(clientport.ReadRequest{
+		Workspace:    cloneDescriptor(a.descriptor),
+		RelativePath: c.relativePath,
+	},
+		clientport.ReadDiagnosticSnapshot{
+			WorkspaceID:        c.workspaceID,
+			RelativePath:       c.relativePath,
+			AuthorityID:        a.authorityID,
+			ComputerID:         a.computerID,
+			Identity:           c.identity,
+			ParticipantID:      c.participantID,
+			ComputerGeneration: a.computerGeneration,
+			Mode:               a.mode,
+			Descriptor:         cloneDescriptor(a.descriptor),
+		})
 	if err != nil || !digest.Valid(binding) {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
@@ -384,7 +455,10 @@ func (s leased) withDiscovery(ctx context.Context, inspect func(*authority.Parti
 func (s leased) captureDiscovery(ctx context.Context) (discoverySeal, error) {
 	var seal discoverySeal
 	err := s.withDiscovery(ctx, func(p *authority.Participant, a *authority.Approval) error {
-		seal = discoverySeal{participant: p.Clone(), approval: a.Clone()}
+		seal = discoverySeal{
+			participant: p.Clone(),
+			approval:    a.Clone(),
+		}
 		return nil
 	})
 	return seal, err
@@ -422,7 +496,15 @@ type directory struct {
 }
 
 func (d *directory) valid(relativePath string) bool {
-	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: workspace.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
+	return d != nil && d.Scope == "subtree" && validContextBinding(clientport.DirectoryBinding{
+		RelativePath: relativePath,
+		Root:         d.Root,
+		ApprovedRoot: workspace.Root{
+			Path:   d.ApprovedRoot.Path,
+			Device: d.ApprovedRoot.Device,
+			Inode:  d.ApprovedRoot.Inode,
+		},
+	})
 }
 
 // directoryContext keeps native failures coarse unless the caller is the
@@ -439,7 +521,10 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	if err != nil {
 		return nil, err
 	}
-	checked, err := s.workspace.Inspect(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: relativePath})
+	checked, err := s.workspace.Inspect(ctx, clientport.ListRequest{
+		Workspace:    cloneDescriptor(admitted.descriptor),
+		RelativePath: relativePath,
+	})
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -457,10 +542,26 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	}
 	var response *directory
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &directory{Root: binding.Root, ApprovedRoot: workspace.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedRoot.Device, Inode: binding.ApprovedRoot.Inode}, Scope: "subtree",
-			Physical:         workspace.Root{Path: binding.Physical.Path, Device: binding.Physical.Device, Inode: binding.Physical.Inode},
-			ApprovedPhysical: workspace.Root{Path: binding.ApprovedPhysical.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode},
-			WritableByOthers: binding.WritableByOthers}
+		response = &directory{
+			Root: binding.Root,
+			ApprovedRoot: workspace.Root{
+				Path:   binding.ApprovedRoot.Path,
+				Device: binding.ApprovedRoot.Device,
+				Inode:  binding.ApprovedRoot.Inode,
+			},
+			Scope: "subtree",
+			Physical: workspace.Root{
+				Path:   binding.Physical.Path,
+				Device: binding.Physical.Device,
+				Inode:  binding.Physical.Inode,
+			},
+			ApprovedPhysical: workspace.Root{
+				Path:   binding.ApprovedPhysical.Path,
+				Device: binding.ApprovedPhysical.Device,
+				Inode:  binding.ApprovedPhysical.Inode,
+			},
+			WritableByOthers: binding.WritableByOthers,
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -468,7 +569,7 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	return response, nil
 }
 
-func validContextBinding(binding client.DirectoryBinding) bool {
+func validContextBinding(binding clientport.DirectoryBinding) bool {
 	if binding.Root == "/" || binding.ApprovedRoot.Path == "/" || !authority.CanonicalPath(binding.Root) || !authority.CanonicalPath(binding.ApprovedRoot.Path) || !authority.Within(binding.ApprovedRoot.Path, binding.Root) {
 		return false
 	}

@@ -3,7 +3,7 @@ package reservation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -19,7 +19,7 @@ func (s *Capability) HoldPublication(ctx context.Context) (func(), string) {
 		return nil, codeTransition
 	}
 	ctx = context.WithoutCancel(ctx)
-	release, held := s.try(capability.HolderChange, "")
+	release, held := s.try(capabilityport.HolderChange, "")
 	// Until the reservation is granted, every way out gives it back, a panic of
 	// a port included.
 	granted := false
@@ -31,7 +31,7 @@ func (s *Capability) HoldPublication(ctx context.Context) (func(), string) {
 	switch state := s.deps.Starts.State(); {
 	// Asked under the reservation, where no start can begin any more. A start that
 	// saves a key first runs under the reservation of that change.
-	case held.HeldBy == capability.HolderStart || state.Starting || state.Running:
+	case held.HeldBy == capabilityport.HolderStart || state.Starting || state.Running:
 		return nil, s.refused(ctx, admission.ConnectorStop).Code
 	case release == nil:
 		return nil, s.refused(ctx, codeTransition).Code

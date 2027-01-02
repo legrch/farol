@@ -63,7 +63,10 @@ func (s *Capability) probe(ctx context.Context) {
 	bounded, done := s.deps.WithTimeout(ctx, probeLimit)
 	defer done()
 	begun := s.deps.Now()
-	found, refused, err := s.deps.Codex.Check(bounded, settings.CodexPick{Path: chosen.ExecutablePath, Expected: chosen})
+	found, refused, err := s.deps.Codex.Check(bounded, settings.CodexPick{
+		Path:     chosen.ExecutablePath,
+		Expected: chosen,
+	})
 	if refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
 		s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, s.deps.Now().Sub(begun)))
 	}

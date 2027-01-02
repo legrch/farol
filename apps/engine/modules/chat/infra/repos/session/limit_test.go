@@ -11,10 +11,13 @@ func TestLimitRows(t *testing.T) {
 	for _, row := range section(t, rows(t, "record"), "limits") {
 		limits := Defaults()
 		into := map[string]*int{
-			"maximumSessionBytes": &limits.Session, "maximumCheckpointContentBytes": &limits.Content,
-			"maximumCheckpointRecordBytes": &limits.Checkpoint, "maximumSourceRecordBytes": &limits.Original,
-			"maximumSummaryRecordBytes": &limits.Summary, "maximumSummaryAttemptRecordBytes": &limits.Attempt,
-			"maxCheckpointsPerTask": &limits.Retention,
+			"maximumSessionBytes":              &limits.Session,
+			"maximumCheckpointContentBytes":    &limits.Content,
+			"maximumCheckpointRecordBytes":     &limits.Checkpoint,
+			"maximumSourceRecordBytes":         &limits.Original,
+			"maximumSummaryRecordBytes":        &limits.Summary,
+			"maximumSummaryAttemptRecordBytes": &limits.Attempt,
+			"maxCheckpointsPerTask":            &limits.Retention,
 		}
 		options := string(session.Encode(row["options"]))
 		for name, value := range members(row["options"]) {
@@ -52,7 +55,15 @@ func TestPolicyRefusesAnotherShape(t *testing.T) {
 }
 
 func TestClasses(t *testing.T) {
-	l := Limits{Session: 1, Content: 2, Checkpoint: 3, Original: 4, Summary: 5, Attempt: 6, Retention: 7}
+	l := Limits{
+		Session:    1,
+		Content:    2,
+		Checkpoint: 3,
+		Original:   4,
+		Summary:    5,
+		Attempt:    6,
+		Retention:  7,
+	}
 	for _, c := range []struct {
 		got  Class
 		want Class

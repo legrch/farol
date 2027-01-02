@@ -19,13 +19,13 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	consentcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -36,11 +36,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	conversationapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
+	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -56,14 +56,19 @@ import (
 
 // newTurns composes the live turns and the service over them as boot does, but
 // over a fixed account clock and what a test chooses.
-func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Deps)) (*turncap.Capability, *turnsvc.Service, error) {
+func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string, choose ...func(*turncap.Deps)) (*turncap.Capability, *turnsvc.Service, error) {
 	parts := turncap.Deps{
-		Conversations: service,
-		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
-		Resolver: selectioncap.New(),
-		Owners:   approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
-		Consent:  consent.New(model.Client{}),
-		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
+		Conversations:     service,
+		ProfileID:         peer.ProfileId,
+		BackendGeneration: peer.BackendGeneration,
+		OwnerID:           holder,
+		Resolver:          selectioncap.New(),
+		Owners:            approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
+		Consent:           consentcap.New(modelclient.Client{}),
+		Clock:             &accountClock{now: 1},
+		NewID:             envelope.NewID,
+		Gate:              &sync.Mutex{},
+		Pages:             &sync.Mutex{},
 	}
 	for _, change := range choose {
 		change(&parts)
@@ -92,12 +97,20 @@ func served(t *testing.T, turns *turnsvc.Service) (map[string]rpc.Method, map[st
 	return opened, Methods(opened)
 }
 
-type accountClock struct{ now uint64 }
+type accountClock struct {
+	now uint64
+}
 
 func (c *accountClock) NowMillis() uint64 { return c.now }
 
 func accountSnapshot() approval.AccountObservation {
-	return approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	return approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 }
 
 // startModel is the configured policy and compiled browser profile every
@@ -105,27 +118,64 @@ func accountSnapshot() approval.AccountObservation {
 func startModel() wire.ChatStart {
 	low, standard := "low", "standard"
 	return wire.ChatStart{
-		Policy:    wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},
-		Requested: wire.ChatModelRequest{Effort: &low, Mode: &standard},
-		Profiles:  []wire.ChatBrowserModelProfile{{Id: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelId: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []wire.ChatModelEffort{{Requested: "low", Resolved: "low"}}, Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}}},
+		Policy: wire.ChatModelPolicy{
+			DefaultHarness: "browser",
+			Harnesses: []wire.ChatHarnessPolicy{{
+				Name:         "browser",
+				DefaultModel: "chatgpt",
+				Models: []wire.ChatConfiguredModel{{
+					Alias:         "chatgpt",
+					Model:         "controlled-model",
+					DefaultEffort: &low,
+				}},
+			}},
+		},
+		Requested: wire.ChatModelRequest{
+			Effort: &low,
+			Mode:   &standard,
+		},
+		Profiles: []wire.ChatBrowserModelProfile{{
+			Id:            "configured",
+			Executor:      "browser",
+			RuntimeModel:  "controlled-model",
+			ModelId:       "controlled-model",
+			DefaultEffort: "low",
+			Mode:          "standard",
+			Efforts: []wire.ChatModelEffort{{
+				Requested: "low",
+				Resolved:  "low",
+			}},
+			Required: wire.BrowserRequiredControls{
+				Model:  true,
+				Effort: true,
+				Mode:   true,
+			},
+		}},
 	}
 }
 
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+var chatRoot = journal.Root{
+	Device:   1,
+	Inode:    3,
+	OwnerUID: 501,
+}
 
 type chatJournal struct {
 	revision uint64
-	entries  []repo.JournalEntry
+	entries  []repoport.JournalEntry
 	fail     string
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
+func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+	return &repoport.JournalHead{
+		Scope: s,
+		Root:  chatRoot,
+	}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	// The cancel of a preparation that was not handed out takes its place.
 	undoes := w.Entry.Kind == "cancel" && w.Revision == j.revision && j.entries[len(j.entries)-1].Effect == "prepare"
 	if w.PreviousRevision != j.revision && !undoes {
@@ -139,7 +189,7 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }
 
 // No case here retires through the scripted journal.
@@ -164,7 +214,7 @@ type chatPhysical struct {
 
 func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
 	if p.unsent {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	switch r := c.(type) {
 	case browser.PrepareCommand:
@@ -177,25 +227,68 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: view, ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
+		return browser.PreparedReply{
+			Readiness: "ready",
+			Saved:     state == "bound",
+			Binding: turn.Binding{
+				Reservation: r.Lease,
+				Document: turn.Document{
+					ProviderState:      turn.ProviderState(state),
+					ViewID:             view,
+					ViewGeneration:     r.Lease.Generation,
+					DocumentGeneration: r.Lease.Generation,
+					ConversationID:     cid,
+				},
+			},
+		}, nil
 	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
 		fact := func(value string) selection.ControlFact {
-			return selection.ControlFact{Value: value, Literal: value, Source: "public-control"}
+			return selection.ControlFact{
+				Value:   value,
+				Literal: value,
+				Source:  "public-control",
+			}
 		}
 		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{
+			Account:  p.account,
+			Binding:  r.Binding,
+			Pinned:   r.Requested,
+			Required: r.Required,
+			Observed: selection.Facts{
+				Model:            fact(r.Requested.ModelID),
+				Effort:           fact(r.Requested.Effort),
+				Mode:             fact(r.Requested.Mode),
+				Connector:        connector,
+				ObservedAtMillis: 1,
+			},
+			IntentDigest:       r.IntentDigest,
+			EvidenceID:         "proof-" + r.Binding.Reservation.Identity.OperationID,
+			PreviousUserTurnID: r.PreviousUserTurnID,
+			PreviousReplyID:    r.PreviousReplyID,
+		}}, nil
 	case browser.SendCommand:
 		p.sends++
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+		return browser.SentReply{
+			Binding:        r.Binding,
+			VerificationID: r.Verification.EvidenceID,
+			Status:         "submitted",
+		}, nil
 	case browser.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
+		e := browser.Observation{
+			Binding:          r.Binding,
+			Sequence:         r.AfterSequence + 1,
+			ObservedAtMillis: 1,
+			UserTurnID:       "user-" + r.Binding.Reservation.Identity.TurnID,
+			ReplyID:          "reply-" + r.Binding.Reservation.Identity.TurnID,
+		}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -224,8 +317,8 @@ type chatFixture struct {
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
 	live     *turncap.Capability
-	facade   *conversationapi.Server
-	shared   *conversationapi.Turns
+	facade   *conversationpeer.Server
+	shared   *conversationpeer.Turns
 	records  *chatJournal
 	physical *chatPhysical
 	// minted holds every identity the service asked for.
@@ -247,12 +340,18 @@ func (h held) Send(ctx context.Context) error {
 }
 
 func (h held) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.ID, DeadlineMillis: deadline})
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{
+		Handle:         h.ID,
+		DeadlineMillis: deadline,
+	})
 	return err
 }
 
 func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
-	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.ID, After: after})
+	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{
+		Handle: h.ID,
+		After:  after,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +375,10 @@ func (h held) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h held) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.ID, ResultID: resultID})
+	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+		Handle:   h.ID,
+		ResultID: resultID,
+	})
 	return err
 }
 
@@ -291,19 +393,24 @@ func (f *chatFixture) get(id string) (held, error) {
 	if err != nil {
 		return held{}, err
 	}
-	return held{ID: id, Binding: out.Binding, turns: f.turns, live: f.live}, nil
+	return held{
+		ID:      id,
+		Binding: out.Binding,
+		turns:   f.turns,
+		live:    f.live,
+	}, nil
 }
 
 // staged is a turn that the contract admits beside the wire and does not queue.
-func (f *chatFixture) staged(t *testing.T, input conversationapi.Input) *conversationapi.Handle {
+func (f *chatFixture) staged(t *testing.T, input conversationpeer.Input) *conversationpeer.Handle {
 	t.Helper()
 	ctx := context.Background()
 	admitted, err := f.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
-	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversationapi.SendCurrent) error {
-		return current.WithCurrent(ctx, func(*conversationapi.Binding) error { return nil })
+	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversationpeer.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversationpeer.Binding) error { return nil })
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -339,18 +446,31 @@ func newChatFixture(t *testing.T, choose ...func(*turncap.Deps)) *chatFixture {
 
 func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Deps)) *chatFixture {
 	t.Helper()
-	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
 	physical := &chatPhysical{}
-	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatClock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{
+		ProfileID:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, physical, chatClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, resultrepo.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             holder,
+		Journal:          records,
+		Browser:          adapter,
+		Results:          retained,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,22 +483,62 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, ch
 			return id, err
 		}
 	})
-	live, turns, err := newTurns(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
+	live, turns, err := newTurns(service, wire.Context{
+		ProfileId:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, "owner", choose...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversationapi.New(service)
+	facade := conversationpeer.New(service)
 	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversationapi.NewTurns(live), records: records, physical: physical}
+	return &chatFixture{
+		opened:   opened,
+		methods:  methods,
+		turns:    turns,
+		live:     live,
+		minted:   minted,
+		facade:   facade,
+		shared:   conversationpeer.NewTurns(live),
+		records:  records,
+		physical: physical,
+	}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
-	chosen := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
+	chosen := wire.BrowserSelection{
+		Provider:     "farol",
+		Alias:        "chatgpt",
+		AccountId:    "controlled-account",
+		ModelId:      "controlled-model",
+		Effort:       "low",
+		Mode:         "standard",
+		ToolsEnabled: tools,
+	}
 	if tools {
 		chosen.ConnectorId = "connector"
 		chosen.ConnectorGrantId = "grant"
 	}
-	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: chosen, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: chosen}}
+	return wire.ChatCreate{
+		Required: wire.BrowserRequiredControls{
+			Model:     true,
+			Effort:    true,
+			Mode:      true,
+			Connector: tools,
+		},
+		SessionId: "session",
+		Prompt:    "Controlled useful conversation",
+		Selection: chosen,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      strings.Repeat("a", 64),
+			TranslationId:     "configured",
+			Resolved:          chosen,
+		},
+	}
 }
 
 // admitted creates a turn over the wire, sends it and reads it until its first
@@ -448,7 +608,7 @@ func (f *chatFixture) finish(t *testing.T, h held) *conversation.Result {
 func (f *chatFixture) retained() int {
 	n := 0
 	for _, id := range *f.minted {
-		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, capability.ErrHandleRefused) {
+		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, capabilityport.ErrHandleRefused) {
 			n++
 		}
 	}
@@ -477,10 +637,10 @@ type chatStartFixture struct {
 // recordedConsent keeps the captures that the consent beneath it made.
 type recordedConsent struct {
 	turncap.Consent
-	captured []capability.CapturedModel
+	captured []capabilityport.CapturedModel
 }
 
-func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (r *recordedConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	captured, err := r.Consent.Capture(ctx, cmd)
 	if captured != nil {
 		r.captured = append(r.captured, captured)
@@ -491,7 +651,7 @@ func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureMod
 // recordedModels keeps every mapping the consent asked for, with the approval and
 // the observation it asked under. The first of a capture is what it keeps.
 type recordedModels struct {
-	client.BrowserModels
+	clientport.BrowserModels
 	mutex sync.Mutex
 	asked []correlation
 }
@@ -499,10 +659,10 @@ type recordedModels struct {
 type correlation struct {
 	approval    account.Approval
 	observation approval.AccountObservation
-	model       client.BrowserModel
+	model       clientport.BrowserModel
 }
 
-func (r *recordedModels) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
+func (r *recordedModels) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (clientport.BrowserModel, error) {
 	out, err := r.BrowserModels.Correlate(capture, granted, observation, nowMillis)
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
@@ -538,8 +698,12 @@ func newChatStartFixture(t *testing.T, choose ...func(*turncap.Deps)) *chatStart
 
 func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Deps)) *chatStartFixture {
 	t.Helper()
-	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}, models: &recordedModels{BrowserModels: model.Client{}}}
-	choose = append([]func(*turncap.Deps){func(d *turncap.Deps) { d.Consent = consent.New(f.models) }}, choose...)
+	f := &chatStartFixture{
+		clock:    &accountClock{now: 1},
+		consents: &recordedConsent{},
+		models:   &recordedModels{BrowserModels: modelclient.Client{}},
+	}
+	choose = append([]func(*turncap.Deps){func(d *turncap.Deps) { d.Consent = consentcap.New(f.models) }}, choose...)
 	choose = append(choose, func(d *turncap.Deps) {
 		d.Clock = f.clock
 		f.consents.Consent, d.Consent = d.Consent, f.consents
@@ -558,8 +722,21 @@ func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gat
 func chatStartInput() wire.ChatStart {
 	started := startModel()
 	observed := accountSnapshot()
-	return wire.ChatStart{SessionId: "session", Prompt: "Controlled ordinary first turn", Policy: started.Policy, Profiles: started.Profiles, Requested: started.Requested, ConfirmedPrincipalKey: observed.PrincipalKey,
-		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: envelope.Decimal(observed.ObservedAtMillis), ExpiresAtMillis: envelope.Decimal(observed.ExpiresAtMillis)}}
+	return wire.ChatStart{
+		SessionId:             "session",
+		Prompt:                "Controlled ordinary first turn",
+		Policy:                started.Policy,
+		Profiles:              started.Profiles,
+		Requested:             started.Requested,
+		ConfirmedPrincipalKey: observed.PrincipalKey,
+		Observation: wire.BrowserAccountObservation{
+			State:            observed.State,
+			Source:           observed.Source,
+			PrincipalKey:     observed.PrincipalKey,
+			ObservedAtMillis: envelope.Decimal(observed.ObservedAtMillis),
+			ExpiresAtMillis:  envelope.Decimal(observed.ExpiresAtMillis),
+		},
+	}
 }
 
 func (f *chatStartFixture) effects() [4]int {
@@ -592,7 +769,14 @@ func (f *chatStartFixture) prepare(t *testing.T, h wire.ChatHandle) held {
 }
 
 func chatStartFollowInput(started wire.ChatStarted, previous wire.ChatHandle) wire.ChatCreate {
-	return wire.ChatCreate{SessionId: previous.Binding.SessionId, PreviousHandle: &previous.HandleId, Prompt: "Controlled ordinary follow-up", Required: started.Required, Selection: started.Selection, Resolution: started.Resolution}
+	return wire.ChatCreate{
+		SessionId:      previous.Binding.SessionId,
+		PreviousHandle: &previous.HandleId,
+		Prompt:         "Controlled ordinary follow-up",
+		Required:       started.Required,
+		Selection:      started.Selection,
+		Resolution:     started.Resolution,
+	}
 }
 
 func (f *chatStartFixture) follow(t *testing.T, started wire.ChatStarted, operation string) wire.ChatHandle {
@@ -666,7 +850,11 @@ func (f *chatFixture) callContext(ctx context.Context, t *testing.T, method, ope
 	if !exists || route.Handle == nil {
 		t.Fatal("compound Chat wire route missing", method)
 	}
-	return route.Handle(ctx, envelope.Request{RequestID: "chat-start-test", OperationID: operation, Body: raw})
+	return route.Handle(ctx, envelope.Request{
+		RequestID:   "chat-start-test",
+		OperationID: operation,
+		Body:        raw,
+	})
 }
 
 // countdownContext stays live for a fixed number of Err observations and is
@@ -722,18 +910,47 @@ func publishedResolution(t *testing.T, w wire.BrowserResolution) selection.Model
 }
 
 // published is a turn that the contract admits beside the wire.
-func published(t *testing.T, b conversationapi.Binding) conversationapi.Input {
+func published(t *testing.T, b conversationpeer.Binding) conversationpeer.Input {
 	t.Helper()
 	w := chatInput(false)
-	return conversationapi.Input{Binding: b, Required: conversationapi.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversationapi.Selection(picked(t, w.Selection)), Resolution: beside(publishedResolution(t, w.Resolution)), Prompt: w.Prompt}
+	return conversationpeer.Input{
+		Binding: b,
+		Required: conversationpeer.RequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		Selection:  conversationpeer.Selection(picked(t, w.Selection)),
+		Resolution: beside(publishedResolution(t, w.Resolution)),
+		Prompt:     w.Prompt,
+	}
 }
 
-func beside(r selection.ModelResolution) conversationapi.ModelResolution {
-	return conversationapi.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversationapi.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+func beside(r selection.ModelResolution) conversationpeer.ModelResolution {
+	return conversationpeer.ModelResolution{
+		RequestedAlias:    r.RequestedAlias,
+		RequestedExecutor: r.RequestedExecutor,
+		RequestedEffort:   r.RequestedEffort,
+		RequestedMode:     r.RequestedMode,
+		Resolved:          conversationpeer.Selection(r.Resolved),
+		ConfigSHA256:      r.ConfigSHA256,
+		TranslationID:     r.TranslationID,
+	}
 }
 
-func contracted(b turn.TurnBinding) conversationapi.Binding {
-	return conversationapi.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func contracted(b turn.TurnBinding) conversationpeer.Binding {
+	return conversationpeer.Binding{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+		TaskID:            b.TaskID,
+		TaskEpoch:         b.TaskEpoch,
+		ParticipantID:     b.ParticipantID,
+		TurnID:            b.TurnID,
+		OperationID:       b.OperationID,
+		TurnGeneration:    b.TurnGeneration,
+	}
 }
 
 func finishTurn(t *testing.T, h held) *conversation.Result {
@@ -835,7 +1052,10 @@ func decoded[T any](t *testing.T, out *envelope.Outcome, err error) T {
 
 func step(t *testing.T, f *chatFixture, operation string, h wire.ChatHandle) {
 	t.Helper()
-	out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: soon()})
+	out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{
+		HandleId:       h.HandleId,
+		DeadlineMillis: soon(),
+	})
 	decoded[wire.Empty](t, out, err)
 }
 
@@ -863,12 +1083,32 @@ func TestTheMethodsAndWhichRunBeside(t *testing.T) {
 // bodies are admitted bodies of every method that names a turn.
 func bodies() map[string]func(handle string) any {
 	return map[string]func(handle string) any{
-		"observe":    func(id string) any { return wire.ChatAction{HandleId: id, DeadlineMillis: soon()} },
-		"result.ack": func(id string) any { return wire.ChatResultAck{HandleId: id, ResultId: "result"} },
-		"frame.ack":  func(id string) any { return wire.ChatFrameAck{HandleId: id, Sequence: "1"} },
-		"state":      func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
-		"result":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
-		"events":     func(id string) any { return wire.ChatEventsRequest{HandleId: id, AfterSequence: "0"} },
+		"observe": func(id string) any {
+			return wire.ChatAction{
+				HandleId:       id,
+				DeadlineMillis: soon(),
+			}
+		},
+		"result.ack": func(id string) any {
+			return wire.ChatResultAck{
+				HandleId: id,
+				ResultId: "result",
+			}
+		},
+		"frame.ack": func(id string) any {
+			return wire.ChatFrameAck{
+				HandleId: id,
+				Sequence: "1",
+			}
+		},
+		"state":  func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
+		"result": func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
+		"events": func(id string) any {
+			return wire.ChatEventsRequest{
+				HandleId:      id,
+				AfterSequence: "0",
+			}
+		},
 	}
 }
 
@@ -890,7 +1130,11 @@ func TestEnvelopesAndUnknownHandlesAreRefused(t *testing.T) {
 		for name, c := range map[string]struct {
 			operation string
 			body      any
-		}{"operation": {wrong, body(h.HandleId)}, "handle": {right, body("unowned")}, "shape": {right, map[string]string{"unexpected": "x"}}} {
+		}{
+			"operation": {wrong, body(h.HandleId)},
+			"handle":    {right, body("unowned")},
+			"shape":     {right, map[string]string{"unexpected": "x"}},
+		} {
 			out, err := f.call(t, "chat.conversation."+method, c.operation, c.body)
 			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 {
 				t.Fatal(method, name, out, err)

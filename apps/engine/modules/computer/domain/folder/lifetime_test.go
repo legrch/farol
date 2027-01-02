@@ -7,8 +7,9 @@ import (
 
 func TestEitherClockEndsIt(t *testing.T) {
 	for name, one := range map[string]struct {
-		monotonic, wall time.Duration
-		want            bool
+		monotonic time.Duration
+		wall      time.Duration
+		want      bool
 	}{
 		"both left":         {time.Second, time.Second, false},
 		"the machine slept": {time.Second, 0, true},

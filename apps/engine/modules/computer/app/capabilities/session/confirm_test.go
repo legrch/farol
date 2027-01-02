@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
@@ -20,14 +20,14 @@ type leaveHook struct {
 
 // homeProbe reports the held admissions at the composition read.
 type homeProbe struct {
-	client.ConnectorHome
+	clientport.ConnectorHome
 	admission *fake.Admission
 	held      []int
 }
 
 func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
 	confirm := func(handle SlotHandle, execution identity.Execution) error {
 		return h.service.confirmMutationSlot(context.Background(), handle, execution)
@@ -71,13 +71,16 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 		"closing":           func(h *harness, _ *Slot[parts]) { h.service.current.closing = true },
 		"startup uncertain": func(h *harness, _ *Slot[parts]) { h.service.current.startupUncertain = true },
 		"no current slot":   func(h *harness, _ *Slot[parts]) { h.service.current = nil },
-		"no write owner":    func(h *harness, _ *Slot[parts]) { h.ports.composition = client.ConnectorComposition{} },
+		"no write owner":    func(h *harness, _ *Slot[parts]) { h.ports.composition = clientport.ConnectorComposition{} },
 		"foreign write owner": func(h *harness, _ *Slot[parts]) {
-			h.ports.composition = client.ConnectorComposition{Write: true, Foreign: true}
+			h.ports.composition = clientport.ConnectorComposition{
+				Write:   true,
+				Foreign: true,
+			}
 		},
 	} {
 		h := newHarness(t)
-		h.ports.composition = client.ConnectorComposition{Write: true}
+		h.ports.composition = clientport.ConnectorComposition{Write: true}
 		slot := h.openedWith("first", mutationExecution)
 		arrange(h, slot)
 		if err := h.service.confirmMutationSlot(context.Background(), slot, mutationExecution); !errors.Is(err, errUnavailable) {
@@ -90,7 +93,7 @@ func TestConfirmMutationSlotRefusesAnUnusableSlot(t *testing.T) {
 // refused even when its binding and execution equal the new slot's.
 func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
 	old := h.openedWith("first", mutationExecution)
 	if _, err := h.close("close", nil); err != nil {
 		t.Fatal(err)
@@ -115,8 +118,11 @@ func TestConfirmMutationSlotRefusesTheClosedSlotAfterReopen(t *testing.T) {
 // which is released on return, whatever the answer.
 func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
-	probe := &homeProbe{ConnectorHome: h.ports, admission: h.admission}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
+	probe := &homeProbe{
+		ConnectorHome: h.ports,
+		admission:     h.admission,
+	}
 	hook := &leaveHook{Admission: h.admission}
 	d := h.dependencies(h.lifetime, func() {})
 	d.Home, d.Admission = probe, hook
@@ -124,8 +130,15 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slot := service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
-	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: mutationExecution}
+	slot := service.install(slotSpec[parts]{
+		Guard:      guardDouble{h.calls},
+		Owner:      h.owner,
+		Attachment: parts{"first"},
+	})
+	slot.opened = connector.Opened{
+		Endpoint:  h.transport.endpoint,
+		Execution: mutationExecution,
+	}
 	slot.startupUncertain = false
 	// Another holder closes the slot the moment the admission is released: a
 	// comparison made after Leave would see it.
@@ -149,13 +162,16 @@ func TestConfirmMutationSlotComparesUnderTheAdmission(t *testing.T) {
 
 func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
 	confirm := func(ctx context.Context) error { return h.service.confirmMutationSlot(ctx, slot, mutationExecution) }
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	var nilContext context.Context
-	for name, ctx := range map[string]context.Context{"cancelled": ended, "nil": nilContext} {
+	for name, ctx := range map[string]context.Context{
+		"cancelled": ended,
+		"nil":       nilContext,
+	} {
 		if err := confirm(ctx); !errors.Is(err, errUnavailable) {
 			t.Fatal(name, "context admitted", err)
 		}
@@ -185,7 +201,15 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 	}
 }
 
-var mutationExecution = identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var mutationExecution = identity.Execution{
+	OwnerID:       "owner",
+	SessionID:     "session",
+	TaskID:        "task",
+	TaskEpoch:     "1",
+	ParticipantID: "participant",
+	TurnID:        "turn",
+	Generation:    "1",
+}
 
 func (a *leaveHook) Leave() {
 	a.Admission.Leave()
@@ -194,7 +218,7 @@ func (a *leaveHook) Leave() {
 	}
 }
 
-func (p *homeProbe) Composition() client.ConnectorComposition {
+func (p *homeProbe) Composition() clientport.ConnectorComposition {
 	enters, leaves := p.admission.Counts()
 	p.held = append(p.held, enters-leaves)
 	return p.ConnectorHome.Composition()
@@ -212,13 +236,19 @@ func (h *harness) openedWith(name string, execution identity.Execution) *Slot[pa
 // one does not become a handle.
 func TestConfirmationNamesItsOwnSlot(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
-	if err := (Confirmation[parts]{Sessions: h.service, Slot: slot}).Confirm(context.Background(), mutationExecution); err != nil {
+	if err := (Confirmation[parts]{
+		Sessions: h.service,
+		Slot:     slot,
+	}).Confirm(context.Background(), mutationExecution); err != nil {
 		t.Fatal("exact slot refused", err)
 	}
 	for _, other := range []*Slot[parts]{nil, {}} {
-		if err := (Confirmation[parts]{Sessions: h.service, Slot: other}).Confirm(context.Background(), mutationExecution); err == nil {
+		if err := (Confirmation[parts]{
+			Sessions: h.service,
+			Slot:     other,
+		}).Confirm(context.Background(), mutationExecution); err == nil {
 			t.Fatal("another slot was confirmed", other)
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -37,7 +37,10 @@ func (JSONDecoder) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 		if !ok || !codeOK {
 			return invalid, errInvalid
 		}
-		return codex.RuntimeCatalogue{Status: "unavailable", Code: code}, nil
+		return codex.RuntimeCatalogue{
+			Status: "unavailable",
+			Code:   code,
+		}, nil
 	case "ready":
 		o, ok = object(o, "status", "source", "scope", "observedAt", "models")
 		if !ok || o["source"] != "model/list" {
@@ -59,7 +62,13 @@ func (JSONDecoder) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 		if !ok || len(models) > 2000 {
 			return invalid, errInvalid
 		}
-		out := codex.RuntimeCatalogue{Status: "ready", Source: "model/list", Scope: scope, ObservedAt: int64(observed), Models: make([]codex.RuntimeModel, 0, len(models))}
+		out := codex.RuntimeCatalogue{
+			Status:     "ready",
+			Source:     "model/list",
+			Scope:      scope,
+			ObservedAt: int64(observed),
+			Models:     make([]codex.RuntimeModel, 0, len(models)),
+		}
 		for _, value := range models {
 			m, ok := object(value, "id", "model", "displayName", "hidden", "supportedEfforts", "defaultEffort")
 			if !ok {
@@ -74,7 +83,14 @@ func (JSONDecoder) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 			if !idOK || !modelOK || !catalogueASCII(model, 120, true) || !displayOK || !hiddenOK || !effortsOK || len(efforts) > 32 || !defOK || def != nil && !catalogueASCII(*def, 40, false) {
 				return invalid, errInvalid
 			}
-			runtime := codex.RuntimeModel{ID: id, Model: model, DisplayName: display, Hidden: hidden, DefaultEffort: def, SupportedEfforts: make([]string, 0, len(efforts))}
+			runtime := codex.RuntimeModel{
+				ID:               id,
+				Model:            model,
+				DisplayName:      display,
+				Hidden:           hidden,
+				DefaultEffort:    def,
+				SupportedEfforts: make([]string, 0, len(efforts)),
+			}
 			for _, value := range efforts {
 				effort, ok := value.(string)
 				if !ok || !catalogueASCII(effort, 40, false) {
@@ -176,4 +192,4 @@ func readCatalogueValue(d *json.Decoder, depth int) (any, error) {
 	return nil, errInvalid
 }
 
-var _ client.TaskModelCatalogueDecoder = JSONDecoder{}
+var _ clientport.TaskModelCatalogueDecoder = JSONDecoder{}

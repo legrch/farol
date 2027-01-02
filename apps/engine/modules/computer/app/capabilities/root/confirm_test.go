@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -17,9 +17,9 @@ import (
 // opening doubles the ports of the session that one Open asks. The root under
 // test is its claim set and journal.
 type opening struct {
-	capability.ConnectorParticipant
-	client.ConnectorObserver[*Parts[methods]]
-	slot  *session.Slot[*Parts[methods]]
+	capabilityport.ConnectorParticipant
+	clientport.ConnectorObserver[*Parts[methods]]
+	slot  *sessioncap.Slot[*Parts[methods]]
 	ended []string
 }
 
@@ -38,19 +38,27 @@ func (*opening) SettingsCurrent(context.Context, identity.Publication) error {
 }
 func (*opening) RefreshApproval(context.Context) error { return nil }
 func (*opening) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
-	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1})
+	return inspect(&authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 1,
+	})
 }
 func (*opening) HoldPublication(run func() error) error { return run() }
 func (*opening) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	return run(context.WithoutCancel(ctx))
 }
-func (*opening) Identity() client.ConnectorIdentity {
-	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend"}
+func (*opening) Identity() clientport.ConnectorIdentity {
+	return clientport.ConnectorIdentity{
+		BuildID:           "build",
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
 }
-func (*opening) Composition() client.ConnectorComposition {
-	return client.ConnectorComposition{Write: true}
+func (*opening) Composition() clientport.ConnectorComposition {
+	return clientport.ConnectorComposition{Write: true}
 }
-func (*opening) Ledger() repo.ConnectorLedger          { return nil }
+func (*opening) Ledger() repoport.ConnectorLedger      { return nil }
 func (*opening) NewID() (string, error)                { return "id", nil }
 func (*opening) ValidLifecycleRoot(string) bool        { return true }
 func (*opening) ValidEndpoint(connector.Endpoint) bool { return true }
@@ -58,25 +66,28 @@ func (*opening) ValidOpened(connector.Opened) bool     { return true }
 func (*opening) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 	return nil, nil
 }
-func (*opening) Guard(connector.Host, identity.Publication, uint64) (*Parts[methods], capability.ConnectorRevocation) {
+func (*opening) Guard(connector.Host, identity.Publication, uint64) (*Parts[methods], capabilityport.ConnectorRevocation) {
 	return &Parts[methods]{}, revocation{}
 }
-func (o *opening) Owner(*Parts[methods], capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (o *opening) Owner(*Parts[methods], capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
 	return o, nil
 }
-func (o *opening) Route(_ *Parts[methods], slot *session.Slot[*Parts[methods]], _ connector.ExecutionCeiling) error {
+func (o *opening) Route(_ *Parts[methods], slot *sessioncap.Slot[*Parts[methods]], _ connector.ExecutionCeiling) error {
 	o.slot = slot
 	return nil
 }
-func (o *opening) Start(_ context.Context, _ *Parts[methods], binding identity.Binding) (client.ConnectorTransport, error) {
-	return &endpoint{of: o, binding: binding}, nil
+func (o *opening) Start(_ context.Context, _ *Parts[methods], binding identity.Binding) (clientport.ConnectorTransport, error) {
+	return &endpoint{
+		of:      o,
+		binding: binding,
+	}, nil
 }
 func (*opening) AttachRenewal(*Parts[methods])                {}
 func (*opening) DetachRenewal(*Parts[methods])                {}
 func (*opening) Renew(context.Context, *Parts[methods]) error { return nil }
 
 type endpoint struct {
-	client.ConnectorTransport
+	clientport.ConnectorTransport
 	of      *opening
 	binding identity.Binding
 }
@@ -100,19 +111,38 @@ func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, conn
 	t.Helper()
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	var sessions *session.Capability[*Parts[methods]]
+	var sessions *sessioncap.Capability[*Parts[methods]]
 	d.Claim = func(string) error { return nil }
-	d.Sessions = func() *session.Capability[*Parts[methods]] { return sessions }
+	d.Sessions = func() *sessioncap.Capability[*Parts[methods]] { return sessions }
 	c, o := New(d), &opening{}
 	var err error
-	sessions, err = session.New(session.Deps[*Parts[methods]]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
-		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
-		Clock: testClock{}, Timers: &fake.Timers{}, Root: rooted{c, o}, Unavailable: func() error { return context.Canceled },
-		Settings: o, Gate: o, Home: o, IDs: o, Codec: o, Parts: o, Journal: c, Observer: o})
+	sessions, err = sessioncap.New(sessioncap.Deps[*Parts[methods]]{
+		Client:      identity.ChatGPT,
+		Policy:      connector.LaunchPolicy,
+		Lifetime:    lifetime,
+		Cancel:      cancel,
+		Admission:   fake.NewAdmission(),
+		Clock:       testClock{},
+		Timers:      &fake.Timers{},
+		Root:        rooted{c, o},
+		Unavailable: func() error { return context.Canceled },
+		Settings:    o,
+		Gate:        o,
+		Home:        o,
+		IDs:         o,
+		Codec:       o,
+		Parts:       o,
+		Journal:     c,
+		Observer:    o,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := sessions.Open(context.Background(), connector.OpenCommand{OperationID: "open", RuntimeID: "runtime", ConnectorGeneration: "1"})
+	out, err := sessions.Open(context.Background(), connector.OpenCommand{
+		OperationID:         "open",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "1",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +154,10 @@ func TestConfirmNamesTheSlotItWasAskedFor(t *testing.T) {
 	if err := c.Confirm(o.slot)(context.Background(), out.Execution); err != nil {
 		t.Fatal("the slot of the request", err)
 	}
-	for name, other := range map[string]*session.Slot[*Parts[methods]]{"another slot": {}, "no slot": nil} {
+	for name, other := range map[string]*sessioncap.Slot[*Parts[methods]]{
+		"another slot": {},
+		"no slot":      nil,
+	} {
 		if c.Confirm(other)(context.Background(), out.Execution) == nil {
 			t.Fatal(name, "confirmed")
 		}

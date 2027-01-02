@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -26,16 +26,21 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 			}
 		}
 		r := New(directory, audit.Kept, clockAt(g.Now))
-		read := r.Read(repo.ReadParams{Labels: r.Labels()})
+		read := r.Read(repoport.ReadParams{Labels: r.Labels()})
 		// The second read answers from memory and must not differ.
-		if again := r.Read(repo.ReadParams{Labels: r.Labels()}); !reflect.DeepEqual(read, again) {
+		if again := r.Read(repoport.ReadParams{Labels: r.Labels()}); !reflect.DeepEqual(read, again) {
 			t.Fatal(name, "differs on the second read")
 		}
 		var want struct {
-			Entries                                                                                                  []any
-			CorruptLines, WriteFailures, DroppedEntries, UnmappedCodes, RejectedMetadata, UnrecordedUncertainEntries int64
-			RecentRejections                                                                                         []any
-			ReadIncomplete                                                                                           bool
+			Entries                    []any
+			CorruptLines               int64
+			WriteFailures              int64
+			DroppedEntries             int64
+			UnmappedCodes              int64
+			RejectedMetadata           int64
+			UnrecordedUncertainEntries int64
+			RecentRejections           []any
+			ReadIncomplete             bool
 		}
 		if err := json.Unmarshal(snapshot, &want); err != nil {
 			t.Fatal(err)

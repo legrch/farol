@@ -25,8 +25,20 @@ func TestTheCommandCarriesTheDesktopsFacts(t *testing.T) {
 		got.Facts.Tasks.Waiting != 2 || got.Facts.Tasks.Failed != 1 {
 		t.Fatalf("%+v", got)
 	}
-	counters := audit.Counters{UnmappedCodes: 1, WriteFailures: 2, DroppedEntries: 3, UnrecordedUncertainEntries: 4, RejectedMetadata: 5,
-		RecentRejections: []audit.Rejection{{Kind: "general.update", Issues: []audit.Issue{{Path: "target", Code: "custom"}}}}}
+	counters := audit.Counters{
+		UnmappedCodes:              1,
+		WriteFailures:              2,
+		DroppedEntries:             3,
+		UnrecordedUncertainEntries: 4,
+		RejectedMetadata:           5,
+		RecentRejections: []audit.Rejection{{
+			Kind: "general.update",
+			Issues: []audit.Issue{{
+				Path: "target",
+				Code: "custom",
+			}},
+		}},
+	}
 	if !reflect.DeepEqual(got.Counters, counters) || len(got.Active) != 1 {
 		t.Fatalf("%+v %v", got.Counters, got.Active)
 	}
@@ -60,7 +72,11 @@ func TestExportPublishesOnlyARequest(t *testing.T) {
 		t.Fatal("no request", receipt, request, err)
 	}
 	receipt, request, err := export(context.Background(), body(nil))
-	if !request || err != nil || receipt != (wire.SupportExportResponse{FileName: "support.json", Bytes: 7, Sha256: strings.Repeat("c", 64)}) || len(p.seen) != 1 || p.seen[0].Target != "/chosen/support.json" {
+	if !request || err != nil || receipt != (wire.SupportExportResponse{
+		FileName: "support.json",
+		Bytes:    7,
+		Sha256:   strings.Repeat("c", 64),
+	}) || len(p.seen) != 1 || p.seen[0].Target != "/chosen/support.json" {
 		t.Fatal("receipt", receipt, request, err)
 	}
 	refused := errors.New("refused")

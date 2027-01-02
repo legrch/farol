@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -33,27 +33,64 @@ type providerCodecBrowser struct {
 	waitAfterAccept bool
 }
 
-func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
-	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
+func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+	b := turn.Binding{
+		Reservation: r.Lease,
+		Document: turn.Document{
+			ProviderState:      turn.ProviderHome,
+			ViewID:             "fixture-view",
+			ViewGeneration:     r.Lease.Generation,
+			DocumentGeneration: r.Lease.Generation,
+		},
+	}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
 		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
-	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
+	return &clientport.PrepareResponse{
+		Binding:   b,
+		Saved:     saved,
+		Readiness: clientport.Ready,
+	}, nil
 }
 func (*providerCodecBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
-	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
-		ObservedAtMillis: 42,
-		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
-		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
-	}}, nil
+	return &browser.SendVerification{
+		Binding:            r.Binding,
+		Pinned:             r.Requested,
+		Required:           r.Required,
+		IntentDigest:       r.IntentDigest,
+		EvidenceID:         "fixture-verification-" + r.Binding.Reservation.Identity.OperationID,
+		PreviousUserTurnID: r.PreviousUserTurnID,
+		PreviousReplyID:    r.PreviousReplyID,
+		Observed: selection.Facts{
+			ObservedAtMillis: 42,
+			Model: selection.ControlFact{
+				Value:   "fixture-model",
+				Literal: "Fixture model",
+				Source:  selection.FactPublicControl,
+			},
+			Effort: selection.ControlFact{
+				Value:   "low",
+				Literal: "Low",
+				Source:  selection.FactPublicControl,
+			},
+		},
+	}, nil
 }
-func (b *providerCodecBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
+func (b *providerCodecBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
 	b.sends++
-	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
+	return &clientport.SendResponse{
+		Binding:        r.Binding,
+		VerificationID: r.Verification.EvidenceID,
+		Status:         clientport.Submitted,
+	}, nil
 }
 func (b *providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
-	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
+	e := browser.Observation{
+		Binding:    r.Binding,
+		Sequence:   r.AfterSequence + 1,
+		UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID,
+	}
 	if b.waitAfterAccept && r.AfterSequence == 1 {
 		e.Kind = browser.AwaitingOwner
 		return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
@@ -79,7 +116,7 @@ func (b *providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.Obser
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capabilityport.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -89,12 +126,33 @@ func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capabilit
 	}
 	tab := &providerCodecBrowser{}
 	routes := &pages{Browser: tab}
-	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		Browser:          routes,
+		Results:          &exactResults{},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[s] = routes
-	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := conversation.Input{
+		Binding: binding(),
+		Required: selection.RequiredControls{
+			Model:  true,
+			Effort: true,
+		},
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "fixture-account",
+			ModelID:   "fixture-model",
+			Effort:    "low",
+		},
+		Prompt: codecFixturePrompt,
+	}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +183,7 @@ func codecRoundtrip(t *testing.T, r *Repo, p *physicalFixture) record {
 	return stored
 }
 
-func completeCodecConversation(t *testing.T, c capability.LiveConversation) {
+func completeCodecConversation(t *testing.T, c capabilityport.LiveConversation) {
 	t.Helper()
 	ctx := context.Background()
 	// Accepted was already observed; delta, completion and quiescence follow.
@@ -158,7 +216,10 @@ func TestJournalReadsDeltaAfterAwaitingOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := journal.Scope{ProfileID: scope.ProfileID, BackendGeneration: "next"}
+	next := journal.Scope{
+		ProfileID:         scope.ProfileID,
+		BackendGeneration: "next",
+	}
 	reader, err := successorFixture(p, proof, next, r.owner.limits)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +273,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal("bound acceptance changed provider identity")
 	}
 	changedFollow := stored
-	changedFollow.Writes = append([]repo.JournalWrite(nil), stored.Writes...)
+	changedFollow.Writes = append([]repoport.JournalWrite(nil), stored.Writes...)
 	changedFollow.Writes[len(changedFollow.Writes)-1].Entry.After.Binding.Document.ConversationID = "other-provider-cid"
 	assertInvalidProviderRecord(t, changedFollow, r.owner.limits)
 	completeCodecConversation(t, second)
@@ -241,33 +302,33 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 		t.Fatal(err)
 	}
 	original := codecRoundtrip(t, r, p)
-	cases := map[string]func(*repo.JournalEntry){
-		"view":                func(e *repo.JournalEntry) { e.After.Binding.Document.ViewID = "other-view" },
-		"view-generation":     func(e *repo.JournalEntry) { e.After.Binding.Document.ViewGeneration++ },
-		"document-generation": func(e *repo.JournalEntry) { e.After.Binding.Document.DocumentGeneration++ },
-		"slot":                func(e *repo.JournalEntry) { e.After.Binding.Reservation.Ordinal++ },
-		"slot-generation":     func(e *repo.JournalEntry) { e.After.Binding.Reservation.Generation++ },
-		"backend":             func(e *repo.JournalEntry) { e.After.Binding.Reservation.BackendGeneration = "other-backend" },
-		"turn":                func(e *repo.JournalEntry) { e.After.Binding.Reservation.Identity.TurnID = "other-turn" },
-		"turn-generation":     func(e *repo.JournalEntry) { e.After.Binding.Reservation.Identity.Generation++ },
-		"reservation":         func(e *repo.JournalEntry) { e.After.Reservation.Generation++ },
-		"logical-identity":    func(e *repo.JournalEntry) { e.After.Identity.OperationID = "other-operation" },
-		"missing-cid":         func(e *repo.JournalEntry) { e.After.Binding.Document.ConversationID = "" },
-		"malformed-cid":       func(e *repo.JournalEntry) { e.After.Binding.Document.ConversationID = "invalid cid" },
-		"still-home":          func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = turn.ProviderHome },
-		"implicit-bound":      func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = "" },
-		"unknown-state":       func(e *repo.JournalEntry) { e.After.Binding.Document.ProviderState = "other" },
-		"not-accepted":        func(e *repo.JournalEntry) { e.After.Accepted = false },
-		"not-dispatched":      func(e *repo.JournalEntry) { e.After.SendIntent = false },
-		"phase":               func(e *repo.JournalEntry) { e.After.Phase = turn.Pending },
-		"result":              func(e *repo.JournalEntry) { e.After.HasResult = true },
-		"old-document":        func(e *repo.JournalEntry) { e.Before.Binding.Document.DocumentGeneration++ },
-		"changed-authority":   func(e *repo.JournalEntry) { e.Binding.TaskEpoch++ },
+	cases := map[string]func(*repoport.JournalEntry){
+		"view":                func(e *repoport.JournalEntry) { e.After.Binding.Document.ViewID = "other-view" },
+		"view-generation":     func(e *repoport.JournalEntry) { e.After.Binding.Document.ViewGeneration++ },
+		"document-generation": func(e *repoport.JournalEntry) { e.After.Binding.Document.DocumentGeneration++ },
+		"slot":                func(e *repoport.JournalEntry) { e.After.Binding.Reservation.Ordinal++ },
+		"slot-generation":     func(e *repoport.JournalEntry) { e.After.Binding.Reservation.Generation++ },
+		"backend":             func(e *repoport.JournalEntry) { e.After.Binding.Reservation.BackendGeneration = "other-backend" },
+		"turn":                func(e *repoport.JournalEntry) { e.After.Binding.Reservation.Identity.TurnID = "other-turn" },
+		"turn-generation":     func(e *repoport.JournalEntry) { e.After.Binding.Reservation.Identity.Generation++ },
+		"reservation":         func(e *repoport.JournalEntry) { e.After.Reservation.Generation++ },
+		"logical-identity":    func(e *repoport.JournalEntry) { e.After.Identity.OperationID = "other-operation" },
+		"missing-cid":         func(e *repoport.JournalEntry) { e.After.Binding.Document.ConversationID = "" },
+		"malformed-cid":       func(e *repoport.JournalEntry) { e.After.Binding.Document.ConversationID = "invalid cid" },
+		"still-home":          func(e *repoport.JournalEntry) { e.After.Binding.Document.ProviderState = turn.ProviderHome },
+		"implicit-bound":      func(e *repoport.JournalEntry) { e.After.Binding.Document.ProviderState = "" },
+		"unknown-state":       func(e *repoport.JournalEntry) { e.After.Binding.Document.ProviderState = "other" },
+		"not-accepted":        func(e *repoport.JournalEntry) { e.After.Accepted = false },
+		"not-dispatched":      func(e *repoport.JournalEntry) { e.After.SendIntent = false },
+		"phase":               func(e *repoport.JournalEntry) { e.After.Phase = turn.Pending },
+		"result":              func(e *repoport.JournalEntry) { e.After.HasResult = true },
+		"old-document":        func(e *repoport.JournalEntry) { e.Before.Binding.Document.DocumentGeneration++ },
+		"changed-authority":   func(e *repoport.JournalEntry) { e.Binding.TaskEpoch++ },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			changed := original
-			changed.Writes = append([]repo.JournalWrite(nil), original.Writes...)
+			changed.Writes = append([]repoport.JournalWrite(nil), original.Writes...)
 			mutate(&changed.Writes[len(changed.Writes)-1].Entry)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 		})
@@ -279,7 +340,7 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 			last.PreviousRevision, last.Revision = last.Revision, last.Revision+1
 			last.Entry.Before = last.Entry.After
 			last.Entry.After.Binding.Document.ConversationID = cid
-			changed.Writes = append(append([]repo.JournalWrite(nil), original.Writes...), last)
+			changed.Writes = append(append([]repoport.JournalWrite(nil), original.Writes...), last)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 		})
 	}
@@ -292,7 +353,7 @@ func TestHomeAcceptedCodecRejectsForgedBindingAndLifecycleChanges(t *testing.T) 
 			last := original.Writes[len(original.Writes)-1]
 			last.PreviousRevision, last.Revision = w.Revision, w.Revision+1
 			last.Entry.Before = w.Entry.After
-			changed.Writes = append(append([]repo.JournalWrite(nil), original.Writes[:n+1]...), last)
+			changed.Writes = append(append([]repoport.JournalWrite(nil), original.Writes[:n+1]...), last)
 			assertInvalidProviderRecord(t, changed, r.owner.limits)
 			return
 		}
@@ -351,7 +412,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capability, capability.ReadTurn, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, capabilityport.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -359,12 +420,33 @@ func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Cap
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: &providerCodecBrowser{}}
-	s, err := lifecycle.New(context.Background(), scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		Browser:          routes,
+		Results:          &exactResults{},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[s] = routes
-	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	i := conversation.Input{
+		Binding: binding(),
+		Required: selection.RequiredControls{
+			Model:  true,
+			Effort: true,
+		},
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "fixture-account",
+			ModelID:   "fixture-model",
+			Effort:    "low",
+		},
+		Prompt: codecFixturePrompt,
+	}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -407,7 +489,7 @@ func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
 	for _, scenario := range []string{"duplicate", "duplicate changed digest", "pending before", "wrong after", "invalid digest", "missing digest", "closed", "effect", "foreign binding", "admission reinterpreted"} {
 		t.Run(scenario, func(t *testing.T) {
 			bad := stored
-			bad.Writes = append([]repo.JournalWrite(nil), stored.Writes...)
+			bad.Writes = append([]repoport.JournalWrite(nil), stored.Writes...)
 			e := &bad.Writes[1].Entry
 			switch scenario {
 			case "duplicate", "duplicate changed digest":
@@ -462,7 +544,17 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	before, _ := q.Admit(identity(binding()), digest)
 	after, _ := q.Enqueue(identity(binding()))
-	old.Writes = append(old.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: binding(), Kind: "enqueue", Before: before, After: after}})
+	old.Writes = append(old.Writes, repoport.JournalWrite{
+		Scope:            scope,
+		PreviousRevision: 1,
+		Revision:         2,
+		Entry: repoport.JournalEntry{
+			Binding: binding(),
+			Kind:    "enqueue",
+			Before:  before,
+			After:   after,
+		},
+	})
 	encoded, err := encode(old, r.owner.limits)
 	if err != nil {
 		t.Fatal("old record rejected", err)
@@ -482,7 +574,17 @@ func TestResultPublicationCodecJoinsOnlyOriginalTerminalAndRetirement(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	publication := journal.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: journal.Root{Device: fixtureRoot.Device, Inode: fixtureRoot.Inode + 1, OwnerUID: fixtureRoot.OwnerUID}, Digest: [32]byte{7}, EncodedBytes: 1024}
+	publication := journal.ResultPublication{
+		Version: 1,
+		Root:    fixtureRoot,
+		StorageRoot: journal.Root{
+			Device:   fixtureRoot.Device,
+			Inode:    fixtureRoot.Inode + 1,
+			OwnerUID: fixtureRoot.OwnerUID,
+		},
+		Digest:       [32]byte{7},
+		EncodedBytes: 1024,
+	}
 	var terminal int
 	for n, write := range original.Writes {
 		if write.Entry.Kind == "finish" {
@@ -557,11 +659,29 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		Browser:          &providerCodecBrowser{},
+		Results:          &exactResults{},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := createOn(s, ctx, conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "a<b>&c\u2028ж", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}); err != nil {
+	if _, err := createOn(s, ctx, conversation.Input{
+		Binding:  binding(),
+		Required: selection.RequiredControls{Model: true},
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "a<b>&c\u2028ж",
+			ModelID:   "fixture-model",
+			Effort:    "low",
+		},
+		Prompt: codecFixturePrompt,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if string(p.raw) != want {
@@ -579,13 +699,45 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 // The list keeps an absent value absent and an empty one empty, omits a zero
 // publication only, and refuses a field the stored write does not have.
 func TestStoredWriteListShape(t *testing.T) {
-	publication := journal.ResultPublication{Version: 1, Root: journal.Root{Device: 2, Inode: 3, OwnerUID: 4}, StorageRoot: journal.Root{Device: 5, Inode: 6, OwnerUID: 7}, Digest: [32]byte{8}, EncodedBytes: 9}
-	full := repo.JournalWrite{Scope: scope, PreviousRevision: 10, Revision: 11, Entry: repo.JournalEntry{
-		Binding: binding(), Kind: "kind", Before: turn.Snapshot{LastSequence: 12}, After: turn.Snapshot{LastSequence: 13},
-		IntentDigest: "digest", CallID: "call", Effect: "effect", Closed: true,
-		Quiescence: turn.QuiescenceEvidence{ResultID: "quiet"}, Disposal: turn.DisposalEvidence{ResultID: "disposed"}, ResultPublication: publication,
-	}}
-	for name, list := range map[string]writeList{"absent": nil, "empty": {}, "full": {full}, "unpublished": {{Scope: scope}}} {
+	publication := journal.ResultPublication{
+		Version: 1,
+		Root: journal.Root{
+			Device:   2,
+			Inode:    3,
+			OwnerUID: 4,
+		},
+		StorageRoot: journal.Root{
+			Device:   5,
+			Inode:    6,
+			OwnerUID: 7,
+		},
+		Digest:       [32]byte{8},
+		EncodedBytes: 9,
+	}
+	full := repoport.JournalWrite{
+		Scope:            scope,
+		PreviousRevision: 10,
+		Revision:         11,
+		Entry: repoport.JournalEntry{
+			Binding:           binding(),
+			Kind:              "kind",
+			Before:            turn.Snapshot{LastSequence: 12},
+			After:             turn.Snapshot{LastSequence: 13},
+			IntentDigest:      "digest",
+			CallID:            "call",
+			Effect:            "effect",
+			Closed:            true,
+			Quiescence:        turn.QuiescenceEvidence{ResultID: "quiet"},
+			Disposal:          turn.DisposalEvidence{ResultID: "disposed"},
+			ResultPublication: publication,
+		},
+	}
+	for name, list := range map[string]writeList{
+		"absent":      nil,
+		"empty":       {},
+		"full":        {full},
+		"unpublished": {{Scope: scope}},
+	} {
 		raw, err := json.Marshal(list)
 		if err != nil {
 			t.Fatal(err)
@@ -635,9 +787,9 @@ type unsentCodecBrowser struct {
 	unsent bool
 }
 
-func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
+func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
 	if b.unsent {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	return b.providerCodecBrowser.Prepare(r)
 }
@@ -653,12 +805,33 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	}
 	tab := &unsentCodecBrowser{unsent: true}
 	routes := &pages{Browser: tab}
-	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		Browser:          routes,
+		Results:          &exactResults{},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[s] = routes
-	input := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	input := conversation.Input{
+		Binding: binding(),
+		Required: selection.RequiredControls{
+			Model:  true,
+			Effort: true,
+		},
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "fixture-account",
+			ModelID:   "fixture-model",
+			Effort:    "low",
+		},
+		Prompt: codecFixturePrompt,
+	}
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
@@ -691,22 +864,39 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 // Only the pending preparation of the same turn gives way, and only to its cancel.
 func TestNoOtherWriteTakesTheLastOnesPlace(t *testing.T) {
 	before := turn.Snapshot{Phase: turn.Pending}
-	reserve := repo.JournalWrite{PreviousRevision: 2, Revision: 3, Entry: repo.JournalEntry{Binding: binding(), Kind: "reserve", Effect: "prepare", Before: before}}
-	cancel := repo.JournalWrite{PreviousRevision: 2, Revision: 3, Entry: repo.JournalEntry{Binding: binding(), Kind: "cancel", Before: before}}
-	if !undoes([]repo.JournalWrite{reserve}, cancel) || undoes(nil, cancel) {
+	reserve := repoport.JournalWrite{
+		PreviousRevision: 2,
+		Revision:         3,
+		Entry: repoport.JournalEntry{
+			Binding: binding(),
+			Kind:    "reserve",
+			Effect:  "prepare",
+			Before:  before,
+		},
+	}
+	cancel := repoport.JournalWrite{
+		PreviousRevision: 2,
+		Revision:         3,
+		Entry: repoport.JournalEntry{
+			Binding: binding(),
+			Kind:    "cancel",
+			Before:  before,
+		},
+	}
+	if !undoes([]repoport.JournalWrite{reserve}, cancel) || undoes(nil, cancel) {
 		t.Fatal("the preparation does not give way")
 	}
-	for name, change := range map[string]func(last, w *repo.JournalWrite){
-		"a send":        func(last, _ *repo.JournalWrite) { last.Entry.Kind, last.Entry.Effect = "dispatch", "send" },
-		"no intent":     func(last, _ *repo.JournalWrite) { last.Entry.Effect = "" },
-		"another kind":  func(_, w *repo.JournalWrite) { w.Entry.Kind = "prepared" },
-		"another turn":  func(_, w *repo.JournalWrite) { w.Entry.Binding.TurnID = "other" },
-		"another state": func(_, w *repo.JournalWrite) { w.Entry.Before.Reserved = true },
-		"the next one":  func(_, w *repo.JournalWrite) { w.PreviousRevision, w.Revision = 3, 4 },
+	for name, change := range map[string]func(last, w *repoport.JournalWrite){
+		"a send":        func(last, _ *repoport.JournalWrite) { last.Entry.Kind, last.Entry.Effect = "dispatch", "send" },
+		"no intent":     func(last, _ *repoport.JournalWrite) { last.Entry.Effect = "" },
+		"another kind":  func(_, w *repoport.JournalWrite) { w.Entry.Kind = "prepared" },
+		"another turn":  func(_, w *repoport.JournalWrite) { w.Entry.Binding.TurnID = "other" },
+		"another state": func(_, w *repoport.JournalWrite) { w.Entry.Before.Reserved = true },
+		"the next one":  func(_, w *repoport.JournalWrite) { w.PreviousRevision, w.Revision = 3, 4 },
 	} {
 		last, w := reserve, cancel
 		change(&last, &w)
-		if undoes([]repo.JournalWrite{last}, w) {
+		if undoes([]repoport.JournalWrite{last}, w) {
 			t.Error(name)
 		}
 	}
@@ -721,7 +911,20 @@ func unknownSendRecord(t *testing.T) record {
 	b := binding()
 	appendWrite := func(kind string, before, after turn.Snapshot, effect, intent string) {
 		n := uint64(len(value.Writes))
-		value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: repo.JournalEntry{Binding: b, Kind: journal.Kind(kind), Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+		value.Writes = append(value.Writes, repoport.JournalWrite{
+			Scope:            scope,
+			PreviousRevision: n,
+			Revision:         n + 1,
+			Entry: repoport.JournalEntry{
+				Binding:      b,
+				Kind:         journal.Kind(kind),
+				Before:       before,
+				After:        after,
+				Effect:       effect,
+				IntentDigest: intent,
+				Closed:       after.HasResult,
+			},
+		})
 	}
 	after, err := q.Admit(identity(b), digest)
 	if err != nil {
@@ -742,7 +945,12 @@ func unknownSendRecord(t *testing.T) record {
 	after, _ = q.Snapshot(identity(b))
 	appendWrite("reserve", before, after, "prepare", "")
 	before = after
-	after, err = q.Bind(r, turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: 1, DocumentGeneration: 1})
+	after, err = q.Bind(r, turn.Document{
+		ProviderState:      turn.ProviderHome,
+		ViewID:             "fixture-view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -754,7 +962,11 @@ func unknownSendRecord(t *testing.T) record {
 	}
 	appendWrite("dispatch", before, after, "send", "")
 	before = after
-	after, err = q.Finish(after.Binding, turn.Result{ID: "fixture-unknown-result", Outcome: turn.UnknownOutcome, Code: "SEND_OUTCOME_UNKNOWN"})
+	after, err = q.Finish(after.Binding, turn.Result{
+		ID:      "fixture-unknown-result",
+		Outcome: turn.UnknownOutcome,
+		Code:    "SEND_OUTCOME_UNKNOWN",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -763,11 +975,20 @@ func unknownSendRecord(t *testing.T) record {
 }
 
 func emptyRecord() record {
-	return record{Version: 3, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []repo.JournalWrite{}}
+	return record{
+		Version:      3,
+		Root:         fixtureRoot,
+		Scope:        scope,
+		Incarnations: []string{scope.BackendGeneration},
+		Writes:       []repoport.JournalWrite{},
+	}
 }
 
 func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
-	limits := Limits{Bytes: 1024 * 1024, Records: 256}
+	limits := Limits{
+		Bytes:   1024 * 1024,
+		Records: 256,
+	}
 	encoded := func(value record) []byte {
 		t.Helper()
 		raw, err := encode(value, limits)
@@ -783,7 +1004,10 @@ func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
 		}
 	}
 	raw := encoded(emptyRecord())
-	if _, err := decode(raw, Limits{Bytes: len(raw), Records: 1}); err != nil {
+	if _, err := decode(raw, Limits{
+		Bytes:   len(raw),
+		Records: 1,
+	}); err != nil {
 		t.Fatal("exact accepted byte/incarnation budget refused", err)
 	}
 	for _, bad := range [][]byte{
@@ -796,14 +1020,23 @@ func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
 	} {
 		refused("noncanonical", bad, limits)
 	}
-	refused("byte overflow", raw, Limits{Bytes: len(raw) - 1, Records: 256})
+	refused("byte overflow", raw, Limits{
+		Bytes:   len(raw) - 1,
+		Records: 256,
+	})
 	value := emptyRecord()
 	value.Incarnations = []string{"old", scope.BackendGeneration}
 	raw = encoded(value)
-	refused("incarnation overflow", raw, Limits{Bytes: len(raw), Records: 1})
+	refused("incarnation overflow", raw, Limits{
+		Bytes:   len(raw),
+		Records: 1,
+	})
 	value = unknownSendRecord(t)
 	raw = encoded(value)
-	refused("write overflow", raw, Limits{Bytes: len(raw), Records: len(value.Writes) - 1})
+	refused("write overflow", raw, Limits{
+		Bytes:   len(raw),
+		Records: len(value.Writes) - 1,
+	})
 	value.Writes[0].Scope.BackendGeneration = "crossed-backend"
 	raw, _ = json.Marshal(value)
 	refused("crossed write scope", raw, limits)
@@ -815,9 +1048,17 @@ func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refused("retirement record overflow", p.raw, Limits{Bytes: len(p.raw), Records: len(stored.Writes)})
+	refused("retirement record overflow", p.raw, Limits{
+		Bytes:   len(p.raw),
+		Records: len(stored.Writes),
+	})
 	value = emptyRecord()
-	value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 2, Turns: []journal.RetirementTurn{}}
+	value.Retirement = &journal.RetirementWrite{
+		Scope:    scope,
+		Root:     fixtureRoot,
+		Revision: 2,
+		Turns:    []journal.RetirementTurn{},
+	}
 	// Bypass the encoder to challenge the decoder's semantic checks.
 	raw, _ = json.Marshal(value)
 	refused("invalid recorded retirement", raw, limits)

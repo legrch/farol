@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -17,7 +17,12 @@ func TestAnObservationThatReadNothingIsNoFailure(t *testing.T) {
 	live := &scriptedLive{}
 	r.chats.live = live
 	handle := r.create(t, "operation").Handle
-	for given, want := range map[error]error{nil: nil, capability.ErrBusy: nil, client.ErrNotHandedOut: nil, errStep: errStep} {
+	for given, want := range map[error]error{
+		nil:                        nil,
+		capabilityport.ErrBusy:     nil,
+		clientport.ErrNotHandedOut: nil,
+		errStep:                    errStep,
+	} {
 		live.err = given
 		if err := r.look(ctx, handle, 0); err != want {
 			t.Fatal(given, err)
@@ -60,7 +65,7 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 			t.Fatal(at, err, live.sent)
 		}
 	}
-	live.err = capability.ErrBusy
+	live.err = capabilityport.ErrBusy
 	if err := ask(); err != nil || live.sent != 0 {
 		t.Fatal(err, live.sent)
 	}
@@ -68,7 +73,7 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 	if err := ask(); err != errStep {
 		t.Fatal(err)
 	}
-	if err := r.Observe(ctx, "absent", 0); err != capability.ErrHandleRefused {
+	if err := r.Observe(ctx, "absent", 0); err != capabilityport.ErrHandleRefused {
 		t.Fatal(err)
 	}
 }
@@ -83,7 +88,7 @@ func TestTheSendersLookNamesTheTurnAndPassesItsFailureOn(t *testing.T) {
 	}}
 	r.chats.live = live
 	handle := r.create(t, "one").Handle
-	if err := r.look(ctx, "absent", 10); err != capability.ErrHandleRefused || looks != 0 {
+	if err := r.look(ctx, "absent", 10); err != capabilityport.ErrHandleRefused || looks != 0 {
 		t.Fatal(err, looks)
 	}
 	if err := r.look(ctx, handle, 10); err != nil || looks != 1 {
@@ -134,7 +139,7 @@ func TestWithoutTimeForALookATurnIsStillSent(t *testing.T) {
 	if err := late(); err != nil {
 		t.Fatal(err)
 	}
-	if err := late(); err != capability.ErrNoTime {
+	if err := late(); err != capabilityport.ErrNoTime {
 		t.Fatal(err)
 	}
 	progress(t, service, ctx, "turn")
@@ -177,7 +182,10 @@ func TestASentTurnIsLookedAtDuringTheSendOfAnother(t *testing.T) {
 }
 
 func TestAPageThatAnothersProgressReservedIsUsedByTheNext(t *testing.T) {
-	turns := &page{queue: []string{"older"}, next: "turn"}
+	turns := &page{
+		queue: []string{"older"},
+		next:  "turn",
+	}
 	service := sender(t, turns)
 	progress(t, service, ctx, "turn")
 	turns.heard(t, "next")
@@ -202,8 +210,8 @@ func TestATurnWithoutAFreePageIsSentByALaterProgress(t *testing.T) {
 // The result says that the message was not sent, so the step is done.
 func TestATurnThatEndedUnsentIsDone(t *testing.T) {
 	for name, turns := range map[string]*page{
-		"without a page": {next: "turn", nextErr: client.ErrNotHandedOut},
-		"with a page":    {next: "turn", sendErr: client.ErrNotHandedOut},
+		"without a page": {next: "turn", nextErr: clientport.ErrNotHandedOut},
+		"with a page":    {next: "turn", sendErr: clientport.ErrNotHandedOut},
 	} {
 		service := sender(t, turns)
 		progress(t, service, ctx, "turn")
@@ -217,7 +225,10 @@ func TestATurnThatEndedUnsentIsDone(t *testing.T) {
 
 // Another turn's end is not the wanted one's: that one is sent by its next step.
 func TestAnotherTurnThatEndedUnsentLeavesTheTurnQueued(t *testing.T) {
-	turns := &page{next: "older", nextErr: client.ErrNotHandedOut}
+	turns := &page{
+		next:    "older",
+		nextErr: clientport.ErrNotHandedOut,
+	}
 	service := sender(t, turns)
 	progress(t, service, ctx, "turn")
 	turns.next, turns.nextErr = "turn", nil
@@ -228,7 +239,10 @@ func TestAnotherTurnThatEndedUnsentLeavesTheTurnQueued(t *testing.T) {
 
 func TestAnUnknownSendStaysUnknownAndAsksThePageNothing(t *testing.T) {
 	lost := errors.New("lost")
-	for name, turns := range map[string]*page{"prepared": {nextErr: lost}, "sent": {next: "turn", sendErr: lost}} {
+	for name, turns := range map[string]*page{
+		"prepared": {nextErr: lost},
+		"sent":     {next: "turn", sendErr: lost},
+	} {
 		service := sender(t, turns)
 		var asked int
 		for n := range 3 {
@@ -239,7 +253,10 @@ func TestAnUnknownSendStaysUnknownAndAsksThePageNothing(t *testing.T) {
 				asked = len(turns.said)
 			}
 			// Also once the turn itself says that it is unknown.
-			turns.at = standing{Ended: true, Unknown: true}
+			turns.at = standing{
+				Ended:   true,
+				Unknown: true,
+			}
 		}
 		if len(turns.said) != asked {
 			t.Error(name, turns.said)
@@ -252,14 +269,26 @@ func TestATurnWithNothingToAskOfAPageAsksNone(t *testing.T) {
 		at   standing
 		sent bool
 	}{
-		"held off":            {standing{Busy: true}, false},
-		"held off, sent":      {standing{Busy: true}, true},
-		"ended":               {standing{Ended: true}, false},
-		"ended unsent":        {standing{Ended: true, Unsent: true}, false},
-		"ended unsent, asked": {standing{Ended: true, Unsent: true}, true},
-		"released":            {standing{Ended: true, Released: true}, true},
-		"unknown":             {standing{Unknown: true}, false},
-		"unknown, sent":       {standing{Ended: true, Unknown: true}, true},
+		"held off":       {standing{Busy: true}, false},
+		"held off, sent": {standing{Busy: true}, true},
+		"ended":          {standing{Ended: true}, false},
+		"ended unsent": {standing{
+			Ended:  true,
+			Unsent: true,
+		}, false},
+		"ended unsent, asked": {standing{
+			Ended:  true,
+			Unsent: true,
+		}, true},
+		"released": {standing{
+			Ended:    true,
+			Released: true,
+		}, true},
+		"unknown": {standing{Unknown: true}, false},
+		"unknown, sent": {standing{
+			Ended:   true,
+			Unknown: true,
+		}, true},
 	} {
 		turns := &page{next: "turn"}
 		service := sender(t, turns)
@@ -286,7 +315,10 @@ func TestATurnWithItsResultIsLookedAtUntilItIsReleased(t *testing.T) {
 
 // Nothing was written or asked, so it is no attempt: the turn keeps its page.
 func TestASendThatWasHeldOffIsTakenByALaterProgress(t *testing.T) {
-	turns := &page{next: "turn", sendErr: capability.ErrBusy}
+	turns := &page{
+		next:    "turn",
+		sendErr: capabilityport.ErrBusy,
+	}
 	service := sender(t, turns)
 	progress(t, service, ctx, "turn")
 	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
@@ -300,7 +332,10 @@ func TestASendThatWasHeldOffIsTakenByALaterProgress(t *testing.T) {
 
 func TestAProgressPassesOnWhatItCouldNotRead(t *testing.T) {
 	lost := errors.New("lost")
-	turns := &page{next: "turn", standErr: lost}
+	turns := &page{
+		next:     "turn",
+		standErr: lost,
+	}
 	service := sender(t, turns)
 	ask := func() error {
 		return service.Observe(ctx, "turn", lookBound)

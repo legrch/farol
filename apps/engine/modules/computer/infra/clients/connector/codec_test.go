@@ -53,15 +53,33 @@ func TestTheMappingGoesBothWays(t *testing.T) {
 }
 
 // sessionBinding is a well-formed connector binding.
-var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+var sessionBinding = wire.ComputerConnectorBinding{
+	BuildId:             "build",
+	ProfileId:           "profile",
+	BackendGeneration:   "backend",
+	RuntimeId:           "runtime",
+	ConnectorGeneration: "9007199254740993",
+}
 
 // codecOpened is a report the wire schema accepts.
 func codecOpened() connector.Opened {
 	return connector.Opened{
-		Endpoint: connector.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
-		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
-			TurnID: "turn", Generation: "3"},
-		AdmissionOperationID: "admission", Commands: "workspace",
+		Endpoint: connector.Endpoint{
+			Binding:    mapping.BindingFromWire(sessionBinding),
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Execution: identity.Execution{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task",
+			TaskEpoch:     "1",
+			ParticipantID: "participant",
+			TurnID:        "turn",
+			Generation:    "3",
+		},
+		AdmissionOperationID: "admission",
+		Commands:             "workspace",
 	}
 }
 

@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
@@ -15,7 +15,9 @@ import (
 // owner pressed: it gives back what a change ended, once, and ends no Stop of
 // his.
 type StartCommand struct {
-	Repair, Launch, Resume bool
+	Repair bool
+	Launch bool
+	Resume bool
 	// ownerStops binds a guide's Resume to the owner's word when it began.
 	ownerStops *uint64
 }
@@ -49,7 +51,7 @@ func (s *Capability) start(mine *begun, cmd StartCommand, done func()) connectio
 			return connection.Refused(domain.ErrConnectorDisconnected)
 		}
 		defer s.commanded(ctx)()
-		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
+		answer := s.deps.Starts.Start(ctx, capabilityport.ConnectionStart{Change: true})
 		s.started(answer)
 		return answered(answer)
 	}
@@ -92,7 +94,10 @@ func (s *Capability) withheld(ctx context.Context) *connection.Outcome {
 	var held connection.Outcome
 	switch {
 	case folders.Status != Done:
-		held = connection.Outcome{Status: folders.Status, Code: folders.Code}
+		held = connection.Outcome{
+			Status: folders.Status,
+			Code:   folders.Code,
+		}
 	case !folders.Settled:
 		held = connection.Outcome{Status: Unknown}
 	case ctx.Err() != nil || s.deps.Desktop.Facts().Closed:
@@ -108,7 +113,7 @@ func (s *Capability) withheld(ctx context.Context) *connection.Outcome {
 func (s *Capability) commanded(ctx context.Context) func() {
 	s.cancelOwed()
 	s.deps.Resume.Supersede()
-	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionChanging)
+	s.deps.Starts.Signal(context.WithoutCancel(ctx), capabilityport.ConnectionChanging)
 	s.move()
 	return func() {
 		s.deps.Resume.Answered()
@@ -119,8 +124,11 @@ func (s *Capability) commanded(ctx context.Context) func() {
 
 // run makes one start of the owner's own and takes up its answer. One that was
 // not refused is his word over a Stop of his that was not saved.
-func (s *Capability) run(mine *begun, repair, held bool) capability.ConnectionAnswer {
-	answer := s.deps.Starts.Start(mine.ctx, capability.ConnectionStart{Repair: repair, Held: held})
+func (s *Capability) run(mine *begun, repair, held bool) capabilityport.ConnectionAnswer {
+	answer := s.deps.Starts.Start(mine.ctx, capabilityport.ConnectionStart{
+		Repair: repair,
+		Held:   held,
+	})
 	s.started(answer)
 	if answer.Status != Refused {
 		s.deps.Resume.Started(mine.word)

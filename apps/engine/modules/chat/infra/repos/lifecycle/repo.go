@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -42,7 +42,10 @@ func (f *Failure) Error() string {
 func (f *Failure) Unwrap() error { return f.Code }
 
 func failure(c Code, unknown bool) error {
-	return &Failure{Code: c, OutcomeUnknown: unknown}
+	return &Failure{
+		Code:           c,
+		OutcomeUnknown: unknown,
+	}
 }
 
 // Root is a trusted boot qualification, not a body-selected path or profile.
@@ -50,43 +53,61 @@ func failure(c Code, unknown bool) error {
 // the association to the real profile; creating a fresh replacement root cannot
 // discharge an earlier unknown journal. Native checks verify rather than infer it.
 type Root struct {
-	Path, ProfileID string
-	Device, Inode   uint64
-	OwnerUID        uint32
+	Path      string
+	ProfileID string
+	Device    uint64
+	Inode     uint64
+	OwnerUID  uint32
 }
 
 // Limits are explicit accepted metadata-storage budgets from boot. No entries or
 // unknown fences are evicted at saturation; the write is refused before IO.
-type Limits struct{ Bytes, Records int }
+type Limits struct {
+	Bytes   int
+	Records int
+}
 
 // RootOf maps the chat profile root the start verified to the journal root.
 func RootOf(chat profile.Root) Root {
-	return Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+	return Root{
+		Path:      chat.Path,
+		ProfileID: chat.ProfileID,
+		Device:    chat.Device,
+		Inode:     chat.Inode,
+		OwnerUID:  chat.OwnerUID,
+	}
 }
 
 // Defaults are the accepted metadata budgets of the chat journal.
 func Defaults() Limits {
-	return Limits{Bytes: 1048576, Records: 4096}
+	return Limits{
+		Bytes:   1048576,
+		Records: 4096,
+	}
 }
 
 // Repo copies alias the SAME owner/mutex/claim, never an independent writer.
-type Repo struct{ owner *owner }
+type Repo struct {
+	owner *owner
+}
 type owner struct {
-	mu                       sync.Mutex
-	profile                  string
-	root                     journal.Root
-	predecessor              *record
-	expectedScope            journal.Scope
-	limits                   Limits
-	disk                     storage
-	current                  record
-	digest                   [32]byte
-	opened, poisoned, closed bool
-	closeErr                 error
-	lastFailure              error
+	mu            sync.Mutex
+	profile       string
+	root          journal.Root
+	predecessor   *record
+	expectedScope journal.Scope
+	limits        Limits
+	disk          storage
+	current       record
+	digest        [32]byte
+	opened        bool
+	poisoned      bool
+	closed        bool
+	closeErr      error
+	lastFailure   error
 }
 
-var _ repo.Journal = (*Repo)(nil)
+var _ repoport.Journal = (*Repo)(nil)
 
 // storage is adapter-private for failure-window tests. Production always uses
 // the native implementation and its permanent root claim; callers cannot inject
@@ -112,14 +133,19 @@ func New(ctx context.Context, root Root, limits Limits) (*Repo, error) {
 	return newOwner(root.ProfileID, limits, d, root.identity()), nil
 }
 func newOwner(profileName string, limits Limits, d storage, root journal.Root) *Repo {
-	return &Repo{owner: &owner{profile: profileName, limits: limits, disk: d, root: root}}
+	return &Repo{owner: &owner{
+		profile: profileName,
+		limits:  limits,
+		disk:    d,
+		root:    root,
+	}}
 }
 
 func validLimits(l Limits) bool {
 	return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0
 }
 
-func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.JournalHead, error) {
+func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -139,7 +165,13 @@ func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.Journa
 		}
 		incarnations = append(append([]string{}, s.predecessor.Incarnations...), scope.BackendGeneration)
 	}
-	initial := record{Version: 3, Root: s.root, Scope: scope, Incarnations: incarnations, Writes: []repo.JournalWrite{}}
+	initial := record{
+		Version:      3,
+		Root:         s.root,
+		Scope:        scope,
+		Incarnations: incarnations,
+		Writes:       []repoport.JournalWrite{},
+	}
 	raw, err := encode(initial, s.limits)
 	if err != nil {
 		return nil, s.reject(Invalid, false)
@@ -161,14 +193,17 @@ func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.Journa
 	}
 	s.current, s.digest, s.opened = initial, sha256.Sum256(raw), true
 	s.predecessor = nil
-	return &repo.JournalHead{Scope: scope, Root: s.root}, nil
+	return &repoport.JournalHead{
+		Scope: scope,
+		Root:  s.root,
+	}, nil
 }
 
 // undoes reports a write that takes the last one's place: the cancel of the very
 // turn whose prepare intent is pending, as it was before that intent. The owner
 // proved that no browser was given the intent, so nothing followed from it. What
 // is left is a turn that was cancelled in the queue, which every release reads.
-func undoes(writes []repo.JournalWrite, w repo.JournalWrite) bool {
+func undoes(writes []repoport.JournalWrite, w repoport.JournalWrite) bool {
 	if len(writes) == 0 {
 		return false
 	}

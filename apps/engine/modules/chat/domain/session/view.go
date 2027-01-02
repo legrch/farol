@@ -12,7 +12,10 @@ type View struct {
 
 // View is the view of a session.
 func (s Session) View() View {
-	view := View{Epoch: s.epoch, Phase: s.phase}
+	view := View{
+		Epoch: s.epoch,
+		Phase: s.phase,
+	}
 	switch {
 	case s.operation != nil:
 		view.Source = s.operation.Source
@@ -36,5 +39,9 @@ func Unreadable(code string) View {
 	if !contextCode.MatchString(code) {
 		code = StateUnreadable
 	}
-	return View{Epoch: 1, Phase: Blocked, Code: code}
+	return View{
+		Epoch: 1,
+		Phase: Blocked,
+		Code:  code,
+	}
 }

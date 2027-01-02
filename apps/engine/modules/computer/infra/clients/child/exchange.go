@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
@@ -49,7 +49,7 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 		return none, err
 	}
 	if e.cut {
-		return none, client.ErrEngineSilent
+		return none, clientport.ErrEngineSilent
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -57,7 +57,15 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 	}
 	e.sent++
 	id := "desktop-call:" + e.nonce + ":" + strconv.Itoa(e.sent)
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: e.context, Body: raw}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context: e.context,
+			Body:    raw,
+		},
+	}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}
@@ -71,7 +79,7 @@ func (e *engine) call(ctx context.Context, method, operation string, body any) (
 		select {
 		case frame, open := <-e.frames:
 			if !open {
-				return none, errors.Join(client.ErrEngineSilent, written)
+				return none, errors.Join(clientport.ErrEngineSilent, written)
 			}
 			var response wire.Response
 			if ipc.ValidateJSON(frame) != nil || wire.Validate("Response", frame) != nil || json.Unmarshal(frame, &response) != nil {

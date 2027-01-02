@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,7 +19,7 @@ import (
 )
 
 // connectorParts are the parts of one slot as composition makes them.
-type connectorParts = root.Parts[map[string]envelope.Method]
+type connectorParts = rootcap.Parts[map[string]envelope.Method]
 
 // Real Root/execution/connector/Settings policy with deterministic Store/native
 // doubles. The separate native test must qualify durable Store semantics.
@@ -31,11 +31,11 @@ type renewalStoreFixture struct {
 	afterUpdate   func()
 }
 
-func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repoport.ApprovalParams) error {
 	return s.updateApproval(ctx, p.Revision, p.Approval, func(publish func() error) error { return publish() })
 }
 
-func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, withPublication func(func() error) error) error {
+func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, withPublication func(func() error) error) error {
 	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }
 
@@ -81,7 +81,13 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 		if got := probe.take(); !slices.Equal(got, []rootClaimSite{{}, effects}) {
 			t.Fatal("Deactivate and Publish claim sites", got)
 		}
-		if _, err := p.ingress.Admit(ctx, "admit-site", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err != nil {
+		if _, err := p.ingress.Admit(ctx, "admit-site", readIntentAdmission{
+			Publication:  *receipt,
+			SessionId:    "session",
+			TaskId:       "task",
+			TurnId:       "turn",
+			WorkspaceIds: []string{p.metadata.WorkspaceID},
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
@@ -114,23 +120,68 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 func claimConnector(t *testing.T, renewable bool) (*computerConnector, *renewalStoreFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
+	a := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    clock.Now().Add(time.Hour),
+	}
 	if renewable {
 		a.Capabilities = append(a.Capabilities, authority.Read)
 		a.ExpiresAt = clock.Now().Add(authority.TaskGrantLifetime)
 	}
-	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Grants: memorygrants.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{
+		Grants:   memorygrants.New(),
+		approval: a.Clone(),
+		clock:    clock,
+		revision: 4,
+	}}
 	base.PutApproval(a)
-	receipt := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	top := withClaims(&ComputerIngress{store: base, native: &computerWorkspaceFixture{}, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
+	receipt := wire.ComputerAuthorityPublication{
+		Fence:              "1",
+		StoreRevision:      "4",
+		SettingsRevision:   "8",
+		Generation:         "3",
+		ApprovalDigest:     strings.Repeat("a", 64),
+		PublishOperationId: "publication",
+	}
+	top := withClaims(&ComputerIngress{
+		store:      base,
+		native:     &computerWorkspaceFixture{},
+		clock:      clock,
+		ownerID:    "owner",
+		computerID: "computer",
+		peer: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+	})
 	receipt = top.publish(receipt, a, renewable)
-	s := readConnector(t, &taskReadSourceFixture{publication: &taskPublicationFixture{ingress: top, store: base}}, &connectorEndpointFixture{})
+	s := readConnector(t, &taskReadSourceFixture{publication: &taskPublicationFixture{
+		ingress: top,
+		store:   base,
+	}}, &connectorEndpointFixture{})
 	t.Cleanup(func() { _ = s.Shutdown() })
 	store := &renewalStoreFixture{readConnectorJournal: readConnectorJournal{base}}
 	top.store = store
-	return s, store, wire.ComputerConnectorOpen{Publication: receipt, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
+	return s, store, wire.ComputerConnectorOpen{
+		Publication:         receipt,
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "9007199254740993",
+		LaunchDigest:        strings.Repeat("b", 64),
+	}
 }
 
 func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *connectorParts {
@@ -147,5 +198,5 @@ func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire
 	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
 		t.Fatal("no usable current slot")
 	}
-	return (*session.Slot[*connectorParts])(current.UnsafePointer()).Attachment()
+	return (*sessioncap.Slot[*connectorParts])(current.UnsafePointer()).Attachment()
 }

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/profile"
@@ -31,8 +31,9 @@ type Root struct {
 // Roots comes from trusted boot qualification. Chat is the fixed existing
 // "chat" child of Parent. Native storage never creates or replaces a directory.
 type Roots struct {
-	ProfileID    string
-	Parent, Chat Root
+	ProfileID string
+	Parent    Root
+	Chat      Root
 }
 
 // RootsOf maps a qualified profile and its Chat directory: the profile root is
@@ -40,8 +41,22 @@ type Roots struct {
 func RootsOf(binding profile.Binding, chat profile.Root) Roots {
 	return Roots{
 		ProfileID: binding.ProfileID,
-		Parent:    Root{Path: binding.Root, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: chat.OwnerUID}},
-		Chat:      Root{Path: chat.Path, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}},
+		Parent: Root{
+			Path: binding.Root,
+			Identity: journal.Root{
+				Device:   binding.Device,
+				Inode:    binding.Inode,
+				OwnerUID: chat.OwnerUID,
+			},
+		},
+		Chat: Root{
+			Path: chat.Path,
+			Identity: journal.Root{
+				Device:   chat.Device,
+				Inode:    chat.Inode,
+				OwnerUID: chat.OwnerUID,
+			},
+		},
 	}
 }
 
@@ -71,7 +86,10 @@ func (f *Failure) Error() string {
 func (f *Failure) Unwrap() error { return f.Code }
 
 func fail(c Code, unknown bool) error {
-	return &Failure{Code: c, OutcomeUnknown: unknown}
+	return &Failure{
+		Code:           c,
+		OutcomeUnknown: unknown,
+	}
 }
 
 // storage is private for CPU-only failure fixtures. No public injectable native
@@ -94,22 +112,25 @@ type staged interface {
 	commit(context.Context) error
 	release() error
 }
-type Repo struct{ owner *holder }
+type Repo struct {
+	owner *holder
+}
 type holder struct {
-	mu               sync.Mutex
-	policyGuard      sync.Mutex
-	roots            Roots
-	disk             storage
-	poisoned, closed bool
-	closeErr         error
-	fenceErr         error
+	mu          sync.Mutex
+	policyGuard sync.Mutex
+	roots       Roots
+	disk        storage
+	poisoned    bool
+	closed      bool
+	closeErr    error
+	fenceErr    error
 	// provisional is the unsettled step, so that Close releases it.
 	provisional *preparation
 }
 
-var _ repo.HandoffStore = (*Repo)(nil)
+var _ repoport.HandoffStore = (*Repo)(nil)
 
-var _ repo.HandoffHistoryStore = (*Repo)(nil)
+var _ repoport.HandoffHistoryStore = (*Repo)(nil)
 
 func New(ctx context.Context, roots Roots) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil {
@@ -119,7 +140,10 @@ func New(ctx context.Context, roots Roots) (*Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repo{owner: &holder{roots: roots, disk: d}}, nil
+	return &Repo{owner: &holder{
+		roots: roots,
+		disk:  d,
+	}}, nil
 }
 
 func (s *holder) check(ctx context.Context) error {

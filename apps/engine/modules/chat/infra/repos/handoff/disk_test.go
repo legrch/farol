@@ -19,17 +19,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
+	"golang.org/x/sys/unix"
+
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/profile"
-	"golang.org/x/sys/unix"
 )
 
 // These tests qualify disposable native files/locks and the existing actual
@@ -53,13 +54,32 @@ func nativeRoots(t *testing.T) Roots {
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return Root{Path: path, Identity: journal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
+		return Root{
+			Path: path,
+			Identity: journal.Root{
+				Device:   uint64(s.Dev),
+				Inode:    s.Ino,
+				OwnerUID: s.Uid,
+			},
+		}
 	}
-	return Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
+	return Roots{
+		ProfileID: "profile",
+		Parent:    root(parent),
+		Chat:      root(chat),
+	}
 }
 
 func nativeBinding(roots Roots) handoff.Binding {
-	return handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
+	return handoff.Binding{
+		ProfileID:         roots.ProfileID,
+		BackendGeneration: "generation-1",
+		BuildID:           "build",
+		HostLifetimeID:    "host-1",
+		ChildLaunchID:     "child-1",
+		ParentRoot:        roots.Parent.Identity,
+		ChatRoot:          roots.Chat.Identity,
+	}
 }
 
 func openRepo(t *testing.T, roots Roots) *Repo {
@@ -89,19 +109,45 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	ctx := context.Background()
 	roots := nativeRoots(t)
 	b := nativeBinding(roots)
-	chatRoot := lifecyclerepo.Root{Path: roots.Chat.Path, ProfileID: roots.ProfileID, Device: roots.Chat.Identity.Device, Inode: roots.Chat.Identity.Inode, OwnerUID: roots.Chat.Identity.OwnerUID}
-	limits := lifecyclerepo.Limits{Bytes: 1048576, Records: 4096}
+	chatRoot := lifecyclerepo.Root{
+		Path:      roots.Chat.Path,
+		ProfileID: roots.ProfileID,
+		Device:    roots.Chat.Identity.Device,
+		Inode:     roots.Chat.Identity.Inode,
+		OwnerUID:  roots.Chat.Identity.OwnerUID,
+	}
+	limits := lifecyclerepo.Limits{
+		Bytes:   1048576,
+		Records: 4096,
+	}
 	trail, err := lifecyclerepo.New(ctx, chatRoot, limits)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { trail.Close() })
-	actual, err := lifecycle.New(ctx, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: trail})
+	actual, err := lifecyclecap.New(ctx, journal.Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+	}, lifecyclecap.Deps{
+		Gate:    &sync.Mutex{},
+		Journal: trail,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if withdrawRead {
-		fixed := turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "read-turn", OperationID: "read-operation", TurnGeneration: 1}
+		fixed := turn.TurnBinding{
+			ProfileID:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+			OwnerID:           "owner",
+			SessionID:         "session",
+			TaskID:            "task",
+			TaskEpoch:         1,
+			ParticipantID:     "participant",
+			TurnID:            "read-turn",
+			OperationID:       "read-operation",
+			TurnGeneration:    1,
+		}
 		// Actual live admission and withdrawal; no Browser or provider is assembled.
 		h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))
 		if err != nil {
@@ -110,7 +156,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		if err := withdrawOn(actual, ctx, h); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
+		if err := h.WithCurrent(ctx, func(current *capabilityport.CurrentTurn) error {
 			if current != nil {
 				t.Fatal("withdrawn read remains current")
 			}
@@ -155,7 +201,13 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	// terminal below is an explicit FIXTURE, not an observed real process event.
 	recorder := openRepo(t, roots)
 	zero := 0
-	err = observed(recorder, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
+	err = observed(recorder, ctx, handoff.Terminal{
+		Publication:    *publication,
+		KnownACKDigest: ack,
+		Kind:           handoff.NormalExit,
+		StopMode:       handoff.GracefulStop,
+		ExitCode:       &zero,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +223,16 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	next.BackendGeneration = "generation-2"
 	next.HostLifetimeID = "host-2"
 	next.ChildLaunchID = "child-2"
-	nextScope := journal.Scope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
-	successor, err := consumeOnce(service, ctx, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
+	nextScope := journal.Scope{
+		ProfileID:         roots.ProfileID,
+		BackendGeneration: next.BackendGeneration,
+	}
+	successor, err := consumeOnce(service, ctx, handoff.Consumption{
+		PreviousHostDrainConfirmed: true,
+		Next:                       nextScope,
+		NextBinding:                next,
+		AttemptID:                  "attempt-2",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +240,12 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil || consumed.Record.Publication != *publication || consumed.Record.Consumption.NextBinding != next {
 		t.Fatal("native cross-build provenance changed", err)
 	}
-	if _, err = consumeOnce(service, ctx, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
+	if _, err = consumeOnce(service, ctx, handoff.Consumption{
+		PreviousHostDrainConfirmed: true,
+		Next:                       nextScope,
+		NextBinding:                next,
+		AttemptID:                  "attempt-2",
+	}); err == nil {
 		t.Fatal("consumed successor replayed")
 	}
 	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope(), limits, successor)
@@ -194,7 +259,10 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	}); !errors.Is(err, domain.ErrHandoffRefused) {
 		t.Fatal("native constructor did not consume proof", err)
 	}
-	actualNext, err := lifecycle.New(ctx, successor.Scope(), lifecycle.Deps{Gate: &sync.Mutex{}, Journal: reopened})
+	actualNext, err := lifecyclecap.New(ctx, successor.Scope(), lifecyclecap.Deps{
+		Gate:    &sync.Mutex{},
+		Journal: reopened,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +385,10 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 		t.Fatal(err)
 	}
 	for step := 0; step < 2; step++ {
-		if head, err = store.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r}); err != nil {
+		if head, err = store.Publish(ctx, repoport.HandoffParams{
+			PriorDigest: head.Digest,
+			Record:      r,
+		}); err != nil {
 			t.Fatal(err)
 		}
 		r = nextRecord(t, r)
@@ -329,11 +400,14 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 }
 
 // nativePrepared prepares the Terminated step in an open recorder repository.
-func nativePrepared(t *testing.T, roots Roots) (*Repo, repo.HandoffPreparation, handoff.Record) {
+func nativePrepared(t *testing.T, roots Roots) (*Repo, repoport.HandoffPreparation, handoff.Record) {
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
-	step, err := recorder.Prepare(context.Background(), repo.HandoffParams{PriorDigest: acknowledged.Digest, Record: terminated})
+	step, err := recorder.Prepare(context.Background(), repoport.HandoffParams{
+		PriorDigest: acknowledged.Digest,
+		Record:      terminated,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +582,7 @@ func TestNativeHandoffCancelledOpenCreatesNoClaim(t *testing.T) {
 // terminal and drain values are explicit fixtures. These tests supply no app,
 // current reader, actual journal successor, process, Electron or provider proof.
 // Names intentionally exclude the CPU-only -run '^TestHistory' lane.
-func historyNativeCycle(t *testing.T, store *Repo, r handoff.Record, next handoff.Binding) repo.HistoryAnchor {
+func historyNativeCycle(t *testing.T, store *Repo, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
 	head, err := store.Load(ctx)
@@ -524,21 +598,28 @@ func historyNativeCycle(t *testing.T, store *Repo, r handoff.Record, next handof
 			r = nextRecord(t, r)
 			if r.Consumption != nil {
 				r.Consumption.NextBinding = next
-				r.Consumption.Next = journal.Scope{ProfileID: next.ProfileID, BackendGeneration: next.BackendGeneration}
+				r.Consumption.Next = journal.Scope{
+					ProfileID:         next.ProfileID,
+					BackendGeneration: next.BackendGeneration,
+				}
 				r.Consumption.AttemptID = "attempt-" + next.BackendGeneration
 			}
 		}
 	}
-	return repo.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	return repoport.HistoryAnchor{
+		HeadDigest:  head.Digest,
+		Consumption: *head.Record.Consumption,
+	}
 }
 
 type historyNativeFile struct {
-	inode, links uint64
-	mode         uint32
-	size         int64
-	modified     unix.Timespec
-	changed      unix.Timespec
-	digest       [32]byte
+	inode    uint64
+	links    uint64
+	mode     uint32
+	size     int64
+	modified unix.Timespec
+	changed  unix.Timespec
+	digest   [32]byte
 }
 
 func historyNativeFiles(t *testing.T, roots Roots) map[string]historyNativeFile {
@@ -558,8 +639,15 @@ func historyNativeFiles(t *testing.T, roots Roots) map[string]historyNativeFile 
 		if err != nil {
 			t.Fatal(err)
 		}
-		files[entry.Name()] = historyNativeFile{inode: s.Ino, links: uint64(s.Nlink), mode: uint32(s.Mode),
-			size: s.Size, modified: s.Mtim, changed: s.Ctim, digest: sha256.Sum256(raw)}
+		files[entry.Name()] = historyNativeFile{
+			inode:    s.Ino,
+			links:    uint64(s.Nlink),
+			mode:     uint32(s.Mode),
+			size:     s.Size,
+			modified: s.Mtim,
+			changed:  s.Ctim,
+			digest:   sha256.Sum256(raw),
+		}
 	}
 	return files
 }
@@ -575,26 +663,53 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	}
 	store = openRepo(t, roots)
 	key := historyKey(r.Receipt.Write.Turns[0])
-	check := func(a repo.HistoryAnchor) {
+	check := func(a repoport.HistoryAnchor) {
 		t.Helper()
 		before := historyNativeFiles(t, roots)
-		want := repo.HistoryMatch{Anchor: a, Origin: r.Publication,
-			PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: r.Receipt.Write.Turns[0]}
-		page, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0})
-		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repo.HistoryMatch{want}) {
+		want := repoport.HistoryMatch{
+			Anchor:           a,
+			Origin:           r.Publication,
+			PreviousRevision: r.Receipt.Write.PreviousRevision,
+			Turn:             r.Receipt.Write.Turns[0],
+		}
+		page, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+			Anchor:  a,
+			OwnerID: "owner",
+			Offset:  0,
+		})
+		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
-		match, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: key})
+		match, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+			Anchor:  a,
+			OwnerID: "owner",
+			Key:     key,
+		})
 		if err != nil || match == nil || *match != want {
 			t.Fatal("native find lost exact ancestor", err)
 		}
-		if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "other-owner", Key: key}); got != nil || err != nil {
+		if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+			Anchor:  a,
+			OwnerID: "other-owner",
+			Key:     key,
+		}); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: handoff.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}}); got != nil || err != nil {
+		if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+			Anchor:  a,
+			OwnerID: "owner",
+			Key: handoff.HistoryKey{
+				BackendGeneration: key.BackendGeneration,
+				OperationID:       "missing",
+			},
+		}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
-		if got, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 1}); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {
+		if got, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+			Anchor:  a,
+			OwnerID: "owner",
+			Offset:  1,
+		}); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {
 			t.Fatal("native end page", err)
 		}
 		if after := historyNativeFiles(t, roots); !reflect.DeepEqual(before, after) {
@@ -613,7 +728,11 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	if err != nil || head.Record.Receipt.Write.Turns == nil || len(head.Record.Receipt.Write.Turns) != 0 {
 		t.Fatal("native empty receipt acquired historical registry", err)
 	}
-	if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: anchorB, OwnerID: "owner", Key: key}); got != nil || !errors.Is(err, Refused) {
+	if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+		Anchor:  anchorB,
+		OwnerID: "owner",
+		Key:     key,
+	}); got != nil || !errors.Is(err, Refused) {
 		t.Fatal("native stale anchor accepted", err)
 	}
 }
@@ -679,10 +798,18 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					must(os.Mkdir(roots.Chat.Path, 0700))
 				}
 				if lookup == "page" {
-					if got, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0}); got != nil || !errors.Is(err, Unknown) {
+					if got, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+						Anchor:  a,
+						OwnerID: "owner",
+						Offset:  0,
+					}); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("native fault exposed page", got, err)
 					}
-				} else if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: historyKey(r.Receipt.Write.Turns[0])}); got != nil || !errors.Is(err, Unknown) {
+				} else if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+					Anchor:  a,
+					OwnerID: "owner",
+					Key:     historyKey(r.Receipt.Write.Turns[0]),
+				}); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("native fault exposed earlier match", got, err)
 				}
 				if !store.owner.poisoned {
@@ -706,7 +833,11 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 	if err := store.Fence(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: historyKey(r.Receipt.Write.Turns[0])}); got != nil || !errors.Is(err, Unknown) {
+	if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+		Anchor:  a,
+		OwnerID: "owner",
+		Key:     historyKey(r.Receipt.Write.Turns[0]),
+	}); got != nil || !errors.Is(err, Unknown) {
 		t.Fatal("unknown repository exposed retained match", err)
 	}
 	if err := store.Close(); err != nil {
@@ -750,7 +881,11 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	if before[stepName(4, "attempt")].modified.Sec <= before[stepName(8, "attempt")].modified.Sec {
 		t.Fatal("fixture did not reverse consumed publication wall times")
 	}
-	page, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0})
+	page, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+		Anchor:  a,
+		OwnerID: "owner",
+		Offset:  0,
+	})
 	if err != nil || page == nil || len(page.Entries) != 2 || page.Entries[0].Turn != first.Receipt.Write.Turns[0] || page.Entries[1].Turn != second.Receipt.Write.Turns[0] {
 		t.Fatal("wall times/lexical IDs overrode consumed ancestry", page, err)
 	}
@@ -759,11 +894,11 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
-func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capabilityport.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
@@ -802,14 +937,21 @@ func freshRoot(t *testing.T, path, profileID string) profile.Root {
 	if err := unix.Lstat(path, &s); err != nil {
 		t.Fatal(err)
 	}
-	return profile.Root{Path: path, ProfileID: profileID, Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid, Mode: uint32(s.Mode)}
+	return profile.Root{
+		Path:      path,
+		ProfileID: profileID,
+		Device:    uint64(s.Dev),
+		Inode:     uint64(s.Ino),
+		OwnerUID:  s.Uid,
+		Mode:      uint32(s.Mode),
+	}
 }
 
 // freshOnly leaves what an earlier fresh session leaves in an unused root, then
 // drops the named entry.
 func freshOnly(t *testing.T, root profile.Root, drop string) {
 	t.Helper()
-	s, err := fresh.Acquire(context.Background(), root, "earlier")
+	s, err := freshrepo.Acquire(context.Background(), root, "earlier")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -842,9 +984,16 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		before := rootEntries(t, path)
 		root := nativeRoots(t)
 		root.Chat.Path, root.Parent.Path = path, filepath.Dir(path)
-		for target, p := range map[*Root]string{&root.Chat: path, &root.Parent: filepath.Dir(path)} {
+		for target, p := range map[*Root]string{
+			&root.Chat:   path,
+			&root.Parent: filepath.Dir(path),
+		} {
 			s := freshRoot(t, p, "")
-			target.Identity = journal.Root{Device: s.Device, Inode: s.Inode, OwnerUID: s.OwnerUID}
+			target.Identity = journal.Root{
+				Device:   s.Device,
+				Inode:    s.Inode,
+				OwnerUID: s.OwnerUID,
+			}
 		}
 		r, err := New(context.Background(), root)
 		if r != nil {
@@ -860,7 +1009,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 	}
 	t.Run("fresh session first", func(t *testing.T) {
 		root, path := setup(t)
-		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -878,7 +1027,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		}()
 		defer closeOwner()
 		before := rootEntries(t, path)
-		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 		if s != nil || err == nil {
 			t.Fatal("fresh session admitted beside an ordinary owner", err)
 		}
@@ -892,7 +1041,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := rootEntries(t, path)
-		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 		if s != nil || err == nil {
 			t.Fatal("fresh session admitted", err)
 		}
@@ -910,12 +1059,16 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		defer release()
 		refused(t, path)
 	})
-	for name, drop := range map[string]string{"claim and session": "", "claim alone": "fresh-" + strings.Repeat("?", 64), "session alone": "fresh-session.claim"} {
+	for name, drop := range map[string]string{
+		"claim and session": "",
+		"claim alone":       "fresh-" + strings.Repeat("?", 64),
+		"session alone":     "fresh-session.claim",
+	} {
 		t.Run("fresh only root, "+name, func(t *testing.T) {
 			root, path := setup(t)
 			freshOnly(t, freshRoot(t, path, root.ProfileID), drop)
 			refused(t, path)
-			s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+			s, err := freshrepo.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
 			if err != nil {
 				t.Fatal("fresh session refused after an ordinary open", err)
 			}

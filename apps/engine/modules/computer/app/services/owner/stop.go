@@ -8,10 +8,14 @@ import (
 )
 
 // StopCommand names the command by the operation it was started under.
-type StopCommand struct{ OperationID string }
+type StopCommand struct {
+	OperationID string
+}
 
 // StopResult says whether the command had already ended.
-type StopResult struct{ Ended bool }
+type StopResult struct {
+	Ended bool
+}
 
 // Stop asks the command to end, at most once in its life.
 func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {

@@ -6,12 +6,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
-func (r *recorded) Raise(_ context.Context, request fence.RaiseRequest) (*fence.RaiseResponse, error) {
+func (r *recorded) Raise(_ context.Context, request fencepeer.RaiseRequest) (*fencepeer.RaiseResponse, error) {
 	r.said = append(r.said, request)
-	return &fence.RaiseResponse{}, r.err
+	return &fencepeer.RaiseResponse{}, r.err
 }
 
 func TestRaiseMapsTheRequestAndKeepsTheError(t *testing.T) {
@@ -22,8 +22,11 @@ func TestRaiseMapsTheRequestAndKeepsTheError(t *testing.T) {
 		if err := p.Raise(ctx, "op", "task"); !errors.Is(err, failed) || (failed == nil) != (err == nil) {
 			t.Fatal(err, failed)
 		}
-		phase := fence.Phase{OperationID: "op", TaskID: "task"}
-		if !reflect.DeepEqual(double.said, []any{fence.RaiseRequest{Phase: phase}}) {
+		phase := fencepeer.Phase{
+			OperationID: "op",
+			TaskID:      "task",
+		}
+		if !reflect.DeepEqual(double.said, []any{fencepeer.RaiseRequest{Phase: phase}}) {
 			t.Fatal(double.said)
 		}
 	}

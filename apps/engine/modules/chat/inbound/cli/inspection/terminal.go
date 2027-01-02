@@ -11,13 +11,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/netgex/command"
+
+	inspectionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/pipe"
-	"github.com/legrch/netgex/command"
 )
 
 // TerminalName is the exact first argument of the terminal record.
@@ -34,9 +35,12 @@ var errUnconfirmed = errors.New("terminal reply not confirmed")
 
 // NewTerminal returns the record-native-terminal command; see RunTerminal.
 func NewTerminal(d Deps) command.Command {
-	return command.Command{Name: TerminalName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		return RunTerminal(d, args, in, out, diagnostics)
-	}}
+	return command.Command{
+		Name: TerminalName,
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return RunTerminal(d, args, in, out, diagnostics)
+		},
+	}
 }
 
 // RunTerminal records the trusted host's terminal facts after the original
@@ -88,13 +92,30 @@ func RunTerminal(d Deps, args []string, in io.Reader, out io.WriteCloser, diagno
 	defer cancel()
 	// Only this command's record is covered.
 	defer pipe.BrokenPipeIsAnError()()
-	if _, err := d.Record(ctx, inspection.RecordTerminalCommand{
-		Profile: recovery.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
-		Observation: recovery.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
-			BackendGeneration: observation.BackendGeneration, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId,
-			ExitCode: observation.ExitCode, Signal: observation.Signal, Forced: observation.Forced},
+	if _, err := d.Record(ctx, inspectionsvc.RecordTerminalCommand{
+		Profile: recovery.RecoveryProfile{
+			ProfileID: *profile,
+			Root:      *root,
+			Device:    dev,
+			Inode:     ino,
+		},
+		Observation: recovery.TerminalObservation{
+			HandoffID:         observation.HandoffId,
+			ReceiptDigest:     observation.ReceiptDigest,
+			AckDigest:         observation.AckDigest,
+			BackendGeneration: observation.BackendGeneration,
+			HostLifetimeID:    observation.HostLifetimeId,
+			ChildLaunchID:     observation.ChildLaunchId,
+			ExitCode:          observation.ExitCode,
+			Signal:            observation.Signal,
+			Forced:            observation.Forced,
+		},
 	}, func(a recovery.Acknowledgement) error {
-		return confirmed(ctx, out, confirmation, wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+		return confirmed(ctx, out, confirmation, wire.CoreRetirementAcknowledged{
+			HandoffId:     a.HandoffID,
+			ReceiptDigest: a.ReceiptDigest,
+			AckDigest:     a.AckDigest,
+		})
 	}); err != nil {
 		fmt.Fprintln(diagnostics, "farol terminal record: refused or unknown")
 		return 1

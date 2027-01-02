@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // The most pages one model list may take.
@@ -55,7 +55,10 @@ func (c *Client) catalogue(ctx context.Context) error {
 }
 
 func modelParams(cursor string) map[string]any {
-	params := map[string]any{"limit": pageSize, "includeHidden": true}
+	params := map[string]any{
+		"limit":         pageSize,
+		"includeHidden": true,
+	}
 	if cursor != "" {
 		params["cursor"] = cursor
 	}
@@ -91,7 +94,12 @@ func modelPage(page map[string]json.RawMessage, ids, names map[string]bool) (mod
 		}
 		ids[id] = true
 		names[name] = true
-		model := codex.RuntimeModel{ID: id, Model: name, DisplayName: label, Hidden: hidden}
+		model := codex.RuntimeModel{
+			ID:          id,
+			Model:       name,
+			DisplayName: label,
+			Hidden:      hidden,
+		}
 		options := map[string]bool{}
 		for _, item := range efforts {
 			x, err := parse(item)
@@ -140,7 +148,10 @@ func (c *Client) project(ctx context.Context) error {
 	matched := false
 	ids := map[string]bool{}
 	for page := 0; page < maxPages; page++ {
-		m, err := c.rpc(ctx, "project/list", map[string]any{"cursor": cursor, "limit": pageSize})
+		m, err := c.rpc(ctx, "project/list", map[string]any{
+			"cursor": cursor,
+			"limit":  pageSize,
+		})
 		if err != nil {
 			return err
 		}
@@ -193,7 +204,7 @@ func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects
 		for _, raw := range roots {
 			root, err := parse(raw)
 			path, is := str(root, "path")
-			if err != nil || !is || !filesystem.Canonical(path) {
+			if err != nil || !is || !filesystemclient.Canonical(path) {
 				return nil, "", false, false
 			}
 			project.Roots = append(project.Roots, path)

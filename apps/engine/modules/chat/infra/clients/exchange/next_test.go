@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 func TestHandOutRacingTheDeadlineIsOneOrTheOther(t *testing.T) {
@@ -22,7 +22,7 @@ func TestHandOutRacingTheDeadlineIsOneOrTheOther(t *testing.T) {
 			given <- call != nil
 		}()
 		_, err := b.Exchange(context.Background(), command)
-		if err == nil || errors.Is(err, client.ErrNotHandedOut) == <-given {
+		if err == nil || errors.Is(err, clientport.ErrNotHandedOut) == <-given {
 			t.Fatal("the answer contradicts the hand-out", err)
 		}
 	}

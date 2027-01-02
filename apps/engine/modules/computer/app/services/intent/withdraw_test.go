@@ -11,7 +11,10 @@ import (
 func TestWithdrawClosesTheCapturedOwnerOnce(t *testing.T) {
 	ctx := context.Background()
 	w, receipt := admitted(t)
-	cmd := WithdrawCommand{OperationID: "withdraw", Receipt: receipt}
+	cmd := WithdrawCommand{
+		OperationID: "withdraw",
+		Receipt:     receipt,
+	}
 	// Withdrawal does not ask for an active fence.
 	w.active = false
 	if _, err := w.service.Withdraw(ctx, cmd); err != nil || w.logged("active") != 0 {
@@ -44,7 +47,10 @@ func TestWithdrawFailuresStayUnknown(t *testing.T) {
 	} {
 		w, receipt := admitted(t)
 		call, stop := context.WithCancel(ctx)
-		cmd := WithdrawCommand{OperationID: "withdraw", Receipt: receipt}
+		cmd := WithdrawCommand{
+			OperationID: "withdraw",
+			Receipt:     receipt,
+		}
 		c.change(w, &cmd, stop)
 		_, err := w.service.Withdraw(call, cmd)
 		stop()
@@ -58,11 +64,17 @@ func TestWithdrawFailuresStayUnknown(t *testing.T) {
 func TestARefusedWithdrawalMayBeAskedAgain(t *testing.T) {
 	w, receipt := admitted(t)
 	w.fail["chat-withdraw"] = domain.IntentRefusal("CHAT_LIFECYCLE_BUSY")
-	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{OperationID: "first", Receipt: receipt}); err == nil {
+	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{
+		OperationID: "first",
+		Receipt:     receipt,
+	}); err == nil {
 		t.Fatal("a refusal was answered as done")
 	}
 	delete(w.fail, "chat-withdraw")
-	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{OperationID: "second", Receipt: receipt}); err != nil {
+	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{
+		OperationID: "second",
+		Receipt:     receipt,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -71,12 +83,18 @@ func TestACallerThatLeavesDoesNotMakeAWithdrawalUnknown(t *testing.T) {
 	w, receipt := admitted(t)
 	ctx, leave := context.WithCancel(context.Background())
 	w.hooks["chat-withdraw"] = leave
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "withdraw", Receipt: receipt}); err != nil || w.poisoned != 0 {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+		OperationID: "withdraw",
+		Receipt:     receipt,
+	}); err != nil || w.poisoned != 0 {
 		t.Fatal(err, w.log)
 	}
 	// The next question about it is answered from the record.
 	w.log = nil
-	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{OperationID: "again", Receipt: receipt}); err != nil || len(w.log) != 0 {
+	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{
+		OperationID: "again",
+		Receipt:     receipt,
+	}); err != nil || len(w.log) != 0 {
 		t.Fatal(err, w.log)
 	}
 }

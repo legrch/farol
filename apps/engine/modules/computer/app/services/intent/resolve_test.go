@@ -5,13 +5,22 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var capture = intent.Capture{Selection: intent.Selection{Provider: "farol", AccountID: "principal"}, Resolution: intent.Resolution{ConfigSHA256: "digest"}, Required: intent.Controls{Model: true}}
+var capture = intent.Capture{
+	Selection: intent.Selection{
+		Provider:  "farol",
+		AccountID: "principal",
+	},
+	Resolution: intent.Resolution{ConfigSHA256: "digest"},
+	Required:   intent.Controls{Model: true},
+}
 
-type catalogueFake struct{ w *world }
+type catalogueFake struct {
+	w *world
+}
 
 func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Capture, error) {
 	if err := c.w.at("resolve-" + account); err != nil {
@@ -22,12 +31,16 @@ func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Captur
 }
 
 func resolver(w *world) Resolver {
-	return Previews{Service: w.service}.For(func() (peer.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
+	return Previews{Service: w.service}.For(func() (peerport.IntentCatalogue, error) { return catalogueFake{w}, w.at("catalogue") },
 		func(intent.Capture) bool { return w.at("valid") == nil })
 }
 
 func resolveCommand(r intent.Receipt) ResolveCommand {
-	return ResolveCommand{OperationID: "resolve", Receipt: r, Digest: [32]byte{1}}
+	return ResolveCommand{
+		OperationID: "resolve",
+		Receipt:     r,
+		Digest:      [32]byte{1},
+	}
 }
 
 // resolvedWorld is an approved preview with a resolved selection.
@@ -112,7 +125,10 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	}
 	// Withdrawal refuses ahead of the exact replay.
 	w, receipt, _ = resolvedWorld(t)
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+		OperationID: "w",
+		Receipt:     receipt,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := resolver(w).Resolve(ctx, resolveCommand(receipt)); outcome(err) != "refused read_intent_account_not_approved" {

@@ -8,33 +8,34 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Approved is the owner of what is picked and added as the desktop reaches it.
 type Approved interface {
 	Discard(context.Context, foldercap.DiscardCommand) (*foldercap.DiscardResult, error)
 	Pick(context.Context, foldercap.PickCommand) (*foldercap.PickResult, error)
-	Check(context.Context, capability.FolderCheckCommand) (*capability.FolderCheckResult, error)
+	Check(context.Context, capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error)
 }
 
 // Commands is the folder owner as the desktop reaches it.
 type Commands interface {
-	Observe(context.Context, folder.ObserveCommand) (*folder.ObserveResult, error)
-	Acknowledge(context.Context, folder.AcknowledgeCommand) (*folder.AcknowledgeResult, error)
+	Observe(context.Context, foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error)
+	Acknowledge(context.Context, foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error)
 }
 
 var (
 	_ Approved = (*foldercap.Capability)(nil)
-	_ Commands = (*folder.Service)(nil)
+	_ Commands = (*foldersvc.Service)(nil)
 )
 
 // Server holds the owners of the folders.
@@ -43,12 +44,17 @@ type Server struct {
 	folders  Commands
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
-	guide *guide.Service
+	guide *guidesvc.Service
 }
 
 // New returns the server over the owners, whose answers carry what state reads.
-func New(approved Approved, folders Commands, state func(context.Context) (*computerv1.SettingsState, error), guided *guide.Service) *Server {
-	return &Server{approved: approved, folders: folders, state: state, guide: guided}
+func New(approved Approved, folders Commands, state func(context.Context) (*computerv1.SettingsState, error), guided *guidesvc.Service) *Server {
+	return &Server{
+		approved: approved,
+		folders:  folders,
+		state:    state,
+		guide:    guided,
+	}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

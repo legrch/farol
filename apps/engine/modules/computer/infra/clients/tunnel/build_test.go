@@ -17,7 +17,11 @@ func TestBuildConfiguresTheOwnerOfTheNamedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := tunnel.Host{Root: t.TempDir(), Home: t.TempDir(), Temp: t.TempDir()}
+	host := tunnel.Host{
+		Root: t.TempDir(),
+		Home: t.TempDir(),
+		Temp: t.TempDir(),
+	}
 	owner, err := Build(host, nil)
 	if err != nil {
 		t.Fatal(err)

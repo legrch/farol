@@ -3,7 +3,7 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -11,16 +11,22 @@ import (
 )
 
 // ApplyGuide sends each change through the same admission and journal as Apply.
-func (s *Capability) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+func (s *Capability) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
 	command, ok := s.request(step)
 	if !ok {
-		return capability.GuideOutcome{Status: "refused", Code: codeInput}
+		return capabilityport.GuideOutcome{
+			Status: "refused",
+			Code:   codeInput,
+		}
 	}
 	result, err := s.Apply(ctx, command)
 	if err != nil || result == nil {
-		return capability.GuideOutcome{Status: "unknown"}
+		return capabilityport.GuideOutcome{Status: "unknown"}
 	}
-	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
+	answer := capabilityport.GuideOutcome{
+		Status: "unknown",
+		Code:   result.Code,
+	}
 	if result.Verified != nil {
 		s.report(result.Verified.Drift)
 		answer.Binding = result.Verified.Binding
@@ -64,7 +70,14 @@ func (s *Capability) request(step access.Step) (ApplyCommand, bool) {
 		input = input.With("approved", step.Value == "true")
 	case "verify":
 		body := document.New().With("kind", "computer.verify-workspace").With("workspaceId", step.WorkspaceID).With("checkId", step.CheckID)
-		return ApplyCommand{Command: string(document.Compact(body)), Verify: &authority.Verification{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation}}, true
+		return ApplyCommand{
+			Command: string(document.Compact(body)),
+			Verify: &authority.Verification{
+				WorkspaceID: step.WorkspaceID,
+				CheckID:     step.CheckID,
+				Generation:  step.Generation,
+			},
+		}, true
 	default:
 		return ApplyCommand{}, false
 	}
@@ -75,8 +88,15 @@ func (s *Capability) request(step access.Step) (ApplyCommand, bool) {
 		body = body.With(key, input.Get(key))
 	}
 	return ApplyCommand{Command: string(document.Compact(body)),
-		Change: &authority.Change{Kind: kind, Now: now, Revision: step.Revision, CommandGeneration: step.CommandGeneration, Generation: step.Generation, Input: document.Compact(input),
-			ReduceOnly: kind == "commands" && step.Generation == nil}}, true
+		Change: &authority.Change{
+			Kind:              kind,
+			Now:               now,
+			Revision:          step.Revision,
+			CommandGeneration: step.CommandGeneration,
+			Generation:        step.Generation,
+			Input:             document.Compact(input),
+			ReduceOnly:        kind == "commands" && step.Generation == nil,
+		}}, true
 }
 
 // A changed device number is diagnostic only. Never log the folder path.

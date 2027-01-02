@@ -21,8 +21,9 @@ const AgentPreparing = "CODEX_AGENT_PREPARING"
 // again, so Made, the time the socket was made in nanoseconds since the epoch,
 // counts too. Zero means that none was measured.
 type ServerIdentity struct {
-	Device, Inode uint64
-	Made          int64
+	Device uint64
+	Inode  uint64
+	Made   int64
 }
 
 // Server is the shared server as it was just observed. It is never stored.
@@ -30,7 +31,10 @@ type ServerIdentity struct {
 // is the entry script of ChatGPT.app, it is the program that the script runs.
 // Its identity tells one server from the next.
 type Server struct {
-	Socket, ManagedPath, ManagedDigest, Version string
+	Socket        string
+	ManagedPath   string
+	ManagedDigest string
+	Version       string
 	ServerIdentity
 }
 
@@ -50,7 +54,9 @@ func DaemonManaged(home string) string {
 }
 
 // DaemonAnswer is what a daemon command said of the server, not yet judged.
-type DaemonAnswer struct{ members map[string]json.RawMessage }
+type DaemonAnswer struct {
+	members map[string]json.RawMessage
+}
 
 // ReadDaemon takes from the output of a daemon command the one object that has a
 // status. The command also prints log lines, which are passed over. There is no
@@ -140,7 +146,11 @@ func (a DaemonAnswer) Stopped() bool {
 // the one of this home, kept by its own process, whose server and managed
 // executable have one version. ManagedPath is as it was said.
 func (a DaemonAnswer) Judge(home string) (Server, bool) {
-	server := Server{Socket: a.text("socketPath"), ManagedPath: a.text("managedCodexPath"), Version: a.text("appServerVersion")}
+	server := Server{
+		Socket:      a.text("socketPath"),
+		ManagedPath: a.text("managedCodexPath"),
+		Version:     a.text("appServerVersion"),
+	}
 	if !a.Running() || a.text("backend") != "pid" || server.Socket != ControlSocket(home) ||
 		server.ManagedPath != DaemonManaged(home) ||
 		server.Version == "" || server.Version != a.text("managedCodexVersion") {

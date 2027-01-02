@@ -13,7 +13,11 @@ import (
 func TestResolveFollowsLinksAndNamesWhyItCannot(t *testing.T) {
 	root, file := scratch(t)
 	good, dangling, loop := filepath.Join(root, "good"), filepath.Join(root, "dangling"), filepath.Join(root, "loop")
-	for link, target := range map[string]string{good: file, dangling: filepath.Join(root, "missing"), loop: loop} {
+	for link, target := range map[string]string{
+		good:     file,
+		dangling: filepath.Join(root, "missing"),
+		loop:     loop,
+	} {
 		if err := os.Symlink(target, link); err != nil {
 			t.Fatal(err)
 		}

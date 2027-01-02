@@ -108,7 +108,10 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 					}
 				case "socket-identity":
 					var replacement *net.UnixListener
-					replacement, err = net.ListenUnix("unix", &net.UnixAddr{Name: endpoint.SocketPath, Net: "unix"})
+					replacement, err = net.ListenUnix("unix", &net.UnixAddr{
+						Name: endpoint.SocketPath,
+						Net:  "unix",
+					})
 					if err == nil {
 						replacement.SetUnlinkOnClose(false)
 						err = replacement.Close()
@@ -129,7 +132,10 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 			// This demonstrates native accept-time refusal, rather than ENOENT or
 			// a client-side dial refusal being mistaken for a dispatch gate.
 			client := nativeConnectorDial(t, dialPath)
-			nativeConnectorRejectedPipeline(t, client, testHello{Binding: endpoint.Binding, Token: endpoint.Token}, endpoint.Binding)
+			nativeConnectorRejectedPipeline(t, client, testHello{
+				Binding: endpoint.Binding,
+				Token:   endpoint.Token,
+			}, endpoint.Binding)
 			nativeConnectorClose(t, f)
 			if f.calls.Load() != 0 {
 				t.Fatal("changed native path dispatched queued owner work")

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -24,7 +24,9 @@ import (
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
 // but no native Store, filesystem, Task/Chat journal or normal app is qualified.
-type computerClockFixture struct{ now time.Time }
+type computerClockFixture struct {
+	now time.Time
+}
 
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
@@ -34,24 +36,36 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &client.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &clientport.ReadResponse{
+		Text:             "test",
+		Bytes:            4,
+		SHA256:           strings.Repeat("a", 64),
+		Physical:         testWitness,
+		ApprovedPhysical: testWitness,
+	}, nil
 }
 
-func (w *computerWorkspaceFixture) List(_ context.Context, in client.ListRequest) (*client.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListRequest) (*clientport.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		RelativePath:     in.RelativePath,
+		Root:             in.Workspace.Root,
+		ApprovedRoot:     in.Workspace.ApprovedRoot,
+		Physical:         testWitness,
+		ApprovedPhysical: testWitness,
+	}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -65,7 +79,10 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{
+		RequestID: "request",
+		Body:      data,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +94,11 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{
+	Path:   "/work",
+	Device: "1",
+	Inode:  "2",
+}
 
 // mutexHeld reports a hold. A probe that wins a lock releases it at once; it
 // never holds a lock the code under test waits for.
@@ -98,12 +119,23 @@ func writeHeld(m *sync.RWMutex) bool {
 	return true
 }
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in client.SearchRequest) (*client.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &clientport.SearchResponse{
+		Binding: &clientport.DirectoryBinding{
+			Root:         in.Workspace.Root,
+			RelativePath: in.RelativePath,
+			ApprovedRoot: in.Workspace.ApprovedRoot,
+		},
+		Matches: []workspace.Match{{
+			Path: "note.md",
+			Line: 1,
+			Text: "match",
+		}},
+	}, nil
 }
 
 // taskSelection is the Task selection a publication record carries.
@@ -139,8 +171,12 @@ func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, app
 	if known := s.known(); known != nil {
 		selected = known.Task
 	}
-	out, err := s.rootState().Publish(&s.store, publication.Known{Publication: mapping.PublicationFromWire(receipt),
-		Approval: approval, Task: selected, Renewable: renewable})
+	out, err := s.rootState().Publish(&s.store, publication.Known{
+		Publication: mapping.PublicationFromWire(receipt),
+		Approval:    approval,
+		Task:        selected,
+		Renewable:   renewable,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -185,7 +221,7 @@ func (l *claimLog) all() []string {
 // refusal, which an ID claimed before gets. A fresh ID is spent by the
 // question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	_, err := root.operations.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
+	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	if err != nil && root.revoked() {
 		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
 	}

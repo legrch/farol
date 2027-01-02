@@ -5,12 +5,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 // Follow refuses a conversation that this owner did not admit.
-func (s *Capability) Follow(ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func (s *Capability) Follow(ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
 	live, ok := previous.(*liveConversation)
 	if !ok {
 		return nil, domain.ErrLifecycleInvalid

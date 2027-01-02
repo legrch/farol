@@ -11,15 +11,25 @@ import (
 )
 
 func binding(in *computerv1.ConnectorBinding) identity.Binding {
-	return identity.Binding{BuildID: in.GetBuildId(), ProfileID: in.GetProfileId(), BackendGeneration: in.GetBackendGeneration(),
-		RuntimeID: in.GetRuntimeId(), ConnectorGeneration: in.GetConnectorGeneration()}
+	return identity.Binding{
+		BuildID:             in.GetBuildId(),
+		ProfileID:           in.GetProfileId(),
+		BackendGeneration:   in.GetBackendGeneration(),
+		RuntimeID:           in.GetRuntimeId(),
+		ConnectorGeneration: in.GetConnectorGeneration(),
+	}
 }
 
 // bindingMessage is the binding of a disclosed state. All but the build's name
 // are identifiers.
 func bindingMessage(held identity.Binding) *computerv1.ConnectorBinding {
-	return &computerv1.ConnectorBinding{BuildId: strings.ToValidUTF8(held.BuildID, "\uFFFD"), ProfileId: held.ProfileID, BackendGeneration: held.BackendGeneration,
-		RuntimeId: held.RuntimeID, ConnectorGeneration: held.ConnectorGeneration}
+	return &computerv1.ConnectorBinding{
+		BuildId:             strings.ToValidUTF8(held.BuildID, "\uFFFD"),
+		ProfileId:           held.ProfileID,
+		BackendGeneration:   held.BackendGeneration,
+		RuntimeId:           held.RuntimeID,
+		ConnectorGeneration: held.ConnectorGeneration,
+	}
 }
 
 // state is a disclosed state, whose limits the session has judged.
@@ -46,7 +56,9 @@ func httpStatus(value *uint32) *uint64 {
 
 // seconds reads the texts of a health read, and keeps that one of them is no
 // finite number.
-type seconds struct{ failed bool }
+type seconds struct {
+	failed bool
+}
 
 func (s *seconds) of(text string) float64 {
 	value, err := strconv.ParseFloat(text, 64)
@@ -65,30 +77,59 @@ func snapshot(in *computerv1.ConnectorHealthSnapshot) (*connection.Sample, error
 	}
 	var told seconds
 	read := &connection.Sample{
-		SnapshotAtMillis: in.GetSnapshotAtMillis(), RuntimeInstanceID: in.GetRuntimeInstanceId(), RuntimeStartedAtMillis: in.GetRuntimeStartedAtMillis(),
-		RuntimeLifecycle: in.GetRuntimeLifecycle(), RuntimeLimited: in.GetRuntimeLimited(), Live: in.GetLive(), Ready: in.GetReady(), Truncated: in.GetTruncated(),
+		SnapshotAtMillis:       in.GetSnapshotAtMillis(),
+		RuntimeInstanceID:      in.GetRuntimeInstanceId(),
+		RuntimeStartedAtMillis: in.GetRuntimeStartedAtMillis(),
+		RuntimeLifecycle:       in.GetRuntimeLifecycle(),
+		RuntimeLimited:         in.GetRuntimeLimited(),
+		Live:                   in.GetLive(),
+		Ready:                  in.GetReady(),
+		Truncated:              in.GetTruncated(),
 	}
 	if poll := in.GetControlPlane(); poll != nil {
-		read.ControlPlane = &connection.ControlPlane{Status: poll.GetStatus(), State: poll.GetState(), Limited: poll.GetLimited(), ObservedAtMillis: copied(poll.ObservedAtMillis)}
+		read.ControlPlane = &connection.ControlPlane{
+			Status:           poll.GetStatus(),
+			State:            poll.GetState(),
+			Limited:          poll.GetLimited(),
+			ObservedAtMillis: copied(poll.ObservedAtMillis),
+		}
 		if d := poll.GetDetails(); d != nil {
 			read.ControlPlane.Details = &connection.ControlPlaneDetails{
-				LastAttemptMillis: copied(d.LastAttemptMillis), LastSuccessMillis: copied(d.LastSuccessMillis),
-				LastErrorMillis: copied(d.LastErrorMillis), NextRetryMillis: copied(d.NextRetryMillis),
-				ConsecutiveFailures: d.GetConsecutiveFailures(), CurrentPollAgeSeconds: told.of(d.GetCurrentPollAgeSeconds()),
-				ConfiguredWaitSeconds: told.of(d.GetConfiguredWaitSeconds()), EffectiveWaitSeconds: told.of(d.GetEffectiveWaitSeconds()),
-				DeadlineSeconds: told.of(d.GetDeadlineSeconds()), FailureCategory: copied(d.FailureCategory), HTTPStatus: httpStatus(d.HttpStatus),
+				LastAttemptMillis:     copied(d.LastAttemptMillis),
+				LastSuccessMillis:     copied(d.LastSuccessMillis),
+				LastErrorMillis:       copied(d.LastErrorMillis),
+				NextRetryMillis:       copied(d.NextRetryMillis),
+				ConsecutiveFailures:   d.GetConsecutiveFailures(),
+				CurrentPollAgeSeconds: told.of(d.GetCurrentPollAgeSeconds()),
+				ConfiguredWaitSeconds: told.of(d.GetConfiguredWaitSeconds()),
+				EffectiveWaitSeconds:  told.of(d.GetEffectiveWaitSeconds()),
+				DeadlineSeconds:       told.of(d.GetDeadlineSeconds()),
+				FailureCategory:       copied(d.FailureCategory),
+				HTTPStatus:            httpStatus(d.HttpStatus),
 			}
 		}
 	}
 	if delivery := in.GetResponseDelivery(); delivery != nil {
-		read.ResponseDelivery = &connection.Delivery{Status: delivery.GetStatus(), State: delivery.GetState(), Limited: delivery.GetLimited(),
-			ObservedAtMillis: copied(delivery.ObservedAtMillis)}
+		read.ResponseDelivery = &connection.Delivery{
+			Status:           delivery.GetStatus(),
+			State:            delivery.GetState(),
+			Limited:          delivery.GetLimited(),
+			ObservedAtMillis: copied(delivery.ObservedAtMillis),
+		}
 		if d := delivery.GetDetails(); d != nil {
 			read.ResponseDelivery.Details = &connection.DeliveryDetails{
-				InProgress: d.GetInProgress(), Attempts: d.GetAttempts(), Retries: d.GetRetries(),
-				Accepted: d.GetAccepted(), Completed: d.GetCompleted(), TerminalFailures: d.GetTerminalFailures(),
-				LastAcceptedMillis: copied(d.LastAcceptedMillis), LastCompletedMillis: copied(d.LastCompletedMillis), LastFailureMillis: copied(d.LastFailureMillis),
-				Disposition: d.GetDisposition(), FailureCategory: copied(d.FailureCategory), HTTPStatus: httpStatus(d.HttpStatus),
+				InProgress:          d.GetInProgress(),
+				Attempts:            d.GetAttempts(),
+				Retries:             d.GetRetries(),
+				Accepted:            d.GetAccepted(),
+				Completed:           d.GetCompleted(),
+				TerminalFailures:    d.GetTerminalFailures(),
+				LastAcceptedMillis:  copied(d.LastAcceptedMillis),
+				LastCompletedMillis: copied(d.LastCompletedMillis),
+				LastFailureMillis:   copied(d.LastFailureMillis),
+				Disposition:         d.GetDisposition(),
+				FailureCategory:     copied(d.FailureCategory),
+				HTTPStatus:          httpStatus(d.HttpStatus),
 			}
 		}
 	}

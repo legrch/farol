@@ -25,7 +25,10 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 		}
 	}
 	repo.write = nil
-	twice := append(wanted, fence.Operation{ID: "1", Task: "other"})
+	twice := append(wanted, fence.Operation{
+		ID:   "1",
+		Task: "other",
+	})
 	if err := s.Reconcile(ctx, twice); err != nil {
 		t.Fatal(err)
 	}

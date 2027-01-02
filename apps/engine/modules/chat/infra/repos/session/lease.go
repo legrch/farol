@@ -105,7 +105,10 @@ func (s *Repo) acquire(ctx context.Context, binding session.Binding) (*session.G
 		}
 		if created {
 			s.unsettled.Delete(path)
-			return &session.Grant{SessionKey: key, Token: token}, nil
+			return &session.Grant{
+				SessionKey: key,
+				Token:      token,
+			}, nil
 		}
 		holder, seen, found, err := s.readLease(path)
 		if err != nil {
@@ -127,7 +130,10 @@ func (s *Repo) acquire(ctx context.Context, binding session.Binding) (*session.G
 				return nil, err
 			}
 			s.unsettled.Delete(path)
-			return &session.Grant{SessionKey: key, Token: holder.Token}, nil
+			return &session.Grant{
+				SessionKey: key,
+				Token:      holder.Token,
+			}, nil
 		}
 		if holder.ProcessID != s.processID && s.alive(holder.ProcessID) {
 			return nil, refused(ownerAmbiguous)

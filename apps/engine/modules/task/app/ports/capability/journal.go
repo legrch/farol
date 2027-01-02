@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,13 +23,13 @@ type ProfileJournal interface {
 	Fenced() bool
 	// List, Lookup and Read answer for every task of the journal and change
 	// nothing. The caller decides which of them it may name to anyone.
-	List(context.Context) ([]repo.ProfileTask, error)
+	List(context.Context) ([]repoport.ProfileTask, error)
 	// RejectUnstarted compares the snapshot and verifies empty create lineage
 	// in the same write that closes the pending admission.
-	RejectUnstarted(context.Context, repo.Snapshot) error
+	RejectUnstarted(context.Context, repoport.Snapshot) error
 	// Release compares the owner's exact selection and records only its time.
 	Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error)
-	Lookup(ctx context.Context, operationID string) (*repo.OperationRecord, error)
-	Read(ctx context.Context, taskID string) (*repo.Snapshot, error)
+	Lookup(ctx context.Context, operationID string) (*repoport.OperationRecord, error)
+	Read(ctx context.Context, taskID string) (*repoport.Snapshot, error)
 	Close() error
 }

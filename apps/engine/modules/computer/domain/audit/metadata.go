@@ -113,7 +113,10 @@ func NewLabel(id, label string) (Label, bool) {
 	if id == "" || units(id) > labelLimit || !workspaceID.MatchString(id) {
 		return Label{}, false
 	}
-	return Label{WorkspaceID: id, Label: clean(label, labelLimit, false)}, true
+	return Label{
+		WorkspaceID: id,
+		Label:       clean(label, labelLimit, false),
+	}, true
 }
 
 // Identity binds a stored entry to a configured workspace without its name.

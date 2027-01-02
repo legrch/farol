@@ -7,18 +7,21 @@ package archive
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/netgex/rpc"
+
+	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Server holds the service of the retired replies.
-type Server struct{ archive *archive.Service }
+type Server struct {
+	archive *archivesvc.Service
+}
 
 // New returns the server over archive.
-func New(archived *archive.Service) *Server {
+func New(archived *archivesvc.Service) *Server {
 	return &Server{archived}
 }
 

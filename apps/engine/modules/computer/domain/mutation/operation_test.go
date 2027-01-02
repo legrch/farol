@@ -19,18 +19,32 @@ func expectCode(t *testing.T, err error, code, source string) {
 	}
 }
 func TestCreateOnlyAndExactHashPreconditions(t *testing.T) {
-	create := Write{RelativePath: "new/file.md", Content: ""}
+	create := Write{
+		RelativePath: "new/file.md",
+		Content:      "",
+	}
 	if err := CheckPrecondition(create, nil); err != nil {
 		t.Fatal(err)
 	}
 	expectCode(t, CheckPrecondition(create, hash("a")), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
-	overwrite := Write{RelativePath: "README.md", Content: "new", ExpectedSHA256: hash("a")}
+	overwrite := Write{
+		RelativePath:   "README.md",
+		Content:        "new",
+		ExpectedSHA256: hash("a"),
+	}
 	if err := CheckPrecondition(overwrite, hash("a")); err != nil {
 		t.Fatal(err)
 	}
 	expectCode(t, CheckPrecondition(overwrite, nil), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	expectCode(t, CheckPrecondition(overwrite, hash("b")), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
-	edit := Edit{RelativePath: "README.md", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: "old", NewText: "new"}}}
+	edit := Edit{
+		RelativePath:   "README.md",
+		ExpectedSHA256: digest("a"),
+		Edits: []TextEdit{{
+			OldText: "old",
+			NewText: "new",
+		}},
+	}
 	expectCode(t, CheckPrecondition(edit, nil), "WORKSPACE_NOT_FOUND", "native-workspace")
 	if err := CheckPrecondition(edit, hash("a")); err != nil {
 		t.Fatal(err)
@@ -40,15 +54,28 @@ func TestCreateOnlyAndExactHashPreconditions(t *testing.T) {
 }
 
 func TestRemoveRequiresExactPathAndExistingPreimage(t *testing.T) {
-	op := Remove{RelativePath: "notes/a.md", ExpectedSHA256: digest("a")}
+	op := Remove{
+		RelativePath:   "notes/a.md",
+		ExpectedSHA256: digest("a"),
+	}
 	if err := CheckPrecondition(op, hash("a")); err != nil {
 		t.Fatal(err)
 	}
 	expectCode(t, CheckPrecondition(op, nil), "WORKSPACE_NOT_FOUND", "native-workspace")
 	expectCode(t, CheckPrecondition(op, hash("b")), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
-	expectCode(t, ValidateInput(Remove{RelativePath: "../outside", ExpectedSHA256: digest("a")}), "COMPUTER_INVALID_REQUEST", "contract")
-	expectCode(t, ValidateInput(Remove{RelativePath: "file", ExpectedSHA256: ""}), "COMPUTER_INVALID_REQUEST", "contract")
-	receipt := Receipt{Operation: RemoveKind, RelativePath: op.RelativePath, BeforeSHA256: hash("a")}
+	expectCode(t, ValidateInput(Remove{
+		RelativePath:   "../outside",
+		ExpectedSHA256: digest("a"),
+	}), "COMPUTER_INVALID_REQUEST", "contract")
+	expectCode(t, ValidateInput(Remove{
+		RelativePath:   "file",
+		ExpectedSHA256: "",
+	}), "COMPUTER_INVALID_REQUEST", "contract")
+	receipt := Receipt{
+		Operation:    RemoveKind,
+		RelativePath: op.RelativePath,
+		BeforeSHA256: hash("a"),
+	}
 	if !ValidNativeReceipt(receipt, op) {
 		t.Fatal("valid removal receipt refused")
 	}
@@ -61,20 +88,63 @@ func TestInputPathHashAndEditBounds(t *testing.T) {
 	for _, path := range []string{"", ".", "/absolute", "a/../b", "a//b", "a/./b", "a/", "a\\b", "a\x00b", "a\nb", strings.Repeat("😀", 2049)} {
 		expectCode(t, ValidateInput(Write{RelativePath: path}), "COMPUTER_INVALID_REQUEST", "contract")
 	}
-	for _, op := range []Operation{nil, Write{RelativePath: "a", Content: "\x00"}, Write{RelativePath: "a", ExpectedSHA256: hash("A")}, Write{RelativePath: "a", Content: string([]byte{255})}, Edit{RelativePath: "a", ExpectedSHA256: digest("a")}, Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: "", NewText: "new"}}}, Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: "same", NewText: "same"}}}} {
+	for _, op := range []Operation{nil, Write{
+		RelativePath: "a",
+		Content:      "\x00",
+	}, Write{
+		RelativePath:   "a",
+		ExpectedSHA256: hash("A"),
+	}, Write{
+		RelativePath: "a",
+		Content:      string([]byte{255}),
+	}, Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+	}, Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits: []TextEdit{{
+			OldText: "",
+			NewText: "new",
+		}},
+	}, Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits: []TextEdit{{
+			OldText: "same",
+			NewText: "same",
+		}},
+	}} {
 		expectCode(t, ValidateInput(op), "COMPUTER_INVALID_REQUEST", "contract")
 	}
 	edits := make([]TextEdit, 256)
 	for i := range edits {
-		edits[i] = TextEdit{OldText: "old", NewText: "new"}
+		edits[i] = TextEdit{
+			OldText: "old",
+			NewText: "new",
+		}
 	}
-	if err := ValidateInput(Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: edits}); err != nil {
+	if err := ValidateInput(Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits:          edits,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	expectCode(t, ValidateInput(Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: append(edits, TextEdit{OldText: "old", NewText: "new"})}), "COMPUTER_INVALID_REQUEST", "contract")
+	expectCode(t, ValidateInput(Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits: append(edits, TextEdit{
+			OldText: "old",
+			NewText: "new",
+		}),
+	}), "COMPUTER_INVALID_REQUEST", "contract")
 }
 func TestInputUTF16AndNativeUTF8ByteLimitsRemainSeparate(t *testing.T) {
-	exact := Write{RelativePath: "a", Content: strings.Repeat("x", MaxBytes)}
+	exact := Write{
+		RelativePath: "a",
+		Content:      strings.Repeat("x", MaxBytes),
+	}
 	if err := ValidateInput(exact); err != nil {
 		t.Fatal(err)
 	}
@@ -83,12 +153,22 @@ func TestInputUTF16AndNativeUTF8ByteLimitsRemainSeparate(t *testing.T) {
 	}
 	exact.Content += "x"
 	expectCode(t, ValidateInput(exact), "COMPUTER_INVALID_REQUEST", "contract")
-	multi := Write{RelativePath: "a", Content: strings.Repeat("é", MaxBytes/2+1)}
+	multi := Write{
+		RelativePath: "a",
+		Content:      strings.Repeat("é", MaxBytes/2+1),
+	}
 	if err := ValidateInput(multi); err != nil {
 		t.Fatal("request unexpectedly imposed the native byte ceiling")
 	}
 	expectCode(t, ValidateNative(multi), "WORKSPACE_INVALID_REQUEST", "native-workspace")
-	edit := Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: strings.Repeat("x", MaxBytes/2), NewText: strings.Repeat("y", MaxBytes/2)}}}
+	edit := Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits: []TextEdit{{
+			OldText: strings.Repeat("x", MaxBytes/2),
+			NewText: strings.Repeat("y", MaxBytes/2),
+		}},
+	}
 	if err := ValidateNative(edit); err != nil {
 		t.Fatal(err)
 	}
@@ -99,13 +179,26 @@ func TestInputUTF16AndNativeUTF8ByteLimitsRemainSeparate(t *testing.T) {
 	expectCode(t, ValidateNative(edit), "WORKSPACE_INVALID_REQUEST", "native-workspace")
 }
 func TestOperationCopiesDoNotAliasHashOrOrderedEdits(t *testing.T) {
-	original := Write{RelativePath: "a", ExpectedSHA256: hash("a")}
+	original := Write{
+		RelativePath:   "a",
+		ExpectedSHA256: hash("a"),
+	}
 	copy := original.Clone().(Write)
 	*original.ExpectedSHA256 = digest("b")
 	if *copy.ExpectedSHA256 != digest("a") {
 		t.Fatal("hash alias")
 	}
-	edit := Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: "one", NewText: "1"}, {OldText: "two", NewText: "2"}}}
+	edit := Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits: []TextEdit{{
+			OldText: "one",
+			NewText: "1",
+		}, {
+			OldText: "two",
+			NewText: "2",
+		}},
+	}
 	saved := edit.Clone().(Edit)
 	edit.Edits[0] = edit.Edits[1]
 	if saved.Edits[0].OldText != "one" || saved.Edits[1].OldText != "two" {
@@ -113,8 +206,16 @@ func TestOperationCopiesDoNotAliasHashOrOrderedEdits(t *testing.T) {
 	}
 }
 func TestNativeReceiptShapeMatchesActiveAdapterWithoutInventedHashProof(t *testing.T) {
-	op := Write{RelativePath: "a", ExpectedSHA256: hash("a")}
-	r := Receipt{Operation: WriteKind, RelativePath: "a", BeforeSHA256: hash("b"), AfterSHA256: digest("c")}
+	op := Write{
+		RelativePath:   "a",
+		ExpectedSHA256: hash("a"),
+	}
+	r := Receipt{
+		Operation:    WriteKind,
+		RelativePath: "a",
+		BeforeSHA256: hash("b"),
+		AfterSHA256:  digest("c"),
+	}
 	// TS parsing validates shape and correlation, not the before-hash relation.
 	if !ValidNativeReceipt(r, op) {
 		t.Fatal("introduced stronger receipt semantics")
@@ -128,7 +229,11 @@ func TestNativeReceiptShapeMatchesActiveAdapterWithoutInventedHashProof(t *testi
 	if ValidNativeReceipt(r, op) {
 		t.Fatal("crossed path accepted")
 	}
-	edit := Edit{RelativePath: "a", ExpectedSHA256: digest("a"), Edits: []TextEdit{{OldText: "old", NewText: "new"}}}
+	edit := Edit{
+		RelativePath:   "a",
+		ExpectedSHA256: digest("a"),
+		Edits:          []TextEdit{{OldText: "old", NewText: "new"}},
+	}
 	r.Operation = EditKind
 	r.RelativePath = "a"
 	if ValidNativeReceipt(r, edit) {
@@ -147,10 +252,32 @@ func TestNativeReceiptShapeMatchesActiveAdapterWithoutInventedHashProof(t *testi
 // Pure journal values only. These tests do not establish execution authority.
 func connectorV3Binding() Binding {
 	return Binding{
-		Identity:           Identity{Scope: ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
-		ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: digest("a"),
-		Connector: ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
-			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: WriteKind},
+		Identity: Identity{
+			Scope:       ScopeConnector,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "file.md",
+		RequestDigest:      digest("a"),
+		Connector: ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 2,
+			SessionID:           "session",
+			TaskID:              "task",
+			ParticipantID:       "participant",
+			TurnID:              "turn",
+			CallID:              "call",
+			TaskEpoch:           3,
+			Generation:          4,
+			Operation:           WriteKind,
+		},
 	}
 }
 
@@ -265,7 +392,11 @@ func TestConnectorV3OriginBoundsAndLegacyExclusion(t *testing.T) {
 			expectState(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 		}
 	}
-	for name, b := range map[string]Binding{"v1": binding(), "v2": ownerBinding(), "v3-missing": connectorV3Binding()} {
+	for name, b := range map[string]Binding{
+		"v1":         binding(),
+		"v2":         ownerBinding(),
+		"v3-missing": connectorV3Binding(),
+	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "v3-missing" {
 				b.Connector = ConnectorOrigin{}
@@ -297,9 +428,20 @@ func TestConnectorV3ExactOriginRequiredForTransitionAndRecovery(t *testing.T) {
 		"generation":           func(b *Binding) { b.Connector.Generation++ },
 		"operation":            func(b *Binding) { b.Connector.Operation = EditKind },
 	}
-	r := Receipt{Operation: WriteKind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: digest("b")}
-	failed := Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}
-	unknown := Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+	r := Receipt{
+		Operation:    WriteKind,
+		RelativePath: b.RelativePath,
+		Bytes:        12,
+		AfterSHA256:  digest("b"),
+	}
+	failed := Failure{
+		Code:   "WORKSPACE_MUTATION_CONFLICT",
+		Source: "native-workspace",
+	}
+	unknown := Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+	}
 	prepared, err := NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
@@ -385,7 +527,12 @@ func TestConnectorV3CompletedReceiptMatchesOriginAndTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := Receipt{Operation: kind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: digest("b")}
+			r := Receipt{
+				Operation:    kind,
+				RelativePath: b.RelativePath,
+				Bytes:        12,
+				AfterSHA256:  digest("b"),
+			}
 			if kind == EditKind {
 				r.Replacements = 1
 				r.BeforeSHA256 = hash("a")
@@ -421,11 +568,26 @@ func TestConnectorV3CompletedReceiptMatchesOriginAndTarget(t *testing.T) {
 }
 
 func ownerBinding() Binding {
-	return Binding{Identity: Identity{Scope: ScopeOwnerSettings, OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "README.md", RequestDigest: digest("a")}
+	return Binding{
+		Identity: Identity{
+			Scope:       ScopeOwnerSettings,
+			OperationID: "operation",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "README.md",
+		RequestDigest:      digest("a"),
+	}
 }
 
 func TestOwnerIdentityScopeAndForbiddenTaskMixing(t *testing.T) {
-	for name, b := range map[string]Binding{"task": binding(), "owner": ownerBinding()} {
+	for name, b := range map[string]Binding{
+		"task":  binding(),
+		"owner": ownerBinding(),
+	} {
 		t.Run(name, func(t *testing.T) {
 			if !ValidIdentity(b.Identity) {
 				t.Fatal("valid identity rejected")
@@ -515,7 +677,12 @@ func TestOwnerIdentityAndBindingBounds(t *testing.T) {
 		}
 	}
 	for _, b := range []Binding{
-		{Identity: ownerBinding().Identity, ComputerGeneration: MaxSafeInteger + 1, WorkspaceID: "work", RequestDigest: digest("a")},
+		{
+			Identity:           ownerBinding().Identity,
+			ComputerGeneration: MaxSafeInteger + 1,
+			WorkspaceID:        "work",
+			RequestDigest:      digest("a"),
+		},
 		{Identity: binding().Identity, ComputerGeneration: 1, WorkspaceID: "work", RequestDigest: digest("a")},
 		{Identity: ownerBinding().Identity, WorkspaceID: "work", RequestDigest: "private diagnostic"},
 	} {
@@ -534,8 +701,14 @@ func TestOwnerStateAllPhasesRejectRebindingAndReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := receipt()
-	failed := Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"}
-	unknown := Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+	failed := Failure{
+		Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		Source: "authority-store",
+	}
+	unknown := Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+	}
 	for _, v := range []struct {
 		phase   Phase
 		receipt *Receipt

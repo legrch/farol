@@ -67,7 +67,8 @@ type State struct {
 	// Draining refuses new processes while retirement drains them.
 	Draining bool
 	// Each client closes its process admission when collection begins.
-	DrainingChatGPT, DrainingClaudeLocal bool
+	DrainingChatGPT     bool
+	DrainingClaudeLocal bool
 	// Reserved names the recovery owner, or is empty when there is none.
 	Reserved identity.Client
 	// Retired is the retirement refusal once one was decided.
@@ -104,7 +105,9 @@ type Process struct {
 	Busy bool
 	// Result: its terminal result was captured. Service: its engine was
 	// constructed. Published: its terminal publication was acknowledged.
-	Result, Service, Published bool
+	Result    bool
+	Service   bool
+	Published bool
 	// Released: its published output left memory for the store.
 	Released bool
 }
@@ -112,8 +115,9 @@ type Process struct {
 // Edit is the identity of a Settings edit record: the workspace, path and
 // Computer generation it was admitted for.
 type Edit struct {
-	Workspace, Path string
-	Generation      uint64
+	Workspace  string
+	Path       string
+	Generation uint64
 }
 
 // Entry is one record as the ledger's rules read it.

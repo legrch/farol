@@ -38,8 +38,11 @@ func TestFailedIsTheRecordedOne(t *testing.T) {
 		}
 		compared++
 		got := Failed(row.Text("tool"), kinds[row.Text("tool")], Failure{
-			Status: row.Text("status"), Code: row.Text("code"), Reason: row.Text("engine.nativeRefusalReason"),
-			Write: true, Resent: i >= len(list)-6 && (len(list)-i)%2 == 1,
+			Status: row.Text("status"),
+			Code:   row.Text("code"),
+			Reason: row.Text("engine.nativeRefusalReason"),
+			Write:  true,
+			Resent: i >= len(list)-6 && (len(list)-i)%2 == 1,
 		})
 		if got != row.Text("message") {
 			t.Errorf("%d %s %s\ngot  %s\nwant %s", i, row.Text("tool"), row.Text("code"), got, row.Text("message"))
@@ -53,12 +56,22 @@ func TestFailedIsTheRecordedOne(t *testing.T) {
 // What an effect is told never claims more than is known.
 func TestFailedNeverClaimsTooMuch(t *testing.T) {
 	for _, kind := range []catalogue.Kind{catalogue.Change, catalogue.Start, catalogue.Cancel, catalogue.Task} {
-		lost := Failed("x", kind, Failure{Status: "unknown", Code: "GOLDEN_UNLISTED"})
+		lost := Failed("x", kind, Failure{
+			Status: "unknown",
+			Code:   "GOLDEN_UNLISTED",
+		})
 		if lost != maybe[kind] || strings.Contains(lost, "nothing.") {
 			t.Errorf("%s: %q", kind, lost)
 		}
-		refused := Failed("x", kind, Failure{Status: "refused", Code: "GOLDEN_UNLISTED"})
-		resent := Failed("x", kind, Failure{Status: "refused", Code: "GOLDEN_UNLISTED", Resent: true})
+		refused := Failed("x", kind, Failure{
+			Status: "refused",
+			Code:   "GOLDEN_UNLISTED",
+		})
+		resent := Failed("x", kind, Failure{
+			Status: "refused",
+			Code:   "GOLDEN_UNLISTED",
+			Resent: true,
+		})
 		if !strings.HasPrefix(refused, not[kind]) || !strings.Contains(resent, before[kind]) {
 			t.Errorf("%s: %q, %q", kind, refused, resent)
 		}
@@ -123,7 +136,10 @@ func TestFailedHoldsEveryCodeOfTheSources(t *testing.T) {
 	for _, row := range k.Steps {
 		for _, c := range strings.Fields(row[2]) {
 			held = append(held, c)
-			if said := Failed(row[0], kinds[row[0]], Failure{Status: "refused", Code: c}); !strings.Contains(said, row[1]) {
+			if said := Failed(row[0], kinds[row[0]], Failure{
+				Status: "refused",
+				Code:   c,
+			}); !strings.Contains(said, row[1]) {
 				t.Errorf("%s %s: %q does not say %q", row[0], c, said, row[1])
 			}
 		}
@@ -179,7 +195,10 @@ func TestFailedNeverInvitesAnUnsafeRepeat(t *testing.T) {
 	for tool, kind := range kinds {
 		for _, status := range []string{"refused", "unavailable", "unsupported", "unknown"} {
 			for _, c := range all {
-				text := Failed(tool, kind, Failure{Status: status, Code: c})
+				text := Failed(tool, kind, Failure{
+					Status: status,
+					Code:   c,
+				})
 				bad := func(rule string) { t.Errorf("%s %s %s: %s: %q", tool, status, c, rule, text) }
 				if len(text) <= 20 || len(text) >= 520 || private.MatchString(text) {
 					bad("shape")
@@ -222,7 +241,10 @@ func TestFailedNeverInvitesAnUnsafeRepeat(t *testing.T) {
 func TestFailedSaysWhatTheReferenceSays(t *testing.T) {
 	k, kinds := codes(t)
 	for _, row := range k.Sentences {
-		if got := Failed(row[0], kinds[row[0]], Failure{Status: row[1], Code: "A_CODE_NOBODY_WROTE"}); got != row[2] {
+		if got := Failed(row[0], kinds[row[0]], Failure{
+			Status: row[1],
+			Code:   "A_CODE_NOBODY_WROTE",
+		}); got != row[2] {
 			t.Errorf("%s %s: %q", row[0], row[1], got)
 		}
 	}
@@ -234,7 +256,11 @@ func TestFailedSaysWhatTheReferenceSays(t *testing.T) {
 		if strings.HasSuffix(code, "_UNKNOWN") {
 			status = "unknown"
 		}
-		if got := Failed("computer_mutation_read", catalogue.Read, Failure{Status: status, Code: code, Recorded: true}); got != want {
+		if got := Failed("computer_mutation_read", catalogue.Read, Failure{
+			Status:   status,
+			Code:     code,
+			Recorded: true,
+		}); got != want {
 			t.Errorf("%s: %q", code, got)
 		}
 	}
@@ -248,7 +274,10 @@ func TestFailedSaysWhatTheReferenceSays(t *testing.T) {
 			continue
 		}
 		for _, status := range []string{"refused", "unknown"} {
-			sentence := Failed(tool, kind, Failure{Status: status, Code: "A_CODE_NOBODY_WROTE"})
+			sentence := Failed(tool, kind, Failure{
+				Status: status,
+				Code:   "A_CODE_NOBODY_WROTE",
+			})
 			if !strings.Contains(string(page), newAttempt.ReplaceAllString(sentence, "")) {
 				t.Errorf("%s %s is not on the page: %q", tool, status, sentence)
 			}

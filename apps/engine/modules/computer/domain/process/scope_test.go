@@ -12,10 +12,40 @@ import (
 )
 
 func scopes() (ConnectorScope, ReadScope, authority.Binding) {
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}
-	started := ConnectorScope{ConnectionID: "connection", Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 4}
-	read := ReadScope{ConnectionID: "connection", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 5}
-	return started, read, authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
+	host := connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		BuildID:             "build",
+		RuntimeID:           "runtime",
+		LaunchDigest:        strings.Repeat("a", 64),
+		ConnectorGeneration: 1,
+	}
+	started := ConnectorScope{
+		ConnectionID:       "connection",
+		Host:               host,
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		CallID:             "call",
+		ComputerGeneration: 4,
+	}
+	read := ReadScope{
+		ConnectionID:       "connection",
+		Host:               host,
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		ComputerGeneration: 5,
+	}
+	return started, read, authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
 }
 
 func TestScopesAreBounded(t *testing.T) {

@@ -20,28 +20,50 @@ type entry struct {
 }
 
 type double struct {
-	meta           map[int]profile.Metadata
-	entries        map[entry]int
-	parents        map[int]int
-	paths          map[int]string
-	opened, closed []int
-	calls          []string
-	fail           string
-	onCall         func(string)
-	closeErrors    map[int]bool
-	nonempty       bool
-	childName      string
+	meta        map[int]profile.Metadata
+	entries     map[entry]int
+	parents     map[int]int
+	paths       map[int]string
+	opened      []int
+	closed      []int
+	calls       []string
+	fail        string
+	onCall      func(string)
+	closeErrors map[int]bool
+	nonempty    bool
+	childName   string
 }
 
 func newDouble() *double {
 	m := func(inode uint64, uid, mode uint32) profile.Metadata {
-		return profile.Metadata{Device: 7, Inode: inode, UID: uid, Mode: profile.DirectoryType | mode}
+		return profile.Metadata{
+			Device: 7,
+			Inode:  inode,
+			UID:    uid,
+			Mode:   profile.DirectoryType | mode,
+		}
 	}
 	return &double{
-		meta:    map[int]profile.Metadata{0: m(1, 0, 0755), 1: m(2, 0, 0755), 2: m(3, 501, 0700)},
-		entries: map[entry]int{{0, "app"}: 1, {1, "tmp"}: 2},
-		parents: map[int]int{1: 0, 2: 1}, paths: map[int]string{0: "/", 1: "/app", 2: "/app/tmp"},
-		closeErrors: map[int]bool{}, childName: "farol-codex-read-" + strings.Repeat("a", 32),
+		meta: map[int]profile.Metadata{
+			0: m(1, 0, 0755),
+			1: m(2, 0, 0755),
+			2: m(3, 501, 0700),
+		},
+		entries: map[entry]int{
+			{0, "app"}: 1,
+			{1, "tmp"}: 2,
+		},
+		parents: map[int]int{
+			1: 0,
+			2: 1,
+		},
+		paths: map[int]string{
+			0: "/",
+			1: "/app",
+			2: "/app/tmp",
+		},
+		closeErrors: map[int]bool{},
+		childName:   "farol-codex-read-" + strings.Repeat("a", 32),
 	}
 }
 
@@ -135,7 +157,12 @@ func (d *double) Mkdir(p int, n string) error {
 	if _, ok := d.entries[key]; ok {
 		return errors.New("CPU collision; never adopt")
 	}
-	d.meta[3] = profile.Metadata{Device: 7, Inode: 4, UID: 501, Mode: profile.DirectoryType | 0700}
+	d.meta[3] = profile.Metadata{
+		Device: 7,
+		Inode:  4,
+		UID:    501,
+		Mode:   profile.DirectoryType | 0700,
+	}
 	d.entries[key] = 3
 	d.parents[3] = p
 	d.paths[3] = d.paths[p] + "/" + n
@@ -167,7 +194,10 @@ func requireCode(t *testing.T, err error, code Code) {
 }
 
 func bothJoined() Joined {
-	return Joined{ClientsExited: true, CallsReturned: true}
+	return Joined{
+		ClientsExited: true,
+		CallsReturned: true,
+	}
 }
 
 func requireCloses(t *testing.T, d *double) {
@@ -191,7 +221,13 @@ func TestTaskReadScratchCPUOneLifetimeRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if root != (Root{Path: d.paths[3], Device: 7, Inode: 4, OwnerUID: 501, Mode: 0700}) {
+	if root != (Root{
+		Path:     d.paths[3],
+		Device:   7,
+		Inode:    4,
+		OwnerUID: 501,
+		Mode:     0700,
+	}) {
 		t.Fatalf("unexpected qualified root: %+v", root)
 	}
 	if held := q.owner.retained; held.Child != root || !held.Qualified || held.Released || len(d.closed) != 0 {

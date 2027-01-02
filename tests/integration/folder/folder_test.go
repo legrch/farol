@@ -24,8 +24,8 @@ import (
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -48,11 +48,25 @@ var (
 	buildID = strings.Repeat("a", 64)
 )
 
-type measured struct{ Device, Inode, Kind, Real string }
+type measured struct {
+	Device string
+	Inode  string
+	Kind   string
+	Real   string
+}
 
-type facts struct{ Agent, Connecting, Running, Closed, Editing *bool }
+type facts struct {
+	Agent      *bool
+	Connecting *bool
+	Running    *bool
+	Closed     *bool
+	Editing    *bool
+}
 
-type fault struct{ On, Kind string }
+type fault struct {
+	On   string
+	Kind string
+}
 
 // retired reports a row about a working Agent or a window edit reservation. None of
 // them wrote anything or used up a pick, so the rows around them stand.
@@ -69,11 +83,12 @@ type during struct {
 // entry is one thing below the journal root: a file with a text, a link, a
 // second name of a file, or else a directory.
 type entry struct {
-	At         string
-	Mode       os.FileMode
-	Text       *string
-	Size       int
-	Link, Hard string
+	At   string
+	Mode os.FileMode
+	Text *string
+	Size int
+	Link string
+	Hard string
 }
 
 type row struct {
@@ -95,8 +110,9 @@ type row struct {
 }
 
 type scenario struct {
-	Name, Document string
-	Steps          []row
+	Name     string
+	Document string
+	Steps    []row
 }
 
 // arguments is every row's command in one shape.
@@ -107,45 +123,55 @@ type arguments struct {
 	WorkspaceID      string
 	CheckID          string
 	ExpectedRevision *uint64
-	Confirms         *struct{ RootIdentity authority.RootIdentity }
-	RelativePath     string
-	Pattern          string
-	File             *string
-	OperationID      string
-	OldText, NewText string
+	Confirms         *struct {
+		RootIdentity authority.RootIdentity
+	}
+	RelativePath string
+	Pattern      string
+	File         *string
+	OperationID  string
+	OldText      string
+	NewText      string
 }
 
 type picked struct {
-	State       folder.PickAnswer
-	Root, Label string
-	Identity    authority.RootIdentity
+	State    folder.PickAnswer
+	Root     string
+	Label    string
+	Identity authority.RootIdentity
 }
 
 func (p *picked) value() *folder.Picked {
 	if p == nil {
 		return nil
 	}
-	return &folder.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
+	return &folder.Picked{
+		Answer:   p.State,
+		Root:     p.Root,
+		Label:    p.Label,
+		Identity: p.Identity,
+	}
 }
 
 var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 
 // desktop is one process over one state folder.
 type desktop struct {
-	t              *testing.T
-	root           string
-	owner          *settingscap.Capability
-	service        *foldersvc.Service
-	approved       *foldercap.Capability
-	disk           map[string]*measured
-	facts          folder.Facts
-	running        bool
-	step           row
-	later          time.Duration
-	events         []string
-	during         *during
-	save, readback bool
-	unreadable     bool
+	t          *testing.T
+	root       string
+	owner      *settingscap.Capability
+	service    *foldersvc.Service
+	approved   *foldercap.Capability
+	disk       map[string]*measured
+	facts      folder.Facts
+	running    bool
+	step       row
+	later      time.Duration
+	events     []string
+	during     *during
+	save       bool
+	readback   bool
+	unreadable bool
 }
 
 func must(t *testing.T, err error) {
@@ -188,7 +214,7 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repo.SaveParams) (bool, error) {
+func (s documents) Save(p repoport.SaveParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
@@ -210,7 +236,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change and arms its fault.
 type records struct {
-	capability.FolderRecords
+	capabilityport.FolderRecords
 	d *desktop
 }
 
@@ -248,15 +274,18 @@ func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
 	d.note("measure:" + root)
 	found := d.disk[root]
 	if found == nil || found.Kind != "directory" {
-		return authority.RootIdentity{}, repo.RootGone
+		return authority.RootIdentity{}, repoport.RootGone
 	}
-	return authority.RootIdentity{Device: found.Device, Inode: found.Inode}, nil
+	return authority.RootIdentity{
+		Device: found.Device,
+		Inode:  found.Inode,
+	}, nil
 }
 
 func (d *desktop) Reachable(root string) error {
 	d.note("realpath:" + root)
 	if found := d.disk[root]; found == nil || found.Real != root {
-		return repo.RootGone
+		return repoport.RootGone
 	}
 	return nil
 }
@@ -290,87 +319,123 @@ func (d *desktop) answer(event, name string, into any) error {
 	if !scripted {
 		d.t.Fatal("unscripted", event)
 	}
-	var failed struct{ Refused, Unknown string }
+	var failed struct {
+		Refused string
+		Unknown string
+	}
 	must(d.t, json.Unmarshal(raw, &failed))
 	switch {
 	case failed.Refused != "":
 		return &domain.FolderFailure{Code: failed.Refused}
 	case failed.Unknown != "":
-		return &domain.FolderFailure{Code: failed.Unknown, Unknown: true}
+		return &domain.FolderFailure{
+			Code:    failed.Unknown,
+			Unknown: true,
+		}
 	}
 	must(d.t, json.Unmarshal(raw, into))
 	return nil
 }
 
 type reply struct {
-	Root                                  workspace.Root
-	WritableByOthers                      bool
-	GitMetadata                           *authority.GitMetadata
-	Entries                               []string
-	Truncated, ResultLimited, ScanLimited bool
-	Matches                               []struct {
-		Path, Line, Text string
-		Truncated        bool
+	Root             workspace.Root
+	WritableByOthers bool
+	GitMetadata      *authority.GitMetadata
+	Entries          []string
+	Truncated        bool
+	ResultLimited    bool
+	ScanLimited      bool
+	Matches          []struct {
+		Path      string
+		Line      string
+		Text      string
+		Truncated bool
 	}
-	WorkspaceID, RelativePath, SHA256 string
-	Bytes                             uint64
+	WorkspaceID  string
+	RelativePath string
+	SHA256       string
+	Bytes        uint64
 }
 
-func scoped(kind string, s capability.FolderScope) string {
+func scoped(kind string, s capabilityport.FolderScope) string {
 	return fmt.Sprintf("%s:%d:%s", kind, s.Generation, s.WorkspaceID)
 }
 
-func (d *desktop) Inspect(_ context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
+func (d *desktop) Inspect(_ context.Context, scope capabilityport.FolderScope) (*capabilityport.FolderInspection, error) {
 	var found reply
 	if err := d.answer(scoped("inspect", scope), "inspect", &found); err != nil {
 		return nil, err
 	}
-	return &capability.FolderInspection{Root: found.Root, WritableByOthers: found.WritableByOthers, Git: found.GitMetadata}, nil
+	return &capabilityport.FolderInspection{
+		Root:             found.Root,
+		WritableByOthers: found.WritableByOthers,
+		Git:              found.GitMetadata,
+	}, nil
 }
 
 type offered struct {
-	State, Retention, ReceiptID string
-	Result                      struct {
-		OperationID, WorkspaceID, Phase string
-		Receipt                         *struct {
-			RelativePath, Operation, Bytes string
-			Replacements                   uint32
-			BeforeSHA256                   *string
-			AfterSHA256                    string
+	State     string
+	Retention string
+	ReceiptID string
+	Result    struct {
+		OperationID string
+		WorkspaceID string
+		Phase       string
+		Receipt     *struct {
+			RelativePath string
+			Operation    string
+			Bytes        string
+			Replacements uint32
+			BeforeSHA256 *string
+			AfterSHA256  string
 		}
-		Failure *struct{ Code string }
+		Failure *struct {
+			Code string
+		}
 	}
 }
 
-func (d *desktop) offer(event, name string, held delivery.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) offer(event, name string, held delivery.Pending) (*capabilityport.FolderOffer, error) {
 	var found offered
 	if err := d.answer(event, name, &found); err != nil {
 		return nil, err
 	}
-	out := &capability.FolderOffer{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID}
+	out := &capabilityport.FolderOffer{
+		OperationID: held.OperationID,
+		WorkspaceID: held.WorkspaceID,
+	}
 	if found.State != "offered" {
 		return out, nil
 	}
 	out.OperationID, out.WorkspaceID, out.Phase = found.Result.OperationID, found.Result.WorkspaceID, found.Result.Phase
 	held.OperationID = out.OperationID
-	out.Receipt, out.Retention = capability.FolderReceipt{ID: found.ReceiptID, Pending: held}, found.Retention
+	out.Receipt, out.Retention = capabilityport.FolderReceipt{
+		ID:      found.ReceiptID,
+		Pending: held,
+	}, found.Retention
 	if failure := found.Result.Failure; failure != nil {
 		out.Failure = failure.Code
 	}
 	if r := found.Result.Receipt; r != nil {
 		size, err := strconv.ParseUint(r.Bytes, 10, 64)
 		must(d.t, err)
-		out.Written = &mutation.Receipt{RelativePath: r.RelativePath, Operation: mutation.Kind(r.Operation), Bytes: size,
-			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
+		out.Written = &mutation.Receipt{
+			RelativePath: r.RelativePath,
+			Operation:    mutation.Kind(r.Operation),
+			Bytes:        size,
+			Replacements: r.Replacements,
+			BeforeSHA256: r.BeforeSHA256,
+			AfterSHA256:  r.AfterSHA256,
+		}
 	}
 	return out, nil
 }
 
-func (d *desktop) Observe(_ context.Context, held delivery.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) Observe(_ context.Context, held delivery.Pending) (*capabilityport.FolderOffer, error) {
 	return d.offer("observe:"+held.OperationID, "observe", held)
 }
 
-func (d *desktop) Acknowledge(_ context.Context, receipt capability.FolderReceipt) error {
+func (d *desktop) Acknowledge(_ context.Context, receipt capabilityport.FolderReceipt) error {
 	return d.answer("ack:"+receipt.Pending.OperationID, "ack", &struct{}{})
 }
 
@@ -384,7 +449,12 @@ func (d *desktop) digest() string {
 }
 
 func folderAt(inode, path string) *measured {
-	return &measured{Device: "1", Inode: inode, Kind: "directory", Real: path}
+	return &measured{
+		Device: "1",
+		Inode:  inode,
+		Kind:   "directory",
+		Real:   path,
+	}
 }
 
 func open(t *testing.T, text string) *desktop {
@@ -392,18 +462,26 @@ func open(t *testing.T, text string) *desktop {
 	must(t, err)
 	must(t, os.Chmod(root, 0o700))
 	must(t, os.WriteFile(filepath.Join(root, "config.json"), []byte(text), 0o600))
-	d := &desktop{t: t, root: root, disk: map[string]*measured{
-		"/farol-folders/a": folderAt("2", "/farol-folders/a"),
-		"/farol-folders/b": folderAt("20", "/farol-folders/b"),
-		"/farol-folders/c": folderAt("30", "/farol-folders/c"),
-	}}
+	d := &desktop{
+		t:    t,
+		root: root,
+		disk: map[string]*measured{
+			"/farol-folders/a": folderAt("2", "/farol-folders/a"),
+			"/farol-folders/b": folderAt("20", "/farol-folders/b"),
+			"/farol-folders/c": folderAt("30", "/farol-folders/c"),
+		},
+	}
 	file, err := settingsrepo.Open(root)
 	must(t, err)
 	made := 100
-	d.owner = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: func() string {
-		made++
-		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
-	}})
+	d.owner = settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: documents{file, d},
+		NewID: func() string {
+			made++
+			return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
+		},
+	})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
 	kept := records{d.owner, d}
@@ -417,13 +495,24 @@ func open(t *testing.T, text string) *desktop {
 		return id
 	}
 	d.approved = foldercap.New(foldercap.Deps{
-		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() folder.Facts { return d.facts },
-		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
+		Records:     kept,
+		Roots:       d,
+		Browser:     d,
+		Connector:   d,
+		Authority:   free{},
+		Facts:       func() folder.Facts { return d.facts },
+		BuildID:     buildID,
+		Home:        home,
+		WithTimeout: context.WithTimeout,
+		Now:         now,
+		NewID:       newID,
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
-		Records: kept, Edits: d,
+		Records:     kept,
+		Edits:       d,
 		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
-		WithTimeout: context.WithTimeout})
+		WithTimeout: context.WithTimeout,
+	})
 	return d
 }
 
@@ -450,9 +539,16 @@ func mutated(outcome connector.Outcome, m *folder.Mutation) answered {
 		return answered{outcome: outcome}
 	}
 	return answered{outcome, evidence("workspace-mutation", map[string]any{
-		"operationId": m.OperationID, "workspaceId": m.WorkspaceID, "relativePath": m.RelativePath, "operation": m.Operation,
-		"bytes": m.Bytes, "replacements": m.Replacements, "beforeSha256": m.BeforeSHA256, "afterSha256": m.AfterSHA256,
-		"resultRetention": m.ResultRetention, "redelivered": m.Redelivered,
+		"operationId":     m.OperationID,
+		"workspaceId":     m.WorkspaceID,
+		"relativePath":    m.RelativePath,
+		"operation":       m.Operation,
+		"bytes":           m.Bytes,
+		"replacements":    m.Replacements,
+		"beforeSha256":    m.BeforeSHA256,
+		"afterSha256":     m.AfterSHA256,
+		"resultRetention": m.ResultRetention,
+		"redelivered":     m.Redelivered,
 	})}
 }
 
@@ -473,11 +569,22 @@ func (d *desktop) run(ctx context.Context) answered {
 		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
 		}
-		return answered{result.Outcome, evidence("workspace-pick", map[string]any{"selectionId": result.SelectionID, "displayPath": result.DisplayPath})}
+		return answered{result.Outcome, evidence("workspace-pick", map[string]any{
+			"selectionId": result.SelectionID,
+			"displayPath": result.DisplayPath,
+		})}
 	case "add":
-		asked := authority.Addition{SelectionID: a.SelectionID, Access: authority.Access(a.Access)}
+		asked := authority.Addition{
+			SelectionID: a.SelectionID,
+			Access:      authority.Access(a.Access),
+		}
 		if p := a.Picked.value(); p != nil {
-			asked.Picked = &authority.Picked{Answer: string(p.Answer), Root: p.Root, Label: p.Label, Identity: p.Identity}
+			asked.Picked = &authority.Picked{
+				Answer:   string(p.Answer),
+				Root:     p.Root,
+				Label:    p.Label,
+				Identity: p.Identity,
+			}
 		}
 		result, err := approved.Add(ctx, d.facts, asked)
 		must(d.t, err)
@@ -486,12 +593,19 @@ func (d *desktop) run(ctx context.Context) answered {
 		}
 		return answered{result.Outcome(), evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
 	case "check":
-		result, err := approved.Check(ctx, capability.FolderCheckCommand{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID})
+		result, err := approved.Check(ctx, capabilityport.FolderCheckCommand{
+			WorkspaceID: a.WorkspaceID,
+			CheckID:     a.CheckID,
+		})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "verify":
-		command := authority.Verification{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID,
-			Revision: a.ExpectedRevision, Runtime: "runtime-fixture"}
+		command := authority.Verification{
+			WorkspaceID: a.WorkspaceID,
+			CheckID:     a.CheckID,
+			Revision:    a.ExpectedRevision,
+			Runtime:     "runtime-fixture",
+		}
 		if a.Confirms != nil {
 			command.Confirms = &a.Confirms.RootIdentity
 		}
@@ -500,7 +614,10 @@ func (d *desktop) run(ctx context.Context) answered {
 		if result.Code != "" {
 			return answered{outcome: result.Outcome()}
 		}
-		fields := map[string]any{"workspaceId": a.WorkspaceID, "relativePath": "."}
+		fields := map[string]any{
+			"workspaceId":  a.WorkspaceID,
+			"relativePath": ".",
+		}
 		if result.WritableByOthers {
 			fields["writableByOthers"] = true
 		}
@@ -521,7 +638,10 @@ func (d *desktop) run(ctx context.Context) answered {
 		}
 		fields := map[string]any{"drifts": drifts}
 		if result.Vanished > 0 {
-			report := map[string]any{"workspaces": result.Vanished, "withdrawn": result.Withdrawn}
+			report := map[string]any{
+				"workspaces": result.Vanished,
+				"withdrawn":  result.Withdrawn,
+			}
 			if result.Code != "" {
 				report["code"] = result.Code
 			}
@@ -531,7 +651,10 @@ func (d *desktop) run(ctx context.Context) answered {
 		if result.Settled {
 			word = ""
 		}
-		return answered{connector.Outcome{Status: result.Status, Code: word}, fields}
+		return answered{connector.Outcome{
+			Status: result.Status,
+			Code:   word,
+		}, fields}
 	}
 	d.t.Fatal("unknown row", d.step.Op)
 	return answered{}
@@ -652,7 +775,9 @@ func plant(t *testing.T, root string, entries []entry) {
 func TestFolderRows(t *testing.T) {
 	raw, err := os.ReadFile("../../fixtures/folder-cases.json")
 	must(t, err)
-	var table struct{ Cases []scenario }
+	var table struct {
+		Cases []scenario
+	}
 	must(t, json.Unmarshal(raw, &table))
 	texts, replayed := map[string]string{}, 0
 	for _, c := range table.Cases {

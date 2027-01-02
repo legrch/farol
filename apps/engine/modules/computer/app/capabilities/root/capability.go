@@ -9,11 +9,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -23,29 +23,29 @@ import (
 // scope, and the renewal scope once the slot started. The ports write each
 // field once, in that order.
 type Parts[M any] struct {
-	Guard   *publication.Guard
+	Guard   *publicationcap.Guard
 	Owner   *connectorcap.Capability
-	Route   *execution.Capability
+	Route   *executioncap.Capability
 	Methods M
-	publication.Renewals
+	publicationcap.Renewals
 }
 
 // Deps are what the root is made of. Journal, Clock, Edits and Sessions
 // are read when used: composition may have them only later.
 type Deps[M any] struct {
-	Publications *publication.Capability
+	Publications *publicationcap.Capability
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
-	Journal  func() capability.ConnectorJournal
+	Journal  func() capabilityport.ConnectorJournal
 	Clock    func() clock.Clock
 	// Claim consumes one ingress operation ID in the root's one claim set.
 	Claim func(string) error
 	// Edits is the root's writer of the edits as it is now.
-	Edits func() write.Writer
+	Edits func() writecap.Writer
 	// Gate makes one new lock.
-	Gate func() publication.Gate
+	Gate func() publicationcap.Gate
 	// Sessions is the session of the one slot, nil before it is composed.
-	Sessions func() *session.Capability[*Parts[M]]
+	Sessions func() *sessioncap.Capability[*Parts[M]]
 	// WithTimeout is context.WithTimeout, injected because this layer may not
 	// reach it.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
@@ -56,15 +56,15 @@ type Deps[M any] struct {
 type Capability[M any] struct {
 	d Deps[M]
 	// home answers the ports of the slots. New makes it once: ports compare it.
-	home *session.SlotHome[*Parts[M]]
+	home *sessioncap.SlotHome[*Parts[M]]
 }
 
-var _ capability.ConnectorVerifier[*Parts[struct{}]] = (*Capability[struct{}])(nil)
+var _ capabilityport.ConnectorVerifier[*Parts[struct{}]] = (*Capability[struct{}])(nil)
 
 // New returns the root over its dependencies.
 func New[M any](d Deps[M]) *Capability[M] {
 	c := &Capability[M]{d: d}
-	c.home = &session.SlotHome[*Parts[M]]{
+	c.home = &sessioncap.SlotHome[*Parts[M]]{
 		Composed: func() bool { return c.d.Publications != nil },
 		Writes:   func() bool { return c.d.Edits().Serves() },
 		Guarded:  func(p *Parts[M]) bool { return p.Guard != nil },
@@ -72,7 +72,7 @@ func New[M any](d Deps[M]) *Capability[M] {
 		Routed:   func(p *Parts[M]) bool { return p.Route != nil },
 		Issues:   func(p *Parts[M]) bool { return p.Route.Clock != nil },
 		Sealed:   func(p *Parts[M]) authority.Approval { return p.Route.Sealed },
-		Admit: func(ctx context.Context, p *Parts[M], kind authority.Capability) (capability.Execution, error) {
+		Admit: func(ctx context.Context, p *Parts[M], kind authority.Capability) (capabilityport.Execution, error) {
 			return p.Route.Admit(ctx, kind)
 		},
 		Current: func(ctx context.Context, p *Parts[M], host connector.Host, inspect func(bool) error) error {

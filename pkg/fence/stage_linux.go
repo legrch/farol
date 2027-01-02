@@ -36,7 +36,13 @@ type steps struct {
 }
 
 func enforced() steps {
-	return steps{version: landlockVersion, restrict: restrict, program: program, become: become, sweep: sweep}
+	return steps{
+		version:  landlockVersion,
+		restrict: restrict,
+		program:  program,
+		become:   become,
+		sweep:    sweep,
+	}
 }
 
 // Run is the hidden mode of the binary. It returns only when it refused to run
@@ -150,7 +156,10 @@ func enter(s steps, plan Plan, socket *os.File) error {
 	for index, tree := range append([]Tree{plan.Scratch}, plan.Roots...) {
 		directory, err := openTree(tree)
 		if err != nil {
-			return refuse(map[bool]string{true: Directory, false: Workspace}[index == 0])
+			return refuse(map[bool]string{
+				true:  Directory,
+				false: Workspace,
+			}[index == 0])
 		}
 		if allow(rules, directory, treeRights(tree.Access)&r.files) != nil {
 			return refuse(Confined)
@@ -250,7 +259,10 @@ func become(image int, plan Plan) error {
 // openPlain opens a path none of whose parts is a link.
 func openPlain(path string, flags uint64) (int, error) {
 	for {
-		fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: flags | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
+		fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{
+			Flags:   flags | unix.O_CLOEXEC,
+			Resolve: unix.RESOLVE_NO_SYMLINKS,
+		})
 		if err != unix.EINTR && err != unix.EAGAIN {
 			return fd, err
 		}
@@ -326,7 +338,10 @@ func shielded(plan Plan, shield Shield) bool {
 		}
 		resolved = shield.Path
 	}
-	if !plan.clear(Shield{Path: resolved, WriteOnly: shield.WriteOnly}) {
+	if !plan.clear(Shield{
+		Path:      resolved,
+		WriteOnly: shield.WriteOnly,
+	}) {
 		return false
 	}
 	for path := resolved; ; path = filepath.Dir(path) {

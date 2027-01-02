@@ -4,7 +4,9 @@ import "context"
 
 type ReadQuery struct{}
 
-type ReadResult struct{ State }
+type ReadResult struct {
+	State
+}
 
 // Read answers the whole committed state, also after a fence or a drain.
 func (s *Service) Read(context.Context, ReadQuery) (*ReadResult, error) {

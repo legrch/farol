@@ -11,8 +11,10 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/netgex/rpc"
+
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -20,11 +22,16 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // sessionBinding is a well-formed connector binding.
-var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+var sessionBinding = wire.ComputerConnectorBinding{
+	BuildId:             "build",
+	ProfileId:           "profile",
+	BackendGeneration:   "backend",
+	RuntimeId:           "runtime",
+	ConnectorGeneration: "9007199254740993",
+}
 
 // sessionJSON marshals one well-formed request body of shape.
 func sessionJSON(t *testing.T, shape string, value any) []byte {
@@ -53,7 +60,9 @@ func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error)
 }
 
 // slotHandle is a connector socket's own slot.
-type slotHandle struct{ name string }
+type slotHandle struct {
+	name string
+}
 
 func (slotHandle) Binding() identity.Binding     { return identity.Binding{} }
 func (slotHandle) Execution() identity.Execution { return identity.Execution{} }
@@ -79,11 +88,13 @@ type (
 		Snapshot           *connection.Sample
 	}
 	pollingQuery struct {
-		Binding                           identity.Binding
-		Cycles, Errors, LastSuccessMillis *uint64
+		Binding           identity.Binding
+		Cycles            *uint64
+		Errors            *uint64
+		LastSuccessMillis *uint64
 	}
 	verificationQuery struct {
-		Slot    session.SlotHandle
+		Slot    sessioncap.SlotHandle
 		Binding identity.Binding
 	}
 	verificationResult struct {
@@ -94,19 +105,31 @@ type (
 // sessionDouble answers what a test gives it; a call it was given no answer for
 // panics.
 type sessionDouble struct {
-	health  func(context.Context, healthQuery) (*session.HealthResult, error)
-	polling func(context.Context, pollingQuery) (*client.ConnectorPolling, error)
+	health  func(context.Context, healthQuery) (*sessioncap.HealthResult, error)
+	polling func(context.Context, pollingQuery) (*clientport.ConnectorPolling, error)
 	observe func(context.Context, verificationQuery) (*verificationResult, error)
 }
 
-func (s sessionDouble) Health(ctx context.Context, binding identity.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
-	return s.health(ctx, healthQuery{Binding: binding, ExpectedInstanceID: instance, Snapshot: snapshot})
+func (s sessionDouble) Health(ctx context.Context, binding identity.Binding, instance string, snapshot *connection.Sample) (*sessioncap.HealthResult, error) {
+	return s.health(ctx, healthQuery{
+		Binding:            binding,
+		ExpectedInstanceID: instance,
+		Snapshot:           snapshot,
+	})
 }
-func (s sessionDouble) Polling(ctx context.Context, binding identity.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
-	return s.polling(ctx, pollingQuery{Binding: binding, Cycles: cycles, Errors: errs, LastSuccessMillis: last})
+func (s sessionDouble) Polling(ctx context.Context, binding identity.Binding, cycles, errs, last *uint64) (*clientport.ConnectorPolling, error) {
+	return s.polling(ctx, pollingQuery{
+		Binding:           binding,
+		Cycles:            cycles,
+		Errors:            errs,
+		LastSuccessMillis: last,
+	})
 }
-func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding identity.Binding) (identity.VerificationState, error) {
-	out, err := s.observe(ctx, verificationQuery{Slot: slot, Binding: binding})
+func (s sessionDouble) ObserveVerification(ctx context.Context, slot sessioncap.SlotHandle, binding identity.Binding) (identity.VerificationState, error) {
+	out, err := s.observe(ctx, verificationQuery{
+		Slot:    slot,
+		Binding: binding,
+	})
 	if out == nil {
 		return identity.VerificationState{}, err
 	}
@@ -114,7 +137,7 @@ func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.Slo
 }
 
 // served are all the methods of the server of slot.
-func served(t *testing.T, owner Session, slot session.SlotHandle) map[string]envelope.Method {
+func served(t *testing.T, owner Session, slot sessioncap.SlotHandle) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner, slot).Register(server)

@@ -3,8 +3,8 @@ package settings
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -55,7 +55,14 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 		}
 		return s.unmoved(original)
 	}
-	written := s.deps.Documents.SaveConditional(repo.SaveConditionalParams{Expected: original, Next: candidate, Fence: repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds}})
+	written := s.deps.Documents.SaveConditional(repoport.SaveConditionalParams{
+		Expected: original,
+		Next:     candidate,
+		Fence: repoport.DocumentFence{
+			BeforeWrite:       holds,
+			BeforePublication: holds,
+		},
+	})
 	switch {
 	case written.Written == document.NotWritten:
 		return refused()
@@ -67,7 +74,10 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 	if !s.adopt(written.Document) {
 		return lost()
 	}
-	return &Stopped{Outcome: s.done(), Receipt: settings.Receipt(plan)}
+	return &Stopped{
+		Outcome: s.done(),
+		Receipt: settings.Receipt(plan),
+	}
 }
 
 // StopWriter binds the rule and journal reservation for one stop.
@@ -83,13 +93,18 @@ type StopWriter struct {
 
 // Stop is the owner's stop turn under the publication of an owner's stop over
 // the selected revision.
-func (s *Capability) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (s *Capability) Stop(ctx context.Context, stopped capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	revision := stopped.Selection.ExpectedRevision
 	at := stamp(stopped.At)
 	writer := StopWriter{
-		Settings: s, Admit: stopped.Admit, Current: stopped.Current,
+		Settings: s,
+		Admit:    stopped.Admit,
+		Current:  stopped.Current,
 		Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, at)
+			return connector.PublishStop(s, connector.Stop{
+				Purpose:  connector.StopRequested,
+				Revision: &revision,
+			}, at)
 		}),
 	}
 	result := writer.Stop(ctx, stopped.Selection)
@@ -97,4 +112,4 @@ func (s *Capability) Stop(ctx context.Context, stopped capability.StoppedPublica
 }
 
 // noFence is a write with nothing of the caller's to ask.
-var noFence repo.DocumentFence
+var noFence repoport.DocumentFence

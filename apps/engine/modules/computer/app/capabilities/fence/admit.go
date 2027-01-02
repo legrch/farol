@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // Admit lends the lock until the member finishes its call. A reader must
 // stay registered until it gives the lock back, even if release fails.
-func (s *Capability) Admit(ctx context.Context, giveWay func(why error)) (repo.FenceLock, error) {
+func (s *Capability) Admit(ctx context.Context, giveWay func(why error)) (repoport.FenceLock, error) {
 	if giveWay == nil {
 		return s.acquire(ctx)
 	}
@@ -29,7 +29,7 @@ func (s *Capability) Admit(ctx context.Context, giveWay func(why error)) (repo.F
 
 // read is the lock of one reader's admission.
 type read struct {
-	repo.FenceLock
+	repoport.FenceLock
 	leave func()
 }
 
@@ -51,7 +51,7 @@ func (s *Capability) admit() error {
 	})
 }
 
-func (s *Capability) acquire(ctx context.Context) (repo.FenceLock, error) {
+func (s *Capability) acquire(ctx context.Context) (repoport.FenceLock, error) {
 	lock, busy, err := s.files.Admission(ctx, false)
 	switch {
 	case err != nil:

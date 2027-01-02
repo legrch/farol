@@ -24,7 +24,9 @@ func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
 // The selection is read through a record that may not exist.
 func TestCarriedIsTheRecordsSelection(t *testing.T) {
 	var absent *Known
-	task := &struct{ name string }{"task"}
+	task := &struct {
+		name string
+	}{"task"}
 	if absent.Carried() != nil || (&Known{}).Carried() != nil || (&Known{Task: task}).Carried() != any(task) {
 		t.Fatal("selection crossed", absent.Carried())
 	}
@@ -37,7 +39,13 @@ func TestCloneSharesOnlyTheSelection(t *testing.T) {
 		t.Fatal("an absent record was copied")
 	}
 	current := authority.Approval{Capabilities: []authority.Capability{authority.List}}
-	known := &Known{Approval: current.Clone(), Current: &current, Task: &struct{ name string }{"task"}}
+	known := &Known{
+		Approval: current.Clone(),
+		Current:  &current,
+		Task: &struct {
+			name string
+		}{"task"},
+	}
 	copied := known.Clone()
 	copied.Approval.Capabilities[0], copied.Current.Capabilities[0] = authority.Write, authority.Write
 	if copied == known || copied.Current == known.Current || copied.Task != known.Task ||
@@ -47,7 +55,10 @@ func TestCloneSharesOnlyTheSelection(t *testing.T) {
 }
 
 func TestARenewalIsCountedAndKeepsItsOwnApproval(t *testing.T) {
-	renewed := authority.Approval{Generation: 2, Capabilities: []authority.Capability{authority.List}}
+	renewed := authority.Approval{
+		Generation:   2,
+		Capabilities: []authority.Capability{authority.List},
+	}
 	known := &Known{Approval: authority.Approval{Generation: 1}}
 	if !known.Renewed(renewed) || known.RefreshCount != 1 || known.Current.Generation != 2 || known.Approval.Generation != 1 {
 		t.Fatal(known)
@@ -64,7 +75,10 @@ func TestARenewalIsCountedAndKeepsItsOwnApproval(t *testing.T) {
 // A receipt matches only the record in force at its own fence, on a known root.
 func TestMatchesOnlyTheReceiptInForce(t *testing.T) {
 	receipt := identity.Publication{Fence: "1"}
-	in := Current{Revision: 1, Known: &Known{Publication: receipt}}
+	in := Current{
+		Revision: 1,
+		Known:    &Known{Publication: receipt},
+	}
 	if !in.Matches(receipt) || in.Matches(identity.Publication{Fence: "2"}) {
 		t.Fatal("receipt")
 	}

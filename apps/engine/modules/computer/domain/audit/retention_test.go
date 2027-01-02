@@ -20,7 +20,8 @@ func TestRetentionMatchesTheFrozenRows(t *testing.T) {
 				Size  int64
 				Index Index
 			}
-			Order, Deleted []string
+			Order   []string
+			Deleted []string
 		}
 		Settle []string
 	}

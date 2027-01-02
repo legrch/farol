@@ -24,7 +24,10 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		if reply.Held || !Code(reply.Code) {
 			return unknown(invalidProcess)
 		}
-		verdict := Verdict{Status: reply.Status, Code: reply.Code}
+		verdict := Verdict{
+			Status: reply.Status,
+			Code:   reply.Code,
+		}
 		if reply.Code == "PROCESS_NATIVE_REFUSED" {
 			verdict.NativeRefusalReason = string(domain.ParseNativeRefusalReason(reply.NativeRefusalReason))
 		}
@@ -39,7 +42,10 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		if call.OperationID != "" || len(data.List("jobs")) > 50 {
 			return unknown(invalidProcess)
 		}
-		return Verdict{Status: "ok", Data: data}
+		return Verdict{
+			Status: "ok",
+			Data:   data,
+		}
 	}
 	operation := call.Body.Text("operationId")
 	if operation == "" {
@@ -54,7 +60,11 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 			return unknown(invalidProcess)
 		}
 		if data.Text("state") == "unknown" {
-			return Verdict{Status: "unknown", Code: "PROCESS_OBSERVATION_UNKNOWN", Data: data}
+			return Verdict{
+				Status: "unknown",
+				Code:   "PROCESS_OBSERVATION_UNKNOWN",
+				Data:   data,
+			}
 		}
 	case "ComputerConnectorProcessWritten":
 		if data.Text("inputOperationId") != call.OperationID || data.Count("nextSequence") != call.Body.Count("sequence")+1 || data.Flag("closed") != call.Body.Flag("close") {
@@ -65,10 +75,17 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 			return unknown(invalidProcess)
 		}
 		if data.Text("status") == "unknown" {
-			return Verdict{Status: "unknown", Code: "PROCESS_CANCEL_UNKNOWN", Data: data}
+			return Verdict{
+				Status: "unknown",
+				Code:   "PROCESS_CANCEL_UNKNOWN",
+				Data:   data,
+			}
 		}
 	}
-	return Verdict{Status: "ok", Data: data}
+	return Verdict{
+		Status: "ok",
+		Data:   data,
+	}
 }
 
 // paged says that one stream's part starts where it was asked from and that its

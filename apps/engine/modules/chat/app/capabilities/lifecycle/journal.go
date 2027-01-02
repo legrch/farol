@@ -6,20 +6,20 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type mutation struct {
-	retained       *repo.RetainReceipt
+	retained       *repoport.RetainReceipt
 	readWithdrawal bool
 	promotion      *stagedConversation
 	candidate      *turn.Queue
 	handle         *handle
 	fence          uint64
-	entry          repo.JournalEntry
+	entry          repoport.JournalEntry
 	// undoes: the entry takes the place of this mutation's own pending intent.
 	undoes bool
 	// frames is the turn's buffer with its terminal frame, published by a cancel.
@@ -29,7 +29,7 @@ type mutation struct {
 // stage derives a private candidate under Gate and withdraws ALL positive views
 // before unlocked persistence/effects. This initial owner has one journal writer
 // in flight, retaining coherent global queue/slot ownership without partial merge.
-func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) (*mutation, error) {
+func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (repoport.JournalEntry, error)) (*mutation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
 		return nil, domain.ErrLifecycleInvalid
 	}
@@ -92,9 +92,14 @@ func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive 
 	return s.begin(candidate, h, entry), nil
 }
 
-func (s *Capability) begin(q *turn.Queue, h *handle, entry repo.JournalEntry) *mutation {
+func (s *Capability) begin(q *turn.Queue, h *handle, entry repoport.JournalEntry) *mutation {
 	s.fence++ // available checks exhaustion before any candidate/IO
-	m := &mutation{candidate: q, handle: h, fence: s.fence, entry: entry}
+	m := &mutation{
+		candidate: q,
+		handle:    h,
+		fence:     s.fence,
+		entry:     entry,
+	}
 	s.pending = m
 	return m
 }
@@ -119,7 +124,12 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 		m.entry.ResultPublication = m.retained.Publication
 	}
 	at := s.revision
-	write := repo.JournalWrite{Scope: s.scope, PreviousRevision: at, Revision: at + 1, Entry: m.entry}
+	write := repoport.JournalWrite{
+		Scope:            s.scope,
+		PreviousRevision: at,
+		Revision:         at + 1,
+		Entry:            m.entry,
+	}
 	if m.undoes {
 		write.PreviousRevision, write.Revision = at-1, at
 	}
@@ -233,7 +243,7 @@ func (s *Capability) effectCurrent(ctx context.Context, m *mutation) error {
 
 // This is not a public arbitrary-effect callback. Only the two narrow browser
 // methods above can settle their own already committed intent.
-func (s *Capability) settle(ctx context.Context, m *mutation, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) error {
+func (s *Capability) settle(ctx context.Context, m *mutation, derive func(*turn.Queue, turn.Snapshot) (repoport.JournalEntry, error)) error {
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()

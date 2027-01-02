@@ -46,7 +46,13 @@ func TestNamesAndKinds(t *testing.T) {
 }
 
 func TestARecordBoundsItsIdentitiesInUTF16Units(t *testing.T) {
-	record := Record{Operation: Operation{ID: strings.Repeat("a", 160), Task: "t"}, RaisedAt: "now"}
+	record := Record{
+		Operation: Operation{
+			ID:   strings.Repeat("a", 160),
+			Task: "t",
+		},
+		RaisedAt: "now",
+	}
 	if !record.Valid() {
 		t.Fatal("bound")
 	}

@@ -3,7 +3,12 @@ package config
 import "testing"
 
 func TestLaunch(t *testing.T) {
-	for _, tc := range []struct{ build, home, state, want string }{
+	for _, tc := range []struct {
+		build string
+		home  string
+		state string
+		want  string
+	}{
 		{"preview", "/owner", "/profile/state", "/owner/.codex/config.toml"},
 		{"dev", "/owner", "/dev/state", "/dev/farol-private/codex-home/config.toml"},
 		{"owner-preview", "/owner", "/preview/state", "/preview/farol-private/codex-home/config.toml"},

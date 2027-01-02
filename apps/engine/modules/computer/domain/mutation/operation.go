@@ -30,10 +30,14 @@ type Operation interface {
 	Clone() Operation
 }
 type Write struct {
-	RelativePath, Content string
-	ExpectedSHA256        *string
+	RelativePath   string
+	Content        string
+	ExpectedSHA256 *string
 }
-type TextEdit struct{ OldText, NewText string }
+type TextEdit struct {
+	OldText string
+	NewText string
+}
 type Edit struct {
 	RelativePath   string
 	Edits          []TextEdit
@@ -43,7 +47,10 @@ type Edit struct {
 // Remove moves one entry to a private stage and checks the exact preimage
 // before disposal. It is not an atomic CAS against external writers that can
 // change the staged inode or directory outside the owner gate.
-type Remove struct{ RelativePath, ExpectedSHA256 string }
+type Remove struct {
+	RelativePath   string
+	ExpectedSHA256 string
+}
 
 func (Write) operation()      {}
 func (Edit) operation()       {}

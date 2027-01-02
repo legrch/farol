@@ -16,14 +16,22 @@ import (
 const appName = "Farol"
 
 // confirmed is what the saved settings keep of ChatGPT's call.
-func (e *engine) confirmed() *struct{ TunnelId, ConnectorGeneration, ConfirmedAt any } {
+func (e *engine) confirmed() *struct {
+	TunnelId            any
+	ConnectorGeneration any
+	ConfirmedAt         any
+} {
 	e.t.Helper()
 	raw, err := os.ReadFile(filepath.Join(e.fx.state, "config.json"))
 	must(e.t, err)
 	var held struct {
 		Connectors struct {
 			SecureMcp struct {
-				Confirmed *struct{ TunnelId, ConnectorGeneration, ConfirmedAt any }
+				Confirmed *struct {
+					TunnelId            any
+					ConnectorGeneration any
+					ConfirmedAt         any
+				}
 			}
 		}
 	}
@@ -36,19 +44,33 @@ func (e *engine) app(operation, generation string) {
 	e.t.Helper()
 	number, err := strconv.ParseUint(generation, 10, 64)
 	must(e.t, err)
-	e.change(operation, "selectApp", map[string]any{"name": appName, "tunnelId": saved.TunnelId, "connectorGeneration": number})
+	e.change(operation, "selectApp", map[string]any{
+		"name":                appName,
+		"tunnelId":            saved.TunnelId,
+		"connectorGeneration": number,
+	})
 }
 
 // reads are the client's health and counters as the desktop hands them on.
 func (e *engine) reads(binding wire.ComputerConnectorBinding) (wire.ComputerConnectorHealthRequest, wire.ComputerConnectorPollingRequest) {
 	e.t.Helper()
 	yes := true
-	seen := e.observe(wire.ComputerTunnelObserve{Health: &yes, Polling: &yes})
+	seen := e.observe(wire.ComputerTunnelObserve{
+		Health:  &yes,
+		Polling: &yes,
+	})
 	if seen.Health == nil || seen.Health.Snapshot == nil || seen.Polling == nil {
 		e.t.Fatalf("the running client was not read: %+v", seen)
 	}
-	return wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: seen.Health.ExpectedInstanceId, Snapshot: seen.Health.Snapshot},
-		wire.ComputerConnectorPollingRequest{Binding: binding, Samples: seen.Polling.Samples}
+	return wire.ComputerConnectorHealthRequest{
+			Binding:            binding,
+			ExpectedInstanceId: seen.Health.ExpectedInstanceId,
+			Snapshot:           seen.Health.Snapshot,
+		},
+		wire.ComputerConnectorPollingRequest{
+			Binding: binding,
+			Samples: seen.Polling.Samples,
+		}
 }
 
 // The desktop reads a connector that the engine opened, by the binding the
@@ -90,7 +112,11 @@ func TestTheDesktopReadsOnlyTheConnectorThatRuns(t *testing.T) {
 		t.Fatalf("the next connector has the binding of the last: %+v", binding)
 	}
 
-	for method, body := range map[string]any{"health": health, "polling": polling, "verification": wire.ComputerConnectorVerificationQuery{Binding: old}} {
+	for method, body := range map[string]any{
+		"health":       health,
+		"polling":      polling,
+		"verification": wire.ComputerConnectorVerificationQuery{Binding: old},
+	} {
 		if code := e.refused("computer.connector."+method, body, ""); code == "" {
 			t.Errorf("%s of the last binding was refused without a code", method)
 		}

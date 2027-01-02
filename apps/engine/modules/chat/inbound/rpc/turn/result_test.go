@@ -21,12 +21,18 @@ func TestEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	for _, operation := range []string{"observe-1", "observe-2", "observe-3", "observe-4"} {
 		step(t, f, operation, h)
 	}
-	out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"})
+	out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{
+		HandleId:      h.HandleId,
+		AfterSequence: "0",
+	})
 	frames := decoded[wire.ChatFrames](t, out, err).Frames
 	if len(frames) == 0 || frames[0].Kind == "" || len(frames[0].Data) == 0 {
 		t.Fatal(frames)
 	}
-	out, err = f.call(t, "chat.conversation.frame.ack", "frame-ack", wire.ChatFrameAck{HandleId: h.HandleId, Sequence: frames[len(frames)-1].Sequence})
+	out, err = f.call(t, "chat.conversation.frame.ack", "frame-ack", wire.ChatFrameAck{
+		HandleId: h.HandleId,
+		Sequence: frames[len(frames)-1].Sequence,
+	})
 	if ack := decoded[wire.ChatFrameAckResult](t, out, err); ack.Status == "" {
 		t.Fatal(ack)
 	}
@@ -35,7 +41,10 @@ func TestEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	if result.Handle != h || !result.Complete || result.Acknowledged || result.Text != "Useful before tool. Continued after read." || result.ConversationId == "" || result.ResultId == "" {
 		t.Fatal(result)
 	}
-	out, err = f.call(t, "chat.conversation.result.ack", "result-ack", wire.ChatResultAck{HandleId: h.HandleId, ResultId: result.ResultId})
+	out, err = f.call(t, "chat.conversation.result.ack", "result-ack", wire.ChatResultAck{
+		HandleId: h.HandleId,
+		ResultId: result.ResultId,
+	})
 	decoded[wire.Empty](t, out, err)
 	if string(out.Data) != `{}` {
 		t.Fatal(string(out.Data))
@@ -104,7 +113,10 @@ func TestAnUnsentTurnShowsItsResult(t *testing.T) {
 			if got.Code != c.code || got.Evidence.EvidenceId != "" || f.physical.sends != 0 {
 				t.Fatal(got)
 			}
-			out, err = f.call(t, "chat.conversation.result.ack", "ack", wire.ChatResultAck{HandleId: h.HandleId, ResultId: got.ResultId})
+			out, err = f.call(t, "chat.conversation.result.ack", "ack", wire.ChatResultAck{
+				HandleId: h.HandleId,
+				ResultId: got.ResultId,
+			})
 			decoded[wire.Empty](t, out, err)
 			out, err = f.call(t, "chat.conversation.result", "", read)
 			if !decoded[wire.ChatResult](t, out, err).Acknowledged {

@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -15,7 +15,7 @@ import (
 // The caller has already validated the request's wire shape and converted its
 // samples. The samples are numeric helper reports only, never credentials,
 // raw labels, URLs or an authority claim; nil means unobserved.
-func (s *Capability[A]) Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error) {
+func (s *Capability[A]) Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*clientport.ConnectorPolling, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -24,7 +24,11 @@ func (s *Capability[A]) Polling(ctx context.Context, binding identity.Binding, c
 	if slot == nil || !slot.observable(binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObservePolling(ctx, slot.attachment, client.ConnectorPollingQuery{Cycles: cycles, Errors: failures, LastSuccessMillis: lastSuccessMillis})
+	observed, err := s.observer.ObservePolling(ctx, slot.attachment, clientport.ConnectorPollingQuery{
+		Cycles:            cycles,
+		Errors:            failures,
+		LastSuccessMillis: lastSuccessMillis,
+	})
 	if err != nil {
 		return nil, err
 	}

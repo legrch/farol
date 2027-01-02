@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -18,9 +18,10 @@ import (
 // path assertion. This adapter creates no parents, migrates no legacy state and
 // discovers no HOME, profile, credentials, provider or installed application.
 type FilesystemRoot struct {
-	ProfileID     string
-	Path          string
-	Device, Inode uint64
+	ProfileID string
+	Path      string
+	Device    uint64
+	Inode     uint64
 }
 
 // Filesystem implements the existing Task journal through one atomic image and
@@ -38,7 +39,8 @@ type Filesystem struct {
 	storage filesystemStorage
 	closed  bool
 	// Set under mu and read without it, since mu is held across IO.
-	fenced, unreadable atomic.Bool
+	fenced     atomic.Bool
+	unreadable atomic.Bool
 }
 
 func (j *Filesystem) Fenced() bool {
@@ -55,7 +57,7 @@ func (j *Filesystem) damaged() (*filesystemImage, error) {
 	return nil, domain.ErrUnknown
 }
 
-var _ repo.AdmissionJournal = (*Filesystem)(nil)
+var _ repoport.AdmissionJournal = (*Filesystem)(nil)
 
 // OpenFilesystem takes one exclusive lease of the approved root. Existing
 // partial publication is inspected without repair; a valid canonical image may
@@ -83,7 +85,12 @@ func OpenSelected(root profile.Root) (*Filesystem, error) {
 }
 
 func selectedRoot(root profile.Root) FilesystemRoot {
-	return FilesystemRoot{ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode}
+	return FilesystemRoot{
+		ProfileID: root.ProfileID,
+		Path:      root.Path,
+		Device:    root.Device,
+		Inode:     root.Inode,
+	}
 }
 
 // The unexported storage seam supports hermetic logic/fault tests; production
@@ -98,7 +105,10 @@ func newFilesystem(storage filesystemStorage, chosen string) (*Filesystem, error
 	if storage == nil || !task.ID(chosen) {
 		return nil, domain.ErrUnavailable
 	}
-	j := &Filesystem{storage: storage, chosen: chosen}
+	j := &Filesystem{
+		storage: storage,
+		chosen:  chosen,
+	}
 	_, err := j.load(context.Background())
 	if err != nil {
 		return nil, err

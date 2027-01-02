@@ -45,7 +45,8 @@ var unconfirmedQuitFrame = []byte(`{"schema":"farol.desktop-quit/1","drained":fa
 var quitExitGrace = 20 * time.Second
 
 type identity struct {
-	pid, parent int
+	pid    int
+	parent int
 }
 
 func snapshot(pid int) (identity, error) {
@@ -53,16 +54,22 @@ func snapshot(pid int) (identity, error) {
 	if err != nil || p == nil || int(p.Proc.P_pid) != pid {
 		return identity{}, errIdentityUnknown
 	}
-	return identity{pid: pid, parent: int(p.Eproc.Ppid)}, nil
+	return identity{
+		pid:    pid,
+		parent: int(p.Eproc.Ppid),
+	}, nil
 }
 
 // The kernel queue observes without reaping. Only the event-loop owner may
 // signal or Wait the retained child: Go 1.26's Darwin Signal/Wait race otherwise
 // permits a reused PID to receive the forwarded signal.
 func arm(queue, pid int) error {
-	change := unix.Kevent_t{Ident: uint64(pid), Filter: unix.EVFILT_PROC,
+	change := unix.Kevent_t{
+		Ident:  uint64(pid),
+		Filter: unix.EVFILT_PROC,
 		Flags:  unix.EV_ADD | unix.EV_ONESHOT | unix.EV_RECEIPT,
-		Fflags: unix.NOTE_EXIT | unix.NOTE_EXITSTATUS | unix.NOTE_EXIT_DETAIL}
+		Fflags: unix.NOTE_EXIT | unix.NOTE_EXITSTATUS | unix.NOTE_EXIT_DETAIL,
+	}
 	var receipt [1]unix.Kevent_t
 	n, err := unix.Kevent(queue, []unix.Kevent_t{change}, receipt[:], nil)
 	for errors.Is(err, syscall.EINTR) { // a signal took the receipt; adding it again changes nothing
@@ -297,7 +304,11 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 			quitAt = time.Time{}
 		}
 		if exited {
-			return update.Ended{Code: status, Drained: receipt.drained, Restart: receipt.restart}
+			return update.Ended{
+				Code:    status,
+				Drained: receipt.drained,
+				Restart: receipt.restart,
+			}
 		}
 	}
 }
@@ -310,7 +321,10 @@ type asyncDiagnostics struct {
 }
 
 func newAsyncDiagnostics(w io.Writer, depth int) *asyncDiagnostics {
-	a := &asyncDiagnostics{lines: make(chan []byte, depth), done: make(chan struct{})}
+	a := &asyncDiagnostics{
+		lines: make(chan []byte, depth),
+		done:  make(chan struct{}),
+	}
 	go func() {
 		defer close(a.done)
 		for line := range a.lines {
@@ -374,8 +388,9 @@ var checkFrame = []byte(`{"schema":"farol.desktop-update/1","order":"check"}`)
 var restartFrame = []byte(`{"schema":"farol.desktop-quit/1","drained":true,"restart":true}`)
 
 type announcement struct {
-	asked            func()
-	drained, restart bool
+	asked   func()
+	drained bool
+	restart bool
 }
 
 // Both paths stop at the first unrecognized line. An order never arms the

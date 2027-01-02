@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -20,15 +20,24 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 		f.lease.p.Grant.Workspaces[0].Paths = []string{"/work/note.md"}
 		f.lease.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 		f.lease.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
-		f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+		f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 			d := r.Workspace
-			if d.FilePolicy != mode || d.Root != "/work" || d.ApprovedRoot != (workspace.Root{Path: "/work", Device: "7", Inode: "2"}) || !slices.Equal(d.DeniedPaths, []string{"private", "cache"}) {
+			if d.FilePolicy != mode || d.Root != "/work" || d.ApprovedRoot != (workspace.Root{
+				Path:   "/work",
+				Device: "7",
+				Inode:  "2",
+			}) || !slices.Equal(d.DeniedPaths, []string{"private", "cache"}) {
 				t.Fatalf("lost task descriptor policy: %+v", d)
 			}
 			if err := r.BeforePublish(ctx); err != nil {
 				return nil, err
 			}
-			return &mutation.Receipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+			return &mutation.Receipt{
+				Operation:    "write",
+				RelativePath: r.Operation.Path(),
+				Bytes:        3,
+				AfterSHA256:  writtenHash,
+			}, nil
 		}
 		if out, err := execute(context.Background(), f.service, f.request); err != nil || out.Phase != "completed" {
 			t.Fatalf("%+v %v", out, err)

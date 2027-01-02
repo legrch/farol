@@ -4,20 +4,21 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 type eventRoute struct {
-	dispatch             client.Dispatch
-	ref                  task.Reference
-	stream               string
-	generation, sequence uint64
-	record               func(context.Context, task.ExecutionEvent) error
-	queued               []task.ExecutionEvent
+	dispatch   clientport.Dispatch
+	ref        task.Reference
+	stream     string
+	generation uint64
+	sequence   uint64
+	record     func(context.Context, task.ExecutionEvent) error
+	queued     []task.ExecutionEvent
 }
 
 func (c *Client) notification(m map[string]json.RawMessage) error {
@@ -69,17 +70,28 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	}
 	// Project to compact fields BEFORE encoding; large/private tool bodies and
 	// reasoning/transcript content never enter the queue or persistence sink.
-	projected := map[string]any{"threadId": route.ref.ThreadID, "turnId": turnID}
+	projected := map[string]any{
+		"threadId": route.ref.ThreadID,
+		"turnId":   turnID,
+	}
 	switch method {
 	case "turn/started", "turn/completed":
 		turn, _ := object(params, "turn")
-		projected["turn"] = map[string]any{"id": turnID, "status": turn["status"]}
+		projected["turn"] = map[string]any{
+			"id":     turnID,
+			"status": turn["status"],
+		}
 	case "item/started", "item/completed":
 		item, ok := object(params, "item")
 		if !ok {
 			return protocolError()
 		}
-		projected["item"] = map[string]any{"id": item["id"], "type": item["type"], "status": item["status"], "exitCode": item["exitCode"]}
+		projected["item"] = map[string]any{
+			"id":       item["id"],
+			"type":     item["type"],
+			"status":   item["status"],
+			"exitCode": item["exitCode"],
+		}
 	case "turn/plan/updated":
 		steps, ok := array(params, "plan", 128)
 		if !ok {
@@ -95,19 +107,32 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		}
 		projected["plan"] = plan
 	}
-	raw, err := json.Marshal(map[string]any{"method": method, "params": projected})
+	raw, err := json.Marshal(map[string]any{
+		"method": method,
+		"params": projected,
+	})
 	if err != nil {
 		return protocolError()
 	}
 	route.sequence++
-	selected := provider.CodexEventSelection{Binding: c.selection.Binding, RunID: route.dispatch.Intent.TaskID, DispatchID: route.dispatch.Intent.OperationID, StreamID: route.stream, Generation: route.generation, Reference: task.Reference{ThreadID: route.ref.ThreadID, TurnID: turnID}}
+	selected := providerclient.CodexEventSelection{
+		Binding:    c.selection.Binding,
+		RunID:      route.dispatch.Intent.TaskID,
+		DispatchID: route.dispatch.Intent.OperationID,
+		StreamID:   route.stream,
+		Generation: route.generation,
+		Reference: task.Reference{
+			ThreadID: route.ref.ThreadID,
+			TurnID:   turnID,
+		},
+	}
 	granted := func(_ context.Context, b task.Binding) error {
 		if err := c.recheck(checks, b); err != nil {
 			return err
 		}
 		return checks.Err() // An answer after the budget is no grant.
 	}
-	mapper, err := provider.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
+	mapper, err := providerclient.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
 		if !route.ref.Complete(task.Codex) {
 			if len(route.queued) >= task.EventCapacity {
 				return domain.ErrUnavailable
@@ -153,7 +178,10 @@ func (c *Client) steerNotification(m map[string]json.RawMessage) error {
 		}
 		return nil
 	}
-	c.ended = task.Reference{ThreadID: threadID, TurnID: id}
+	c.ended = task.Reference{
+		ThreadID: threadID,
+		TurnID:   id,
+	}
 	if witness != nil && witness.ref == c.ended {
 		witness.closed.Store(true)
 	}

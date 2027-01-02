@@ -11,8 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -35,8 +35,8 @@ const tick = 1500 * time.Millisecond
 // gate of the count of its calls. That gate is not the log's: a write that is
 // stuck holds the log's.
 type Deps struct {
-	Log    capability.AuditLog
-	Timers client.Timers
+	Log    capabilityport.AuditLog
+	Timers clientport.Timers
 	// Gate orders the count of the calls.
 	Gate gate.Gate
 	// Now dates the rows of the engine's own.
@@ -46,7 +46,7 @@ type Deps struct {
 	Stored bool
 }
 
-var _ capability.OperationsLog = (*Capability)(nil)
+var _ capabilityport.OperationsLog = (*Capability)(nil)
 
 // Capability serves the log of one running backend.
 type Capability struct {
@@ -61,7 +61,14 @@ type Capability struct {
 // New starts the background work, which ends with ctx or with the capability. A
 // launch with no log has no work to start, and its calls are refused.
 func New(ctx context.Context, d Deps) *Capability {
-	c := &Capability{Deps: d, calls: &calls{gate: d.Gate, timers: d.Timers}, turn: make(chan struct{}, 1)}
+	c := &Capability{
+		Deps: d,
+		calls: &calls{
+			gate:   d.Gate,
+			timers: d.Timers,
+		},
+		turn: make(chan struct{}, 1),
+	}
 	if d.Stored {
 		// A turn that fails changes nothing and the next one starts afresh.
 		c.runner = run(ctx, d.Timers, func(ctx context.Context) {
@@ -76,14 +83,20 @@ func New(ctx context.Context, d Deps) *Capability {
 type runner struct {
 	cancel context.CancelFunc
 	// first is filled by the first stop, which closes asked.
-	first, asked chan struct{}
-	done         chan struct{}
+	first chan struct{}
+	asked chan struct{}
+	done  chan struct{}
 }
 
 // run makes a turn at each tick until lifetime ends or stop is called.
-func run(lifetime context.Context, timers client.Timers, turn func(context.Context)) *runner {
+func run(lifetime context.Context, timers clientport.Timers, turn func(context.Context)) *runner {
 	ctx, cancel := context.WithCancel(lifetime)
-	r := &runner{cancel: cancel, first: make(chan struct{}, 1), asked: make(chan struct{}), done: make(chan struct{})}
+	r := &runner{
+		cancel: cancel,
+		first:  make(chan struct{}, 1),
+		asked:  make(chan struct{}),
+		done:   make(chan struct{}),
+	}
 	due, end := timers.Ticker(tick)
 	go func() {
 		defer close(r.done)
@@ -136,12 +149,13 @@ func (r *runner) stop(ctx context.Context) bool {
 // calls bounds the answers of one backend lifetime's log calls, on every pipe,
 // and counts the work they began.
 type calls struct {
-	timers client.Timers
+	timers clientport.Timers
 	// gate guards the rest.
 	gate gate.Gate
 	// working counts the works under way, late those of them past their bound.
-	working, late int
-	closed        bool
+	working int
+	late    int
+	closed  bool
 	// lost counts the rows this backend had no turn to write, until the log takes
 	// the count.
 	lost audit.Counters
@@ -237,7 +251,7 @@ func (c *calls) owed() audit.Counters {
 }
 
 // within is ctx that also ends once bound has passed.
-func within(ctx context.Context, timers client.Timers, bound time.Duration) (context.Context, context.CancelFunc) {
+func within(ctx context.Context, timers clientport.Timers, bound time.Duration) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(ctx)
 	due, stop := timers.Timer(bound)
 	go func() {

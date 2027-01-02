@@ -14,19 +14,21 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type preExactIntent struct {
-	Admission                   task.AdmissionBinding `json:",omitzero"`
-	OperationID, TaskID, Digest string
-	Action                      task.Action
-	Binding                     task.Binding
-	Parent                      task.Parent
-	Expected                    task.Reference
+	Admission   task.AdmissionBinding `json:",omitzero"`
+	OperationID string
+	TaskID      string
+	Digest      string
+	Action      task.Action
+	Binding     task.Binding
+	Parent      task.Parent
+	Expected    task.Reference
 }
 
 func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
@@ -84,11 +86,25 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				}
 				before, _ := j.Read(filesystemCtx, "task")
 				next := before.Task
-				i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: action, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
+				i := task.Intent{
+					Admission:       next.Admission().Binding,
+					OperationID:     "guarded",
+					TaskID:          "task",
+					Digest:          strings.Repeat("b", 64),
+					Action:          action,
+					Binding:         next.Binding(),
+					Parent:          next.Parent(),
+					Expected:        next.Reference(),
+					ExactDispatchID: next.DispatchID(),
+				}
 				if action == task.Cancel {
 					next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 				}
-				if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
+				if out, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+					Intent:   i,
+					Revision: before.Revision,
+					Prepared: next,
+				}); err != nil || !out.Claimed {
 					t.Fatal(out, err)
 				}
 				if state != task.Uncertain {
@@ -101,7 +117,10 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 							r.Lifecycle = task.Running
 							r.CancelRequested = true
 							next = revised(t, next, func(v *task.Stored) { v.Run.CancelRequested = true })
-							if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: i.Expected}); err != nil {
+							if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+								OperationID: i.OperationID,
+								Lineage:     i.Expected,
+							}); err != nil {
 								t.Fatal(err)
 							}
 						}
@@ -109,7 +128,11 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 					if action == task.Deliver {
 						next = revised(t, next, func(v *task.Stored) { v.Run.DeliveryDispatchID = next.DispatchID() })
 					}
-					if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: r, Task: next}); err != nil {
+					if err := j.Finish(filesystemCtx, repoport.FinishParams{
+						OperationID: i.OperationID,
+						Receipt:     r,
+						Task:        next,
+					}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -119,12 +142,19 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil {
 					t.Fatal("guarded canonical image did not reopen", err)
 				}
-				owner, err := admission.New(reopened, "task", &atomic.Pointer[task.Standing]{})
+				owner, err := admissioncap.New(reopened, "task", &atomic.Pointer[task.Standing]{})
 				if err != nil {
 					t.Fatal(err)
 				}
 				a := i.Admission
-				route, err := owner.Select(task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
+				route, err := owner.Select(task.CurrentBinding{
+					OwnerID:       a.OwnerID,
+					SessionID:     a.SessionID,
+					TaskID:        a.TaskID,
+					TaskEpoch:     a.TaskEpoch,
+					ParticipantID: a.ParticipantID,
+					TurnID:        a.TurnID,
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -163,8 +193,22 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			before, _ := j.Read(filesystemCtx, "task")
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-			i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
-			if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
+			i := task.Intent{
+				Admission:       next.Admission().Binding,
+				OperationID:     "guarded",
+				TaskID:          "task",
+				Digest:          strings.Repeat("b", 64),
+				Action:          task.Cancel,
+				Binding:         next.Binding(),
+				Parent:          next.Parent(),
+				Expected:        next.Reference(),
+				ExactDispatchID: next.DispatchID(),
+			}
+			if out, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+				Intent:   i,
+				Revision: before.Revision,
+				Prepared: next,
+			}); err != nil || !out.Claimed {
 				t.Fatal(out, err)
 			}
 			image, err := filesystemDecode(m.data)
@@ -199,14 +243,28 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			before, _ := j.Read(filesystemCtx, "task")
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-			i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
+			i := task.Intent{
+				Admission:       next.Admission().Binding,
+				OperationID:     "guarded",
+				TaskID:          "task",
+				Digest:          strings.Repeat("b", 64),
+				Action:          task.Cancel,
+				Binding:         next.Binding(),
+				Parent:          next.Parent(),
+				Expected:        next.Reference(),
+				ExactDispatchID: next.DispatchID(),
+			}
 			if change == "dispatch" {
 				i.ExactDispatchID = "foreign"
 			} else {
 				i.Expected.TurnID = "foreign"
 			}
 			writes := m.writes
-			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); !errors.Is(err, domain.ErrIdentity) {
+			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+				Intent:   i,
+				Revision: before.Revision,
+				Prepared: next,
+			}); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("prepared target was not checked", err)
 			}
 			after, _ := j.Read(filesystemCtx, "task")
@@ -224,30 +282,154 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 func goldenImage(t *testing.T) *filesystemImage {
 	t.Helper()
 	const odd = "a<b>&c\u2028ж"
-	bound := task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
-	binding := task.Binding{Provider: task.Codex, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer",
-		Project:    task.Root{Path: "/fixture/" + odd, Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"},
-		Writer:     task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/git"},
-		ModelAlias: "selected", Model: "model", ConfigDigest: "config"}
+	bound := task.AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     9007199254740993,
+		ParticipantID: "participant",
+		TurnID:        "farol-turn",
+	}
+	binding := task.Binding{
+		Provider:    task.Codex,
+		ProfileID:   "dev",
+		HostID:      "host",
+		ProjectID:   "project",
+		WorkspaceID: "writer",
+		Project: task.Root{
+			Path:               "/fixture/" + odd,
+			Device:             "1",
+			Inode:              "18446744073709551615",
+			GitCommonDirectory: "/fixture/git",
+		},
+		Writer: task.Root{
+			Path:               "/fixture/writer",
+			Device:             "1",
+			Inode:              "3",
+			GitCommonDirectory: "/fixture/git",
+		},
+		ModelAlias:   "selected",
+		Model:        "model",
+		ConfigDigest: "config",
+	}
 	bare := binding
 	bare.Provider, bare.Effort = task.Claude, "high"
-	parent := task.Parent{ThreadID: "parent", TurnID: "parent-turn"}
-	ref := task.Reference{ThreadID: "thread", TurnID: "turn"}
-	create := task.Intent{Admission: bound, OperationID: "create", TaskID: "task", Digest: strings.Repeat("a", 64), Action: task.Create, Binding: binding, Parent: parent}
-	cancel := task.Intent{Admission: bound, OperationID: "cancel", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: binding, Parent: parent, Expected: ref, ExactDispatchID: "create"}
-	first := task.Intent{OperationID: "bare-create", TaskID: "bare", Digest: strings.Repeat("c", 64), Action: task.Create, Binding: bare}
-	event := task.ExecutionEvent{RunID: "task", DispatchID: "create", EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1, Sequence: 1, TimestampMillis: 9007199254740991, Kind: task.ProviderStarted, Source: task.RuntimeEvidence, Reference: ref}
-	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
-		Tasks: map[string]repo.Snapshot{
-			"task": {Revision: 9007199254740993, Pending: "cancel", Task: restored(t, task.Stored{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}})},
-			"bare": {Revision: 1, Pending: "bare-create", Task: restored(t, task.Stored{ID: "bare", Binding: bare, Run: task.Run{Lifecycle: task.Unknown}})},
+	parent := task.Parent{
+		ThreadID: "parent",
+		TurnID:   "parent-turn",
+	}
+	ref := task.Reference{
+		ThreadID: "thread",
+		TurnID:   "turn",
+	}
+	create := task.Intent{
+		Admission:   bound,
+		OperationID: "create",
+		TaskID:      "task",
+		Digest:      strings.Repeat("a", 64),
+		Action:      task.Create,
+		Binding:     binding,
+		Parent:      parent,
+	}
+	cancel := task.Intent{
+		Admission:       bound,
+		OperationID:     "cancel",
+		TaskID:          "task",
+		Digest:          strings.Repeat("b", 64),
+		Action:          task.Cancel,
+		Binding:         binding,
+		Parent:          parent,
+		Expected:        ref,
+		ExactDispatchID: "create",
+	}
+	first := task.Intent{
+		OperationID: "bare-create",
+		TaskID:      "bare",
+		Digest:      strings.Repeat("c", 64),
+		Action:      task.Create,
+		Binding:     bare,
+	}
+	event := task.ExecutionEvent{
+		RunID:           "task",
+		DispatchID:      "create",
+		EventID:         "event",
+		StreamID:        "stream",
+		Generation:      1,
+		SourceSequence:  1,
+		Sequence:        1,
+		TimestampMillis: 9007199254740991,
+		Kind:            task.ProviderStarted,
+		Source:          task.RuntimeEvidence,
+		Reference:       ref,
+	}
+	return &filesystemImage{
+		ProfileID: "dev",
+		Version:   1,
+		Revision:  18446744073709551615,
+		Tasks: map[string]repoport.Snapshot{
+			"task": {
+				Revision: 9007199254740993,
+				Pending:  "cancel",
+				Task: restored(t, task.Stored{
+					Admission: task.ExecutionAdmission{
+						Binding: bound,
+						State:   task.AdmissionClosed,
+					},
+					ID:      "task",
+					Binding: binding,
+					Parent:  parent,
+					Run: task.Run{
+						Reference:  ref,
+						Lifecycle:  task.Completed,
+						Result:     odd,
+						DispatchID: "create",
+					},
+				}),
+			},
+			"bare": {
+				Revision: 1,
+				Pending:  "bare-create",
+				Task: restored(t, task.Stored{
+					ID:      "bare",
+					Binding: bare,
+					Run:     task.Run{Lifecycle: task.Unknown},
+				}),
+			},
 		},
 		Operations: map[string]filesystemOperation{
 			"create": {
-				Reservation: task.NativeReservation{OperationID: "create", Admission: bound, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
-				Events:      task.EventLog{StreamID: "stream", Generation: 1, LastSource: 1, LastSequence: 1, Events: []task.ExecutionEvent{event}},
-				Intent:      create, Lineage: ref, Settled: true,
-				Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed, Result: odd},
+				Reservation: task.NativeReservation{
+					OperationID:      "create",
+					Admission:        bound,
+					DeadlineUnixNano: 9223372036854775807,
+					Seal: task.NativeSeal{
+						Digest:      strings.Repeat("d", 64),
+						WorkspaceID: "writer",
+						Root:        "/fixture/writer",
+						Cwd:         "/fixture/writer/sub",
+						RootIdentity: task.NativeRootIdentity{
+							Device: "1",
+							Inode:  "3",
+						},
+						Write: true,
+					},
+				},
+				Events: task.EventLog{
+					StreamID:     "stream",
+					Generation:   1,
+					LastSource:   1,
+					LastSequence: 1,
+					Events:       []task.ExecutionEvent{event},
+				},
+				Intent:  create,
+				Lineage: ref,
+				Settled: true,
+				Receipt: task.Receipt{
+					State:     task.Known,
+					Reference: ref,
+					Lifecycle: task.Completed,
+					Result:    odd,
+				},
 			},
 			"cancel":      {Intent: cancel, Receipt: task.Receipt{State: task.Uncertain}},
 			"bare-create": {Intent: first, Receipt: task.Receipt{State: task.Uncertain}},
@@ -267,7 +449,10 @@ func TestFilesystemImageGoldenBytes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := filesystemEncode(tc.image)
 			if err != nil || string(got) != tc.want+"\n" {
-				t.Errorf("changed bytes: Image%s %s %v", map[string]string{"empty": "Empty", "full": "Full"}[tc.name], strings.TrimSuffix(string(got), "\n"), err)
+				t.Errorf("changed bytes: Image%s %s %v", map[string]string{
+					"empty": "Empty",
+					"full":  "Full",
+				}[tc.name], strings.TrimSuffix(string(got), "\n"), err)
 			}
 			read, err := filesystemDecode([]byte(tc.want + "\n"))
 			if err != nil || !reflect.DeepEqual(read, tc.image) {
@@ -284,7 +469,23 @@ func TestFilesystemImageKeepsTheBytesOfATask(t *testing.T) {
 	binding, parent, bound, ref := create.Intent.Binding, create.Intent.Parent, create.Intent.Admission, create.Lineage
 	binding.Effort = "high"
 	full := image.Tasks["task"]
-	full.Task = restored(t, storedTask{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: create.Receipt.Result, DispatchID: "create", CancelRequested: true, DeliveryDispatchID: "create"}})
+	full.Task = restored(t, storedTask{
+		Admission: task.ExecutionAdmission{
+			Binding: bound,
+			State:   task.AdmissionClosed,
+		},
+		ID:      "task",
+		Binding: binding,
+		Parent:  parent,
+		Run: task.Run{
+			Reference:          ref,
+			Lifecycle:          task.Completed,
+			Result:             create.Receipt.Result,
+			DispatchID:         "create",
+			CancelRequested:    true,
+			DeliveryDispatchID: "create",
+		},
+	})
 	image.Tasks["task"] = full
 	for id, op := range image.Operations {
 		if op.Intent.TaskID == "task" {
@@ -294,7 +495,14 @@ func TestFilesystemImageKeepsTheBytesOfATask(t *testing.T) {
 	}
 	deliver := image.Operations["cancel"].Intent
 	deliver.OperationID, deliver.Action, deliver.Digest = "deliver", task.Deliver, strings.Repeat("e", 64)
-	image.Operations["deliver"] = filesystemOperation{Intent: deliver, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref}}
+	image.Operations["deliver"] = filesystemOperation{
+		Intent:  deliver,
+		Settled: true,
+		Receipt: task.Receipt{
+			State:     task.Known,
+			Reference: ref,
+		},
+	}
 	const want = `{"Image":{"ProfileID":"dev","Version":1,"Revision":18446744073709551615,"Tasks":{"bare":{"Task":{"Admission":{"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"State":""},"ID":"bare","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"outcome_unknown","Result":"","DispatchID":"","CancelRequested":false,"DeliveryDispatchID":""},"Revision":1,"Pending":"bare-create"},"task":{"Task":{"Admission":{"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"State":"closed"},"ID":"task","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","DispatchID":"create","CancelRequested":true,"DeliveryDispatchID":"create"},"Revision":9007199254740993,"Pending":"cancel"}},"Operations":{"bare-create":{"Intent":{"OperationID":"bare-create","TaskID":"bare","Digest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","Action":"create","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"cancel":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"cancel","TaskID":"task","Digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"create":{"Reservation":{"OperationID":"create","Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"Seal":{"Digest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","WorkspaceID":"writer","Root":"/fixture/writer","Cwd":"/fixture/writer/sub","RootIdentity":{"Device":"1","Inode":"3"},"Write":true},"DeadlineUnixNano":9223372036854775807},"Events":{"StreamID":"stream","Generation":1,"LastSource":1,"LastSequence":1,"SourceGap":false,"Events":[{"RunID":"task","DispatchID":"create","EventID":"event","StreamID":"stream","Generation":1,"SourceSequence":1,"Sequence":1,"TimestampMillis":9007199254740991,"Kind":"provider_started","ReportedLifecycle":"","Source":"provider_runtime","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ItemID":"","HasExitCode":false,"ExitCode":0,"PlanSteps":0,"CompletedSteps":0}]},"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"create","TaskID":"task","Digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Action":"create","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","CancelRequested":false},"Settled":true},"deliver":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"deliver","TaskID":"task","Digest":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","Action":"deliver","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":true}}},"SHA256":"734e2cdfe28a6a1cb3181f98dc7a58410036928532fd36694709b90dee17b3c6"}`
 	got, err := filesystemEncode(image)
 	if err != nil || string(got) != want+"\n" {
@@ -331,11 +539,32 @@ func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testin
 	i, next := filesystemCreate(t, task.Claude)
 	image := filesystemEmpty("dev")
 	image.Revision = 1
-	image.Tasks[i.TaskID] = repo.Snapshot{Task: next, Revision: 1, Pending: i.OperationID}
-	proof := task.NativeReservation{OperationID: i.OperationID, Admission: i.Admission,
-		Seal:             task.NativeSeal{Digest: strings.Repeat("c", 64), WorkspaceID: i.Binding.WorkspaceID, Root: i.Binding.Writer.Path, Cwd: i.Binding.Writer.Path + "/subdir", RootIdentity: task.NativeRootIdentity{Device: i.Binding.Writer.Device, Inode: i.Binding.Writer.Inode}, Write: true},
-		DeadlineUnixNano: 1800000000123456789}
-	image.Operations[i.OperationID] = filesystemOperation{Reservation: proof, Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	image.Tasks[i.TaskID] = repoport.Snapshot{
+		Task:     next,
+		Revision: 1,
+		Pending:  i.OperationID,
+	}
+	proof := task.NativeReservation{
+		OperationID: i.OperationID,
+		Admission:   i.Admission,
+		Seal: task.NativeSeal{
+			Digest:      strings.Repeat("c", 64),
+			WorkspaceID: i.Binding.WorkspaceID,
+			Root:        i.Binding.Writer.Path,
+			Cwd:         i.Binding.Writer.Path + "/subdir",
+			RootIdentity: task.NativeRootIdentity{
+				Device: i.Binding.Writer.Device,
+				Inode:  i.Binding.Writer.Inode,
+			},
+			Write: true,
+		},
+		DeadlineUnixNano: 1800000000123456789,
+	}
+	image.Operations[i.OperationID] = filesystemOperation{
+		Reservation: proof,
+		Intent:      i,
+		Receipt:     task.Receipt{State: task.Uncertain},
+	}
 	encoded, err := filesystemEncode(image)
 	if err != nil {
 		t.Fatal(err)

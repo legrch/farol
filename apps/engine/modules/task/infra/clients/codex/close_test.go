@@ -301,7 +301,12 @@ func TestClientCloseAuthorityCallbackDoesNotWaitOnReadGate(t *testing.T) {
 					return nil
 				}
 				var err error
-				c, err = New(Options{Selection: s, Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: check})
+				c, err = New(Options{
+					Selection: s,
+					Boundary:  f,
+					Now:       func() time.Time { return s.GrantedAt.Add(time.Minute) },
+					Recheck:   check,
+				})
 				if err != nil {
 					t.Fatal(err)
 				}

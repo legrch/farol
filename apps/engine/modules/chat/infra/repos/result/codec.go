@@ -8,16 +8,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
 // resultRecord is the closed version-1 storage schema. Both physical roots and
 // the complete original delivery request are covered by the raw-byte digest.
 type resultRecord struct {
-	Version           uint32
-	Root, StorageRoot journal.Root
-	Request           repo.RetainRequest
+	Version     uint32
+	Root        journal.Root
+	StorageRoot journal.Root
+	Request     repoport.RetainRequest
 }
 
 func encodeResult(r resultRecord) ([]byte, error) {
@@ -55,12 +56,18 @@ func validRoots(root, child journal.Root) bool {
 	return root.Device != 0 && root.Inode != 0 && child.Device == root.Device && child.Inode != 0 && child.Inode != root.Inode && child.OwnerUID == root.OwnerUID
 }
 func resultPublication(r resultRecord, raw []byte) journal.ResultPublication {
-	return journal.ResultPublication{Version: 1, Root: r.Root, StorageRoot: r.StorageRoot, Digest: sha256.Sum256(raw), EncodedBytes: uint32(len(raw))}
+	return journal.ResultPublication{
+		Version:      1,
+		Root:         r.Root,
+		StorageRoot:  r.StorageRoot,
+		Digest:       sha256.Sum256(raw),
+		EncodedBytes: uint32(len(raw)),
+	}
 }
 
 // Index names contain only a digest of non-content identity, never result text,
 // provider metadata, raw IDs or a prompt. JSON supplies unambiguous boundaries.
-func resultKey(q repo.RetainRequest) string {
+func resultKey(q repoport.RetainRequest) string {
 	raw, _ := json.Marshal([4]string{"chat-results-v1", q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID})
 	return digest.Of(raw)
 }

@@ -38,7 +38,10 @@ func TestMutationInjectedMetadataRefusalChangesNothing(t *testing.T) {
 // stage was created with. The stage gets it again and keeps its special bits,
 // among them the group a new file takes.
 func TestMutationInjectedStageGetsItsModeBack(t *testing.T) {
-	for name, given := range map[string]uint32{"not searchable": 0600, "set-group-ID": unix.S_ISGID | 0600} {
+	for name, given := range map[string]uint32{
+		"not searchable": 0600,
+		"set-group-ID":   unix.S_ISGID | 0600,
+	} {
 		t.Run(name, func(t *testing.T) {
 			m, f, op := replaceFixture()
 			var stage *fakeNode
@@ -90,7 +93,10 @@ func TestMutationInjectedStageIsPrivateBeforeContent(t *testing.T) {
 func TestMutationInjectedNewFileInspectsNothing(t *testing.T) {
 	m, f := fakeMutable()
 	f.inspectFault, f.privateFault, f.keepFault, f.sealFault = notKept(), notKept(), notKept(), notKept()
-	if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})); err != nil {
+	if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})); err != nil {
 		t.Fatal(err)
 	}
 }

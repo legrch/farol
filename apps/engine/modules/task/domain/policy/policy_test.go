@@ -9,9 +9,10 @@ import (
 
 func TestExactASCIILimits(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		valid     func(string) bool
-		good, bad []string
+		name  string
+		valid func(string) bool
+		good  []string
+		bad   []string
 	}{
 		{"label", ValidName, []string{"a", "a0", "a-b_c.d", "constructor", "tostring", "hasownproperty", strings.Repeat("a", 80)}, []string{"", "A", "0a", "_a", "a_", "a..b", "a--b", "a._b", "é", strings.Repeat("a", 81)}},
 		{"effort", ValidEffort, []string{"A_-9", strings.Repeat("A", 40)}, []string{"", "a.b", "é", strings.Repeat("a", 41)}},
@@ -34,7 +35,10 @@ func TestExactASCIILimits(t *testing.T) {
 	p := Policy{}
 	p.Harnesses = map[string]Harness{}
 	for i := range 16 {
-		h := Harness{DefaultModel: "m0", Models: map[string]Model{}}
+		h := Harness{
+			DefaultModel: "m0",
+			Models:       map[string]Model{},
+		}
 		for j := range 64 {
 			h.Models[fmt.Sprintf("m%d", j)] = Model{Model: "fixture/m"}
 		}

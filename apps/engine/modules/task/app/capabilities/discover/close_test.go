@@ -13,8 +13,9 @@ import (
 // unlisted lists no directory until it is let go, whatever its search does.
 type unlisted struct {
 	*recorded
-	entered, release chan struct{}
-	listed           *atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+	listed  *atomic.Int32
 }
 
 func (s unlisted) Versions(string) []string {
@@ -43,10 +44,17 @@ func closing(t *testing.T, s *Capability, ctx context.Context) error {
 func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 	ended, stop := context.WithCancel(context.Background())
 	stop()
-	for name, gaveUp := range map[string]bool{"a read a search waits for": false, "a read a search gave up": true} {
+	for name, gaveUp := range map[string]bool{
+		"a read a search waits for": false,
+		"a read a search gave up":   true,
+	} {
 		files := unlisted{&recorded{read: map[string]int{}}, make(chan struct{}), make(chan struct{}), new(atomic.Int32)}
-		s := New(Deps{Places: codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}}, Files: files,
-			Signatures: files, WithTimeout: context.WithTimeout})
+		s := New(Deps{
+			Places:      codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}},
+			Files:       files,
+			Signatures:  files,
+			WithTimeout: context.WithTimeout,
+		})
 		caller, leave := context.WithCancel(context.Background())
 		searched := make(chan codex.Discovery, 1)
 		go func() {

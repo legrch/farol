@@ -33,7 +33,9 @@ func Confirm(settings Settings, now string) (Delta, error) {
 	next := settings
 	next.Revision++
 	next.Connector.Confirmation = &Confirmation{
-		TunnelID: *connector.TunnelID, ConnectorGeneration: connector.Generation, ConfirmedAt: now,
+		TunnelID:            *connector.TunnelID,
+		ConnectorGeneration: connector.Generation,
+		ConfirmedAt:         now,
 	}
 	if connector.Runtime != nil && connector.Runtime.State == RuntimeReady && !settings.Connect.OutcomeUnknown {
 		next.Connect.NeedsAction = nil

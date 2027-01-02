@@ -15,7 +15,10 @@ func TestObservationCanBeSavedAfterTheConnectorSettles(t *testing.T) {
 	cmd := struct {
 		State   string
 		Updated time.Time
-	}{State: "outcome_unknown", Updated: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)}
+	}{
+		State:   "outcome_unknown",
+		Updated: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC),
+	}
 	var own *failure.Error
 	if err := s.SaveObservation(context.Background(), cmd.State, "", "", cmd.Updated); !errors.As(err, &own) || own.Kind() != failure.Refused || own.Code() != codeUncertain {
 		t.Fatal(err)
@@ -35,7 +38,10 @@ func TestObservationSavedOnceThroughTheWriter(t *testing.T) {
 	cmd := struct {
 		State   string
 		Updated time.Time
-	}{State: "outcome_unknown", Updated: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	}{
+		State:   "outcome_unknown",
+		Updated: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
 	save := func() {
 		t.Helper()
 		s.SaveObservation(context.Background(), cmd.State, "", "", cmd.Updated)

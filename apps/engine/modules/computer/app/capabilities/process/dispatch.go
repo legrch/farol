@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // Dispatch reserves and spawns the one child and answers its handle. A second
@@ -50,12 +50,12 @@ func (s *live) Dispatch(ctx context.Context) (string, error) {
 		return finish(err)
 	}
 	receipt, err := s.reservations.Reserve(ctx, s.intent)
-	if errors.Is(err, repo.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == repo.Existing {
+	if errors.Is(err, repoport.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == repoport.Existing {
 		s.gate.Lock()
 		s.recorded = true
 		s.gate.Unlock()
 	}
-	if err != nil || receipt == nil || receipt.Status != repo.Reserved || !receipt.Intent.Same(s.intent) {
+	if err != nil || receipt == nil || receipt.Status != repoport.Reserved || !receipt.Intent.Same(s.intent) {
 		return finish(fail("PROCESS_RESERVATION_UNKNOWN", true))
 	}
 	if err = s.current(ctx); err != nil {
@@ -63,7 +63,10 @@ func (s *live) Dispatch(ctx context.Context) (string, error) {
 	}
 	// The producer performs the same guard after native preparation. Neither
 	// Reserve nor Spawn runs under an app/Computer/Task/Chat inspect gate.
-	child, err := s.prepared.Spawn(ctx, client.Spawn{Deadline: s.intent.Deadline, Check: s.current})
+	child, err := s.prepared.Spawn(ctx, clientport.Spawn{
+		Deadline: s.intent.Deadline,
+		Check:    s.current,
+	})
 	if err != nil {
 		return finish(boundary(err))
 	}

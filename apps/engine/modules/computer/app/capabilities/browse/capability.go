@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
@@ -22,22 +22,24 @@ import (
 // Deps are the publication the folder commands read under and the parts
 // of the root a read needs.
 type Deps struct {
-	Publication capability.FolderPublication
+	Publication capabilityport.FolderPublication
 	// Native is the workspace on the disk, nil where the root has none. It and
 	// Clock are asked at each call: the routes are composed once, and each of
 	// their calls reads what the root holds then.
-	Native func() client.Folders
+	Native func() clientport.Folders
 	Clock  func() clock.Clock
 }
 
 // Capability reads approved folders: for the folder commands under the approval
 // published at the asked generation, for the desktop's listing under the lease
 // its caller brings. It creates no Chat or Task admission.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 var (
-	_ capability.FolderBrowser    = (*Capability)(nil)
-	_ capability.DirectoryBrowser = (*Capability)(nil)
+	_ capabilityport.FolderBrowser    = (*Capability)(nil)
+	_ capabilityport.DirectoryBrowser = (*Capability)(nil)
 )
 
 // New returns the reading over d.
@@ -49,21 +51,28 @@ func New(d Deps) *Capability {
 // the clock. CurrentOwnerApproval owns synchronization; its callback is
 // synchronous and cannot escape to another goroutine.
 type reading struct {
-	current capability.CurrentOwnerApproval
-	native  client.Folders
+	current capabilityport.CurrentOwnerApproval
+	native  clientport.Folders
 	clock   clock.Clock
 }
 
-func (c *Capability) under(lease capability.CurrentOwnerApproval, native client.Folders) *reading {
-	return &reading{current: lease, native: native, clock: c.d.Clock()}
+func (c *Capability) under(lease capabilityport.CurrentOwnerApproval, native clientport.Folders) *reading {
+	return &reading{
+		current: lease,
+		native:  native,
+		clock:   c.d.Clock(),
+	}
 }
 
 // directoryQuery names one approved directory.
-type directoryQuery struct{ WorkspaceID, RelativePath string }
+type directoryQuery struct {
+	WorkspaceID  string
+	RelativePath string
+}
 
 // open renews the owner approval and reads under the publication in force at the
 // generation.
-func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*reading, error) {
+func (c *Capability) open(ctx context.Context, scope capabilityport.FolderScope) (*reading, error) {
 	if c.d.Publication == nil || !c.Ready() || c.d.Clock == nil {
 		return nil, &domain.FolderFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 	}
@@ -88,9 +97,15 @@ func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*r
 func lower(err error) error {
 	var refusal *domain.FolderFailure
 	if errors.As(err, &refusal) {
-		return &domain.FolderFailure{Code: refusal.Code, Unknown: refusal.Unknown}
+		return &domain.FolderFailure{
+			Code:    refusal.Code,
+			Unknown: refusal.Unknown,
+		}
 	}
-	return &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
+	return &domain.FolderFailure{
+		Code:    folder.CodeReadFailed,
+		Unknown: true,
+	}
 }
 
 // unread is a failure of the reading: its code where it may be disclosed, and an
@@ -104,13 +119,20 @@ func unread(err error) error {
 }
 
 // crossed is a reply that does not answer the asked read.
-var crossed = &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
-
-func measured(l *capability.DirectoryRead) workspace.Root {
-	return workspace.Root{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
+var crossed = &domain.FolderFailure{
+	Code:    folder.CodeReadFailed,
+	Unknown: true,
 }
 
-func asked(scope capability.FolderScope, workspaceID, relativePath string) bool {
+func measured(l *capabilityport.DirectoryRead) workspace.Root {
+	return workspace.Root{
+		Path:   l.Root,
+		Device: l.RootIdentity.Device,
+		Inode:  l.RootIdentity.Inode,
+	}
+}
+
+func asked(scope capabilityport.FolderScope, workspaceID, relativePath string) bool {
 	return workspaceID == scope.WorkspaceID && relativePath == scope.RelativePath
 }
 
@@ -121,7 +143,7 @@ func asked(scope capability.FolderScope, workspaceID, relativePath string) bool 
 // native execution retains the caller's cancellation context. With inspectOnly it
 // checks the directory and returns its physical access, without collecting child
 // entries. It changes no state.
-func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
+func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly bool) (*capabilityport.DirectoryRead, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browse.Unavailable()
 	}
@@ -132,7 +154,7 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor client.Descriptor
+	var descriptor clientport.Descriptor
 	var target string
 	var deadline time.Time
 	var historyApproved bool
@@ -158,8 +180,16 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+		descriptor = clientport.Descriptor{
+			FilePolicy:  a.FilePolicy,
+			WorkspaceID: w.WorkspaceID,
+			Root:        w.Root,
+			ApprovedRoot: workspace.Root{
+				Path:   w.Root,
+				Device: w.RootIdentity.Device,
+				Inode:  w.RootIdentity.Inode,
+			},
+		}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -173,13 +203,16 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: q.RelativePath}
+	nativeRequest := clientport.ListRequest{
+		Workspace:    descriptor,
+		RelativePath: q.RelativePath,
+	}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	var checked *client.ListResponse
+	var checked *clientport.ListResponse
 	if inspectOnly {
 		binding, failure := s.native.Inspect(ctx, nativeRequest)
 		err = failure
-		checked = &client.ListResponse{Binding: binding}
+		checked = &clientport.ListResponse{Binding: binding}
 	} else {
 		checked, err = s.native.List(ctx, nativeRequest)
 	}
@@ -218,12 +251,21 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 			return nil, err
 		}
 	}
-	var result *capability.DirectoryRead
+	var result *capabilityport.DirectoryRead
 	err = s.stillAdmitted(ctx, initial, q.WorkspaceID, target, deadline, func() {
-		result = &capability.DirectoryRead{WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath,
-			Root: root.Path, RootIdentity: authority.RootIdentity{Device: root.Device, Inode: root.Inode},
-			WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
-			GitMetadata: metadata}
+		result = &capabilityport.DirectoryRead{
+			WorkspaceID:  q.WorkspaceID,
+			RelativePath: q.RelativePath,
+			Root:         root.Path,
+			RootIdentity: authority.RootIdentity{
+				Device: root.Device,
+				Inode:  root.Inode,
+			},
+			WritableByOthers: binding.WritableByOthers,
+			Entries:          slices.Clone(entries),
+			Truncated:        truncated,
+			GitMetadata:      metadata,
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -272,11 +314,15 @@ func (s *reading) discover(ctx context.Context, root workspace.Root, historyAppr
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding client.DirectoryBinding) workspace.Root {
+func witnessedRoot(binding clientport.DirectoryBinding) workspace.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}
-	return workspace.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
+	return workspace.Root{
+		Path:   binding.ApprovedRoot.Path,
+		Device: binding.ApprovedPhysical.Device,
+		Inode:  binding.ApprovedPhysical.Inode,
+	}
 }
 
 // Preserve callback failures even if a broken port swallows them. A skipped,

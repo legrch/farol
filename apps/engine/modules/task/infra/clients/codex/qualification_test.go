@@ -7,10 +7,15 @@ import (
 
 func TestFollowupQualificationBindsWitnessToSelection(t *testing.T) {
 	s := testSelection()
-	good := FollowupQualification{Selection: s, Witness: FollowupSchemaWitness{
-		Kind: FollowupSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256,
-		SchemaSHA256: strings.Repeat("b", 64),
-	}}
+	good := FollowupQualification{
+		Selection: s,
+		Witness: FollowupSchemaWitness{
+			Kind:             FollowupSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("b", 64),
+		},
+	}
 	if !good.valid(s) {
 		t.Fatal("matching witness rejected")
 	}

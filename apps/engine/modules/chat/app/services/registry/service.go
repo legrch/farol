@@ -13,10 +13,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -25,12 +25,12 @@ import (
 // Deps are a Service's ports.
 type Deps struct {
 	// Repository and Lease are both absent in a run that has no state directory.
-	Repository repo.Registry
-	Lease      client.Lease
-	Ready      peer.TaskReady
+	Repository repoport.Registry
+	Lease      clientport.Lease
+	Ready      peerport.TaskReady
 	Now        func() time.Time
 	NewID      func() (string, error)
-	Log        client.Log
+	Log        clientport.Log
 	// Gate serializes. Production supplies a mutex.
 	// Gate is held by one change from its check to its commit, its lease and its
 	// save included, so that changes do not overlap and Drain waits for the
@@ -38,18 +38,21 @@ type Deps struct {
 	Gate gate.Gate
 	// Contexts is what is kept of the tasks' conversations. Without it none is
 	// recovered or removed.
-	Contexts capability.Contexts
+	Contexts capabilityport.Contexts
 }
 
 // Service owns the live tasks of one run. Its gate guards all of its fields.
 type Service struct {
 	parts Deps
 	// held is the ownership of the stored tasks, from Open to Close.
-	held  repo.Owned
+	held  repoport.Owned
 	state conversation.Registry
 	// stored is what the file holds, nil while there is none.
-	stored                           *conversation.Stored
-	opened, fenced, draining, closed bool
+	stored   *conversation.Stored
+	opened   bool
+	fenced   bool
+	draining bool
+	closed   bool
 	// whole says that the file held the tasks when it was opened. One that was
 	// never written may stand for a lost one, and what this run adds to it does
 	// not make it name the tasks of earlier ones.
@@ -68,7 +71,11 @@ type issued struct {
 
 // New is inert.
 func New(parts Deps) *Service {
-	return &Service{parts: parts, tickets: map[string]issued{}, contexts: newContextWork()}
+	return &Service{
+		parts:    parts,
+		tickets:  map[string]issued{},
+		contexts: newContextWork(),
+	}
 }
 
 func (s *Service) ready(ctx context.Context) bool {
@@ -99,9 +106,15 @@ func view(state conversation.Registry) State {
 	live, stored := state.Live(), state.Stored().Tasks
 	tasks := make([]Task, len(live))
 	for i := range live {
-		tasks[i] = Task{Live: live[i], ConversationURL: stored[i].ConversationURL}
+		tasks[i] = Task{
+			Live:            live[i],
+			ConversationURL: stored[i].ConversationURL,
+		}
 	}
-	return State{Revision: state.Revision(), Tasks: tasks}
+	return State{
+		Revision: state.Revision(),
+		Tasks:    tasks,
+	}
 }
 
 func changed(state conversation.Registry, id string) Change {
@@ -155,8 +168,12 @@ type contextWork struct {
 }
 
 func newContextWork() *contextWork {
-	return &contextWork{held: make(chan struct{}, 1), running: map[int]context.CancelFunc{},
-		idle: make(chan struct{}), recovering: make(chan struct{}, 1)}
+	return &contextWork{
+		held:       make(chan struct{}, 1),
+		running:    map[int]context.CancelFunc{},
+		idle:       make(chan struct{}),
+		recovering: make(chan struct{}, 1),
+	}
 }
 
 // enter begins one call, whose context the seal ends too. None begins after it.
@@ -214,7 +231,7 @@ func (s *Service) apply(ctx context.Context, c change) (conversation.Registry, e
 	if err := s.admitted(c); err != nil {
 		return none, err
 	}
-	var hold client.Hold
+	var hold clientport.Hold
 	if c.leased {
 		held, busy, err := s.parts.Lease.Acquire(ctx)
 		if err != nil {
@@ -249,7 +266,7 @@ func (s *Service) apply(ctx context.Context, c change) (conversation.Registry, e
 
 // release gives the lease up. A failure here comes after the save was answered,
 // so it cannot change that answer.
-func (s *Service) release(hold client.Hold) {
+func (s *Service) release(hold clientport.Hold) {
 	if err := hold.Release(); err != nil {
 		s.parts.Log.Println("live task lease release failed")
 	}
@@ -258,12 +275,16 @@ func (s *Service) release(hold client.Hold) {
 // write makes the file hold next. It returns nil only when that is proven, and
 // errUnconfirmed only after fencing the service. The gate is held, and hold is
 // nil for a change that takes no lease.
-func (s *Service) write(ctx context.Context, next conversation.Stored, hold client.Hold) error {
-	err := s.held.Save(ctx, repo.RegistrySaveParams{State: next, At: s.parts.Now(), Hold: hold})
+func (s *Service) write(ctx context.Context, next conversation.Stored, hold clientport.Hold) error {
+	err := s.held.Save(ctx, repoport.RegistrySaveParams{
+		State: next,
+		At:    s.parts.Now(),
+		Hold:  hold,
+	})
 	switch {
 	case err == nil:
-	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
-		if errors.Is(err, client.ErrLeaseLost) {
+	case errors.Is(err, repoport.ErrRegistryUnsaved) && !errors.Is(err, repoport.ErrRegistryUnknown):
+		if errors.Is(err, clientport.ErrLeaseLost) {
 			return errExcluded
 		}
 		return ErrUnavailable
@@ -281,11 +302,14 @@ func (s *Service) write(ctx context.Context, next conversation.Stored, hold clie
 // durable new state or the old one settles it: anything else, a new state that
 // is visible and not durable among it, fences the service.
 func (s *Service) confirm(ctx context.Context, next conversation.Stored) error {
-	err := s.held.Confirm(ctx, repo.ConfirmParams{Next: next, Previous: s.stored})
+	err := s.held.Confirm(ctx, repoport.ConfirmParams{
+		Next:     next,
+		Previous: s.stored,
+	})
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
+	case errors.Is(err, repoport.ErrRegistryUnsaved) && !errors.Is(err, repoport.ErrRegistryUnknown):
 		return ErrUnavailable
 	}
 	s.fenced = true

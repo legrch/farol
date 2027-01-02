@@ -8,26 +8,45 @@ import (
 func TestSignalSequence(t *testing.T) {
 	q := fixtureRequest()
 	cases := []struct {
-		name, stage string
-		result      response
-		uid         uint32
-		uidOK       bool
-		want        string
-		kills       int
+		name   string
+		stage  string
+		result response
+		uid    uint32
+		uidOK  bool
+		want   string
+		kills  int
 	}{
 		{"term", "", response{}, q.UID, true, "sent", 1},
 		{"kill", "", response{}, q.UID, true, "sent", 1},
 		{"initial absent", "inspect1", response{Status: "absent"}, q.UID, true, "absent", 0},
-		{"initial denied", "inspect1", response{Status: "unreadable", Reason: "INSPECTION_PERMISSION_DENIED"}, q.UID, true, "refused", 0},
+		{"initial denied", "inspect1", response{
+			Status: "unreadable",
+			Reason: "INSPECTION_PERMISSION_DENIED",
+		}, q.UID, true, "refused", 0},
 		{"caller uid", "", response{}, 502, true, "refused", 0},
 		{"elevated caller", "", response{}, q.UID, false, "refused", 0},
-		{"exec phase one", "command1", response{Status: "refused", Reason: "COMMAND_MISMATCH"}, q.UID, true, "refused", 0},
+		{"exec phase one", "command1", response{
+			Status: "refused",
+			Reason: "COMMAND_MISMATCH",
+		}, q.UID, true, "refused", 0},
 		{"second absent", "inspect2", response{Status: "absent"}, q.UID, true, "absent", 0},
 		{"second unreadable", "inspect2", response{Status: "unreadable"}, q.UID, true, "refused", 0},
-		{"exec phase two", "command2", response{Status: "refused", Reason: "COMMAND_MISMATCH"}, q.UID, true, "refused", 0},
-		{"argv denied", "command2", response{Status: "unreadable", Reason: "INSPECTION_PERMISSION_DENIED"}, q.UID, true, "refused", 0},
-		{"kill denied", "kill", response{Status: "refused", Reason: "SIGNAL_PERMISSION_DENIED"}, q.UID, true, "refused", 1},
-		{"kill unknown", "kill", response{Status: "unknown", Reason: "SIGNAL_OUTCOME_UNKNOWN"}, q.UID, true, "unknown", 1},
+		{"exec phase two", "command2", response{
+			Status: "refused",
+			Reason: "COMMAND_MISMATCH",
+		}, q.UID, true, "refused", 0},
+		{"argv denied", "command2", response{
+			Status: "unreadable",
+			Reason: "INSPECTION_PERMISSION_DENIED",
+		}, q.UID, true, "refused", 0},
+		{"kill denied", "kill", response{
+			Status: "refused",
+			Reason: "SIGNAL_PERMISSION_DENIED",
+		}, q.UID, true, "refused", 1},
+		{"kill unknown", "kill", response{
+			Status: "unknown",
+			Reason: "SIGNAL_OUTCOME_UNKNOWN",
+		}, q.UID, true, "unknown", 1},
 		{"kill absent", "kill", response{Status: "absent"}, q.UID, true, "absent", 1},
 	}
 	for _, field := range []string{"pid", "uid", "token"} {
@@ -42,12 +61,13 @@ func TestSignalSequence(t *testing.T) {
 		}
 		for _, stage := range []string{"inspect1", "inspect2"} {
 			cases = append(cases, struct {
-				name, stage string
-				result      response
-				uid         uint32
-				uidOK       bool
-				want        string
-				kills       int
+				name   string
+				stage  string
+				result response
+				uid    uint32
+				uidOK  bool
+				want   string
+				kills  int
 			}{field + stage, stage, changed, q.UID, true, "refused", 0})
 		}
 	}
@@ -95,7 +115,11 @@ func TestSignalSequence(t *testing.T) {
 				}
 				return response{Status: "sent"}
 			}
-			p := ports{supported: true, inspect: inspect, signal: func(r request) response { return checkedSignal(r, inspect, uid, command, kill) }}
+			p := ports{
+				supported: true,
+				inspect:   inspect,
+				signal:    func(r request) response { return checkedSignal(r, inspect, uid, command, kill) },
+			}
 			got := execute(current, p)
 			if got.Status != tc.want || kills != tc.kills {
 				t.Fatalf("got %+v, kills %d, events %v", got, kills, events)
@@ -161,7 +185,11 @@ func TestStopProofTable(t *testing.T) {
 			t.Run(selected+"/"+tc.name, func(t *testing.T) {
 				current := q
 				current.ProfilePath = selected
-				p := proof{observed: present(current), executable: q.Executable, raw: argv(q.AppPath, selected)}
+				p := proof{
+					observed:   present(current),
+					executable: q.Executable,
+					raw:        argv(q.AppPath, selected),
+				}
 				tc.change(&p)
 				// Exercise the ordinary/review pair in BOTH directions.
 				if tc.name == "profile mismatch forged marker" && selected == review {
@@ -171,13 +199,20 @@ func TestStopProofTable(t *testing.T) {
 				inspect := func(int) response { return p.observed }
 				command := func(r request) response {
 					if p.unreadable {
-						return response{Status: "unreadable", Reason: "INSPECTION_PERMISSION_DENIED"}
+						return response{
+							Status: "unreadable",
+							Reason: "INSPECTION_PERMISSION_DENIED",
+						}
 					}
 					return inspectProcessCommand(p.executable, p.raw, r)
 				}
-				ports := ports{supported: true, inspect: inspect, signal: func(r request) response {
-					return checkedSignal(r, inspect, func() (uint32, bool) { return q.UID, true }, command, func(int, string) response { kills++; return response{Status: "sent"} })
-				}}
+				ports := ports{
+					supported: true,
+					inspect:   inspect,
+					signal: func(r request) response {
+						return checkedSignal(r, inspect, func() (uint32, bool) { return q.UID, true }, command, func(int, string) response { kills++; return response{Status: "sent"} })
+					},
+				}
 				got := execute(current, ports)
 				if got.Status != tc.want || kills != tc.kills {
 					t.Fatalf("status=%s kills=%d; want %s/%d", got.Status, kills, tc.want, tc.kills)

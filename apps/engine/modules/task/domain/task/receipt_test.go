@@ -9,15 +9,27 @@ import (
 func TestSettlementPreservesUnknownEffectsAndClearsAnUnusedThread(t *testing.T) {
 	i, _ := storedCreate()
 	thread := Reference{ThreadID: "thread"}
-	turn := Reference{ThreadID: "thread", TurnID: "turn"}
+	turn := Reference{
+		ThreadID: "thread",
+		TurnID:   "turn",
+	}
 	for _, c := range []struct {
 		at      Reference
 		receipt Receipt
 		want    error
 	}{
-		{thread, Receipt{State: Rejected, Code: NotSent}, nil},
-		{thread, Receipt{State: Rejected, Code: "refusal"}, domain.ErrUnknown},
-		{turn, Receipt{State: Rejected, Code: NotSent}, domain.ErrUnknown},
+		{thread, Receipt{
+			State: Rejected,
+			Code:  NotSent,
+		}, nil},
+		{thread, Receipt{
+			State: Rejected,
+			Code:  "refusal",
+		}, domain.ErrUnknown},
+		{turn, Receipt{
+			State: Rejected,
+			Code:  NotSent,
+		}, domain.ErrUnknown},
 		{Reference{}, Receipt{State: Uncertain}, domain.ErrUnknown},
 		{Reference{}, Receipt{State: Rejected}, domain.ErrIdentity},
 	} {
@@ -31,8 +43,14 @@ func TestSettlementPreservesUnknownEffectsAndClearsAnUnusedThread(t *testing.T) 
 func TestDeliveryAcknowledgesTheExpectedTurnWithoutProgress(t *testing.T) {
 	i, before := storedCreate()
 	i.Action = Deliver
-	i.Expected = Reference{ThreadID: "thread", TurnID: "turn"}
-	r := Receipt{State: Known, Reference: i.Expected}
+	i.Expected = Reference{
+		ThreadID: "thread",
+		TurnID:   "turn",
+	}
+	r := Receipt{
+		State:     Known,
+		Reference: i.Expected,
+	}
 	if Pending(before, i).Accepts(Reference{}, i.Expected) || !r.ValidFor(i, Reference{}) {
 		t.Fatal("delivery must acknowledge the turn without recording progress")
 	}
@@ -44,12 +62,28 @@ func TestDeliveryAcknowledgesTheExpectedTurnWithoutProgress(t *testing.T) {
 
 func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	root := Root{"/project", "device", "inode", "/project/.git"}
-	b := Binding{Provider: Claude, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", ConfigDigest: "digest"}
+	b := Binding{
+		Provider:     Claude,
+		ProfileID:    "profile",
+		HostID:       "host",
+		ProjectID:    "project",
+		WorkspaceID:  "workspace",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "alias",
+		Model:        "model",
+		ConfigDigest: "digest",
+	}
 	initial, err := New("task", b, Parent{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	intent := Intent{Action: Create, TaskID: "task", OperationID: "launch", Binding: b}
+	intent := Intent{
+		Action:      Create,
+		TaskID:      "task",
+		OperationID: "launch",
+		Binding:     b,
+	}
 	turn, err := initial.Prepare(intent, AdmissionBinding{})
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +94,14 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	if _, err = record.Prepare(intent, AdmissionBinding{}); err != domain.ErrInvalid {
 		t.Fatal("accepted cancellation before dispatch", err)
 	}
-	receipt := Receipt{State: Known, Lifecycle: Running, Reference: Reference{SessionID: "session", InvocationID: copyIntent.OperationID}}
+	receipt := Receipt{
+		State:     Known,
+		Lifecycle: Running,
+		Reference: Reference{
+			SessionID:    "session",
+			InvocationID: copyIntent.OperationID,
+		},
+	}
 	if next, err := turn.Apply(receipt); err != domain.ErrIdentity || next != initial {
 		t.Fatal("accepted another invocation", next, err)
 	}
@@ -78,7 +119,13 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	if running.run.Lifecycle != Running || initial.run.Lifecycle == Running {
 		t.Fatal("incorrect polling eligibility")
 	}
-	stop, err := running.Prepare(Intent{Action: Cancel, TaskID: "task", OperationID: "stop", Binding: b, Expected: running.run.Reference}, AdmissionBinding{})
+	stop, err := running.Prepare(Intent{
+		Action:      Cancel,
+		TaskID:      "task",
+		OperationID: "stop",
+		Binding:     b,
+		Expected:    running.run.Reference,
+	}, AdmissionBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}

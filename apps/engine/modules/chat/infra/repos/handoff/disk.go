@@ -9,23 +9,28 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 const claimName = "chat-handoff.claim"
 const unknownName = "chat-handoff.unknown"
 
 type disk struct {
-	roots                          Roots
-	parent, dir, claim             int
-	parentMeta, dirMeta, claimMeta unix.Stat_t
-	closed                         bool
-	closeErr                       error
-	poisonAttempted                bool
-	poisonErr                      error
+	roots           Roots
+	parent          int
+	dir             int
+	claim           int
+	parentMeta      unix.Stat_t
+	dirMeta         unix.Stat_t
+	claimMeta       unix.Stat_t
+	closed          bool
+	closeErr        error
+	poisonAttempted bool
+	poisonErr       error
 	// batch returns the next names of a directory scan. Tests replace it to
 	// choose the batch a name arrives in and to fail a scan midway.
 	batch func(*os.File, int) ([]string, error)
@@ -45,7 +50,13 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	if err != nil || canonical != roots.Parent.Path {
 		return nil, fail(Refused, false)
 	}
-	d := &disk{roots: roots, parent: -1, dir: -1, claim: -1, batch: (*os.File).Readdirnames}
+	d := &disk{
+		roots:  roots,
+		parent: -1,
+		dir:    -1,
+		claim:  -1,
+		batch:  (*os.File).Readdirnames,
+	}
 	failure := func(c Code) (storage, error) {
 		if d.close() != nil {
 			return nil, fail(Unknown, true)
@@ -74,7 +85,7 @@ func openDisk(ctx context.Context, roots Roots) (storage, error) {
 	}
 	// Before the first create: a fresh session owns the whole root. The lock goes
 	// with d.dir, which close releases after the claim.
-	if err := fresh.Share(ctx, d.dir); err != nil {
+	if err := freshrepo.Share(ctx, d.dir); err != nil {
 		// As below: evidence outranks an unobtained claim.
 		if d.unresolved() {
 			return failure(Unknown)

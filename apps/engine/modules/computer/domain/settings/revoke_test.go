@@ -17,7 +17,8 @@ func TestHoldsNeverChangeTheValueBefore(t *testing.T) {
 	owned := first.With(taken, true)
 	two := owned.With(Reduction{}, false)
 	for name, row := range map[string]struct {
-		got, want bool
+		got  bool
+		want bool
 	}{
 		"zero holds nothing":            {(Holds{}).None(), true},
 		"one is held":                   {first.None(), false},
@@ -106,8 +107,9 @@ func TestTheOneFolderThatStaysIsNamed(t *testing.T) {
 func TestAccessStaysAreTheSameByWhatTheyName(t *testing.T) {
 	a := &AccessStays{"folder", "a"}
 	for name, row := range map[string]struct {
-		one, other *AccessStays
-		same       bool
+		one   *AccessStays
+		other *AccessStays
+		same  bool
 	}{
 		"neither":      {nil, nil, true},
 		"one of them":  {a, nil, false},

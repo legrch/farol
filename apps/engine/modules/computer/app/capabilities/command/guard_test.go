@@ -3,7 +3,7 @@ package command
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -20,11 +20,14 @@ func TestGuardIsTheLiveReadAuthority(t *testing.T) {
 
 // reader is an admitted lease with the read scope of one connection.
 type reader struct {
-	capability.Execution
+	capabilityport.Execution
 	connection string
 	caller     identity.Client
 }
 
 func (r reader) ConnectorScope() process.ReadScope {
-	return process.ReadScope{Host: connector.Host{Client: r.caller}, ConnectionID: r.connection}
+	return process.ReadScope{
+		Host:         connector.Host{Client: r.caller},
+		ConnectionID: r.connection,
+	}
 }

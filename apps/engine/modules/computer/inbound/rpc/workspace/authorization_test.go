@@ -21,8 +21,18 @@ func asRead(body wire.ComputerReadRequest) *computerv1.ReadRequest {
 		}
 		return number
 	}
-	return &computerv1.ReadRequest{OwnerId: body.OwnerId, SessionId: body.SessionId, TaskId: body.TaskId, TaskEpoch: mustUint(body.TaskEpoch),
-		ParticipantId: body.ParticipantId, TurnId: body.TurnId, Generation: mustUint(body.Generation), CallId: body.CallId, WorkspaceId: body.WorkspaceId, RelativePath: body.RelativePath}
+	return &computerv1.ReadRequest{
+		OwnerId:       body.OwnerId,
+		SessionId:     body.SessionId,
+		TaskId:        body.TaskId,
+		TaskEpoch:     mustUint(body.TaskEpoch),
+		ParticipantId: body.ParticipantId,
+		TurnId:        body.TurnId,
+		Generation:    mustUint(body.Generation),
+		CallId:        body.CallId,
+		WorkspaceId:   body.WorkspaceId,
+		RelativePath:  body.RelativePath,
+	}
 }
 
 func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {
@@ -44,7 +54,9 @@ func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {
 func TestWhateverRefusesIsNoAuthority(t *testing.T) {
 	_, _, _, body := readContractFixture(t)
 	for name, err := range map[string]error{
-		"no owner": nil, "no answer": errors.New("no answer"), "refused": refuses("AUTHORITY_EXPIRED", "task-grant")(),
+		"no owner":  nil,
+		"no answer": errors.New("no answer"),
+		"refused":   refuses("AUTHORITY_EXPIRED", "task-grant")(),
 	} {
 		asked := 0
 		resolve := func(context.Context, authority.Binding) (workspaces, error) {

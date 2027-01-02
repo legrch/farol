@@ -9,6 +9,8 @@ import (
 type SaveObservation func(context.Context, Observation) error
 
 type Observation struct {
-	State, Code, Partition string
-	Updated                time.Time
+	State     string
+	Code      string
+	Partition string
+	Updated   time.Time
 }

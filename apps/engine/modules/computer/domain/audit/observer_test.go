@@ -8,11 +8,21 @@ import (
 const generation = "backend-current"
 
 func started(operation, owner string) Entry {
-	ref := Reference{Owner: "computer.process", OperationID: operation, BuildID: "build", RuntimeID: "runtime", Binding: "requested"}
+	ref := Reference{
+		Owner:       "computer.process",
+		OperationID: operation,
+		BuildID:     "build",
+		RuntimeID:   "runtime",
+		Binding:     "requested",
+	}
 	if owner != "" {
 		ref.BackendGeneration = &owner
 	}
-	return Entry{Kind: "computer_shell_start", Outcome: "unknown", Execution: &Execution{OperationRef: &ref}}
+	return Entry{
+		Kind:      "computer_shell_start",
+		Outcome:   "unknown",
+		Execution: &Execution{OperationRef: &ref},
+	}
 }
 
 func ending(operation string) Entry {
@@ -119,11 +129,23 @@ func TestASlotIsFreedOnlyOnceTheLogProvesTheEnd(t *testing.T) {
 }
 
 func TestAStartIsTrustedOnlyPastTheDamage(t *testing.T) {
-	start := Entry{ID: "later", Kind: "computer_shell_start"}
-	before := Entry{ID: "earlier", Kind: "computer_shell_start"}
-	terminal := Entry{ID: "later", Kind: "computer.process.terminal"}
+	start := Entry{
+		ID:   "later",
+		Kind: "computer_shell_start",
+	}
+	before := Entry{
+		ID:   "earlier",
+		Kind: "computer_shell_start",
+	}
+	terminal := Entry{
+		ID:   "later",
+		Kind: "computer.process.terminal",
+	}
 	clean := Read{}
-	damaged := Read{Corrupt: 1, Undamaged: map[string]bool{"later": true}}
+	damaged := Read{
+		Corrupt:   1,
+		Undamaged: map[string]bool{"later": true},
+	}
 	for name, each := range map[string]struct {
 		read  Read
 		entry Entry

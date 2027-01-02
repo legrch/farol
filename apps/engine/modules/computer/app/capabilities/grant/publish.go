@@ -3,19 +3,19 @@ package grant
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-func (r *Capability) PublishConnector(ctx context.Context, input capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
-	var result capability.ConnectorPublication
+func (r *Capability) PublishConnector(ctx context.Context, input capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {
+	var result capabilityport.ConnectorPublication
 	if !input.Host.Client.Valid() || input.Host.ProfileID != r.profileID {
 		return result, unavailable()
 	}
-	var before repo.ApprovalStatus
+	var before repoport.ApprovalStatus
 	var expected authority.Participant
-	err := r.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, a *authority.Approval) error {
+	err := r.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, a *authority.Approval) error {
 		if a == nil || !authority.SameApprovalPolicy(*a, input.Approval) {
 			return unavailable()
 		}
@@ -46,7 +46,11 @@ func (r *Capability) PublishConnector(ctx context.Context, input capability.Conn
 	if before.Revision == ^uint64(0) {
 		return result, unavailable()
 	}
-	p, err := r.store.Admit(ctx, repo.ParticipantParams{Revision: before.Revision, Admission: input.Admission, Participant: input.Participant})
+	p, err := r.store.Admit(ctx, repoport.ParticipantParams{
+		Revision:    before.Revision,
+		Admission:   input.Admission,
+		Participant: input.Participant,
+	})
 	if err != nil {
 		return result, publicationUnknown(err)
 	}
@@ -56,7 +60,7 @@ func (r *Capability) PublishConnector(ctx context.Context, input capability.Conn
 	}
 	// Admit's known reply is necessary but insufficient: bind the exact revision
 	// and readback under the store gate. Never retry a revision conflict/unknown.
-	err = r.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, a *authority.Approval) error {
+	err = r.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, a *authority.Approval) error {
 		if status.Revision != before.Revision+1 || a == nil || !authority.SameApprovalPolicy(*a, input.Approval) {
 			return unavailable()
 		}
@@ -64,7 +68,7 @@ func (r *Capability) PublishConnector(ctx context.Context, input capability.Conn
 		return nil
 	})
 	if err != nil {
-		return capability.ConnectorPublication{}, committedUnknown(err)
+		return capabilityport.ConnectorPublication{}, committedUnknown(err)
 	}
 	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
@@ -74,7 +78,7 @@ func (r *Capability) PublishConnector(ctx context.Context, input capability.Conn
 		return nil
 	})
 	if err != nil {
-		return capability.ConnectorPublication{}, committedUnknown(err)
+		return capabilityport.ConnectorPublication{}, committedUnknown(err)
 	}
 	result.OriginalPublished = true
 	return result, nil

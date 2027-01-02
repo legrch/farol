@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
@@ -15,7 +15,7 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err := f.owner.Release(ctx); err == nil {
 		t.Fatal("released before a known publication")
 	}
-	first, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, f.launch)
+	first, err := connectorcap.New(&sync.Mutex{}, r, f.guard, f.clock, f.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	launch := f.launch
 	launch.TurnCorrelation = "next-correlation"
 	launch.Admission.Policy.ExpiresAt = f.clock.Now().Add(time.Second)
-	second, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
+	second, err := connectorcap.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err = second.Withdraw(ctx); err != nil || !f.journal.revoked {
 		t.Fatal("withdraw of a resumed owner did not revoke", err)
 	}
-	third, err := connector.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
+	third, err := connectorcap.New(&sync.Mutex{}, r, f.guard, f.clock, launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err = g.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	g.journal.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = true }
-	crossed, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
+	g.journal.changeResult = func(v *capabilityport.ConnectorPublication) { v.OriginalPublished = true }
+	crossed, err := connectorcap.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)
 	}

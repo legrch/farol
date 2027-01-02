@@ -16,7 +16,10 @@ func (r Registry) StartCancel(id string) (turn.Ticket, error) {
 	if task.Lifecycle != Running {
 		return turn.Ticket{}, domain.ErrIdle
 	}
-	return turn.Ticket{TaskID: id, TurnID: task.TurnID}, nil
+	return turn.Ticket{
+		TaskID: id,
+		TurnID: task.TurnID,
+	}, nil
 }
 
 // FinishCancel writes a Cancel's result. domain.ErrStale means that the task is of

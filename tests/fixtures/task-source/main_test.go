@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 func TestRealContractClassifiesInvalidAndSentinelSeparately(t *testing.T) {
@@ -22,7 +22,7 @@ func TestRealContractClassifiesInvalidAndSentinelSeparately(t *testing.T) {
 func TestRealContractUnavailableIsNotAbsence(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := compose().Resolve(ctx, source.Request{Settings: []byte(`{"status":"settings-invalid"}`)})
+	out, err := compose().Resolve(ctx, sourcepeer.Request{Settings: []byte(`{"status":"settings-invalid"}`)})
 	if out != nil || err == nil || err.Error() != "TASK_CURRENT_SOURCE_UNAVAILABLE" {
 		t.Fatalf("unavailable hidden as absence: %+v %v", out, err)
 	}

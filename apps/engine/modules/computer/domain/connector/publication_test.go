@@ -44,7 +44,11 @@ func TestUnconfirmedKeepsItsCauseAndIsUnknown(t *testing.T) {
 }
 
 func TestParseGenerationAcceptsOnlyPositiveDecimal(t *testing.T) {
-	for text, want := range map[string]uint64{"1": 1, "9007199254740993": 9007199254740993, "18446744073709551615": 18446744073709551615} {
+	for text, want := range map[string]uint64{
+		"1":                    1,
+		"9007199254740993":     9007199254740993,
+		"18446744073709551615": 18446744073709551615,
+	} {
 		if got, ok := ParseGeneration(text); !ok || got != want {
 			t.Fatal(text, got, ok)
 		}
@@ -57,7 +61,13 @@ func TestParseGenerationAcceptsOnlyPositiveDecimal(t *testing.T) {
 }
 
 func TestPublicationFenceReadsDecimalOrZero(t *testing.T) {
-	for text, want := range map[string]uint64{"7": 7, "0": 0, "": 0, "x": 0, "18446744073709551616": 18446744073709551615} {
+	for text, want := range map[string]uint64{
+		"7":                    7,
+		"0":                    0,
+		"":                     0,
+		"x":                    0,
+		"18446744073709551616": 18446744073709551615,
+	} {
 		if got := PublicationFence(identity.Publication{Fence: text}); got != want {
 			t.Fatal(text, got)
 		}
@@ -67,18 +77,44 @@ func TestPublicationFenceReadsDecimalOrZero(t *testing.T) {
 func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
 	expires := time.UnixMilli(1900000000000)
 	exclusion := []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: "files",
-		Workspaces:    []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}, {WorkspaceID: "docs", Root: "/d", Access: authority.ReadAccess}},
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		FilePolicy: "files",
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/w",
+			Access:      authority.WriteAccess,
+		}, {
+			WorkspaceID: "docs",
+			Root:        "/d",
+			Access:      authority.ReadAccess,
+		}},
 		ExcludedPaths: exclusion,
 		Capabilities:  []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse},
-		Network:       authority.ApprovedNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: expires}
+		Network:       authority.ApprovedNetwork,
+		Commands:      authority.WorkspaceCommands,
+		ExpiresAt:     expires,
+	}
 	scopes := func(first authority.Access) []authority.Scope {
-		return []authority.Scope{{WorkspaceID: "work", Root: "/w", Mode: authority.Subtree, Access: first}, {WorkspaceID: "docs", Root: "/d", Mode: authority.Subtree, Access: authority.ReadAccess}}
+		return []authority.Scope{{
+			WorkspaceID: "work",
+			Root:        "/w",
+			Mode:        authority.Subtree,
+			Access:      first,
+		}, {
+			WorkspaceID: "docs",
+			Root:        "/d",
+			Mode:        authority.Subtree,
+			Access:      authority.ReadAccess,
+		}}
 	}
 	readOnly := []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify}
 	for _, test := range []struct {
 		name         string
-		write, shell bool
+		write        bool
+		shell        bool
 		access       authority.Access
 		capabilities []authority.Capability
 		commands     authority.Commands
@@ -89,13 +125,23 @@ func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
 		{"write and shell", true, true, authority.WriteAccess, append(readOnly[:4:4], authority.Write, authority.Shell), authority.WorkspaceCommands, authority.TaskOwnership},
 	} {
 		policy, ownership := LaunchPolicy(approval, test.write, test.shell)
-		want := authority.Policy{FilePolicy: "files", Workspaces: scopes(test.access), ExcludedPaths: exclusion, Capabilities: test.capabilities,
-			Network: authority.NoNetwork, Commands: test.commands, ExpiresAt: expires}
+		want := authority.Policy{
+			FilePolicy:    "files",
+			Workspaces:    scopes(test.access),
+			ExcludedPaths: exclusion,
+			Capabilities:  test.capabilities,
+			Network:       authority.NoNetwork,
+			Commands:      test.commands,
+			ExpiresAt:     expires,
+		}
 		if !reflect.DeepEqual(policy, want) || ownership != test.ownership {
 			t.Fatalf("%s: %+v %s", test.name, policy, ownership)
 		}
 	}
-	policy, ownership := LaunchPolicy(authority.Approval{Capabilities: []authority.Capability{authority.Write}, ExpiresAt: expires}, false, false)
+	policy, ownership := LaunchPolicy(authority.Approval{
+		Capabilities: []authority.Capability{authority.Write},
+		ExpiresAt:    expires,
+	}, false, false)
 	if len(policy.Capabilities) != 0 || ownership != authority.NoOwnership || policy.Commands != authority.NoCommands {
 		t.Fatal("write without the composed owner", policy, ownership)
 	}
@@ -107,7 +153,11 @@ func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
 }
 
 func TestFullLaunchNeedsOnlyTheSharedWriter(t *testing.T) {
-	a := authority.Approval{Commands: authority.FullCommands, Network: authority.ApprovedNetwork, Capabilities: []authority.Capability{authority.Shell}}
+	a := authority.Approval{
+		Commands:     authority.FullCommands,
+		Network:      authority.ApprovedNetwork,
+		Capabilities: []authority.Capability{authority.Shell},
+	}
 	for _, pair := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
 		p, owner := LaunchPolicy(a, pair[0], pair[1])
 		if pair[0] {
@@ -121,7 +171,11 @@ func TestFullLaunchNeedsOnlyTheSharedWriter(t *testing.T) {
 }
 
 func TestConnectionIdentityUsesClientGenerationAndProfile(t *testing.T) {
-	host := Host{Client: identity.ChatGPT, ProfileID: "profile", ConnectorGeneration: 2}
+	host := Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		ConnectorGeneration: 2,
+	}
 	id := host.ConnectionID()
 	if id != "544c38d0a8f6bed9eefa07aa7e3652173a2b39df931201dd25cd84d68fa22289" {
 		t.Fatal("the original connection changed", id)

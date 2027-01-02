@@ -8,11 +8,32 @@ import (
 )
 
 func bound(generation uint64) State {
-	named := authority.RootIdentity{Device: "1", Inode: "2"}
-	return State{Revision: 1, Computer: snapshot.Computer{ComputerID: "computer", Generation: 3, Commands: authority.VerificationCommands, Workspaces: []snapshot.Workspace{{
-		WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: &named,
-		AccessCheck: &snapshot.AccessCheck{ComputerGeneration: generation, RootIdentity: named},
-	}}}, Step: snapshot.Readiness{Verified: &snapshot.Verification{ConfigRevision: generation, WorkspaceID: new("work")}}}
+	named := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	return State{
+		Revision: 1,
+		Computer: snapshot.Computer{
+			ComputerID: "computer",
+			Generation: 3,
+			Commands:   authority.VerificationCommands,
+			Workspaces: []snapshot.Workspace{{
+				WorkspaceID:  "work",
+				Root:         "/work",
+				Access:       authority.ReadAccess,
+				RootIdentity: &named,
+				AccessCheck: &snapshot.AccessCheck{
+					ComputerGeneration: generation,
+					RootIdentity:       named,
+				},
+			}},
+		},
+		Step: snapshot.Readiness{Verified: &snapshot.Verification{
+			ConfigRevision: generation,
+			WorkspaceID:    new("work"),
+		}},
+	}
 }
 
 func TestAdvanceLeavesAnUnchangedApproval(t *testing.T) {

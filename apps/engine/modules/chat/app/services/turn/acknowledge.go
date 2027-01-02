@@ -3,7 +3,10 @@ package turn
 import "context"
 
 // AcknowledgeCommand says that the result of a retained turn was delivered.
-type AcknowledgeCommand struct{ Handle, ResultID string }
+type AcknowledgeCommand struct {
+	Handle   string
+	ResultID string
+}
 
 type AcknowledgeResult struct{}
 

@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // The lifecycle gate. One claim at a time covers what may change what the
@@ -40,7 +40,7 @@ type claim struct {
 
 // claimStart opens the preparation of a start. The identity of an unresolved
 // start is answered before anything else is asked.
-func (s *Client) claimStart(withdraw context.CancelFunc) (*claim, *client.TunnelStarted, error) {
+func (s *Client) claimStart(withdraw context.CancelFunc) (*claim, *clientport.TunnelStarted, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	switch {
@@ -54,7 +54,11 @@ func (s *Client) claimStart(withdraw context.CancelFunc) (*claim, *client.Tunnel
 	case s.claim != nil:
 		return nil, nil, errAlreadyRunning
 	}
-	s.claim = &claim{stage: preparing, withdraw: withdraw, released: make(chan struct{})}
+	s.claim = &claim{
+		stage:    preparing,
+		withdraw: withdraw,
+		released: make(chan struct{}),
+	}
 	return s.claim, nil, nil
 }
 
@@ -69,7 +73,10 @@ func (s *Client) claimConfiguration() (*claim, error) {
 	case s.uncertain != nil || s.claim != nil:
 		return nil, errAlreadyRunning
 	}
-	s.claim = &claim{stage: configuring, released: make(chan struct{})}
+	s.claim = &claim{
+		stage:    configuring,
+		released: make(chan struct{}),
+	}
 	return s.claim, nil
 }
 

@@ -3,14 +3,18 @@ package registry
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type OpenCommand struct{ Cancellations []turn.Cancellation }
+type OpenCommand struct {
+	Cancellations []turn.Cancellation
+}
 
-type OpenResult struct{ State }
+type OpenResult struct {
+	State
+}
 
 // Open takes the ownership of the stored tasks and takes them into this run, the
 // first and only step that may create anything. A running turn without a page
@@ -65,14 +69,17 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 		return state, s.write(ctx, restored, nil)
 	}
 	// What can be read may be what a failed directory sync left.
-	if found && s.held.Confirm(ctx, repo.ConfirmParams{Next: loaded, Previous: nil}) != nil {
+	if found && s.held.Confirm(ctx, repoport.ConfirmParams{
+		Next:     loaded,
+		Previous: nil,
+	}) != nil {
 		return state, errUnready
 	}
 	return state, nil
 }
 
 // giveUp ends an ownership. A failure here changes no answer.
-func (s *Service) giveUp(held repo.Owned) {
+func (s *Service) giveUp(held repoport.Owned) {
 	if err := held.Close(); err != nil {
 		s.parts.Log.Println("live task ownership release failed")
 	}

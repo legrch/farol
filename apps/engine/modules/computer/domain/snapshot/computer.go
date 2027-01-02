@@ -17,12 +17,13 @@ type Computer struct {
 // Workspace is one saved folder. A nil RootIdentity means it was saved before
 // identities were recorded, so nothing may be granted for it yet.
 type Workspace struct {
-	WorkspaceID, Root string
-	Label             string
-	Access            authority.Access
-	ExcludedPaths     []string
-	RootIdentity      *authority.RootIdentity
-	GitMetadata       *authority.GitMetadata
+	WorkspaceID   string
+	Root          string
+	Label         string
+	Access        authority.Access
+	ExcludedPaths []string
+	RootIdentity  *authority.RootIdentity
+	GitMetadata   *authority.GitMetadata
 	// GitHistoryApproved is nil when the settings say neither yes nor no.
 	GitHistoryApproved *bool
 	AccessCheck        *AccessCheck

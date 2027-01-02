@@ -10,8 +10,9 @@ const (
 // Controls is one measurement of an executable. One that proves
 // neither control still says that this file was asked.
 type Controls struct {
-	ExecutableSHA256   string
-	Message, Interrupt *Control
+	ExecutableSHA256 string
+	Message          *Control
+	Interrupt        *Control
 	// MessageLacking says that this executable lacks what a message needs.
 	MessageLacking bool
 }
@@ -19,7 +20,10 @@ type Controls struct {
 // Control is the independent schema witness of one further
 // control, measured by this run of the desktop and saved nowhere.
 type Control struct {
-	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
+	Kind             string
+	Protocol         string
+	BaseSchemaSHA256 string
+	SchemaSHA256     string
 }
 
 // WellFormed reports a measurement in the form a check of the host gives it,

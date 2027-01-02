@@ -25,13 +25,22 @@ func TestPollingIsHostOnlyCurrentBoundReadWithoutPublication(t *testing.T) {
 	call := func(in wire.ComputerConnectorPollingRequest, op string) (*envelope.Outcome, error) {
 		t.Helper()
 		raw, _ := json.Marshal(in)
-		out, err := method.Handle(context.Background(), envelope.Request{Body: raw, OperationID: op})
+		out, err := method.Handle(context.Background(), envelope.Request{
+			Body:        raw,
+			OperationID: op,
+		})
 		return out, err
 	}
 	now := s.Clock.Now().UnixMilli()
 	last := pollingString(uint64(now - 1000))
 	cycles := "10"
-	query := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: wire.ComputerConnectorPollingSamples{Cycles: &cycles, LastSuccessMillis: &last}}
+	query := wire.ComputerConnectorPollingRequest{
+		Binding: opened.Endpoint.Binding,
+		Samples: wire.ComputerConnectorPollingSamples{
+			Cycles:            &cycles,
+			LastSuccessMillis: &last,
+		},
+	}
 	out, err := call(query, "")
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerConnectorPollingState", out.Data) != nil {
 		t.Fatal(out)
@@ -66,7 +75,10 @@ func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, reques
 		_, err := s.Service.Polling(ctx, mapping.BindingFromWire(request.Binding), nil, nil, nil)
 		return nil, err
 	}
-	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
+	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{
+		Body:        raw,
+		OperationID: operation,
+	})
 }
 
 func pollingRead(t *testing.T, s *computerConnector, request wire.ComputerConnectorPollingRequest) wire.ComputerConnectorPollingState {
@@ -86,7 +98,11 @@ func pollingRead(t *testing.T, s *computerConnector, request wire.ComputerConnec
 }
 
 func pollingSamples(cycles, errs, last *string) wire.ComputerConnectorPollingSamples {
-	return wire.ComputerConnectorPollingSamples{Cycles: cycles, Errors: errs, LastSuccessMillis: last}
+	return wire.ComputerConnectorPollingSamples{
+		Cycles:            cycles,
+		Errors:            errs,
+		LastSuccessMillis: last,
+	}
 }
 
 func pollingText(value uint64) *string { return pollingDecimal(&value) }
@@ -107,10 +123,12 @@ func TestPollingMapsSamplesToTheWireState(t *testing.T) {
 	opened := connectorOpen(t, s, "open", input)
 	now := uint64(s.Clock.Now().UnixMilli())
 	for _, test := range []struct {
-		name                string
-		samples             wire.ComputerConnectorPollingSamples
-		state               string
-		cycles, errors, age *string
+		name    string
+		samples wire.ComputerConnectorPollingSamples
+		state   string
+		cycles  *string
+		errors  *string
+		age     *string
 	}{
 		{"nothing sampled", pollingSamples(nil, nil, nil), "unknown", nil, nil, nil},
 		{"counters only", pollingSamples(pollingText(7), pollingText(0), nil), "unknown", pollingText(7), pollingText(0), nil},
@@ -122,9 +140,18 @@ func TestPollingMapsSamplesToTheWireState(t *testing.T) {
 		{"largest accepted counter", pollingSamples(pollingText(1<<53-1), nil, nil), "unknown", pollingText(1<<53 - 1), nil, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: test.samples})
-			want := wire.ComputerConnectorPollingState{Binding: opened.Endpoint.Binding, State: test.state, ObservedAtMillis: strconv.FormatUint(now, 10),
-				Cycles: test.cycles, Errors: test.errors, AgeSeconds: test.age}
+			got := pollingRead(t, s, wire.ComputerConnectorPollingRequest{
+				Binding: opened.Endpoint.Binding,
+				Samples: test.samples,
+			})
+			want := wire.ComputerConnectorPollingState{
+				Binding:          opened.Endpoint.Binding,
+				State:            test.state,
+				ObservedAtMillis: strconv.FormatUint(now, 10),
+				Cycles:           test.cycles,
+				Errors:           test.errors,
+				AgeSeconds:       test.age,
+			}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("polling = %+v; want %+v", got, want)
 			}
@@ -163,7 +190,10 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 		}},
 		{"owner stop close is not an owner-stopped poll", observeUnavailable, func(t *testing.T, s *computerConnector, q *wire.ComputerConnectorPollingRequest, ctx *context.Context) {
 			reason := "owner_stop"
-			if _, err := s.Close(*ctx, "close", wire.ComputerConnectorClose{Binding: q.Binding, Reason: &reason}); err != nil {
+			if _, err := s.Close(*ctx, "close", wire.ComputerConnectorClose{
+				Binding: q.Binding,
+				Reason:  &reason,
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -209,7 +239,10 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			} else {
 				opened = connectorOpen(t, s, "open", input)
 			}
-			request := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), nil, nil)}
+			request := wire.ComputerConnectorPollingRequest{
+				Binding: opened.Endpoint.Binding,
+				Samples: pollingSamples(pollingText(1), nil, nil),
+			}
 			ctx := context.Background()
 			test.arrange(t, s, &request, &ctx)
 			before := observeStateOf(s, j, endpoint)
@@ -229,7 +262,10 @@ func TestPollingReadChangesNoConnectorState(t *testing.T) {
 	opened := connectorOpen(t, s, "open", input)
 	before := observeStateOf(s, j, endpoint)
 	for i := 0; i < 2; i++ {
-		pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(3), pollingText(1), pollingText(uint64(s.Clock.Now().UnixMilli())-5000))})
+		pollingRead(t, s, wire.ComputerConnectorPollingRequest{
+			Binding: opened.Endpoint.Binding,
+			Samples: pollingSamples(pollingText(3), pollingText(1), pollingText(uint64(s.Clock.Now().UnixMilli())-5000)),
+		})
 		if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
 			t.Fatalf("polling read changed state: before %+v after %+v", before, after)
 		}
@@ -243,7 +279,10 @@ func TestPollingReadChangesNoConnectorState(t *testing.T) {
 func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	s, _, _, _, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
-	good := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), pollingText(2), pollingText(3))}
+	good := wire.ComputerConnectorPollingRequest{
+		Binding: opened.Endpoint.Binding,
+		Samples: pollingSamples(pollingText(1), pollingText(2), pollingText(3)),
+	}
 	raw := mustHealthJSON(t, good)
 	binding := string(mustHealthJSON(t, opened.Endpoint.Binding))
 	release, err := s.hold(context.Background())
@@ -256,8 +295,9 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		}
 	})
 	for _, test := range []struct {
-		name, operation string
-		body            []byte
+		name      string
+		operation string
+		body      []byte
 	}{
 		{"operation id", "invented", raw},
 		{"malformed JSON", "", []byte("{")},
@@ -277,7 +317,10 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 			defer cancel()
-			out, err := s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: test.body, OperationID: test.operation})
+			out, err := s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{
+				Body:        test.body,
+				OperationID: test.operation,
+			})
 			requireObserveShape(t, out, err, observeInvalid)
 		})
 	}
@@ -298,7 +341,10 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 			s, j, _, endpoint, input := newConnectorFixture(t)
 			first := connectorOpen(t, s, "open", input)
 			samples := pollingSamples(pollingText(4), pollingText(1), pollingText(uint64(s.Clock.Now().UnixMilli())-2000))
-			old := wire.ComputerConnectorPollingRequest{Binding: first.Endpoint.Binding, Samples: samples}
+			old := wire.ComputerConnectorPollingRequest{
+				Binding: first.Endpoint.Binding,
+				Samples: samples,
+			}
 			pollingRead(t, s, old)
 			closeRequest := wire.ComputerConnectorClose{Binding: first.Endpoint.Binding}
 			if mode == "owner stop close" {
@@ -316,7 +362,10 @@ func TestPollingRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 			if after := observeStateOf(s, j, endpoint); !observeStateEqual(before, after) {
 				t.Fatal("the stale read changed state")
 			}
-			if got := pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: second.Endpoint.Binding, Samples: samples}); got.State != "recent" {
+			if got := pollingRead(t, s, wire.ComputerConnectorPollingRequest{
+				Binding: second.Endpoint.Binding,
+				Samples: samples,
+			}); got.State != "recent" {
 				t.Fatalf("the current slot does not read: %+v", got)
 			}
 		})
@@ -329,7 +378,10 @@ func TestPollingEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T)
 	s, _, probe, _ := observeMutationFixture(t)
 	binding := connectorEndpointOf(t, s).current(t).Endpoint.Binding
 	probe.armed = true
-	pollingRead(t, s, wire.ComputerConnectorPollingRequest{Binding: binding, Samples: pollingSamples(nil, nil, nil)})
+	pollingRead(t, s, wire.ComputerConnectorPollingRequest{
+		Binding: binding,
+		Samples: pollingSamples(nil, nil, nil),
+	})
 	probe.armed = false
 	if !reflect.DeepEqual(probe.held, []int{1}) {
 		t.Fatalf("clock reads of the owner's observation held the admission as %v; want [1]", probe.held)

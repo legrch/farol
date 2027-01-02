@@ -33,8 +33,13 @@ func scratchIn(ctx context.Context, parent string) (Scratch, error) {
 		metadata.Mode&07777 != 0700 || metadata.Uid != uint32(os.Geteuid()) || metadata.Ino == 0 || ctx.Err() != nil {
 		return Scratch{}, ErrUnavailable
 	}
-	return Scratch{Path: path, Identity: authority.RootIdentity{
-		Device: strconv.FormatUint(uint64(metadata.Dev), 10), Inode: strconv.FormatUint(uint64(metadata.Ino), 10)}}, nil
+	return Scratch{
+		Path: path,
+		Identity: authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(metadata.Dev), 10),
+			Inode:  strconv.FormatUint(uint64(metadata.Ino), 10),
+		},
+	}, nil
 }
 
 // Reopen the original private directory, never a replacement or a link.
@@ -50,7 +55,11 @@ func (s Scratch) releaseCaches(environment []string) {
 		strconv.FormatUint(uint64(st.Dev), 10) != s.Identity.Device || strconv.FormatUint(uint64(st.Ino), 10) != s.Identity.Inode {
 		return
 	}
-	for key, name := range map[string]string{"GOCACHE": "go-build", "GOMODCACHE": "go-mod", "npm_config_cache": "npm"} {
+	for key, name := range map[string]string{
+		"GOCACHE":          "go-build",
+		"GOMODCACHE":       "go-mod",
+		"npm_config_cache": "npm",
+	} {
 		if slices.Contains(environment, key+"="+s.Path+"/"+name) {
 			removeCache(fd, name, uint64(st.Dev))
 		}

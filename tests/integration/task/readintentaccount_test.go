@@ -126,7 +126,13 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
-	a, err := computer.Admit(context.Background(), "read-admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})
+	a, err := computer.Admit(context.Background(), "read-admission", readIntentAdmission{
+		Publication:  computer.receipt(),
+		SessionId:    "session",
+		TaskId:       "wire-task",
+		TurnId:       "wire-turn",
+		WorkspaceIds: []string{"work"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +150,9 @@ func TestReadIntentAccountApproval(t *testing.T) {
 	}
 }
 
-type readAccountHookClock struct{ hook func() }
+type readAccountHookClock struct {
+	hook func()
+}
 
 func (c readAccountHookClock) NowMillis() uint64 { c.hook(); return 1 }
 

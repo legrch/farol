@@ -3,14 +3,14 @@ package observation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Operation is Find for an operation.
-func (c *Capability) Operation(ctx context.Context, grant *capability.HandoffGrant, operationID string) (*repo.OperationRecord, error) {
+func (c *Capability) Operation(ctx context.Context, grant *capabilityport.HandoffGrant, operationID string) (*repoport.OperationRecord, error) {
 	if !task.ID(operationID) {
 		return nil, domain.ErrInvalid
 	}

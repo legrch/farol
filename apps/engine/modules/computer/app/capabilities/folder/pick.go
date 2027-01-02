@@ -15,7 +15,8 @@ type PickCommand struct {
 // PickResult names the pending pick.
 type PickResult struct {
 	connector.Outcome
-	SelectionID, DisplayPath string
+	SelectionID string
+	DisplayPath string
 }
 
 // Pick keeps the one pending pick, for one use within its lifetime.
@@ -29,6 +30,14 @@ func (s *Capability) Pick(_ context.Context, cmd PickCommand) (*PickResult, erro
 	id := s.deps.NewID()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.picked = &pick{id: id, picked: cmd.Picked, until: s.deps.Now().Add(folder.PickLifetime)}
-	return &PickResult{Outcome: connector.Succeeded(), SelectionID: id, DisplayPath: cmd.Picked.Root}, nil
+	s.picked = &pick{
+		id:     id,
+		picked: cmd.Picked,
+		until:  s.deps.Now().Add(folder.PickLifetime),
+	}
+	return &PickResult{
+		Outcome:     connector.Succeeded(),
+		SelectionID: id,
+		DisplayPath: cmd.Picked.Root,
+	}, nil
 }

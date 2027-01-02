@@ -17,12 +17,21 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{
+		ID:      "result",
+		Outcome: turn.Failed,
+		Code:    "FAILED",
+	}, []byte("fixture answer")); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, acknowledge("result"))
 	ackRev := s.revision
-	evidence := turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 93, Confirmed: true}
+	evidence := turn.QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  "result",
+		Sequence:  93,
+		Confirmed: true,
+	}
 	applyOK(t, s, h, settle(evidence))
 	settleRev := s.revision
 	applyOK(t, s, h, release(b.Reservation))

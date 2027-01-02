@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -47,12 +47,21 @@ func TestLocalConnectorRefusesBeforePublication(t *testing.T) {
 	}()
 	calls := 0
 	dial := local.Dial
-	local.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
+	local.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (clientport.ConnectorTransport, error) {
 		calls++
 		return dial(ctx, b, methods)
 	}
-	slot := &computerConnector{Connector: local, root: in.held}
-	out, err := slot.Open(t.Context(), "local-open", wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: "local", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("a", 64), LifecycleRoot: &root})
+	slot := &computerConnector{
+		Connector: local,
+		root:      in.held,
+	}
+	out, err := slot.Open(t.Context(), "local-open", wire.ComputerConnectorOpen{
+		Publication:         in.publish,
+		RuntimeId:           "local",
+		ConnectorGeneration: "1",
+		LaunchDigest:        strings.Repeat("a", 64),
+		LifecycleRoot:       &root,
+	})
 	var unpublished *domain.UnpublishedError
 	if !errors.As(err, &unpublished) || out != nil || calls != 0 || in.journal.(*connectorJournalFixture).publications != 0 || operationClaimed(in.held, "local-open") {
 		t.Fatal("local Open did not refuse before admission", err, calls)
@@ -89,7 +98,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := fence.New(files, time.Now)
+	gate := fencecap.New(files, time.Now)
 	primary, local, err := container.ConnectorLifetimes(state, gate)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +109,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	open := func(id identity.Client, lifetime *lifecyclecap.Capability, root string) (*computerConnector, client.MemberLaunch) {
+	open := func(id identity.Client, lifetime *lifecyclecap.Capability, root string) (*computerConnector, clientport.MemberLaunch) {
 		t.Helper()
 		dial, err := container.DialConnector(container.ConnectorMembers(lifetime, gate))
 		if err != nil {
@@ -112,8 +121,17 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 			t.Fatal(err)
 		}
 		slots = append(slots, slot)
-		s := &computerConnector{Connector: slot, root: in.held}
-		opened, err := s.Open(t.Context(), "open-"+string(id), wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64), LifecycleRoot: &root})
+		s := &computerConnector{
+			Connector: slot,
+			root:      in.held,
+		}
+		opened, err := s.Open(t.Context(), "open-"+string(id), wire.ComputerConnectorOpen{
+			Publication:         in.publish,
+			RuntimeId:           "runtime",
+			ConnectorGeneration: "1",
+			LaunchDigest:        strings.Repeat("b", 64),
+			LifecycleRoot:       &root,
+		})
 		if err != nil || opened == nil || opened.LaunchFile == nil {
 			t.Fatal("open", id, err)
 		}
@@ -149,7 +167,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		first.Opened.Execution.SessionID == second.Opened.Execution.SessionID || first.Opened.Execution.ParticipantID == second.Opened.Execution.ParticipantID {
 		t.Fatal("slots shared a session, socket or participant")
 	}
-	for _, pair := range [][2]client.MemberLaunch{{first, second}, {second, first}} {
+	for _, pair := range [][2]clientport.MemberLaunch{{first, second}, {second, first}} {
 		markers, err := lifecyclerepo.New(pair[0].LifecycleRoot)
 		if err != nil {
 			t.Fatal(err)
@@ -179,14 +197,21 @@ func TestLocalReconnectKeepsTheOtherSessionRenewalAndChild(t *testing.T) {
 	if renewal == nil {
 		t.Fatal("primary slot has no renewal")
 	}
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: primary, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             primary,
+		digest:                        strings.Repeat("a", 64),
+	}
 	primary.mutations().dependencies.Repository = publisher
 	second := connectorComposition(t)
 	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, connector.LaunchPolicy, nil, nil, holding.Restriction(access), second.start))
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := &computerConnector{Connector: link, root: primary.root}
+	local := &computerConnector{
+		Connector: link,
+		root:      primary.root,
+	}
 	defer func() {
 		if err := primary.ConnectorParts.Close(primary.Connector, link); err != nil {
 			t.Error(err)
@@ -242,9 +267,20 @@ func TestConnectorsSettleBothBeforeClosingTheLogOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer shared.Close(first, second)
-	for id, slot := range map[string]*container.Connector{"first": first, "second": second} {
-		s := &computerConnector{Connector: slot, root: in.held}
-		if _, err := s.Open(t.Context(), "open-"+id, wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: id, ConnectorGeneration: "1", LaunchDigest: strings.Repeat("a", 64)}); err != nil {
+	for id, slot := range map[string]*container.Connector{
+		"first":  first,
+		"second": second,
+	} {
+		s := &computerConnector{
+			Connector: slot,
+			root:      in.held,
+		}
+		if _, err := s.Open(t.Context(), "open-"+id, wire.ComputerConnectorOpen{
+			Publication:         in.publish,
+			RuntimeId:           id,
+			ConnectorGeneration: "1",
+			LaunchDigest:        strings.Repeat("a", 64),
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

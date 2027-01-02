@@ -3,7 +3,9 @@ package profile
 import "context"
 
 // InspectQuery names the state directory whose profile and settings are checked.
-type InspectQuery struct{ StateDirectory string }
+type InspectQuery struct {
+	StateDirectory string
+}
 
 // InspectResult is what the directory records: its Computer, or none, and
 // whether settings were saved.
@@ -18,5 +20,8 @@ func (s *Service) Inspect(_ context.Context, q InspectQuery) (*InspectResult, er
 	if err != nil {
 		return nil, err
 	}
-	return &InspectResult{ComputerID: computer, SavedSettings: saved}, nil
+	return &InspectResult{
+		ComputerID:    computer,
+		SavedSettings: saved,
+	}, nil
 }

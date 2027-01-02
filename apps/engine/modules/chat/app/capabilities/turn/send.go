@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 // Send gives the turn a page and sends it. client.ErrNotHandedOut says that the
@@ -53,7 +53,7 @@ func (c *Capability) send(ctx context.Context, wanted string) (bool, error) {
 		}
 		handle, full, err := c.next(step, c.deadline())
 		// The refusal belongs to the turn that ended. The wanted one stays queued.
-		if errors.Is(err, client.ErrNotHandedOut) && handle != wanted {
+		if errors.Is(err, clientport.ErrNotHandedOut) && handle != wanted {
 			c.record(handle, err)
 			return false, nil
 		}
@@ -79,7 +79,7 @@ func (c *Capability) send(ctx context.Context, wanted string) (bool, error) {
 	delete(c.reserved, wanted)
 	c.begin(wanted)
 	err := c.sendPage(step, wanted, c.deadline())
-	if errors.Is(err, capability.ErrBusy) {
+	if errors.Is(err, capabilityport.ErrBusy) {
 		// Nothing was written or asked. The turn has its page and waits on.
 		c.undo(wanted)
 		c.reserved[wanted] = true
@@ -94,10 +94,10 @@ func (c *Capability) send(ctx context.Context, wanted string) (bool, error) {
 // the preparation unknown.
 func (c *Capability) next(ctx context.Context, deadline uint64) (handle string, full bool, err error) {
 	binding, err := c.parts.Conversations.PrepareNext(ctx, deadline)
-	if errors.Is(err, capability.ErrFull) || errors.Is(err, capability.ErrBusy) {
+	if errors.Is(err, capabilityport.ErrFull) || errors.Is(err, capabilityport.ErrBusy) {
 		return "", true, nil
 	}
-	ended := errors.Is(err, client.ErrNotHandedOut)
+	ended := errors.Is(err, clientport.ErrNotHandedOut)
 	if err != nil && !ended {
 		return "", false, err
 	}
@@ -121,11 +121,11 @@ func (c *Capability) sendPage(ctx context.Context, handle string, deadline uint6
 	held := c.entries[handle]
 	if held == nil {
 		c.parts.Gate.Unlock()
-		return capability.ErrHandleRefused
+		return capabilityport.ErrHandleRefused
 	}
 	if held.phase != idle {
 		c.parts.Gate.Unlock()
-		return capability.ErrBusy
+		return capabilityport.ErrBusy
 	}
 	defer func() {
 		c.parts.Gate.Lock()
@@ -142,7 +142,7 @@ func (c *Capability) sendPage(ctx context.Context, handle string, deadline uint6
 		c.parts.Gate.Lock()
 		if c.entries[handle] != held {
 			c.parts.Gate.Unlock()
-			return capability.ErrHandleRefused
+			return capabilityport.ErrHandleRefused
 		}
 	}
 	// Pin only this entry. Other turns remain available throughout browser IO.
@@ -152,7 +152,9 @@ func (c *Capability) sendPage(ctx context.Context, handle string, deadline uint6
 }
 
 // attempt is what came of an earlier Send.
-type attempt struct{ err error }
+type attempt struct {
+	err error
+}
 
 func (a attempt) result() (bool, error) {
 	if a.err != nil {

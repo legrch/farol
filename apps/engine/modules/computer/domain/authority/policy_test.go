@@ -47,14 +47,40 @@ func TestFilePolicyClonesSealsAndNarrowing(t *testing.T) {
 		if SameApprovalPolicy(a, ac) || SameParticipantCeiling(p, pc) {
 			t.Fatal("mode change preserved seal")
 		}
-		child, err := Delegate(p, Delegation{ParticipantAdmission: ParticipantAdmission{ParticipantID: "child", Role: Critic, MutationOwnership: NoOwnership}, Narrowing: &Narrowing{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Exact, Paths: []string{"/work/readme"}, Access: ReadAccess}}, ExcludedPaths: []Exclusion{{WorkspaceID: "work", Path: "/work/readme"}}, Capabilities: []Capability{Read}, Network: NoNetwork, Commands: NoCommands}})
+		child, err := Delegate(p, Delegation{
+			ParticipantAdmission: ParticipantAdmission{
+				ParticipantID:     "child",
+				Role:              Critic,
+				MutationOwnership: NoOwnership,
+			},
+			Narrowing: &Narrowing{
+				Workspaces: []Scope{{
+					WorkspaceID: "work",
+					Root:        "/work",
+					Mode:        Exact,
+					Paths:       []string{"/work/readme"},
+					Access:      ReadAccess,
+				}},
+				ExcludedPaths: []Exclusion{{
+					WorkspaceID: "work",
+					Path:        "/work/readme",
+				}},
+				Capabilities: []Capability{Read},
+				Network:      NoNetwork,
+				Commands:     NoCommands,
+			},
+		})
 		if err != nil || child.Grant.FilePolicy != mode || child.Grant.Workspaces[0].Mode != Exact || child.Grant.Workspaces[0].Access != ReadAccess || len(child.Grant.ExcludedPaths) != 1 {
 			t.Fatalf("widened narrowing: %v %v", child, err)
 		}
 	}
 	_, _, p := fixtures(t)
 	p.Grant.FilePolicy = "unknown"
-	if _, err := Create(p.Grant, ParticipantAdmission{ParticipantID: "child", Role: Critic, MutationOwnership: NoOwnership}); err == nil {
+	if _, err := Create(p.Grant, ParticipantAdmission{
+		ParticipantID:     "child",
+		Role:              Critic,
+		MutationOwnership: NoOwnership,
+	}); err == nil {
 		t.Fatal("created unknown mode")
 	}
 	if _, err := Narrow(p.Grant, Narrowing{}); err == nil {
@@ -104,17 +130,42 @@ func TestFilePolicyUnknownRefusesOwnerAndTask(t *testing.T) {
 }
 
 func TestPolicyNarrowsAnApprovalToReading(t *testing.T) {
-	approval := Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"}}}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: time.UnixMilli(1900000000000).Add(time.Hour)}
+	approval := Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      WriteAccess,
+			RootIdentity: RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Network:   NoNetwork,
+		Commands:  NoCommands,
+		ExpiresAt: time.UnixMilli(1900000000000).Add(time.Hour),
+	}
 	approval.Capabilities = []Capability{Write, Read, List}
-	approval.Workspaces = append(approval.Workspaces, ApprovedWorkspace{WorkspaceID: "more", Root: "/more"})
+	approval.Workspaces = append(approval.Workspaces, ApprovedWorkspace{
+		WorkspaceID: "more",
+		Root:        "/more",
+	})
 	approval.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "secret"}, {WorkspaceID: "more", Path: "other"}}
 	valid := func(id string) bool { return id != "" }
 	for _, files := range []FilePolicy{LegacyProtectedFiles, RootScopedFiles} {
 		approval.FilePolicy = files
 		got, ok := ReadOnly(approval, []string{"work"}, valid)
-		want := Policy{FilePolicy: approval.FilePolicy, Capabilities: []Capability{List, Read}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: approval.ExpiresAt,
+		want := Policy{
+			FilePolicy:    approval.FilePolicy,
+			Capabilities:  []Capability{List, Read},
+			Network:       NoNetwork,
+			Commands:      NoCommands,
+			ExpiresAt:     approval.ExpiresAt,
 			Workspaces:    []Scope{{WorkspaceID: "work", Root: "/disposable", Mode: Subtree, Access: ReadAccess}},
-			ExcludedPaths: []Exclusion{{WorkspaceID: "work", Path: "secret"}}}
+			ExcludedPaths: []Exclusion{{WorkspaceID: "work", Path: "secret"}},
+		}
 		if !ok || !reflect.DeepEqual(got, want) {
 			t.Fatal(files, got, ok)
 		}
@@ -127,7 +178,13 @@ func TestPolicyNarrowsAnApprovalToReading(t *testing.T) {
 	if _, ok := ReadOnly(approval, many[:32], valid); !ok {
 		t.Fatal("32 folders refused")
 	}
-	for name, ids := range map[string][]string{"none": nil, "many": many, "invalid": {""}, "duplicate": {"work", "work"}, "unapproved": {"absent"}} {
+	for name, ids := range map[string][]string{
+		"none":       nil,
+		"many":       many,
+		"invalid":    {""},
+		"duplicate":  {"work", "work"},
+		"unapproved": {"absent"},
+	} {
 		if _, ok := ReadOnly(approval, ids, valid); ok {
 			t.Fatal(name)
 		}

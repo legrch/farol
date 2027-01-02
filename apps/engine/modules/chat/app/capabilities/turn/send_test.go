@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -19,7 +19,7 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 	checks := 0
 	var refuse error
 	check := func(ctx context.Context) error {
-		if err := r.sendPage(ctx, "live", 0); err != capability.ErrBusy {
+		if err := r.sendPage(ctx, "live", 0); err != capabilityport.ErrBusy {
 			t.Fatal("second guard entered", err)
 		}
 		if checks++; live.sent != checks-1 {
@@ -69,7 +69,7 @@ func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 	if err := r.Retain("live", binding, replacement, replace); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.sendPage(ctx, "live", 0); err != capability.ErrHandleRefused || replacement.sent != 1 || checks != 1 {
+	if err := r.sendPage(ctx, "live", 0); err != capabilityport.ErrHandleRefused || replacement.sent != 1 || checks != 1 {
 		t.Fatal(err, replacement.sent, checks)
 	}
 }
@@ -82,14 +82,14 @@ func TestSendReturnsTheFailureAsItIs(t *testing.T) {
 	handle := admitted.Handle
 	live.step = func(ctx context.Context, _ string) {
 		r.free(t, "send")
-		if err := r.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != capability.ErrHandleRefused {
+		if err := r.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != capabilityport.ErrHandleRefused {
 			t.Fatal("released a turn while its send was blocked", err)
 		}
-		if err := r.sendPage(ctx, handle, 0); err != capability.ErrBusy {
+		if err := r.sendPage(ctx, handle, 0); err != capabilityport.ErrBusy {
 			t.Fatal("concurrent send", err)
 		}
 	}
-	for _, want := range []error{client.ErrNotHandedOut, capability.ErrBusy, errStep} {
+	for _, want := range []error{clientport.ErrNotHandedOut, capabilityport.ErrBusy, errStep} {
 		live.err = want
 		if err := r.sendPage(ctx, handle, 0); err != want {
 			t.Fatal(want, err)
@@ -107,11 +107,11 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 		t.Fatal(handle, full, err)
 	}
 	live := r.chats.live.(*scriptedLive)
-	if err := r.sendPage(ctx, "absent", 10); !errors.Is(err, capability.ErrHandleRefused) || live.sent != 0 {
+	if err := r.sendPage(ctx, "absent", 10); !errors.Is(err, capabilityport.ErrHandleRefused) || live.sent != 0 {
 		t.Fatal(err, live.sent)
 	}
 	// A Send that was held off leaves the turn with its page, to be sent later.
-	live.err = capability.ErrBusy
+	live.err = capabilityport.ErrBusy
 	if sent, err := r.Send(ctx, admitted.Handle); err != nil || sent || live.sent != 1 {
 		t.Fatal(sent, err, live.sent)
 	}
@@ -131,15 +131,15 @@ func TestNextNamesTheTurnOfThePage(t *testing.T) {
 		t.Fatal(handle, full, err)
 	}
 	// The turn that no browser was given has ended, and is named beside the error.
-	r.chats.prepareErr = client.ErrNotHandedOut
-	if handle, full, err := r.next(ctx, 10); !errors.Is(err, client.ErrNotHandedOut) || full || handle != second.Handle {
+	r.chats.prepareErr = clientport.ErrNotHandedOut
+	if handle, full, err := r.next(ctx, 10); !errors.Is(err, clientport.ErrNotHandedOut) || full || handle != second.Handle {
 		t.Fatal(handle, full, err)
 	}
 }
 
 func TestNextWithoutATurnIsFullOrUnknown(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
-	for _, waits := range []error{capability.ErrFull, capability.ErrBusy} {
+	for _, waits := range []error{capabilityport.ErrFull, capabilityport.ErrBusy} {
 		r.chats.prepareErr = waits
 		if handle, full, err := r.next(ctx, 10); err != nil || !full || handle != "" {
 			t.Fatal(waits, handle, full, err)
@@ -193,7 +193,10 @@ func TestATurnWithoutAFreePageStaysQueued(t *testing.T) {
 
 // The page goes to the oldest turn, whichever is asked for.
 func TestATurnKeepsThePageItGotWhileAnotherWasWanted(t *testing.T) {
-	turns := &page{queue: []string{"older"}, next: "turn"}
+	turns := &page{
+		queue: []string{"older"},
+		next:  "turn",
+	}
 	service := sender(t, turns)
 	// One command asks for one page: the wanted turn stays queued.
 	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
@@ -219,8 +222,11 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 		want  error
 		said  []string
 	}{
-		"the page was not answered":       {&page{nextErr: lost}, lost, []string{"next"}},
-		"the message was not answered of": {&page{next: "turn", sendErr: lost}, lost, []string{"next", "send turn"}},
+		"the page was not answered": {&page{nextErr: lost}, lost, []string{"next"}},
+		"the message was not answered of": {&page{
+			next:    "turn",
+			sendErr: lost,
+		}, lost, []string{"next", "send turn"}},
 	} {
 		service := sender(t, row.turns)
 		for range 2 {
@@ -310,7 +316,10 @@ func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
 
 // The refusal is the ended turn's own, whichever was asked for.
 func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
-	turns := &page{next: "older", nextErr: client.ErrNotHandedOut}
+	turns := &page{
+		next:    "older",
+		nextErr: clientport.ErrNotHandedOut,
+	}
 	service := sender(t, turns)
 	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
 		t.Fatal("another turn's refusal ended the wanted one", sent, err)
@@ -320,7 +329,7 @@ func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
 		t.Fatal(sent, err)
 	}
 	for range 2 {
-		if sent, err := service.Send(ctx, "older"); sent || !errors.Is(err, client.ErrNotHandedOut) {
+		if sent, err := service.Send(ctx, "older"); sent || !errors.Is(err, clientport.ErrNotHandedOut) {
 			t.Fatal(sent, err)
 		}
 	}
@@ -332,7 +341,10 @@ func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
 // A turn that may have been sent is not answered as queued.
 func TestAFailureIsAnsweredDuringTheStepOfAnotherTurn(t *testing.T) {
 	lost := errors.New("lost")
-	turns := &page{next: "first", sendErr: lost}
+	turns := &page{
+		next:    "first",
+		sendErr: lost,
+	}
 	service := sender(t, turns)
 	if _, err := service.Send(ctx, "first"); err != lost {
 		t.Fatal(err)
@@ -356,7 +368,7 @@ func TestAFailureIsAnsweredDuringTheStepOfAnotherTurn(t *testing.T) {
 // The read-only operation is given the owner itself as its sender.
 func TestTheSenderPortSendsTheRetainedTurn(t *testing.T) {
 	turns := &page{next: "turn"}
-	var port capability.Sender = sender(t, turns)
+	var port capabilityport.Sender = sender(t, turns)
 	if sent, err := port.Send(ctx, "turn"); err != nil || !sent || !reflect.DeepEqual(turns.said, []string{"next", "send turn"}) {
 		t.Fatal(sent, err, turns.said)
 	}

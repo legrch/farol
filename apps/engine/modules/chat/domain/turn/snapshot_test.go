@@ -18,12 +18,28 @@ func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
 		{Snapshot{Phase: Pending}, true, nil},
 		{Snapshot{Phase: Running}, true, nil},
 		{Snapshot{Phase: AwaitingOwner}, true, nil},
-		{Snapshot{Phase: ResultReady, HasResult: true}, false, nil},
-		{Snapshot{Phase: Delivered, HasResult: true}, false, nil},
-		{Snapshot{Phase: Cancelled, HasResult: true}, false, nil},
+		{Snapshot{
+			Phase:     ResultReady,
+			HasResult: true,
+		}, false, nil},
+		{Snapshot{
+			Phase:     Delivered,
+			HasResult: true,
+		}, false, nil},
+		{Snapshot{
+			Phase:     Cancelled,
+			HasResult: true,
+		}, false, nil},
 		{Snapshot{Phase: Unknown}, false, domain.ErrTurnUnsettled},
-		{Snapshot{Phase: Running, HasResult: true, Result: Result{Outcome: UnknownOutcome}}, false, domain.ErrTurnUnsettled},
-		{Snapshot{Phase: Running, HasResult: true}, false, domain.ErrTurnInvalid},
+		{Snapshot{
+			Phase:     Running,
+			HasResult: true,
+			Result:    Result{Outcome: UnknownOutcome},
+		}, false, domain.ErrTurnUnsettled},
+		{Snapshot{
+			Phase:     Running,
+			HasResult: true,
+		}, false, domain.ErrTurnInvalid},
 		{Snapshot{Phase: Delivered}, false, domain.ErrTurnInvalid},
 		{Snapshot{Phase: "provider-ready"}, false, domain.ErrTurnInvalid},
 	} {
@@ -37,7 +53,22 @@ func TestOnlyAnUntouchedAdmissionIsBare(t *testing.T) {
 	if !(Snapshot{Phase: Admitted}).Bare() {
 		t.Fatal("untouched admission")
 	}
-	for _, moved := range []Snapshot{{Phase: Pending}, {Phase: Admitted, Reserved: true}, {Phase: Admitted, Bound: true}, {Phase: Admitted, SendIntent: true}, {Phase: Admitted, HasResult: true}, {Phase: Admitted, OutstandingCallID: "call"}} {
+	for _, moved := range []Snapshot{{Phase: Pending}, {
+		Phase:    Admitted,
+		Reserved: true,
+	}, {
+		Phase: Admitted,
+		Bound: true,
+	}, {
+		Phase:      Admitted,
+		SendIntent: true,
+	}, {
+		Phase:     Admitted,
+		HasResult: true,
+	}, {
+		Phase:             Admitted,
+		OutstandingCallID: "call",
+	}} {
 		if moved.Bare() {
 			t.Fatalf("bare after it moved: %+v", moved)
 		}
@@ -45,7 +76,12 @@ func TestOnlyAnUntouchedAdmissionIsBare(t *testing.T) {
 }
 
 func TestOnlyACompletedDeliveredAndSettledTurnIsFollowable(t *testing.T) {
-	done := Snapshot{HasResult: true, Result: Result{Outcome: Completed}, DeliveryAcknowledged: true, LifecycleSettled: true}
+	done := Snapshot{
+		HasResult:            true,
+		Result:               Result{Outcome: Completed},
+		DeliveryAcknowledged: true,
+		LifecycleSettled:     true,
+	}
 	if !done.Followable() {
 		t.Fatal("completed turn")
 	}
@@ -77,13 +113,20 @@ func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
 	if cancelled, err := queued.Cancel("result"); err != nil || !cancelled.Snapshot().Unsent() {
 		t.Fatal(cancelled, err)
 	}
-	for code, unsent := range map[string]bool{NotSent: true, "CODE": false} {
+	for code, unsent := range map[string]bool{
+		NotSent: true,
+		"CODE":  false,
+	} {
 		asked, b := prepared(t)
 		asked, err := asked.Dispatch(b)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ended, err := asked.Finish(b, Result{ID: "result", Outcome: Failed, Code: code})
+		ended, err := asked.Finish(b, Result{
+			ID:      "result",
+			Outcome: Failed,
+			Code:    code,
+		})
 		if err != nil || ended.Snapshot().Unsent() != unsent {
 			t.Fatal(code, err)
 		}
@@ -95,7 +138,11 @@ func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ended, err := sent.Finish(b, Result{ID: "result", Outcome: outcome, Code: NotSent})
+		ended, err := sent.Finish(b, Result{
+			ID:      "result",
+			Outcome: outcome,
+			Code:    NotSent,
+		})
 		if err != nil || ended.Snapshot().Unsent() {
 			t.Fatal(outcome, err)
 		}

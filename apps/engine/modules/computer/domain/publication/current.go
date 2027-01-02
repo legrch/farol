@@ -12,8 +12,9 @@ import (
 // Current is the root state one currentness check reads: the fence, the
 // uncertainty and a copy of the record.
 type Current struct {
-	Revision          uint64
-	Active, Exhausted bool
+	Revision  uint64
+	Active    bool
+	Exhausted bool
 	// Withdrawing is a withdrawal under way: nothing is current beside it.
 	Withdrawing bool
 	Unknown     bool

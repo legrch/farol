@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLock, error) {
+func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
 	lock, err := f.Repo.Mutation(ctx, wait)
 	if err == nil && f.release != nil {
 		lock = broken{lock, f.release}
@@ -68,7 +68,7 @@ type cancelled struct {
 	cancel func()
 }
 
-func (c cancelled) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLock, error) {
+func (c cancelled) Mutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
 	lock, err := c.faults.Mutation(ctx, wait)
 	c.cancel()
 	return lock, err
@@ -86,7 +86,10 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	s := New(store, time.Now)
 	waiting, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 	defer cancel()
-	command := fence.Operation{ID: "1", Task: "t"}
+	command := fence.Operation{
+		ID:   "1",
+		Task: "t",
+	}
 	started := time.Now()
 	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)

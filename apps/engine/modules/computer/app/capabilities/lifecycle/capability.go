@@ -10,8 +10,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -21,8 +21,8 @@ import (
 const patience = 5 * time.Second
 
 type Capability struct {
-	files   repo.Lifecycle
-	history capability.ShellHistory
+	files   repoport.Lifecycle
+	history capabilityport.ShellHistory
 	id      string
 
 	// turn guards what follows: one value in it is the right to use it.
@@ -34,19 +34,25 @@ type Capability struct {
 }
 
 var (
-	_ capability.StartLifecycle     = (*Capability)(nil)
-	_ capability.ExecutionLifecycle = (*Capability)(nil)
-	_ capability.LaunchRoot         = (*Capability)(nil)
+	_ capabilityport.StartLifecycle     = (*Capability)(nil)
+	_ capabilityport.ExecutionLifecycle = (*Capability)(nil)
+	_ capabilityport.LaunchRoot         = (*Capability)(nil)
 )
 
 // New names this owner's lifetime, so that a proof of its Stop is told from
 // another owner's.
-func New(files repo.Lifecycle, history capability.ShellHistory) (*Capability, error) {
+func New(files repoport.Lifecycle, history capabilityport.ShellHistory) (*Capability, error) {
 	id, err := files.Identity()
 	if err != nil {
 		return nil, lifecycle.Refused(err)
 	}
-	return &Capability{files: files, history: history, id: id, turn: make(chan struct{}, 1), stopped: make(chan struct{})}, nil
+	return &Capability{
+		files:   files,
+		history: history,
+		id:      id,
+		turn:    make(chan struct{}, 1),
+		stopped: make(chan struct{}),
+	}, nil
 }
 
 // member is one living process of a launch contract.
@@ -55,7 +61,7 @@ type member struct {
 	turn   chan struct{}
 	left   bool
 	marker string
-	lock   repo.LifetimeLock
+	lock   repoport.LifetimeLock
 	err    error
 }
 
@@ -74,7 +80,7 @@ func outcome(err error, wrote bool) error {
 }
 
 // released reports a lock that could not be given up.
-func released(err error, lock repo.LifetimeLock) error {
+func released(err error, lock repoport.LifetimeLock) error {
 	if failed := lock.Release(); failed != nil {
 		return lifecycle.Doubtful(failed)
 	}
@@ -160,10 +166,17 @@ func (s *Capability) leave(member *member, unresolved bool) error {
 
 // proof is the revision of this owner and the acknowledgement of its newest
 // Stop if it has one.
-func (s *Capability) proof(state *lifecycle.State) capability.LaunchState {
-	result := capability.LaunchState{Revision: connector.StartRevision{Lifetime: s.id, Stop: state.Stops()}}
+func (s *Capability) proof(state *lifecycle.State) capabilityport.LaunchState {
+	result := capabilityport.LaunchState{Revision: connector.StartRevision{
+		Lifetime: s.id,
+		Stop:     state.Stops(),
+	}}
 	if confirmed, ok := state.Proof(); ok {
-		result.Proof = &capability.StopProof{Lifetime: s.id, Stop: confirmed.Stop, Preparation: confirmed.Preparation}
+		result.Proof = &capabilityport.StopProof{
+			Lifetime:    s.id,
+			Stop:        confirmed.Stop,
+			Preparation: confirmed.Preparation,
+		}
 	}
 	return result
 }
@@ -174,7 +187,10 @@ func (s *Capability) proven(ctx context.Context, wait time.Duration, current fun
 	if wait <= 0 {
 		wait = patience
 	}
-	lock, err := s.files.Lock(ctx, repo.LockParams{Exclusive: true, Wait: wait})
+	lock, err := s.files.Lock(ctx, repoport.LockParams{
+		Exclusive: true,
+		Wait:      wait,
+	})
 	if err != nil {
 		return lifecycle.Refused(err)
 	}

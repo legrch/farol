@@ -4,7 +4,10 @@ import "testing"
 
 // The expected text is what Node's JSON.stringify answers for each value.
 func TestQuoteSpellsAsJSONStringify(t *testing.T) {
-	for _, c := range []struct{ text, want string }{
+	for _, c := range []struct {
+		text string
+		want string
+	}{
 		{"", `""`},
 		{"plain", `"plain"`},
 		{`say "a\b"`, `"say \"a\\b\""`},
@@ -14,7 +17,10 @@ func TestQuoteSpellsAsJSONStringify(t *testing.T) {
 		{"line\u2028paragraph\u2029", "\"line\u2028paragraph\u2029\""},
 		{"é€𝄞\ufffd", "\"é€𝄞\ufffd\""},
 	} {
-		for name, quote := range map[string]func([]byte, string) []byte{"Quote": Quote, "QuoteUTF16": QuoteUTF16} {
+		for name, quote := range map[string]func([]byte, string) []byte{
+			"Quote":      Quote,
+			"QuoteUTF16": QuoteUTF16,
+		} {
 			if got := string(quote(nil, c.text)); got != c.want {
 				t.Errorf("%s(%q) = %s, want %s", name, c.text, got, c.want)
 			}
@@ -27,7 +33,11 @@ func TestQuoteSpellsAsJSONStringify(t *testing.T) {
 
 // The two differ only on bytes that are not UTF-8.
 func TestBytesThatAreNotUTF8(t *testing.T) {
-	for _, c := range []struct{ text, replaced, kept string }{
+	for _, c := range []struct {
+		text     string
+		replaced string
+		kept     string
+	}{
 		// Halves of a surrogate pair, in their three-byte form.
 		{"\xed\xa0\x80", "\"\ufffd\ufffd\ufffd\"", `"\ud800"`},
 		{"a\xed\xbf\xbfb", "\"a\ufffd\ufffd\ufffdb\"", `"a\udfffb"`},

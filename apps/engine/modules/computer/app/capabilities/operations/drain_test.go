@@ -9,7 +9,12 @@ func TestDrainEndsTheWorkThenBeginsTheStopThenFlushes(t *testing.T) {
 	s, store, _ := composed(t)
 	l, _ := lasting(s)
 	turned := false
-	l.runner = &runner{cancel: func() {}, first: make(chan struct{}, 1), asked: make(chan struct{}), done: make(chan struct{})}
+	l.runner = &runner{
+		cancel: func() {},
+		first:  make(chan struct{}, 1),
+		asked:  make(chan struct{}),
+		done:   make(chan struct{}),
+	}
 	go func() {
 		defer close(l.runner.done)
 		<-l.runner.asked
@@ -33,7 +38,12 @@ func TestDrainWaitsOnlyShortlyForTheTurn(t *testing.T) {
 	s, _, _ := composed(t)
 	l, timers := lasting(s)
 	cancelled := make(chan struct{})
-	l.runner = &runner{cancel: func() { close(cancelled) }, first: make(chan struct{}, 1), asked: make(chan struct{}), done: make(chan struct{})}
+	l.runner = &runner{
+		cancel: func() { close(cancelled) },
+		first:  make(chan struct{}, 1),
+		asked:  make(chan struct{}),
+		done:   make(chan struct{}),
+	}
 	answered := make(chan [2]bool)
 	go func() {
 		saved, drained, _ := l.Drain(t.Context(), writer, nil)

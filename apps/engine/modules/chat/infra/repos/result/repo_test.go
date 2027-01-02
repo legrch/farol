@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -19,14 +19,20 @@ import (
 // CPU storage only. It models publication/failed readback, not native filesystem
 // durability, physical identity, process ownership or current read authority.
 type resultStorageFixture struct {
-	child                                                 journal.Root
-	files                                                 map[string][]byte
-	appendErr, readErr, inventoryErr, poisonErr, closeErr error
-	poisonCalls, appendCalls, closeCalls                  int
-	afterAppend                                           func()
-	afterRead                                             func(string)
-	poisoned                                              bool
-	corruptRead                                           bool
+	child        journal.Root
+	files        map[string][]byte
+	appendErr    error
+	readErr      error
+	inventoryErr error
+	poisonErr    error
+	closeErr     error
+	poisonCalls  int
+	appendCalls  int
+	closeCalls   int
+	afterAppend  func()
+	afterRead    func(string)
+	poisoned     bool
+	corruptRead  bool
 }
 
 func (s *resultStorageFixture) identity() journal.Root { return s.child }
@@ -84,8 +90,23 @@ func durableFixture(t *testing.T, limits Limits) (*Repo, *resultStorageFixture, 
 	t.Helper()
 	life, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	root := Root{Path: "/fixture/chat", ProfileID: "profile", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}}
-	s := &resultStorageFixture{child: journal.Root{Device: 1, Inode: 4, OwnerUID: 3}, files: make(map[string][]byte)}
+	root := Root{
+		Path:      "/fixture/chat",
+		ProfileID: "profile",
+		Identity: journal.Root{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 3,
+		},
+	}
+	s := &resultStorageFixture{
+		child: journal.Root{
+			Device:   1,
+			Inode:    4,
+			OwnerUID: 3,
+		},
+		files: make(map[string][]byte),
+	}
 	n, err := newResultOwner(context.Background(), life, root, scopeFixture(), limits, s)
 	if err != nil {
 		t.Fatal(err)
@@ -100,14 +121,48 @@ func reopenFixture(t *testing.T, n *Repo, s *resultStorageFixture, scope journal
 	}
 	return next
 }
-func resultReadFixture(r *repo.RetainReceipt) repo.ResultRead {
-	return repo.ResultRead{Binding: r.Binding, Result: r.Result, Publication: r.Publication}
+func resultReadFixture(r *repoport.RetainReceipt) repoport.ResultRead {
+	return repoport.ResultRead{
+		Binding:     r.Binding,
+		Result:      r.Result,
+		Publication: r.Publication,
+	}
 }
-func conversationResultFixture() repo.RetainRequest {
+func conversationResultFixture() repoport.RetainRequest {
 	q := requestFixture()
-	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	q.Conversation = conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true, Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
+	s := selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "account",
+		ModelID:   "model",
+		Effort:    "low",
+	}
+	f := (selection.Facts{
+		Model: selection.ControlFact{
+			Value:   "model",
+			Literal: "Model",
+			Source:  selection.FactPublicControl,
+		},
+		ObservedAtMillis: 1,
+	}).Projection()
+	q.Conversation = conversation.Retained{
+		ProviderConversationID: "conversation",
+		ProviderUserTurnID:     "user",
+		ProviderReplyID:        "reply",
+		Requested:              s,
+		Observed:               f,
+		Complete:               true,
+		Evidence: selection.Evidence{
+			Requested:         s,
+			Admitted:          s,
+			Observed:          f,
+			ResolutionSource:  "unknown",
+			AdmissionSource:   "chat-policy",
+			ObservationSource: "field-facts",
+			PinnedSource:      "configured-pinned-scope",
+			EvidenceID:        "evidence",
+		},
+	}
 	return q
 }
 
@@ -140,7 +195,11 @@ func TestDurableResultFailedUnknownMarkerBoundaryRemainsUnqualified(t *testing.T
 }
 
 func TestDurableResultCancellationCloseAndConcurrentBounds(t *testing.T) {
-	n, s, cancel := durableFixture(t, Limits{Results: 8, ResultBytes: 1, TotalBytes: 8})
+	n, s, cancel := durableFixture(t, Limits{
+		Results:     8,
+		ResultBytes: 1,
+		TotalBytes:  8,
+	})
 	var wg sync.WaitGroup
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
@@ -192,26 +251,77 @@ func TestDurableResultCloseFailureClassifiedAndNeverRetried(t *testing.T) {
 }
 
 func scopeFixture() journal.Scope {
-	return journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	return journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
 }
 
 func bindingFixture() turn.TurnBinding {
-	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
+	return turn.TurnBinding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         11,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    9007199254740993,
+	}
 }
 
-func requestFixture() repo.RetainRequest {
-	return repo.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+func requestFixture() repoport.RetainRequest {
+	return repoport.RetainRequest{
+		Binding: bindingFixture(),
+		Result: turn.Result{
+			ID:      "result",
+			Outcome: turn.Completed,
+			Code:    "COMPLETED",
+		},
+		Payload: []byte("real retained bytes"),
+	}
 }
 
-type nilContextFixture struct{ context.Context }
+type nilContextFixture struct {
+	context.Context
+}
 
 func TestRootOfNamesEveryFieldOfTheChatAndRetiredRoots(t *testing.T) {
-	chat := RootOf(profile.Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501})
-	if chat != (Root{Path: "/chat", ProfileID: "profile", Identity: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}}) {
+	chat := RootOf(profile.Root{
+		Path:      "/chat",
+		ProfileID: "profile",
+		Device:    11,
+		Inode:     23,
+		OwnerUID:  501,
+	})
+	if chat != (Root{
+		Path:      "/chat",
+		ProfileID: "profile",
+		Identity: journal.Root{
+			Device:   11,
+			Inode:    23,
+			OwnerUID: 501,
+		},
+	}) {
 		t.Fatalf("chat root = %+v", chat)
 	}
-	retired := RetiredRootOf(profile.Binding{ProfileID: "bound", Root: "/profile", Device: 31, Inode: 37}, "scope", 503)
-	if retired != (Root{Path: "/profile", ProfileID: "scope", Identity: journal.Root{Device: 31, Inode: 37, OwnerUID: 503}}) {
+	retired := RetiredRootOf(profile.Binding{
+		ProfileID: "bound",
+		Root:      "/profile",
+		Device:    31,
+		Inode:     37,
+	}, "scope", 503)
+	if retired != (Root{
+		Path:      "/profile",
+		ProfileID: "scope",
+		Identity: journal.Root{
+			Device:   31,
+			Inode:    37,
+			OwnerUID: 503,
+		},
+	}) {
 		t.Fatalf("retired root = %+v", retired)
 	}
 }

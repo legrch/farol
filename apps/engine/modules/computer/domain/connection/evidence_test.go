@@ -328,11 +328,12 @@ func TestObserveProducerDeliveryAfterSnapshot(t *testing.T) {
 
 func TestObserveProducerConcurrentPollAge(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		attempt       uint64
-		age, deadline float64
-		state         State
-		reason        Reason
+		name     string
+		attempt  uint64
+		age      float64
+		deadline float64
+		state    State
+		reason   Reason
 	}{
 		{"existing attempt rounding", 199_000, 1.001, 60, StateChecking, reasonWaitingWithoutSuccess},
 		{"existing attempt excessive age", 199_000, 1.001001, 60, StateUnobserved, reasonInvalidEvidence},
@@ -421,8 +422,10 @@ func TestEvidenceValuePredicates(t *testing.T) {
 
 func TestAddStaysSafe(t *testing.T) {
 	for _, test := range []struct {
-		value, delta, sum uint64
-		ok                bool
+		value uint64
+		delta uint64
+		sum   uint64
+		ok    bool
 	}{
 		{1, 2, 3, true},
 		{maxSafeInteger - 1, 1, maxSafeInteger, true},

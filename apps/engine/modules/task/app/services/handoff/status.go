@@ -3,8 +3,8 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -52,10 +52,10 @@ func (s *Service) Status(ctx context.Context, cmd StatusCommand) (*StatusResult,
 
 // stated is the status of a row that may be told under reader. What it looks at
 // and reads is over the observing grant, what it offers is not.
-func (s *Service) stated(ctx context.Context, one call, reader *capability.HandoffGrant, found *repo.Snapshot, evidence bool) (*StatusResult, error) {
+func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, evidence bool) (*StatusResult, error) {
 	looking, end := s.looking(ctx)
 	defer end()
-	var observing *capability.HandoffGrant
+	var observing *capabilityport.HandoffGrant
 	if found.Task.Unsettled(found.Pending) || evidence || s.followable(found) {
 		observing = s.witnessing(looking, one, found.Task.Binding())
 	}
@@ -63,7 +63,7 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 	if err != nil {
 		return nil, err
 	}
-	stored := repo.ProfileTask{Snapshot: *found}
+	stored := repoport.ProfileTask{Snapshot: *found}
 	if found.Pending != "" {
 		op, err := one.Observation.Operation(ctx, reader, found.Pending)
 		if err != nil {
@@ -71,14 +71,21 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 		}
 		stored.Pending = op.Intent.Action
 	}
-	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference()}
+	out := &StatusResult{
+		Row:       row(stored),
+		Observed:  observed,
+		Reference: found.Task.Reference(),
+	}
 	if evidence {
 		out.EvidenceState = evidenceTurnNotSeenEnded
 		if observed && found.Pending == "" && found.Task.Lifecycle().Terminal() && found.Task.Reference().Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
 			if observing != nil {
-				if read, err := one.Lifetime.Evidence(looking, capability.HandoffScope{Grant: observing, Turn: found.Task.Admission().Binding.Current()}, found.Task.Reference()); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
+				if read, err := one.Lifetime.Evidence(looking, capabilityport.HandoffScope{
+					Grant: observing,
+					Turn:  found.Task.Admission().Binding.Current(),
+				}, found.Task.Reference()); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
@@ -93,14 +100,14 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 
 // followable says that a continue may be offered for an ended row, which only a
 // look at its Codex can tell.
-func (s *Service) followable(found *repo.Snapshot) bool {
+func (s *Service) followable(found *repoport.Snapshot) bool {
 	return s.d.Rights.Control && found.Pending == "" && found.Task.Allows(task.Continue, task.Capabilities{Continue: true})
 }
 
 // offered is what a change would be admitted to do now, under the grant that the
 // row was looked at with: it has to hold still once they are computed. Without
 // one, or once the look's time is over, nothing is offered, which fails no status.
-func (s *Service) offered(looking context.Context, one call, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
+func (s *Service) offered(looking context.Context, one call, grant *capabilityport.HandoffGrant, found *repoport.Snapshot) task.Capabilities {
 	if !s.d.Rights.Control || grant == nil || looking.Err() != nil {
 		return task.Capabilities{}
 	}
@@ -115,7 +122,7 @@ func (s *Service) offered(looking context.Context, one call, grant *capability.H
 // own policy is not stored, so an unknown one may need approval: only the live
 // saved route of the row's binding, where its turns ask nobody, says otherwise,
 // and it is not waited for after the look.
-func (s *Service) mayAsk(looking context.Context, one call, found *repo.Snapshot) bool {
+func (s *Service) mayAsk(looking context.Context, one call, found *repoport.Snapshot) bool {
 	if found.Task.Lifecycle() != task.Running {
 		return false
 	}

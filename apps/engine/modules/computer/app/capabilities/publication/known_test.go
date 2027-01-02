@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -20,7 +20,13 @@ func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
 	if root.Known() != nil || root.Unknown() || root.Retiring() {
 		t.Fatal("empty root")
 	}
-	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
+	h.svc.known = &publication.Known{
+		Publication: identity.Publication{Fence: "4"},
+		Approval: authority.Approval{
+			OwnerID:      "owner",
+			Capabilities: []authority.Capability{authority.Read},
+		},
+	}
 	h.svc.unknown, h.svc.retiring = true, true
 	known := root.Known()
 	unknown, retiring := root.Unknown(), root.Retiring()
@@ -39,7 +45,10 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.fence.Lock()
 	h.state.Lock()
 	h.svc.unknown, h.svc.retiring, h.svc.admissionBarred = true, true, true
-	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "4"}, RefreshCount: 2}
+	h.svc.known = &publication.Known{
+		Publication:  identity.Publication{Fence: "4"},
+		RefreshCount: 2,
+	}
 	known, unknown, retiring, barred := h.svc.Known(), h.svc.Unknown(), h.svc.Retiring(), h.svc.AdmissionBarred()
 	h.state.Unlock()
 	h.fence.Unlock()
@@ -76,14 +85,21 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
 			h.svc.known.Approval.Capabilities = []authority.Capability{authority.List}
-			h.svc.known.Approval.Workspaces = []authority.ApprovedWorkspace{{WorkspaceID: "work", GitMetadata: &authority.GitMetadata{GitDirectory: "/work/.git"}}}
+			h.svc.known.Approval.Workspaces = []authority.ApprovedWorkspace{{
+				WorkspaceID: "work",
+				GitMetadata: &authority.GitMetadata{GitDirectory: "/work/.git"},
+			}}
 			stored := h.svc.known.Approval.Clone()
-			h.owner = func(n int) (repo.ApprovalStatus, *authority.Approval) {
+			h.owner = func(n int) (repoport.ApprovalStatus, *authority.Approval) {
 				out := stored.Clone()
 				if n == 2 {
 					out = h.renewed[0].Clone()
 				}
-				return repo.ApprovalStatus{Revision: uint64(3 + n), Generation: 3, ApprovalPresent: true}, &out
+				return repoport.ApprovalStatus{
+					Revision:        uint64(3 + n),
+					Generation:      3,
+					ApprovalPresent: true,
+				}, &out
 			}
 			if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil); err != nil {
 				t.Fatal(err)

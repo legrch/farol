@@ -47,7 +47,16 @@ func (nativeMutation) lstat(parent int, name string) (fileVersion, error) {
 	return mutationVersion(s), err
 }
 func mutationVersion(s unix.Stat_t) fileVersion {
-	return fileVersion{dev: uint64(s.Dev), ino: s.Ino, mode: uint32(s.Mode), uid: s.Uid, links: uint64(s.Nlink), size: s.Size, mtime: s.Mtim.Nano(), ctime: s.Ctim.Nano()}
+	return fileVersion{
+		dev:   uint64(s.Dev),
+		ino:   s.Ino,
+		mode:  uint32(s.Mode),
+		uid:   s.Uid,
+		links: uint64(s.Nlink),
+		size:  s.Size,
+		mtime: s.Mtim.Nano(),
+		ctime: s.Ctim.Nano(),
+	}
 }
 func (nativeMutation) read(fd int, limit int) ([]byte, error) {
 	data := make([]byte, 0, 4096)

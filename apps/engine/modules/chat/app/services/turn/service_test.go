@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -21,21 +21,24 @@ var (
 // and answers every question with its error beside a value.
 type owner struct {
 	// Retaining is no use case of the service.
-	capability.Turns
+	capabilityport.Turns
 	asked []any
 	err   error
 }
 
 func (o *owner) ask(values ...any) { o.asked = values }
 
-func (o *owner) Create(_ context.Context, asked capability.NewTurn) (string, turn.TurnBinding, error) {
+func (o *owner) Create(_ context.Context, asked capabilityport.NewTurn) (string, turn.TurnBinding, error) {
 	o.ask("create", asked)
 	return "handle", binding, o.err
 }
 
-func (o *owner) Start(_ context.Context, asked capability.TurnStart) (*capability.StartedTurn, error) {
+func (o *owner) Start(_ context.Context, asked capabilityport.TurnStart) (*capabilityport.StartedTurn, error) {
 	o.ask("start", asked)
-	return &capability.StartedTurn{Handle: "handle", Binding: binding}, o.err
+	return &capabilityport.StartedTurn{
+		Handle:  "handle",
+		Binding: binding,
+	}, o.err
 }
 
 func (o *owner) Send(_ context.Context, handle string) (bool, error) {

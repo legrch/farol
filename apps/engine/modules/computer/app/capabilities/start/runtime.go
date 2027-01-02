@@ -1,8 +1,8 @@
 package start
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -11,7 +11,7 @@ import (
 
 // unreachable records a step that failed in a known way. A step that a
 // withdrawal overtook and that did nothing says nothing about the runtime.
-func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal domain.ConnectorRefusal) capability.ConnectionAnswer {
+func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal domain.ConnectorRefusal) capabilityport.ConnectionAnswer {
 	if !a.permitted() {
 		return a.withdrawn()
 	}
@@ -23,14 +23,14 @@ func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal d
 }
 
 // observeClient records what the tunnel reported.
-func (a *attempt) observeClient(runtime connector.Attempt, started *client.TunnelStarted, err error) capability.ConnectionAnswer {
+func (a *attempt) observeClient(runtime connector.Attempt, started *clientport.TunnelStarted, err error) capabilityport.ConnectionAnswer {
 	deps := a.s.deps
 	computer := runtime.ComputerGeneration
 	// A withdrawn start that did not end ready records nothing, however its end
 	// was told: the Stop that withdrew the start decides closure. The tunnel
 	// owner holds what it spawned until the process ends, when the anchor ends
 	// its group, and an unconfirmed Stop stays in the lifecycle's record.
-	ready := err == nil && started != nil && started.Outcome == client.TunnelReady
+	ready := err == nil && started != nil && started.Outcome == clientport.TunnelReady
 	if !ready && !a.permitted() {
 		return a.withdrawn()
 	}
@@ -43,10 +43,14 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 			runtime.Phase = "start"
 			running = runtime.Generation()
 		}
-		started = &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: running}
+		started = &clientport.TunnelStarted{
+			Outcome:           clientport.TunnelUnknown,
+			RuntimeGeneration: running,
+		}
 	}
 	outcome := connector.ClassifyStart(connector.StartFault{
-		Stage: connector.StageObserved, Observed: connector.RuntimeState(started.Outcome),
+		Stage:    connector.StageObserved,
+		Observed: connector.RuntimeState(started.Outcome),
 	})
 	recorded := a.record(outcome.Runtime, started.RuntimeGeneration, computer)
 	if outcome.Runtime == connector.RuntimeUnknown {
@@ -63,12 +67,16 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 	if outcome.Refusal != "" {
 		return a.gone(outcome.Refusal)
 	}
-	return a.keep(connection.Evidence{RuntimeGeneration: started.RuntimeGeneration, ComputerGeneration: computer, BuildID: deps.BuildID})
+	return a.keep(connection.Evidence{
+		RuntimeGeneration:  started.RuntimeGeneration,
+		ComputerGeneration: computer,
+		BuildID:            deps.BuildID,
+	})
 }
 
 // keep carries the owner's ChatGPT app choice into the restarted generation and
 // answers the ready runtime.
-func (a *attempt) keep(evidence connection.Evidence) capability.ConnectionAnswer {
+func (a *attempt) keep(evidence connection.Evidence) capabilityport.ConnectionAnswer {
 	s := a.s
 	// The result above is kept, but a withdrawn start is not answered as ready.
 	if !a.permitted() {

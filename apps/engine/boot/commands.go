@@ -3,21 +3,22 @@ package boot
 import (
 	"io"
 
+	"github.com/legrch/netgex/command"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
-	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	evidencecli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
+	hostcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
+	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	servercli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
+	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	fenceinfra "github.com/legrch/farol/pkg/fence"
-	"github.com/legrch/netgex/command"
 )
 
 // commandTable registers every command, serve included, by its exact first
@@ -26,35 +27,55 @@ import (
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	inspected := func() inspection.Deps { return container.ChatInspection(BuildID) }
+	inspected := func() inspectioncli.Deps { return container.ChatInspection(BuildID) }
 	return command.New(
-		deferred(launcher.New, container.ReleaseLauncher),
-		deferred(inspection.NewTerminal, inspected),
-		deferred(evidence.New, container.SupportReport),
-		command.Command{Name: server.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-			service, err := container.ComputerServer()
-			if err != nil {
-				return 1
-			}
-			return server.New(service).Run(args, in, out, diagnostics)
-		}},
-		deferred(host.New, func() *run.Service { return container.ComputerHost(BuildID) }),
+		deferred(launchercli.New, container.ReleaseLauncher),
+		deferred(inspectioncli.NewTerminal, inspected),
+		deferred(evidencecli.New, container.SupportReport),
+		command.Command{
+			Name: servercli.Name,
+			Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+				service, err := container.ComputerServer()
+				if err != nil {
+					return 1
+				}
+				return servercli.New(service).Run(args, in, out, diagnostics)
+			},
+		},
+		deferred(hostcli.New, func() *runsvc.Service { return container.ComputerHost(BuildID) }),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
-		command.Command{Name: tunnel.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
-			return tunnel.Anchor(args)
-		}},
+		command.Command{
+			Name: tunnelclient.AnchorCommand,
+			Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+				return tunnelclient.Anchor(args)
+			},
+		},
 		// The leader of one confined command's process group. It speaks only on
 		// its own channel to the engine.
-		command.Command{Name: process.WatchdogCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
-			return process.Watchdog(args)
-		}},
+		command.Command{
+			Name: processclient.WatchdogCommand,
+			Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+				return processclient.Watchdog(args)
+			},
+		},
 		// The supervisor and the first stage of a fenced Linux command. They
 		// read their own pipes and refuse any parent but this same binary.
-		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
-			return fenceinfra.Run(args)
-		}},
-		computerlaunch.New(computerlaunch.Deps[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Profiles: container.ComputerProfiles, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
+		command.Command{
+			Name: fenceinfra.Command,
+			Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+				return fenceinfra.Run(args)
+			},
+		},
+		computerlaunchcli.New(computerlaunchcli.Deps[tasklaunchcli.Flag, *tasklaunchcli.Flag, *tasklaunchcli.Read, *shellclient.Config]{
+			DecodeRead:  tasklaunchcli.Decode,
+			DecodeShell: decodeShellLaunch,
+			ShellLimit:  shellclient.LaunchMaximumBytes,
+			Profiles:    container.ComputerProfiles,
+			Identifier:  envelope.ValidID,
+			Refuse:      refuse,
+			Serve:       serve,
+		}),
 	)
 }
 
@@ -65,14 +86,22 @@ func commandTable() (command.Table, error) {
 // capture them.
 func deferred[D any](build func(D) command.Command, root func() D) command.Command {
 	var none D
-	return command.Command{Name: build(none).Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		return build(root()).Run(args, in, out, diagnostics)
-	}}
+	return command.Command{
+		Name: build(none).Name,
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return build(root()).Run(args, in, out, diagnostics)
+		},
+	}
 }
 
 // decodeShellLaunch decodes the inherited Shell metadata against what the host
 // already fixed about this child.
-func decodeShellLaunch(raw []byte, launch computerlaunch.Launch[*tasklaunch.Read, *shell.Config]) (*shell.Config, error) {
-	return shell.DecodeLaunch(raw, shell.Launch{BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID,
-		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
+func decodeShellLaunch(raw []byte, launch computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config]) (*shellclient.Config, error) {
+	return shellclient.DecodeLaunch(raw, shellclient.Launch{
+		BuildID:           BuildID,
+		HostLifetimeID:    launch.HostLifetimeID,
+		ChildLaunchID:     launch.ChildLaunchID,
+		Home:              launch.Home,
+		SettingsMutations: launch.SettingsMutations,
+	}, envelope.ValidID)
 }

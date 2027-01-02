@@ -145,10 +145,11 @@ func TestObserveClearedFailureRetainsHistoricalError(t *testing.T) {
 
 func TestObserveProducerFailureAfterSnapshot(t *testing.T) {
 	for _, tc := range []struct {
-		name, category string
-		http           *uint64
-		state          State
-		reason         Reason
+		name     string
+		category string
+		http     *uint64
+		state    State
+		reason   Reason
 	}{
 		{"401", "http_error", millis(401), StateActionRequired, reasonAuthorizationRequired},
 		{"403", "http_error", millis(403), StateActionRequired, reasonAuthorizationRequired},
@@ -203,7 +204,10 @@ func TestClassify(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			state, reason := classify(&ControlPlane{Details: &ControlPlaneDetails{FailureCategory: test.category, HTTPStatus: test.http}})
+			state, reason := classify(&ControlPlane{Details: &ControlPlaneDetails{
+				FailureCategory: test.category,
+				HTTPStatus:      test.http,
+			}})
 			if state != test.state || reason != test.reason {
 				t.Fatalf("classify = %s/%s, want %s/%s", state, reason, test.state, test.reason)
 			}

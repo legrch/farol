@@ -12,12 +12,17 @@ import (
 
 // IntentObservation is a detached account fact, never a grant or an approval.
 type IntentObservation struct {
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis uint64
+	State            string
+	Source           string
+	PrincipalKey     string
+	ObservedAtMillis uint64
+	ExpiresAtMillis  uint64
 }
 
 // IntentClock reads wall-clock milliseconds for account approvals.
-type IntentClock interface{ NowMillis() uint64 }
+type IntentClock interface {
+	NowMillis() uint64
+}
 
 // IntentCatalogue resolves one trusted host's configured models.
 type IntentCatalogue interface {

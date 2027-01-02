@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // FullObservation selects an ordinary observation lease under Shell authority.
@@ -23,6 +23,6 @@ type Execution interface {
 // lease. Binding is an independent correlation value; WithSnapshot remains the
 // sole current-owner gate. Composition must reuse this same lease for every phase.
 type ExecutionAccessRepository interface {
-	repo.AccessRepository
+	repoport.AccessRepository
 	Binding() authority.Binding
 }

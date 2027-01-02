@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
@@ -110,7 +110,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 // conversation comes back together with the error.
 func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	refuseEnqueue := func(j *journalFixture) {
-		j.hook = func(w repo.JournalWrite) {
+		j.hook = func(w repoport.JournalWrite) {
 			if w.Entry.Kind == "enqueue" {
 				j.fault = "error"
 			}
@@ -155,7 +155,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 			ctx := context.Background()
 			create := func() (*liveConversation, error) { return createOn(s, ctx, input("1")) }
 			if kind == "authorized" {
-				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return domain.ErrLifecycleUnavailable })
+				guard := sendAuthorizationFunc(func(context.Context, capabilityport.SendCurrent) error { return domain.ErrLifecycleUnavailable })
 				create = func() (*liveConversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
 			}
 			if kind == "followup" {
@@ -284,9 +284,15 @@ func TestConversationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 			return
 		}
 		applyOK(t, s, h, enqueue())
-		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 			after, err := q.Cancel(other.handle.fixed.Identity(), "cancel-other")
-			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+			return repoport.JournalEntry{
+				Binding: other.handle.fixed,
+				Kind:    "cancel",
+				Before:  before,
+				After:   after,
+				Closed:  true,
+			}, err
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -375,9 +381,15 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 		if h == nil || held != nil || s.pending != nil {
 			return
 		}
-		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 			after, err := q.Cancel(other.handle.fixed.Identity(), "cancel-other")
-			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+			return repoport.JournalEntry{
+				Binding: other.handle.fixed,
+				Kind:    "cancel",
+				Before:  before,
+				After:   after,
+				Closed:  true,
+			}, err
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -397,8 +409,32 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 }
 
 func goldenIntent() (turn.TurnBinding, conversation.Target) {
-	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
-	target := conversation.Target{Required: selection.RequiredControls{Model: true}, Mode: conversation.OwnedSaved, ConversationID: "a<b>&c\u2028ж", PreviousUserTurnID: "user", PreviousReplyID: "reply", Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}}
+	binding := turn.TurnBinding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         9007199254740993,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    3,
+	}
+	target := conversation.Target{
+		Required:           selection.RequiredControls{Model: true},
+		Mode:               conversation.OwnedSaved,
+		ConversationID:     "a<b>&c\u2028ж",
+		PreviousUserTurnID: "user",
+		PreviousReplyID:    "reply",
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "account",
+			ModelID:   "model",
+			Effort:    "low",
+		},
+	}
 	return binding, target
 }
 
@@ -406,9 +442,13 @@ func goldenIntent() (turn.TurnBinding, conversation.Target) {
 func TestIntentDigestInputBytes(t *testing.T) {
 	const want = `{"Version":1,"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Target":{"Required":{"Model":true,"Effort":false,"Mode":false,"Connector":false},"Mode":"owned-saved","ConversationID":"a\u003cb\u003e\u0026c\u2028ж","PreviousUserTurnID":"user","PreviousReplyID":"reply","Selection":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""}},"Prompt":"say \u003c\u0026\u003e \u2028 проверка"}`
 	binding, target := goldenIntent()
-	s := &Capability{deps: Deps{Codec: lifecycle.Codec{}}}
+	s := &Capability{deps: Deps{Codec: lifecyclerepo.Codec{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
-	encoded, encodeErr := lifecycle.Codec{}.TurnIntent(repo.TurnIntentParams{Binding: binding, Target: target, Prompt: "say <&> \u2028 проверка"})
+	encoded, encodeErr := lifecyclerepo.Codec{}.TurnIntent(repoport.TurnIntentParams{
+		Binding: binding,
+		Target:  target,
+		Prompt:  "say <&> \u2028 проверка",
+	})
 	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {
 		t.Fatalf("changed bytes: Intent %s %v %v", encoded, err, encodeErr)
 	}

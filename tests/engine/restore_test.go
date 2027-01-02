@@ -27,7 +27,11 @@ func TestTheWindowsAskingServesAnApprovalAgainAfterARefusedWrite(t *testing.T) {
 	fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
 	publication := e.approve(fx.workspace, "read")
-	listing := wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: fx.folder, RelativePath: "."}
+	listing := wire.ComputerSettingsListRequest{
+		Publication:  publication,
+		WorkspaceId:  fx.folder,
+		RelativePath: ".",
+	}
 	e.ok("computer.settings.list", listing, "")
 
 	// The settings file is replaced in this directory, which takes no new name
@@ -47,7 +51,10 @@ func TestTheWindowsAskingServesAnApprovalAgainAfterARefusedWrite(t *testing.T) {
 			t.Fatalf("the approval did not come back: %+v", state)
 		}
 		state = data[wire.SettingsDocumentState](t, "SettingsDocumentState", e.ok("computer.settings.document.next",
-			wire.SettingsDocumentNext{After: state.Sequence, DeadlineMillis: strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10)}, ""))
+			wire.SettingsDocumentNext{
+				After:          state.Sequence,
+				DeadlineMillis: strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10),
+			}, ""))
 	}
 	if state.Publication == nil {
 		t.Fatalf("served without a publication: %+v", state)
@@ -86,7 +93,10 @@ func TestTheOwnersWordPublishesAfterARefusedNarrowing(t *testing.T) {
 	}
 	// Nothing comes back by itself.
 	state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", e.ok("computer.settings.document.next",
-		wire.SettingsDocumentNext{After: refused.State.Sequence, DeadlineMillis: strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10)}, ""))
+		wire.SettingsDocumentNext{
+			After:          refused.State.Sequence,
+			DeadlineMillis: strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10),
+		}, ""))
 	if state.Served != "none" {
 		t.Fatalf("served after a refused narrowing: %+v", state)
 	}
@@ -189,7 +199,10 @@ func TestARefusedNarrowingStaysHeldThroughAStopConfirmedLater(t *testing.T) {
 		t.Fatalf("an asked publication after the Stop: %s %s, served %s", answer.Status, value(answer.Code), answer.State.Served)
 	}
 	state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", next.ok("computer.settings.document.next",
-		wire.SettingsDocumentNext{After: answer.State.Sequence, DeadlineMillis: soon(time.Second)}, ""))
+		wire.SettingsDocumentNext{
+			After:          answer.State.Sequence,
+			DeadlineMillis: soon(time.Second),
+		}, ""))
 	if state.Served != "none" {
 		t.Fatalf("served after the Stop: %+v", state)
 	}
@@ -219,7 +232,11 @@ func TestSettingsAreSavedWhileAnOriginalStopIsPending(t *testing.T) {
 	e.readable("publish-pending")
 
 	prefer := func(operation, open string) string {
-		return e.recorded(operation, "general", map[string]any{"openAtLaunch": open, "sidebarDefault": "rail", "activityDetail": "technical"})
+		return e.recorded(operation, "general", map[string]any{
+			"openAtLaunch":   open,
+			"sidebarDefault": "rail",
+			"activityDetail": "technical",
+		})
 	}
 	if got := prefer("first", "activity"); got != "done" {
 		t.Fatal("a preference while the Stop is pending:", got)
@@ -243,7 +260,9 @@ func TestSettingsAreSavedWhileAnOriginalStopIsPending(t *testing.T) {
 	next := fx.start(t)
 	state, document := next.publish("publish-next")
 	var kept struct {
-		General struct{ OpenAtLaunch string } `json:"general"`
+		General struct {
+			OpenAtLaunch string
+		} `json:"general"`
 	}
 	must(t, json.Unmarshal(document, &kept))
 	if state.Served != "granted" || kept.General.OpenAtLaunch != "computer" {
@@ -255,7 +274,10 @@ func TestSettingsAreSavedWhileAnOriginalStopIsPending(t *testing.T) {
 // served is what the window is shown to be served now.
 func (e *engine) served() (string, string) {
 	e.t.Helper()
-	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
+	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{
+		After:          "0",
+		DeadlineMillis: soon(time.Second),
+	}, "")
 	if outcome.Status != "ok" {
 		return "none", outcome.Status + " " + value(outcome.Code)
 	}
@@ -268,8 +290,11 @@ func (e *engine) recorded(operation, kind string, input any) string {
 	e.t.Helper()
 	raw, err := json.Marshal(input)
 	must(e.t, err)
-	outcome := e.call("computer.settings.document.change", wire.SettingsDocumentChange{Kind: kind,
-		Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: string(raw)}, operation)
+	outcome := e.call("computer.settings.document.change", wire.SettingsDocumentChange{
+		Kind:  kind,
+		Now:   time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		Input: string(raw),
+	}, operation)
 	if outcome.Status != "ok" {
 		return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
 	}
@@ -292,16 +317,23 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 	for name, row := range map[string]struct {
 		// unbound saves the second folder without its identity, so that its check
 		// binds it first; gone takes it from the disk.
-		unbound, gone bool
+		unbound bool
+		gone    bool
 		// broken has a saved Codex that fails its next check.
 		broken bool
 		write  func(folder string) wire.ComputerAuthorityChange
 	}{
 		"a check of a missing folder": {gone: true, write: verify},
 		"a check that binds a folder": {unbound: true, write: verify},
-		"a failed Codex check": {broken: true, write: func(string) wire.ComputerAuthorityChange {
-			return wire.ComputerAuthorityChange{Command: `{"kind":"host.verify-codex"}`, Codex: &wire.ComputerAuthorityCodex{}}
-		}},
+		"a failed Codex check": {
+			broken: true,
+			write: func(string) wire.ComputerAuthorityChange {
+				return wire.ComputerAuthorityChange{
+					Command: `{"kind":"host.verify-codex"}`,
+					Codex:   &wire.ComputerAuthorityCodex{},
+				}
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -313,8 +345,18 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 			device, inode := identity(t, second)
 			access, label := "read", "Second"
 			other := value(e.authority("approve-second", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-				Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &second, Label: &label,
-					Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}).WorkspaceId)
+				Add: &wire.ComputerAuthorityAdd{
+					Access: &access,
+					Picked: &wire.FolderPicked{
+						Answer: "chosen",
+						Root:   &second,
+						Label:  &label,
+						Identity: &wire.FolderRootIdentity{
+							Device: strconv.FormatUint(device, 10),
+							Inode:  strconv.FormatUint(inode, 10),
+						},
+					},
+				}}).WorkspaceId)
 			if row.unbound {
 				e.stop(t)
 				fx.unbind(t, other)
@@ -383,7 +425,11 @@ func (fx *fixture) unbind(t *testing.T, folder string) {
 // keeping is the owner's word that the saved settings are what he wants.
 func keeping() wire.ComputerAuthorityChange {
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.keep-settings"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "keep", Now: "2026-12-23T00:00:00.000Z", Input: `{}`}}
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "keep",
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: `{}`,
+		}}
 }
 
 // publishesNext publishes as a new run of the app does and returns what is served.
@@ -407,7 +453,10 @@ func (e *engine) publishesNext(removed bool) (wire.SettingsDocumentState, []byte
 // withholds reports that the window is shown access that is withheld.
 func (e *engine) withholds() bool {
 	e.t.Helper()
-	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
+	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{
+		After:          "0",
+		DeadlineMillis: soon(time.Second),
+	}, "")
 	return outcome.Status == "ok" && data[wire.SettingsDocumentState](e.t, "SettingsDocumentState", outcome).Withheld != nil
 }
 
@@ -415,8 +464,11 @@ func (e *engine) withholds() bool {
 func (fx *fixture) access(allowed string) wire.ComputerAuthorityChange {
 	return wire.ComputerAuthorityChange{
 		Command: `{"kind":"computer.update-access","workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z",
-			Input: `{"workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`}}
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "access",
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: `{"workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`,
+		}}
 }
 
 func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderGuideRequest) {
@@ -424,11 +476,15 @@ func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderG
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	allowCommands(e)
-	e.authority("history", command("computer.update-git-history", "history", map[string]any{"workspaceId": fx.folder, "approved": true}, "workspaceId", "approved"))
+	e.authority("history", command("computer.update-git-history", "history", map[string]any{
+		"workspaceId": fx.folder,
+		"approved":    true,
+	}, "workspaceId", "approved"))
 	var before struct {
 		Computer struct {
-			Generation, CommandGeneration uint64
-			Commands                      string
+			Generation        uint64
+			CommandGeneration uint64
+			Commands          string
 		}
 		Connectors struct {
 			SecureMcp struct {
@@ -439,9 +495,18 @@ func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderG
 	}
 	must(t, json.Unmarshal(fx.saved(t), &before))
 	read, none := "read", "none"
-	req := wire.FolderGuideRequest{OperationId: "guide", WorkspaceId: fx.folder, Access: &read, Commands: &none, GitHistoryApproved: new(false),
-		Generation: strconv.FormatUint(before.Computer.Generation, 10), ConnectorGeneration: strconv.FormatUint(before.Connectors.SecureMcp.Generation, 10),
-		FolderIds: []string{fx.folder}, BuildId: buildID, Credential: before.Connectors.SecureMcp.Credential}
+	req := wire.FolderGuideRequest{
+		OperationId:         "guide",
+		WorkspaceId:         fx.folder,
+		Access:              &read,
+		Commands:            &none,
+		GitHistoryApproved:  new(false),
+		Generation:          strconv.FormatUint(before.Computer.Generation, 10),
+		ConnectorGeneration: strconv.FormatUint(before.Connectors.SecureMcp.Generation, 10),
+		FolderIds:           []string{fx.folder},
+		BuildId:             buildID,
+		Credential:          before.Connectors.SecureMcp.Credential,
+	}
 
 	if which != "both" && which != "access" {
 		req.Access = nil
@@ -480,7 +545,12 @@ func TestLostGuideAcrossEngineDeath(t *testing.T) {
 				e.kill(t)
 				before := fx.saved(t)
 				next := fx.start(t)
-				body := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: req.OperationId, Engine: 1, Sent: 1, Guide: &req}}}
+				body := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{
+					OperationId: req.OperationId,
+					Engine:      1,
+					Sent:        1,
+					Guide:       &req,
+				}}}
 				got := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish", body, "publish"))
 				if when == "before" {
 					if got.Status != "refused" || got.State.Withheld == nil || got.State.Served != "none" || got.Settled != nil {

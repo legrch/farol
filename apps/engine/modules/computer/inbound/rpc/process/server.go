@@ -11,8 +11,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -26,16 +26,20 @@ const limit = 512 * 1024
 type Server struct {
 	// commands binds the root's current command operations to the slot and the
 	// shell; it is called once per request and what it returns is not kept.
-	commands func() process.Slotted
-	slot     capability.Slot
+	commands func() processsvc.Slotted
+	slot     capabilityport.Slot
 	// check confirms that a request's execution still names the live slot.
 	check func(context.Context, identity.Execution) error
 }
 
 // New returns the server of slot. connector returns the command operations over
 // the root's current state, and selected is the qualified shell producer.
-func New(connector func() *process.Service, slot capability.Slot, check func(context.Context, identity.Execution) error, selected capability.ShellSelection) *Server {
-	return &Server{commands: func() process.Slotted { return process.For(connector(), slot, selected) }, slot: slot, check: check}
+func New(connector func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelection) *Server {
+	return &Server{
+		commands: func() processsvc.Slotted { return processsvc.For(connector(), slot, selected) },
+		slot:     slot,
+		check:    check,
+	}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

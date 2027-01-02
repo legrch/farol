@@ -32,12 +32,24 @@ func TestConsentReplaysDesktopRows(t *testing.T) {
 // stop could no longer recognize the consent it recorded.
 func TestDigestFollowsOwnerChoicesOnly(t *testing.T) {
 	saved := func() snapshot.Computer {
-		return snapshot.Computer{ComputerID: "computer", Generation: 1, Commands: authority.VerificationCommands, Workspaces: []snapshot.Workspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess}}}
+		return snapshot.Computer{
+			ComputerID: "computer",
+			Generation: 1,
+			Commands:   authority.VerificationCommands,
+			Workspaces: []snapshot.Workspace{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Access:      authority.ReadAccess,
+			}},
+		}
 	}
 	want := Digest(saved())
 	observed := saved()
 	observed.Generation = 9
-	observed.Workspaces[0].RootIdentity = &authority.RootIdentity{Device: "1", Inode: "2"}
+	observed.Workspaces[0].RootIdentity = &authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
 	observed.Workspaces[0].GitMetadata = &authority.GitMetadata{GitDirectory: "/work/.git"}
 	observed.Workspaces[0].AccessCheck = &snapshot.AccessCheck{ComputerGeneration: 9}
 	if Digest(observed) != want {
@@ -63,7 +75,10 @@ func TestDigestFollowsOwnerChoicesOnly(t *testing.T) {
 
 func TestFullCommandsWithoutFolderEvidence(t *testing.T) {
 	for _, folders := range [][]snapshot.Workspace{nil, {{WorkspaceID: "unbound"}}} {
-		computer := snapshot.Computer{Commands: authority.FullCommands, Workspaces: folders}
+		computer := snapshot.Computer{
+			Commands:   authority.FullCommands,
+			Workspaces: folders,
+		}
 		got := Derive(computer, snapshot.Readiness{}, time.Unix(1, 0))
 		if got.Unbound || !got.Approval.WithoutFolders() {
 			t.Fatalf("%+v", got)

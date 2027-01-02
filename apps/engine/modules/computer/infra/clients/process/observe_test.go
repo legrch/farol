@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // Explicit root-observation native lane only. Every filesystem path is inside
 // this test's private disposable directory. No executable, sandbox, child,
 // app/profile, provider, package, network, grant or execution lease is touched.
-func nativeObservationFixture(t *testing.T) (client.ObservedWorkspace, *WorkspaceObservation) {
+func nativeObservationFixture(t *testing.T) (clientport.ObservedWorkspace, *WorkspaceObservation) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -42,7 +42,14 @@ func nativeObservationFixture(t *testing.T) (client.ObservedWorkspace, *Workspac
 	if !ok {
 		t.Fatal("root identity unavailable")
 	}
-	selected := client.ObservedWorkspace{WorkspaceID: "disposable", Root: root, RootIdentity: authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}}
+	selected := clientport.ObservedWorkspace{
+		WorkspaceID: "disposable",
+		Root:        root,
+		RootIdentity: authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		},
+	}
 	w, err := NewObservationWorkspace(selected)
 	if err != nil {
 		t.Fatal(err)
@@ -110,8 +117,9 @@ func TestNativeProcessObservationChangedRootBetweenCalls(t *testing.T) {
 // replaces the named root after the first open/stat and before final recheck.
 type replacingObservationContext struct {
 	context.Context
-	checks, replaceAt int
-	replace           func()
+	checks    int
+	replaceAt int
+	replace   func()
 }
 
 func (c *replacingObservationContext) Err() error {
@@ -127,7 +135,10 @@ func TestNativeProcessObservationRootReplacementDuringObservation(t *testing.T) 
 		for _, mode := range []string{"replacement", "link"} {
 			t.Run(entry+"/"+mode, func(t *testing.T) {
 				selected, w := nativeObservationFixture(t)
-				ctx := &replacingObservationContext{Context: context.Background(), replaceAt: 2}
+				ctx := &replacingObservationContext{
+					Context:   context.Background(),
+					replaceAt: 2,
+				}
 				if entry == "producer" {
 					// Producer has one cancellation check before helper entry;
 					// the helper's second Err call is therefore the third overall.
@@ -148,7 +159,11 @@ func TestNativeProcessObservationRootReplacementDuringObservation(t *testing.T) 
 					}
 				}
 				if entry == "helper" {
-					out, err := filesystem.ObserveRoot(ctx, workspace.Root{Path: selected.Root, Device: selected.RootIdentity.Device, Inode: selected.RootIdentity.Inode})
+					out, err := filesystemclient.ObserveRoot(ctx, workspace.Root{
+						Path:   selected.Root,
+						Device: selected.RootIdentity.Device,
+						Inode:  selected.RootIdentity.Inode,
+					})
 					if err == nil || out != (workspace.Root{}) {
 						t.Fatal("helper final root recheck missed replacement", out, err)
 					}

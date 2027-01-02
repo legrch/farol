@@ -8,13 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"golang.org/x/sys/unix"
 )
 
-type searchPureNames struct{ names []string }
+type searchPureNames struct {
+	names []string
+}
 
 func (n *searchPureNames) Readdirnames(count int) ([]string, error) {
 	if len(n.names) == 0 {
@@ -76,11 +79,22 @@ func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
 			t.Fatal(step)
 		}
 	}
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := folder.Unshown{Links: 1, HardLinks: 2, Special: 1, Unnamed: 1, TooLarge: 1, NotText: 2}
+	want := folder.Unshown{
+		Links:     1,
+		HardLinks: 2,
+		Special:   1,
+		Unnamed:   1,
+		TooLarge:  1,
+		NotText:   2,
+	}
 	if len(out.Matches) != 1 || !out.ScanLimited || out.Unshown != want {
 		t.Fatalf("passed over: %d matches, %+v", len(out.Matches), out.Unshown)
 	}
@@ -107,14 +121,23 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 	put(t, d, "locked.md", []byte("hit"))
 	put(t, d, "open/visible.md", []byte("hit"))
 	// "listed" can be listed but not entered.
-	for name, mode := range map[string][2]os.FileMode{"closed": {0, 0700}, "listed": {0444, 0700}, "ignoring/.gitignore": {0, 0600}, "locked.md": {0, 0600}} {
+	for name, mode := range map[string][2]os.FileMode{
+		"closed":              {0, 0700},
+		"listed":              {0444, 0700},
+		"ignoring/.gitignore": {0, 0600},
+		"locked.md":           {0, 0600},
+	} {
 		path := filepath.Join(d.Root, name)
 		if err := os.Chmod(path, mode[0]); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(path, mode[1]) })
 	}
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +150,11 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 	}
 	// What the request names itself is still refused.
 	for _, name := range []string{"closed", "listed", "locked.md"} {
-		_, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: name, Pattern: "hit"})
+		_, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: name,
+			Pattern:      "hit",
+		})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
 }
@@ -138,7 +165,7 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 	// The files are read in this order: a.md, logs/first.md, logs/second.md,
 	// z.md.
-	tree := func(t *testing.T) (client.Descriptor, *Client) {
+	tree := func(t *testing.T) (clientport.Descriptor, *Client) {
 		d := fixture(t)
 		if err := os.Mkdir(filepath.Join(d.Root, "logs"), 0700); err != nil {
 			t.Fatal(err)
@@ -158,19 +185,22 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		read   int
-		change func(*testing.T, client.Descriptor)
+		change func(*testing.T, clientport.Descriptor)
 		want   string
 		// counted is what the answer still says it passed over.
 		counted folder.Unshown
 	}{
-		{"file rewritten", 1, func(t *testing.T, d client.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md", folder.Unshown{Links: 1, NotText: 1}},
-		{"entry removed", 2, func(t *testing.T, d client.Descriptor) {
+		{"file rewritten", 1, func(t *testing.T, d clientport.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md", folder.Unshown{
+			Links:   1,
+			NotText: 1,
+		}},
+		{"entry removed", 2, func(t *testing.T, d clientport.Descriptor) {
 			if err := os.Remove(filepath.Join(d.Root, "logs/second.md")); err != nil {
 				t.Fatal(err)
 			}
 		}, "a.md,z.md", folder.Unshown{}},
-		{"entry added", 3, func(t *testing.T, d client.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md", folder.Unshown{}},
-		{"directory replaced", 2, func(t *testing.T, d client.Descriptor) {
+		{"entry added", 3, func(t *testing.T, d clientport.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md", folder.Unshown{}},
+		{"directory replaced", 2, func(t *testing.T, d clientport.Descriptor) {
 			if err := os.Rename(filepath.Join(d.Root, "logs"), filepath.Join(t.TempDir(), "old")); err != nil {
 				t.Skip("the temporary directories are not on one volume")
 			}
@@ -179,7 +209,11 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			d, w := tree(t)
 			onRead(w, test.read, func() { test.change(t, d) })
-			out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+			out, err := w.Search(context.Background(), clientport.SearchRequest{
+				Workspace:    d,
+				RelativePath: ".",
+				Pattern:      "hit",
+			})
 			if test.want == "" {
 				// Moving a directory out of the root changes the root itself.
 				if out != nil {
@@ -197,7 +231,11 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		for _, selected := range []string{".", "logs"} {
 			d, w := tree(t)
 			onRead(w, 1, func() { put(t, d, filepath.Join(selected, "new.md"), []byte("hit")) })
-			out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: selected, Pattern: "hit"})
+			out, err := w.Search(context.Background(), clientport.SearchRequest{
+				Workspace:    d,
+				RelativePath: selected,
+				Pattern:      "hit",
+			})
 			if out != nil {
 				t.Fatal("changed selection disclosed")
 			}
@@ -209,7 +247,11 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		d, w := tree(t)
 		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
 		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
-		out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+		out, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: ".",
+			Pattern:      "hit",
+		})
 		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited || out.Unshown != (folder.Unshown{}) {
 			t.Fatalf("dropped matches: %+v %v", out, err)
 		}
@@ -217,12 +259,19 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 }
 
 func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
-	for _, test := range []struct{ name, deny string }{{"Café.md", "Café.md"}, {"STRASSE.md", "Straße.md"}} {
+	for _, test := range []struct {
+		name string
+		deny string
+	}{{"Café.md", "Café.md"}, {"STRASSE.md", "Straße.md"}} {
 		t.Run(test.name, func(t *testing.T) {
 			d := fixture(t)
 			put(t, d, test.name, []byte("hit"))
 			d.DeniedPaths = []string{test.deny}
-			out, err := New(d.Root+"-home").Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+			out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+				Workspace:    d,
+				RelativePath: ".",
+				Pattern:      "hit",
+			})
 			if err != nil || len(out.Matches) != 0 {
 				t.Fatalf("denial alias: %+v %v", out, err)
 			}
@@ -243,7 +292,11 @@ func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "sub",
+		Pattern:      "hit",
+	})
 	if out != nil {
 		t.Fatal("swapped subtree disclosed")
 	}

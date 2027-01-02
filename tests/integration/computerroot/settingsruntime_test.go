@@ -18,9 +18,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -41,7 +41,11 @@ func newEditor(t *testing.T) *editor {
 	t.Helper()
 	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
 	folder := filepath.Join(role.Directory(t), "work")
-	e := &editor{t: t, launch: launch, note: filepath.Join(folder, "note.md")}
+	e := &editor{
+		t:      t,
+		launch: launch,
+		note:   filepath.Join(folder, "note.md"),
+	}
 	if err := os.Mkdir(folder, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +67,21 @@ func (e *editor) serve(runtime *role.Runtime) {
 	role.Data[wire.SettingsDocumentAnswer](e.t, runtime.Call(e.t, "computer.settings.document.publish", "publish", wire.Empty{}))
 	home := e.launch.Home
 	role.Data[any](e.t, runtime.Call(e.t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1",
-		Resources: &wire.ComputerDesktopResources{Executable: "/synthetic/farol", Directory: "/synthetic", Home: &home, Temp: &home}}))
+		Resources: &wire.ComputerDesktopResources{
+			Executable: "/synthetic/farol",
+			Directory:  "/synthetic",
+			Home:       &home,
+			Temp:       &home,
+		}}))
 }
 
 // told observes or acknowledges the result of an edit.
 func told[T any](e *editor, method, step, operation string) T {
 	e.t.Helper()
-	return role.Data[T](e.t, e.runtime.Call(e.t, method, step, wire.FolderResultRequest{OperationId: operation, DeadlineMillis: deadline()}))
+	return role.Data[T](e.t, e.runtime.Call(e.t, method, step, wire.FolderResultRequest{
+		OperationId:    operation,
+		DeadlineMillis: deadline(),
+	}))
 }
 
 func deadline() string {
@@ -99,13 +111,37 @@ func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 	if err := syscall.Lstat(journalRoot, &stat); err != nil {
 		t.Fatal(err)
 	}
-	log, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: journalRoot, Device: uint64(stat.Dev), Inode: stat.Ino, OwnerUID: stat.Uid})
+	log, err := mutationrepo.New(context.Background(), mutationrepo.Root{
+		Path:     journalRoot,
+		Device:   uint64(stat.Dev),
+		Inode:    stat.Ino,
+		OwnerUID: stat.Uid,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: savedOperation, OwnerID: e.launch.OwnerID, ProfileID: e.launch.Profile.ProfileID, ComputerID: e.launch.ComputerID}, WorkspaceID: writableFolder, RelativePath: "note.md", ComputerGeneration: 1, RequestDigest: strings.Repeat("c", 64)}
+	binding := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: savedOperation,
+			OwnerID:     e.launch.OwnerID,
+			ProfileID:   e.launch.Profile.ProfileID,
+			ComputerID:  e.launch.ComputerID,
+		},
+		WorkspaceID:        writableFolder,
+		RelativePath:       "note.md",
+		ComputerGeneration: 1,
+		RequestDigest:      strings.Repeat("c", 64),
+	}
 	beforeHash := strings.Repeat("a", 64)
-	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{Operation: mutation.EditKind, RelativePath: binding.RelativePath, Bytes: 17, Replacements: 1, BeforeSHA256: &beforeHash, AfterSHA256: strings.Repeat("b", 64)}, nil)
+	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+		Operation:    mutation.EditKind,
+		RelativePath: binding.RelativePath,
+		Bytes:        17,
+		Replacements: 1,
+		BeforeSHA256: &beforeHash,
+		AfterSHA256:  strings.Repeat("b", 64),
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,25 +232,52 @@ func saveWritable(t *testing.T, launch role.Launch, root, device, inode string) 
 		}
 		return decoded
 	}
-	build, identity := strings.Repeat("c", 64), map[string]any{"device": device, "inode": inode}
+	build, identity := strings.Repeat("c", 64), map[string]any{
+		"device": device,
+		"inode":  inode,
+	}
 	saved, err := document.Parse(first.With("computer.pendingEdit", decode(map[string]any{
-		"backend": "go-owner-v2", "profileId": launch.Profile.ProfileID, "operationId": savedOperation, "workspaceId": writableFolder, "relativePath": "note.md",
-		"computerGeneration": 1, "beforeSha256": strings.Repeat("a", 64), "submittedAt": "2026-10-04T09:00:00.000Z",
+		"backend":            "go-owner-v2",
+		"profileId":          launch.Profile.ProfileID,
+		"operationId":        savedOperation,
+		"workspaceId":        writableFolder,
+		"relativePath":       "note.md",
+		"computerGeneration": 1,
+		"beforeSha256":       strings.Repeat("a", 64),
+		"submittedAt":        "2026-10-04T09:00:00.000Z",
 	})).With("computer.workspaces", []any{decode(map[string]any{
-		"workspaceId": writableFolder, "root": root, "label": "Work", "access": "write", "excludedPaths": []any{}, "rootIdentity": identity,
-		"accessCheck": map[string]any{"buildId": build, "computerGeneration": 1, "verifiedAt": "2026-10-04T09:00:00.000Z", "rootIdentity": identity},
+		"workspaceId":   writableFolder,
+		"root":          root,
+		"label":         "Work",
+		"access":        "write",
+		"excludedPaths": []any{},
+		"rootIdentity":  identity,
+		"accessCheck": map[string]any{
+			"buildId":            build,
+			"computerGeneration": 1,
+			"verifiedAt":         "2026-10-04T09:00:00.000Z",
+			"rootIdentity":       identity,
+		},
 	})}).With("setup.computer.configured", true).With("setup.computer.reachable", "reachable").With("setup.computer.verified", decode(map[string]any{
-		"profile": "writable-computer/1", "configRevision": 1, "workspaceId": writableFolder,
-		"runtimeGeneration": "r", "buildId": build, "protocol": "p", "verifiedAt": "2026-10-04T09:00:00.000Z",
+		"profile":           "writable-computer/1",
+		"configRevision":    1,
+		"workspaceId":       writableFolder,
+		"runtimeGeneration": "r",
+		"buildId":           build,
+		"protocol":          "p",
+		"verifiedAt":        "2026-10-04T09:00:00.000Z",
 	})))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := settings.Open(launch.StateDirectory)
+	files, err := settingsrepo.Open(launch.StateDirectory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repo.SaveParams{Document: saved, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := files.Save(repoport.SaveParams{
+		Document: saved,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

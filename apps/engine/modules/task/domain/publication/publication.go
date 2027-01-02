@@ -12,17 +12,29 @@ import (
 // Publication is the joined selection metadata. It names no host and no
 // scratch directory: a current read binds those.
 type Publication struct {
-	FullShell, JournalOnly                                          bool
-	Binding                                                         task.Binding
-	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome string
-	Protocol, SchemaSHA256, Sandbox, ApprovalPolicy                 string
-	GrantedAt, ExpiresAt                                            time.Time
-	HostGeneration, ComputerGeneration                              uint64
-	GrantHostGeneration, GrantComputerGeneration                    uint64
-	VerifiedComputerGeneration                                      uint64
-	VerifiedWorkspaceID, Access                                     string
-	Followup                                                        *Control
+	FullShell                  bool
+	JournalOnly                bool
+	Binding                    task.Binding
+	ExecutablePath             string
+	ExecutableSHA256           string
+	SocketPath                 string
+	ExpectedCodexHome          string
+	Protocol                   string
+	SchemaSHA256               string
+	Sandbox                    string
+	ApprovalPolicy             string
+	GrantedAt                  time.Time
+	ExpiresAt                  time.Time
+	HostGeneration             uint64
+	ComputerGeneration         uint64
+	GrantHostGeneration        uint64
+	GrantComputerGeneration    uint64
+	VerifiedComputerGeneration uint64
+	VerifiedWorkspaceID        string
+	Access                     string
+	Followup                   *Control
 	// Measured is that of the source.
-	Measured           bool
-	Message, Interrupt *Control
+	Measured  bool
+	Message   *Control
+	Interrupt *Control
 }

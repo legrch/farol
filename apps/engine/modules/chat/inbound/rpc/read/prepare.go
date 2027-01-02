@@ -30,10 +30,23 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 	}
 	p := in.GetPublication()
 	cmd := readsvc.PrepareCommand{
-		OperationID: operation, ID: in.GetOperationId(), Shown: in.GetShownId(), SessionID: in.GetSessionId(), TurnID: in.GetTurnId(),
-		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Digest: digest.Of(raw),
-		Publication: read.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
-			Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()},
+		OperationID: operation,
+		ID:          in.GetOperationId(),
+		Shown:       in.GetShownId(),
+		SessionID:   in.GetSessionId(),
+		TurnID:      in.GetTurnId(),
+		Workspace:   in.GetWorkspaceId(),
+		Label:       in.GetWorkspaceLabel(),
+		Path:        in.GetRelativePath(),
+		Digest:      digest.Of(raw),
+		Publication: read.Publication{
+			Fence:              p.GetFence(),
+			StoreRevision:      p.GetStoreRevision(),
+			SettingsRevision:   p.GetSettingsRevision(),
+			Generation:         p.GetGeneration(),
+			ApprovalDigest:     p.GetApprovalDigest(),
+			PublishOperationID: p.GetPublishOperationId(),
+		},
 	}
 	s.mapping.Prepare(in.GetFacts(), &cmd)
 	out, err := s.reads.Prepare(ctx, cmd)
@@ -41,5 +54,9 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 		return nil, err
 	}
 	expires, _ := clock.Stamp(out.Until)
-	return &chatv1.ReadPrepared{ExpiresAt: expires, Bytes: out.Bytes, ContextCharacters: uint32(out.Characters)}, nil
+	return &chatv1.ReadPrepared{
+		ExpiresAt:         expires,
+		Bytes:             out.Bytes,
+		ContextCharacters: uint32(out.Characters),
+	}, nil
 }

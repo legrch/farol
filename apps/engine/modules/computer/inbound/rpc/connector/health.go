@@ -9,7 +9,8 @@ import (
 )
 
 var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computerv1.ConnectorHealthState]{
-	Response: "ComputerConnectorHealthState", Ended: ended[wire.ComputerConnectorHealthRequest],
+	Response: "ComputerConnectorHealthState",
+	Ended:    ended[wire.ComputerConnectorHealthRequest],
 }
 
 // Health judges the health the desktop read. The desktop's pipe alone has it: no
@@ -24,11 +25,18 @@ func (s *Server) Health(ctx context.Context, in *computerv1.ComputerConnectorHea
 	if err != nil {
 		return nil, err
 	}
-	answer := &computerv1.ConnectorHealthState{Binding: in.GetBinding(), ExpectedInstanceId: in.GetExpectedInstanceId(),
-		State: observed.State, Reason: observed.Reason, LocalReady: observed.LocalReady,
-		ObservedAtMillis: observed.ObservedAtMillis, ValidUntilMillis: observed.ValidUntilMillis,
-		LastPollSuccessMillis: observed.LastPollSuccessMillis, LastResponseAcceptedMillis: observed.LastResponseAcceptedMillis,
-		NextRetryMillis: observed.NextRetryMillis}
+	answer := &computerv1.ConnectorHealthState{
+		Binding:                    in.GetBinding(),
+		ExpectedInstanceId:         in.GetExpectedInstanceId(),
+		State:                      observed.State,
+		Reason:                     observed.Reason,
+		LocalReady:                 observed.LocalReady,
+		ObservedAtMillis:           observed.ObservedAtMillis,
+		ValidUntilMillis:           observed.ValidUntilMillis,
+		LastPollSuccessMillis:      observed.LastPollSuccessMillis,
+		LastResponseAcceptedMillis: observed.LastResponseAcceptedMillis,
+		NextRetryMillis:            observed.NextRetryMillis,
+	}
 	if read != nil {
 		answer.SampleAtMillis = &read.SnapshotAtMillis
 	}

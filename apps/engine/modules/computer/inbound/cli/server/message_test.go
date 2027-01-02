@@ -4,8 +4,15 @@ import "testing"
 
 func TestLinesAreTakenApart(t *testing.T) {
 	for line, wanted := range map[string]kind{
-		"": nothing, "nonsense": nothing, `{"jsonrpc":"2.0"`: nothing, "\ufeff{}": nothing,
-		`[]`: foreign, `null`: foreign, `5`: foreign, `{}`: foreign, `{"jsonrpc":"2.0"}`: foreign,
+		"":                  nothing,
+		"nonsense":          nothing,
+		`{"jsonrpc":"2.0"`:  nothing,
+		"\ufeff{}":          nothing,
+		`[]`:                foreign,
+		`null`:              foreign,
+		`5`:                 foreign,
+		`{}`:                foreign,
+		`{"jsonrpc":"2.0"}`: foreign,
 		`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`:                                                                      foreign,
 		`{"jsonrpc":"1.0","id":1,"method":"ping"}`:                                                                        foreign,
 		`{"jsonrpc":"2.0","id":1,"method":"ping","more":1}`:                                                               foreign,

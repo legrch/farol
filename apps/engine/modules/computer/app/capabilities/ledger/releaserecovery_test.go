@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -44,10 +44,16 @@ func TestRecoveryReleaseRequiresTheOwner(t *testing.T) {
 		t.Fatal(taken, err)
 	}
 	records.ReleaseRecovery(identity.ChatGPT)
-	if d, err := records.RecoveryDisposition(ctx, repo.RecoveryDispositionParams{Client: identity.ClaudeLocal, Reserved: true}); err != nil || d != ledger.SettledLedger {
+	if d, err := records.RecoveryDisposition(ctx, repoport.RecoveryDispositionParams{
+		Client:   identity.ClaudeLocal,
+		Reserved: true,
+	}); err != nil || d != ledger.SettledLedger {
 		t.Fatal("foreign release lost the original reservation", d, err)
 	}
-	if d, err := records.RecoveryDisposition(ctx, repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: true}); err != nil || d != ledger.Unavailable {
+	if d, err := records.RecoveryDisposition(ctx, repoport.RecoveryDispositionParams{
+		Client:   identity.ChatGPT,
+		Reserved: true,
+	}); err != nil || d != ledger.Unavailable {
 		t.Fatal("another client inherited the reservation", d, err)
 	}
 	if taken, err := records.ReserveRecovery(ctx, identity.ChatGPT); err != nil || taken {

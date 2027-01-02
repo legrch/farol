@@ -14,37 +14,46 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // These fixtures use real, disposable native state/filesystem/processes. The
 // clock and the post-publication fsync error are controlled; no installed
 // settings, owner consent, provider conversation or shipping route is proved.
-type stateClock struct{ ms atomic.Int64 }
+type stateClock struct {
+	ms atomic.Int64
+}
 
 func (c *stateClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 func newClock() *stateClock          { c := &stateClock{}; c.ms.Store(1700000000000); return c }
 
-var testBinding = Binding{ProfileID: "disposable-profile", OwnerID: "owner", ComputerID: "computer"}
+var testBinding = Binding{
+	ProfileID:  "disposable-profile",
+	OwnerID:    "owner",
+	ComputerID: "computer",
+}
 
 type stateFixture struct {
-	store                 *Repo
-	clock                 *stateClock
-	root, workspace, home string
-	approval              authority.Approval
-	admission             authority.Admission
-	participant           authority.ParticipantAdmission
+	store       *Repo
+	clock       *stateClock
+	root        string
+	workspace   string
+	home        string
+	approval    authority.Approval
+	admission   authority.Admission
+	participant authority.ParticipantAdmission
 }
 
 // Open opens the existing store, as OpenMode does for every mode but "create".
@@ -58,7 +67,12 @@ func fixtureState(t *testing.T) stateFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := stateFixture{clock: newClock(), root: filepath.Join(base, "state"), workspace: filepath.Join(base, "workspace"), home: filepath.Join(base, "home")}
+	f := stateFixture{
+		clock:     newClock(),
+		root:      filepath.Join(base, "state"),
+		workspace: filepath.Join(base, "workspace"),
+		home:      filepath.Join(base, "home"),
+	}
 	for _, dir := range []string{f.root, f.workspace, f.home} {
 		if err = os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
@@ -71,9 +85,52 @@ func fixtureState(t *testing.T) stateFixture {
 	if err = unix.Stat(f.workspace, &st); err != nil {
 		t.Fatal(err)
 	}
-	f.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: f.workspace, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: f.clock.Now().Add(time.Hour)}
-	f.admission = authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 3, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: f.workspace, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: f.clock.Now().Add(time.Minute)}}
-	f.participant = authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.NoOwnership}
+	f.approval = authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        f.workspace,
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(st.Dev),
+				Inode:  fmt.Sprint(st.Ino),
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    f.clock.Now().Add(time.Hour),
+	}
+	f.admission = authority.Admission{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		AuthorityID:        "authority",
+		ComputerID:         "computer",
+		ComputerGeneration: 3,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        f.workspace,
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Read, authority.List},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    f.clock.Now().Add(time.Minute),
+		},
+	}
+	f.participant = authority.ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	}
 	f.store, err = Create(f.root, testBinding, f.clock)
 	if err != nil {
 		t.Fatal(err)
@@ -91,13 +148,20 @@ func status(t *testing.T, s *Repo) Status {
 }
 func approve(t *testing.T, f stateFixture) {
 	t.Helper()
-	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: f.approval}); err != nil {
+	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: f.approval,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
 func admit(t *testing.T, f stateFixture) *authority.Participant {
 	t.Helper()
-	p, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: f.admission, Participant: f.participant})
+	p, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    status(t, f.store).Revision,
+		Admission:   f.admission,
+		Participant: f.participant,
+	})
 	if err != nil || p == nil {
 		t.Fatalf("admit: %v", err)
 	}
@@ -139,7 +203,11 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 	if v := snapshot(t, f.store, "main"); v.Participant != nil || v.Approval != nil {
 		t.Fatal("empty state fabricated authority")
 	}
-	_, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 0, Admission: f.admission, Participant: f.participant})
+	_, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    0,
+		Admission:   f.admission,
+		Participant: f.participant,
+	})
 	failCode(t, err, "COMPUTER_APPROVAL_NOT_FOUND")
 	approve(t, f)
 	p := admit(t, f)
@@ -204,7 +272,11 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 		a.Workspaces = append([]authority.Scope(nil), f.admission.Workspaces...)
 		a.Capabilities = append([]authority.Capability(nil), f.admission.Capabilities...)
 		change(&a)
-		p, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: a, Participant: f.participant})
+		p, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+			Revision:    1,
+			Admission:   a,
+			Participant: f.participant,
+		})
 		if p != nil {
 			t.Fatal("returned inflated participant")
 		}
@@ -220,13 +292,21 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 	s := restored(t, f)
 	// Exact repeated admission observes the existing immutable participant. It
 	// performs no persistence and does not change revision or expiry.
-	p, err := s.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: f.participant})
+	p, err := s.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    2,
+		Admission:   f.admission,
+		Participant: f.participant,
+	})
 	if err != nil || p == nil || status(t, s).Revision != 2 {
 		t.Fatalf("duplicate not observational: %v", err)
 	}
 	changed := f.participant
 	changed.Role = authority.Agent
-	_, err = s.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: changed})
+	_, err = s.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    2,
+		Admission:   f.admission,
+		Participant: changed,
+	})
 	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
 }
 
@@ -307,11 +387,11 @@ func TestRestoreRejectsClosedSchemaCorruptionAndPreservesLosslessCounters(t *tes
 }
 
 type observedWorkspace struct {
-	client.Workspace
+	clientport.Workspace
 	after func()
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	v, err := w.Workspace.Read(ctx, r)
 	if err == nil && w.after != nil {
 		w.after()
@@ -320,16 +400,36 @@ func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*cli
 }
 
 // storeLease is the durable owner as the lease of one read.
-type storeLease struct{ *Repo }
+type storeLease struct {
+	*Repo
+}
 
 func (storeLease) Binding() authority.Binding {
-	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "main", TurnID: "turn"}
+	return authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		ParticipantID: "main",
+		TurnID:        "turn",
+	}
 }
-func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native client.Workspace) (*workspace.ReadResult, error) {
+func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native clientport.Workspace) (*workspacesvc.ReadResult, error) {
 	t.Helper()
-	route := &workspacefixture.Route{Files: native, Access: storeLease{s}}
-	svc := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
-	return svc.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+	route := &workspacefixture.Route{
+		Files:  native,
+		Access: storeLease{s},
+	}
+	svc := workspacesvc.New(workspacesvc.Deps{
+		Clock: f.clock,
+		Route: route.Current,
+	})
+	return svc.Read(ctx, workspacesvc.ReadQuery{
+		WorkspaceID:  "work",
+		RelativePath: "README.md",
+	})
 }
 func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *testing.T) {
 	for _, kind := range []string{"unchanged", "approval-revoke", "participant-revoke", "generation", "expired", "cancelled"} {
@@ -339,26 +439,32 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 			admit(t, f)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			native := observedWorkspace{Workspace: filesystem.New(f.home), after: func() {
-				var err error
-				switch kind {
-				case "approval-revoke":
-					err = f.store.RevokeApproval(context.Background(), 2)
-				case "participant-revoke":
-					err = f.store.RevokeParticipant(context.Background(), "main")
-				case "generation":
-					a := approval(f.approval)
-					a.Generation++
-					err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: a})
-				case "expired":
-					f.clock.ms.Add(int64(2 * time.Minute / time.Millisecond))
-				case "cancelled":
-					cancel()
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-			}}
+			native := observedWorkspace{
+				Workspace: filesystemclient.New(f.home),
+				after: func() {
+					var err error
+					switch kind {
+					case "approval-revoke":
+						err = f.store.RevokeApproval(context.Background(), 2)
+					case "participant-revoke":
+						err = f.store.RevokeParticipant(context.Background(), "main")
+					case "generation":
+						a := approval(f.approval)
+						a.Generation++
+						err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+							Revision: 2,
+							Approval: a,
+						})
+					case "expired":
+						f.clock.ms.Add(int64(2 * time.Minute / time.Millisecond))
+					case "cancelled":
+						cancel()
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				},
+			}
 			response, err := storeRead(t, ctx, f, f.store, native)
 			if kind == "unchanged" {
 				if err != nil || response == nil || response.Text != "disposable Brain/code read\n" {
@@ -369,11 +475,17 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 			if response != nil {
 				t.Fatal("revoked/expired/cancelled native bytes disclosed")
 			}
-			want := map[string]string{"approval-revoke": "COMPUTER_APPROVAL_NOT_FOUND", "participant-revoke": "COMPUTER_PARTICIPANT_NOT_FOUND", "generation": "AUTHORITY_COMPUTER_MISMATCH", "expired": "AUTHORITY_EXPIRED", "cancelled": "WORKSPACE_REQUEST_CANCELLED"}[kind]
+			want := map[string]string{
+				"approval-revoke":    "COMPUTER_APPROVAL_NOT_FOUND",
+				"participant-revoke": "COMPUTER_PARTICIPANT_NOT_FOUND",
+				"generation":         "AUTHORITY_COMPUTER_MISMATCH",
+				"expired":            "AUTHORITY_EXPIRED",
+				"cancelled":          "WORKSPACE_REQUEST_CANCELLED",
+			}[kind]
 			failCode(t, err, want)
 			s := restored(t, f)
 			if kind != "cancelled" {
-				response, err = storeRead(t, context.Background(), f, s, filesystem.New(f.home))
+				response, err = storeRead(t, context.Background(), f, s, filesystemclient.New(f.home))
 				if response != nil {
 					t.Fatal("restart resurrected authority")
 				}
@@ -500,10 +612,18 @@ func TestInvalidClockAndCancelledAdmissionDoNotPublish(t *testing.T) {
 	approve(t, f)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := f.store.Admit(ctx, repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
+	_, err := f.store.Admit(ctx, repoport.ParticipantParams{
+		Revision:    1,
+		Admission:   f.admission,
+		Participant: f.participant,
+	})
 	failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 	f.clock.ms.Store(-1)
-	_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
+	_, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    1,
+		Admission:   f.admission,
+		Participant: f.participant,
+	})
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	if v := status(t, f.store); v.Revision != 1 || snapshot(t, f.store, "main").Participant != nil {
 		t.Fatal("invalid admission published effects")
@@ -515,7 +635,10 @@ func TestCommitFailureKindKeepsAnUnknownOutcomeUnknown(t *testing.T) {
 	if got := kernel.Of(&CommitFailure{cause: cause}); got != kernel.Refused {
 		t.Fatalf("known commit failure classified %v, want Refused", got)
 	}
-	if got := kernel.Of(&CommitFailure{Unknown: true, cause: cause}); got != kernel.Unknown {
+	if got := kernel.Of(&CommitFailure{
+		Unknown: true,
+		cause:   cause,
+	}); got != kernel.Unknown {
 		t.Fatalf("outcome-unknown commit failure classified %v, want Unknown", got)
 	}
 	if got := kernel.Of(&CommitFailure{}); got != kernel.Refused {
@@ -598,19 +721,19 @@ func TestNativeConnectorJournalResumeReadsBackOneLiveParticipant(t *testing.T) {
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
 		t.Fatal("predecessor refused", err)
 	}
-	for name, change := range map[string]func(*capability.ConnectorLaunch){
-		"identity":  func(v *capability.ConnectorLaunch) { v.Admission.TaskEpoch++ },
-		"authority": func(v *capability.ConnectorLaunch) { v.Admission.AuthorityID = "other-authority" },
-		"absent":    func(v *capability.ConnectorLaunch) { v.Participant.ParticipantID = "never-published" },
-		"ownership": func(v *capability.ConnectorLaunch) { v.Participant.MutationOwnership = authority.TaskOwnership },
-		"capability": func(v *capability.ConnectorLaunch) {
+	for name, change := range map[string]func(*capabilityport.ConnectorLaunch){
+		"identity":  func(v *capabilityport.ConnectorLaunch) { v.Admission.TaskEpoch++ },
+		"authority": func(v *capabilityport.ConnectorLaunch) { v.Admission.AuthorityID = "other-authority" },
+		"absent":    func(v *capabilityport.ConnectorLaunch) { v.Participant.ParticipantID = "never-published" },
+		"ownership": func(v *capabilityport.ConnectorLaunch) { v.Participant.MutationOwnership = authority.TaskOwnership },
+		"capability": func(v *capabilityport.ConnectorLaunch) {
 			v.Admission.Policy.Capabilities = []authority.Capability{authority.List}
 		},
-		"approval": func(v *capability.ConnectorLaunch) {
+		"approval": func(v *capabilityport.ConnectorLaunch) {
 			v.Approval.Workspaces = append([]authority.ApprovedWorkspace(nil), v.Approval.Workspaces...)
 			v.Approval.Workspaces[0].Root = "/other"
 		},
-		"profile": func(v *capability.ConnectorLaunch) { v.Host.ProfileID = "different-profile" },
+		"profile": func(v *capabilityport.ConnectorLaunch) { v.Host.ProfileID = "different-profile" },
 	} {
 		input := connectorInput(f)
 		change(&input)
@@ -645,7 +768,11 @@ func reopen(t *testing.T, f *stateFixture) {
 }
 
 // newGrant is the owner of the connector's participant over the fixture's Store as it is now.
-func newGrant(f stateFixture) (*grant.Capability, error) {
+func newGrant(f stateFixture) (*grantcap.Capability, error) {
 	store := f.store
-	return grant.New(grant.Deps{Store: NewPublication(func() Held { return store }), ProfileID: testBinding.ProfileID, Clock: f.clock})
+	return grantcap.New(grantcap.Deps{
+		Store:     NewPublication(func() Held { return store }),
+		ProfileID: testBinding.ProfileID,
+		Clock:     f.clock,
+	})
 }

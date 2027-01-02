@@ -11,12 +11,27 @@ import (
 )
 
 func TestAttemptRetainsTheOnlyResult(t *testing.T) {
-	b := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", RelativePath: "note", RequestDigest: strings.Repeat("a", 64)}
+	b := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		WorkspaceID:   "work",
+		RelativePath:  "note",
+		RequestDigest: strings.Repeat("a", 64),
+	}
 	prepared, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	completed, err := prepared.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: b.RelativePath, AfterSHA256: strings.Repeat("b", 64)})
+	completed, err := prepared.Complete(mutation.Receipt{
+		Operation:    mutation.WriteKind,
+		RelativePath: b.RelativePath,
+		AfterSHA256:  strings.Repeat("b", 64),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +99,22 @@ func TestAttemptFencesALostClaim(t *testing.T) {
 // These are classified observations, with no filesystem effects.
 func TestTerminalRequiresEvidenceOfTheOriginalVersion(t *testing.T) {
 	before, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	op := mutation.Remove{RelativePath: "note", ExpectedSHA256: before}
-	record, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", RelativePath: "note", RequestDigest: before})
+	op := mutation.Remove{
+		RelativePath:   "note",
+		ExpectedSHA256: before,
+	}
+	record, err := mutation.NewPrepared(mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		WorkspaceID:   "work",
+		RelativePath:  "note",
+		RequestDigest: before,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +131,11 @@ func TestTerminalRequiresEvidenceOfTheOriginalVersion(t *testing.T) {
 	} {
 		var receipt *mutation.Receipt
 		if tc.hash != nil {
-			receipt = &mutation.Receipt{Operation: op.Kind(), RelativePath: op.Path(), BeforeSHA256: tc.hash}
+			receipt = &mutation.Receipt{
+				Operation:    op.Kind(),
+				RelativePath: op.Path(),
+				BeforeSHA256: tc.hash,
+			}
 		}
 		got, err := Terminal(*record, op, receipt, tc.err)
 		if err != nil || got.Phase() != tc.want {

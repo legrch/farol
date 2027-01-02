@@ -33,7 +33,11 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 
 	// The owner inspects what was approved, through the desktop's own pipe.
 	listing := data[wire.ComputerSettingsListResponse](t, "ComputerSettingsListResponse",
-		e.ok("computer.settings.list", wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: fx.folder, RelativePath: "."}, ""))
+		e.ok("computer.settings.list", wire.ComputerSettingsListRequest{
+			Publication:  publication,
+			WorkspaceId:  fx.folder,
+			RelativePath: ".",
+		}, ""))
 	if listing.Root.Path != fx.workspace || !strings.Contains(string(listing.Entries), `"notes.md"`) {
 		t.Fatalf("owner listing: %+v %s", listing.Root, listing.Entries)
 	}
@@ -41,7 +45,10 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 	c := e.connect()
 	c.discover()
 	list := data[wire.ComputerListResponse](t, "ComputerListResponse",
-		c.ok("computer.workspace.list", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "."}), ""))
+		c.ok("computer.workspace.list", c.target(map[string]any{
+			"workspaceId":  fx.folder,
+			"relativePath": ".",
+		}), ""))
 	entries := string(list.Entries)
 	for _, name := range []string{`"notes.md"`, `"docs/"`} {
 		if !strings.Contains(entries, name) {
@@ -54,7 +61,11 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 	if got := c.read("notes.md"); got.Text != notes {
 		t.Fatalf("read: %q", got.Text)
 	}
-	search := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": ".", "pattern": "needle"}), "")
+	search := c.ok("computer.workspace.search", c.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": ".",
+		"pattern":      "needle",
+	}), "")
 	found := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse", search)
 	if matched := string(found.Matches); !strings.Contains(matched, "notes.md") {
 		t.Fatalf("search: %s", search.Data)
@@ -68,13 +79,25 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 	reads := []string{"private/token.txt", "leak.txt", "linked/other.txt", "../second/other.txt", "../outside/plain.txt"}
 	codes := []string{}
 	for _, relative := range reads {
-		codes = append(codes, c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": relative}), ""))
+		codes = append(codes, c.refused("computer.workspace.read", c.target(map[string]any{
+			"workspaceId":  fx.folder,
+			"relativePath": relative,
+		}), ""))
 	}
 	codes = append(codes,
-		c.refused("computer.workspace.list", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "linked"}), ""),
-		c.refused("computer.workspace.list", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "private"}), ""),
+		c.refused("computer.workspace.list", c.target(map[string]any{
+			"workspaceId":  fx.folder,
+			"relativePath": "linked",
+		}), ""),
+		c.refused("computer.workspace.list", c.target(map[string]any{
+			"workspaceId":  fx.folder,
+			"relativePath": "private",
+		}), ""),
 		// A second folder is no workspace of this execution.
-		c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": "00000000-0000-4000-8000-0000000000a2", "relativePath": "other.txt"}), ""))
+		c.refused("computer.workspace.read", c.target(map[string]any{
+			"workspaceId":  "00000000-0000-4000-8000-0000000000a2",
+			"relativePath": "other.txt",
+		}), ""))
 	if slices.Contains(codes, "") {
 		t.Fatalf("a refusal without a code: %q", codes)
 	}
@@ -103,7 +126,11 @@ func TestAFolderTakenAwayIsReadByNoConnector(t *testing.T) {
 	if got := c.read("status.txt"); got.Text != before {
 		t.Fatalf("read: %q", got.Text)
 	}
-	listing := wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: fx.folder, RelativePath: "."}
+	listing := wire.ComputerSettingsListRequest{
+		Publication:  publication,
+		WorkspaceId:  fx.folder,
+		RelativePath: ".",
+	}
 	e.ok("computer.settings.list", listing, "")
 
 	watching := c.start("computer.member.observe", wire.Empty{}, "")
@@ -112,7 +139,10 @@ func TestAFolderTakenAwayIsReadByNoConnector(t *testing.T) {
 		t.Fatalf("the MCP process's watch: %s %s", seen.Status, value(seen.Code))
 	}
 	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
-	c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	c.refused("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "status.txt",
+	}), "")
 	made := e.changed(e.outcome(taking))
 	if made.Status != "done" || !made.Stopped || made.State.Publication == nil || *made.State.Publication == publication {
 		t.Fatalf("the change: %s %s, stopped %t, %+v", made.Status, value(made.Code), made.Stopped, made.State.Publication)

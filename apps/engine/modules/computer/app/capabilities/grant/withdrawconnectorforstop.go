@@ -3,7 +3,7 @@ package grant
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // The one-shot original Stop withdrawal is bound by Store to its durable
@@ -12,5 +12,8 @@ func (r *Capability) WithdrawConnectorForStop(ctx context.Context, parentID, id 
 	if r == nil || r.store == nil {
 		return unavailable()
 	}
-	return r.store.WithdrawOriginalStopParticipant(ctx, repo.WithdrawOriginalStopParticipantParams{ParentID: parentID, ParticipantID: id})
+	return r.store.WithdrawOriginalStopParticipant(ctx, repoport.WithdrawOriginalStopParticipantParams{
+		ParentID:      parentID,
+		ParticipantID: id,
+	})
 }

@@ -27,16 +27,23 @@ const (
 )
 
 type ExecutionEvent struct {
-	RunID, DispatchID, EventID, StreamID                  string
-	Generation, SourceSequence, Sequence, TimestampMillis uint64
-	Kind                                                  EventKind
-	ReportedLifecycle                                     Lifecycle
-	Source                                                EvidenceSource
-	Reference                                             Reference
-	ItemID                                                string
-	HasExitCode                                           bool
-	ExitCode                                              int
-	PlanSteps, CompletedSteps                             uint16
+	RunID             string
+	DispatchID        string
+	EventID           string
+	StreamID          string
+	Generation        uint64
+	SourceSequence    uint64
+	Sequence          uint64
+	TimestampMillis   uint64
+	Kind              EventKind
+	ReportedLifecycle Lifecycle
+	Source            EvidenceSource
+	Reference         Reference
+	ItemID            string
+	HasExitCode       bool
+	ExitCode          int
+	PlanSteps         uint16
+	CompletedSteps    uint16
 }
 
 func (e ExecutionEvent) Valid(provider Provider) bool {
@@ -65,10 +72,12 @@ func (e ExecutionEvent) Valid(provider Provider) bool {
 }
 
 type EventLog struct {
-	StreamID                             string
-	Generation, LastSource, LastSequence uint64
-	SourceGap                            bool
-	Events                               []ExecutionEvent
+	StreamID     string
+	Generation   uint64
+	LastSource   uint64
+	LastSequence uint64
+	SourceGap    bool
+	Events       []ExecutionEvent
 }
 
 func (l EventLog) Valid(run, dispatch string, provider Provider, ref Reference) bool {

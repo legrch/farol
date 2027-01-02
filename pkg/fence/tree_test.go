@@ -64,7 +64,13 @@ func TestTreeEndsWhatAFinishedCommandLeft(t *testing.T) {
 }
 
 func TestParentOf(t *testing.T) {
-	for stat, want := range map[string]int{"12 (bash) S 7 12 12 0": 7, "12 (a) b (c) S 1 2) R 9 1": 9, "12 (x)": 0, "nothing": 0, "12 (x) S y": 0} {
+	for stat, want := range map[string]int{
+		"12 (bash) S 7 12 12 0":     7,
+		"12 (a) b (c) S 1 2) R 9 1": 9,
+		"12 (x)":                    0,
+		"nothing":                   0,
+		"12 (x) S y":                0,
+	} {
 		got, ok := parentOf(stat)
 		if got != want || ok != (want != 0) {
 			t.Error(stat, got, ok)

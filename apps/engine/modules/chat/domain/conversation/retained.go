@@ -73,7 +73,11 @@ func newRecord(operationID string, address *string, updatedAt string) (Record, b
 	if at, err := time.ParseInLocation(stamp, updatedAt, time.UTC); err != nil || at.Format(stamp) != updatedAt {
 		return Record{}, false
 	}
-	record := Record{State: RecordUnresolved, OperationID: operationID, UpdatedAt: updatedAt}
+	record := Record{
+		State:       RecordUnresolved,
+		OperationID: operationID,
+		UpdatedAt:   updatedAt,
+	}
 	if address != nil {
 		kept, ok := Address(*address)
 		if !ok {

@@ -12,7 +12,9 @@ func stamp(at time.Time) string {
 }
 
 var statuses = map[Status]connector.RecordStatus{
-	Done: connector.RecordDone, Refused: connector.RecordRefused, Unknown: connector.RecordUnknown,
+	Done:    connector.RecordDone,
+	Refused: connector.RecordRefused,
+	Unknown: connector.RecordUnknown,
 }
 
 // recorded is the owner's answer as a neighbour keeps it, with what a credential
@@ -22,5 +24,10 @@ func (o Outcome) recorded() connector.Recorded {
 	if !known {
 		status = connector.RecordUnknown
 	}
-	return connector.Recorded{Status: status, Code: o.Code, Document: o.Document, SourceChanged: o.SourceChanged}
+	return connector.Recorded{
+		Status:        status,
+		Code:          o.Code,
+		Document:      o.Document,
+		SourceChanged: o.SourceChanged,
+	}
 }

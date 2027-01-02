@@ -47,13 +47,18 @@ type table struct {
 		File        *string
 	}
 	Loads []struct {
-		Name, Text, Mode, Kind string
-		Code                   *string
-		Record                 *struct {
-			Schema             int
-			State, OperationID string
-			ConversationURL    *string `json:"conversationUrl"`
-			Reason, UpdatedAt  *string
+		Name   string
+		Text   string
+		Mode   string
+		Kind   string
+		Code   *string
+		Record *struct {
+			Schema          int
+			State           string
+			OperationID     string
+			ConversationURL *string `json:"conversationUrl"`
+			Reason          *string
+			UpdatedAt       *string
 		}
 	}
 }
@@ -126,7 +131,10 @@ func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 	if record, err := restarted.Load(ctx); err != nil || record == nil || *record != want {
 		t.Fatal(record, err)
 	}
-	for path, mode := range map[string]os.FileMode{records(r): 0o700, filepath.Join(records(r), name): 0o600} {
+	for path, mode := range map[string]os.FileMode{
+		records(r):                      0o700,
+		filepath.Join(records(r), name): 0o600,
+	} {
 		info, err := os.Stat(path)
 		if err != nil || info.Mode().Perm() != mode {
 			t.Error(path, info.Mode(), err)

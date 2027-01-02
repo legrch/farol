@@ -22,7 +22,10 @@ func TestVerifyAdmitsOnlyTheSelectedCanonicalFile(t *testing.T) {
 	must(t, err)
 	file := filepath.Join(directory, "tunnel-client")
 	must(t, os.WriteFile(file, []byte("#!/bin/sh\n"), 0o755))
-	selected := tunnel.Executable{Path: file, SHA256: digestOf(t, file)}
+	selected := tunnel.Executable{
+		Path:   file,
+		SHA256: digestOf(t, file),
+	}
 	s := &Client{}
 	must(t, s.Verify(context.Background(), selected))
 
@@ -33,7 +36,10 @@ func TestVerifyAdmitsOnlyTheSelectedCanonicalFile(t *testing.T) {
 		}
 	}
 	with := func(path, digest string) tunnel.Executable {
-		return tunnel.Executable{Path: path, SHA256: digest}
+		return tunnel.Executable{
+			Path:   path,
+			SHA256: digest,
+		}
 	}
 	refuse("short digest", with(file, "a"), errSelectionInvalid)
 	refuse("upper digest", with(file, strings.ToUpper(selected.SHA256)), errSelectionInvalid)
@@ -52,7 +58,11 @@ func TestVerifyAdmitsOnlyTheSelectedCanonicalFile(t *testing.T) {
 	pipe := filepath.Join(directory, "pipe")
 	must(t, syscall.Mkfifo(pipe, 0o700))
 	refuse("pipe", with(pipe, selected.SHA256), errExecutableUnsafe)
-	for name, mode := range map[string]os.FileMode{"not executable": 0o600, "group writable": 0o775, "world writable": 0o757} {
+	for name, mode := range map[string]os.FileMode{
+		"not executable": 0o600,
+		"group writable": 0o775,
+		"world writable": 0o757,
+	} {
 		must(t, os.Chmod(file, mode))
 		refuse(name, selected, errExecutableUnsafe)
 	}

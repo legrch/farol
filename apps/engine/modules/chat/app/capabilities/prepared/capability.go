@@ -12,9 +12,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -35,12 +35,12 @@ type Deps struct {
 	// Gate is held for one whole command, its ledger step included, and let go
 	// while files are copied: see Prepare.
 	Gate   owner.Gate
-	Ledger capability.Ledger
+	Ledger capabilityport.Ledger
 	// Saved keeps the conversation a finished task leaves.
-	Saved capability.Retainer
-	Files repo.Staging
-	Clock client.Clock
-	Log   client.Log
+	Saved capabilityport.Retainer
+	Files repoport.Staging
+	Clock clientport.Clock
+	Log   clientport.Log
 }
 
 // reservation is the one copy under way, from before its first read until its
@@ -72,7 +72,7 @@ func New(parts Deps) (*Capability, error) {
 	return &Capability{parts: parts}, nil
 }
 
-var _ capability.Prepared = (*Capability)(nil)
+var _ capabilityport.Prepared = (*Capability)(nil)
 
 // lock takes the gate for a command that is still wanted.
 func (c *Capability) lock(ctx context.Context) (unlock func(), err error) {
@@ -110,18 +110,21 @@ func (c *Capability) preparing() bool {
 }
 
 // cancel gives up the task of one valid operation ID. The gate is held.
-func (c *Capability) cancel(ctx context.Context, id string, keepRecord bool) *capability.PreparedCancellation {
+func (c *Capability) cancel(ctx context.Context, id string, keepRecord bool) *capabilityport.PreparedCancellation {
 	// A copy under way cannot be deleted from under its own writing: nothing of
 	// it is held or recorded, and its files go when it ends.
 	if c.pending != nil && c.pending.id == id {
 		c.pending.abandoned = true
-		return &capability.PreparedCancellation{Removed: true}
+		return &capabilityport.PreparedCancellation{Removed: true}
 	}
 	if c.held == nil || c.held.ID() != id {
-		return &capability.PreparedCancellation{Removed: c.removed(ctx, id)}
+		return &capabilityport.PreparedCancellation{Removed: c.removed(ctx, id)}
 	}
 	removed, err := c.forget(ctx, keepRecord)
-	return &capability.PreparedCancellation{Removed: removed, Discard: err}
+	return &capabilityport.PreparedCancellation{
+		Removed: removed,
+		Discard: err,
+	}
 }
 
 // forget ends the held task, if there is one. It is gone also where its record

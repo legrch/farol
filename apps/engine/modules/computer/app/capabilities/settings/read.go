@@ -40,5 +40,9 @@ func (s *Capability) Read(ctx context.Context, scope settings.Scope) *Reading {
 	case err != nil:
 		return &Reading{Status: "unsupported"}
 	}
-	return &Reading{Status: "ok", Snapshot: snapshot, Folders: settings.FolderChecks(current)}
+	return &Reading{
+		Status:   "ok",
+		Snapshot: snapshot,
+		Folders:  settings.FolderChecks(current),
+	}
 }

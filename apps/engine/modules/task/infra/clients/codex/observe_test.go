@@ -13,7 +13,15 @@ import (
 func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 	// A completed turn that gives no one final answer within the client's bounds
 	// has ended all the same.
-	unreadable := map[string]bool{"no-final": true, "duplicate-final": true, "non-final": true, "oversized-result": true, "oversized-page": true, "unending-items": true, "deferred-final": true}
+	unreadable := map[string]bool{
+		"no-final":         true,
+		"duplicate-final":  true,
+		"non-final":        true,
+		"oversized-result": true,
+		"oversized-page":   true,
+		"unending-items":   true,
+		"deferred-final":   true,
+	}
 	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "text-not-a-string", "oversized-result", "oversized-page", "unending-items", "deferred-final"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
@@ -64,7 +72,15 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 					case "no-final":
 						m["data"] = []any{}
 					case "duplicate-final":
-						m["data"] = append(rows, map[string]any{"turnId": "turn-exact", "item": map[string]any{"id": "second-final", "type": "agentMessage", "phase": "final_answer", "text": "ambiguous"}})
+						m["data"] = append(rows, map[string]any{
+							"turnId": "turn-exact",
+							"item": map[string]any{
+								"id":    "second-final",
+								"type":  "agentMessage",
+								"phase": "final_answer",
+								"text":  "ambiguous",
+							},
+						})
 					case "wrong-item-turn":
 						row["turnId"] = "other-turn"
 					case "non-final":
@@ -82,7 +98,10 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 					case "unending-items":
 						itemPages++
 						page := strconv.Itoa(itemPages)
-						row["item"] = map[string]any{"id": "item-" + page, "type": "reasoning"}
+						row["item"] = map[string]any{
+							"id":   "item-" + page,
+							"type": "reasoning",
+						}
 						m["nextCursor"] = "page-" + page
 					}
 				}

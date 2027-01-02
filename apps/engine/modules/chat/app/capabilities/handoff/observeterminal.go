@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -61,7 +61,10 @@ func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparat
 	if err != nil {
 		return nil, err
 	}
-	step, err := s.store.Prepare(ctx, repo.HandoffParams{PriorDigest: h.Digest, Record: handoff.CopyRecord(r)})
+	step, err := s.store.Prepare(ctx, repoport.HandoffParams{
+		PriorDigest: h.Digest,
+		Record:      handoff.CopyRecord(r),
+	})
 	if err != nil || ctx.Err() != nil || step == nil {
 		s.markUnknown(ctx)
 		if step != nil {
@@ -69,14 +72,20 @@ func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparat
 		}
 		return nil, domain.ErrHandoffUnknown
 	}
-	return &preparation{service: s, step: step, head: h, record: r, want: want}, nil
+	return &preparation{
+		service: s,
+		step:    step,
+		head:    h,
+		record:  r,
+		want:    want,
+	}, nil
 }
 
 // preparation holds the store's provisional Terminated step to the same reply
 // checks as every other publication.
 type preparation struct {
 	service *Capability
-	step    repo.HandoffPreparation
+	step    repoport.HandoffPreparation
 	head    *handoff.Head
 	record  handoff.Record
 	want    [32]byte

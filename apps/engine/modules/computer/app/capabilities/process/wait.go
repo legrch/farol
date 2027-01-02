@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -42,7 +42,7 @@ func (s *live) Wait(ctx context.Context) error {
 		return fail("PROCESS_COMPLETION_UNAVAILABLE", false)
 	}
 	s.completionAttempted, s.completionPending, s.completionOwner = true, true, selected
-	notification, ok := selected.child.(client.ChildCompletion)
+	notification, ok := selected.child.(clientport.ChildCompletion)
 	if !ok {
 		s.completionPending = false
 		s.completionFailure = fail("PROCESS_COMPLETION_UNAVAILABLE", false)
@@ -77,7 +77,7 @@ func (s *live) Wait(ctx context.Context) error {
 // A comparable child identity is required to detect replacement even if another
 // child reports the same handle. Production children are retained pointers.
 type ownedSelection struct {
-	child     client.Child
+	child     clientport.Child
 	handle    string
 	intent    process.Intent
 	connector process.ConnectorScope
@@ -86,7 +86,7 @@ type ownedSelection struct {
 // A boundary implementation may contain an uncomparable dynamic value or an
 // invalid receiver. Keep recovery confined to this pure identity/handle check;
 // unverifiable ownership fails closed before lifecycle or output calls.
-func sameOwnedChild(child, original client.Child, handle string) (same bool) {
+func sameOwnedChild(child, original clientport.Child, handle string) (same bool) {
 	defer func() {
 		if recover() != nil {
 			same = false
@@ -127,7 +127,12 @@ func (s *live) ownedSelectionLocked() (*ownedSelection, error) {
 		s.uncertain = true
 		return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
 	}
-	selected := &ownedSelection{child: s.child, handle: s.handle, intent: s.intent, connector: s.connector}
+	selected := &ownedSelection{
+		child:     s.child,
+		handle:    s.handle,
+		intent:    s.intent,
+		connector: s.connector,
+	}
 	if err := s.ownedCurrentLocked(selected); err != nil {
 		return nil, err
 	}

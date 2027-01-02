@@ -10,28 +10,33 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 type publisher struct {
 	err  error
-	seen []evidence.PublishCommand
+	seen []evidencesvc.PublishCommand
 }
 
-func (p *publisher) Publish(_ context.Context, cmd evidence.PublishCommand) (*evidence.PublishResult, error) {
+func (p *publisher) Publish(_ context.Context, cmd evidencesvc.PublishCommand) (*evidencesvc.PublishResult, error) {
 	p.seen = append(p.seen, cmd)
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &evidence.PublishResult{FileName: "support.json", Bytes: 7, SHA256: strings.Repeat("c", 64)}, nil
+	return &evidencesvc.PublishResult{
+		FileName: "support.json",
+		Bytes:    7,
+		SHA256:   strings.Repeat("c", 64),
+	}, nil
 }
 
 // served are the methods over p, opened as boot does.
@@ -52,7 +57,11 @@ func call(t *testing.T, methods map[string]envelope.Method, operation string, ra
 	if len(methods) != 1 || !method.Concurrent || !wire.RequiresOperationID("computer.support.export") {
 		t.Fatal(methods)
 	}
-	out, err := method.Handle(t.Context(), envelope.Request{RequestID: "r", OperationID: operation, Body: raw})
+	out, err := method.Handle(t.Context(), envelope.Request{
+		RequestID:   "r",
+		OperationID: operation,
+		Body:        raw,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +78,12 @@ func once() func(string) error {
 func unwritten(t *testing.T) (Publisher, []byte, func()) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "support.json")
-	real := evidence.New(evidence.Deps{Log: evidence.Unread{}, Settings: evidence.Unread{}, Files: evidencerepo.Repo{}, Timers: clock.System{}})
+	real := evidencesvc.New(evidencesvc.Deps{
+		Log:      evidencesvc.Unread{},
+		Settings: evidencesvc.Unread{},
+		Files:    evidencerepo.Repo{},
+		Timers:   clock.System{},
+	})
 	raw := body(func(in map[string]any) { in["target"] = target })
 	return real, raw, func() {
 		t.Helper()
@@ -89,7 +103,11 @@ func spent(t *testing.T, methods map[string]envelope.Method, operation string, r
 
 func TestOnlyAComposedLaunchHasAServer(t *testing.T) {
 	composed, absent := new(struct{}), (*struct{})(nil)
-	for name, got := range map[string]*Server{"no settings": Where(absent, func() *Server { return New(&publisher{}) }), "no report": Where(composed, nil), "no server": Where(composed, func() *Server { return nil })} {
+	for name, got := range map[string]*Server{
+		"no settings": Where(absent, func() *Server { return New(&publisher{}) }),
+		"no report":   Where(composed, nil),
+		"no server":   Where(composed, func() *Server { return nil }),
+	} {
 		if got != nil {
 			t.Fatal(name, got)
 		}
@@ -132,7 +150,10 @@ func TestACallerThatLeftWritesNothing(t *testing.T) {
 	leave()
 	for _, each := range []Publisher{p, real} {
 		methods := served(t, each, once())
-		out, err := methods["computer.support.export"].Handle(gone, envelope.Request{OperationID: "operation", Body: raw})
+		out, err := methods["computer.support.export"].Handle(gone, envelope.Request{
+			OperationID: "operation",
+			Body:        raw,
+		})
 		if err != nil || out.Status != "unknown" || out.Code != codeUnknown || out.Data != nil {
 			t.Fatal(out, err)
 		}

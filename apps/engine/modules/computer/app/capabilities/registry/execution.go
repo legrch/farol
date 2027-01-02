@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
@@ -37,24 +37,29 @@ func (a *attempt) changes() bool {
 }
 
 // Effect names what the call may leave behind.
-func (a *attempt) Effect() capability.ToolEffect {
+func (a *attempt) Effect() capabilityport.ToolEffect {
 	id := a.operationID
 	if a.tool.Kind == catalogue.Input {
 		id = a.input.Text("inputOperationId")
 	}
-	return capability.ToolEffect{Effect: a.tool.Kind.Effect(), Changes: a.changes(), Family: string(a.tool.Kind), OperationID: id}
+	return capabilityport.ToolEffect{
+		Effect:      a.tool.Kind.Effect(),
+		Changes:     a.changes(),
+		Family:      string(a.tool.Kind),
+		OperationID: id,
+	}
 }
 
 // tried is the call in one attempt. Work that nobody waits for any more keeps an
 // attempt of its own.
-func (a *attempt) tried(attempt capability.ToolAttempt) *attempt {
+func (a *attempt) tried(attempt capabilityport.ToolAttempt) *attempt {
 	one := *a
 	one.resent, one.over = attempt.Resent, attempt.Over
 	return &one
 }
 
 // Run asks the engine and says what came of it.
-func (a *attempt) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
+func (a *attempt) Run(ctx context.Context, attempt capabilityport.ToolAttempt) *document.Object {
 	answer := outcome.Explain(a.tool.Name, a.tool.Kind, a.tried(attempt).ask(ctx), a.input.Flag("write"), attempt.Resent)
 	if reason := a.registry.offer.ShellRefusal; reason != "" && answer.Text("status") == "ok" && (a.tool.Name == "computer_connection_status" || a.tool.Name == "computer_workspace_catalogue") {
 		return answer.With("message", outcome.CommandsUnavailable(reason))
@@ -63,13 +68,13 @@ func (a *attempt) Run(ctx context.Context, attempt capability.ToolAttempt) *docu
 }
 
 // Fail is an answer that no engine gave.
-func (a *attempt) Fail(attempt capability.ToolAttempt, status, code string) *document.Object {
+func (a *attempt) Fail(attempt capabilityport.ToolAttempt, status, code string) *document.Object {
 	return a.tried(attempt).failure(status, code)
 }
 
 // Finish names the workspace of a Read only refusal, records the end of the call
 // and takes out what the caller sent itself.
-func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, answer *document.Object) *document.Object {
+func (a *attempt) Finish(ctx context.Context, attempt capabilityport.ToolAttempt, answer *document.Object) *document.Object {
 	if a.tool.Kind.Effect() && answer.Text("status") == "refused" && answer.Text("refusalReason") == "workspace_read_only" {
 		answer = answer.With("message", outcome.ReadOnly(a.workspace(ctx), a.tool.Name == "computer_workspace_remove", attempt.Resent))
 	}
@@ -82,8 +87,12 @@ func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, an
 }
 
 // recorded is what the log is told of a call that begins.
-func (a *attempt) recorded() client.LogCall {
-	call := client.LogCall{Source: string(a.registry.source), Kind: a.tool.Name, Target: a.target()}
+func (a *attempt) recorded() clientport.LogCall {
+	call := clientport.LogCall{
+		Source: string(a.registry.source),
+		Kind:   a.tool.Name,
+		Target: a.target(),
+	}
 	switch a.tool.Family {
 	case catalogue.Tasks:
 		call.RequestID = a.id
@@ -108,8 +117,8 @@ func (a *attempt) recorded() client.LogCall {
 }
 
 // target is what the call names itself.
-func (a *attempt) target() client.JournalTarget {
-	target := client.JournalTarget{WorkspaceID: a.input.Text("workspaceId"),
+func (a *attempt) target() clientport.JournalTarget {
+	target := clientport.JournalTarget{WorkspaceID: a.input.Text("workspaceId"),
 		RelativePath: a.input.Text("relativePath") + a.input.Text("relativeDirectory") + a.input.Text("relativeCwd")}
 	if words := strings.FieldsFunc(a.input.Text("command"), codec.Blank); len(words) > 0 && word.MatchString(words[0]) {
 		target.Command = words[0]
@@ -119,8 +128,8 @@ func (a *attempt) target() client.JournalTarget {
 
 // started is the target of the command that the call names, where this
 // connection started it.
-func (a *attempt) started() client.JournalTarget {
-	target := client.JournalTarget{Unstarted: true}
+func (a *attempt) started() clientport.JournalTarget {
+	target := clientport.JournalTarget{Unstarted: true}
 	a.registry.locked(func(starts *ledger[start]) {
 		if known := starts.get(a.operationID); known != nil && (known.handle == "" || known.handle == a.input.Text("handle")) {
 			target = known.target
@@ -144,7 +153,10 @@ func (a *attempt) workspace(ctx context.Context) string {
 
 // failure is an answer that no engine gave, with its words.
 func (a *attempt) failure(status, code string) *document.Object {
-	answer := a.answer(a.id, false, response.Verdict{Status: status, Code: code})
+	answer := a.answer(a.id, false, response.Verdict{
+		Status: status,
+		Code:   code,
+	})
 	return outcome.Explain(a.tool.Name, a.tool.Kind, answer, false, a.resent)
 }
 

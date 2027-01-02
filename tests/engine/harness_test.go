@@ -92,8 +92,13 @@ func run(m *testing.M) int {
 // fixture is one machine: a private profile, a HOME, the desktop's state
 // directory and the folders the owner may approve.
 type fixture struct {
-	root, profile, home, state, workspace string
-	device, inode                         uint64
+	root      string
+	profile   string
+	home      string
+	state     string
+	workspace string
+	device    uint64
+	inode     uint64
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
@@ -184,7 +189,12 @@ type peer struct {
 }
 
 func newPeer(t *testing.T, send io.Writer, receive io.Reader) *peer {
-	p := &peer{t: t, send: send, responses: make(chan wire.Response, 64), pending: map[string]wire.Response{}}
+	p := &peer{
+		t:         t,
+		send:      send,
+		responses: make(chan wire.Response, 64),
+		pending:   map[string]wire.Response{},
+	}
 	go func() {
 		defer close(p.responses)
 		for {
@@ -210,7 +220,15 @@ func (p *peer) start(method string, body any, operation string) string {
 	id := "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(p.count)
 	raw, err := json.Marshal(body)
 	must(p.t, err)
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: p.ctx, Body: raw}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context: p.ctx,
+			Body:    raw,
+		},
+	}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}
@@ -368,7 +386,11 @@ func (fx *fixture) start(t *testing.T) *engine {
 // engine before it answers only once that one is gone.
 func (fx *fixture) launch(t *testing.T) *engine {
 	t.Helper()
-	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
+	e := &engine{
+		fx:     fx,
+		stderr: &bytes.Buffer{},
+		exited: make(chan struct{}),
+	}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
 	e.command = fx.serve(lifetime)
@@ -419,7 +441,12 @@ func watched(t *testing.T, e *engine) {
 }
 
 func greeting() wire.Handshake {
-	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
+	return wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       buildID,
+		ProfileId:     profileID,
+	}
 }
 
 // hello completes the handshake of a launched engine.
@@ -451,7 +478,10 @@ func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
 	t.Helper()
 	handoff := prepared.HandoffId
 	acknowledged := data[wire.CoreRetirementAcknowledged](t, "CoreRetirementAcknowledged",
-		e.ok("core.retirement.ack", wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+handoff))
+		e.ok("core.retirement.ack", wire.CoreRetirementACK{
+			HandoffId:     handoff,
+			ReceiptDigest: prepared.ReceiptDigest,
+		}, "ack-"+handoff))
 	e.end(t)
 	if t.Failed() {
 		t.Fatal("no clean exit to record")
@@ -464,8 +494,15 @@ func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
 // the one reply line comes back and is confirmed on descriptor 3.
 func (e *engine) record(t *testing.T, acknowledged wire.CoreRetirementAcknowledged) {
 	t.Helper()
-	observation, err := json.Marshal(wire.CoreTerminalObservation{HandoffId: acknowledged.HandoffId, ReceiptDigest: acknowledged.ReceiptDigest,
-		AckDigest: acknowledged.AckDigest, BackendGeneration: e.ctx.BackendGeneration, HostLifetimeId: e.lifetime, ChildLaunchId: e.lifetime + "-1", ExitCode: "0"})
+	observation, err := json.Marshal(wire.CoreTerminalObservation{
+		HandoffId:         acknowledged.HandoffId,
+		ReceiptDigest:     acknowledged.ReceiptDigest,
+		AckDigest:         acknowledged.AckDigest,
+		BackendGeneration: e.ctx.BackendGeneration,
+		HostLifetimeId:    e.lifetime,
+		ChildLaunchId:     e.lifetime + "-1",
+		ExitCode:          "0",
+	})
 	must(t, err)
 	receive, confirm, err := os.Pipe()
 	must(t, err)
@@ -527,7 +564,10 @@ func (e *engine) end(t *testing.T) {
 	default:
 		if !t.Failed() {
 			closing := true
-			e.call("operation.log.flush", wire.OperationLogFlushRequest{Writer: "desktop", Closing: &closing}, "")
+			e.call("operation.log.flush", wire.OperationLogFlushRequest{
+				Writer:  "desktop",
+				Closing: &closing,
+			}, "")
 		}
 	}
 }
@@ -556,8 +596,11 @@ func (e *engine) change(operation, kind string, input any) (wire.SettingsDocumen
 	e.t.Helper()
 	raw, err := json.Marshal(input)
 	must(e.t, err)
-	return e.document(e.ok("computer.settings.document.change", wire.SettingsDocumentChange{Kind: kind,
-		Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: string(raw)}, operation))
+	return e.document(e.ok("computer.settings.document.change", wire.SettingsDocumentChange{
+		Kind:  kind,
+		Now:   time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		Input: string(raw),
+	}, operation))
 }
 
 func (e *engine) document(outcome wire.Outcome) (wire.SettingsDocumentState, []byte) {
@@ -589,18 +632,35 @@ func (e *engine) approve(folder, access string, excluded ...string) wire.Compute
 	e.push(e.fx.standIn(e.t), false)
 	root, label := folder, "Project"
 	made := e.authority("approve", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
+		Add: &wire.ComputerAuthorityAdd{
+			Access: &access,
+			Picked: &wire.FolderPicked{
+				Answer: "chosen",
+				Root:   &root,
+				Label:  &label,
+				Identity: &wire.FolderRootIdentity{
+					Device: strconv.FormatUint(device, 10),
+					Inode:  strconv.FormatUint(inode, 10),
+				},
+			},
+		}})
 	e.fx.folder = value(made.WorkspaceId)
 	if len(excluded) > 0 {
 		paths := []string{}
 		for _, relative := range excluded {
 			paths = append(paths, filepath.Join(folder, relative))
 		}
-		input, err := json.Marshal(map[string]any{"workspaceId": e.fx.folder, "excludedPaths": paths})
+		input, err := json.Marshal(map[string]any{
+			"workspaceId":   e.fx.folder,
+			"excludedPaths": paths,
+		})
 		must(e.t, err)
 		made = e.authority("exclude", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-exclusions","workspaceId":"` + e.fx.folder + `"}`,
-			Change: &wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-12-23T00:00:00.000Z", Input: string(input)}})
+			Change: &wire.SettingsDocumentChange{
+				Kind:  "exclude",
+				Now:   "2026-12-23T00:00:00.000Z",
+				Input: string(input),
+			}})
 	}
 	if made.State.Served != "granted" || made.State.Publication == nil {
 		e.t.Fatalf("the approval was not published: %s %+v", made.State.Served, made.State.Publication)
@@ -666,7 +726,9 @@ func (e *engine) attaches() (*connector, string) {
 	}
 	raw, err := os.ReadFile(contracts[len(contracts)-1])
 	must(e.t, err)
-	var launch struct{ Opened json.RawMessage }
+	var launch struct {
+		Opened json.RawMessage
+	}
 	must(e.t, json.Unmarshal(raw, &launch))
 	must(e.t, wire.Validate("ComputerConnectorOpened", launch.Opened))
 	var opened wire.ComputerConnectorOpened
@@ -679,7 +741,10 @@ func (e *engine) attaches() (*connector, string) {
 	e.t.Cleanup(func() { _ = stream.Close() })
 	// The hello is read on this goroutine; the peer bounds what follows.
 	must(e.t, stream.SetDeadline(time.Now().Add(answerBound)))
-	hello, err := json.Marshal(wire.ComputerConnectorHello{Binding: opened.Endpoint.Binding, Token: opened.Endpoint.Token})
+	hello, err := json.Marshal(wire.ComputerConnectorHello{
+		Binding: opened.Endpoint.Binding,
+		Token:   opened.Endpoint.Token,
+	})
 	must(e.t, err)
 	must(e.t, ipc.WriteFrame(stream, hello))
 	reply, err := ipc.ReadFrame(stream)
@@ -690,8 +755,18 @@ func (e *engine) attaches() (*connector, string) {
 		e.t.Fatalf("the socket answered another binding: %+v", binding)
 	}
 	must(e.t, stream.SetDeadline(time.Time{}))
-	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, folder: e.fx.folder, stream: stream}
-	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
+	c := &connector{
+		peer:   newPeer(e.t, stream, stream),
+		opened: opened,
+		folder: e.fx.folder,
+		stream: stream,
+	}
+	shake := c.ok("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       binding.BuildId,
+		ProfileId:     binding.ProfileId,
+	}, "")
 	c.ctx = &shake.Context
 	c.identity = data[wire.Identity](e.t, "Identity", shake)
 	// Nothing is served before the connection has joined.
@@ -711,8 +786,16 @@ func (c *connector) callID() string {
 // requests carry flattened.
 func (c *connector) target(extra map[string]any) map[string]any {
 	execution := c.opened.Execution
-	body := map[string]any{"ownerId": execution.OwnerId, "sessionId": execution.SessionId, "taskId": execution.TaskId, "taskEpoch": execution.TaskEpoch,
-		"participantId": execution.ParticipantId, "turnId": execution.TurnId, "generation": execution.Generation, "callId": c.callID()}
+	body := map[string]any{
+		"ownerId":       execution.OwnerId,
+		"sessionId":     execution.SessionId,
+		"taskId":        execution.TaskId,
+		"taskEpoch":     execution.TaskEpoch,
+		"participantId": execution.ParticipantId,
+		"turnId":        execution.TurnId,
+		"generation":    execution.Generation,
+		"callId":        c.callID(),
+	}
 	for key, value := range extra {
 		body[key] = value
 	}
@@ -724,26 +807,43 @@ func (c *connector) target(extra map[string]any) map[string]any {
 func (c *connector) discover() {
 	c.t.Helper()
 	c.ok("computer.workspace.catalogue", c.target(nil), "")
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": c.folder, "relativeDirectory": "."}), "")
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{
+		"workspaceId":       c.folder,
+		"relativeDirectory": ".",
+	}), "")
 }
 
 func (c *connector) read(relative string) wire.ComputerReadResponse {
 	c.t.Helper()
 	return data[wire.ComputerReadResponse](c.t, "ComputerReadResponse",
-		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": relative}), ""))
+		c.ok("computer.workspace.read", c.target(map[string]any{
+			"workspaceId":  c.folder,
+			"relativePath": relative,
+		}), ""))
 }
 
 // edit is one exact-hash replacement.
 func (c *connector) edit(relative, digest, old, replacement string) wire.ComputerConnectorEdit {
-	return wire.ComputerConnectorEdit{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: c.folder, RelativePath: relative,
-		ExpectedSHA256: digest, Edits: []wire.ComputerTextEdit{{OldText: old, NewText: replacement}}}
+	return wire.ComputerConnectorEdit{
+		Execution:      c.opened.Execution,
+		CallId:         c.callID(),
+		WorkspaceId:    c.folder,
+		RelativePath:   relative,
+		ExpectedSHA256: digest,
+		Edits:          []wire.ComputerTextEdit{{OldText: old, NewText: replacement}},
+	}
 }
 
 // receipt reads what became of an earlier operation.
 func (c *connector) receipt(operation, relative string) wire.Outcome {
 	c.t.Helper()
-	return c.call("computer.workspace.mutation.read", wire.ComputerConnectorMutationRead{Execution: c.opened.Execution, CallId: c.callID(),
-		OperationId: operation, WorkspaceId: c.folder, RelativePath: relative}, "")
+	return c.call("computer.workspace.mutation.read", wire.ComputerConnectorMutationRead{
+		Execution:    c.opened.Execution,
+		CallId:       c.callID(),
+		OperationId:  operation,
+		WorkspaceId:  c.folder,
+		RelativePath: relative,
+	}, "")
 }
 
 // close is the owner's Stop of the connector.

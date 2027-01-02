@@ -5,13 +5,19 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 // attempted is the admission of one command of the harness's slot.
-func attempted(h *harness, operation string) capability.CommandAttempt {
-	return capability.CommandAttempt{OperationID: operation, Participant: "participant", Generation: 4, Owner: h.slot, End: func() {}}
+func attempted(h *harness, operation string) capabilityport.CommandAttempt {
+	return capabilityport.CommandAttempt{
+		OperationID: operation,
+		Participant: "participant",
+		Generation:  4,
+		Owner:       h.slot,
+		End:         func() {},
+	}
 }
 
 func TestBeginAdmitsOnceAndFinishesARefusedClaim(t *testing.T) {

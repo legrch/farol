@@ -7,7 +7,12 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 // out, so a report without them reads as it always has.
 func (f Facts) found() []document.Pair {
 	var out []document.Pair
-	add := func(key string, value any) { out = append(out, document.Pair{Key: key, Value: value}) }
+	add := func(key string, value any) {
+		out = append(out, document.Pair{
+			Key:   key,
+			Value: value,
+		})
+	}
 	if f.OSVersion != nil {
 		add("system", object("osVersion", *f.OSVersion))
 	}

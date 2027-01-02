@@ -12,15 +12,38 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 	s.deps.Observed = func(string) { t.Fatal("unchanged identity") }
 	generation := uint64(9)
 	for _, row := range []struct {
-		step                 access.Step
-		kind, command, input string
+		step    access.Step
+		kind    string
+		command string
+		input   string
 	}{
-		{access.Step{Kind: "access", WorkspaceID: "w", Value: "write"}, "access", "computer.update-access", `{"workspaceId":"w","access":"write"}`},
-		{access.Step{Kind: "policy", Value: ""}, "policy", "computer.update-file-policy", `{"filePolicy":""}`},
-		{access.Step{Kind: "policy", Value: "approved-roots-v1"}, "policy", "computer.update-file-policy", `{"filePolicy":"approved-roots-v1"}`},
-		{access.Step{Kind: "commands", Value: "workspace"}, "commands", "computer.update-commands", `{"commands":"workspace"}`},
-		{access.Step{Kind: "git", WorkspaceID: "w", Value: "false"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":false}`},
-		{access.Step{Kind: "git", WorkspaceID: "w", Value: "true"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":true}`},
+		{access.Step{
+			Kind:        "access",
+			WorkspaceID: "w",
+			Value:       "write",
+		}, "access", "computer.update-access", `{"workspaceId":"w","access":"write"}`},
+		{access.Step{
+			Kind:  "policy",
+			Value: "",
+		}, "policy", "computer.update-file-policy", `{"filePolicy":""}`},
+		{access.Step{
+			Kind:  "policy",
+			Value: "approved-roots-v1",
+		}, "policy", "computer.update-file-policy", `{"filePolicy":"approved-roots-v1"}`},
+		{access.Step{
+			Kind:  "commands",
+			Value: "workspace",
+		}, "commands", "computer.update-commands", `{"commands":"workspace"}`},
+		{access.Step{
+			Kind:        "git",
+			WorkspaceID: "w",
+			Value:       "false",
+		}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":false}`},
+		{access.Step{
+			Kind:        "git",
+			WorkspaceID: "w",
+			Value:       "true",
+		}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":true}`},
 	} {
 		row.step.Generation = &generation
 		asked, ok := s.request(row.step)
@@ -32,19 +55,35 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		}
 	}
 	revision := uint64(12)
-	full, ok := s.request(access.Step{Kind: "commands", Value: "full", Generation: &generation, Revision: &revision})
+	full, ok := s.request(access.Step{
+		Kind:       "commands",
+		Value:      "full",
+		Generation: &generation,
+		Revision:   &revision,
+	})
 	if !ok || full.Change.Revision != &revision || full.Change.Generation != &generation || full.Change.ReduceOnly {
 		t.Fatal("lost the conditions of Full access")
 	}
-	withdraw, ok := s.request(access.Step{Kind: "commands", Value: "workspace"})
+	withdraw, ok := s.request(access.Step{
+		Kind:  "commands",
+		Value: "workspace",
+	})
 	if !ok || !withdraw.Change.ReduceOnly || withdraw.Change.Generation != nil {
 		t.Fatal("an unbound withdrawal could become a grant")
 	}
 	ctx := context.Background()
-	if got := s.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c", Generation: &generation}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {
+	if got := s.ApplyGuide(ctx, access.Step{
+		Kind:        "verify",
+		WorkspaceID: "w",
+		CheckID:     "c",
+		Generation:  &generation,
+	}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {
 		t.Fatal(got, w.verified)
 	}
-	if got := s.ApplyGuide(ctx, access.Step{Kind: "commands", Value: "workspace"}); got.Status != "unknown" || got.Code != "LOST" {
+	if got := s.ApplyGuide(ctx, access.Step{
+		Kind:  "commands",
+		Value: "workspace",
+	}); got.Status != "unknown" || got.Code != "LOST" {
 		t.Fatal(got)
 	}
 	for _, step := range []access.Step{{Kind: "git", Value: "yes"}, {Kind: "start"}} {

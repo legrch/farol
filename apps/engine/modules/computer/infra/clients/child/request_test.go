@@ -12,12 +12,18 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
-	facts := client.HostFacts{Home: "/home", Tunnel: &tunnel.Executable{Path: "/client", SHA256: strings.Repeat("a", 64)}}
+	facts := clientport.HostFacts{
+		Home: "/home",
+		Tunnel: &tunnel.Executable{
+			Path:   "/client",
+			SHA256: strings.Repeat("a", 64),
+		},
+	}
 	engine, said := connected(t, "serving", facts)
 	ctx := within(t)
 	if err := engine.Connect(ctx); err != nil {
@@ -38,7 +44,10 @@ func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
 	temp, _ := json.Marshal(filepath.Clean(os.TempDir()))
 	paths := fmt.Sprintf(`"resources":{"executable":%s,"directory":%s,"home":"/home","temp":%s`, executable, directory, temp)
 	clientField := `,"client":{"path":"/client","sha256":"` + strings.Repeat("a", 64) + `"}}`
-	want := []struct{ method, body string }{
+	want := []struct {
+		method string
+		body   string
+	}{
 		{"task.registry.open", `{}`},
 		{"task.context.recover", `{}`},
 		{"computer.settings.document.publish", `{}`},
@@ -65,7 +74,7 @@ func TestFactsThatAreNotTakenFail(t *testing.T) {
 	if _, err := engine.Greet(within(t)); err != nil {
 		t.Fatal(err)
 	}
-	if err := engine.Tell(within(t), client.HostFacts{Home: "/home"}); err == nil || failure.Of(err) != failure.Unknown {
+	if err := engine.Tell(within(t), clientport.HostFacts{Home: "/home"}); err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }

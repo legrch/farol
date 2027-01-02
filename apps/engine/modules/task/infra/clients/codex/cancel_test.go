@@ -15,17 +15,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func interruptQualification(s Selection) InterruptQualification {
-	return InterruptQualification{Selection: s, Witness: InterruptSchemaWitness{Kind: InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
+	return InterruptQualification{
+		Selection: s,
+		Witness: InterruptSchemaWitness{
+			Kind:             InterruptSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("f", 64),
+		},
+	}
 }
 
-func cancelDispatch(s Selection, id string) client.Dispatch {
+func cancelDispatch(s Selection, id string) clientport.Dispatch {
 	d := messageDispatch(s, id)
 	d.Intent.Action, d.Message = task.Cancel, ""
 	return d
@@ -44,7 +52,14 @@ func newCancelFixture(t *testing.T) (*Client, *pipeFixture) {
 	f := &pipeFixture{selection: s}
 	f.valid.Store(true)
 	f.handle = func(q fixtureRequest) (any, bool) { return cancelResponse(f, q) }
-	c, err := New(Options{Selection: s, Interrupt: interruptQualification(s), Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+	c, err := New(Options{
+		Selection:       s,
+		Interrupt:       interruptQualification(s),
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,10 +68,10 @@ func newCancelFixture(t *testing.T) (*Client, *pipeFixture) {
 }
 
 // requireNoCancelRetry holds that uncertainty stops every later mutation.
-func requireNoCancelRetry(t *testing.T, c *Client, f *pipeFixture, d client.Dispatch) {
+func requireNoCancelRetry(t *testing.T, c *Client, f *pipeFixture, d clientport.Dispatch) {
 	t.Helper()
 	interrupts, launches := len(f.seen("turn/interrupt")), f.launches.Load()
-	for _, next := range []client.Dispatch{d, cancelDispatch(c.selection, "new-after-unknown")} {
+	for _, next := range []clientport.Dispatch{d, cancelDispatch(c.selection, "new-after-unknown")} {
 		r, err := c.Cancel(context.Background(), next, func(task.Reference) error { t.Error("replay callback"); return nil })
 		if err != nil || r.State != task.Uncertain || r.Reference != d.Intent.Expected || r.CancelRequested {
 			t.Fatalf("uncertainty fence lost: %+v %v", r, err)
@@ -74,7 +89,13 @@ func requireNoCancelRetry(t *testing.T, c *Client, f *pipeFixture, d client.Disp
 
 func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 	// A task started through a connector has no initiating conversation.
-	for name, origin := range map[string]task.Parent{"parent": {ThreadID: "initiator", TurnID: "initiator-turn"}, "parentless": {}} {
+	for name, origin := range map[string]task.Parent{
+		"parent": {
+			ThreadID: "initiator",
+			TurnID:   "initiator-turn",
+		},
+		"parentless": {},
+	} {
 		t.Run(name, func(t *testing.T) {
 			c, f := newCancelFixture(t)
 			d := cancelDispatch(c.selection, "cancel-exact")
@@ -82,12 +103,21 @@ func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 			var checked []task.Intent
 			c.dispatchRecheck = func(_ context.Context, i task.Intent) error { checked = append(checked, i); return nil }
 			caps, err := c.Supports(context.Background(), c.selection.Binding)
-			if err != nil || caps != (task.Capabilities{Create: true, Message: true, Cancel: true}) || len(checked) != 0 {
+			if err != nil || caps != (task.Capabilities{
+				Create:  true,
+				Message: true,
+				Cancel:  true,
+			}) || len(checked) != 0 {
 				t.Fatalf("cancel capabilities: %+v %v", caps, err)
 			}
 			var refs []task.Reference
 			r, err := c.Dispatch(context.Background(), d, func(ref task.Reference) error { refs = append(refs, ref); return nil })
-			if err != nil || r != (task.Receipt{State: task.Known, Reference: completeRef(), Lifecycle: task.Running, CancelRequested: true}) || !reflect.DeepEqual(refs, []task.Reference{completeRef()}) {
+			if err != nil || r != (task.Receipt{
+				State:           task.Known,
+				Reference:       completeRef(),
+				Lifecycle:       task.Running,
+				CancelRequested: true,
+			}) || !reflect.DeepEqual(refs, []task.Reference{completeRef()}) {
 				t.Fatalf("interrupt ACK: %+v %v refs %+v", r, err, refs)
 			}
 			sent := f.seen("turn/interrupt")
@@ -234,9 +264,18 @@ func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *test
 // that is still listed so did not, for the named one began after it, and refusing over
 // it would refuse every press. Where the order is not proven no age is known.
 func TestSourceOnlyCancelWeighsAnotherRunningTurnByItsAge(t *testing.T) {
-	own := map[string]any{"id": "turn-exact", "status": "inProgress"}
-	other := map[string]any{"id": "another-turn", "status": "inProgress"}
-	unreadable := map[string]any{"id": "another-turn", "status": "of a later Codex"}
+	own := map[string]any{
+		"id":     "turn-exact",
+		"status": "inProgress",
+	}
+	other := map[string]any{
+		"id":     "another-turn",
+		"status": "inProgress",
+	}
+	unreadable := map[string]any{
+		"id":     "another-turn",
+		"status": "of a later Codex",
+	}
 	for name, tc := range map[string]struct {
 		pages   [][]any
 		ordered bool
@@ -265,7 +304,10 @@ func TestSourceOnlyCancelWeighsAnotherRunningTurnByItsAge(t *testing.T) {
 				} else if len(tc.pages) > 1 {
 					more = "more"
 				}
-				return map[string]any{"data": tc.pages[page], "nextCursor": more}, false
+				return map[string]any{
+					"data":       tc.pages[page],
+					"nextCursor": more,
+				}, false
 			}
 			r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "weighed-stop"), func(task.Reference) error { return nil })
 			if err != nil || len(f.seen("turn/interrupt")) != tc.sent || (r.State == task.Known) != (tc.sent == 1) || tc.sent == 0 && r.Code != "CODEX_ACTIVE_TURN_REQUIRED" {
@@ -293,7 +335,13 @@ func TestSourceOnlyCancelUncertaintyFencesEveryMutation(t *testing.T) {
 					if q.method != "turn/interrupt" {
 						return nil
 					}
-					raw, _ := json.Marshal(map[string]any{"id": q.id, "error": map[string]any{"code": -32600, "message": "no active turn"}})
+					raw, _ := json.Marshal(map[string]any{
+						"id": q.id,
+						"error": map[string]any{
+							"code":    -32600,
+							"message": "no active turn",
+						},
+					})
 					if err := fixtureSend(conn, 1, raw); err != nil {
 						return err
 					}
@@ -382,7 +430,10 @@ func TestSourceOnlyCancelCannotBypassMutationWriteGuard(t *testing.T) {
 	if _, err := c.Supports(context.Background(), c.selection.Binding); err != nil {
 		t.Fatal(err)
 	}
-	_, err := c.connection.request(context.Background(), "turn/interrupt", map[string]any{"threadId": "thread-exact", "turnId": "turn-exact"})
+	_, err := c.connection.request(context.Background(), "turn/interrupt", map[string]any{
+		"threadId": "thread-exact",
+		"turnId":   "turn-exact",
+	})
 	if !errors.Is(err, domain.ErrUnsupported) || len(f.seen("turn/interrupt")) != 0 {
 		t.Fatal("unguarded raw interrupt permitted", err)
 	}
@@ -461,7 +512,13 @@ func TestSourceOnlyCancelUnqualifiedIsRefusedWithoutHost(t *testing.T) {
 func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 	s := testSelection()
 	options := func(q InterruptQualification) Options {
-		return Options{Selection: s, Interrupt: q, Boundary: &pipeFixture{selection: s}, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
+		return Options{
+			Selection: s,
+			Interrupt: q,
+			Boundary:  &pipeFixture{selection: s},
+			Now:       time.Now,
+			Recheck:   func(context.Context, task.Binding) error { return nil },
+		}
 	}
 	if _, err := New(options(interruptQualification(s))); err != nil {
 		t.Fatal(err)
@@ -535,7 +592,13 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 		// The reader takes a second notice only once it has handled the first.
 		_ = sendEvent(vendor, "thread/status/changed", map[string]any{})
 	}}
-	stopped, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()})
+	stopped, err := service.Apply(ctx, capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: "stop",
+		TaskID:      "task-exact",
+		DispatchID:  "create",
+		Expected:    completeRef(),
+	})
 	if err != nil || !ended || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(ended, stopped, err)
 	}
@@ -571,7 +634,13 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
-	stop := capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()}
+	stop := capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: "stop",
+		TaskID:      "task-exact",
+		DispatchID:  "create",
+		Expected:    completeRef(),
+	}
 	stopped, err := service.Apply(ctx, stop)
 	if err != nil || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(stopped, err)

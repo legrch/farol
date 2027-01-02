@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -12,15 +12,19 @@ import (
 )
 
 var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
-	Response: "ChatTaskPrepared", Ended: left[wire.ChatTaskPrepare],
+	Response: "ChatTaskPrepared",
+	Ended:    left[wire.ChatTaskPrepare],
 }
 
 // Prepare is the one call that takes the selected paths. It runs beside the
 // other methods, so that none of them waits for a disk.
 func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.TaskPrepared, error) {
-	command := task.PrepareCommand{
-		ID: in.GetOperationId(), Kind: operation.Kind(in.GetKind()),
-		Workspace: in.GetWorkspaceId(), Shown: in.GetShownId(), Facts: facts(in.GetFacts()),
+	command := tasksvc.PrepareCommand{
+		ID:        in.GetOperationId(),
+		Kind:      operation.Kind(in.GetKind()),
+		Workspace: in.GetWorkspaceId(),
+		Shown:     in.GetShownId(),
+		Facts:     facts(in.GetFacts()),
 	}
 	for _, selected := range in.GetPaths() {
 		command.Paths = append(command.Paths, selected.GetPath())
@@ -30,5 +34,8 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.T
 		return nil, err
 	}
 	expires, _ := clock.Stamp(answer.Until)
-	return &chatv1.TaskPrepared{ExpiresAt: expires, Files: files(answer.Files)}, nil
+	return &chatv1.TaskPrepared{
+		ExpiresAt: expires,
+		Files:     files(answer.Files),
+	}, nil
 }

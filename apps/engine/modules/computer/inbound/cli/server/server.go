@@ -19,10 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/netgex/command"
+
+	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // Name is the exact first argument that selects the command.
@@ -40,30 +41,33 @@ const (
 const flushWithin = time.Second
 
 // New returns the command for a launch contract or a local Claude client.
-func New(opener *dispatch.Capability) command.Command {
-	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		// A client that is gone fails a write; it does not end the process
-		// before it has left the engine.
-		defer pipe.BrokenPipeIsAnError()()
-		if len(args) == 2 && args[0] == "--local" && args[1] == "claude" {
-			return Local(opener, in, out, diagnostics)
-		}
-		if len(args) != 2 || args[0] != "--launch-contract" ||
-			args[1] == "" || args[1] == "--local" || args[1] == "--launch-contract" {
-			_, _ = io.WriteString(diagnostics, wordsUnstarted)
-			return 1
-		}
-		session, err := opener.Open(context.Background(), args[1])
-		if err != nil {
-			_, _ = io.WriteString(diagnostics, wordsUnstarted)
-			return 1
-		}
-		// Each signal ends the server once; again it ends the process.
-		ended := make(chan struct{}, 2)
-		defer once(syscall.SIGINT, ended)()
-		defer once(syscall.SIGTERM, ended)()
-		return serve(session, ended, in, out, diagnostics)
-	}}
+func New(opener *dispatchcap.Capability) command.Command {
+	return command.Command{
+		Name: Name,
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			// A client that is gone fails a write; it does not end the process
+			// before it has left the engine.
+			defer pipe.BrokenPipeIsAnError()()
+			if len(args) == 2 && args[0] == "--local" && args[1] == "claude" {
+				return Local(opener, in, out, diagnostics)
+			}
+			if len(args) != 2 || args[0] != "--launch-contract" ||
+				args[1] == "" || args[1] == "--local" || args[1] == "--launch-contract" {
+				_, _ = io.WriteString(diagnostics, wordsUnstarted)
+				return 1
+			}
+			session, err := opener.Open(context.Background(), args[1])
+			if err != nil {
+				_, _ = io.WriteString(diagnostics, wordsUnstarted)
+				return 1
+			}
+			// Each signal ends the server once; again it ends the process.
+			ended := make(chan struct{}, 2)
+			defer once(syscall.SIGINT, ended)()
+			defer once(syscall.SIGTERM, ended)()
+			return serve(session, ended, in, out, diagnostics)
+		},
+	}
 }
 
 // once passes one signal on and then restores what the signal did before.
@@ -86,7 +90,7 @@ func once(wanted os.Signal, ended chan<- struct{}) (stop func()) {
 
 // server is one client's connection.
 type server struct {
-	session     *dispatch.Session
+	session     *dispatchcap.Session
 	unavailable bool
 	queue       *queue
 	diagnostics io.Writer
@@ -96,21 +100,31 @@ type server struct {
 	// closed drops every further message.
 	closed bool
 	// calls are the latest calls by request ID, waiting those not yet started.
-	calls    map[string]*dispatch.Call
+	calls    map[string]*dispatchcap.Call
 	waiting  []func()
 	handlers sync.WaitGroup
 }
 
-func serve(session *dispatch.Session, signalled <-chan struct{}, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
-	s := &server{session: session, diagnostics: diagnostics, calls: map[string]*dispatch.Call{}}
+func serve(session *dispatchcap.Session, signalled <-chan struct{}, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
+	s := &server{
+		session:     session,
+		diagnostics: diagnostics,
+		calls:       map[string]*dispatchcap.Call{},
+	}
 	full := make(chan struct{})
 	// Put runs under the server's lock, so this takes none.
 	s.queue = newQueue(out, s.broken, func() {
 		s.trouble()
 		close(full)
 	})
-	s.protocol = &protocol{schemas: newSchemas(), listed: string(session.Tools()),
-		send: func(line string, lost func()) { s.queue.put([]byte(line), lost) }, trouble: s.trouble, call: s.call, cancel: s.cancel}
+	s.protocol = &protocol{
+		schemas: newSchemas(),
+		listed:  string(session.Tools()),
+		send:    func(line string, lost func()) { s.queue.put([]byte(line), lost) },
+		trouble: s.trouble,
+		call:    s.call,
+		cancel:  s.cancel,
+	}
 	drained := make(chan struct{})
 	go s.read(newReader(in, maximumLine), drained)
 	select {
@@ -226,9 +240,9 @@ func (s *server) call(id, name string, arguments []byte, current bool) {
 		switch {
 		case call.Cancelled():
 			call.Undelivered()
-		case errors.Is(err, capability.ErrUnknownTool):
+		case errors.Is(err, capabilityport.ErrUnknownTool):
 			s.protocol.fail(id, invalidParams, "Tool "+name+" not found", "", call.Undelivered)
-		case errors.Is(err, capability.ErrArguments):
+		case errors.Is(err, capabilityport.ErrArguments):
 			s.protocol.fail(id, invalidParams, "Invalid tools/call request: the arguments are not a JSON object", "", call.Undelivered)
 		case err != nil:
 			s.protocol.fail(id, internalError, "Internal error", "", call.Undelivered)

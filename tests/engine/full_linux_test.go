@@ -16,7 +16,10 @@ import (
 // its disk fills here: a write over it fails EFBIG.
 func (e *engine) fills(t *testing.T, size uint64) {
 	t.Helper()
-	must(t, unix.Prlimit(e.command.Process.Pid, unix.RLIMIT_FSIZE, &unix.Rlimit{Cur: size, Max: unix.RLIM_INFINITY}, nil))
+	must(t, unix.Prlimit(e.command.Process.Pid, unix.RLIMIT_FSIZE, &unix.Rlimit{
+		Cur: size,
+		Max: unix.RLIM_INFINITY,
+	}, nil))
 }
 
 // A Stop on a full disk leaves its marker cut short. It stands as a Stop: a
@@ -24,14 +27,20 @@ func (e *engine) fills(t *testing.T, size uint64) {
 // order, and the start ends the marker.
 func TestAStopCutShortByAFullDiskEnds(t *testing.T) {
 	t.Parallel()
-	for name, startsFirst := range map[string]bool{"start first": true, "take away first": false} {
+	for name, startsFirst := range map[string]bool{
+		"start first":     true,
+		"take away first": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx, e, client := serving(t)
 			marker := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "mcp-lifecycle", "stopping")
 			e.fills(t, 0)
 			until := soon(answerBound)
-			e.await(e.start("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop-full"))
+			e.await(e.start("computer.connector.stop", wire.ComputerConnectorStop{
+				Kind:           "owner",
+				DeadlineMillis: &until,
+			}, "stop-full"))
 			// The Access Store is left unread after its failed write.
 			e.kill(t)
 			if raw, err := os.ReadFile(marker); err != nil || len(raw) != 0 {

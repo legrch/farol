@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -37,11 +37,11 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 		t.Fatal("an expired route is a way", got)
 	}
 	live := source.current
-	for name, change := range map[string]func(*publication.Current){
-		"withdrawing": func(c *publication.Current) { c.Withdrawing = true },
-		"withdrawn":   func(c *publication.Current) { c.Revision++ },
-		"unknown":     func(c *publication.Current) { c.Unknown = true },
-		"exhausted":   func(c *publication.Current) { c.Exhausted = true },
+	for name, change := range map[string]func(*publicationpeer.Current){
+		"withdrawing": func(c *publicationpeer.Current) { c.Withdrawing = true },
+		"withdrawn":   func(c *publicationpeer.Current) { c.Revision++ },
+		"unknown":     func(c *publicationpeer.Current) { c.Unknown = true },
+		"exhausted":   func(c *publicationpeer.Current) { c.Exhausted = true },
 	} {
 		source.current = live
 		change(&source.current)
@@ -50,7 +50,7 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 			t.Error(name, got, err, scratch.opens)
 		}
 	}
-	source.current = publication.Current{Revision: 4}
+	source.current = publicationpeer.Current{Revision: 4}
 	scratch.opens = 0
 	if got, err := way.Owner(ctx, binding); got != nil || err != domain.ErrUnavailable || scratch.opens != 0 {
 		t.Fatal("a withdrawn route is a way", got, err, scratch.opens)

@@ -1,7 +1,7 @@
 package client
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -14,13 +14,17 @@ type ConnectorRecoveryOrigin struct {
 	Publication identity.Publication
 	OwnerID     string
 	ComputerID  string
-	Ledger      repo.ConnectorLedger
+	Ledger      repoport.ConnectorLedger
 }
 
 // ConnectorIdentity is the exact identity of this backend lifetime as an Open
 // reads it: build, profile, backend generation, owner and computer.
 type ConnectorIdentity struct {
-	BuildID, ProfileID, BackendGeneration, OwnerID, ComputerID string
+	BuildID           string
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	ComputerID        string
 }
 
 // ConnectorComposition is what trusted composition selected for connector
@@ -28,8 +32,10 @@ type ConnectorIdentity struct {
 // shell producer is composed with it, and Foreign when the composed ledger
 // belongs to another root, which refuses every Open.
 type ConnectorComposition struct {
-	Write, Shell, Foreign bool
-	ShellRefusal          domain.NativeRefusalReason
+	Write        bool
+	Shell        bool
+	Foreign      bool
+	ShellRefusal domain.NativeRefusalReason
 }
 
 // ConnectorHome reports this backend lifetime's identity, composition and
@@ -38,7 +44,7 @@ type ConnectorComposition struct {
 type ConnectorHome interface {
 	Identity() ConnectorIdentity
 	Composition() ConnectorComposition
-	Ledger() repo.ConnectorLedger
+	Ledger() repoport.ConnectorLedger
 }
 
 // IDs mints fresh opaque identifiers.

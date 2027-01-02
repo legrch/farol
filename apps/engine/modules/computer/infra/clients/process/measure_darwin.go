@@ -51,17 +51,23 @@ func (darwinLaunchFilesystem) pinExecutable(ctx context.Context, pin ExecutableP
 		return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	before, err := file.Stat()
-	held := &darwinExecutableMeasurement{file: file, selected: pin, original: before, ownerUID: os.Geteuid(), named: func(path string) (os.FileInfo, error) {
-		physical, err := platformDescriptorPath(file.Fd())
-		if err != nil || physical != path {
-			return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
-		}
-		resolved, err := filepath.EvalSymlinks(path)
-		if err != nil || resolved != path {
-			return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
-		}
-		return os.Lstat(path)
-	}}
+	held := &darwinExecutableMeasurement{
+		file:     file,
+		selected: pin,
+		original: before,
+		ownerUID: os.Geteuid(),
+		named: func(path string) (os.FileInfo, error) {
+			physical, err := platformDescriptorPath(file.Fd())
+			if err != nil || physical != path {
+				return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
+			}
+			resolved, err := filepath.EvalSymlinks(path)
+			if err != nil || resolved != path {
+				return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
+			}
+			return os.Lstat(path)
+		},
+	}
 	// Return partial ownership even on error; retainLaunchFiles closes it.
 	if err != nil {
 		return held, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
@@ -153,7 +159,9 @@ func (darwinLaunchFilesystem) openDirectory(path string) (directoryPin, error) {
 	return root.openDirectory(strings.TrimPrefix(path, "/"))
 }
 
-type darwinDirectoryPin struct{ *os.File }
+type darwinDirectoryPin struct {
+	*os.File
+}
 
 func (d *darwinDirectoryPin) inspect(path string) (directoryFacts, error) {
 	info, err := d.Stat()
@@ -165,7 +173,10 @@ func (d *darwinDirectoryPin) inspect(path string) (directoryFacts, error) {
 	if !ok {
 		return directoryFacts{}, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
-	return directoryFacts{authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(uint64(stat.Ino), 10)}, info.Mode(), int(stat.Uid)}, nil
+	return directoryFacts{authority.RootIdentity{
+		Device: strconv.FormatUint(uint64(stat.Dev), 10),
+		Inode:  strconv.FormatUint(uint64(stat.Ino), 10),
+	}, info.Mode(), int(stat.Uid)}, nil
 }
 
 // Open each component relative to the retained directory without following

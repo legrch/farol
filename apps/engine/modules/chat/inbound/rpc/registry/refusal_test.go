@@ -6,16 +6,17 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 	for _, c := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
-		{registry.ErrUnavailable, "refused", "TASK_STATE_UNAVAILABLE"},
+		{registrysvc.ErrUnavailable, "refused", "TASK_STATE_UNAVAILABLE"},
 		{failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE"), "unavailable", "TASK_STATE_UNAVAILABLE"},
 		{failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE"), "refused", "TASK_ROUTE_UNAVAILABLE"},
 		{failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS"), "refused", "TASK_OPERATION_IN_PROGRESS"},

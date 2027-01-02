@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -60,8 +60,9 @@ func TestOfTwoPreparationsOneIsHeld(t *testing.T) {
 // held preview that was not sent and that the desktop no longer names.
 func TestAPreviewTheDesktopNoLongerNamesIsGivenUp(t *testing.T) {
 	for name, row := range map[string]struct {
-		held, next preview
-		steps      []string
+		held  preview
+		next  preview
+		steps []string
 	}{
 		"read-only for read-only":   {readonly(one), readonly(other), nil},
 		"read-only for attachment":  {readonly(one), attach(other), []string{"stage", "prepare"}},
@@ -196,7 +197,10 @@ func TestThePreviewAndPageCannotRewriteTheHeldQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := preview.Files[0]
-	preview.Files[0] = task.File{Name: "other", Bytes: 100}
+	preview.Files[0] = task.File{
+		Name:  "other",
+		Bytes: 100,
+	}
 	page, err := submit(s)
 	if err != nil || !page.Granted || page.Files[0] != original || page.Message != task.Compose([]task.File{original}) {
 		t.Fatal(page, err)
@@ -217,11 +221,13 @@ func TestThePreviewAndPageCannotRewriteTheHeldQuestion(t *testing.T) {
 // ends the wait for it.
 type slow struct {
 	*effects
-	reading, release, removal chan struct{}
-	ring                      func()
+	reading chan struct{}
+	release chan struct{}
+	removal chan struct{}
+	ring    func()
 }
 
-func (s *slow) Stage(ctx context.Context, p repo.StageParams) ([]task.File, error) {
+func (s *slow) Stage(ctx context.Context, p repoport.StageParams) ([]task.File, error) {
 	s.reading <- struct{}{}
 	<-s.release
 	return s.effects.Stage(ctx, p)
@@ -233,7 +239,7 @@ func (s *slow) Remove(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *slow) After(_ time.Duration, run func()) client.Alarm {
+func (s *slow) After(_ time.Duration, run func()) clientport.Alarm {
 	s.ring = run
 	return unarmed{}
 }
@@ -241,8 +247,20 @@ func (s *slow) After(_ time.Duration, run func()) client.Alarm {
 func stalled(t *testing.T) (*Capability, *slow) {
 	t.Helper()
 	_, e := started(t)
-	held := &slow{effects: e, reading: make(chan struct{}, 1), release: make(chan struct{}), removal: make(chan struct{}, 8)}
-	s, err := New(Deps{Gate: &sync.Mutex{}, Ledger: held, Saved: keeper{held.effects}, Files: held, Clock: held, Log: held})
+	held := &slow{
+		effects: e,
+		reading: make(chan struct{}, 1),
+		release: make(chan struct{}),
+		removal: make(chan struct{}, 8),
+	}
+	s, err := New(Deps{
+		Gate:   &sync.Mutex{},
+		Ledger: held,
+		Saved:  keeper{held.effects},
+		Files:  held,
+		Clock:  held,
+		Log:    held,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,8 +323,18 @@ func TestASlowCopyHoldsNoOtherCommand(t *testing.T) {
 		t.Fatal(got)
 	}
 	for cmd, want := range map[*preview]error{
-		{ID: other, Kind: operation.Attachment, Facts: facts(), Paths: []string{"/picked/b.txt"}}: domain.ErrAttachmentPending,
-		{ID: other, Kind: operation.Readonly, Workspace: "w", Facts: facts()}:                     domain.ErrReadPending,
+		{
+			ID:    other,
+			Kind:  operation.Attachment,
+			Facts: facts(),
+			Paths: []string{"/picked/b.txt"},
+		}: domain.ErrAttachmentPending,
+		{
+			ID:        other,
+			Kind:      operation.Readonly,
+			Workspace: "w",
+			Facts:     facts(),
+		}: domain.ErrReadPending,
 	} {
 		if err := promptly(t, func() error { _, err := prepare(ctx, s, *cmd); return err }); err != want {
 			t.Fatal(err, want)
@@ -322,7 +350,7 @@ func TestASlowCopyHoldsNoOtherCommand(t *testing.T) {
 func TestACancelDuringTheCopyLeavesNothing(t *testing.T) {
 	s, held := stalled(t)
 	ended := begun(t, ctx, s, held)
-	var cancelled *capability.PreparedCancellation
+	var cancelled *capabilityport.PreparedCancellation
 	if err := promptly(t, func() (err error) {
 		cancelled, err = s.Cancel(ctx, one, false)
 		return err

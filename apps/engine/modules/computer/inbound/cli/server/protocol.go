@@ -228,7 +228,10 @@ func (m message) claims() bool {
 	return claimed
 }
 
-type envelopeIssue struct{ key, problem string }
+type envelopeIssue struct {
+	key     string
+	problem string
+}
 
 // envelopeIssues are the missing keys, then what is wrong inside the others.
 func (p *protocol) envelopeIssues(m message) (issues []envelopeIssue) {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -45,9 +45,17 @@ type pipe struct {
 func served(t *testing.T, methods map[string]envelope.Method) *pipe {
 	t.Helper()
 	methods["computer.workspace.list"] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{}`),
+		}, nil
 	}}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "build",
+		ProfileID:  "profile",
+		Generation: "backend",
+		Methods:    methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +63,11 @@ func served(t *testing.T, methods map[string]envelope.Method) *pipe {
 	answers, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(context.Background(), in, out) }()
-	p := &pipe{t: t, in: client, out: make(chan wire.Response, 8)}
+	p := &pipe{
+		t:   t,
+		in:  client,
+		out: make(chan wire.Response, 8),
+	}
 	go func() {
 		defer close(p.out)
 		for {
@@ -75,7 +87,12 @@ func served(t *testing.T, methods map[string]envelope.Method) *pipe {
 			t.Error(err)
 		}
 	})
-	p.send("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"})
+	p.send("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       "build",
+		ProfileId:     "profile",
+	})
 	hello := p.next()
 	p.wire = &hello.Result.Context
 	return p
@@ -89,7 +106,12 @@ func (p *pipe) send(method string, body any) string {
 	if p.wire != nil {
 		params["context"] = *p.wire
 	}
-	raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	raw, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"method":  method,
+		"params":  params,
+	})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -147,7 +169,11 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 		"socket": func(l opened) map[string]envelope.Method { return l.SocketFor(identity.ChatGPT, nil) },
 	} {
 		t.Run(side, func(t *testing.T) {
-			store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+			store := blocked{
+				memory:  &memory{},
+				entered: make(chan struct{}, 4),
+				release: make(chan struct{}),
+			}
 			log := openedWith(t, composed(store))
 			log.bound(50 * time.Millisecond)
 			client := served(t, methods(log))
@@ -184,7 +210,11 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 	unfit := `{"at":1790000000000,"source":"You","kind":"not.a.kind","target":{},"durationMs":1,"stated":{"outcome":"done","code":null}}`
 	uncertain := `{"at":1790000000000,"source":"You","kind":"general.update","target":{},"durationMs":1,"stated":{"outcome":"unknown","code":"NOT_A_CODE_OF_THE_LOG"}}`
 	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + uncertain + `},{"event":` + unfit + `}]}`)
-	store := blocked{memory: &memory{fail: true}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	store := blocked{
+		memory:  &memory{fail: true},
+		entered: make(chan struct{}, 4),
+		release: make(chan struct{}),
+	}
 	log := openedWith(t, composed(store))
 	log.bound(50 * time.Millisecond)
 	client := served(t, log.Host())
@@ -199,8 +229,20 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 		if delivered {
 			log.bound(time.Minute)
 			client.answers(client.send("operation.log.append", batch), "ok", "")
-			want = audit.Counters{UnmappedCodes: 2, RejectedMetadata: 1, WriteFailures: 1, DroppedEntries: 2, UnrecordedUncertainEntries: 1,
-				RecentRejections: []audit.Rejection{{Kind: "unparsed", Issues: []audit.Issue{{Path: "(root)", Code: "custom"}}}}}
+			want = audit.Counters{
+				UnmappedCodes:              2,
+				RejectedMetadata:           1,
+				WriteFailures:              1,
+				DroppedEntries:             2,
+				UnrecordedUncertainEntries: 1,
+				RecentRejections: []audit.Rejection{{
+					Kind: "unparsed",
+					Issues: []audit.Issue{{
+						Path: "(root)",
+						Code: "custom",
+					}},
+				}},
+			}
 		}
 		// The count is on disk with the next turn; a second one begins only after it.
 		log.ticks <- time.Now()
@@ -221,7 +263,7 @@ type reading struct {
 	release chan struct{}
 }
 
-func (r reading) Read(p repo.ReadParams) audit.Read {
+func (r reading) Read(p repoport.ReadParams) audit.Read {
 	r.entered <- struct{}{}
 	<-r.release
 	return r.memory.Read(p)
@@ -233,7 +275,11 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 		"its bound passes":  func(log opened, _ context.CancelFunc) { log.bound(10 * time.Millisecond) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
+			store := reading{
+				memory:  &memory{},
+				entered: make(chan struct{}, 1),
+				release: make(chan struct{}),
+			}
 			log := openedWith(t, composed(store))
 			var asked atomic.Int32
 			granting := func(context.Context, *computerv1.ReadRequest) string {
@@ -249,7 +295,10 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			answered := make(chan *envelope.Outcome, 1)
 			lookup := log.SocketFor(identity.ChatGPT, granting)["operation.log.lookup"]
 			go func() {
-				out, _ := lookup.Handle(ctx, envelope.Request{RequestID: "r", Body: []byte(lookupBody)})
+				out, _ := lookup.Handle(ctx, envelope.Request{
+					RequestID: "r",
+					Body:      []byte(lookupBody),
+				})
 				answered <- out
 			}()
 			// Between the two authorizations.
@@ -286,7 +335,11 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 }
 
 func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
-	store := blocked{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
+	store := blocked{
+		memory:  &memory{},
+		entered: make(chan struct{}, 1),
+		release: make(chan struct{}),
+	}
 	defer close(store.release)
 	log := openedWith(t, composed(store))
 	log.bound(10 * time.Millisecond)
@@ -301,7 +354,11 @@ func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
 }
 
 func TestAWorkspaceRemovedDuringAStalledWriteIsNotNamedAfterIt(t *testing.T) {
-	store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	store := blocked{
+		memory:  &memory{},
+		entered: make(chan struct{}, 4),
+		release: make(chan struct{}),
+	}
 	log := openedWith(t, composed(store))
 	log.bound(10 * time.Millisecond)
 	host := log.Host()

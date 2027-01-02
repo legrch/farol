@@ -10,11 +10,15 @@ import (
 // CancelCommand cancels the original attempt OperationID through its handle
 // as the new operation CancelOperationID.
 type CancelCommand struct {
-	CancelOperationID, OperationID, Handle string
+	CancelOperationID string
+	OperationID       string
+	Handle            string
 }
 
 // CancelResult is the cancellation acknowledgement.
-type CancelResult struct{ Status process.CancelStatus }
+type CancelResult struct {
+	Status process.CancelStatus
+}
 
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control

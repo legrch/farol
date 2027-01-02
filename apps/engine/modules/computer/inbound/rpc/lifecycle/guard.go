@@ -4,26 +4,26 @@ import (
 	"context"
 	"maps"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // classes are the calls that are more to the membership than work inside the
 // fence. A lookup in the operations log is not among them: it finds something
 // out.
-var classes = map[string]lifecycle.Class{
-	"operation.log.append":      lifecycle.Recording,
-	"operation.log.labels":      lifecycle.Recording,
-	"operation.log.flush":       lifecycle.Recording,
-	"computer.workspace.search": lifecycle.Searching,
+var classes = map[string]lifecyclesvc.Class{
+	"operation.log.append":      lifecyclesvc.Recording,
+	"operation.log.labels":      lifecyclesvc.Recording,
+	"operation.log.flush":       lifecyclesvc.Recording,
+	"computer.workspace.search": lifecyclesvc.Searching,
 }
 
 // classOf is the class of the method. What a method says of itself comes before
 // that of a change: one that settles is told of a Stop.
-func classOf(name string, method envelope.Method) lifecycle.Class {
+func classOf(name string, method envelope.Method) lifecyclesvc.Class {
 	class := classes[name]
-	if method.Settles && class != lifecycle.Recording && class != lifecycle.Searching {
-		return lifecycle.Settling
+	if method.Settles && class != lifecyclesvc.Recording && class != lifecyclesvc.Searching {
+		return lifecyclesvc.Settling
 	}
 	return class
 }
@@ -31,7 +31,7 @@ func classOf(name string, method envelope.Method) lifecycle.Class {
 // Sessions makes the method set of one connection over the shared one, and what
 // runs once every call of that connection has returned. connect makes the
 // connection's membership, and open opens the methods of its server.
-func Sessions(connect func() *lifecycle.Service, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
+func Sessions(connect func() *lifecyclesvc.Service, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	return func(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 		member := connect()
 		own, err := open(member)
@@ -50,17 +50,17 @@ func Sessions(connect func() *lifecycle.Service, open func(Membership) (map[stri
 }
 
 // closing is what runs once every call of the member's connection has returned.
-func closing(member *lifecycle.Service) func() {
-	return func() { _, _ = member.End(context.Background(), lifecycle.EndCommand{}) }
+func closing(member *lifecyclesvc.Service) func() {
+	return func() { _, _ = member.End(context.Background(), lifecyclesvc.EndCommand{}) }
 }
 
 type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error)
 
 // guarded runs a call as the membership serves its class, and answers what the
 // membership refused.
-func guarded(member *lifecycle.Service, class lifecycle.Class, next handler) handler {
+func guarded(member *lifecyclesvc.Service, class lifecyclesvc.Class, next handler) handler {
 	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
-		serving := lifecycle.For(member, func(ctx context.Context, under lifecycle.Under) {
+		serving := lifecyclesvc.For(member, func(ctx context.Context, under lifecyclesvc.Under) {
 			if under.Stands != nil {
 				ctx = envelope.WithStop(ctx, under.Stands)
 			}
@@ -69,7 +69,10 @@ func guarded(member *lifecycle.Service, class lifecycle.Class, next handler) han
 			}
 			out, failed = next(ctx, r)
 		})
-		if _, err := serving.Serve(ctx, lifecycle.ServeCommand{Class: class, SaysOutcome: r.OperationID != ""}); err != nil {
+		if _, err := serving.Serve(ctx, lifecyclesvc.ServeCommand{
+			Class:       class,
+			SaysOutcome: r.OperationID != "",
+		}); err != nil {
 			return envelope.Refusal(err)
 		}
 		return out, failed

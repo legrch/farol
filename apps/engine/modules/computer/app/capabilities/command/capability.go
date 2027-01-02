@@ -10,17 +10,17 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 )
 
 // Records is the part of the root's operation ledger its commands use.
 type Records interface {
-	Processes() (repo.Ledger[*Attempt], error)
+	Processes() (repoport.Ledger[*Attempt], error)
 }
 
 // Writer is the root's mutation owner as its commands use it now. The zero
@@ -29,7 +29,7 @@ type Writer struct {
 	Records Records
 	// Repository is the journal of the root's commands. Without it they refuse,
 	// and the records still answer for the attempts they hold.
-	Repository repo.ProcessJournal
+	Repository repoport.ProcessJournal
 }
 
 // WriterOf is a mutation owner as the composing root reads it. The zero records
@@ -37,19 +37,22 @@ type Writer struct {
 func WriterOf[R interface {
 	comparable
 	Records
-}](records R, repository repo.ProcessJournal) Writer {
+}](records R, repository repoport.ProcessJournal) Writer {
 	var none R
 	if records == none {
 		return Writer{}
 	}
-	return Writer{Records: records, Repository: repository}
+	return Writer{
+		Records:    records,
+		Repository: repository,
+	}
 }
 
 var errNoView = errors.New("the ledger of the commands has no view")
 
 // view is the ledger of the commands, nil without an owner. An owner whose
 // ledger cannot be read, or that answers without one, may still hold attempts.
-func (w Writer) view() (repo.Ledger[*Attempt], error) {
+func (w Writer) view() (repoport.Ledger[*Attempt], error) {
 	if w.Records == nil {
 		return nil, nil
 	}
@@ -65,16 +68,16 @@ func (w Writer) view() (repo.Ledger[*Attempt], error) {
 type Deps struct {
 	Writer func() Writer
 	// Identity is the root's, asked only where a ledger is there.
-	Identity func() client.ConnectorIdentity
+	Identity func() clientport.ConnectorIdentity
 	Clock    func() clock.Clock
-	Timers   client.Timers
+	Timers   clientport.Timers
 	// Lifetime is the backend lifetime: collection and publication of an
 	// original child outlive every request. No end is read after it.
 	Lifetime context.Context
 	// Filter projects audit text; nil makes audit text unavailable.
 	Filter output.Filter
 	// Codec measures audit details; nil withholds every text.
-	Codec client.AuditCodec
+	Codec clientport.AuditCodec
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}
@@ -85,11 +88,13 @@ type Deps struct {
 }
 
 // Capability is the attempts of the commands over what one root holds.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 var (
-	_ capability.Commands = (*Capability)(nil)
-	_ peer.ProcessEnds    = (*Capability)(nil)
+	_ capabilityport.Commands = (*Capability)(nil)
+	_ peerport.ProcessEnds    = (*Capability)(nil)
 )
 
 // New returns the attempts over d.
@@ -99,14 +104,16 @@ func New(d Deps) *Capability {
 
 // call is one read of the ledger. What a public method answers keeps it for its
 // life, so that the ledger which was judged is the one that is asked.
-type call struct{ d bound }
+type call struct {
+	d bound
+}
 
 // bound is the dependencies with that ledger, its journal and the clock. Without
 // a ledger all three are absent.
 type bound struct {
 	Deps
-	Ledger  repo.Ledger[*Attempt]
-	Journal repo.ProcessJournal
+	Ledger  repoport.Ledger[*Attempt]
+	Journal repoport.ProcessJournal
 	Clock   clock.Clock
 }
 
@@ -121,7 +128,12 @@ func (r *Capability) read() (*call, error) {
 	if err != nil || view == nil {
 		return &call{bound{Deps: r.d}}, err
 	}
-	return &call{bound{Deps: r.d, Ledger: view, Journal: w.Repository, Clock: r.d.Clock()}}, nil
+	return &call{bound{
+		Deps:    r.d,
+		Ledger:  view,
+		Journal: w.Repository,
+		Clock:   r.d.Clock(),
+	}}, nil
 }
 
 // ready reports that the call holds a ledger and a journal.
@@ -138,5 +150,8 @@ func refuse(code string) error {
 }
 
 func uncertain() error {
-	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{
+		Code:    "PROCESS_OUTCOME_UNKNOWN",
+		Unknown: true,
+	}
 }

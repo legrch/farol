@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -53,7 +53,11 @@ func TestReadIntentWithdrawalRefusesOtherOwnersAndNonBareTurns(t *testing.T) {
 				running(t, s, h)
 			case "completed":
 				binding := running(t, s, h)
-				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "read", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
+				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{
+					ID:      "read",
+					Outcome: turn.Completed,
+					Code:    "COMPLETED",
+				}, nil); err != nil {
 					t.Fatal(err)
 				}
 			case "cancelled":
@@ -77,7 +81,7 @@ func TestReadIntentWithdrawalUnknownCancelOrAckCannotRetry(t *testing.T) {
 				h := admit(t, s, "1")
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				j.hook = func(w repo.JournalWrite) {
+				j.hook = func(w repoport.JournalWrite) {
 					if string(w.Entry.Kind) == kind {
 						if fault == "cancelled context" {
 							cancel()
@@ -109,7 +113,7 @@ func TestReadIntentWithdrawalPendingRejectsMutationReplay(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
 			h := admit(t, s, "1")
 			entered, release := make(chan struct{}), make(chan struct{})
-			j.hook = func(w repo.JournalWrite) {
+			j.hook = func(w repoport.JournalWrite) {
 				if string(w.Entry.Kind) == kind {
 					close(entered)
 					<-release
@@ -178,7 +182,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	cancelRevision := s.revision + 1
 	reserveEntered, reserveRelease := make(chan struct{}), make(chan struct{})
 	prepareDone := make(chan error, 1)
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind == "reserve" {
 			close(reserveEntered)
 			<-reserveRelease

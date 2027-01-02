@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -19,9 +19,25 @@ import (
 // stored is the binding of a task in the world's project, as a journal row keeps
 // it: the device and inode are those of an earlier boot.
 func stored() task.Binding {
-	root := task.Root{Path: "/work/repo", Device: "9", Inode: "8", GitCommonDirectory: "/work/repo/.git"}
-	return task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "one", WorkspaceID: "work",
-		Project: root, Writer: root, ModelAlias: "default", Model: "model", Effort: "high", ConfigDigest: "digest"}
+	root := task.Root{
+		Path:               "/work/repo",
+		Device:             "9",
+		Inode:              "8",
+		GitCommonDirectory: "/work/repo/.git",
+	}
+	return task.Binding{
+		Provider:     task.Codex,
+		ProfileID:    "profile",
+		HostID:       "host",
+		ProjectID:    "one",
+		WorkspaceID:  "work",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "default",
+		Model:        "model",
+		Effort:       "high",
+		ConfigDigest: "digest",
+	}
 }
 
 type found struct {
@@ -43,7 +59,7 @@ func (j joiner) Done() <-chan struct{} {
 }
 
 // join reads a stored binding in the background and returns once the caller waits.
-func join(t *testing.T, agents *agent.Capability, begin bool) <-chan found {
+func join(t *testing.T, agents *agentcap.Capability, begin bool) <-chan found {
 	t.Helper()
 	caller := joiner{context.Background(), &sync.Once{}, make(chan struct{})}
 	answered := make(chan found, 1)
@@ -89,7 +105,10 @@ func TestStoredProvesTheBindingAnewAndAsksCodexForNoList(t *testing.T) {
 			!candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
 			t.Fatal(candidate)
 		}
-		asks := map[bool]string{false: "find", true: "ensure"}[begin]
+		asks := map[bool]string{
+			false: "find",
+			true:  "ensure",
+		}[begin]
 		if want := []string{"repository", "select " + saved.Path, asks, "select " + served.Path}; !slices.Equal(w.calls, want) {
 			t.Fatal(w.calls)
 		}
@@ -198,7 +217,10 @@ func TestStoredRefusesFactsThatMovedWhileItPrepared(t *testing.T) {
 			if expected == served {
 				w.change(change)
 			}
-			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+			return codex.Probed{
+				Path:   expected.Path,
+				SHA256: expected.SHA256,
+			}, nil
 		}
 		got, err := w.capability(t).Stored(context.Background(), stored(), true)
 		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrUnavailable) || w.count("select "+served.Path) != 1 {
@@ -250,7 +272,10 @@ func TestACallerThatMayStartTakesAServerOrARefusalFromOneThatMayNot(t *testing.T
 	for name, c := range map[string]struct {
 		runs bool
 		err  error
-	}{"a server": {true, nil}, "an inconclusive look": {false, broken}} {
+	}{
+		"a server":             {true, nil},
+		"an inconclusive look": {false, broken},
+	} {
 		w := newWorld()
 		entered, release := w.looking(c.runs, c.err)
 		agents := w.capability(t)
@@ -283,7 +308,7 @@ func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 
 func TestAgentWorkAnswersTheStoredUseCase(t *testing.T) {
 	w := newWorld()
-	var port capability.AgentWork = w.capability(t)
+	var port capabilityport.AgentWork = w.capability(t)
 	got, err := port.Stored(context.Background(), stored(), false)
 	if err != nil || got.Binding.ProjectID != "one" || w.count("find") != 1 || w.count("ensure") != 0 {
 		t.Fatal(got, err, w.calls)

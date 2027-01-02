@@ -50,7 +50,14 @@ func claimRoot(t *testing.T, legacy ...string) profile.Root {
 	if err = unix.Lstat(path, &st); err != nil {
 		t.Fatal(err)
 	}
-	return profile.Root{Path: path, ProfileID: "profile-1", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	return profile.Root{
+		Path:      path,
+		ProfileID: "profile-1",
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+		Mode:      uint32(st.Mode),
+	}
 }
 
 // lockFree reports whether an independent open file can take the flock.
@@ -106,7 +113,14 @@ func TestAcquireOwnsNewChatRootUntilClose(t *testing.T) {
 	if err = unix.Lstat(want, &st); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Root(); got != (profile.Root{Path: want, ProfileID: root.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}) || uint32(st.Mode) != unix.S_IFDIR|0700 {
+	if got := s.Root(); got != (profile.Root{
+		Path:      want,
+		ProfileID: root.ProfileID,
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+		Mode:      uint32(st.Mode),
+	}) || uint32(st.Mode) != unix.S_IFDIR|0700 {
 		t.Fatal("new root differs from the created directory", got)
 	}
 	claims := append([]string{"fresh-session.claim"}, legacyClaims...)
@@ -304,7 +318,8 @@ func TestAcquireAdmitsAFullHandoffHistory(t *testing.T) {
 // expiring is live for its first reads of Err and cancelled from then on.
 type expiring struct {
 	context.Context
-	left, reads int
+	left  int
+	reads int
 }
 
 func (c *expiring) Err() error {
@@ -319,7 +334,10 @@ func TestAcquireStopsAtACancellationBetweenScanBatches(t *testing.T) {
 	root := claimRoot(t)
 	earlierSessions(t, root.Path, 1000)
 	// Admitted on entry and for the first batch, cancelled before the second.
-	ctx := &expiring{Context: context.Background(), left: 2}
+	ctx := &expiring{
+		Context: context.Background(),
+		left:    2,
+	}
 	s, err := Acquire(ctx, root, "generation")
 	if s != nil || err == nil || err.Error() != claimText || ctx.reads != 3 {
 		t.Fatal("scan outlived its caller", err, ctx.reads)
@@ -448,14 +466,17 @@ func (c *swapping) Err() error {
 // is left as it is.
 func TestAcquireWritesNothingIntoAReplacedRoot(t *testing.T) {
 	root := claimRoot(t)
-	ctx := &swapping{Context: context.Background(), swap: func() {
-		if err := os.Rename(root.Path, root.Path+".locked"); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(root.Path, 0700); err != nil {
-			t.Fatal(err)
-		}
-	}}
+	ctx := &swapping{
+		Context: context.Background(),
+		swap: func() {
+			if err := os.Rename(root.Path, root.Path+".locked"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(root.Path, 0700); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
 	s, err := Acquire(ctx, root, "generation")
 	if s != nil || !errors.Is(err, errClaimUnconfirmed) {
 		t.Fatal("replaced root admitted", err)

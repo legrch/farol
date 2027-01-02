@@ -30,7 +30,11 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != conversation.TabCompleted {
 		t.Fatal(got)
 	}
-	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
+	summary := conversation.ContextSummary{
+		Presence: conversation.Reported,
+		Epoch:    1,
+		Phase:    session.Active,
+	}
 	if got := observe(ObserveCommand{Context: &summary}).Context; got != summary {
 		t.Fatal(got)
 	}
@@ -44,7 +48,19 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	}
 	relative := "chatgpt.com/c/1"
 	turn := w.turnOf(id)
-	for _, cmd := range []ObserveCommand{{ID: id, TurnID: turn}, {ID: id, TurnID: turn, Opened: &loaded, Activity: &idle}, {ID: id, TurnID: turn, Conversation: &relative}} {
+	for _, cmd := range []ObserveCommand{{
+		ID:     id,
+		TurnID: turn,
+	}, {
+		ID:       id,
+		TurnID:   turn,
+		Opened:   &loaded,
+		Activity: &idle,
+	}, {
+		ID:           id,
+		TurnID:       turn,
+		Conversation: &relative,
+	}} {
 		_, err := w.s.Observe(background, cmd)
 		refused(t, err, domain.ErrConversationValue)
 	}
@@ -55,8 +71,16 @@ func TestAFactTakesNoLease(t *testing.T) {
 	id := w.admit()
 	held := map[bool]int{}
 	w.disk.during = func() { held[w.lease.holding()]++ }
-	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))
+	summary := conversation.ContextSummary{
+		Presence: conversation.Reported,
+		Epoch:    1,
+		Phase:    session.Active,
+	}
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{
+		ID:      id,
+		TurnID:  w.turnOf(id),
+		Context: &summary,
+	}))
 	if held[true] != 0 || held[false] != 1 {
 		t.Fatal(held)
 	}

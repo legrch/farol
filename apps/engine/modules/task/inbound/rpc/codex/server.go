@@ -6,12 +6,13 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	"github.com/legrch/netgex/rpc"
+
+	discovercap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Discovery looks once.
@@ -20,7 +21,9 @@ type Discovery interface {
 }
 
 // Server holds the one search.
-type Server struct{ discovery Discovery }
+type Server struct {
+	discovery Discovery
+}
 
 // New returns the server over discovery.
 func New(discovery Discovery) *Server {
@@ -43,5 +46,8 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // unavailable answers every failure alike: nothing was found out.
 func unavailable(error) (*envelope.Outcome, error) {
-	return &envelope.Outcome{Status: "unavailable", Code: discover.ErrUnbounded.Error()}, nil
+	return &envelope.Outcome{
+		Status: "unavailable",
+		Code:   discovercap.ErrUnbounded.Error(),
+	}, nil
 }

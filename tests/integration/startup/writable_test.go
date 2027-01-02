@@ -11,16 +11,17 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // answered is the data of one method that must answer ok under operation.
@@ -50,7 +51,11 @@ func built(t *testing.T, launch nativeLaunch, generation string) (*session, func
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &session{t: t, launch: launch, methods: methods}, runtime.Close
+	return &session{
+		t:       t,
+		launch:  launch,
+		methods: methods,
+	}, runtime.Close
 }
 
 // publish gives a run the saved settings and the desktop's facts.
@@ -70,7 +75,7 @@ func publish(s *session) wire.SettingsDocumentAnswer {
 func approveToWrite(s *session, chosen string) (workspace string) {
 	s.t.Helper()
 	publish(s)
-	bindingID, err := folder.Roots{}.Identity(chosen)
+	bindingID, err := folderrepo.Roots{}.Identity(chosen)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -83,11 +88,24 @@ func approveToWrite(s *session, chosen string) (workspace string) {
 		return made
 	}
 	added := change("add", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &chosen, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: bindingID.Device, Inode: bindingID.Inode}}}})
+		Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{
+			Answer: "chosen",
+			Root:   &chosen,
+			Label:  &label,
+			Identity: &wire.FolderRootIdentity{
+				Device: bindingID.Device,
+				Inode:  bindingID.Inode,
+			},
+		}},
+	})
 	id := code(added.WorkspaceId)
 	change("write", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + id + `","access":"write"}`}})
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "access",
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: `{"workspaceId":"` + id + `","access":"write"}`,
+		}})
 	change("verify", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + id + `"}`,
 		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: id}})
 	return id
@@ -98,7 +116,10 @@ func approveToWrite(s *session, chosen string) (workspace string) {
 // verifies folder access, drains, and leaves every file of the runs
 // before as it was. It is opened so twice.
 func TestNativeFreshSessionWritableReopenRetainsTheOriginalUnknown(t *testing.T) {
-	for name, interrupted := range map[string]bool{"unknown edit": false, "command reservation without an end": true} {
+	for name, interrupted := range map[string]bool{
+		"unknown edit":                       false,
+		"command reservation without an end": true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.Stateful(t, abandonedRun(t))
 			if interrupted {
@@ -146,18 +167,62 @@ func reserveCommand(t *testing.T, launch role.Launch) {
 	if err := unix.Lstat(computer, &root); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := mutation.New(context.Background(), mutation.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
+	journal, err := mutationrepo.New(context.Background(), mutationrepo.Root{
+		Path:     computer,
+		Device:   uint64(root.Dev),
+		Inode:    root.Ino,
+		OwnerUID: root.Uid,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer journal.Close()
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
-	scope := process.ConnectorScope{Host: connector.Host{Client: identity.ChatGPT, ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+	scope := process.ConnectorScope{
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           launch.Profile.ProfileID,
+			BackendGeneration:   "old-backend",
+			BuildID:             "old-build",
+			RuntimeID:           "old-runtime",
+			LaunchDigest:        strings.Repeat("b", 64),
+			ConnectorGeneration: 1,
+		},
+		OwnerID:            launch.OwnerID,
+		ComputerID:         launch.ComputerID,
+		CallID:             "old-call",
+		ComputerGeneration: 1,
+		Generation:         1,
+	}
 	reservation, err := journal.ConnectorProcessReservation(scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	intent := process.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: process.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+	intent := process.Intent{
+		OperationID: "interrupted-shell-write",
+		Binding: authority.Binding{
+			Identity: authority.Identity{
+				OwnerID:   launch.OwnerID,
+				SessionID: "old-session",
+				TaskID:    "old-task",
+				TaskEpoch: 1,
+			},
+			ParticipantID: "old-participant",
+			TurnID:        "old-turn",
+		},
+		Seal: process.Seal{
+			Write:       true,
+			Digest:      strings.Repeat("a", 64),
+			WorkspaceID: "old-workspace",
+			Root:        workspace,
+			Cwd:         workspace,
+			RootIdentity: authority.RootIdentity{
+				Device: "12",
+				Inode:  "34",
+			},
+		},
+		Deadline: time.Unix(1900000000, 0),
+	}
 	receipt, err := reservation.Reserve(context.Background(), intent)
 	if err != nil || receipt == nil {
 		t.Fatal("old write reservation missing", err)

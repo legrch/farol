@@ -13,15 +13,36 @@ const (
 
 func askedOutcome() *Outcome {
 	before := strings.Repeat("a", 64)
-	return &Outcome{OperationID: askedOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: before}}
+	return &Outcome{
+		OperationID:        askedOperation,
+		WorkspaceID:        "work",
+		ComputerGeneration: 3,
+		Phase:              "completed",
+		Publication:        "durable",
+		Receipt: &Receipt{
+			Operation:    "edit",
+			RelativePath: "note.md",
+			Bytes:        7,
+			Replacements: 1,
+			BeforeSHA256: &before,
+			AfterSHA256:  before,
+		},
+	}
 }
 
 func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
-	asked := Asked{OperationID: askedOperation, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
+	asked := Asked{
+		OperationID:        askedOperation,
+		WorkspaceID:        "work",
+		RelativePath:       "note.md",
+		ComputerGeneration: 3,
+	}
 	ended := func(phase, code, source string) func(*Outcome) {
 		return func(v *Outcome) {
-			v.Phase, v.Receipt, v.Failure = phase, nil, &Failure{Code: code, Source: source}
+			v.Phase, v.Receipt, v.Failure = phase, nil, &Failure{
+				Code:   code,
+				Source: source,
+			}
 		}
 	}
 	for name, change := range map[string]func(*Outcome){
@@ -63,7 +84,10 @@ func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
 		"long code":         ended("failed", strings.Repeat("A", 257), "task-grant"),
 		"lines":             ended("failed", "AUTHORITY_PATH_DENIED", "task\ngrant"),
 		"failure and receipt": func(v *Outcome) {
-			v.Phase, v.Failure = "failed", &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}
+			v.Phase, v.Failure = "failed", &Failure{
+				Code:   "AUTHORITY_PATH_DENIED",
+				Source: "task-grant",
+			}
 		},
 	} {
 		out := askedOutcome()
@@ -79,8 +103,9 @@ func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
 
 func TestOnlyADurableTerminalSettles(t *testing.T) {
 	for _, test := range []struct {
-		phase, publication string
-		settled            bool
+		phase       string
+		publication string
+		settled     bool
 	}{
 		{"completed", "durable", true},
 		{"failed", "durable", true},
@@ -89,7 +114,10 @@ func TestOnlyADurableTerminalSettles(t *testing.T) {
 		{"completed", "memory_only", false},
 		{"failed", "memory_only", false},
 	} {
-		if out := (&Outcome{Phase: test.phase, Publication: test.publication}); out.Settled() != test.settled {
+		if out := (&Outcome{
+			Phase:       test.phase,
+			Publication: test.publication,
+		}); out.Settled() != test.settled {
 			t.Error(test.phase, test.publication)
 		}
 	}
@@ -99,32 +127,74 @@ func TestOnlyADurableTerminalSettles(t *testing.T) {
 }
 
 func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
-	binding := Binding{Identity: Identity{Scope: ScopeOwnerSettings, OperationID: askedOperation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
-		WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3, RequestDigest: strings.Repeat("a", 64)}
+	binding := Binding{
+		Identity: Identity{
+			Scope:       ScopeOwnerSettings,
+			OperationID: askedOperation,
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		WorkspaceID:        "work",
+		RelativePath:       "note.md",
+		ComputerGeneration: 3,
+		RequestDigest:      strings.Repeat("a", 64),
+	}
 	prepared, err := NewPrepared(binding)
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := strings.Repeat("b", 64)
-	completed, err := prepared.Complete(Receipt{Operation: EditKind, RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)})
+	completed, err := prepared.Complete(Receipt{
+		Operation:    EditKind,
+		RelativePath: "note.md",
+		Bytes:        7,
+		Replacements: 1,
+		BeforeSHA256: &before,
+		AfterSHA256:  strings.Repeat("c", 64),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	failed, err := prepared.Refuse(Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})
+	failed, err := prepared.Refuse(Failure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	told := func(phase, publication string, receipt *Receipt, failure *Failure) Outcome {
-		return Outcome{OperationID: askedOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: phase, Publication: publication, Receipt: receipt, Failure: failure}
+		return Outcome{
+			OperationID:        askedOperation,
+			WorkspaceID:        "work",
+			ComputerGeneration: 3,
+			Phase:              phase,
+			Publication:        publication,
+			Receipt:            receipt,
+			Failure:            failure,
+		}
 	}
 	for name, tc := range map[string]struct {
 		record      *State
 		publication string
 		want        Outcome
 	}{
-		"completed": {completed, "durable", told("completed", "durable", &Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil)},
-		"failed":    {failed, "memory_only", told("failed", "memory_only", nil, &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})},
-		"prepared":  {prepared, "durable", told("outcome_unknown", "durable", nil, &Failure{Code: unknownCode, Source: "operation-store"})},
+		"completed": {completed, "durable", told("completed", "durable", &Receipt{
+			Operation:    "edit",
+			RelativePath: "note.md",
+			Bytes:        7,
+			Replacements: 1,
+			BeforeSHA256: &before,
+			AfterSHA256:  strings.Repeat("c", 64),
+		}, nil)},
+		"failed": {failed, "memory_only", told("failed", "memory_only", nil, &Failure{
+			Code:   "AUTHORITY_PATH_DENIED",
+			Source: "task-grant",
+		})},
+		"prepared": {prepared, "durable", told("outcome_unknown", "durable", nil, &Failure{
+			Code:   unknownCode,
+			Source: "operation-store",
+		})},
 	} {
 		got := OutcomeOf(tc.record, tc.publication)
 		if !reflect.DeepEqual(*got, tc.want) {
@@ -142,7 +212,14 @@ func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
 func TestACloneOfAnOutcomeSharesNothing(t *testing.T) {
 	var none *Outcome
 	hash := "before"
-	o := &Outcome{OperationID: "op", Receipt: &Receipt{RelativePath: "a", BeforeSHA256: &hash}, Failure: &Failure{Code: "code"}}
+	o := &Outcome{
+		OperationID: "op",
+		Receipt: &Receipt{
+			RelativePath: "a",
+			BeforeSHA256: &hash,
+		},
+		Failure: &Failure{Code: "code"},
+	}
 	c := o.Clone()
 	c.Receipt.RelativePath, *c.Receipt.BeforeSHA256, c.Failure.Code = "b", "other", "else"
 	if none.Clone() != nil || o.Receipt.RelativePath != "a" || hash != "before" || o.Failure.Code != "code" || c.OperationID != "op" {

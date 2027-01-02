@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -16,7 +16,9 @@ const (
 	checkpointPublished  = Code("CONTEXT_PUBLICATION_CHECKPOINT_RETAINED")
 )
 
-type envelopeValue interface{ Value() codec.Object }
+type envelopeValue interface {
+	Value() codec.Object
+}
 
 // same reports whether two values are spelled alike.
 func same(a, b envelopeValue) bool {
@@ -104,7 +106,7 @@ func (s *Repo) PutCheckpoint(ctx context.Context, envelope session.Envelope) err
 
 // DeleteCheckpoint removes a checkpoint that no publication names. There being
 // none is done.
-func (s *Repo) DeleteCheckpoint(ctx context.Context, p repo.DeleteCheckpointParams) error {
+func (s *Repo) DeleteCheckpoint(ctx context.Context, p repoport.DeleteCheckpointParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}

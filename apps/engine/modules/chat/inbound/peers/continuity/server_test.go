@@ -25,9 +25,18 @@ func TestTheConclusionIsToldOnceThereIsOne(t *testing.T) {
 	if err != nil || *got != (ConclusionResponse{}) {
 		t.Fatal(got, err)
 	}
-	owner.fence = &session.Fence{Status: "kept", Code: "C", Held: true}
+	owner.fence = &session.Fence{
+		Status: "kept",
+		Code:   "C",
+		Held:   true,
+	}
 	got, err = c.Conclusion(context.Background(), ConclusionRequest{})
-	if err != nil || *got != (ConclusionResponse{Concluded: true, Status: "kept", Code: "C", Held: true}) {
+	if err != nil || *got != (ConclusionResponse{
+		Concluded: true,
+		Status:    "kept",
+		Code:      "C",
+		Held:      true,
+	}) {
 		t.Fatal(got, err)
 	}
 }

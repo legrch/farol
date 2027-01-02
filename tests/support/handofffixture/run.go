@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -13,12 +13,13 @@ import (
 // Run is a scripted run of the handoff, for the tests of its services. It takes
 // calls until it is ended and hears one opening.
 type Run struct {
-	Parts   *capability.HandoffParts
+	Parts   *capabilityport.HandoffParts
 	Opening error
 	// Opens counts the lifetimes it opened, at most one, and Asked the calls that
 	// asked for one.
-	Opens, Asked int
-	Ended        atomic.Bool
+	Opens int
+	Asked int
+	Ended atomic.Bool
 }
 
 func (r *Run) Enter(bool) (func(), error) {
@@ -28,7 +29,7 @@ func (r *Run) Enter(bool) (func(), error) {
 	return func() {}, nil
 }
 
-func (r *Run) Open() (*capability.HandoffParts, error) {
+func (r *Run) Open() (*capabilityport.HandoffParts, error) {
 	r.Opens, r.Asked = 1, r.Asked+1
 	if r.Opening != nil {
 		return nil, r.Opening
@@ -40,18 +41,27 @@ func (r *Run) Ending() bool { return r.Ended.Load() }
 
 // Ports are those of this run over the given saved route, with a look of its
 // own and a change told of every launch.
-func (e *Engine) Ports(route capability.HandoffGrants, launched func()) capability.HandoffParts {
+func (e *Engine) Ports(route capabilityport.HandoffGrants, launched func()) capabilityport.HandoffParts {
 	e.T.Helper()
 	looks := e.Observing(route)
-	return capability.HandoffParts{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks, Projects: e.Agency,
-		Effects: e.Changing(looks, launched)}
+	return capabilityport.HandoffParts{
+		Origin:      e.origin,
+		Journal:     e.Records,
+		Lifetime:    e.Served,
+		Access:      e.Access,
+		Observation: looks,
+		Projects:    e.Agency,
+		Effects:     e.Changing(looks, launched),
+	}
 }
 
 // Fixed is a publication without a mutable read counter. The provider and the
 // filesystem journal are the same ones the foreground calls see.
-type Fixed struct{ Grant capability.HandoffGrant }
+type Fixed struct {
+	Grant capabilityport.HandoffGrant
+}
 
-func (g Fixed) Current(context.Context) (*capability.HandoffGrant, error) { return &g.Grant, nil }
+func (g Fixed) Current(context.Context) (*capabilityport.HandoffGrant, error) { return &g.Grant, nil }
 
 // Compressed is context.WithDeadline for a reader over the engine's still clock:
 // the pause between two of its observations takes a millisecond.

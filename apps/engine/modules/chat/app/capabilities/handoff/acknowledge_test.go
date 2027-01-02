@@ -11,7 +11,19 @@ import (
 
 func TestCrossedACKAndTerminal(t *testing.T) {
 	mutations := map[string]func(*handoff.Publication){
-		"profile": func(p *handoff.Publication) { p.Binding.ProfileID = "other" }, "parent-device": func(p *handoff.Publication) { p.Binding.ParentRoot.Device++ }, "parent-inode": func(p *handoff.Publication) { p.Binding.ParentRoot.Inode++ }, "parent-uid": func(p *handoff.Publication) { p.Binding.ParentRoot.OwnerUID++ }, "chat-device": func(p *handoff.Publication) { p.Binding.ChatRoot.Device++ }, "chat-inode": func(p *handoff.Publication) { p.Binding.ChatRoot.Inode++ }, "chat-uid": func(p *handoff.Publication) { p.Binding.ChatRoot.OwnerUID++ }, "generation": func(p *handoff.Publication) { p.Binding.BackendGeneration = "other" }, "build": func(p *handoff.Publication) { p.Binding.BuildID = "other" }, "host": func(p *handoff.Publication) { p.Binding.HostLifetimeID = "other" }, "child": func(p *handoff.Publication) { p.Binding.ChildLaunchID = "other" }, "handoff": func(p *handoff.Publication) { p.HandoffID = "other" }, "digest": func(p *handoff.Publication) { p.ReceiptDigest[0]++ },
+		"profile":       func(p *handoff.Publication) { p.Binding.ProfileID = "other" },
+		"parent-device": func(p *handoff.Publication) { p.Binding.ParentRoot.Device++ },
+		"parent-inode":  func(p *handoff.Publication) { p.Binding.ParentRoot.Inode++ },
+		"parent-uid":    func(p *handoff.Publication) { p.Binding.ParentRoot.OwnerUID++ },
+		"chat-device":   func(p *handoff.Publication) { p.Binding.ChatRoot.Device++ },
+		"chat-inode":    func(p *handoff.Publication) { p.Binding.ChatRoot.Inode++ },
+		"chat-uid":      func(p *handoff.Publication) { p.Binding.ChatRoot.OwnerUID++ },
+		"generation":    func(p *handoff.Publication) { p.Binding.BackendGeneration = "other" },
+		"build":         func(p *handoff.Publication) { p.Binding.BuildID = "other" },
+		"host":          func(p *handoff.Publication) { p.Binding.HostLifetimeID = "other" },
+		"child":         func(p *handoff.Publication) { p.Binding.ChildLaunchID = "other" },
+		"handoff":       func(p *handoff.Publication) { p.HandoffID = "other" },
+		"digest":        func(p *handoff.Publication) { p.ReceiptDigest[0]++ },
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {

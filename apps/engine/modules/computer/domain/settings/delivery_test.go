@@ -10,11 +10,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-var docScope = Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner"}
+var docScope = Scope{
+	ProfileID: "00000000-0000-4000-8000-00000000f00d",
+	OwnerID:   "owner",
+}
 
 func slotEdit() *delivery.Pending {
-	return &delivery.Pending{Backend: delivery.Backend, OperationID: "00000000-0000-4000-8000-000000000021", ProfileID: docScope.ProfileID, WorkspaceID: docFolder,
-		RelativePath: "notes/today.md", ComputerGeneration: 4, BeforeSHA256: strings.Repeat("8", 64), SubmittedAt: docTime}
+	return &delivery.Pending{
+		Backend:            delivery.Backend,
+		OperationID:        "00000000-0000-4000-8000-000000000021",
+		ProfileID:          docScope.ProfileID,
+		WorkspaceID:        docFolder,
+		RelativePath:       "notes/today.md",
+		ComputerGeneration: 4,
+		BeforeSHA256:       strings.Repeat("8", 64),
+		SubmittedAt:        docTime,
+	}
 }
 
 func TestTheSlotIsReplacedOverExactlyTheExpectedOne(t *testing.T) {

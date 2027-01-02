@@ -11,7 +11,10 @@ import (
 
 func disposition(t *testing.T, h *harness, reserved bool) ledger.Disposition {
 	t.Helper()
-	out, err := h.ledger.recoveryDisposition(context.Background(), recoveryDispositionQuery{Client: identity.ChatGPT, Reserved: reserved})
+	out, err := h.ledger.recoveryDisposition(context.Background(), recoveryDispositionQuery{
+		Client:   identity.ChatGPT,
+		Reserved: reserved,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,16 @@ import (
 )
 
 func promoteCommand(r intent.Receipt) PromoteCommand {
-	return PromoteCommand{OperationID: "promote", Receipt: r, Promotion: intent.Promotion{Selection: capture.Selection, Resolution: capture.Resolution, Required: capture.Required, Prompt: "prompt"}}
+	return PromoteCommand{
+		OperationID: "promote",
+		Receipt:     r,
+		Promotion: intent.Promotion{
+			Selection:  capture.Selection,
+			Resolution: capture.Resolution,
+			Required:   capture.Required,
+			Prompt:     "prompt",
+		},
+	}
 }
 
 // promotedWorld is a resolved preview that was sent.
@@ -53,7 +62,10 @@ func TestPromoteRetainsOneTurnAfterChatReturned(t *testing.T) {
 	if _, err = w.service.Promote(ctx, changed); outcome(err) != "read_intent_conflict" || len(w.log) != 0 {
 		t.Fatal(err)
 	}
-	if _, err = w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); outcome(err) != "read_intent_already_promoted" {
+	if _, err = w.service.Withdraw(ctx, WithdrawCommand{
+		OperationID: "w",
+		Receipt:     receipt,
+	}); outcome(err) != "read_intent_already_promoted" {
 		t.Fatal(err)
 	}
 }
@@ -66,7 +78,10 @@ func TestPromotionRequiresTheExactRegisteredTurn(t *testing.T) {
 		case "error":
 			w.fail["retain"] = errors.New("registration refused")
 		case "id":
-			owner.registered = &intent.Handle{ID: "different", Binding: owner.binding}
+			owner.registered = &intent.Handle{
+				ID:      "different",
+				Binding: owner.binding,
+			}
 		case "binding":
 			owner.binding.TurnGeneration++
 		}
@@ -123,7 +138,10 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Withdrawal refuses ahead of the approval.
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+		OperationID: "w",
+		Receipt:     receipt,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.service.Promote(ctx, promoteCommand(receipt)); outcome(err) != "refused read_intent_withdrawn" {
@@ -154,7 +172,11 @@ func TestPromoteRefusedByABusyChatCanBeRepeated(t *testing.T) {
 // promotion is kept and nothing replaces it. One lost while the queueing write
 // waited answers Chat false, after the root is poisoned, so Chat cancels the turn.
 func TestPromoteInterruptedBeforeTheHandleStaysUnconfirmed(t *testing.T) {
-	type after struct{ registered, confirmed, cancelled bool }
+	type after struct {
+		registered bool
+		confirmed  bool
+		cancelled  bool
+	}
 	for wait, cases := range map[string]map[string]after{
 		"chat-promote": {"cancel": {false, false, false}, "deactivate": {true, false, false}},
 		"retain":       {"cancel": {true, false, false}, "deactivate": {true, false, false}},
@@ -218,9 +240,13 @@ func TestPromoteChecksTheCallerAfterTheFence(t *testing.T) {
 	// The fence check may wait: a caller that left meanwhile gets no handle,
 	// before the queueing write and after it.
 	for name, c := range map[string]struct {
-		wait                 string
-		confirmed, cancelled int
-	}{"before queueing": {"retain", 0, 0}, "after queueing": {"chat-confirm", 1, 1}} {
+		wait      string
+		confirmed int
+		cancelled int
+	}{
+		"before queueing": {"retain", 0, 0},
+		"after queueing":  {"chat-confirm", 1, 1},
+	} {
 		w, receipt, _ := resolvedWorld(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		w.hooks[c.wait] = func() { w.hooks["active"] = cancel }
@@ -237,7 +263,10 @@ func TestSendIsGuardedInItsOrder(t *testing.T) {
 	w, _, _ := promotedWorld(t)
 	owner := w.owner(t)
 	// A follow-up keeps the ceiling under its own current turn.
-	send := sendFake{currentFunc: owner.turn("followup", "send"), w: w}
+	send := sendFake{
+		currentFunc: owner.turn("followup", "send"),
+		w:           w,
+	}
 	w.hooks["send"] = func() {
 		if w.effects.held || w.state.held {
 			t.Error("a Send took a root gate")
@@ -261,7 +290,10 @@ func TestSendRefusals(t *testing.T) {
 		w, _, _ := promotedWorld(t)
 		owner := w.owner(t)
 		w.fail[at] = failure
-		if err := owner.authorize(ctx, sendFake{currentFunc: owner.turn("turn", "send"), w: w}); !errors.Is(err, failure) {
+		if err := owner.authorize(ctx, sendFake{
+			currentFunc: owner.turn("turn", "send"),
+			w:           w,
+		}); !errors.Is(err, failure) {
 			t.Fatal(at, err)
 		}
 	}
@@ -271,11 +303,17 @@ func TestSendRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, turn := range []string{"", "other-participant"} {
-		send := sendFake{currentFunc: owner.turn(turn, "send"), w: w}
+		send := sendFake{
+			currentFunc: owner.turn(turn, "send"),
+			w:           w,
+		}
 		if turn != "" {
 			binding := owner.binding
 			binding.ParticipantID = "other"
-			other := ownerFake{w: w, binding: binding}
+			other := ownerFake{
+				w:       w,
+				binding: binding,
+			}
 			send.currentFunc = other.turn("turn", "send")
 		}
 		if err := owner.authorize(ctx, send); outcome(err) != "read_intent_authority_crossed" {
@@ -284,7 +322,10 @@ func TestSendRefusals(t *testing.T) {
 	}
 	// A later authority withdrawal closes the fence of the original admission.
 	w.active = false
-	if err := owner.authorize(ctx, sendFake{currentFunc: owner.turn("turn", "send"), w: w}); err == nil || err.Error() != "crossed" {
+	if err := owner.authorize(ctx, sendFake{
+		currentFunc: owner.turn("turn", "send"),
+		w:           w,
+	}); err == nil || err.Error() != "crossed" {
 		t.Fatal(err)
 	}
 }

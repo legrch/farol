@@ -48,7 +48,10 @@ func TestACrossedReadOrAnEndingRunWritesNothingAndIsNotRepeated(t *testing.T) {
 	for _, name := range []string{"crossed", "ending"} {
 		s, store, now := composed(t)
 		ctx, cancel := context.WithCancel(context.Background())
-		source := &ends{fact: ended(), found: true}
+		source := &ends{
+			fact:  ended(),
+			found: true,
+		}
 		if name == "crossed" {
 			source.fact.RuntimeID = "previous"
 		} else {
@@ -116,7 +119,10 @@ func TestTheTurnsOfAQuietLogReadItOnce(t *testing.T) {
 // as a fragment completed by another process does, is seen on the next turn.
 func TestALogThatDidNotReadWholeIsReadAgain(t *testing.T) {
 	s, store, _ := composed(t)
-	source := &ends{fact: ended(), found: true}
+	source := &ends{
+		fact:  ended(),
+		found: true,
+	}
 	s.Ends = source
 	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	ctx := context.Background()
@@ -143,7 +149,10 @@ func TestALogThatDidNotReadWholeIsReadAgain(t *testing.T) {
 func TestAnUncertainEndIsReadAfreshAndNotWrittenAgain(t *testing.T) {
 	for _, name := range []string{"refused", "lost"} {
 		s, store, now := composed(t)
-		source := &ends{fact: ended(), found: true}
+		source := &ends{
+			fact:  ended(),
+			found: true,
+		}
 		s.Ends = source
 		appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 		store.fail, store.lose = name == "refused", name == "lost"
@@ -166,7 +175,10 @@ func TestAnUncertainEndIsReadAfreshAndNotWrittenAgain(t *testing.T) {
 // its end.
 func TestADamagedLineStopsTheObservationOfEarlierStarts(t *testing.T) {
 	s, store, _ := composed(t)
-	source := &ends{fact: ended(), found: true}
+	source := &ends{
+		fact:  ended(),
+		found: true,
+	}
 	s.Ends = source
 	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	store.corrupt = 1
@@ -203,7 +215,10 @@ func observe(t *testing.T, s *Capability, ctx context.Context) string {
 // A damaged line can hold the end only of a process started before it.
 func TestADamagedLineDoesNotStopTheEndsOfLaterStarts(t *testing.T) {
 	s, store, _ := composed(t)
-	s.Ends = &ends{fact: ended(), found: true}
+	s.Ends = &ends{
+		fact:  ended(),
+		found: true,
+	}
 	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	store.corrupt = 1
 	store.undamaged = map[string]bool{store.entries[0].ID: true}
@@ -212,12 +227,29 @@ func TestADamagedLineDoesNotStopTheEndsOfLaterStarts(t *testing.T) {
 	}
 }
 
-var process = audit.Reference{Owner: "computer.process", OperationID: "op", BuildID: "build", RuntimeID: "runtime", Binding: "requested"}
+var process = audit.Reference{
+	Owner:       "computer.process",
+	OperationID: "op",
+	BuildID:     "build",
+	RuntimeID:   "runtime",
+	Binding:     "requested",
+}
 
 func ended() audit.Fact {
 	code := uint32(3)
-	return audit.Fact{Client: identity.ChatGPT, OperationID: "op", BuildID: "build", RuntimeID: "runtime", ExitCode: &code,
-		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}
+	return audit.Fact{
+		Client:      identity.ChatGPT,
+		OperationID: "op",
+		BuildID:     "build",
+		RuntimeID:   "runtime",
+		ExitCode:    &code,
+		Facts: audit.Facts{
+			RootWaited:        true,
+			OutputDrained:     true,
+			GroupCleanup:      "confirmed",
+			DescendantCleanup: "confirmed",
+		},
+	}
 }
 
 func startedEntry(t *testing.T, id int, source audit.Source) []byte {
@@ -225,8 +257,14 @@ func startedEntry(t *testing.T, id int, source audit.Source) []byte {
 	ref := process
 	generation := "generation"
 	ref.BackendGeneration = &generation
-	return entry(t, id, map[string]any{"source": source, "kind": "computer_shell_start", "outcome": "unknown", "code": "PROCESS_OUTCOME_UNKNOWN",
-		"operationRef": ref, "subjectRef": nil})
+	return entry(t, id, map[string]any{
+		"source":       source,
+		"kind":         "computer_shell_start",
+		"outcome":      "unknown",
+		"code":         "PROCESS_OUTCOME_UNKNOWN",
+		"operationRef": ref,
+		"subjectRef":   nil,
+	})
 }
 
 func TestAnEndIsRecordedOnceForAStartTheLogHolds(t *testing.T) {
@@ -294,7 +332,10 @@ func TestPastTheUncertainBoundNothingMoreIsRecorded(t *testing.T) {
 
 func TestOnlyTheObserverCanAppendAnEnd(t *testing.T) {
 	s, store, _ := composed(t)
-	s.Ends = &ends{fact: ended(), found: true}
+	s.Ends = &ends{
+		fact:  ended(),
+		found: true,
+	}
 	appended(t, s, startedEntry(t, 1, audit.ChatGPT), startedEntry(t, 2, audit.Claude))
 	owner, other := identity.ChatGPT, identity.ClaudeLocal
 	for _, sender := range []*identity.Client{nil, &owner, &other} {
@@ -302,8 +343,12 @@ func TestOnlyTheObserverCanAppendAnEnd(t *testing.T) {
 		if sender != nil {
 			source = audit.SourceOf(*sender)
 		}
-		forged := entry(t, 3, map[string]any{"source": source, "kind": "computer.process.terminal",
-			"operationRef": process, "subjectRef": nil})
+		forged := entry(t, 3, map[string]any{
+			"source":       source,
+			"kind":         "computer.process.terminal",
+			"operationRef": process,
+			"subjectRef":   nil,
+		})
 		answers, _, err := s.Append(t.Context(), writer, []audit.Item{{Client: sender, Event: forged}}, nil, nil)
 		if err != nil || len(answers) != 1 || answers[0] != audit.AppendRefused {
 			t.Error("a sender supplied a process end", answers, err)
@@ -316,7 +361,10 @@ func TestOnlyTheObserverCanAppendAnEnd(t *testing.T) {
 
 func TestAnotherSourcesEndDoesNotSettleAStart(t *testing.T) {
 	s, store, _ := composed(t)
-	s.Ends = &ends{fact: ended(), found: true}
+	s.Ends = &ends{
+		fact:  ended(),
+		found: true,
+	}
 	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	foreign := ended()
 	foreign.Client = identity.ClaudeLocal

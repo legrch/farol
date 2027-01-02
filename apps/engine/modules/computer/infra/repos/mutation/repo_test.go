@@ -12,31 +12,52 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/pkg/fake"
 )
 
 // Byte store only. No New/native storage, real files, profiles or processes.
 // Visibility and durable acknowledgement are deliberately separate fault points.
 type memory struct {
-	files                                              map[string][]byte
-	reads, creates, replaces, checks, closes           int
-	createErr, replaceErr, readErr, checkErr, closeErr error
-	visibleBeforeError                                 bool
-	afterCreate, afterReplace, afterRead               func()
-	crossed                                            bool
+	files              map[string][]byte
+	reads              int
+	creates            int
+	replaces           int
+	checks             int
+	closes             int
+	createErr          error
+	replaceErr         error
+	readErr            error
+	checkErr           error
+	closeErr           error
+	visibleBeforeError bool
+	afterCreate        func()
+	afterReplace       func()
+	afterRead          func()
+	crossed            bool
 }
 
 func fixture() (*Repo, *memory, *mutation.State) {
 	m := &memory{files: make(map[string][]byte)}
-	b := mutation.Binding{Identity: mutation.Identity{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)}
+	b := mutation.Binding{
+		Identity: mutation.Identity{
+			OperationID:   "op",
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task",
+			TaskEpoch:     7,
+			ParticipantID: "participant",
+		},
+		WorkspaceID:   "work",
+		RequestDigest: strings.Repeat("a", 64),
+	}
 	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		panic(err)
@@ -86,7 +107,12 @@ func (m *memory) replace(key string, raw, previous []byte) error {
 func (m *memory) close() error { m.closes++; return m.closeErr }
 func completed(t *testing.T, s *mutation.State) *mutation.State {
 	t.Helper()
-	r, err := s.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)})
+	r, err := s.Complete(mutation.Receipt{
+		Operation:    mutation.WriteKind,
+		RelativePath: "file.md",
+		Bytes:        12,
+		AfterSHA256:  strings.Repeat("b", 64),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +128,7 @@ func code(t *testing.T, err error, want string) {
 func admitted(t *testing.T, r *Repo, s *mutation.State) {
 	t.Helper()
 	a, err := r.Admit(context.Background(), s)
-	if err != nil || a.Status != repo.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
+	if err != nil || a.Status != repoport.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
 		t.Fatalf("admit: %#v %v", a, err)
 	}
 }
@@ -116,7 +142,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	}
 	admitted(t, r, s)
 	a, err := r.Admit(ctx, s)
-	if err != nil || a.Status != repo.MutationExisting || m.creates != 1 {
+	if err != nil || a.Status != repoport.MutationExisting || m.creates != 1 {
 		t.Fatal("duplicate permits execution")
 	}
 	changed := s.Binding()
@@ -124,7 +150,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	changed.WorkspaceID = "other"
 	other, _ := mutation.NewPrepared(changed)
 	a, err = r.Admit(ctx, other)
-	if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
+	if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
 		t.Fatal("same key overwritten")
 	}
 	final := completed(t, s)
@@ -146,7 +172,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 		t.Fatal("Load aliased storage")
 	}
 	a, err = r.Admit(ctx, s)
-	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != mutation.Completed || m.creates != 1 {
+	if err != nil || a.Status != repoport.MutationExisting || a.Record.Phase() != mutation.Completed || m.creates != 1 {
 		t.Fatal("completed was reopened")
 	}
 }
@@ -188,7 +214,10 @@ func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(autho
 	p, a := l.participant.Clone(), l.approval.Clone()
 	l.inside = true
 	defer func() { l.inside = false }()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 
 type cpuNative struct {
@@ -196,7 +225,7 @@ type cpuNative struct {
 	calls int
 }
 
-func (n *cpuNative) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (n *cpuNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native receipt fixture inside owner callback")
 	}
@@ -205,7 +234,12 @@ func (n *cpuNative) Mutate(ctx context.Context, r client.MutationRequest) (*muta
 		return nil, err
 	}
 	// The hash is that of the text "new", which the tests write.
-	return &mutation.Receipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
+	return &mutation.Receipt{
+		Operation:    "write",
+		RelativePath: r.Operation.Path(),
+		Bytes:        3,
+		AfterSHA256:  "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+	}, nil
 }
 func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func() func() (*mutation.ConnectorOutcome, error), *Repo, *memory, *cpuNative) {
 	t.Helper()
@@ -213,18 +247,101 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 	id := s.Binding().Identity
 	now := time.Unix(1700000000, 0)
 	watch := fake.Clock{At: now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
-	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   id.OwnerID,
+			SessionID: id.SessionID,
+			TaskID:    id.TaskID,
+			TaskEpoch: id.TaskEpoch,
+		},
+		ParticipantID: id.ParticipantID,
+		TurnID:        "turn",
+	}
+	policy := authority.Policy{
+		ExpiresAt: now.Add(15 * time.Second),
+		Workspaces: []authority.Scope{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Mode:        authority.Subtree,
+			Access:      authority.WriteAccess,
+		}},
+		Capabilities: []authority.Capability{authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+	}
+	lease := &cpuLease{
+		binding:  binding,
+		deadline: policy.ExpiresAt,
+		participant: authority.Participant{
+			ParticipantID:     id.ParticipantID,
+			Role:              authority.Main,
+			MutationOwnership: authority.TaskOwnership,
+			Grant: authority.Grant{
+				Identity:           binding.Identity,
+				AuthorityID:        "grant",
+				ComputerID:         "computer",
+				ComputerGeneration: 7,
+				Policy:             policy,
+			},
+		},
+		approval: authority.Approval{
+			OwnerID:    id.OwnerID,
+			ComputerID: "computer",
+			Generation: 7,
+			ExpiresAt:  now.Add(time.Hour),
+			Workspaces: []authority.ApprovedWorkspace{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Access:      authority.WriteAccess,
+				RootIdentity: authority.RootIdentity{
+					Device: "7",
+					Inode:  "2",
+				},
+			}},
+			Capabilities: []authority.Capability{authority.Write},
+		},
+	}
 	native := &cpuNative{lease: lease}
-	selected := mutation.Selection{Owner: mutation.Owner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
-		Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: mutation.WriteKind}}
-	engine := mutationcap.New(mutationcap.Deps{Writes: capability.MutationOwners{Repository: struct {
-		repo.MutationRepository
-		repo.ProcessJournal
-	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},
-		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return watch }})
-	edit, err := folder.NewEdit("work", mutation.Write{RelativePath: "note.md", Content: "new"})
+	selected := mutation.Selection{
+		Owner: mutation.Owner{
+			OperationID: id.OperationID,
+			OwnerID:     id.OwnerID,
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		Origin: mutation.ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 1,
+			SessionID:           id.SessionID,
+			TaskID:              id.TaskID,
+			TaskEpoch:           id.TaskEpoch,
+			ParticipantID:       id.ParticipantID,
+			TurnID:              "turn",
+			CallID:              "call",
+			Generation:          90,
+			Operation:           mutation.WriteKind,
+		},
+	}
+	engine := mutationcap.New(mutationcap.Deps{
+		Writes: capabilityport.MutationOwners{
+			Repository: struct {
+				repoport.MutationRepository
+				repoport.ProcessJournal
+			}{MutationRepository: r},
+			Native:   native,
+			Digester: filesystemclient.Digester{},
+		},
+		Gate:  func() gate.Gate { return &sync.Mutex{} },
+		Clock: func() clock.Clock { return watch },
+	})
+	edit, err := folder.NewEdit("work", mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

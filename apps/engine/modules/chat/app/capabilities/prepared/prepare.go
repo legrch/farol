@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -39,7 +39,11 @@ func (c *Capability) Prepare(ctx context.Context, id, shown string, kind operati
 	if err := c.admit(kind, workspace, shown, facts); err != nil {
 		return time.Time{}, nil, err
 	}
-	next = next.ReadFrom(task.Origin{Workspace: workspace, Account: facts.Settings.Account, Generation: facts.Settings.Generation})
+	next = next.ReadFrom(task.Origin{
+		Workspace:  workspace,
+		Account:    facts.Settings.Account,
+		Generation: facts.Settings.Generation,
+	})
 	var files []task.File
 	if kind == operation.Attachment {
 		if files, err = c.stage(ctx, id, paths); err != nil {
@@ -91,7 +95,10 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 	alarm := c.parts.Clock.After(copyLimit, func() { close(late) })
 	defer alarm.Stop()
 	go func() {
-		files, err := c.parts.Files.Stage(reading, repo.StageParams{ID: id, Paths: paths})
+		files, err := c.parts.Files.Stage(reading, repoport.StageParams{
+			ID:    id,
+			Paths: paths,
+		})
 		read <- landed{files, err}
 	}()
 	c.parts.Gate.Unlock()

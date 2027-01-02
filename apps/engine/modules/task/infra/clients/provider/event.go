@@ -17,10 +17,12 @@ import (
 // CodexEventSelection comes from the existing selected connection AFTER exact
 // dispatch lineage is retained. It grants no authority and never opens transport.
 type CodexEventSelection struct {
-	Binding                     task.Binding
-	RunID, DispatchID, StreamID string
-	Generation                  uint64
-	Reference                   task.Reference
+	Binding    task.Binding
+	RunID      string
+	DispatchID string
+	StreamID   string
+	Generation uint64
+	Reference  task.Reference
 }
 type CodexEvents struct {
 	mu       sync.Mutex
@@ -34,7 +36,12 @@ func NewCodexEvents(selected CodexEventSelection, recheck func(context.Context, 
 	if !selected.Binding.Valid() || selected.Binding.Provider != task.Codex || !selected.Reference.Complete(task.Codex) || !task.ID(selected.RunID) || !task.ID(selected.DispatchID) || !task.ID(selected.StreamID) || selected.Generation == 0 || recheck == nil || record == nil || now == nil {
 		return nil, domain.ErrInvalid
 	}
-	return &CodexEvents{selected: selected, recheck: recheck, record: record, now: now}, nil
+	return &CodexEvents{
+		selected: selected,
+		recheck:  recheck,
+		record:   record,
+		now:      now,
+	}, nil
 }
 
 // Record consumes one actual App Server notification. Source sequence is the
@@ -129,7 +136,14 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	if eventString(params, "threadId") != ref.ThreadID {
 		return task.ExecutionEvent{}, domain.ErrIdentity
 	}
-	e := task.ExecutionEvent{RunID: c.selected.RunID, DispatchID: c.selected.DispatchID, StreamID: c.selected.StreamID, Generation: c.selected.Generation, Reference: ref, Source: task.RuntimeEvidence}
+	e := task.ExecutionEvent{
+		RunID:      c.selected.RunID,
+		DispatchID: c.selected.DispatchID,
+		StreamID:   c.selected.StreamID,
+		Generation: c.selected.Generation,
+		Reference:  ref,
+		Source:     task.RuntimeEvidence,
+	}
 	if method == "turn/started" || method == "turn/completed" {
 		turn, err := eventObject(params["turn"])
 		if err != nil || eventString(turn, "id") != ref.TurnID {

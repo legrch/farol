@@ -3,8 +3,8 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -32,19 +32,20 @@ type Commands interface {
 
 // CommandAttempt is what one command is admitted with.
 type CommandAttempt struct {
-	OperationID, Participant string
-	Generation               uint64
-	Full                     bool
-	Owner                    Slot
-	Excerpt                  output.CommandExcerpt
-	Shown                    string
+	OperationID string
+	Participant string
+	Generation  uint64
+	Full        bool
+	Owner       Slot
+	Excerpt     output.CommandExcerpt
+	Shown       string
 	// End is what a drain calls while the start prepares.
 	End context.CancelFunc
 }
 
 type CommandRun struct {
 	Process   Process
-	Workspace client.ObservationWorkspace
+	Workspace clientport.ObservationWorkspace
 	Folder    string
 	KeepOpen  bool
 }
@@ -53,7 +54,7 @@ type CommandRun struct {
 type StartedCommand interface {
 	// Originate keeps the original scope and answers the journal's reservation
 	// for it. A refusal finishes the attempt before the start.
-	Originate(process.ConnectorScope) (repo.ProcessReservation, error)
+	Originate(process.ConnectorScope) (repoport.ProcessReservation, error)
 	// Refuse finishes the attempt before the start.
 	Refuse(error)
 	// Run dispatches the child once and starts its collector. It finishes the
@@ -64,11 +65,11 @@ type StartedCommand interface {
 // FoundCommand is one operation as a read finds it.
 type FoundCommand struct {
 	Reader  FencedReader
-	Journal repo.ProcessJournal
+	Journal repoport.ProcessJournal
 	// Process and Workspace are the live command, where it is neither missing
 	// nor stored. A full command may have no Workspace.
 	Process   Process
-	Workspace client.ObservationWorkspace
+	Workspace clientport.ObservationWorkspace
 	// Missing: this root does not own the operation; Reader is the guard over
 	// no attempt.
 	Missing bool
@@ -79,10 +80,11 @@ type FoundCommand struct {
 // StoredCommand is what an attempt keeps of a published result whose output it
 // no longer holds.
 type StoredCommand struct {
-	Facts          process.Completion
-	State          process.State
-	Publication    string
-	Stdout, Stderr [][32]byte
+	Facts       process.Completion
+	State       process.State
+	Publication string
+	Stdout      [][32]byte
+	Stderr      [][32]byte
 }
 
 // FencedReader is a reader that also reconciles the operation ledger inside its
@@ -103,13 +105,15 @@ type CommandControl interface {
 
 // CommandWrite names one input of one command.
 type CommandWrite struct {
-	OperationID, Handle, ConnectionID string
-	Sequence                          uint32
+	OperationID  string
+	Handle       string
+	ConnectionID string
+	Sequence     uint32
 }
 
 // CommandInput is one claimed input.
 type CommandInput interface {
-	Input(ctx context.Context, handle string) (client.ChildInput, error)
+	Input(ctx context.Context, handle string) (clientport.ChildInput, error)
 	End(sent, known, closed bool)
 }
 

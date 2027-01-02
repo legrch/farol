@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
+	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
 // agentAnswer names the common directory itself; what may be done in the folder
@@ -21,18 +21,26 @@ type agentAnswer struct {
 	commands authority.Commands
 }
 
-func (a agentAnswer) Agent(_ context.Context, q execution.AgentQuery) (*execution.AgentResult, error) {
+func (a agentAnswer) Agent(_ context.Context, q executioncap.AgentQuery) (*executioncap.AgentResult, error) {
 	// Only full commands reach a repository below the approved folder.
 	approved := q.Root
 	if a.commands == authority.FullCommands {
 		approved = "/work"
 	}
-	participant, grant, err := approvedFor(folderApproval{root: approved, commands: a.commands, access: authority.WriteAccess, history: true}, time.Now())
+	participant, grant, err := approvedFor(folderApproval{
+		root:     approved,
+		commands: a.commands,
+		access:   authority.WriteAccess,
+		history:  true,
+	}, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	return &execution.AgentResult{Generation: 1, GitCommonDirectory: a.common,
-		Access: authority.AgentWork(participant, grant, q.WorkspaceID, q.Root, time.Now())}, nil
+	return &executioncap.AgentResult{
+		Generation:         1,
+		GitCommonDirectory: a.common,
+		Access:             authority.AgentWork(participant, grant, q.WorkspaceID, q.Root, time.Now()),
+	}, nil
 }
 
 // folderApproval is one approved folder and what the owner lets be done in it.
@@ -49,18 +57,60 @@ func approvedFor(f folderApproval, now time.Time) (authority.Participant, author
 	if f.commands == authority.FullCommands {
 		network = authority.ApprovedNetwork
 	}
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: f.commands, Network: network, ExpiresAt: now.Add(time.Hour),
+	a := authority.Approval{
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   1,
+		Commands:     f.commands,
+		Network:      network,
+		ExpiresAt:    now.Add(time.Hour),
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search, authority.Verify, authority.Write, authority.Shell},
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: f.root, Access: f.access, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
-			GitMetadata: &authority.GitMetadata{GitDirectory: f.root + "/.git", CommonDirectory: f.root + "/.git"}, GitHistoryApproved: f.history}}}
-	grant, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
-		AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
-		Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: f.root, Mode: authority.Subtree, Access: f.access}},
-			Capabilities: slices.Clone(a.Capabilities), Commands: a.Commands, Network: a.Network, ExpiresAt: now.Add(time.Hour)}}, now)
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        f.root,
+			Access:      f.access,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+			GitMetadata: &authority.GitMetadata{
+				GitDirectory:    f.root + "/.git",
+				CommonDirectory: f.root + "/.git",
+			},
+			GitHistoryApproved: f.history,
+		}},
+	}
+	grant, err := authority.Derive(a, authority.Admission{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		AuthorityID:        "authority",
+		ComputerID:         a.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        f.root,
+				Mode:        authority.Subtree,
+				Access:      f.access,
+			}},
+			Capabilities: slices.Clone(a.Capabilities),
+			Commands:     a.Commands,
+			Network:      a.Network,
+			ExpiresAt:    now.Add(time.Hour),
+		},
+	}, now)
 	if err != nil {
 		return authority.Participant{}, a, err
 	}
-	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.TaskOwnership})
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              authority.Main,
+		MutationOwnership: authority.TaskOwnership,
+	})
 	if err != nil {
 		return authority.Participant{}, a, err
 	}
@@ -74,9 +124,11 @@ func approvedFor(f folderApproval, now time.Time) (authority.Participant, author
 func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *testing.T) {
 	const full, workspace = authority.FullCommands, authority.WorkspaceCommands
 	for _, c := range []struct {
-		answer, asked    string
-		commands         authority.Commands
-		covered, refused bool
+		answer   string
+		asked    string
+		commands authority.Commands
+		covered  bool
+		refused  bool
 	}{
 		{"/work/.git", "/work/.git", full, true, false},
 		{"", "/work/repo/.git", full, true, false},
@@ -86,8 +138,15 @@ func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *
 		{"", "/work/repo/.git", workspace, false, false},
 		{"/other/.git", "/work/repo/.git", workspace, false, true},
 	} {
-		project := approvalpeer.Project(approval.New(agentAnswer{c.answer, c.commands}))
-		got, err := project(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work/repo", GitCommonDirectory: c.asked, Sandbox: "read-only"})
+		project := taskapprovalpeer.Project(computerapprovalpeer.New(agentAnswer{c.answer, c.commands}))
+		got, err := project(context.Background(), publication.AgentProject{
+			OwnerID:            "owner",
+			Generation:         1,
+			WorkspaceID:        "work",
+			Root:               "/work/repo",
+			GitCommonDirectory: c.asked,
+			Sandbox:            "read-only",
+		})
 		// A directory that is named and is another refuses that folder alone.
 		refusal := domain.ErrUnavailable
 		if c.answer != "" && c.answer != c.asked {

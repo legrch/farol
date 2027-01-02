@@ -42,21 +42,24 @@ type refusal struct {
 // New returns the export-support command. It takes no argument and, with one,
 // exits 2 before it touches a stream.
 func New(d Deps) command.Command {
-	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
-		if len(args) != 0 {
-			return 2
-		}
-		receipt, code := publish(d, in)
-		if code != "" {
-			_ = pipe.Line(out, refusal{Code: code})
-			return 1
-		}
-		// The file is there: a receipt that cannot be delivered is no refusal.
-		if pipe.Line(out, receipt) != nil {
-			return 3
-		}
-		return 0
-	}}
+	return command.Command{
+		Name: Name,
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
+			if len(args) != 0 {
+				return 2
+			}
+			receipt, code := publish(d, in)
+			if code != "" {
+				_ = pipe.Line(out, refusal{Code: code})
+				return 1
+			}
+			// The file is there: a receipt that cannot be delivered is no refusal.
+			if pipe.Line(out, receipt) != nil {
+				return 3
+			}
+			return 0
+		},
+	}
 }
 
 func publish(d Deps, in io.Reader) (wire.SupportExportResponse, string) {

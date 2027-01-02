@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -23,7 +23,7 @@ type AgentGrants struct {
 	HostID string
 	// Home is the home of the Codex that works for an agent.
 	Home    string
-	Scratch func(context.Context) (repo.Scratch, error)
+	Scratch func(context.Context) (repoport.Scratch, error)
 	// Verifier makes the check of one sealed authority.
 	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time
@@ -35,7 +35,7 @@ type AgentGrants struct {
 	window window
 }
 
-var _ capability.AgentGrants = (*AgentGrants)(nil)
+var _ capabilityport.AgentGrants = (*AgentGrants)(nil)
 
 // facts reads what the publication of the origin says to agents, for a binding
 // of its profile and of this host.

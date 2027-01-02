@@ -5,7 +5,7 @@ package conversation
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // errDependencies refuses a service without one of its ports.
@@ -13,7 +13,7 @@ var errDependencies = errors.New("the saved conversation service needs all its p
 
 // Deps are a Service's ports; all are required.
 type Deps struct {
-	Saved capability.Saved
+	Saved capabilityport.Saved
 }
 
 // Service answers the callers of the module over the one saved conversation.

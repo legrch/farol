@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -17,13 +17,13 @@ import (
 
 // disk is the real document file; answers is what its next write says instead.
 type disk struct {
-	repo.Documents
+	repoport.Documents
 	answers document.Written
 }
 
-func (d *disk) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (d *disk) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	if d.answers != 0 {
-		return repo.DocumentWrite{Written: d.answers}
+		return repoport.DocumentWrite{Written: d.answers}
 	}
 	return d.Documents.SaveConditional(p)
 }
@@ -41,7 +41,10 @@ func recordedDocument(t *testing.T, name string) *document.Object {
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
@@ -78,16 +81,34 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 		t.Fatal(err)
 	}
 	documents := &disk{Documents: file}
-	owner := New(Deps{Documents: documents, NewID: func() string { return "00000000-0000-4000-8000-000000000999" }})
+	owner := New(Deps{
+		Documents: documents,
+		NewID:     func() string { return "00000000-0000-4000-8000-000000000999" },
+	})
 	owner.Initialize(context.Background(), false)
-	return deliveries{Settings: owner, Scope: settings.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
+	return deliveries{
+		Settings: owner,
+		Scope: settings.Scope{
+			ProfileID: "00000000-0000-4000-8000-0000000000dd",
+			OwnerID:   "owner-desktop",
+		},
+	}, documents, owner
 }
 
 func begun(before delivery.Snapshot) delivery.Change {
-	return delivery.Change{Expected: before, Next: &delivery.Pending{Backend: "go-owner-v2", OperationID: edited,
-		ProfileID: before.Current.ProfileID, WorkspaceID: folderA, RelativePath: "notes/a.txt",
-		ComputerGeneration: before.Current.Generation, BeforeSHA256: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-		SubmittedAt: "2026-10-04T08:59:00.000Z"}}
+	return delivery.Change{
+		Expected: before,
+		Next: &delivery.Pending{
+			Backend:            "go-owner-v2",
+			OperationID:        edited,
+			ProfileID:          before.Current.ProfileID,
+			WorkspaceID:        folderA,
+			RelativePath:       "notes/a.txt",
+			ComputerGeneration: before.Current.Generation,
+			BeforeSHA256:       "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+			SubmittedAt:        "2026-10-04T08:59:00.000Z",
+		},
+	}
 }
 
 func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
@@ -111,7 +132,10 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 	if err != nil || after.Revision != saved.Readback.Revision || *after.Pending != *change.Next {
 		t.Fatal(after, err)
 	}
-	cleared, err := s.CompareAndSet(ctx, delivery.Change{Expected: after, InvalidateVerification: true})
+	cleared, err := s.CompareAndSet(ctx, delivery.Change{
+		Expected:               after,
+		InvalidateVerification: true,
+	})
 	if err != nil || cleared.Written != document.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
 		t.Fatal(cleared, err)
 	}
@@ -150,7 +174,9 @@ func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 }
 
 // lostReply is a record whose replacement answers with an error.
-type lostReply struct{ deliveryRecord }
+type lostReply struct {
+	deliveryRecord
+}
 
 func (lostReply) Replace(context.Context, Replacing) *Replaced { return nil }
 
@@ -178,7 +204,11 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 	historical, _, _ := slots(t, "legacy")
 	lost, _, owner := slots(t, "ready")
 	owner.Cut(ctx)
-	for name, s := range map[string]deliveries{"the historical journal": historical, "a lost writer": lost, "no owner": {}} {
+	for name, s := range map[string]deliveries{
+		"the historical journal": historical,
+		"a lost writer":          lost,
+		"no owner":               {},
+	} {
 		if found, err := s.Load(ctx); !errors.Is(err, errRecord) {
 			t.Error(name, found, err)
 		}

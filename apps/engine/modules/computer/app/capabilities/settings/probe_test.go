@@ -17,8 +17,16 @@ import (
 // found is a check of the Codex at path as overARoute saves it, which proves
 // neither control.
 func found(path, digest string) settings.Checked {
-	return settings.Checked{Codex: settings.Codex{ExecutablePath: path, ExecutableSHA256: digest}, Version: "1.2.3", Protocol: "codex-app-server/v2",
-		SchemaSHA256: strings.Repeat("b", 64), Controls: settings.Controls{ExecutableSHA256: digest}}
+	return settings.Checked{
+		Codex: settings.Codex{
+			ExecutablePath:   path,
+			ExecutableSHA256: digest,
+		},
+		Version:      "1.2.3",
+		Protocol:     "codex-app-server/v2",
+		SchemaSHA256: strings.Repeat("b", 64),
+		Controls:     settings.Controls{ExecutableSHA256: digest},
+	}
 }
 
 // program is the check: it answers once it is let go, or gives up with its caller.
@@ -47,7 +55,9 @@ func (p *program) Check(ctx context.Context, pick settings.CodexPick) (settings.
 }
 
 // refusalRows keeps the rows that were asked for.
-type refusalRows struct{ told []audit.Own }
+type refusalRows struct {
+	told []audit.Own
+}
 
 func (r *refusalRows) Write(_ context.Context, own audit.Own) { r.told = append(r.told, own) }
 
@@ -62,7 +72,10 @@ func probes(t *testing.T, saved *document.Object) (*Capability, *world, *program
 	t.Helper()
 	s, w := open(t, saved)
 	enable(t, s)
-	p := &program{answer: found("/x/codex", chosenDigest), let: make(chan struct{})}
+	p := &program{
+		answer: found("/x/codex", chosenDigest),
+		let:    make(chan struct{}),
+	}
 	s.deps.Codex, s.deps.Now = p, time.Now
 	return s, w, p
 }
@@ -91,7 +104,10 @@ func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 		if w.order() != "withdraw publish" || p.runs.Load() != 1 || p.ended.Load() || provenOf(t, s) != nil {
 			t.Fatal("not beside the publication", p.runs.Load())
 		}
-		if p.asked.Path != "/x/codex" || *p.asked.Expected != (settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}) || !p.bounded {
+		if p.asked.Path != "/x/codex" || *p.asked.Expected != (settings.Codex{
+			ExecutablePath:   "/x/codex",
+			ExecutableSHA256: chosenDigest,
+		}) || !p.bounded {
 			t.Fatal("asked", p.asked, p.bounded)
 		}
 		s.deps.Publication = func(context.Context) (func(), string) {
@@ -110,7 +126,8 @@ func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 // Whatever becomes of it, a second publication runs no second program.
 func TestTheChosenCodexIsCheckedOncePerEngine(t *testing.T) {
 	for name, change := range map[string]func(*program){
-		"proven": func(*program) {}, "failed": func(p *program) { p.fails = errPort },
+		"proven":       func(*program) {},
+		"failed":       func(p *program) { p.fails = errPort },
 		"another file": func(p *program) { p.answer = found("/x/codex", otherDigest) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,9 +200,12 @@ func TestAPublicationWaitsForNoLookAtTheJournal(t *testing.T) {
 // launch probe is pending. A successful owner check would also install controls.
 func replaceDigest(t *testing.T, s *Capability) {
 	t.Helper()
-	outcome(t, change(t, s, request.Change{Host: true, Edit: func(d *document.Object) (*document.Object, error) {
-		return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
-	}}), Done, "")
+	outcome(t, change(t, s, request.Change{
+		Host: true,
+		Edit: func(d *document.Object) (*document.Object, error) {
+			return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
+		},
+	}), Done, "")
 }
 
 // The look at the journal may last. Only what is chosen when it answers may run, and
@@ -204,7 +224,10 @@ func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, _ := open(t, overARoute(t))
-				p := &program{fails: errPort, let: make(chan struct{})}
+				p := &program{
+					fails: errPort,
+					let:   make(chan struct{}),
+				}
 				close(p.let)
 				s.deps.Codex, s.deps.Now = p, time.Now
 				reading := make(chan struct{})
@@ -279,11 +302,19 @@ func TestTheCheckPublishesOnce(t *testing.T) {
 // The refused proof is told with the time the check took, whether anything was
 // found beside it or not. A check that refused no proof tells nothing.
 func TestARefusedProofIsToldOnce(t *testing.T) {
-	lacks := &settings.SchemaRefusal{Proof: "message", Code: "CODEX_HOST_MESSAGE_UNAVAILABLE"}
+	lacks := &settings.SchemaRefusal{
+		Proof: "message",
+		Code:  "CODEX_HOST_MESSAGE_UNAVAILABLE",
+	}
 	for name, row := range map[string]struct {
 		refused *settings.SchemaRefusal
 		fails   error
-	}{"beside what was found": {lacks, nil}, "alone": {lacks, errPort}, "none": {nil, nil}, "failed": {nil, errPort}} {
+	}{
+		"beside what was found": {lacks, nil},
+		"alone":                 {lacks, errPort},
+		"none":                  {nil, nil},
+		"failed":                {nil, errPort},
+	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, _, p := probes(t, overARoute(t))

@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -64,8 +64,11 @@ func (s *Capability) look(atLaunch bool, stops uint64) outcome {
 		return idle
 	}
 	order, resumes := connector.Plan(connector.Launch{
-		Environment: launch.Environment, BuildEnvironment: launch.BuildEnvironment,
-		PreviousRunClean: launch.PreviousRunClean, Successor: launch.Successor, Checked: checked,
+		Environment:      launch.Environment,
+		BuildEnvironment: launch.BuildEnvironment,
+		PreviousRunClean: launch.PreviousRunClean,
+		Successor:        launch.Successor,
+		Checked:          checked,
 	}, saved, s.deps.BuildID)
 	// A write since the plan's document leaves nothing to check or start.
 	if now := s.current(); !resumes || now == nil || now.Count("revision") != before.Count("revision") {
@@ -73,7 +76,7 @@ func (s *Capability) look(atLaunch bool, stops uint64) outcome {
 	}
 	s.restores(true, stops)
 	for _, id := range order {
-		answer := s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{WorkspaceID: id})
+		answer := s.deps.Folders.Verify(s.ctx, capabilityport.ResumeVerification{WorkspaceID: id})
 		if answer.Status == connector.RecordUnknown {
 			// Whether it was recorded, the file says: it was where the file shows
 			// exactly this check. It is not sent again.
@@ -81,7 +84,7 @@ func (s *Capability) look(atLaunch bool, stops uint64) outcome {
 			if now == nil || !settings.OwnRefresh(before, now, id, s.deps.BuildID) {
 				return unknown
 			}
-			answer = capability.ResumeAnswer{Status: connector.RecordDone}
+			answer = capabilityport.ResumeAnswer{Status: connector.RecordDone}
 		}
 		if !succeeded(answer.Status, answer.Code) || !may() {
 			return failed
@@ -118,7 +121,7 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 	end := s.begin(cancel)
 	s.mu.Unlock()
 	defer end()
-	answer := s.deps.Connector.Start(ctx, capability.ConnectionStart{Resume: true})
+	answer := s.deps.Connector.Start(ctx, capabilityport.ConnectionStart{Resume: true})
 	switch {
 	case succeeded(answer.Status, answer.Code):
 		return started
@@ -134,11 +137,11 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 // held says that the start was refused only for what holds the connector or the
 // authority at this moment, a check or a change: nothing was sent, and no
 // connector runs or starts.
-func (s *Capability) held(answer capability.ConnectionAnswer) bool {
+func (s *Capability) held(answer capabilityport.ConnectionAnswer) bool {
 	state := s.deps.Connector.State()
 	return answer.Status == connector.RecordRefused &&
 		(answer.Code == string(domain.ErrConnectorRunning) || answer.Code == string(domain.ErrConnectorAuthority) ||
-			answer.Code == capability.CodeStartLimit) &&
+			answer.Code == capabilityport.CodeStartLimit) &&
 		!state.Running && !state.Starting && !state.Unresolved
 }
 

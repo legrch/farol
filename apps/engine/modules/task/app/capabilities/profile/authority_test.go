@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -31,7 +31,10 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 			f.authority.resolvedValue = fixtureBinding()
 			var refused error
 			f.profile.callers["op"] = func(context.Context) error { f.log("caller"); f.authority.run(); return refused }
-			guarded := f.profile.asking(&capability.HandoffGrant{Selection: fixtureSelection{binding: fixtureBinding()}, Authority: f.authority}, "task", "op")
+			guarded := f.profile.asking(&capabilityport.HandoffGrant{
+				Selection: fixtureSelection{binding: fixtureBinding()},
+				Authority: f.authority,
+			}, "task", "op")
 			if err := call(guarded); err != nil {
 				t.Fatal(err)
 			}
@@ -57,12 +60,12 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 // nobody who is gone.
 func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	f := newHandoffFixture(t)
-	var given peer.Authority
-	f.build = func(_ capability.SelectedJournal, _ client.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
+	var given peerport.Authority
+	f.build = func(_ capabilityport.SelectedJournal, _ clientport.ProfileClient, authority peerport.Authority, _ bool) (capabilityport.HandoffTurn, error) {
 		given = authority
 		return handoffTurn{f: f}, nil
 	}
-	f.apply = func(ctx context.Context, _ capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(ctx context.Context, _ capabilityport.HandoffEffect) (task.Receipt, error) {
 		f.caller = domain.ErrState
 		if err := given.Recheck(ctx, fixtureBinding()); err != domain.ErrState {
 			t.Error("the caller of a running effect is not asked", err)

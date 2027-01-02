@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
@@ -15,18 +15,28 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
 	built, known := 0, false
-	late := New(Deps{Build: func(host tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	late := New(Deps{Build: func(host tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
 		built++
-		return tunnelclient.New(tunnelclient.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
+		return tunnelclient.New(tunnelclient.Config{
+			Root:   host.Root,
+			Home:   host.Home,
+			Temp:   host.Temp,
+			Anchor: []string{"/no/anchor"},
+			Report: report,
+		})
 	}})
-	late.Place(private, named{home: private, temp: private, known: &known})
+	late.Place(private, named{
+		home:  private,
+		temp:  private,
+		known: &known,
+	})
 	t.Cleanup(func() { _ = late.Shutdown(func() {}) })
 	unusable := func(when string) {
 		t.Helper()
 		_, probed := late.Probe(ctx, tunnel.Selection{})
-		_, started := late.Start(ctx, client.TunnelStart{})
+		_, started := late.Start(ctx, clientport.TunnelStart{})
 		for _, err := range []error{probed, started, late.Verify(ctx, tunnel.Executable{}),
-			late.Configure(ctx, client.TunnelConfiguration{}), late.Doctor(ctx, client.TunnelDoctor{})} {
+			late.Configure(ctx, clientport.TunnelConfiguration{}), late.Doctor(ctx, clientport.TunnelDoctor{})} {
 			var classified *failure.Error
 			if !errors.As(err, &classified) || classified.Kind() != failure.Refused {
 				t.Fatal(when, err)
@@ -40,7 +50,10 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	}
 	unusable("no host")
 	known = true
-	if err := late.Verify(ctx, tunnel.Executable{Path: "/none", SHA256: "digest"}); err == nil || built != 1 {
+	if err := late.Verify(ctx, tunnel.Executable{
+		Path:   "/none",
+		SHA256: "digest",
+	}); err == nil || built != 1 {
 		t.Fatal(err, built)
 	}
 	// A stop here counts beside the desktop's own.

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // The codes of the host's own failures. An engine that refuses a start keeps
@@ -33,14 +33,16 @@ const (
 
 // Deps are what the service needs from its caller.
 type Deps struct {
-	Engines  client.EngineEntry
-	Programs client.TunnelPrograms
-	Timers   client.Timers
+	Engines  clientport.EngineEntry
+	Programs clientport.TunnelPrograms
+	Timers   clientport.Timers
 	Now      func() time.Time
 }
 
 // Service starts engines.
-type Service struct{ deps Deps }
+type Service struct {
+	deps Deps
+}
 
 // New returns the service over its ports.
 func New(deps Deps) *Service {
@@ -50,12 +52,15 @@ func New(deps Deps) *Service {
 // Host starts the engines of one caller, whose diagnostics go to one writer.
 type Host struct {
 	s           *Service
-	diagnostics client.Diagnostics
+	diagnostics clientport.Diagnostics
 }
 
 // For binds where the diagnostics of the engines go.
-func For(s *Service, diagnostics client.Diagnostics) Host {
-	return Host{s: s, diagnostics: diagnostics}
+func For(s *Service, diagnostics clientport.Diagnostics) Host {
+	return Host{
+		s:           s,
+		diagnostics: diagnostics,
+	}
 }
 
 // codeForm is the form of a code an engine gives. Anything else could hold a path.
@@ -63,12 +68,12 @@ var codeForm = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
 // Session is one serving engine. It ends once.
 type Session struct {
-	engine client.Engine
-	timers client.Timers
+	engine clientport.Engine
+	timers clientport.Timers
 	now    func() time.Time
 	// facts are what the engine was last told, nil while it was told nothing and
 	// starts no connector.
-	facts *client.HostFacts
+	facts *clientport.HostFacts
 }
 
 // Over is closed when the engine's process left.

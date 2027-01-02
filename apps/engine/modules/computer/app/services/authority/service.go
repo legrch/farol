@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -25,9 +25,9 @@ const (
 
 // Deps are the owners around a hold.
 type Deps struct {
-	Desktop capability.Admissions
+	Desktop capabilityport.Admissions
 	// Slot is the connector's one task as a check holds it.
-	Slot capability.CheckSlot
+	Slot capabilityport.CheckSlot
 	// NewID names a hold.
 	NewID func() string
 	// AfterFunc is the context function of that name, injected because this layer
@@ -45,7 +45,11 @@ type Service struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Service {
-	return &Service{deps: deps, names: gate.New(), named: map[string]*named{}}
+	return &Service{
+		deps:  deps,
+		names: gate.New(),
+		named: map[string]*named{},
+	}
 }
 
 // named is one hold that the desktop keeps by its name. It belongs to the

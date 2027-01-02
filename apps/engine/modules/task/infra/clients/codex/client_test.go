@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -45,7 +45,7 @@ func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
 
 // journaledTask opens one task journal for the client and returns each new turn
 // over it, beside the journal itself.
-func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route), *taskrepo.Filesystem) {
+func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string) (capabilityport.HandoffTurn, *admissioncap.Route), *taskrepo.Filesystem) {
 	t.Helper()
 	// Its tasks have no Chat parent: they are handed off ones.
 	c.message = messageQualification(c.selection)
@@ -61,20 +61,32 @@ func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string
 		t.Fatal(err)
 	}
 	identity := info.Sys().(*syscall.Stat_t)
-	journal, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{ProfileID: c.selection.Binding.ProfileID, Path: directory, Device: uint64(identity.Dev), Inode: identity.Ino})
+	journal, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{
+		ProfileID: c.selection.Binding.ProfileID,
+		Path:      directory,
+		Device:    uint64(identity.Dev),
+		Inode:     identity.Ino,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = journal.Close() })
-	owner, err := admission.New(journal, "task-exact", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(journal, "task-exact", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	authority := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = authority.Recheck
-	return func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route) {
+	return func(epoch uint64, codexTurn string) (capabilityport.HandoffTurn, *admissioncap.Route) {
 		t.Helper()
-		route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: epoch, ParticipantID: "participant", TurnID: codexTurn})
+		route, err := owner.Select(task.CurrentBinding{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task-exact",
+			TaskEpoch:     epoch,
+			ParticipantID: "participant",
+			TurnID:        codexTurn,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,15 +98,27 @@ func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string
 	}, journal
 }
 
-func journaledCreate(c *Client) capability.HandoffEffect {
+func journaledCreate(c *Client) capabilityport.HandoffEffect {
 	b := c.selection.Binding
-	return capability.HandoffEffect{Action: task.Create, OperationID: "create", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	return capabilityport.HandoffEffect{
+		Action:      task.Create,
+		OperationID: "create",
+		TaskID:      "task-exact",
+		Message:     "bounded fixture",
+		Selection: task.Selection{
+			Provider:    b.Provider,
+			ProjectID:   b.ProjectID,
+			WorkspaceID: b.WorkspaceID,
+			ModelAlias:  b.ModelAlias,
+			Effort:      b.Effort,
+		},
+	}
 }
 
 // turns is what composition hands the lifetime.
-func turns(t *testing.T) *turn.Capability {
+func turns(t *testing.T) *turncap.Capability {
 	t.Helper()
-	made, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
+	made, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +127,10 @@ func turns(t *testing.T) *turn.Capability {
 
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
-	Read(context.Context, string) (*repo.Snapshot, error)
-	Observe(context.Context, repo.ObserveParams) error
+	Read(context.Context, string) (*repoport.Snapshot, error)
+	Observe(context.Context, repoport.ObserveParams) error
 }, p interface {
-	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
 }, id string) (task.Task, error) {
 	before, err := journal.Read(ctx, id)
 	if err != nil {
@@ -124,5 +148,8 @@ func observed(ctx context.Context, journal interface {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, journal.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
+	return next, journal.Observe(ctx, repoport.ObserveParams{
+		Snapshot: *before,
+		Task:     next,
+	})
 }

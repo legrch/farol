@@ -29,5 +29,6 @@ type OpenedProfile struct {
 	Binding profile.Binding
 	// Create says that no engine has served the profile, Mutations that it may
 	// be written by settings mutations.
-	Create, Mutations bool
+	Create    bool
+	Mutations bool
 }

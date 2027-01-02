@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -23,14 +23,22 @@ func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testin
 	in.store.approval = approval
 	in.store.PutApproval(approval)
 	in.publish = in.held.approve(approval)
-	var slot capability.HandoffSlot
-	in.handoff = func(lent capability.HandoffSlot) *handoff.Service {
+	var slot capabilityport.HandoffSlot
+	in.handoff = func(lent capabilityport.HandoffSlot) *handoffsvc.Service {
 		slot = lent
 		return nil
 	}
-	s := &computerConnector{Connector: in.composed(t), root: in.held}
+	s := &computerConnector{
+		Connector: in.composed(t),
+		root:      in.held,
+	}
 	ctx := context.Background()
-	if _, err := s.Open(ctx, "connector-open", wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}); err != nil {
+	if _, err := s.Open(ctx, "connector-open", wire.ComputerConnectorOpen{
+		Publication:         in.publish,
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "1",
+		LaunchDigest:        strings.Repeat("b", 64),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

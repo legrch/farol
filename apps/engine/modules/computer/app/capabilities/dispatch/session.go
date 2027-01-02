@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 const (
@@ -34,10 +34,10 @@ const (
 // Session is one joined connection. Its owner serves calls until Over closes or
 // it has its own reason to end, then calls Answer and Leave, each once.
 type Session struct {
-	member client.Member
-	tools  capability.ToolRegistry
+	member clientport.Member
+	tools  capabilityport.ToolRegistry
 	settle func(context.Context)
-	timers client.Timers
+	timers clientport.Timers
 	// withTimeout bounds what the tools finish.
 	withTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	ctx         context.Context
@@ -48,11 +48,14 @@ type Session struct {
 	// late is closed when the calls still under way are to be answered without
 	// their outcome, idle when a closed session has no call under way, watched
 	// when the watch has returned.
-	late, idle, watched chan struct{}
+	late    chan struct{}
+	idle    chan struct{}
+	watched chan struct{}
 
 	mu gate.Lock
 	// closed refuses every new call. stopping says that a Stop closed it.
-	closed, stopping bool
+	closed   bool
+	stopping bool
 	// calls are those whose work has not ended.
 	calls map[*Call]struct{}
 	// entries counts them all.
@@ -114,7 +117,8 @@ type Departure struct {
 	Verified bool
 	// Left says that the engine admitted the leave, Unresolved what it was told
 	// about the effects.
-	Left, Unresolved bool
+	Left       bool
+	Unresolved bool
 	// Lost says that the connection ended before the session let go of it.
 	Lost bool
 }

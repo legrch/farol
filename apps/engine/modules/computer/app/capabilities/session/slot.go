@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -23,11 +23,11 @@ import (
 // guard, owner, route and renewal scope). The accessors return copies; none
 // hands out a pointer into slot state.
 type Slot[A any] struct {
-	guard            capability.ConnectorRevocation
+	guard            capabilityport.ConnectorRevocation
 	host             connector.Host
 	publication      identity.Publication
-	owner            capability.ConnectorOwner
-	transport        client.ConnectorTransport
+	owner            capabilityport.ConnectorOwner
+	transport        clientport.ConnectorTransport
 	opened           connector.Opened
 	attachment       A
 	closing          bool
@@ -44,10 +44,10 @@ type Slot[A any] struct {
 // slotSpec is what an Open knows when it installs its slot, before the first
 // possible publication. Only Open installs a slot.
 type slotSpec[A any] struct {
-	Guard         capability.ConnectorRevocation
+	Guard         capabilityport.ConnectorRevocation
 	Host          connector.Host
 	Publication   identity.Publication
-	Owner         capability.ConnectorOwner
+	Owner         capabilityport.ConnectorOwner
 	Attachment    A
 	ParticipantID string
 }
@@ -116,10 +116,13 @@ type SlotHome[A any] struct {
 	// that the guard is bound to this root, Routed an execution route and Issues
 	// that route's issuer. Joins is asked only of a guarded attachment, and
 	// Issues only of a routed one.
-	Guarded, Joins, Routed, Issues func(A) bool
-	Sealed                         func(A) authority.Approval
-	Admit                          func(context.Context, A, authority.Capability) (capability.Execution, error)
-	Current                        func(context.Context, A, connector.Host, func(bool) error) error
+	Guarded func(A) bool
+	Joins   func(A) bool
+	Routed  func(A) bool
+	Issues  func(A) bool
+	Sealed  func(A) authority.Approval
+	Admit   func(context.Context, A, authority.Capability) (capabilityport.Execution, error)
+	Current func(context.Context, A, connector.Host, func(bool) error) error
 }
 
 // SlotPort is one live slot as the connector operations use it. It is
@@ -133,7 +136,10 @@ type SlotPort[A any] struct {
 // PortOf is slot under the root home answers for. A nil slot is no slot, and a
 // slot under a nil home has no facts.
 func PortOf[A any](slot *Slot[A], home *SlotHome[A]) SlotPort[A] {
-	return SlotPort[A]{slot: slot, home: home}
+	return SlotPort[A]{
+		slot: slot,
+		home: home,
+	}
 }
 
 // ConnectionID comes from the trusted Settings generation of this Open.
@@ -181,7 +187,7 @@ func (p SlotPort[A]) Ready() bool {
 }
 
 // Admit admits one lease on the slot's route.
-func (p SlotPort[A]) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
+func (p SlotPort[A]) Admit(ctx context.Context, kind authority.Capability) (capabilityport.Execution, error) {
 	return p.home.Admit(ctx, p.slot.Attachment(), kind)
 }
 
@@ -196,9 +202,9 @@ type background struct {
 	host     connector.Host
 	seal     authority.Participant
 	approval authority.Approval
-	journal  repo.AccessRepository
-	guard    capability.CurrentConnectorGuard
-	revoke   capability.ConnectorRevocation
+	journal  repoport.AccessRepository
+	guard    capabilityport.CurrentConnectorGuard
+	revoke   capabilityport.ConnectorRevocation
 	clock    clock.Clock
 }
 
@@ -216,7 +222,7 @@ type running struct {
 
 // Background binds only the original admitted Shell operation. External calls
 // still enter the current slot and never use this guard for disclosure.
-func (p SlotPort[A]) Background(lease capability.Execution) capability.Execution {
+func (p SlotPort[A]) Background(lease capabilityport.Execution) capabilityport.Execution {
 	participant := p.slot.participant
 	if participant == nil || participant.background == nil || lease == nil {
 		return nil
@@ -226,7 +232,11 @@ func (p SlotPort[A]) Background(lease capability.Execution) capability.Execution
 	if binding.ParticipantID != b.seal.ParticipantID || binding.Identity != b.seal.Grant.Identity || binding.TurnID != p.Execution().TurnID || p.ConnectionID() != b.host.ConnectionID() {
 		return nil
 	}
-	return running{owner: b, binding: binding, deadline: lease.Deadline()}
+	return running{
+		owner:    b,
+		binding:  binding,
+		deadline: lease.Deadline(),
+	}
 }
 
 func (r running) Binding() authority.Binding { return r.binding }
@@ -253,7 +263,10 @@ func (r running) WithSnapshot(ctx context.Context, id string, inspect func(autho
 			// The admitted lease, not the outer publication, fixes execution time.
 			participant := b.seal.Clone()
 			participant.Grant.ExpiresAt = r.deadline
-			return inspect(authority.Snapshot{Participant: &participant, Approval: v.Approval})
+			return inspect(authority.Snapshot{
+				Participant: &participant,
+				Approval:    v.Approval,
+			})
 		})
 	})
 }

@@ -4,7 +4,11 @@ import "testing"
 
 func TestCancellationNeedsTheAdmissionAndAClosedAnswer(t *testing.T) {
 	for _, result := range []CancelResult{CancelUnknown, CancelConfirmed} {
-		if !(Cancellation{TaskID: "a", TurnID: "t", Result: result}).Valid() {
+		if !(Cancellation{
+			TaskID: "a",
+			TurnID: "t",
+			Result: result,
+		}).Valid() {
 			t.Fatal(result)
 		}
 	}

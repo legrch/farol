@@ -17,10 +17,16 @@ type PromoteRequest struct {
 
 // Binding is the Chat identity of a promoted turn.
 type Binding struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
-	TaskEpoch                                                uint64
-	ParticipantID, TurnID, OperationID                       string
-	TurnGeneration                                           uint64
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	SessionID         string
+	TaskID            string
+	TaskEpoch         uint64
+	ParticipantID     string
+	TurnID            string
+	OperationID       string
+	TurnGeneration    uint64
 }
 
 // PromoteResponse names the turn Chat retained. It is queued and not sent.
@@ -35,10 +41,21 @@ func (c *Server) Promote(ctx context.Context, request PromoteRequest) (*PromoteR
 		return nil, errAbsent
 	}
 	in := captured(request.Capture)
-	out, err := c.owner.Promote(ctx, intentsvc.PromoteCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
-		Promotion: intent.Promotion{Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: request.Prompt}})
+	out, err := c.owner.Promote(ctx, intentsvc.PromoteCommand{
+		OperationID: request.OperationID,
+		Receipt:     intent.Receipt(request.Receipt),
+		Promotion: intent.Promotion{
+			Selection:  in.Selection,
+			Resolution: in.Resolution,
+			Required:   in.Required,
+			Prompt:     request.Prompt,
+		},
+	})
 	if err != nil {
 		return nil, classified(err)
 	}
-	return &PromoteResponse{HandleID: out.Handle.ID, Binding: Binding(out.Handle.Binding)}, nil
+	return &PromoteResponse{
+		HandleID: out.Handle.ID,
+		Binding:  Binding(out.Handle.Binding),
+	}, nil
 }

@@ -5,7 +5,7 @@ package turn
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // errDependencies refuses a service without one of its ports.
@@ -13,7 +13,7 @@ var errDependencies = errors.New("the turn service needs all its ports")
 
 // Deps are a Service's ports; all are required.
 type Deps struct {
-	Turns capability.Turns
+	Turns capabilityport.Turns
 }
 
 // Service answers the callers of the module over the one owner of the live turns.

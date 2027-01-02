@@ -6,10 +6,14 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
-type DeleteContextCommand struct{ ID string }
+type DeleteContextCommand struct {
+	ID string
+}
 
 // DeleteContextResult says whether the context is gone.
-type DeleteContextResult struct{ Deleted bool }
+type DeleteContextResult struct {
+	Deleted bool
+}
 
 // DeleteContext removes the context of a task that the registry proves gone.
 func (s *Service) DeleteContext(ctx context.Context, cmd DeleteContextCommand) (*DeleteContextResult, error) {

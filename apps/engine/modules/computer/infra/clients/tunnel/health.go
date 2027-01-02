@@ -230,10 +230,16 @@ func parseHealth(data []byte) *connection.Sample {
 	}
 	components := report.object("components")
 	return &connection.Sample{
-		SnapshotAtMillis: at, RuntimeInstanceID: instance, RuntimeStartedAtMillis: started,
-		RuntimeLifecycle: lifecycle, RuntimeLimited: limited, Live: live, Ready: ready, Truncated: truncated,
-		ControlPlane:     controlHealth(components.object("control-plane")),
-		ResponseDelivery: deliveryHealth(components.object("response-delivery")),
+		SnapshotAtMillis:       at,
+		RuntimeInstanceID:      instance,
+		RuntimeStartedAtMillis: started,
+		RuntimeLifecycle:       lifecycle,
+		RuntimeLimited:         limited,
+		Live:                   live,
+		Ready:                  ready,
+		Truncated:              truncated,
+		ControlPlane:           controlHealth(components.object("control-plane")),
+		ResponseDelivery:       deliveryHealth(components.object("response-delivery")),
 	}
 }
 
@@ -251,8 +257,13 @@ func controlHealth(input fields) *connection.ControlPlane {
 	if !ok || !hasState {
 		return nil
 	}
-	return &connection.ControlPlane{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
-		Details: controlDetails(input.object("details"))}
+	return &connection.ControlPlane{
+		Status:           status,
+		State:            state,
+		Limited:          limited,
+		ObservedAtMillis: observed,
+		Details:          controlDetails(input.object("details")),
+	}
 }
 
 func controlDetails(input fields) *connection.ControlPlaneDetails {
@@ -271,9 +282,17 @@ func controlDetails(input fields) *connection.ControlPlaneDetails {
 		return nil
 	}
 	return &connection.ControlPlaneDetails{
-		LastAttemptMillis: attempt, LastSuccessMillis: success, LastErrorMillis: failed, NextRetryMillis: retry,
-		ConsecutiveFailures: failures, CurrentPollAgeSeconds: age, ConfiguredWaitSeconds: configured,
-		EffectiveWaitSeconds: effective, DeadlineSeconds: deadline, FailureCategory: category, HTTPStatus: status,
+		LastAttemptMillis:     attempt,
+		LastSuccessMillis:     success,
+		LastErrorMillis:       failed,
+		NextRetryMillis:       retry,
+		ConsecutiveFailures:   failures,
+		CurrentPollAgeSeconds: age,
+		ConfiguredWaitSeconds: configured,
+		EffectiveWaitSeconds:  effective,
+		DeadlineSeconds:       deadline,
+		FailureCategory:       category,
+		HTTPStatus:            status,
 	}
 }
 
@@ -283,8 +302,13 @@ func deliveryHealth(input fields) *connection.Delivery {
 	if !ok || !hasState {
 		return nil
 	}
-	return &connection.Delivery{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
-		Details: deliveryDetails(input.object("details"))}
+	return &connection.Delivery{
+		Status:           status,
+		State:            state,
+		Limited:          limited,
+		ObservedAtMillis: observed,
+		Details:          deliveryDetails(input.object("details")),
+	}
 }
 
 func deliveryDetails(input fields) *connection.DeliveryDetails {
@@ -304,8 +328,17 @@ func deliveryDetails(input fields) *connection.DeliveryDetails {
 		return nil
 	}
 	return &connection.DeliveryDetails{
-		InProgress: progress, Attempts: attempts, Retries: retries, Accepted: accepted, Completed: completed,
-		TerminalFailures: terminal, LastAcceptedMillis: lastAccepted, LastCompletedMillis: lastCompleted,
-		LastFailureMillis: lastFailure, Disposition: disposition, FailureCategory: category, HTTPStatus: status,
+		InProgress:          progress,
+		Attempts:            attempts,
+		Retries:             retries,
+		Accepted:            accepted,
+		Completed:           completed,
+		TerminalFailures:    terminal,
+		LastAcceptedMillis:  lastAccepted,
+		LastCompletedMillis: lastCompleted,
+		LastFailureMillis:   lastFailure,
+		Disposition:         disposition,
+		FailureCategory:     category,
+		HTTPStatus:          status,
 	}
 }

@@ -16,15 +16,20 @@ func withTasks(s string) []byte {
 }
 func TestStrictBoundary(t *testing.T) {
 	for name, raw := range map[string][]byte{
-		"empty": nil, "null": []byte(`null`), "array": []byte(`[]`), "missing": []byte(`{"status":"parsed"}`),
-		"unknown":           []byte(`{"status":"settings-invalid","tasks":null}`),
-		"duplicate":         []byte(`{"status":"settings-invalid","status":"settings-invalid"}`),
-		"escaped duplicate": []byte(`{"status":"settings-invalid","sta\u0074us":"settings-invalid"}`),
-		"nested duplicate":  withTasks(`{"a":1,"a":2}`),
-		"trailing":          append([]byte(minimal), []byte(` null`)...),
-		"invalid UTF8":      withTasks("\"" + string([]byte{0xff}) + "\""),
-		"high surrogate":    withTasks(`"\ud800"`), "low surrogate": withTasks(`"\udfff"`),
-		"unpaired nested key": withTasks(`{"\ud800":1}`), "unpaired separated": withTasks(`"\ud800x\udfff"`),
+		"empty":               nil,
+		"null":                []byte(`null`),
+		"array":               []byte(`[]`),
+		"missing":             []byte(`{"status":"parsed"}`),
+		"unknown":             []byte(`{"status":"settings-invalid","tasks":null}`),
+		"duplicate":           []byte(`{"status":"settings-invalid","status":"settings-invalid"}`),
+		"escaped duplicate":   []byte(`{"status":"settings-invalid","sta\u0074us":"settings-invalid"}`),
+		"nested duplicate":    withTasks(`{"a":1,"a":2}`),
+		"trailing":            append([]byte(minimal), []byte(` null`)...),
+		"invalid UTF8":        withTasks("\"" + string([]byte{0xff}) + "\""),
+		"high surrogate":      withTasks(`"\ud800"`),
+		"low surrogate":       withTasks(`"\udfff"`),
+		"unpaired nested key": withTasks(`{"\ud800":1}`),
+		"unpaired separated":  withTasks(`"\ud800x\udfff"`),
 		"numeric generation":  []byte(strings.Replace(minimal, `"generation":"0"`, `"generation":0`, 1)),
 		"unsafe generation":   []byte(strings.Replace(minimal, `"generation":"0"`, `"generation":"9007199254740992"`, 1)),
 		"negative generation": []byte(strings.Replace(minimal, `"generation":"0"`, `"generation":"-1"`, 1)),
@@ -74,7 +79,10 @@ func TestExactBounds(t *testing.T) {
 	}
 }
 func TestLosslessNumbers(t *testing.T) {
-	for _, tc := range []struct{ raw, want string }{
+	for _, tc := range []struct {
+		raw  string
+		want string
+	}{
 		{"9007199254740993", "9007199254740993e0"}, {"18446744073709551615", "18446744073709551615e0"},
 		{"1.0", "1e0"}, {"1e0", "1e0"}, {"-0", "0e0"}, {"0.0100", "1e-2"}, {"123e100000", "123e100000"},
 	} {

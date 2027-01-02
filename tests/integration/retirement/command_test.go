@@ -27,9 +27,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	inspectionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
@@ -48,9 +48,10 @@ func terminalCommandArgs(launch role.Launch) []string {
 
 // terminalCommandResult is one record-native-terminal return over real pipes.
 type terminalCommandResult struct {
-	code                int
-	stdout, diagnostics string
-	elapsed             time.Duration
+	code        int
+	stdout      string
+	diagnostics string
+	elapsed     time.Duration
 }
 
 // terminalEcho is what the host does with its confirmation stream once it has
@@ -174,7 +175,11 @@ func runTerminalHost(t *testing.T, launch role.Launch, observation wire.CoreTerm
 		confirmation.Close()
 	}
 	role.SameDescriptors(t, before, role.Descriptors(), outputFD)
-	result := terminalCommandResult{code: code, diagnostics: diagnostics.String(), elapsed: elapsed}
+	result := terminalCommandResult{
+		code:        code,
+		diagnostics: diagnostics.String(),
+		elapsed:     elapsed,
+	}
 	if code == 0 && !closedByCommand {
 		t.Fatal("a confirmed reply left standard output open")
 	}
@@ -352,21 +357,27 @@ func terminalEntered() {
 	time.Sleep(time.Hour)
 }
 
-type stoppingRecorders struct{ handoffcap.Recorders }
+type stoppingRecorders struct {
+	handoffcap.Recorders
+}
 
-func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
+func (r stoppingRecorders) Open(store repoport.HandoffStore) (capabilityport.HandoffRecorder, error) {
 	recorder, err := r.Recorders.Open(store)
 	return stoppingRecorder{recorder}, err
 }
 
-type stoppingRecorder struct{ capability.HandoffRecorder }
+type stoppingRecorder struct {
+	capabilityport.HandoffRecorder
+}
 
 func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal, func(context.Context) error) error {
 	terminalEntered()
 	return domain.ErrHandoffRefused
 }
 
-type stoppingConfirmation struct{ inspectioncli.Confirmation }
+type stoppingConfirmation struct {
+	inspectioncli.Confirmation
+}
 
 func (c stoppingConfirmation) Read(deadline time.Time, maximum int64) ([]byte, error) {
 	echo, err := c.Confirmation.Read(deadline, maximum)
@@ -383,11 +394,17 @@ func stoppingInspection(stop string) inspectioncli.Deps {
 	dependencies := container.ChatInspection(boot.BuildID)
 	switch stop {
 	case "before-attempt":
-		service := inspection.New(inspection.Deps{Profiles: recoveryrepo.Profiles{}, Stores: recoveryrepo.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
+		service := inspectionsvc.New(inspectionsvc.Deps{
+			Profiles:  recoveryrepo.Profiles{},
+			Stores:    recoveryrepo.Stores{},
+			Recorders: stoppingRecorders{},
+			BuildID:   boot.BuildID,
+			Now:       time.Now,
+		})
 		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd inspection.RecordTerminalCommand, _ func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
+		dependencies.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, _ func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error) {
 			return record(ctx, cmd, func(recovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
 		}
 	case "before-commit":
@@ -406,9 +423,11 @@ func stoppingInspection(stop string) inspectioncli.Deps {
 // pipes a host holds: its standard output, the confirmation on descriptor 3 and
 // the child's "reached its stop" signal on descriptor 4.
 type terminalProcess struct {
-	command                       *exec.Cmd
-	output, confirmation, entered *os.File
-	diagnostics                   bytes.Buffer
+	command      *exec.Cmd
+	output       *os.File
+	confirmation *os.File
+	entered      *os.File
+	diagnostics  bytes.Buffer
 }
 
 func startTerminalProcess(t *testing.T, launch role.Launch, observation wire.CoreTerminalObservation, stop string, inherit, vanished bool) *terminalProcess {
@@ -430,8 +449,12 @@ func startTerminalProcess(t *testing.T, launch role.Launch, observation wire.Cor
 	output, childOutput, childConfirmation, confirmation, entered, childEntered := ends[0], ends[1], ends[2], ends[3], ends[4], ends[5]
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
-	p := &terminalProcess{output: output, confirmation: confirmation, entered: entered,
-		command: exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...)}
+	p := &terminalProcess{
+		output:       output,
+		confirmation: confirmation,
+		entered:      entered,
+		command:      exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestNativeTerminalCommandChild$", "--"}, terminalCommandArgs(launch)...)...),
+	}
 	p.command.Env = []string{"FAROL_TEST_TERMINAL_CHILD=1", "FAROL_TEST_TERMINAL_CHILD_BUILD=" + boot.BuildID, "FAROL_TEST_TERMINAL_CHILD_STOP=" + stop}
 	p.command.Stdin, p.command.Stdout, p.command.Stderr = bytes.NewReader(raw), childOutput, &p.diagnostics
 	p.command.WaitDelay = 2 * time.Second

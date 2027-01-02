@@ -17,7 +17,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -58,11 +58,14 @@ type file interface {
 
 // entry identifies the object behind a name and the last change of it.
 type entry struct {
-	device, inode     uint64
-	mode, user, group uint32
-	changed           int64
-	size              int64
-	private           bool
+	device  uint64
+	inode   uint64
+	mode    uint32
+	user    uint32
+	group   uint32
+	changed int64
+	size    int64
+	private bool
 }
 
 // Repo is the ledger of one state directory. It holds nothing between
@@ -74,14 +77,18 @@ type Repo struct {
 	settle func(directory string) error
 }
 
-var _ repo.Operations = (*Repo)(nil)
+var _ repoport.Operations = (*Repo)(nil)
 
 // New takes the state directory of the profile.
 func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrDirectory
 	}
-	return &Repo{state: state, open: openFolder, settle: syncDirectory}, nil
+	return &Repo{
+		state:  state,
+		open:   openFolder,
+		settle: syncDirectory,
+	}, nil
 }
 
 // directory is where the journal is.
@@ -155,17 +162,17 @@ func (r *Repo) Persist(ctx context.Context) error {
 
 // unreadable names a failed read, unless it already says why.
 func unreadable(cause error) error {
-	if errors.Is(cause, repo.ErrOperationUnsafe) || errors.Is(cause, repo.ErrOperationCorrupt) ||
-		errors.Is(cause, repo.ErrOperationUnreadable) {
+	if errors.Is(cause, repoport.ErrOperationUnsafe) || errors.Is(cause, repoport.ErrOperationCorrupt) ||
+		errors.Is(cause, repoport.ErrOperationUnreadable) {
 		return cause
 	}
-	return errors.Join(repo.ErrOperationUnreadable, cause)
+	return errors.Join(repoport.ErrOperationUnreadable, cause)
 }
 
 func unsaved(cause error) error {
-	return errors.Join(repo.ErrOperationUnsaved, cause)
+	return errors.Join(repoport.ErrOperationUnsaved, cause)
 }
 
 func unknown(cause error) error {
-	return errors.Join(repo.ErrOperationUnknown, cause)
+	return errors.Join(repoport.ErrOperationUnknown, cause)
 }

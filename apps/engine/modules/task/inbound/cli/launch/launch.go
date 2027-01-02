@@ -42,7 +42,10 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if host.Count == 0 && temp.Count == 0 {
 		return nil, nil
 	}
-	selected := Read{HostID: host.Value, TrustedTemp: temp.Value}
+	selected := Read{
+		HostID:      host.Value,
+		TrustedTemp: temp.Value,
+	}
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}

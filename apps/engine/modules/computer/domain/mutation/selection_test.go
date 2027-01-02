@@ -3,9 +3,26 @@ package mutation
 import "testing"
 
 func TestASelectionNamesItsOperationInItsOwnScope(t *testing.T) {
-	owner := Owner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	settings := SettingsSelection{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", ComputerGeneration: MaxSafeInteger}
-	connector := Identity{Scope: ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	owner := Owner{
+		OperationID: "op",
+		OwnerID:     "owner",
+		ProfileID:   "profile",
+		ComputerID:  "computer",
+	}
+	settings := SettingsSelection{
+		OperationID:        "op",
+		OwnerID:            "owner",
+		ProfileID:          "profile",
+		ComputerID:         "computer",
+		ComputerGeneration: MaxSafeInteger,
+	}
+	connector := Identity{
+		Scope:       ScopeConnector,
+		OperationID: "op",
+		OwnerID:     "owner",
+		ProfileID:   "profile",
+		ComputerID:  "computer",
+	}
 	of := connector
 	of.Scope = ScopeOwnerSettings
 	if owner.Identity() != connector || (Selection{Owner: owner}).Identity() != connector || settings.Identity() != of {
@@ -22,7 +39,12 @@ func TestASelectionNamesItsOperationInItsOwnScope(t *testing.T) {
 	} {
 		asked := owner
 		change(&asked)
-		edit := SettingsSelection{OperationID: asked.OperationID, OwnerID: asked.OwnerID, ProfileID: asked.ProfileID, ComputerID: asked.ComputerID}
+		edit := SettingsSelection{
+			OperationID: asked.OperationID,
+			OwnerID:     asked.OwnerID,
+			ProfileID:   asked.ProfileID,
+			ComputerID:  asked.ComputerID,
+		}
 		if asked.Valid() || edit.Valid() {
 			t.Error(name, "is missing and accepted")
 		}

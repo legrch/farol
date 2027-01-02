@@ -27,9 +27,15 @@ func (p *pick) Pick(_ context.Context, name string, expected *codex.Expected) (c
 }
 
 func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
-	expected := &codex.Expected{Path: "/real", SHA256: "a"}
+	expected := &codex.Expected{
+		Path:   "/real",
+		SHA256: "a",
+	}
 	proven := &pick{probed: codex.Probed{Path: "/real"}}
-	got, err := New(Deps{Probe: proven}).Check(context.Background(), CheckQuery{Path: "/link", Expected: expected})
+	got, err := New(Deps{Probe: proven}).Check(context.Background(), CheckQuery{
+		Path:     "/link",
+		Expected: expected,
+	})
 	if err != nil || got.Refused != nil || got.Probed.Path != "/real" || proven.name != "/link" || proven.expected != expected {
 		t.Error(got, err)
 	}
@@ -48,7 +54,10 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 
 func TestCheckOfACallerThatLeftAnswersNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	picked := &pick{err: &domain.CodexFailure{Code: codex.ProbeFailed}, during: cancel}
+	picked := &pick{
+		err:    &domain.CodexFailure{Code: codex.ProbeFailed},
+		during: cancel,
+	}
 	if got, err := New(Deps{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
 		t.Error(got, err)
 	}

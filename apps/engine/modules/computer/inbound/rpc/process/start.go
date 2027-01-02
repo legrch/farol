@@ -14,7 +14,8 @@ import (
 )
 
 var starting = invocation.Call[wire.ComputerConnectorProcessStart, *computerv1.ConnectorProcessStarted]{
-	Response: "ComputerConnectorProcessStarted", Ended: ended[wire.ComputerConnectorProcessStart],
+	Response: "ComputerConnectorProcessStarted",
+	Ended:    ended[wire.ComputerConnectorProcessStart],
 }
 
 // Start starts one command. The owner asks the check of the slot itself, before
@@ -30,12 +31,22 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	if !authority.CommandCwd(in.GetRelativeCwd(), full) || !full && in.GetWorkspaceId() == "" || strings.ContainsRune(in.GetCommand(), 0) {
 		return nil, errRequest
 	}
-	request := process.ShellInput{KeepStdinOpen: in.GetKeepStdinOpen(), WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
+	request := process.ShellInput{
+		KeepStdinOpen: in.GetKeepStdinOpen(),
+		WorkspaceID:   in.GetWorkspaceId(),
+		RelativeCwd:   in.GetRelativeCwd(),
+		Command:       in.GetCommand(),
+		Stdin:         in.GetStdin(),
+		Write:         in.GetWrite(),
+	}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	start := s.commands().ForStart(func(ctx context.Context) error { return s.check(ctx, current) })
 	out, err := start.Start(ctx, processsvc.StartCommand{
-		OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
+		OperationID: operation,
+		CallID:      in.GetCallId(),
+		Input:       request,
+		Full:        in.GetAccess() == "full",
 	})
 	if err != nil {
 		return nil, err
@@ -43,5 +54,10 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	if out == nil || !envelope.ValidID(out.Handle) {
 		return nil, unknown()
 	}
-	return &computerv1.ConnectorProcessStarted{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: operation, Handle: out.Handle}, nil
+	return &computerv1.ConnectorProcessStarted{
+		Execution:   executionMessage(s.slot.Execution()),
+		CallId:      in.GetCallId(),
+		OperationId: operation,
+		Handle:      out.Handle,
+	}, nil
 }

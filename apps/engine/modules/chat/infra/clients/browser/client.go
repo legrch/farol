@@ -9,7 +9,7 @@ import (
 	"time"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -30,13 +30,18 @@ const (
 // Is makes Expired also client.ErrNotHandedOut: call gives it only while no
 // Exchange was invoked. What follows an Exchange is Unsettled.
 func (c Code) Is(target error) bool {
-	return c == Expired && target == client.ErrNotHandedOut
+	return c == Expired && target == clientport.ErrNotHandedOut
 }
 
 const MaxPromptBytes = 8192
 
-type Clock interface{ NowMillis() uint64 }
-type Scope struct{ ProfileID, BackendGeneration string }
+type Clock interface {
+	NowMillis() uint64
+}
+type Scope struct {
+	ProfileID         string
+	BackendGeneration string
+}
 
 // Client owns only immutable composition. The live Chat owner owns
 // one-shot intent/queue/result state; Root/Desktop own physical correlation and
@@ -44,17 +49,22 @@ type Scope struct{ ProfileID, BackendGeneration string }
 type Client struct {
 	lifetime context.Context
 	scope    Scope
-	exchange client.Exchange
+	exchange clientport.Exchange
 	clock    Clock
 }
 
-var _ client.Browser = (*Client)(nil)
+var _ clientport.Browser = (*Client)(nil)
 
-func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock) (*Client, error) {
+func New(ctx context.Context, scope Scope, exchange clientport.Exchange, clock Clock) (*Client, error) {
 	if nilCapability(ctx) || ctx.Err() != nil || nilCapability(exchange) || nilCapability(clock) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {
 		return nil, Invalid
 	}
-	return &Client{lifetime: ctx, scope: scope, exchange: exchange, clock: clock}, nil
+	return &Client{
+		lifetime: ctx,
+		scope:    scope,
+		exchange: exchange,
+		clock:    clock,
+	}, nil
 }
 
 // call sends once. The remaining budget is relative only for ctx cancellation;
@@ -78,11 +88,11 @@ func (a *Client) call(command browser.Command, deadline uint64) (browser.Reply, 
 		return nil, Expired
 	}
 	reply, err := a.exchange.Exchange(ctx, command)
-	if errors.Is(err, client.ErrNotHandedOut) {
-		return nil, client.ErrNotHandedOut
+	if errors.Is(err, clientport.ErrNotHandedOut) {
+		return nil, clientport.ErrNotHandedOut
 	}
-	if errors.Is(err, client.ErrPageGone) {
-		return nil, client.ErrPageGone
+	if errors.Is(err, clientport.ErrPageGone) {
+		return nil, clientport.ErrPageGone
 	}
 	if err != nil || reply == nil || ctx.Err() != nil || a.lifetime.Err() != nil || a.clock.NowMillis() >= deadline {
 		return nil, Unsettled

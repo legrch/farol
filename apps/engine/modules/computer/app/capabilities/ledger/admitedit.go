@@ -3,14 +3,19 @@ package ledger
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
-func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repo.EditParams) (ledger.Refusal, repo.SettingsAdmission, error) {
-	pending := &row[M, P]{Workspace: p.Edit.Workspace, Path: p.Edit.Path, Generation: p.Edit.Generation, Pending: true}
+func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repoport.EditParams) (ledger.Refusal, repoport.SettingsAdmission, error) {
+	pending := &row[M, P]{
+		Workspace:  p.Edit.Workspace,
+		Path:       p.Edit.Path,
+		Generation: p.Edit.Generation,
+		Pending:    true,
+	}
 	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, p.Operation, pending)
 	if err != nil || refusal != ledger.Admitted {
 		return refusal, nil, err
@@ -24,7 +29,7 @@ type admitted[M mutating, P supervised] struct {
 }
 
 // Finish implements repo.SettingsAdmission. A second Finish changes nothing.
-func (a admitted[M, P]) Finish(_ context.Context, p repo.SettingsFinishParams) {
+func (a admitted[M, P]) Finish(_ context.Context, p repoport.SettingsFinishParams) {
 	_ = a.admission.finish(p.Outcome, func(r *row[M, P]) { r.Observer = p.Observer })
 }
 
@@ -48,9 +53,15 @@ func (l *book[P]) admitSettingsEdit(ctx context.Context, id string, pending P) (
 	if refusal != ledger.Admitted {
 		return refusal, nil, nil
 	}
-	admission := &pendingAdmission[P]{gate: l.gate, record: pending}
-	if _, err := l.claims.Claim(ctx, claim.ClaimCommand{OperationID: id}); err != nil {
-		if finishErr := admission.finish(ledger.Outcome{Failure: err, Settled: true}, nil); finishErr != nil {
+	admission := &pendingAdmission[P]{
+		gate:   l.gate,
+		record: pending,
+	}
+	if _, err := l.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: id}); err != nil {
+		if finishErr := admission.finish(ledger.Outcome{
+			Failure: err,
+			Settled: true,
+		}, nil); finishErr != nil {
 			return ledger.Frozen, nil, finishErr
 		}
 		return ledger.Frozen, nil, err

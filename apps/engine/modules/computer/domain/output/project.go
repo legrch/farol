@@ -17,7 +17,9 @@ type Size func(process.AuditDetails) (int, error)
 
 // CommandExcerpt holds only an already projected excerpt, never the original input.
 // Its zero value represents unavailable data rather than an unfiltered command.
-type CommandExcerpt struct{ excerpt process.AuditExcerpt }
+type CommandExcerpt struct {
+	excerpt process.AuditExcerpt
+}
 
 // ProjectCommand runs while the original request is available. Retaining the
 // result does not retain command input, stdin or environment values.
@@ -36,9 +38,17 @@ func Project(in Capture, command CommandExcerpt, filter Filter, size Size) proce
 	}
 	var details process.AuditDetails
 	if !in.Complete() {
-		details = process.AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
+		details = process.AuditDetails{
+			Command: commandExcerpt,
+			Stdout:  empty("unavailable", "source_incomplete"),
+			Stderr:  empty("unavailable", "source_incomplete"),
+		}
 	} else {
-		details = process.AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
+		details = process.AuditDetails{
+			Command: commandExcerpt,
+			Stdout:  cleanBytes(in.Stdout, filter),
+			Stderr:  cleanBytes(in.Stderr, filter),
+		}
 	}
 	if !fits(details, size) {
 		details = WithoutStreams(details)

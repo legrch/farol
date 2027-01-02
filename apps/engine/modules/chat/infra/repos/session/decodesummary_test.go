@@ -10,7 +10,13 @@ import (
 )
 
 func TestDecodeSummaryChecksTheBindingBeforeTheContentBudget(t *testing.T) {
-	s := Summary{OperationID: "op", Binding: binding, ProviderOperationID: "provider", SourceCursor: "next", Content: content("  next goal  ")}
+	s := Summary{
+		OperationID:         "op",
+		Binding:             binding,
+		ProviderOperationID: "provider",
+		SourceCursor:        "next",
+		Content:             content("  next goal  "),
+	}
 	value := parsed(t, string(retained.Summary(s)))
 	if got, err := DecodeSummary(value, binding, contentBudget); err != nil || got.Content.Goal != "next goal" {
 		t.Fatal(got, err)

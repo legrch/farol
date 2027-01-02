@@ -7,8 +7,8 @@ import (
 	"time"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -27,14 +27,18 @@ type memberStore struct {
 	live     *authority.Participant
 	calls    []string
 
-	admitErr, revokeErr, stopErr error
+	admitErr  error
+	revokeErr error
+	stopErr   error
 	// ownerErr, statusErr and snapshotErr fail the read with that number, from 1.
-	ownerErr, statusErr, snapshotErr map[int]error
+	ownerErr    map[int]error
+	statusErr   map[int]error
+	snapshotErr map[int]error
 	// admitted runs after the write took effect.
 	admitted func(*memberStore, *authority.Participant) *authority.Participant
 }
 
-var _ repo.MemberStore = (*memberStore)(nil)
+var _ repoport.MemberStore = (*memberStore)(nil)
 
 func (s *memberStore) count(name string) (n int) {
 	for _, call := range s.calls {
@@ -50,18 +54,24 @@ func (s *memberStore) read(name string, failures map[int]error) error {
 	return failures[s.count(name)]
 }
 
-func (s *memberStore) Status(context.Context) (repo.ApprovalStatus, error) {
+func (s *memberStore) Status(context.Context) (repoport.ApprovalStatus, error) {
 	if err := s.read("status", s.statusErr); err != nil {
-		return repo.ApprovalStatus{}, err
+		return repoport.ApprovalStatus{}, err
 	}
-	return repo.ApprovalStatus{Revision: s.revision, ApprovalPresent: s.approval != nil}, nil
+	return repoport.ApprovalStatus{
+		Revision:        s.revision,
+		ApprovalPresent: s.approval != nil,
+	}, nil
 }
 
-func (s *memberStore) WithOwnerApproval(_ context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (s *memberStore) WithOwnerApproval(_ context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	if err := s.read("owner", s.ownerErr); err != nil {
 		return err
 	}
-	return inspect(repo.ApprovalStatus{Revision: s.revision, ApprovalPresent: s.approval != nil}, s.approval)
+	return inspect(repoport.ApprovalStatus{
+		Revision:        s.revision,
+		ApprovalPresent: s.approval != nil,
+	}, s.approval)
 }
 
 func (s *memberStore) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
@@ -75,7 +85,7 @@ func (s *memberStore) WithSnapshot(_ context.Context, id string, inspect func(au
 	return inspect(v)
 }
 
-func (s *memberStore) Admit(_ context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
+func (s *memberStore) Admit(_ context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
 	s.calls = append(s.calls, "admit")
 	if s.admitErr != nil {
 		return nil, s.admitErr
@@ -103,7 +113,7 @@ func (s *memberStore) RevokeParticipant(_ context.Context, id string) error {
 	return nil
 }
 
-func (s *memberStore) WithdrawOriginalStopParticipant(_ context.Context, p repo.WithdrawOriginalStopParticipantParams) error {
+func (s *memberStore) WithdrawOriginalStopParticipant(_ context.Context, p repoport.WithdrawOriginalStopParticipantParams) error {
 	s.calls = append(s.calls, "stop "+p.ParentID+" "+p.ParticipantID)
 	return s.stopErr
 }
@@ -120,21 +130,69 @@ func participantOf(a authority.Approval, admission authority.Admission, bindingI
 	return *p
 }
 
-func launch() capability.ConnectorLaunch {
+func launch() capabilityport.ConnectorLaunch {
 	expires := fixedClock{}.Now()
-	workspaces := []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
-	return capability.ConnectorLaunch{
-		Host:     connector.Host{Client: identity.ChatGPT, ProfileID: "profile"},
-		Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: workspaces, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: expires.Add(time.Hour)},
-		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 3,
-			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: expires.Add(time.Minute)}},
-		Participant: authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.NoOwnership},
+	workspaces := []authority.ApprovedWorkspace{{
+		WorkspaceID: "work",
+		Root:        "/work",
+		Access:      authority.ReadAccess,
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+	}}
+	return capabilityport.ConnectorLaunch{
+		Host: connector.Host{
+			Client:    identity.ChatGPT,
+			ProfileID: "profile",
+		},
+		Approval: authority.Approval{
+			OwnerID:      "owner",
+			ComputerID:   "computer",
+			Generation:   3,
+			Workspaces:   workspaces,
+			Capabilities: []authority.Capability{authority.List},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    expires.Add(time.Hour),
+		},
+		Admission: authority.Admission{
+			Identity: authority.Identity{
+				OwnerID:   "owner",
+				SessionID: "session",
+				TaskID:    "task",
+				TaskEpoch: 7,
+			},
+			AuthorityID:        "authority",
+			ComputerID:         "computer",
+			ComputerGeneration: 3,
+			Policy: authority.Policy{
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/work",
+					Mode:        authority.Subtree,
+					Access:      authority.ReadAccess,
+				}},
+				Capabilities: []authority.Capability{authority.List},
+				Network:      authority.NoNetwork,
+				Commands:     authority.NoCommands,
+				ExpiresAt:    expires.Add(time.Minute),
+			},
+		},
+		Participant: authority.ParticipantAdmission{
+			ParticipantID:     "main",
+			Role:              authority.Main,
+			MutationOwnership: authority.NoOwnership,
+		},
 	}
 }
 
 func approvedStore() *memberStore {
 	a := launch().Approval
-	return &memberStore{revision: 5, approval: &a}
+	return &memberStore{
+		revision: 5,
+		approval: &a,
+	}
 }
 
 // publishedStore already holds the participant of launch.
@@ -147,7 +205,11 @@ func publishedStore() *memberStore {
 
 func over(t *testing.T, s *memberStore) *Capability {
 	t.Helper()
-	c, err := New(Deps{Store: s, ProfileID: "profile", Clock: fixedClock{}})
+	c, err := New(Deps{
+		Store:     s,
+		ProfileID: "profile",
+		Clock:     fixedClock{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
 type noHistory struct{}
@@ -26,7 +26,7 @@ func lifetimes(t *testing.T) (first, second *Capability) {
 		t.Fatal(err)
 	}
 	owner := func() *Capability {
-		files, err := lifecycle.New(filepath.Join(root, "launch"))
+		files, err := lifecyclerepo.New(filepath.Join(root, "launch"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,11 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof, ok := owner.ConfirmedStop(ctx, first)
-	if !ok || proof != (capability.ConfirmedStop{LifecycleID: first.Lifetime, StopRevision: "1", PreparationRevision: "1"}) {
+	if !ok || proof != (capabilityport.ConfirmedStop{
+		LifecycleID:         first.Lifetime,
+		StopRevision:        "1",
+		PreparationRevision: "1",
+	}) {
 		t.Fatal(proof, ok)
 	}
 	if pending, err := owner.HasUnconfirmedStop(ctx); err != nil || pending {

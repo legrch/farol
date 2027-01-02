@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
@@ -25,7 +25,8 @@ type fencedProcess interface {
 // of infra/clients/process: one stop request whose result is shared and never repeated,
 // and an outcome that is unknown stays unknown.
 type child struct {
-	handle, scratch string
+	handle  string
+	scratch string
 	// remove checks the directory selected for this command.
 	remove func(string) error
 	// done closes when the command has ended and every fact is final.
@@ -34,31 +35,46 @@ type child struct {
 	mutex   sync.Mutex
 	process fencedProcess
 	// stopping is the one stop request; it closes when that request answered.
-	stopping                                              chan struct{}
-	stopEnded, stopUnknown                                bool
-	finished, waited, drained                             bool
-	outputLimit, cancelRequested, timedOut, authorityLost bool
-	endedLeftRunning                                      bool
-	supervisor                                            process.SupervisorState
-	root                                                  process.RootState
-	group, descendants                                    process.Cleanup
-	code                                                  *int
-	signal                                                int
-	stdout, stderr                                        []byte
+	stopping         chan struct{}
+	stopEnded        bool
+	stopUnknown      bool
+	finished         bool
+	waited           bool
+	drained          bool
+	outputLimit      bool
+	cancelRequested  bool
+	timedOut         bool
+	authorityLost    bool
+	endedLeftRunning bool
+	supervisor       process.SupervisorState
+	root             process.RootState
+	group            process.Cleanup
+	descendants      process.Cleanup
+	code             *int
+	signal           int
+	stdout           []byte
+	stderr           []byte
 }
 
-var _ client.Child = (*child)(nil)
+var _ clientport.Child = (*child)(nil)
 
 func newChild(handle, scratch string) *child {
-	return &child{handle: handle, scratch: scratch, done: make(chan struct{}), supervisor: process.SupervisorRunning, root: process.RootRunning,
-		group: process.CleanupPending, descendants: process.CleanupPending}
+	return &child{
+		handle:      handle,
+		scratch:     scratch,
+		done:        make(chan struct{}),
+		supervisor:  process.SupervisorRunning,
+		root:        process.RootRunning,
+		group:       process.CleanupPending,
+		descendants: process.CleanupPending,
+	}
 }
 
 func (c *child) Handle() string { return c.handle }
 
 // own takes the started command with its deadline, its lifetime and the check
 // of the current authority.
-func (c *child) own(running fencedProcess, lifetime context.Context, now clock.Clock, request client.Spawn) {
+func (c *child) own(running fencedProcess, lifetime context.Context, now clock.Clock, request clientport.Spawn) {
 	c.mutex.Lock()
 	c.process = running
 	limited := c.outputLimit
@@ -83,7 +99,7 @@ func (c *child) own(running fencedProcess, lifetime context.Context, now clock.C
 
 // watch ends the command when its authority does. A check that takes long does
 // not hold the deadline.
-func (c *child) watch(lifetime context.Context, now clock.Clock, request client.Spawn) {
+func (c *child) watch(lifetime context.Context, now clock.Clock, request clientport.Spawn) {
 	tick := time.NewTicker(checkPeriod)
 	defer tick.Stop()
 	for {
@@ -228,13 +244,30 @@ func (c *child) Read(ctx context.Context, request process.Window) (*process.Obse
 		value := *c.code
 		code = &value
 	}
-	return &process.Observation{Supervisor: c.supervisor, Handle: c.handle, Root: c.root, Waited: c.waited, ExitCode: code, ExitSignal: c.signal,
-		GroupCleanup: c.group, DescendantCleanup: c.descendants, Stdout: stdout, Stderr: stderr,
-		StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset,
-		StdoutNext: request.StdoutOffset + uint64(len(stdout)), StderrNext: request.StderrOffset + uint64(len(stderr)),
-		StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr)),
-		OutputLimitReached: c.outputLimit, OutputDrained: c.drained, CancelRequested: c.cancelRequested, TimedOut: c.timedOut, AuthorityLost: c.authorityLost,
-		EndedLeftRunning: c.endedLeftRunning}, nil
+	return &process.Observation{
+		Supervisor:         c.supervisor,
+		Handle:             c.handle,
+		Root:               c.root,
+		Waited:             c.waited,
+		ExitCode:           code,
+		ExitSignal:         c.signal,
+		GroupCleanup:       c.group,
+		DescendantCleanup:  c.descendants,
+		Stdout:             stdout,
+		Stderr:             stderr,
+		StdoutOffset:       request.StdoutOffset,
+		StderrOffset:       request.StderrOffset,
+		StdoutNext:         request.StdoutOffset + uint64(len(stdout)),
+		StderrNext:         request.StderrOffset + uint64(len(stderr)),
+		StdoutBytes:        uint64(len(c.stdout)),
+		StderrBytes:        uint64(len(c.stderr)),
+		OutputLimitReached: c.outputLimit,
+		OutputDrained:      c.drained,
+		CancelRequested:    c.cancelRequested,
+		TimedOut:           c.timedOut,
+		AuthorityLost:      c.authorityLost,
+		EndedLeftRunning:   c.endedLeftRunning,
+	}, nil
 }
 
 func window(data []byte, offset uint64) ([]byte, bool) {
@@ -245,7 +278,7 @@ func window(data []byte, offset uint64) ([]byte, bool) {
 	return append([]byte(nil), data[offset:end]...), true
 }
 
-func (c *child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
+func (c *child) Cancel(ctx context.Context) (*clientport.CancelReceipt, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, &domain.NativeFailure{}
 	}
@@ -278,7 +311,10 @@ func (c *child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 	} else if c.stopEnded || c.stopping == nil || c.stopUnknown {
 		status = process.CancelStatusUnknown
 	}
-	return &client.CancelReceipt{Handle: c.handle, Status: status}, nil
+	return &clientport.CancelReceipt{
+		Handle: c.handle,
+		Status: status,
+	}, nil
 }
 
 type output struct {

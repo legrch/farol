@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Codex looks at the names of Codex files.
@@ -14,7 +14,7 @@ type Codex struct {
 	resolve func(string) (string, error)
 }
 
-var _ client.CodexFiles = Codex{}
+var _ clientport.CodexFiles = Codex{}
 
 // look resolves path beside its caller: nothing ends a call to a volume that hangs.
 func (c Codex) look(ctx context.Context, path string) (string, error) {

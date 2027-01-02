@@ -52,7 +52,11 @@ func (d Disk) step(name string, do func() error) error {
 func open(path string, flags int, mode uint32) (*os.File, error) {
 	fd, err := unix.Open(path, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC, mode)
 	if err != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+		return nil, &os.PathError{
+			Op:   "open",
+			Path: path,
+			Err:  err,
+		}
 	}
 	return os.NewFile(uintptr(fd), path), nil
 }
@@ -262,7 +266,11 @@ func (d Disk) Private(path string, code Code) (bool, error) {
 	if err := unix.Lstat(path, &stat); errors.Is(err, unix.ENOENT) {
 		return false, nil
 	} else if err != nil {
-		return false, &os.PathError{Op: "lstat", Path: path, Err: err}
+		return false, &os.PathError{
+			Op:   "lstat",
+			Path: path,
+			Err:  err,
+		}
 	}
 	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(stat) {
 		return false, code

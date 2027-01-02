@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -19,14 +19,14 @@ import (
 var wholeStop = []string{"original-stop", "original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop",
 	"close-session", "confirm-stop"}
 
-func stop(t *testing.T, s *Capability, ctx context.Context, command capability.ConnectionStop) capability.ConnectionAnswer {
+func stop(t *testing.T, s *Capability, ctx context.Context, command capabilityport.ConnectionStop) capabilityport.ConnectionAnswer {
 	t.Helper()
 	return s.Stop(ctx, command).ConnectionAnswer
 }
 
-func stopAside(t *testing.T, s *Capability, ctx context.Context, command capability.ConnectionStop) <-chan capability.ConnectionAnswer {
+func stopAside(t *testing.T, s *Capability, ctx context.Context, command capabilityport.ConnectionStop) <-chan capabilityport.ConnectionAnswer {
 	t.Helper()
-	done := make(chan capability.ConnectionAnswer, 1)
+	done := make(chan capabilityport.ConnectionAnswer, 1)
 	go func() { done <- stop(t, s, ctx, command) }()
 	return done
 }
@@ -48,7 +48,7 @@ func (w *world) count(event string) (n int) {
 	return n
 }
 
-func unconfirmedStop(t *testing.T, name string, outcome capability.ConnectionAnswer) {
+func unconfirmedStop(t *testing.T, name string, outcome capabilityport.ConnectionAnswer) {
 	t.Helper()
 	if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) {
 		t.Fatal(name, outcome.Status, outcome.Code)
@@ -56,19 +56,25 @@ func unconfirmedStop(t *testing.T, name string, outcome capability.ConnectionAns
 }
 
 func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
-	for owner, ended := range map[capability.ConnectionStop]connector.SessionEnd{{Owner: true}: connector.EndedByOwner,
-		{Owner: true, Change: true}: connector.EndedByChange, {}: connector.EndedByQuit} {
+	for owner, ended := range map[capabilityport.ConnectionStop]connector.SessionEnd{
+		{Owner: true}: connector.EndedByOwner,
+		{
+			Owner:  true,
+			Change: true,
+		}: connector.EndedByChange,
+		{}: connector.EndedByQuit,
+	} {
 		w, s := connected(t)
 		outcome := stop(t, s, context.Background(), owner)
 		if outcome.Status != connector.RecordDone || outcome.Code != "" || w.running || w.binding != nil ||
 			!slices.Equal(w.calls(), wholeStop) {
 			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
 		}
-		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: ended, ClientGone: true}}) {
+		if !slices.Equal(w.orders, []capabilityport.CloseOrder{{Ended: ended, ClientGone: true}}) {
 			t.Fatal(owner, w.orders)
 		}
 		// Quit asks again after an owner's Stop: nothing open is no error.
-		if again := stop(t, s, context.Background(), capability.ConnectionStop{}); again.Status != connector.RecordDone {
+		if again := stop(t, s, context.Background(), capabilityport.ConnectionStop{}); again.Status != connector.RecordDone {
 			t.Fatal(owner, again.Status, again.Code, w.calls())
 		}
 	}
@@ -78,10 +84,10 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 	for _, answer := range []string{"restricted"} {
 		w, s := newWorld(t, "stopped")
-		var refused capability.ConnectionAnswer
+		var refused capabilityport.ConnectionAnswer
 		w.hooks["open"] = func() {
 			w.answers["original-stop"] = answer
-			refused = stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			refused = stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			delete(w.answers, "original-stop")
 		}
 		started := run(t, s, connector.StartByOwner)
@@ -97,13 +103,13 @@ func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing.T) {
 	for name, row := range map[string]struct {
 		journal string
-		command capability.ConnectionStop
+		command capabilityport.ConnectionStop
 		held    bool
 		code    domain.ConnectorRefusal
 	}{
-		"the owner":          {"restricted", capability.ConnectionStop{Owner: true}, false, codeStopUnfinished},
-		"a change under way": {"restricted", capability.ConnectionStop{Owner: true}, true, domain.ErrConnectorStopUnconfirmed},
-		"a Quit":             {"restricted", capability.ConnectionStop{}, false, domain.ErrConnectorStopUnconfirmed},
+		"the owner":          {"restricted", capabilityport.ConnectionStop{Owner: true}, false, codeStopUnfinished},
+		"a change under way": {"restricted", capabilityport.ConnectionStop{Owner: true}, true, domain.ErrConnectorStopUnconfirmed},
+		"a Quit":             {"restricted", capabilityport.ConnectionStop{}, false, domain.ErrConnectorStopUnconfirmed},
 	} {
 		w, s := connected(t)
 		w.answers["original-stop"], w.reserved = row.journal, row.held
@@ -120,7 +126,7 @@ func TestTheStopGoesOnWhereTheChangeEndedMeanwhile(t *testing.T) {
 	w, s := connected(t)
 	w.answers["original-stop"] = "restricted"
 	w.hooks["held"] = func() { delete(w.answers, "original-stop") }
-	got := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+	got := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 	if got.Status != connector.RecordDone || w.running {
 		t.Fatal(got.Status, got.Code, w.calls())
 	}
@@ -134,7 +140,7 @@ func TestAJournalThatCannotBeReadHoldsNoStop(t *testing.T) {
 		for _, owner := range []bool{true, false} {
 			w, s := connected(t)
 			w.answers["original-stop"], w.answers["close-session"] = journal, "fail"
-			unconfirmedStop(t, journal, stop(t, s, context.Background(), capability.ConnectionStop{Owner: owner}))
+			unconfirmedStop(t, journal, stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: owner}))
 			if w.running || !w.called("begin-stop") || !w.called("close-session") {
 				t.Fatal(journal, owner, w.running, w.calls())
 			}
@@ -147,11 +153,11 @@ func TestAJournalThatCannotBeReadHoldsNoStop(t *testing.T) {
 func TestAJournalLostAfterTheWithdrawalStillHalts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
-		var stopped <-chan capability.ConnectionAnswer
+		var stopped <-chan capabilityport.ConnectionAnswer
 		w.hooks["open"] = func() {
 			// The answer of a look is taken before its hook: the second fails.
 			w.hooks["original-stop"] = func() { w.answers["original-stop"] = "fail" }
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
 		}
 		run(t, s, connector.StartByOwner)
@@ -167,7 +173,7 @@ func TestAJournalLostAfterTheWithdrawalStillHalts(t *testing.T) {
 func TestTheStopOfAFreshSession(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.binding = true, nil
-	outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+	outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 	if outcome.Status != connector.RecordDone || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -175,9 +181,9 @@ func TestTheStopOfAFreshSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.binding = true, nil
-		var stopped <-chan capability.ConnectionAnswer
+		var stopped <-chan capabilityport.ConnectionAnswer
 		w.hooks["open"] = func() {
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
 		}
 		run(t, s, connector.StartByOwner)
@@ -192,10 +198,10 @@ func TestTheStopOfAFreshSession(t *testing.T) {
 func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
-		var stopped <-chan capability.ConnectionAnswer
-		var during capability.ConnectionAnswer
+		var stopped <-chan capabilityport.ConnectionAnswer
+		var during capabilityport.ConnectionAnswer
 		w.hooks["open"] = func() {
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
 			if !slices.Equal(w.calls()[len(w.calls())-2:], []string{"closing", "begin-stop"}) {
 				t.Error("the stop went past the start under way", w.calls())
@@ -220,9 +226,9 @@ func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 func TestAStopDuringThePreparationWithdrawsTheStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := newWorld(t, "stopped")
-		var stopped <-chan capability.ConnectionAnswer
+		var stopped <-chan capabilityport.ConnectionAnswer
 		w.hooks["prepare"] = func() {
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
 			if !w.called("begin-stop") {
 				t.Error("no Stop of the lifecycle began", w.calls())
@@ -242,9 +248,9 @@ func TestAStopDuringThePreparationWithdrawsTheStart(t *testing.T) {
 func TestAStopDuringARecoveryBetweenItsRecordAndItsOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s, original := lost(t)
-		var stopped <-chan capability.ConnectionAnswer
+		var stopped <-chan capabilityport.ConnectionAnswer
 		w.hooks["stopped"] = func() {
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
 		}
 		recovered := recovery(t, s, original)
@@ -265,14 +271,14 @@ func TestTwoStopsAtOnceSendOneClose(t *testing.T) {
 			}
 			release := make(chan struct{})
 			w.hooks["tunnel-stop"] = func() { <-release }
-			first := stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+			first := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 			synctest.Wait()
-			second := stopAside(t, s, context.Background(), capability.ConnectionStop{})
+			second := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{})
 			synctest.Wait()
 			// A joiner whose own deadline passed is told unknown.
 			late, cancel := context.WithCancel(context.Background())
 			cancel()
-			unconfirmedStop(t, "a late joiner", stop(t, s, late, capability.ConnectionStop{}))
+			unconfirmedStop(t, "a late joiner", stop(t, s, late, capabilityport.ConnectionStop{}))
 			close(release)
 			a, b := <-first, <-second
 			if a.Status != b.Status || a.Code != b.Code || (a.Status == connector.RecordDone) != (fails == "") ||
@@ -291,13 +297,13 @@ func TestAnOwnersStopThatJoinsQuitSavesTheUnknownRuntime(t *testing.T) {
 		w.answers["tunnel-stop"] = "held"
 		release := make(chan struct{})
 		w.hooks["tunnel-stop"] = func() { <-release }
-		first := stopAside(t, s, context.Background(), capability.ConnectionStop{})
+		first := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{})
 		synctest.Wait()
-		second := stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+		second := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 		synctest.Wait()
 		close(release)
 		a, b := <-first, <-second
-		if a.Code != client.TunnelEarlierClient || b.Code != a.Code {
+		if a.Code != clientport.TunnelEarlierClient || b.Code != a.Code {
 			t.Fatal(a.Code, b.Code, w.calls())
 		}
 		if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeUnknown {
@@ -313,7 +319,7 @@ func TestTheDeadlineOfQuitReachedInEachStep(t *testing.T) {
 		w, s := connected(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		w.hooks[step] = cancel
-		outcome := stop(t, s, ctx, capability.ConnectionStop{})
+		outcome := stop(t, s, ctx, capabilityport.ConnectionStop{})
 		if !w.called("tunnel-stop") || !w.called("close-session") || w.running {
 			t.Fatal(step, "left what it owns", w.calls())
 		}
@@ -334,11 +340,11 @@ func TestTheDeadlineOfQuitReachedInEachStep(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		release := make(chan struct{})
 		w.hooks["open"] = func() { <-release }
-		started := make(chan capability.ConnectionAnswer, 1)
+		started := make(chan capabilityport.ConnectionAnswer, 1)
 		go func() { started <- run(t, s, connector.StartByOwner) }()
 		synctest.Wait()
 		ctx, cancel := context.WithCancel(context.Background())
-		stopped := stopAside(t, s, ctx, capability.ConnectionStop{})
+		stopped := stopAside(t, s, ctx, capabilityport.ConnectionStop{})
 		synctest.Wait()
 		if w.called("tunnel-stop") {
 			t.Fatal("the start under way was not waited for", w.calls())
@@ -358,7 +364,7 @@ func TestAStopThatCannotEndWhatIsOwnedIsUnknown(t *testing.T) {
 		w, s := connected(t)
 		w.answers[fails] = "fail"
 		for range 2 {
-			unconfirmedStop(t, fails, stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}))
+			unconfirmedStop(t, fails, stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}))
 		}
 		if !w.called("tunnel-stop") || !w.called("close-session") || fails != "confirm-stop" && w.called("confirm-stop") {
 			t.Fatal(fails, w.calls())
@@ -370,7 +376,7 @@ func TestAStopThatCannotEndWhatIsOwnedIsUnknown(t *testing.T) {
 func TestARepairYieldsToTheStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := connected(t)
-		var repaired capability.ConnectionAnswer
+		var repaired capabilityport.ConnectionAnswer
 		done := make(chan struct{})
 		s.turn.Lock()
 		go func() {
@@ -378,7 +384,7 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 			repaired = run(t, s, connector.RepairByOwner)
 		}()
 		synctest.Wait()
-		stopped := stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+		stopped := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 		synctest.Wait()
 		<-done
 		s.turn.Unlock()
@@ -396,13 +402,16 @@ func TestAStopDoesNotRunBetweenTheRecordOfAnOriginalStopAndItsClose(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		w, s := connected(t)
 		w.reserved, w.claimed = true, true
-		var stopped <-chan capability.ConnectionAnswer
-		got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool {
-			stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
-			synctest.Wait()
-			w.answers["original-stop"] = "restricted"
-			return true
-		}})
+		var stopped <-chan capabilityport.ConnectionAnswer
+		got := halted(t, s, capabilityport.OriginalHalt{
+			Parent: "parent",
+			Admit: func(context.Context) bool {
+				stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
+				synctest.Wait()
+				w.answers["original-stop"] = "restricted"
+				return true
+			},
+		})
 		outcome := <-stopped
 		if !got.Confirmed || outcome.Status != connector.RecordRefused || w.count("close-session") != 1 || w.count("begin-stop") != 1 {
 			t.Fatal(got.Confirmed, outcome.Status, outcome.Code, w.calls())
@@ -413,18 +422,22 @@ func TestAStopDoesNotRunBetweenTheRecordOfAnOriginalStopAndItsClose(t *testing.T
 // A fresh session owns no tunnel, and yet an earlier run may have left a client:
 // only the tunnel's owner can say that it ended.
 func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
-	for source, command := range map[string]capability.ConnectionStop{
-		logOwner: {Owner: true}, logFarol: {Owner: true, Renewed: true},
+	for source, command := range map[string]capabilityport.ConnectionStop{
+		logOwner: {Owner: true},
+		logFarol: {Owner: true, Renewed: true},
 	} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"] = true, "held"
 		result := s.Stop(context.Background(), command)
 		if !result.Left || !w.called("tunnel-stop") || !w.called("close-session") ||
-			result.Status != connector.RecordUnknown || result.Code != client.TunnelEarlierClient {
+			result.Status != connector.RecordUnknown || result.Code != clientport.TunnelEarlierClient {
 			t.Fatal(source, result, w.calls())
 		}
 		w.wrote(t, opened(source, logStop),
-			closedRow(logStop, connectorEnd{code: client.TunnelEarlierClient, lost: true}))
+			closedRow(logStop, connectorEnd{
+				code: clientport.TunnelEarlierClient,
+				lost: true,
+			}))
 		clear(w.answers)
 		// It binds no start of the owner, which asks the client's lock itself.
 		if made := run(t, s, connector.StartByOwner); made.Status != connector.RecordDone {
@@ -437,13 +450,16 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.answers["tunnel-stop"] = true, "held"
-	first := s.Stop(context.Background(), capability.ConnectionStop{Owner: true})
+	first := s.Stop(context.Background(), capabilityport.ConnectionStop{Owner: true})
 	if !first.Left {
 		t.Fatal(first, w.calls())
 	}
 	clear(w.answers)
 	w.rows = nil
-	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true, Since: &first.Begun}); outcome.Status != connector.RecordDone {
+	if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{
+		Owner: true,
+		Since: &first.Begun,
+	}); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}))
@@ -454,15 +470,18 @@ func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
 func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.answers["tunnel-stop"] = true, "fail"
-	result := s.Stop(context.Background(), capability.ConnectionStop{Owner: true})
+	result := s.Stop(context.Background(), capabilityport.ConnectionStop{Owner: true})
 	if result.Left || s.confirmed(context.Background()) {
 		t.Fatal(result, w.calls())
 	}
 	unconfirmedStop(t, "not asked", result.ConnectionAnswer)
 	w.wrote(t, opened(logOwner, logStop),
-		closedRow(logStop, connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}))
+		closedRow(logStop, connectorEnd{
+			code: string(domain.ErrConnectorStopUnconfirmed),
+			lost: true,
+		}))
 	clear(w.answers)
-	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone || !s.confirmed(context.Background()) {
+	if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -470,11 +489,14 @@ func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T
 // An unresolved start of this process is no client that was left: its Stop binds
 // the starts after it.
 func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
-	for answer, code := range map[string]string{"fail": string(domain.ErrConnectorStopUnconfirmed), "held": client.TunnelEarlierClient} {
+	for answer, code := range map[string]string{
+		"fail": string(domain.ErrConnectorStopUnconfirmed),
+		"held": clientport.TunnelEarlierClient,
+	} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"] = true, answer
 		s.lose()
-		result := s.Stop(context.Background(), capability.ConnectionStop{Owner: true})
+		result := s.Stop(context.Background(), capabilityport.ConnectionStop{Owner: true})
 		if result.Left || s.confirmed(context.Background()) || result.Status != connector.RecordUnknown || result.Code != code {
 			t.Fatal(answer, result, w.calls())
 		}
@@ -485,28 +507,34 @@ func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
 // its row say so; anything else that failed beside it is a plain unconfirmed
 // stop.
 func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
-	const earlier = client.TunnelEarlierClient
+	const earlier = clientport.TunnelEarlierClient
 	row := func(source string) []string {
 		return []string{
-			opened(source, logStop), closedRow(logStop, connectorEnd{code: earlier, lost: true}),
+			opened(source, logStop), closedRow(logStop, connectorEnd{
+				code: earlier,
+				lost: true,
+			}),
 		}
 	}
-	for name, fresh := range map[string]bool{"the whole way": false, "a fresh session": true} {
+	for name, fresh := range map[string]bool{
+		"the whole way":   false,
+		"a fresh session": true,
+	} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"] = fresh, "held"
-		if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); outcome.Status != connector.RecordUnknown || outcome.Code != earlier {
+		if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}); outcome.Status != connector.RecordUnknown || outcome.Code != earlier {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 		w.wrote(t, row(logOwner)...)
 		// The next Stop is done once the client is gone.
 		clear(w.answers)
-		if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone {
+		if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 
 		w, s = newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"], w.answers["close-session"] = fresh, "held", "fail"
-		unconfirmedStop(t, name, stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}))
+		unconfirmedStop(t, name, stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}))
 	}
 
 	w, s := newWorld(t, "stopped")
@@ -534,13 +562,16 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["tunnel-stop"] = "held"
-	first := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
-	if first.Code != client.TunnelEarlierClient || first.Begun != 0 {
+	first := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
+	if first.Code != clientport.TunnelEarlierClient || first.Begun != 0 {
 		t.Fatal(first.Code, first.Begun)
 	}
 	clear(w.answers)
-	since := func(begun uint64) capability.ConnectionAnswer {
-		return stop(t, s, context.Background(), capability.ConnectionStop{Owner: true, Since: &begun})
+	since := func(begun uint64) capabilityport.ConnectionAnswer {
+		return stop(t, s, context.Background(), capabilityport.ConnectionStop{
+			Owner: true,
+			Since: &begun,
+		})
 	}
 	// A start begun since that was refused and did nothing leaves the Stop owed.
 	refusedStart := run(t, s, connector.StartByOwner)
@@ -572,7 +603,10 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	}()
 	<-waiting
 	one := uint64(1)
-	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true, Since: &one}); outcome.Code != string(domain.ErrConnectorRunning) || w.called("tunnel-stop") {
+	if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{
+		Owner: true,
+		Since: &one,
+	}); outcome.Code != string(domain.ErrConnectorRunning) || w.called("tunnel-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	<-started
@@ -584,13 +618,13 @@ func TestTheStopWakesAStartThatWaitsForTheLock(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	waiting := make(chan struct{})
 	w.hooks["lock-held"] = func() { close(waiting) }
-	started := make(chan capability.ConnectionAnswer, 1)
+	started := make(chan capabilityport.ConnectionAnswer, 1)
 	go func() {
 		started <- s.startFor(context.Background(), connector.StartByOwner)
 		close(started)
 	}()
 	<-waiting
-	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone {
+	if outcome := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	<-started
@@ -670,15 +704,23 @@ func TestRepeatedRefusedLooksWriteNoRow(t *testing.T) {
 	}
 	w, s := connected(t)
 	w.answers["original-stop"] = "restricted"
-	stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+	stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 	w.wrote(t)
 }
 
 func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
 	for name, one := range map[string]struct {
-		drain, owner bool
-	}{"the owner's": {owner: true}, "a drain's": {drain: true}} {
-		for fails, end := range map[string]string{"": stopDone, "close-session": stopUnanswered, "tunnel-stop": stopUnanswered} {
+		drain bool
+		owner bool
+	}{
+		"the owner's": {owner: true},
+		"a drain's":   {drain: true},
+	} {
+		for fails, end := range map[string]string{
+			"":              stopDone,
+			"close-session": stopUnanswered,
+			"tunnel-stop":   stopUnanswered,
+		} {
 			w, s := connected(t)
 			w.reserved, w.claimed = one.drain, one.drain
 			w.answers[fails] = "fail"
@@ -691,7 +733,7 @@ func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
 			if one.drain {
 				drained(t, s, context.Background())
 			} else {
-				stop(t, s, context.Background(), capability.ConnectionStop{Owner: one.owner})
+				stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: one.owner})
 			}
 			t.Log(name, fails)
 			w.wrote(t, stopRow, end)
@@ -705,15 +747,20 @@ const farols = "Setup connection.stop pending"
 // already, his is beside it and ends as it does.
 func TestTheOwnerWhoJoinsFarolsStopHasARow(t *testing.T) {
 	for _, one := range []struct {
-		name, held, fails string
-		second            capability.ConnectionStop
-		rows              []string
+		name   string
+		held   string
+		fails  string
+		second capabilityport.ConnectionStop
+		rows   []string
 	}{
-		{"before the row", "original-stop", "", capability.ConnectionStop{Owner: true}, []string{stopRow, stopDone}},
-		{"after it", "tunnel-stop", "", capability.ConnectionStop{Owner: true}, []string{farols, stopRow, stopDone, stopDone}},
-		{"after it, not confirmed", "tunnel-stop", "close-session", capability.ConnectionStop{Owner: true}, []string{farols, stopRow, stopUnanswered, stopUnanswered}},
-		{"asked anew by Farol", "tunnel-stop", "", capability.ConnectionStop{Owner: true, Renewed: true}, []string{farols, stopDone}},
-		{"Farol's own", "original-stop", "", capability.ConnectionStop{}, []string{farols, stopDone}},
+		{"before the row", "original-stop", "", capabilityport.ConnectionStop{Owner: true}, []string{stopRow, stopDone}},
+		{"after it", "tunnel-stop", "", capabilityport.ConnectionStop{Owner: true}, []string{farols, stopRow, stopDone, stopDone}},
+		{"after it, not confirmed", "tunnel-stop", "close-session", capabilityport.ConnectionStop{Owner: true}, []string{farols, stopRow, stopUnanswered, stopUnanswered}},
+		{"asked anew by Farol", "tunnel-stop", "", capabilityport.ConnectionStop{
+			Owner:   true,
+			Renewed: true,
+		}, []string{farols, stopDone}},
+		{"Farol's own", "original-stop", "", capabilityport.ConnectionStop{}, []string{farols, stopDone}},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -723,7 +770,7 @@ func TestTheOwnerWhoJoinsFarolsStopHasARow(t *testing.T) {
 				}
 				release := make(chan struct{})
 				w.hooks[one.held] = func() { <-release }
-				first := stopAside(t, s, context.Background(), capability.ConnectionStop{})
+				first := stopAside(t, s, context.Background(), capabilityport.ConnectionStop{})
 				synctest.Wait()
 				second := stopAside(t, s, context.Background(), one.second)
 				synctest.Wait()
@@ -743,7 +790,7 @@ func TestTheOwnerWhoJoinsFarolsStopHasARow(t *testing.T) {
 // Quit's Stop and a recovery's halt are Farol's own.
 func TestQuitAndARecoveryHaveARowOfFarols(t *testing.T) {
 	w, s := connected(t)
-	stop(t, s, context.Background(), capability.ConnectionStop{})
+	stop(t, s, context.Background(), capabilityport.ConnectionStop{})
 	w.wrote(t, farols, stopDone)
 
 	w, s, original := lost(t)
@@ -756,13 +803,16 @@ func TestAStopWithoutARow(t *testing.T) {
 	for _, owner := range []bool{true, false} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.binding = true, nil
-		stop(t, s, context.Background(), capability.ConnectionStop{Owner: owner})
+		stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: owner})
 		w.wrote(t)
 	}
 
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
-	halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	halted(t, s, capabilityport.OriginalHalt{
+		Parent: "parent",
+		Admit:  func(context.Context) bool { return true },
+	})
 	w.wrote(t)
 }
 
@@ -772,24 +822,27 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 	w, s, original := lost(t)
 	w.fresh = true
 	w.answers["begin-stop"], w.answers["close-session"] = "fail", "fail"
-	unconfirmedStop(t, "the first", stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}))
+	unconfirmedStop(t, "the first", stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}))
 	clear(w.answers)
 
 	recovered := recovery(t, s, original).ConnectionAnswer
 	started := run(t, s, connector.StartByOwner)
-	for name, got := range map[string]capability.ConnectionAnswer{"a recovery": recovered, "a plain start": started} {
+	for name, got := range map[string]capabilityport.ConnectionAnswer{
+		"a recovery":    recovered,
+		"a plain start": started,
+	} {
 		if got.Status != connector.RecordRefused || got.Code != string(domain.ErrConnectorStopUnconfirmed) {
 			t.Fatal(name, got.Status, got.Code, w.calls())
 		}
 	}
 	w.events = nil
-	if again := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); again.Status != connector.RecordDone ||
+	if again := stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}); again.Status != connector.RecordDone ||
 		!slices.Equal(w.calls(), wholeStop) {
 		t.Fatal(again.Status, again.Code, w.calls())
 	}
 	// Confirmed, the short way is open again.
 	w.events = nil
-	stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+	stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(w.calls())
 	}
@@ -800,9 +853,16 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.fresh, w.reserved, w.claimed = true, true, true
-	got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	got := halted(t, s, capabilityport.OriginalHalt{
+		Parent: "parent",
+		Admit:  func(context.Context) bool { return true },
+	})
 	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
+		!slices.Equal(w.orders, []capabilityport.CloseOrder{{
+			Ended:              connector.EndedByChange,
+			OriginalStopParent: "parent",
+			ClientGone:         true,
+		}}) {
 		t.Fatal(got.Confirmed, w.calls(), w.orders)
 	}
 }
@@ -812,13 +872,13 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 	for _, owner := range []bool{true, false} {
 		w, s := connected(t)
 		w.shared = true
-		if result := s.Stop(context.Background(), capability.ConnectionStop{Owner: owner}); result.Status != connector.RecordDone || w.running || w.shared {
+		if result := s.Stop(context.Background(), capabilityport.ConnectionStop{Owner: owner}); result.Status != connector.RecordDone || w.running || w.shared {
 			t.Fatal(owner, result, w.shared)
 		}
 	}
 	w, s := connected(t)
 	w.shared, w.answers["original-stop"] = true, "restricted"
-	if result := s.Stop(context.Background(), capability.ConnectionStop{Owner: true}); result.Status != connector.RecordRefused || !w.shared {
+	if result := s.Stop(context.Background(), capabilityport.ConnectionStop{Owner: true}); result.Status != connector.RecordRefused || !w.shared {
 		t.Fatal("refused", result, w.shared)
 	}
 	// A start only answers that the slot is taken.
@@ -832,11 +892,14 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 // The owner's Stop that an earlier client holds saves the runtime as unknown, so
 // that nothing later gives it back. Quit's leave it.
 func TestAnOwnersStopThatAnEarlierClientHoldsSavesTheRuntimeAsUnknown(t *testing.T) {
-	for name, command := range map[string]capability.ConnectionStop{"the owner's": {Owner: true}, "Quit's": {}} {
+	for name, command := range map[string]capabilityport.ConnectionStop{
+		"the owner's": {Owner: true},
+		"Quit's":      {},
+	} {
 		w, s := newWorld(t, "ready")
 		w.running, w.answers["tunnel-stop"] = true, "held"
 		outcome := stop(t, s, context.Background(), command)
-		if outcome.Code != client.TunnelEarlierClient || settings.Unsettled(w.document) != command.Owner {
+		if outcome.Code != clientport.TunnelEarlierClient || settings.Unsettled(w.document) != command.Owner {
 			t.Fatal(name, outcome.Code, w.calls())
 		}
 	}

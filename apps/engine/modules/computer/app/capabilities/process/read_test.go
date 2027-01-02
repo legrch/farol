@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -22,10 +22,10 @@ import (
 type liveObserver struct {
 	s         *live
 	guard     observationGuard
-	workspace client.ObservationWorkspace
+	workspace clientport.ObservationWorkspace
 }
 
-func (s *live) newConnectorObserver(current capability.ProcessReader, workspace client.ObservationWorkspace) (*liveObserver, error) {
+func (s *live) newConnectorObserver(current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace) (*liveObserver, error) {
 	guard, err := newGuard(s.connector, s.intent.Seal.Full, current, workspace, s.clock)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,10 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	// Use the real existing issuer's Admit(Read) with a labelled current admission
 	// double, so the new correlation is an admitted READ lease, not a new executor.
 	admission := &observationAdmission{binding: access.binding}
-	issuer, err := execution.New(access, admission, c, connector.ExecutionCeiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
+	issuer, err := executioncap.New(access, admission, c, connector.ExecutionCeiling{
+		Participant: access.p.Clone(),
+		Approval:    access.a.Clone(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +248,14 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	}
 	p.child.readError = nil
 	code := 0
-	p.child.observation = process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true}
+	p.child.observation = process.Observation{
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+		OutputDrained:     true,
+	}
 	// A later independently selected READ owner cannot clear shared uncertainty.
 	selection.selected.Host.ConnectorGeneration++
 	fresh, err := s.newConnectorObserver(selection, workspaceFixture(s, read))
@@ -328,7 +338,14 @@ func TestRootWaitIsNotCohortTerminal(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupUnverified, OutputDrained: true}
+	p.child.observation = process.Observation{
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupUnverified,
+		OutputDrained:     true,
+	}
 	out, err := s.output(context.Background(), outputCommand{Handle: "owned-child"})
 	if err != nil || out.State != process.Unknown || !out.Observation.Waited {
 		t.Fatalf("false terminal: %v %v", out, err)
@@ -344,7 +361,14 @@ func TestQualifiedBoundaryDoubleCanSupplyTerminalFacts(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true}
+	p.child.observation = process.Observation{
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+		OutputDrained:     true,
+	}
 	out, err := s.output(context.Background(), outputCommand{Handle: "owned-child"})
 	if err != nil || out.State != process.Terminal {
 		t.Fatal(out, err)
@@ -356,7 +380,13 @@ func TestRootExitWithIncompleteOutputCannotBeTerminal(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed}
+	p.child.observation = process.Observation{
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+	}
 	out, err := s.output(context.Background(), outputCommand{Handle: "owned-child"})
 	if err != nil || out.State != process.Unknown {
 		t.Fatal("unqualified output drain became terminal")
@@ -492,7 +522,14 @@ func TestRetainedReadUnknownAndCancelFencesRemainSticky(t *testing.T) {
 			read := readAuthority(c, original)
 			o := observer(t, s, read)
 			code := 0
-			terminal := process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true}
+			terminal := process.Observation{
+				Root:              process.RootExited,
+				Waited:            true,
+				ExitCode:          &code,
+				GroupCleanup:      process.CleanupConfirmed,
+				DescendantCleanup: process.CleanupConfirmed,
+				OutputDrained:     true,
+			}
 			p.child.observation = terminal
 			switch mode {
 			case "read-error":
@@ -580,7 +617,10 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	access.p.Grant.Capabilities = []authority.Capability{authority.Shell, authority.Read}
 	access.a.Capabilities = []authority.Capability{authority.Shell, authority.Read}
 	admission := &observationAdmission{binding: access.binding}
-	issuer, err := execution.New(access, admission, c, connector.ExecutionCeiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
+	issuer, err := executioncap.New(access, admission, c, connector.ExecutionCeiling{
+		Participant: access.p.Clone(),
+		Approval:    access.a.Clone(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +648,14 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	}
 	// Positive terminal facts are supplied only by the pure child fixture.
 	code := 0
-	p.child.observation = process.Observation{Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true}
+	p.child.observation = process.Observation{
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+		OutputDrained:     true,
+	}
 	out, err := o.Read(context.Background(), outputCommand{Handle: "owned-child"})
 	if err != nil || out.State != process.Terminal || !s.terminal || !intent.Same(s.intent) || s.lease.(*connectorExecution).Execution != initial || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
 		t.Fatal("fresh READ replaced original execution", out, err)

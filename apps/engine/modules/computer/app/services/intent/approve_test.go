@@ -7,14 +7,25 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var confirmation = Confirmation{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
+var confirmation = Confirmation{
+	ConfirmedPrincipalKey: "principal",
+	State:                 "observed",
+	Source:                "source",
+	PrincipalKey:          "principal",
+	ObservedAtMillis:      "1",
+	ExpiresAtMillis:       "100",
+}
 
 func approveCommand(r intent.Receipt) ApproveCommand {
-	return ApproveCommand{OperationID: "approve", Receipt: r, Confirmation: confirmation}
+	return ApproveCommand{
+		OperationID:  "approve",
+		Receipt:      r,
+		Confirmation: confirmation,
+	}
 }
 
 // approvedWorld is a committed preview with an approved account.
@@ -39,7 +50,13 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 	w.order(t, "active", "account-open", "id", "claim", "approve-0", "active")
 	p, _ := w.service.lookup(receipt)
 	account := p.account.(*accountFake)
-	if account.approved != (peer.IntentObservation{State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}) || account.id != out.Approved.ApprovalID {
+	if account.approved != (peerport.IntentObservation{
+		State:            "observed",
+		Source:           "source",
+		PrincipalKey:     "principal",
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}) || account.id != out.Approved.ApprovalID {
 		t.Fatal(account.approved)
 	}
 	w.log = nil

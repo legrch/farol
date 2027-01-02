@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -50,7 +50,7 @@ func TestVerificationObservationAnswersTheSessionsBinding(t *testing.T) {
 // The host observation observes the current slot; a socket observation
 // stays bound to the slot that published it.
 func TestSessionVerificationObservationIsBoundToItsSlot(t *testing.T) {
-	var got []session.SlotHandle
+	var got []sessioncap.SlotHandle
 	a := sessionDouble{observe: func(_ context.Context, q verificationQuery) (*verificationResult, error) {
 		got = append(got, q.Slot)
 		return &verificationResult{State: identity.VerificationState{Binding: heldBinding}}, nil

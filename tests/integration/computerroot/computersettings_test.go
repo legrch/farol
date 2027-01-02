@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -27,9 +27,13 @@ type settingsStoreFixture struct {
 	after func()
 }
 
-func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(access.Status, *authority.Approval) error) error {
+func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	err := inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	err := inspect(accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      a.Generation,
+		ApprovalPresent: true,
+	}, &a)
 	if s.after != nil {
 		s.after()
 	}
@@ -46,15 +50,56 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *wo
 func publishedSettingsFixture(t *testing.T, renewable bool) (*ComputerIngress, *settingsStoreFixture, *workspacefixture.Settings, wire.ComputerSettingsListRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Grants: memorygrants.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	a := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    clock.Now().Add(time.Hour),
+	}
+	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{
+		Grants:   memorygrants.New(),
+		approval: a.Clone(),
+		clock:    clock,
+		revision: 4,
+	}}
 	native := &workspacefixture.Settings{}
-	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
+	publication := wire.ComputerAuthorityPublication{
+		Fence:              "1",
+		StoreRevision:      "4",
+		SettingsRevision:   "8",
+		Generation:         "3",
+		ApprovalDigest:     strings.Repeat("a", 64),
+		PublishOperationId: "publication",
+	}
+	root := withClaims(&ComputerIngress{
+		store:      store,
+		native:     native,
+		clock:      clock,
+		ownerID:    "owner",
+		computerID: "computer",
+		peer: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+	})
 	publication = root.publish(publication, a, renewable)
-	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
+	return root, store, native, wire.ComputerSettingsListRequest{
+		Publication:  publication,
+		WorkspaceId:  "work",
+		RelativePath: ".",
+	}
 }
 
 func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
@@ -66,7 +111,10 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(request)
-	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
+	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), envelope.Request{
+		RequestID: "request",
+		Body:      body,
+	})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsListResponse", out.Data) != nil {
 		t.Fatalf("owner list: %+v %v", out, err)
 	}
@@ -153,7 +201,10 @@ func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	}
 	method := root.Methods()["computer.settings.list"]
 	for _, body := range []string{`{}`, `{"publication":null}`, `{"workspaceId":"work","workspaceId":"other"}`} {
-		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(body),
+		})
 		if err != nil || out == nil || out.Status != "refused" || native.Calls != 0 {
 			t.Fatalf("invalid boundary accepted: %+v %v", out, err)
 		}
@@ -186,7 +237,16 @@ func TestSettingsListWireWithdrawalWhileNativeWaits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
+		data, err := json.Marshal(wire.Request{
+			Jsonrpc: "2.0",
+			Id:      id,
+			Method:  method,
+			Params: wire.Call{
+				Context:     &p.scope,
+				OperationId: taskWireOptional(operation),
+				Body:        raw,
+			},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,13 +367,13 @@ func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
 // and approval a test scripts, and counts the reads.
 type leaseStoreFixture struct {
 	*settingsStoreFixture
-	status   access.Status
+	status   accessrepo.Status
 	approval *authority.Approval
 	entered  func()
 	reads    int
 }
 
-func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
+func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
 	s.reads++
 	if s.entered != nil {
 		s.entered()
@@ -323,7 +383,7 @@ func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(ac
 
 // UpdateApprovalWithPublication commits a renewal over the scripted status and
 // approval.
-func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
 	return publish(func() error {
 		renewed := p.Approval.Clone()
 		s.approval = &renewed
@@ -346,15 +406,26 @@ func leaseFixture(t *testing.T) (*ComputerIngress, *leaseStoreFixture, wire.Comp
 	t.Helper()
 	root, store, _, request := publishedSettingsFixture(t, true)
 	approval := store.approval.Clone()
-	lease := &leaseStoreFixture{settingsStoreFixture: store, approval: &approval,
-		status: access.Status{Revision: store.revision, Generation: approval.Generation, ApprovalPresent: true}}
+	lease := &leaseStoreFixture{
+		settingsStoreFixture: store,
+		approval:             &approval,
+		status: accessrepo.Status{
+			Revision:        store.revision,
+			Generation:      approval.Generation,
+			ApprovalPresent: true,
+		},
+	}
 	root.store = lease
 	return root, lease, request
 }
 
 func settingsUnavailable(err error) bool {
 	var failure *domain.WorkspaceFailure
-	return errors.As(err, &failure) && *failure == domain.WorkspaceFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+	return errors.As(err, &failure) && *failure == domain.WorkspaceFailure{
+		Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		Source: "authority-store",
+		Retry:  "never",
+	}
 }
 
 // P10d pin. The owner approval Store read is entered holding the approval
@@ -528,7 +599,14 @@ func TestSettingsAuthorityIssueRefusals(t *testing.T) {
 			return err
 		},
 		"no record": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
-			unpublished := withClaims(&ComputerIngress{store: r.store, native: r.native, clock: r.clock, ownerID: r.ownerID, computerID: r.computerID, peer: r.peer})
+			unpublished := withClaims(&ComputerIngress{
+				store:      r.store,
+				native:     r.native,
+				clock:      r.clock,
+				ownerID:    r.ownerID,
+				computerID: r.computerID,
+				peer:       r.peer,
+			})
 			_, err := unpublished.settingsAuthority(context.Background(), p)
 			return err
 		},
@@ -554,7 +632,7 @@ type settingsScriptedNative struct {
 	failure error
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {
@@ -569,7 +647,7 @@ func settingsRefused(out *envelope.Outcome, err error) bool {
 
 // settingsReadCall builds a fixture and calls the Settings listing through its
 // registered method.
-func settingsReadCall(t *testing.T, native client.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
+func settingsReadCall(t *testing.T, native clientport.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	root.native = native
@@ -578,7 +656,10 @@ func settingsReadCall(t *testing.T, native client.Files) (*ComputerIngress, *lea
 		if err != nil {
 			t.Fatal(err)
 		}
-		return root.Methods()["computer.settings.list"].Handle(ctx, envelope.Request{RequestID: "read", Body: body})
+		return root.Methods()["computer.settings.list"].Handle(ctx, envelope.Request{
+			RequestID: "read",
+			Body:      body,
+		})
 	}
 }
 
@@ -655,7 +736,10 @@ func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := envelope.Request{RequestID: "list", Body: body}
+			r := envelope.Request{
+				RequestID: "list",
+				Body:      body,
+			}
 			if mode == "effect-id" {
 				r.OperationID = "not-an-effect"
 			}
@@ -682,7 +766,10 @@ func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
 	root, store, native, request := settingsFixture(t)
 	body, _ := json.Marshal(request)
 	method := root.Methods()["computer.settings.list"]
-	call := envelope.Request{RequestID: "request", Body: body}
+	call := envelope.Request{
+		RequestID: "request",
+		Body:      body,
+	}
 	_, _ = root.rootState().Withdraw()
 	out, err := method.Handle(context.Background(), call)
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
@@ -721,7 +808,10 @@ func TestSettingsReadsUseThePartsHeldAtTheCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{
+		RequestID: "request",
+		Body:      body,
+	})
 	if err != nil || out == nil || out.Status != "ok" || registered.Calls != 0 || later.Calls != 1 {
 		t.Fatal(out, err, registered.Calls, later.Calls)
 	}

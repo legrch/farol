@@ -91,8 +91,9 @@ var handoffFields = [][4]string{
 
 // handoffRequired are the objects that always carry the named members.
 var handoffRequired = []struct {
-	file, definition string
-	names            []string
+	file       string
+	definition string
+	names      []string
 }{
 	{"ProjectListResponse", "", []string{"data"}},
 	{"ProjectListResponse", "Project", []string{"id", "roots"}},

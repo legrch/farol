@@ -31,13 +31,19 @@ type ConnectCommand struct {
 func (s *Capability) Connect(ctx context.Context, cmd ConnectCommand) connection.Connected {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
-		return connection.Connected{Outcome: connection.Refused(domain.ErrConnectorRunning), Step: connection.StepKeyAdmission}
+		return connection.Connected{
+			Outcome: connection.Refused(domain.ErrConnectorRunning),
+			Step:    connection.StepKeyAdmission,
+		}
 	}
 
 	defer done()
 	steps := workflow{
-		connection: s, owner: mine, ctx: mine.ctx,
-		command: cmd, revision: cmd.Revision,
+		connection: s,
+		owner:      mine,
+		ctx:        mine.ctx,
+		command:    cmd,
+		revision:   cmd.Revision,
 	}
 	steps.run()
 	result := &steps.result
@@ -54,36 +60,63 @@ func (s *Capability) Connect(ctx context.Context, cmd ConnectCommand) connection
 
 func (s *Capability) discover(ctx context.Context, held connector.Settings, fixture string) connector.Recorded {
 	if err := connector.AdmitClient(held, false); err != nil {
-		return connector.Recorded{Status: Refused, Code: err.Error()}
+		return connector.Recorded{
+			Status: Refused,
+			Code:   err.Error(),
+		}
 	}
 	// The fixture is a path the desktop already selected for an isolated test.
 	// It cannot override the executable pinned by this build.
-	selection := tunnel.Selection{Expected: s.deps.Build.Facts().Shipped(), Path: fixture}
+	selection := tunnel.Selection{
+		Expected: s.deps.Build.Facts().Shipped(),
+		Path:     fixture,
+	}
 	if selection.Expected != nil {
 		selection.Path = selection.Expected.Path
 	}
 	if selection.Path == "" || selection.Path == "invalid" {
-		return connector.Recorded{Status: Refused, Code: "TUNNEL_CLIENT_SELECTION_INVALID"}
+		return connector.Recorded{
+			Status: Refused,
+			Code:   "TUNNEL_CLIENT_SELECTION_INVALID",
+		}
 	}
 	found, err := s.deps.Discovery.Probe(ctx, selection)
 	if err != nil {
 		var classified *failure.Error
 		if errors.As(err, &classified) {
 			if classified.Kind() == failure.Unknown {
-				return connector.Recorded{Status: Unknown, Code: classified.Code()}
+				return connector.Recorded{
+					Status: Unknown,
+					Code:   classified.Code(),
+				}
 			}
-			return connector.Recorded{Status: Refused, Code: classified.Code()}
+			return connector.Recorded{
+				Status: Refused,
+				Code:   classified.Code(),
+			}
 		}
-		return connector.Recorded{Status: Unknown, Code: connection.CodeStep}
+		return connector.Recorded{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 	}
 	if found == nil {
-		return connector.Recorded{Status: Unknown, Code: connection.CodeStep}
+		return connector.Recorded{
+			Status: Unknown,
+			Code:   connection.CodeStep,
+		}
 	}
 	if ctx.Err() != nil {
-		return connector.Recorded{Status: Refused, Code: string(domain.ErrConnectorDisconnected)}
+		return connector.Recorded{
+			Status: Refused,
+			Code:   string(domain.ErrConnectorDisconnected),
+		}
 	}
 	if err := connector.AdmitClient(held, s.deps.Starts.State().Running); err != nil {
-		return connector.Recorded{Status: Refused, Code: err.Error()}
+		return connector.Recorded{
+			Status: Refused,
+			Code:   err.Error(),
+		}
 	}
 	chosen := connector.ClientSelection{
 		ExecutablePath:   found.Executable.Path,
@@ -107,5 +140,10 @@ func (s *Capability) health(ctx context.Context, process connector.Process) (*co
 	if err != nil {
 		return nil, "CONNECTOR_POLLING_EXPIRED"
 	}
-	return &connection.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: read.State, ObservedAtMillis: read.ObservedAtMillis}, ""
+	return &connection.Polling{
+		Runtime:          process.Runtime,
+		Binding:          process.Session.Binding,
+		State:            read.State,
+		ObservedAtMillis: read.ObservedAtMillis,
+	}, ""
 }

@@ -20,12 +20,20 @@ func (s *Server) Observe(ctx context.Context, _ *computerv1.LaunchObserveRequest
 	}
 	// A fence that cannot be listed counts as holding a record.
 	recorded, err := s.fence.Standing(ctx)
-	state := &computerv1.LaunchState{LifecycleId: now.Revision.Lifetime, StopRevision: uint64(now.Revision.Stop),
-		Stopping: now.Stopping, Unconfirmed: now.Unconfirmed, Interrupted: now.Interrupted,
-		Fenced: err != nil || recorded}
+	state := &computerv1.LaunchState{
+		LifecycleId:  now.Revision.Lifetime,
+		StopRevision: uint64(now.Revision.Stop),
+		Stopping:     now.Stopping,
+		Unconfirmed:  now.Unconfirmed,
+		Interrupted:  now.Interrupted,
+		Fenced:       err != nil || recorded,
+	}
 	if proof := now.Proof; proof != nil {
-		state.Proof = &computerv1.LaunchProof{LifecycleId: proof.Lifetime,
-			StopRevision: uint64(proof.Stop), PreparationRevision: uint64(proof.Preparation)}
+		state.Proof = &computerv1.LaunchProof{
+			LifecycleId:         proof.Lifetime,
+			StopRevision:        uint64(proof.Stop),
+			PreparationRevision: uint64(proof.Preparation),
+		}
 	}
 	return state, nil
 }

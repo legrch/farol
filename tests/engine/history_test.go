@@ -39,11 +39,20 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		if !result.Complete || result.Text != answered {
 			t.Fatalf("result: %+v", result)
 		}
-		frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"}, ""))
+		frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{
+			HandleId:      handle.HandleId,
+			AfterSequence: "0",
+		}, ""))
 		for _, frame := range frames.Frames {
-			e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{HandleId: handle.HandleId, Sequence: frame.Sequence}, "frame-"+turn+"-"+frame.Sequence)
+			e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{
+				HandleId: handle.HandleId,
+				Sequence: frame.Sequence,
+			}, "frame-"+turn+"-"+frame.Sequence)
 		}
-		e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: handle.HandleId, ResultId: result.ResultId}, "result-ack-"+turn)
+		e.ok("chat.conversation.result.ack", wire.ChatResultAck{
+			HandleId: handle.HandleId,
+			ResultId: result.ResultId,
+		}, "result-ack-"+turn)
 		p.observes(handle.HandleId, "quiescent", turn)
 		want[handle.Binding.OperationId] = result
 		handles, after = append(handles, handle.HandleId), &handle.HandleId

@@ -7,14 +7,14 @@ import (
 	"errors"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Configure writes the profile with --force, once. A launch refused by the
 // system changed nothing. Any other failure may follow a partial write, and no
 // second configuration or start is run by this supervisor. It is refused while
 // a tunnel is owned.
-func (s *Client) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (s *Client) Configure(ctx context.Context, configuration clientport.TunnelConfiguration) error {
 	held, err := s.claimConfiguration()
 	if err != nil {
 		return err

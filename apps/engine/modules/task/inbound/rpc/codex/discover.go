@@ -34,8 +34,15 @@ func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1
 		if !utf8.ValidString(c.Requested) || !utf8.ValidString(c.Path) {
 			return nil, errText
 		}
-		candidate := &taskv1.CodexCandidate{RequestedPath: c.Requested, Path: c.Path, Source: string(c.Source), Origin: string(c.Origin), Verdict: string(c.Verdict),
-			Sha256: optional(c.Digest), RefusalReason: optional(string(c.Refusal))}
+		candidate := &taskv1.CodexCandidate{
+			RequestedPath: c.Requested,
+			Path:          c.Path,
+			Source:        string(c.Source),
+			Origin:        string(c.Origin),
+			Verdict:       string(c.Verdict),
+			Sha256:        optional(c.Digest),
+			RefusalReason: optional(string(c.Refusal)),
+		}
 		if c.Bytes >= 0 {
 			size := uint64(c.Bytes)
 			candidate.Bytes = &size

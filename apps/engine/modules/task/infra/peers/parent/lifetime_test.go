@@ -7,10 +7,17 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-type backend struct{ Backend }
+type backend struct {
+	Backend
+}
 
-func (backend) Peer() wire.Context { return wire.Context{ProfileId: "abc", BackendGeneration: "8"} }
-func (backend) Owner() string      { return "desktop" }
+func (backend) Peer() wire.Context {
+	return wire.Context{
+		ProfileId:         "abc",
+		BackendGeneration: "8",
+	}
+}
+func (backend) Owner() string { return "desktop" }
 
 func TestOriginNamesTheCurrentBackend(t *testing.T) {
 	if got := Origin(backend{}); got.ProfileID != "abc" || got.BackendGeneration != "8" || got.OwnerID != "desktop" {
@@ -27,7 +34,10 @@ func (r *fixtureRegistry) Peer() wire.Context { return r.peer }
 
 func (r *fixtureRegistry) Owner() string { return r.owner }
 
-var registryPeer = wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+var registryPeer = wire.Context{
+	ProfileId:         "profile",
+	BackendGeneration: "backend",
+}
 
 // joined judges as composition does.
 func joined(peer wire.Context, owner string, chat Backend) bool {

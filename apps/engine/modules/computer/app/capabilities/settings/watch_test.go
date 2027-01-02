@@ -9,7 +9,11 @@ import (
 
 func TestWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := New(Deps{Documents: &world{}, History: &world{}, NewID: func() string { return "" }})
+		s := New(Deps{
+			Documents: &world{},
+			History:   &world{},
+			NewID:     func() string { return "" },
+		})
 		first := s.Watch(t.Context(), 0)
 		if first.Sequence != 1 || first.Error != codeReadFailed {
 			t.Fatalf("first: %+v", first)

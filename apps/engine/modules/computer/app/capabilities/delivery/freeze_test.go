@@ -7,7 +7,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // A retained pending is reconciled by exact observation before this lifetime may
@@ -28,7 +28,10 @@ func TestDeliveryRetirementObservesRetainedPending(t *testing.T) {
 			if f.outcomes.observes != 1 || f.store.saves != 0 {
 				t.Fatal("reconciliation was not observation only", f.outcomes.observes, f.store.saves)
 			}
-			if f.outcomes.observation != (capability.EditObservation{WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath}) || f.outcomes.selected.ComputerGeneration != 3 {
+			if f.outcomes.observation != (capabilityport.EditObservation{
+				WorkspaceID:  pending.WorkspaceID,
+				RelativePath: pending.RelativePath,
+			}) || f.outcomes.selected.ComputerGeneration != 3 {
 				t.Fatal("observed another identity")
 			}
 		})

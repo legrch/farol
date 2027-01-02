@@ -11,12 +11,19 @@ import (
 
 func TestCallCannotConfirmAnotherIdentity(t *testing.T) {
 	tunnel, other := "one", "two"
-	c := connector.Connector{TunnelID: &tunnel, Generation: 7}
+	c := connector.Connector{
+		TunnelID:   &tunnel,
+		Generation: 7,
+	}
 	if Capture(c, "07") != nil || Capture(connector.Connector{}, "0") != nil {
 		t.Fatal("captured a different generation or missing tunnel")
 	}
 	first := Capture(c, "7")
-	c.ChatGPTApp = &connector.AppSelection{TunnelID: tunnel, ConnectorGeneration: 7, Name: "Farol"}
+	c.ChatGPTApp = &connector.AppSelection{
+		TunnelID:            tunnel,
+		ConnectorGeneration: 7,
+		Name:                "Farol",
+	}
 	chosen := Capture(c, "7")
 	if first == nil || chosen == nil {
 		t.Fatal("missing call")
@@ -44,7 +51,10 @@ func TestCallCannotConfirmAnotherIdentity(t *testing.T) {
 
 func TestTwoCallsKeepTheFirstSavedTime(t *testing.T) {
 	tunnel := "one"
-	s := connector.Settings{Connector: connector.Connector{TunnelID: &tunnel, Generation: 7}}
+	s := connector.Settings{Connector: connector.Connector{
+		TunnelID:   &tunnel,
+		Generation: 7,
+	}}
 	first, late := Capture(s.Connector, "7"), Capture(s.Connector, "7")
 	delta, err := first.Confirm(s, "first")
 	if err != nil || delta.Connector == nil || delta.Connector.Confirmation == nil {

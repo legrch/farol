@@ -18,9 +18,22 @@ func TestPublishStopAnswersLikeTheDesktop(t *testing.T) {
 // fresh is a configured connector with nothing live, over one folder.
 func fresh() Settings {
 	tunnel := "tunnel-1"
-	return Settings{Revision: 4, Computer: Computer{Generation: 7},
-		Connector: Connector{Generation: 2, Profile: "farol", TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored},
-		Connect:   Readiness{Visited: true, Configured: true, Reachable: snapshot.ReachUnknown}}
+	return Settings{
+		Revision: 4,
+		Computer: Computer{Generation: 7},
+		Connector: Connector{
+			Generation:   2,
+			Profile:      "farol",
+			TunnelID:     &tunnel,
+			TunnelClient: &TunnelClient{},
+			Credential:   CredentialStored,
+		},
+		Connect: Readiness{
+			Visited:    true,
+			Configured: true,
+			Reachable:  snapshot.ReachUnknown,
+		},
+	}
 }
 
 // wrote is the settings after a rule that must not refuse.
@@ -36,13 +49,20 @@ func wrote(t *testing.T, before Settings) func(Delta, error) Settings {
 
 func observed(t *testing.T, before Settings, state RuntimeState) Settings {
 	t.Helper()
-	return wrote(t, before)(ObserveRuntime(before, RuntimeObservation{State: state, RuntimeGeneration: "run",
-		ComputerGeneration: before.Computer.Generation, BuildID: "build"}, recordNow))
+	return wrote(t, before)(ObserveRuntime(before, RuntimeObservation{
+		State:              state,
+		RuntimeGeneration:  "run",
+		ComputerGeneration: before.Computer.Generation,
+		BuildID:            "build",
+	}, recordNow))
 }
 
 func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 	unknown := observed(t, fresh(), RuntimeUnknown)
-	unknown.Connector.Confirmation = &Confirmation{TunnelID: "tunnel-1", ConnectorGeneration: unknown.Connector.Generation}
+	unknown.Connector.Confirmation = &Confirmation{
+		TunnelID:            "tunnel-1",
+		ConnectorGeneration: unknown.Connector.Generation,
+	}
 	if !unknown.Uncertain() || !unknown.Connect.OutcomeUnknown {
 		t.Fatal("not unknown", unknown.Connect)
 	}
@@ -53,12 +73,18 @@ func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 		connect.OutcomeUnknown || after.Uncertain() || connect.Reachable != snapshot.ReachUnknown || connect.Unavailable != nil || connect.NeedsAction == nil || *connect.NeedsAction != "Start the connector and check readiness." {
 		t.Fatalf("%+v %+v", connector, connect)
 	}
-	if err := AdmitStart(after, StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "clear"}}); err != nil {
+	if err := AdmitStart(after, StartGate{
+		OriginalStopClear: true,
+		Fence:             &FenceRecovery{Status: "clear"},
+	}); err != nil {
 		t.Fatal("a start is refused", err)
 	}
 	// Nothing starts by itself: there is no runtime to give back, however clean
 	// the run before was.
-	saved := Restorable{Settings: after, ComputerReachable: snapshot.Reachable}
+	saved := Restorable{
+		Settings:          after,
+		ComputerReachable: snapshot.Reachable,
+	}
 	for _, launch := range []Launch{{PreviousRunClean: true}, {Checked: &Checked{Restore: true}}} {
 		if Resumable(saved) || ShouldResume(launch, saved) {
 			t.Fatal("a settled connector resumes")
@@ -74,8 +100,10 @@ func TestSettlingChangesNothingWithoutAnUnknownRuntime(t *testing.T) {
 	ready := observed(t, fresh(), RuntimeReady)
 	fenced := wrote(t, ready)(BeginCredential(ready))
 	for name, before := range map[string]Settings{
-		"nothing saved": fresh(), "ready": ready, "unreachable": observed(t, fresh(), RuntimeUnreachable),
-		"a key change": fenced,
+		"nothing saved": fresh(),
+		"ready":         ready,
+		"unreachable":   observed(t, fresh(), RuntimeUnreachable),
+		"a key change":  fenced,
 	} {
 		delta, err := Settle(before)
 		if err != nil || !reflect.DeepEqual(delta, Delta{}) {
@@ -93,7 +121,10 @@ func TestNoKeyChangeStandsBesideAnUnknownRuntime(t *testing.T) {
 	}
 	fenced := wrote(t, fresh())(BeginCredential(fresh()))
 	for _, state := range []RuntimeState{RuntimeUnknown, RuntimeReady} {
-		if _, err := ObserveRuntime(fenced, RuntimeObservation{State: state, ComputerGeneration: 7}, recordNow); !errors.Is(err, domain.ErrConnectorUnknown) {
+		if _, err := ObserveRuntime(fenced, RuntimeObservation{
+			State:              state,
+			ComputerGeneration: 7,
+		}, recordNow); !errors.Is(err, domain.ErrConnectorUnknown) {
 			t.Fatal("a runtime over a key change", state, err)
 		}
 	}
@@ -121,7 +152,10 @@ func TestQuietNeedsNothingRunningOrPending(t *testing.T) {
 		{Work{}, true},
 		{Work{Running: true}, true},
 		{Work{Task: true}, true},
-		{Work{Running: true, Task: true}, false},
+		{Work{
+			Running: true,
+			Task:    true,
+		}, false},
 		{Work{PendingEdit: true}, false},
 		{Work{Slot: true}, false},
 		{Work{Starting: true}, false},

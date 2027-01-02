@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // Every refusal is decided before the store is observed, so a stored reply that
@@ -20,7 +20,12 @@ func TestArchiveRefusesUnownedSelectionsBeforeObservation(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Fatal("exact observation refused", entries, err)
 	}
-	read := repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: entries[0].Key, Digest: entries[0].Digest}
+	read := repoport.ArchiveReadSelection{
+		ProfileID: "profile",
+		OwnerID:   "owner",
+		Key:       entries[0].Key,
+		Digest:    entries[0].Digest,
+	}
 	if _, err := a.ReadStoredReply(ctx, read); err != nil {
 		t.Fatal("exact read refused", err)
 	}
@@ -28,15 +33,15 @@ func TestArchiveRefusesUnownedSelectionsBeforeObservation(t *testing.T) {
 	for name, tc := range map[string]struct {
 		archive *Archive
 		ctx     context.Context
-		change  func(*repo.ArchiveReadSelection)
+		change  func(*repoport.ArchiveReadSelection)
 	}{
-		"nil archive": {absent, ctx, func(*repo.ArchiveReadSelection) {}},
-		"nil context": {a, nil, func(*repo.ArchiveReadSelection) {}},
-		"cancelled":   {a, cancelled, func(*repo.ArchiveReadSelection) {}},
-		"profile":     {a, ctx, func(s *repo.ArchiveReadSelection) { s.ProfileID = "other" }},
-		"owner":       {a, ctx, func(s *repo.ArchiveReadSelection) { s.OwnerID = "" }},
-		"key":         {a, ctx, func(s *repo.ArchiveReadSelection) { s.Key = "x" }},
-		"digest":      {a, ctx, func(s *repo.ArchiveReadSelection) { s.Digest = [32]byte{} }},
+		"nil archive": {absent, ctx, func(*repoport.ArchiveReadSelection) {}},
+		"nil context": {a, nil, func(*repoport.ArchiveReadSelection) {}},
+		"cancelled":   {a, cancelled, func(*repoport.ArchiveReadSelection) {}},
+		"profile":     {a, ctx, func(s *repoport.ArchiveReadSelection) { s.ProfileID = "other" }},
+		"owner":       {a, ctx, func(s *repoport.ArchiveReadSelection) { s.OwnerID = "" }},
+		"key":         {a, ctx, func(s *repoport.ArchiveReadSelection) { s.Key = "x" }},
+		"digest":      {a, ctx, func(s *repoport.ArchiveReadSelection) { s.Digest = [32]byte{} }},
 	} {
 		s := read
 		tc.change(&s)

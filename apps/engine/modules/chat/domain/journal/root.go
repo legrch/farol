@@ -3,8 +3,9 @@ package journal
 // Identity names one directory by device, inode and owning user. It carries no
 // path. String wire forms of the same facts stay in their contracts.
 type Identity struct {
-	Device, Inode uint64
-	OwnerUID      uint32
+	Device   uint64
+	Inode    uint64
+	OwnerUID uint32
 }
 
 // Valid reports whether the identity names an object: device and inode are

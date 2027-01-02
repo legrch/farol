@@ -3,7 +3,7 @@ package prepared
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -15,7 +15,7 @@ type asked struct {
 	Saved bool
 }
 
-func submit(s *Capability) (*capability.PreparedSubmission, error) {
+func submit(s *Capability) (*capabilityport.PreparedSubmission, error) {
 	return s.Submit(ctx, one, facts(), true)
 }
 
@@ -54,7 +54,11 @@ func TestATaskIsJudgedAgainAtItsSubmit(t *testing.T) {
 		"CHATGPT_ATTACHMENT_REFERENCE_MISSING": func(e *effects, _ *asked) { e.fail["verify"] = domain.ErrAttachmentMissing },
 	} {
 		s, e := held(t)
-		cmd := asked{ID: one, Facts: facts(), Saved: true}
+		cmd := asked{
+			ID:    one,
+			Facts: facts(),
+			Saved: true,
+		}
 		change(e, &cmd)
 		got, err := s.Submit(ctx, cmd.ID, cmd.Facts, cmd.Saved)
 		if err != nil || got.Granted || got.Verdict.Code != code || !got.Verdict.Drop {

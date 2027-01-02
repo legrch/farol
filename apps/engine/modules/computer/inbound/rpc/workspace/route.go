@@ -3,7 +3,7 @@ package workspace
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -11,16 +11,18 @@ import (
 
 // workspaces is what this package asks of the workspace service.
 type workspaces interface {
-	AuthorizeReadDiagnostic(context.Context, workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error)
-	Bootstrap(context.Context, workspace.BootstrapQuery) (*workspace.BootstrapResult, error)
-	Catalogue(context.Context, workspace.CatalogueQuery) (*workspace.CatalogueResult, error)
-	List(context.Context, workspace.ListQuery) (*workspace.ListResult, error)
-	Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
-	Search(context.Context, workspace.SearchQuery) (*workspace.SearchResult, error)
+	AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error)
+	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
+	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
 }
 
 // Calls serves the workspace service supplied by composition.
-type Calls struct{ service workspaces }
+type Calls struct {
+	service workspaces
+}
 
 // Serve binds the typed calls and diagnostic check to the same service.
 func Serve(service workspaces) Calls {
@@ -39,8 +41,16 @@ type identified interface {
 
 // bindingOf is the binding a request expects of its lease.
 func bindingOf(in identified) authority.Binding {
-	return authority.Binding{Identity: authority.Identity{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch()},
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId()}
+	return authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   in.GetOwnerId(),
+			SessionID: in.GetSessionId(),
+			TaskID:    in.GetTaskId(),
+			TaskEpoch: in.GetTaskEpoch(),
+		},
+		ParticipantID: in.GetParticipantId(),
+		TurnID:        in.GetTurnId(),
+	}
 }
 
 // Typed are the calls composition opened on the module's typed contract. One it

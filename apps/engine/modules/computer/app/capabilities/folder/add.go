@@ -3,7 +3,7 @@ package folder
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -15,11 +15,18 @@ import (
 // without one, what the desktop picked just now. It measures the folder again
 // before it approves it, and names the approved folder, also one that was
 // approved before. Access is read where it is empty.
-func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
-	refuse := func(code string) (capability.AuthorityAdded, error) { return addition(connector.Declined(code)), nil }
+func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Addition) (capabilityport.AuthorityAdded, error) {
+	refuse := func(code string) (capabilityport.AuthorityAdded, error) {
+		return addition(connector.Declined(code)), nil
+	}
 	var picked *folder.Picked
 	if held := asked.Picked; held != nil {
-		picked = &folder.Picked{Answer: folder.PickAnswer(held.Answer), Root: held.Root, Label: held.Label, Identity: held.Identity}
+		picked = &folder.Picked{
+			Answer:   folder.PickAnswer(held.Answer),
+			Root:     held.Root,
+			Label:    held.Label,
+			Identity: held.Identity,
+		}
 	}
 	if asked.SelectionID != "" {
 		picked = s.take(asked.SelectionID)
@@ -42,7 +49,11 @@ func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Ad
 	defer cancel()
 	newID := s.deps.NewID()
 	recorded := s.deps.Records.Record(kept, request.Added(settings.AddCommand{
-		WorkspaceID: newID, Root: picked.Root, Label: label, Home: s.deps.Home, Access: access,
+		WorkspaceID:  newID,
+		Root:         picked.Root,
+		Label:        label,
+		Home:         s.deps.Home,
+		Access:       access,
 		RootIdentity: &identity,
 	}))
 	if recorded.Status != connector.RecordDone || recorded.Document == nil {
@@ -53,7 +64,10 @@ func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Ad
 	state, err := settings.Read(recorded.Document)
 	saved := state.AtRoot(picked.Root)
 	if err != nil || saved == nil {
-		return addition(connector.Outcome{Status: connector.RecordDone, Code: folder.CodeSelection}), nil
+		return addition(connector.Outcome{
+			Status: connector.RecordDone,
+			Code:   folder.CodeSelection,
+		}), nil
 	}
 	id := saved.WorkspaceID
 	// A second pick of an approved folder adds nothing, and what an earlier
@@ -70,8 +84,11 @@ func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Ad
 }
 
 // addition is an outcome that names no folder.
-func addition(outcome connector.Outcome) capability.AuthorityAdded {
-	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: outcome.Status, Code: outcome.Code}}
+func addition(outcome connector.Outcome) capabilityport.AuthorityAdded {
+	return capabilityport.AuthorityAdded{Recorded: connector.Recorded{
+		Status: outcome.Status,
+		Code:   outcome.Code,
+	}}
 }
 
 // take consumes the pending pick, whatever the asked one is.

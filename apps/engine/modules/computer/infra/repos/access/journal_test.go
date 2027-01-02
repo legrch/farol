@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) {
@@ -39,23 +40,69 @@ func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) 
 func TestJournalDocumentGoldenBytes(t *testing.T) {
 	const one, two = `{"schema":1,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"11111111-1111-4111-8111-111111111111","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"phase":"committed","native":{"effectId":"native","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawIntent":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawAck":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsIntent":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsAck":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishIntent":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishAck":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeIntent":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeAck":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"certificate":{"kind":"committed","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","settings":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publication":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cleanup":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}]}` + "\n", `{"schema":2,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"11111111-1111-4111-8111-111111111111","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"phase":"committed","native":{"effectId":"native","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawIntent":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawAck":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsIntent":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsAck":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishIntent":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishAck":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeIntent":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeAck":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"certificate":{"kind":"committed","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","settings":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publication":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cleanup":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"request":{"operationId":"22222222-2222-4222-8222-222222222222","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"parent":{"parentOperationId":"44444444-4444-4444-8444-444444444444","certificateDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"legacy-confirm","childIntentDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","fullRequestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","settingsRevision":"18446744073709551615","settingsGeneration":"2","settingsDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"phase":"intent","native":{"effectId":"","digest":""},"withdrawIntent":{"effectId":"","digest":""},"withdrawAck":{"effectId":"","digest":""},"settingsIntent":{"effectId":"","digest":""},"settingsAck":{"effectId":"","digest":""},"publishIntent":{"effectId":"","digest":""},"publishAck":{"effectId":"","digest":""},"closeIntent":{"effectId":"","digest":""},"closeAck":{"effectId":"","digest":""}}]}` + "\n"
 	digest := strings.Repeat("a", 64)
-	receipt := func(effect string) journal.Receipt { return journal.Receipt{EffectID: effect, Digest: digest} }
-	request := journal.Request{OperationID: "11111111-1111-4111-8111-111111111111", RequestDigest: digest, ConsentDigest: strings.Repeat("b", 64),
-		ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID, WorkspaceID: "work", Root: "/Users/a<b>&c\u2028ж",
-		ExpectedRevision: "18446744073709551615", ExpectedGeneration: "2", BootUUID: "33333333-3333-4333-8333-333333333333", HostLifetimeID: "host"}
-	committed := journal.Entry{Request: request, Phase: journal.Committed, Native: receipt("native"), Withdraw: receipt("withdraw"), WithdrawAck: receipt("withdraw"),
-		Settings: receipt("settings"), SettingsAck: receipt("settings"), Publication: receipt("publish"), PublicationAck: receipt("publish"), Cleanup: receipt("close"), CleanupAck: receipt("close"),
-		Certificate: &journal.Certificate{Kind: journal.Committed, RequestDigest: digest, ConsentDigest: request.ConsentDigest, Settings: receipt("settings"), Publication: receipt("publish"), Cleanup: receipt("close")}}
+	receipt := func(effect string) journal.Receipt {
+		return journal.Receipt{
+			EffectID: effect,
+			Digest:   digest,
+		}
+	}
+	request := journal.Request{
+		OperationID:        "11111111-1111-4111-8111-111111111111",
+		RequestDigest:      digest,
+		ConsentDigest:      strings.Repeat("b", 64),
+		ProfileID:          testBinding.ProfileID,
+		OwnerID:            testBinding.OwnerID,
+		ComputerID:         testBinding.ComputerID,
+		WorkspaceID:        "work",
+		Root:               "/Users/a<b>&c\u2028ж",
+		ExpectedRevision:   "18446744073709551615",
+		ExpectedGeneration: "2",
+		BootUUID:           "33333333-3333-4333-8333-333333333333",
+		HostLifetimeID:     "host",
+	}
+	committed := journal.Entry{
+		Request:        request,
+		Phase:          journal.Committed,
+		Native:         receipt("native"),
+		Withdraw:       receipt("withdraw"),
+		WithdrawAck:    receipt("withdraw"),
+		Settings:       receipt("settings"),
+		SettingsAck:    receipt("settings"),
+		Publication:    receipt("publish"),
+		PublicationAck: receipt("publish"),
+		Cleanup:        receipt("close"),
+		CleanupAck:     receipt("close"),
+		Certificate: &journal.Certificate{
+			Kind:          journal.Committed,
+			RequestDigest: digest,
+			ConsentDigest: request.ConsentDigest,
+			Settings:      receipt("settings"),
+			Publication:   receipt("publish"),
+			Cleanup:       receipt("close"),
+		},
+	}
 	child := request
 	child.OperationID = "22222222-2222-4222-8222-222222222222"
-	link := journal.AdmissionLink{ParentOperationID: "44444444-4444-4444-8444-444444444444", CertificateDigest: digest, Mode: "legacy-confirm", ChildIntentDigest: digest,
-		FullRequestDigest: digest, SettingsRevision: child.ExpectedRevision, SettingsGeneration: child.ExpectedGeneration, SettingsDigest: digest}
+	link := journal.AdmissionLink{
+		ParentOperationID:  "44444444-4444-4444-8444-444444444444",
+		CertificateDigest:  digest,
+		Mode:               "legacy-confirm",
+		ChildIntentDigest:  digest,
+		FullRequestDigest:  digest,
+		SettingsRevision:   child.ExpectedRevision,
+		SettingsGeneration: child.ExpectedGeneration,
+		SettingsDigest:     digest,
+	}
 	for name, tc := range map[string]struct {
 		value journal.Journal
 		want  string
 	}{
 		"DocOne": {journal.Journal{Entries: []journal.Entry{committed}}, one},
-		"DocTwo": {journal.Journal{Entries: []journal.Entry{committed, {Request: child, Parent: &link, Phase: journal.Intent}}}, two},
+		"DocTwo": {journal.Journal{Entries: []journal.Entry{committed, {
+			Request: child,
+			Parent:  &link,
+			Phase:   journal.Intent,
+		}}}, two},
 	} {
 		got, err := encodeJournal(testBinding, tc.value)
 		if err != nil || string(got) != tc.want {
@@ -171,10 +218,17 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 				}
 				if row.restricted {
 					revision := s.current.Revision
-					if err := s.UpdateApproval(ctx, repo.ApprovalParams{Revision: revision, Approval: f.approval.Clone()}); err == nil || OutcomeUnknown(err) {
+					if err := s.UpdateApproval(ctx, repoport.ApprovalParams{
+						Revision: revision,
+						Approval: f.approval.Clone(),
+					}); err == nil || OutcomeUnknown(err) {
 						t.Fatal("publication under a restriction", err)
 					}
-					if _, err := s.Admit(ctx, repo.ParticipantParams{Revision: revision, Admission: f.admission, Participant: f.participant}); err == nil {
+					if _, err := s.Admit(ctx, repoport.ParticipantParams{
+						Revision:    revision,
+						Admission:   f.admission,
+						Participant: f.participant,
+					}); err == nil {
 						t.Fatal("admission under a restriction")
 					}
 					if err := s.RevokeApproval(ctx, revision); err == nil {

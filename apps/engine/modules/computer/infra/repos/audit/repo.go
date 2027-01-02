@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -53,16 +53,24 @@ type Repo struct {
 	reads       map[string]segmentRead
 }
 
-var _ repo.Audit = (*Repo)(nil)
+var _ repoport.Audit = (*Repo)(nil)
 
 // New opens nothing: the directory is made by the first write.
 func New(directory string, limits audit.Limits, now func() time.Time) *Repo {
-	r := &Repo{directory: directory, limits: limits, now: now, indexes: map[string]indexed{}, reads: map[string]segmentRead{},
-		load: content, openFile: os.OpenFile, sync: (*os.File).Sync,
+	r := &Repo{
+		directory: directory,
+		limits:    limits,
+		now:       now,
+		indexes:   map[string]indexed{},
+		reads:     map[string]segmentRead{},
+		load:      content,
+		openFile:  os.OpenFile,
+		sync:      (*os.File).Sync,
 		write: func(file *os.File, data []byte) error {
 			_, err := file.Write(data)
 			return err
-		}}
+		},
+	}
 	r.writer = r.name(now().UnixMilli())
 	return r
 }
@@ -102,7 +110,7 @@ func content(file *os.File, size int64) ([]byte, error) {
 }
 
 // SaveCounters replaces one writer's diagnostics file.
-func (r *Repo) SaveCounters(p repo.SaveCountersParams) error {
+func (r *Repo) SaveCounters(p repoport.SaveCountersParams) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !audit.Writer(p.Writer) {

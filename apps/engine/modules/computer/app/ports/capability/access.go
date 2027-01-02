@@ -10,9 +10,10 @@ import (
 // GuideOutcome is the answer to one attempt. A failed operation recorded
 // its negative finding. Only done permits the next step.
 type GuideOutcome struct {
-	Status, Code string
-	StopNumber   uint64
-	Binding      *folder.Binding
+	Status     string
+	Code       string
+	StopNumber uint64
+	Binding    *folder.Binding
 }
 
 type GuideAuthority interface {

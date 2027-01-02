@@ -12,16 +12,35 @@ import (
 func refreshFixture() (Approval, Approval, ApprovalRefreshBinding, ApprovalRefreshWitness, time.Time) {
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
 	a := Approval{
-		OwnerID: "owner-desktop", ComputerID: "computer", Generation: 40,
-		FilePolicy: RootScopedFiles, Network: NoNetwork, Commands: NoCommands,
-		ExpiresAt: now.Add(4 * time.Minute),
-		Workspaces: []ApprovedWorkspace{{WorkspaceID: "brain", Root: "/approved/brain", Access: WriteAccess,
-			RootIdentity: RootIdentity{"1", "2"}, GitMetadata: &GitMetadata{"/approved/brain/.git", "/approved/brain/.git"}}},
-		ExcludedPaths: []Exclusion{{WorkspaceID: "brain", Path: "/approved/brain/private", RestrictionSource: OwnerRestrictionSource}},
-		Capabilities:  []Capability{List, Read, Search, Write},
+		OwnerID:    "owner-desktop",
+		ComputerID: "computer",
+		Generation: 40,
+		FilePolicy: RootScopedFiles,
+		Network:    NoNetwork,
+		Commands:   NoCommands,
+		ExpiresAt:  now.Add(4 * time.Minute),
+		Workspaces: []ApprovedWorkspace{{
+			WorkspaceID:  "brain",
+			Root:         "/approved/brain",
+			Access:       WriteAccess,
+			RootIdentity: RootIdentity{"1", "2"},
+			GitMetadata:  &GitMetadata{"/approved/brain/.git", "/approved/brain/.git"},
+		}},
+		ExcludedPaths: []Exclusion{{
+			WorkspaceID:       "brain",
+			Path:              "/approved/brain/private",
+			RestrictionSource: OwnerRestrictionSource,
+		}},
+		Capabilities: []Capability{List, Read, Search, Write},
 	}
 	b := ApprovalRefreshBinding{"profile", "backend", "original-publication", 8, 22, 40, 6}
-	w := ApprovalRefreshWitness{Binding: b, Approval: a.Clone(), ObservedAt: now, Current: true, Renewable: true}
+	w := ApprovalRefreshWitness{
+		Binding:    b,
+		Approval:   a.Clone(),
+		ObservedAt: now,
+		Current:    true,
+		Renewable:  true,
+	}
 	w.Approval.ExpiresAt = now.Add(TaskGrantLifetime)
 	return a.Clone(), a.Clone(), b, w, now
 }
@@ -302,7 +321,19 @@ func TestRenewingApprovalDoesNotRenewOriginalExecution(t *testing.T) {
 	for _, budget := range []time.Duration{OrdinaryExecutionLifetime, VerificationExecutionLifetime} {
 		t.Run(budget.String(), func(t *testing.T) {
 			pin, old, b, w, now := refreshFixture()
-			participant := Participant{ParticipantID: "original", Grant: Grant{Identity: Identity{"owner-desktop", "session", "task", 1}, AuthorityID: "admission", ComputerID: old.ComputerID, ComputerGeneration: old.Generation, Policy: Policy{FilePolicy: old.FilePolicy, ExpiresAt: old.ExpiresAt}}}
+			participant := Participant{
+				ParticipantID: "original",
+				Grant: Grant{
+					Identity:           Identity{"owner-desktop", "session", "task", 1},
+					AuthorityID:        "admission",
+					ComputerID:         old.ComputerID,
+					ComputerGeneration: old.Generation,
+					Policy: Policy{
+						FilePolicy: old.FilePolicy,
+						ExpiresAt:  old.ExpiresAt,
+					},
+				},
+			}
 			lease, e := Lease(participant, old, now, budget)
 			if e != nil {
 				t.Fatal(e)

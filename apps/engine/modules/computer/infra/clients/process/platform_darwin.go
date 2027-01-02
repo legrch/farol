@@ -178,8 +178,18 @@ func platformMeasuredFile(ctx context.Context, path string, minimum, maximum int
 	if !ok || !namedOK || !stable(afterStat) || !stable(namedStat) || ctx.Err() != nil {
 		return refuse()
 	}
-	return platformFileFacts{identity: authority.RootIdentity{Device: strconv.FormatUint(uint64(afterStat.Dev), 10), Inode: strconv.FormatUint(uint64(afterStat.Ino), 10)},
-		size: after.Size(), path: path, sha256: hex.EncodeToString(hash.Sum(nil)), mode: after.Mode(), uid: afterStat.Uid, links: uint64(afterStat.Nlink)}, nil
+	return platformFileFacts{
+		identity: authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(afterStat.Dev), 10),
+			Inode:  strconv.FormatUint(uint64(afterStat.Ino), 10),
+		},
+		size:   after.Size(),
+		path:   path,
+		sha256: hex.EncodeToString(hash.Sum(nil)),
+		mode:   after.Mode(),
+		uid:    afterStat.Uid,
+		links:  uint64(afterStat.Nlink),
+	}, nil
 }
 
 func (nativePlatformFacts) directory(ctx context.Context, path string) (platformDirectoryFacts, error) {

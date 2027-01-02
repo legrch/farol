@@ -25,7 +25,9 @@ type resolver interface {
 	Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error)
 }
 
-type Server struct{ service resolver }
+type Server struct {
+	service resolver
+}
 
 func New(service resolver) *Server {
 	// A nil service must stay absent so that Resolve refuses it.
@@ -42,7 +44,11 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if len(in.Settings) > sourcesvc.MaxSnapshotBytes {
 		return nil, ErrInvalid
 	}
-	out, err := c.service.Resolve(ctx, sourcesvc.ResolveQuery{Settings: append([]byte(nil), in.Settings...), NowMillis: in.NowMillis, JournalOnly: in.JournalOnly})
+	out, err := c.service.Resolve(ctx, sourcesvc.ResolveQuery{
+		Settings:    append([]byte(nil), in.Settings...),
+		NowMillis:   in.NowMillis,
+		JournalOnly: in.JournalOnly,
+	})
 	if ctx.Err() != nil {
 		return nil, ErrUnavailable
 	}
@@ -65,7 +71,12 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	return response, nil
 }
 func mapRoot(in task.Root) Root {
-	return Root{Path: in.Path, Device: in.Device, Inode: in.Inode, GitCommonDirectory: in.GitCommonDirectory}
+	return Root{
+		Path:               in.Path,
+		Device:             in.Device,
+		Inode:              in.Inode,
+		GitCommonDirectory: in.GitCommonDirectory,
+	}
 }
 func mapSource(in *source.CodexSource) *CodexSource {
 	out := &CodexSource{
@@ -101,7 +112,12 @@ func mapSource(in *source.CodexSource) *CodexSource {
 		out.Effort = &value
 	}
 	if in.Followup != nil {
-		out.Followup = &Followup{Kind: in.Followup.Kind, Protocol: in.Followup.Protocol, BaseSchemaSHA256: in.Followup.BaseSchemaSHA256, SchemaSHA256: in.Followup.SchemaSHA256}
+		out.Followup = &Followup{
+			Kind:             in.Followup.Kind,
+			Protocol:         in.Followup.Protocol,
+			BaseSchemaSHA256: in.Followup.BaseSchemaSHA256,
+			SchemaSHA256:     in.Followup.SchemaSHA256,
+		}
 	}
 	return out
 }

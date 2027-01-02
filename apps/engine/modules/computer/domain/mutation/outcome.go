@@ -5,11 +5,13 @@ import "strings"
 // Outcome is what the owner's engine answers about one edit, without the
 // identity of the directory it was made in.
 type Outcome struct {
-	OperationID, WorkspaceID string
-	ComputerGeneration       uint64
-	Phase, Publication       string
-	Receipt                  *Receipt
-	Failure                  *Failure
+	OperationID        string
+	WorkspaceID        string
+	ComputerGeneration uint64
+	Phase              string
+	Publication        string
+	Receipt            *Receipt
+	Failure            *Failure
 }
 
 // ConnectorOutcome is what one connector mutation answers: the outcome, the
@@ -24,17 +26,28 @@ type ConnectorOutcome struct {
 // prepared has an unknown outcome.
 func OutcomeOf(record *State, publication string) *Outcome {
 	binding := record.Binding()
-	out := &Outcome{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID, ComputerGeneration: binding.ComputerGeneration,
-		Phase: string(record.Phase()), Publication: publication}
+	out := &Outcome{
+		OperationID:        binding.Identity.OperationID,
+		WorkspaceID:        binding.WorkspaceID,
+		ComputerGeneration: binding.ComputerGeneration,
+		Phase:              string(record.Phase()),
+		Publication:        publication,
+	}
 	if receipt := record.Receipt(); receipt != nil {
 		out.Receipt = new(receipt.Clone())
 	}
 	if failure := record.Failure(); failure != nil {
-		out.Failure = &Failure{Code: failure.Code, Source: failure.Source}
+		out.Failure = &Failure{
+			Code:   failure.Code,
+			Source: failure.Source,
+		}
 	}
 	if record.Phase() == Prepared {
 		out.Phase = string(OutcomeUnknown)
-		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+		out.Failure = &Failure{
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+			Source: "operation-store",
+		}
 	}
 	return out
 }
@@ -59,8 +72,10 @@ func (o *Outcome) Clone() *Outcome {
 
 // Asked is the exact original edit an outcome is asked for.
 type Asked struct {
-	OperationID, WorkspaceID, RelativePath string
-	ComputerGeneration                     uint64
+	OperationID        string
+	WorkspaceID        string
+	RelativePath       string
+	ComputerGeneration uint64
 }
 
 // Answers reports that o is the exact outcome asked for: the same operation,

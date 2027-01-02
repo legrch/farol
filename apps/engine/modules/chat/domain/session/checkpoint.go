@@ -26,10 +26,16 @@ type Evidence struct {
 }
 
 // Unresolved is a call whose result never arrived.
-type Unresolved struct{ OperationRef, Description string }
+type Unresolved struct {
+	OperationRef string
+	Description  string
+}
 
 // Reference is an artifact or attachment and whether it can still be read.
-type Reference struct{ Reference, Availability string }
+type Reference struct {
+	Reference    string
+	Availability string
+}
 
 // Content is what a checkpoint carries into the next epoch.
 type Content struct {
@@ -59,37 +65,90 @@ func plain(s string) any {
 }
 
 func (e Evidence) value() any {
-	return codec.Object{{Name: "description", Value: e.Description}, {Name: "evidenceRefs", Value: list(e.EvidenceRefs, plain)}}
+	return codec.Object{{
+		Name:  "description",
+		Value: e.Description,
+	}, {
+		Name:  "evidenceRefs",
+		Value: list(e.EvidenceRefs, plain),
+	}}
 }
 
 func (u Unresolved) value() any {
-	return codec.Object{{Name: "operationRef", Value: u.OperationRef}, {Name: "description", Value: u.Description}}
+	return codec.Object{{
+		Name:  "operationRef",
+		Value: u.OperationRef,
+	}, {
+		Name:  "description",
+		Value: u.Description,
+	}}
 }
 
 func (r Reference) value() any {
-	return codec.Object{{Name: "reference", Value: r.Reference}, {Name: "availability", Value: r.Availability}}
+	return codec.Object{{
+		Name:  "reference",
+		Value: r.Reference,
+	}, {
+		Name:  "availability",
+		Value: r.Availability,
+	}}
 }
 
 // Value is the content in the key order of its records.
 func (c Content) Value() codec.Object {
 	return codec.Object{
-		{Name: "goal", Value: c.Goal},
-		{Name: "activeConstraints", Value: list(c.ActiveConstraints, plain)},
-		{Name: "latestCorrections", Value: list(c.LatestCorrections, plain)},
-		{Name: "keyDecisions", Value: list(c.KeyDecisions, plain)},
-		{Name: "completedWork", Value: list(c.CompletedWork, Evidence.value)},
-		{Name: "unfinishedWork", Value: list(c.UnfinishedWork, plain)},
-		{Name: "unresolvedQuestions", Value: list(c.UnresolvedQuestions, plain)},
-		{Name: "unknownOutcomes", Value: list(c.UnknownOutcomes, Unresolved.value)},
-		{Name: "artifactRefs", Value: list(c.ArtifactRefs, Reference.value)},
-		{Name: "attachmentRefs", Value: list(c.AttachmentRefs, Reference.value)},
-		{Name: "nextSafeStep", Value: c.NextSafeStep},
+		{
+			Name:  "goal",
+			Value: c.Goal,
+		},
+		{
+			Name:  "activeConstraints",
+			Value: list(c.ActiveConstraints, plain),
+		},
+		{
+			Name:  "latestCorrections",
+			Value: list(c.LatestCorrections, plain),
+		},
+		{
+			Name:  "keyDecisions",
+			Value: list(c.KeyDecisions, plain),
+		},
+		{
+			Name:  "completedWork",
+			Value: list(c.CompletedWork, Evidence.value),
+		},
+		{
+			Name:  "unfinishedWork",
+			Value: list(c.UnfinishedWork, plain),
+		},
+		{
+			Name:  "unresolvedQuestions",
+			Value: list(c.UnresolvedQuestions, plain),
+		},
+		{
+			Name:  "unknownOutcomes",
+			Value: list(c.UnknownOutcomes, Unresolved.value),
+		},
+		{
+			Name:  "artifactRefs",
+			Value: list(c.ArtifactRefs, Reference.value),
+		},
+		{
+			Name:  "attachmentRefs",
+			Value: list(c.AttachmentRefs, Reference.value),
+		},
+		{
+			Name:  "nextSafeStep",
+			Value: c.NextSafeStep,
+		},
 	}
 }
 
 // schema collects the verdict of one strict parse, so that a reader can name
 // its fields in turn and judge once.
-type schema struct{ invalid bool }
+type schema struct {
+	invalid bool
+}
 
 func (s *schema) fields(value any, names ...string) map[string]any {
 	found, ok := Fields(value, names...)
@@ -195,7 +254,11 @@ func owned(s *string) *string {
 }
 
 // Provider is the selection that continues the task.
-type Provider struct{ ProfileID, ModelID, Mode string }
+type Provider struct {
+	ProfileID string
+	ModelID   string
+	Mode      string
+}
 
 // Envelope is a validated checkpoint and what it was made from. Schema 2 adds
 // the summarizer; a stored schema 1 is read as it is and never rewritten.
@@ -221,31 +284,96 @@ const validation = "validated"
 // Value is the envelope in the key order of its record.
 func (e Envelope) Value() codec.Object {
 	value := codec.Object{
-		{Name: "schemaVersion", Value: float64(e.SchemaVersion)}, {Name: "checkpointId", Value: e.CheckpointID},
-		{Name: "operationId", Value: e.OperationID}, {Name: "providerOperationId", Value: e.ProviderOperationID},
-		{Name: "binding", Value: e.Binding.Value()}, {Name: "epoch", Value: float64(e.Epoch)}, {Name: "source", Value: string(e.Source)},
-		{Name: "sourceBoundary", Value: e.SourceBoundary}, {Name: "sourceCursor", Value: e.SourceCursor},
-		{Name: "parentCheckpointId", Value: orNull(e.ParentCheckpointID)},
-		{Name: "provider", Value: codec.Object{{Name: "profileId", Value: e.Provider.ProfileID}, {Name: "modelId", Value: e.Provider.ModelID}, {Name: "mode", Value: e.Provider.Mode}}},
-		{Name: "createdAt", Value: e.CreatedAt}, {Name: "validation", Value: validation}, {Name: "content", Value: e.Content.Value()},
+		{
+			Name:  "schemaVersion",
+			Value: float64(e.SchemaVersion),
+		}, {
+			Name:  "checkpointId",
+			Value: e.CheckpointID,
+		},
+		{
+			Name:  "operationId",
+			Value: e.OperationID,
+		}, {
+			Name:  "providerOperationId",
+			Value: e.ProviderOperationID,
+		},
+		{
+			Name:  "binding",
+			Value: e.Binding.Value(),
+		}, {
+			Name:  "epoch",
+			Value: float64(e.Epoch),
+		}, {
+			Name:  "source",
+			Value: string(e.Source),
+		},
+		{
+			Name:  "sourceBoundary",
+			Value: e.SourceBoundary,
+		}, {
+			Name:  "sourceCursor",
+			Value: e.SourceCursor,
+		},
+		{
+			Name:  "parentCheckpointId",
+			Value: orNull(e.ParentCheckpointID),
+		},
+		{
+			Name: "provider",
+			Value: codec.Object{{
+				Name:  "profileId",
+				Value: e.Provider.ProfileID,
+			}, {
+				Name:  "modelId",
+				Value: e.Provider.ModelID,
+			}, {
+				Name:  "mode",
+				Value: e.Provider.Mode,
+			}},
+		},
+		{
+			Name:  "createdAt",
+			Value: e.CreatedAt,
+		}, {
+			Name:  "validation",
+			Value: validation,
+		}, {
+			Name:  "content",
+			Value: e.Content.Value(),
+		},
 	}
 	if e.Summarizer != nil {
-		value = append(value, codec.Member{Name: "summarizer", Value: e.Summarizer.value()})
+		value = append(value, codec.Member{
+			Name:  "summarizer",
+			Value: e.Summarizer.value(),
+		})
 	}
 	return value
 }
 
 // Admission is the exact request and epoch this checkpoint can prove.
 func (e Envelope) Admission() Admission {
-	return Admission{Binding: e.Binding, SourceEpoch: e.Epoch,
-		Request: Request{OperationID: e.OperationID, Source: e.Source, SourceBoundary: e.SourceBoundary}}
+	return Admission{
+		Binding:     e.Binding,
+		SourceEpoch: e.Epoch,
+		Request: Request{
+			OperationID:    e.OperationID,
+			Source:         e.Source,
+			SourceBoundary: e.SourceBoundary,
+		},
+	}
 }
 
 // Identity is what the session compares a checkpoint with.
 func (e Envelope) Identity() CheckpointIdentity {
 	return CheckpointIdentity{
-		CheckpointID: e.CheckpointID, OperationID: e.OperationID, Binding: e.Binding,
-		Epoch: e.Epoch, Source: e.Source, SourceBoundary: e.SourceBoundary,
+		CheckpointID:   e.CheckpointID,
+		OperationID:    e.OperationID,
+		Binding:        e.Binding,
+		Epoch:          e.Epoch,
+		Source:         e.Source,
+		SourceBoundary: e.SourceBoundary,
 	}
 }
 
@@ -314,10 +442,11 @@ func ValidateEnvelope(candidate any, maximum int) (Envelope, error) {
 
 // Metadata is what the caller of a summary knows and the session does not.
 type Metadata struct {
-	CheckpointID, ProviderOperationID string
-	ParentCheckpointID                *string
-	SourceCursor                      string
-	CreatedAt                         float64
+	CheckpointID        string
+	ProviderOperationID string
+	ParentCheckpointID  *string
+	SourceCursor        string
+	CreatedAt           float64
 }
 
 // NewEnvelope binds validated content to the compaction the session asked it
@@ -327,12 +456,19 @@ func NewEnvelope(s Session, content Content, metadata Metadata) (Envelope, error
 		return Envelope{}, domain.ErrCheckpointSessionIdle
 	}
 	return Envelope{
-		SchemaVersion: 1, CheckpointID: metadata.CheckpointID, OperationID: s.operation.OperationID,
-		ProviderOperationID: metadata.ProviderOperationID, Binding: s.binding, Epoch: s.epoch,
-		Source: s.operation.Source, SourceBoundary: s.operation.SourceBoundary,
-		SourceCursor: metadata.SourceCursor, ParentCheckpointID: owned(metadata.ParentCheckpointID),
-		Provider:  Provider{s.binding.ProviderProfileID, s.binding.ModelID, s.binding.Mode},
-		CreatedAt: metadata.CreatedAt, Content: content.owned(),
+		SchemaVersion:       1,
+		CheckpointID:        metadata.CheckpointID,
+		OperationID:         s.operation.OperationID,
+		ProviderOperationID: metadata.ProviderOperationID,
+		Binding:             s.binding,
+		Epoch:               s.epoch,
+		Source:              s.operation.Source,
+		SourceBoundary:      s.operation.SourceBoundary,
+		SourceCursor:        metadata.SourceCursor,
+		ParentCheckpointID:  owned(metadata.ParentCheckpointID),
+		Provider:            Provider{s.binding.ProviderProfileID, s.binding.ModelID, s.binding.Mode},
+		CreatedAt:           metadata.CreatedAt,
+		Content:             content.owned(),
 	}, nil
 }
 
@@ -342,11 +478,12 @@ func (s Session) RequestCheckpoint() (Session, error) {
 
 // CheckpointIdentity is what a validated checkpoint says it was made for.
 type CheckpointIdentity struct {
-	CheckpointID, OperationID string
-	Binding                   Binding
-	Epoch                     int64
-	Source                    Source
-	SourceBoundary            string
+	CheckpointID   string
+	OperationID    string
+	Binding        Binding
+	Epoch          int64
+	Source         Source
+	SourceBoundary string
 }
 
 func (s Session) RecordValidatedCheckpoint(checkpoint CheckpointIdentity) (Session, error) {

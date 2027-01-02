@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // tree is a directory with a file, a link to the directory and a folder inside.
@@ -35,14 +35,14 @@ func tree(t *testing.T) (base, folder, file, link string) {
 
 func gone(t *testing.T, label string, err error) {
 	t.Helper()
-	if !errors.Is(err, repo.RootGone) {
+	if !errors.Is(err, repoport.RootGone) {
 		t.Error(label, err)
 	}
 }
 
 func unknown(t *testing.T, label string, err error) {
 	t.Helper()
-	if err == nil || errors.Is(err, repo.RootGone) {
+	if err == nil || errors.Is(err, repoport.RootGone) {
 		t.Error(label, err)
 	}
 }
@@ -104,7 +104,10 @@ func TestWhatCannotBeAskedIsUnknown(t *testing.T) {
 	for _, failure := range []error{unix.EIO, unix.EMFILE, unix.ENFILE} {
 		unknown(t, failure.Error(), Roots{spelled: func(string) (string, error) { return "", failure }}.Reachable(folder))
 	}
-	unknown(t, "walk", Roots{lstat: broken, spelled: func(string) (string, error) { return "", unix.EACCES }}.Reachable(folder))
+	unknown(t, "walk", Roots{
+		lstat:   broken,
+		spelled: func(string) (string, error) { return "", unix.EACCES },
+	}.Reachable(folder))
 	// A parent that may not be searched hides what is below it.
 	denying(t, folder, 0o000)
 	below := filepath.Join(folder, "inner")

@@ -9,7 +9,8 @@ import (
 )
 
 var exporting = invocation.Call[wire.SupportExportRequest, *computerv1.SupportExported]{
-	Request: "SupportExportRequest", Response: "SupportExportResponse",
+	Request:  "SupportExportRequest",
+	Response: "SupportExportResponse",
 }
 
 // Export writes one report for a launch without a pipe: body is the request of the
@@ -26,7 +27,11 @@ func Export(publisher Publisher) func(context.Context, []byte) (wire.SupportExpo
 		if err != nil {
 			return wire.SupportExportResponse{}, true, err
 		}
-		return wire.SupportExportResponse{FileName: result.FileName, Bytes: result.Bytes, Sha256: result.SHA256}, true, nil
+		return wire.SupportExportResponse{
+			FileName: result.FileName,
+			Bytes:    result.Bytes,
+			Sha256:   result.SHA256,
+		}, true, nil
 	}
 }
 
@@ -40,5 +45,9 @@ func (s *Server) Export(ctx context.Context, in *computerv1.SupportExport) (*com
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.SupportExported{FileName: result.FileName, Bytes: result.Bytes, Sha256: result.SHA256}, nil
+	return &computerv1.SupportExported{
+		FileName: result.FileName,
+		Bytes:    result.Bytes,
+		Sha256:   result.SHA256,
+	}, nil
 }

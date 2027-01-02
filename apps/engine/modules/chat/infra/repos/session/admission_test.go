@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -28,7 +28,11 @@ func TestFencesConcurrentCoordinators(t *testing.T) {
 				request.OperationID = "automatic-atlantic-1"
 			}
 			var err error
-			answers[i], err = s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: request})
+			answers[i], err = s.Admit(ctx, session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     request,
+			})
 			if err != nil {
 				t.Error(err)
 			}
@@ -44,7 +48,11 @@ func TestFencesConcurrentCoordinators(t *testing.T) {
 		t.Fatalf("both admitted: %+v", answers)
 	}
 	check(t, stores[winner].Release(ctx, *answers[winner].Grant))
-	again, err := stores[1-winner].Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: answers[winner].Admission.Request})
+	again, err := stores[1-winner].Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     answers[winner].Admission.Request,
+	})
 	check(t, err)
 	if again.Grant == nil || again.Admission != answers[winner].Admission {
 		t.Errorf("%+v", again)
@@ -55,7 +63,10 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	s := opened(t, root(t))
 	check(t, s.Release(ctx, granted(t, s)))
 	// The session holds the compaction: without one the admission is withdrawn.
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: requestedSession(t, session.New(binding), asked), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  requestedSession(t, session.New(binding), asked),
+		Grant: nil,
+	}))
 	changed := asked
 	changed.OperationID = "automatic-atlantic-1"
 	foreign := binding
@@ -69,9 +80,17 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 		{binding, 1, changed, session.RequestConflict},
 		{binding, 2, asked, session.EpochConflict},
 		{foreign, 1, asked, session.BindingConflict},
-		{binding, 1, session.Request{OperationID: "x", Source: asked.Source, SourceBoundary: "boundary-2"}, session.RequestConflict},
+		{binding, 1, session.Request{
+			OperationID:    "x",
+			Source:         asked.Source,
+			SourceBoundary: "boundary-2",
+		}, session.RequestConflict},
 	} {
-		got, err := s.Admit(ctx, session.Admission{Binding: c.binding, SourceEpoch: c.epoch, Request: c.request})
+		got, err := s.Admit(ctx, session.Admission{
+			Binding:     c.binding,
+			SourceEpoch: c.epoch,
+			Request:     c.request,
+		})
 		check(t, err)
 		if got.Conflict != c.want || got.Grant != nil {
 			t.Errorf("%+v want %s", got, c.want)
@@ -80,7 +99,11 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	// A conflict gave the lease back.
 	check(t, s.Release(ctx, granted(t, s)))
 	for _, epoch := range []int64{0, -1, largest + 1} {
-		_, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: epoch, Request: asked})
+		_, err := s.Admit(ctx, session.Admission{
+			Binding:     binding,
+			SourceEpoch: epoch,
+			Request:     asked,
+		})
 		refusal(t, err, "CONTEXT_ADMISSION_EPOCH_INVALID")
 	}
 }
@@ -89,25 +112,37 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 // original with it, except the one the next admission is asked from.
 func TestAWithdrawnAdmissionTakesItsOriginal(t *testing.T) {
 	for _, c := range []struct {
-		name, next string
-		kept       bool
+		name string
+		next string
+		kept bool
 	}{{"another compaction", "automatic-atlantic-1", false}, {"the same operation", asked.OperationID, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			s := opened(t, root(t))
 			laid(t, Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(session.Original{
-				OperationID: asked.OperationID, Binding: binding, Source: asked.Source,
-				SourceBoundary: asked.SourceBoundary, Variant: session.CompactionItem, History: []any{},
+				OperationID:    asked.OperationID,
+				Binding:        binding,
+				Source:         asked.Source,
+				SourceBoundary: asked.SourceBoundary,
+				Variant:        session.CompactionItem,
+				History:        []any{},
 			}))
 			check(t, s.Release(ctx, granted(t, s)))
 			next := asked
 			next.OperationID, next.SourceBoundary = c.next, "boundary-2"
-			got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: next})
+			got, err := s.Admit(ctx, session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     next,
+			})
 			check(t, err)
 			if got.Grant == nil {
 				t.Fatalf("%+v", got)
 			}
 			check(t, s.Release(ctx, *got.Grant))
-			_, found, err := s.Source(ctx, repo.TraceParams{Binding: binding, OperationID: asked.OperationID})
+			_, found, err := s.Source(ctx, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: asked.OperationID,
+			})
 			check(t, err)
 			if found != c.kept {
 				t.Error(found)
@@ -136,7 +171,11 @@ func TestAFailedAdmissionIsRefusedUntilARecordMayExist(t *testing.T) {
 				}
 				return do()
 			}
-			_, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+			_, err := s.Admit(ctx, session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     asked,
+			})
 			s.disk.around = nil
 			records := matching(files(t, dir), "admissions/")
 			switch {
@@ -164,8 +203,14 @@ func TestAFailedAdmissionIsRefusedUntilARecordMayExist(t *testing.T) {
 func TestAReleaseNeedsTheLeaseItGrants(t *testing.T) {
 	s := opened(t, root(t))
 	grant := granted(t, s)
-	refusal(t, s.Release(ctx, session.Grant{SessionKey: grant.SessionKey, Token: "x"}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
-	refusal(t, s.Release(ctx, session.Grant{SessionKey: "x", Token: "x"}), "CONTEXT_ADMISSION_LEASE_KEY_INVALID")
+	refusal(t, s.Release(ctx, session.Grant{
+		SessionKey: grant.SessionKey,
+		Token:      "x",
+	}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
+	refusal(t, s.Release(ctx, session.Grant{
+		SessionKey: "x",
+		Token:      "x",
+	}), "CONTEXT_ADMISSION_LEASE_KEY_INVALID")
 	s.disk.around = func(step string, do func() error) error {
 		if step == "parent" {
 			return errors.New("no sync")
@@ -181,7 +226,11 @@ func TestAReleaseNeedsTheLeaseItGrants(t *testing.T) {
 // gone: a lease it may have left is its own.
 func retried(t *testing.T, s *Repo) {
 	t.Helper()
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant == nil || got.Conflict != "" {
 		t.Errorf("retry: %+v", got)
@@ -213,7 +262,11 @@ func TestALeaseThatCouldNotBeReleasedIsTakenBack(t *testing.T) {
 		}
 		return do()
 	}
-	_, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	_, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	doubt(t, err, "")
 	s.disk.around = nil
 	unlock()
@@ -226,7 +279,11 @@ func TestALeaseThatCouldNotBeReleasedIsTakenBack(t *testing.T) {
 	retried(t, s)
 	// A lease this process does hold stays busy.
 	grant = granted(t, s)
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant != nil {
 		t.Errorf("twice: %+v", got)

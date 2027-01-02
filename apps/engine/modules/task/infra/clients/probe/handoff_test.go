@@ -72,8 +72,9 @@ func TestHandoffAsksForTheValuesItSends(t *testing.T) {
 func TestItemsCursorAdmitsAnchorsBesideTexts(t *testing.T) {
 	const anchored = `{"properties":{"cursor":{"anyOf":[{"$ref":"#/definitions/ThreadItemsListCursor"},{"type":"null"}%s]}},"definitions":{"ThreadItemsListCursor":{"anyOf":[%s]}}}`
 	for _, tc := range []struct {
-		extra, taken string
-		want         bool
+		extra string
+		taken string
+		want  bool
 	}{{"", `{"type":"string"},{"type":"object"}`, true}, {"", `{"type":"string","maxLength":4}`, false}, {"", `{"type":"object"}`, false}, {`,{"type":"integer"}`, `{"type":"string"}`, false}} {
 		if itemsCursor(value(t, fmt.Sprintf(anchored, tc.extra, tc.taken))) != tc.want {
 			t.Error(tc)
@@ -150,7 +151,10 @@ func listed(g generated) []any {
 
 func TestItemsListOfNamedEntriesIsProven(t *testing.T) {
 	read := listing(t).source()
-	for name, proof := range map[string]codex.Witness{"handoff": witness(read.handoff(output)), "message": witness(read.control(output, message))} {
+	for name, proof := range map[string]codex.Witness{
+		"handoff": witness(read.handoff(output)),
+		"message": witness(read.control(output, message)),
+	} {
 		if !proof.Supported() {
 			t.Error(name, proof)
 		}

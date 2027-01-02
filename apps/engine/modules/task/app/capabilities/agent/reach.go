@@ -35,7 +35,11 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 	}
 	shared := c.reaching
 	if shared == nil {
-		shared = &flight{reach: true, budget: reachBudget, done: make(chan struct{})}
+		shared = &flight{
+			reach:  true,
+			budget: reachBudget,
+			done:   make(chan struct{}),
+		}
 		c.reaching = shared
 		go c.fly(shared)
 	}
@@ -51,10 +55,17 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 	program := shared.result.Program.Joined()
 	// The interrupt stands only over the handoff, so this asks for both.
 	if witness := program.Interrupt; !witness.Supported() {
-		return none, &domain.CodexFailure{Code: cmp.Or(witness.Code, codex.Incompatible), Version: program.Version}
+		return none, &domain.CodexFailure{
+			Code:    cmp.Or(witness.Code, codex.Incompatible),
+			Version: program.Version,
+		}
 	}
-	return publication.Candidate{Binding: binding, Program: program,
-		Socket: shared.result.Server.Socket, Server: shared.result.Server.ServerIdentity}, nil
+	return publication.Candidate{
+		Binding: binding,
+		Program: program,
+		Socket:  shared.result.Server.Socket,
+		Server:  shared.result.Server.ServerIdentity,
+	}, nil
 }
 
 // reachBudget bounds one whole search.

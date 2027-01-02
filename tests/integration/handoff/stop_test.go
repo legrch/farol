@@ -18,8 +18,11 @@ func TestAStopDoesNotWaitForCodex(t *testing.T) {
 		vendor string
 		body   func(*machine, wire.TaskHandoffMutation) any
 		// dispatch is the turn that runs once Codex has answered.
-		dispatch                             string
-		threads, turns, corrections, stopped int
+		dispatch    string
+		threads     int
+		turns       int
+		corrections int
+		stopped     int
 	}{
 		"create": {"turn/start", func(m *machine, _ wire.TaskHandoffMutation) any { return m.creating("goal") }, "effect", 1, 1, 0, 0},
 		"message": {"turn/steer", func(_ *machine, at wire.TaskHandoffMutation) any {

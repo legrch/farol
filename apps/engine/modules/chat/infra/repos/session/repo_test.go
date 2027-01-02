@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -21,10 +21,19 @@ import (
 var (
 	ctx     = context.Background()
 	binding = session.Binding{
-		OwnerID: "owner-1", TaskID: "task-1", HostThreadID: "thread-1", SessionID: "session-1",
-		ProviderProfileID: "profile-1", ModelID: "model-1", Mode: "standard",
+		OwnerID:           "owner-1",
+		TaskID:            "task-1",
+		HostThreadID:      "thread-1",
+		SessionID:         "session-1",
+		ProviderProfileID: "profile-1",
+		ModelID:           "model-1",
+		Mode:              "standard",
 	}
-	asked = session.Request{OperationID: "operation-1", Source: session.RetainedAgent, SourceBoundary: "boundary-1"}
+	asked = session.Request{
+		OperationID:    "operation-1",
+		Source:         session.RetainedAgent,
+		SourceBoundary: "boundary-1",
+	}
 )
 
 func otherBinding(task string) session.Binding {
@@ -67,7 +76,10 @@ func doubt(t *testing.T, err error, code string) {
 }
 
 func content(goal string) session.Content {
-	return session.Content{Goal: goal, NextSafeStep: "continue"}
+	return session.Content{
+		Goal:         goal,
+		NextSafeStep: "continue",
+	}
 }
 
 // laid writes a record an earlier version left.
@@ -87,8 +99,11 @@ func requestedSession(t *testing.T, from session.Session, request session.Reques
 func envelope(t *testing.T, requested session.Session, id string, at float64) session.Envelope {
 	t.Helper()
 	out, err := session.NewEnvelope(requested, content("goal of "+id), session.Metadata{
-		CheckpointID: id, ProviderOperationID: "provider-" + id, ParentCheckpointID: requested.LastCheckpointID(),
-		SourceCursor: "cursor-" + id, CreatedAt: at,
+		CheckpointID:        id,
+		ProviderOperationID: "provider-" + id,
+		ParentCheckpointID:  requested.LastCheckpointID(),
+		SourceCursor:        "cursor-" + id,
+		CreatedAt:           at,
 	})
 	check(t, err)
 	valid, err := session.ValidateEnvelope(out.Value(), Defaults().Content)
@@ -98,15 +113,25 @@ func envelope(t *testing.T, requested session.Session, id string, at float64) se
 
 func loose(t *testing.T, b session.Binding, id string, at float64) session.Envelope {
 	t.Helper()
-	request := session.Request{OperationID: "operation-" + id, Source: session.RetainedAgent, SourceBoundary: "message-" + id}
+	request := session.Request{
+		OperationID:    "operation-" + id,
+		Source:         session.RetainedAgent,
+		SourceBoundary: "message-" + id,
+	}
 	return envelope(t, requestedSession(t, session.New(b), request), id, at)
 }
 
 func original(request session.Request) session.Original {
 	return session.Original{
-		OperationID: request.OperationID, Binding: binding, Source: request.Source,
-		SourceBoundary: request.SourceBoundary, Variant: session.ReplacementHistory,
-		History: []any{codec.Object{{Name: "content", Value: "history of " + request.OperationID}}},
+		OperationID:    request.OperationID,
+		Binding:        binding,
+		Source:         request.Source,
+		SourceBoundary: request.SourceBoundary,
+		Variant:        session.ReplacementHistory,
+		History: []any{codec.Object{{
+			Name:  "content",
+			Value: "history of " + request.OperationID,
+		}}},
 	}
 }
 
@@ -128,12 +153,22 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: current.SourceEpoch(), Request: request})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: current.SourceEpoch(),
+		Request:     request,
+	})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)
 	}
-	f := &flight{t: t, s: s, grant: *got.Grant, current: current, request: request}
+	f := &flight{
+		t:       t,
+		s:       s,
+		grant:   *got.Grant,
+		current: current,
+		request: request,
+	}
 	laid(t, Keyed(s.layout.Originals(binding), request.OperationID), retained.Original(original(request)))
 	return f
 }
@@ -142,7 +177,10 @@ func (f *flight) save(next session.Session, err error) {
 	f.t.Helper()
 	check(f.t, err)
 	f.current = next
-	check(f.t, f.s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &f.grant}))
+	check(f.t, f.s.Save(ctx, repoport.ContextSaveParams{
+		Next:  next,
+		Grant: &f.grant,
+	}))
 }
 
 // validated asks for the summary and records the checkpoint it gave.
@@ -178,7 +216,11 @@ func (f *flight) release() {
 
 func numbered(index int) session.Request {
 	n := string(rune('0' + index))
-	return session.Request{OperationID: "operation-" + n, Source: session.RetainedAgent, SourceBoundary: "boundary-" + n}
+	return session.Request{
+		OperationID:    "operation-" + n,
+		Source:         session.RetainedAgent,
+		SourceBoundary: "boundary-" + n,
+	}
 }
 
 // cycle completes one whole compaction.
@@ -226,10 +268,17 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	dir := filepath.Join(root(t), "state")
 	first := opened(t, dir)
 	saved := requestedSession(t, session.New(binding), asked)
-	check(t, first.Save(ctx, repo.ContextSaveParams{Next: saved, Grant: nil}))
+	check(t, first.Save(ctx, repoport.ContextSaveParams{
+		Next:  saved,
+		Grant: nil,
+	}))
 	stored := loose(t, binding, "checkpoint-1", 1000)
 	check(t, first.PutCheckpoint(ctx, stored))
-	got, err := first.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := first.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	check(t, first.Release(ctx, *got.Grant))
 
@@ -288,13 +337,19 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 		steps = steps[:0]
 		return n
 	}
-	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}), "no sync")
+	refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}), "no sync")
 	if got := files(t, base); len(got) != 0 {
 		t.Errorf("wrote %v", got)
 	}
 	count()
 	fail = ""
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	// state, context, tasks and the task, all before the record is created.
 	if at := slices.Index(steps, "create"); at != 4 {
 		t.Errorf("steps %v", steps)
@@ -302,20 +357,29 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	if n := count(); n != 4 {
 		t.Errorf("%d parents synced", n)
 	}
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	if n := count(); n != 0 {
 		t.Errorf("%d parents synced again", n)
 	}
 	// Another store cannot know that they were synced.
 	again := opened(t, dir)
 	again.disk.around = s.disk.around
-	check(t, again.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, again.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	if n := count(); n != 4 {
 		t.Errorf("%d parents synced by a new store", n)
 	}
 	// A directory made anew is synced anew.
 	check(t, os.RemoveAll(s.layout.Task(binding)))
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	if n := count(); n != 1 {
 		t.Errorf("%d parents synced after removal", n)
 	}
@@ -325,7 +389,10 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 func TestTheStateDirectoryAboveTheRootKeepsItsMode(t *testing.T) {
 	base := root(t)
 	check(t, os.Chmod(base, 0o750))
-	check(t, opened(t, filepath.Join(base, "context")).Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, opened(t, filepath.Join(base, "context")).Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	if info := must(os.Lstat(base))(t); info.Mode().Perm() != 0o750 {
 		t.Errorf("mode %v", info.Mode())
 	}
@@ -338,28 +405,56 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 	cancel()
 	calls := []func() error{
 		func() error { _, _, err := s.Load(canceled, binding); return err },
-		func() error { return s.Save(canceled, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}) },
 		func() error {
-			_, err := s.Admit(canceled, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+			return s.Save(canceled, repoport.ContextSaveParams{
+				Next:  session.New(binding),
+				Grant: nil,
+			})
+		},
+		func() error {
+			_, err := s.Admit(canceled, session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     asked,
+			})
 			return err
 		},
 		func() error { return s.Release(canceled, session.Grant{}) },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
 		func() error {
-			_, _, err := s.Source(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			_, _, err := s.Source(canceled, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: "o",
+			})
 			return err
 		},
 		func() error {
-			_, _, err := s.Summary(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			_, _, err := s.Summary(canceled, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: "o",
+			})
 			return err
 		},
-		func() error { return s.DeleteSummary(canceled, repo.TraceParams{Binding: binding, OperationID: "o"}) },
 		func() error {
-			_, _, err := s.Attempt(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			return s.DeleteSummary(canceled, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: "o",
+			})
+		},
+		func() error {
+			_, _, err := s.Attempt(canceled, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: "o",
+			})
 			return err
 		},
 		func() error { _, err := s.Attempts(canceled, binding); return err },
-		func() error { return s.DeleteAttempt(canceled, repo.TraceParams{Binding: binding, OperationID: "o"}) },
+		func() error {
+			return s.DeleteAttempt(canceled, repoport.TraceParams{
+				Binding:     binding,
+				OperationID: "o",
+			})
+		},
 		func() error { _, err := s.Tasks(canceled); return err },
 		func() error { return s.DeleteTask(canceled, binding) },
 		func() error { _, err := s.Sweep(canceled, Inventory{Loaded: true}, otherBinding); return err },
@@ -375,7 +470,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 }
 
 // The store is the one the use case asks for.
-var _ repo.ContextStore = (*Repo)(nil)
+var _ repoport.ContextStore = (*Repo)(nil)
 
 // The folder the product keeps its state in may be a link: only what is under
 // the root is private to the store.
@@ -384,7 +479,10 @@ func TestARootUnderALinkedFolderIsWritten(t *testing.T) {
 	check(t, os.Mkdir(filepath.Join(base, "real"), 0o700))
 	check(t, os.Symlink("real", filepath.Join(base, "linked")))
 	s := opened(t, filepath.Join(base, "linked", "context"))
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	if _, found, err := s.Load(ctx, binding); !found || err != nil {
 		t.Error(found, err)
 	}

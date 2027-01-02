@@ -31,7 +31,13 @@ const (
 // unknown; no suffix or substring is ever read.
 var outcomes = func() map[string]string {
 	all := map[string]string{}
-	for outcome, list := range map[string]string{done: doneList, refused: refusedList, failed: failedList, unknown: unknownList, pending: pendingList} {
+	for outcome, list := range map[string]string{
+		done:    doneList,
+		refused: refusedList,
+		failed:  failedList,
+		unknown: unknownList,
+		pending: pendingList,
+	} {
 		for _, code := range strings.Fields(list) {
 			all[code] = outcome
 		}
@@ -45,15 +51,24 @@ func Known(word string) bool {
 }
 
 // verdict is how one operation ended and the code that says so, "" for none.
-type verdict struct{ outcome, code string }
+type verdict struct {
+	outcome string
+	code    string
+}
 
 // systemCodes are the errno codes and the abort name of the desktop, as codes of
 // the vocabulary. Only a local file error is a definite failure: every
 // transport, timing or abort error can follow a delivered request.
 var systemCodes = map[string]string{
-	"ENOENT": "OPERATION_IO_FAILED", "EACCES": "OPERATION_IO_FAILED", "EPERM": "OPERATION_IO_FAILED",
-	"ECONNREFUSED": "unreachable", "ECONNRESET": "transport_closed", "EPIPE": "transport_closed",
-	"ETIMEDOUT": "timeout", "AbortError": "unconfirmed", "ABORT_ERR": "unconfirmed",
+	"ENOENT":       "OPERATION_IO_FAILED",
+	"EACCES":       "OPERATION_IO_FAILED",
+	"EPERM":        "OPERATION_IO_FAILED",
+	"ECONNREFUSED": "unreachable",
+	"ECONNRESET":   "transport_closed",
+	"EPIPE":        "transport_closed",
+	"ETIMEDOUT":    "timeout",
+	"AbortError":   "unconfirmed",
+	"ABORT_ERR":    "unconfirmed",
 }
 
 // child is a member that is an object; anything else holds nothing.

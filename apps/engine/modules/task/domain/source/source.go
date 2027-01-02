@@ -14,7 +14,8 @@ const MaxSafe int64 = 9007199254740991
 // Saved is what one parsed snapshot says of the source.
 type Saved struct {
 	HostGeneration     string
-	Route, Host        map[string]any
+	Route              map[string]any
+	Host               map[string]any
 	ComputerGeneration string
 	Workspaces         []Workspace
 	Verified           any
@@ -22,10 +23,13 @@ type Saved struct {
 
 // Workspace is one saved workspace.
 type Workspace struct {
-	WorkspaceID, Root, Access string
-	RootIdentity, GitMetadata any
-	ExcludedPaths             []string
-	GitHistoryApproved        *bool
+	WorkspaceID        string
+	Root               string
+	Access             string
+	RootIdentity       any
+	GitMetadata        any
+	ExcludedPaths      []string
+	GitHistoryApproved *bool
 }
 
 type CodexSource struct {

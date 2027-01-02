@@ -10,8 +10,17 @@ import (
 
 func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.T) {
 	r := New()
-	p := authority.Participant{ParticipantID: "participant", Grant: authority.Grant{ComputerID: "computer", Policy: authority.Policy{Capabilities: []authority.Capability{authority.Read}}}}
-	a := authority.Approval{ComputerID: "computer", Capabilities: []authority.Capability{authority.Read}}
+	p := authority.Participant{
+		ParticipantID: "participant",
+		Grant: authority.Grant{
+			ComputerID: "computer",
+			Policy:     authority.Policy{Capabilities: []authority.Capability{authority.Read}},
+		},
+	}
+	a := authority.Approval{
+		ComputerID:   "computer",
+		Capabilities: []authority.Capability{authority.Read},
+	}
 	r.PutParticipant(p)
 	r.PutApproval(a)
 	p.Grant.Capabilities[0] = authority.Shell

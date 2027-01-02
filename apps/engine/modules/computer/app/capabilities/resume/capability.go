@@ -29,8 +29,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -62,22 +62,22 @@ const (
 
 // Deps are the owners around the resume.
 type Deps struct {
-	Records capability.ResumeRecords
+	Records capabilityport.ResumeRecords
 	// Checks records what became of one folder's check. The resume only
 	// withdraws one.
-	Checks    capability.SettingsRecord
-	Connector capability.ResumeConnector
-	Folders   capability.ResumeFolders
-	Desktop   capability.ResumeDesktop
+	Checks    capabilityport.SettingsRecord
+	Connector capabilityport.ResumeConnector
+	Folders   capabilityport.ResumeFolders
+	Desktop   capabilityport.ResumeDesktop
 	// Changed says that what the window shows about a file mark moved. It never
 	// blocks and never calls back. Nil tells nobody.
 	Changed func()
 	// Authority is the authority reservation as a connector start takes it, and
 	// Slot the connector's one operation: the two holds of a quiet drain.
 	// Neither refuses over a closed admission: the resume reads that under both.
-	Authority capability.StartReservation
-	Slot      capability.StartSlot
-	Timers    client.Timers
+	Authority capabilityport.StartReservation
+	Slot      capabilityport.StartSlot
+	Timers    clientport.Timers
 	// BuildID is the build this process is.
 	BuildID string
 	// Now stamps the stop Farol records itself.
@@ -112,7 +112,10 @@ type part struct {
 
 // begin opens the part and answers its end. The caller holds mu.
 func (s *Capability) begin(cancel context.CancelFunc) func() {
-	opened := &part{cancel: cancel, done: make(chan struct{})}
+	opened := &part{
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
 	s.part = opened
 	return func() {
 		s.mu.Lock()
@@ -123,8 +126,8 @@ func (s *Capability) begin(cancel context.CancelFunc) func() {
 }
 
 var (
-	_ capability.ConnectionResume = (*Capability)(nil)
-	_ capability.GuideResume      = (*Capability)(nil)
+	_ capabilityport.ConnectionResume = (*Capability)(nil)
+	_ capabilityport.GuideResume      = (*Capability)(nil)
 )
 
 // Capability is the one owner of what Farol does by itself with the connection.
@@ -142,7 +145,7 @@ type Capability struct {
 	// observing: a look after a command is queued and not yet begun.
 	observing bool
 	// launch is what the launch fixed; nil before it.
-	launch *capability.ConnectionLaunch
+	launch *capabilityport.ConnectionLaunch
 	// part is the drain or start under way.
 	part *part
 	// stopping counts the owner's Stops under way, stops every one taken.
@@ -154,8 +157,9 @@ type Capability struct {
 	// endedBy is who ended the last live connector of this engine.
 	endedBy ending
 	// superseded: the owner took the connector over before the launch resume.
-	superseded        bool
-	suspended, closed bool
+	superseded bool
+	suspended  bool
+	closed     bool
 	// suspensions counts the sleeps: a wait of an older count was interrupted,
 	// though Wake may have come before the goroutine looked.
 	suspensions uint64
@@ -182,8 +186,14 @@ type Capability struct {
 // New composes the owner and begins its goroutine, which Close ends.
 func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, mu: gate.New(),
-		wake: make(chan struct{}, 1), ended: make(chan struct{})}
+	s := &Capability{
+		deps:   deps,
+		ctx:    ctx,
+		cancel: cancel,
+		mu:     gate.New(),
+		wake:   make(chan struct{}, 1),
+		ended:  make(chan struct{}),
+	}
 	go s.serve()
 	return s
 }
@@ -267,7 +277,10 @@ func (s *Capability) enqueue(work func(uint64) outcome) *run {
 	if s.closed {
 		return nil
 	}
-	next := &run{work: work, done: make(chan struct{})}
+	next := &run{
+		work: work,
+		done: make(chan struct{}),
+	}
 	s.queue = append(s.queue, next)
 	s.poke()
 	return next

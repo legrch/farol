@@ -74,7 +74,11 @@ const (
 // Witness is one schema proof: a digest over the files that were read, or the
 // code of why there is none. It grants nothing. The zero value says that nothing
 // was asked.
-type Witness struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
+type Witness struct {
+	Code             string
+	BaseSchemaSHA256 string
+	SchemaSHA256     string
+}
 
 // Supported reports a proof.
 func (w Witness) Supported() bool {
@@ -83,17 +87,26 @@ func (w Witness) Supported() bool {
 
 // Expected is the file that a search offered and the digest it read there. A pick
 // that leads to anything else is stale.
-type Expected struct{ Path, SHA256 string }
+type Expected struct {
+	Path   string
+	SHA256 string
+}
 
 // Probed is what one check found of one executable: its canonical path, the
 // digest of its bytes before and after it ran, and what its own schema proves.
 type Probed struct {
-	Path, SHA256, Version, Protocol, SchemaSHA256 string
+	Path         string
+	SHA256       string
+	Version      string
+	Protocol     string
+	SchemaSHA256 string
 	// Handoff and Followup are the two proofs of a Task source.
-	Handoff, Followup Witness
+	Handoff  Witness
+	Followup Witness
 	// Message and Interrupt are the further controls of a handed off task. Both
 	// are zero where the handoff itself is not proven.
-	Message, Interrupt Witness
+	Message   Witness
+	Interrupt Witness
 	// Unattended is the proof that a turn can be told to ask nobody and to leave
 	// both temporary directories closed. It is zero where the handoff is not
 	// proven. A saved source does not need it.
@@ -128,7 +141,10 @@ func (p Probed) over(control Witness) Witness {
 func (p Probed) Delegable() *domain.CodexFailure {
 	for _, needed := range []Witness{p.Handoff, p.Message, p.Interrupt, p.Unattended} {
 		if !needed.Supported() {
-			return &domain.CodexFailure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+			return &domain.CodexFailure{
+				Code:    cmp.Or(needed.Code, Incompatible),
+				Version: p.Version,
+			}
 		}
 	}
 	return nil
@@ -140,7 +156,10 @@ func (p Probed) Stoppable() *domain.CodexFailure {
 	joined := p.Joined()
 	for _, needed := range []Witness{joined.Handoff, joined.Interrupt} {
 		if !needed.Supported() {
-			return &domain.CodexFailure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+			return &domain.CodexFailure{
+				Code:    cmp.Or(needed.Code, Incompatible),
+				Version: p.Version,
+			}
 		}
 	}
 	return nil
@@ -148,7 +167,10 @@ func (p Probed) Stoppable() *domain.CodexFailure {
 
 // SchemaRefusal names the first schema proof that refused an executable, in the
 // order they are read, and its code.
-type SchemaRefusal struct{ Proof, Code string }
+type SchemaRefusal struct {
+	Proof string
+	Code  string
+}
 
 // The schema proofs, as a refusal names them.
 const (
@@ -166,7 +188,10 @@ func (p Probed) Refused() *SchemaRefusal {
 		witness Witness
 	}{{handoffProof, p.Handoff}, {followupProof, p.Followup}, {messageProof, p.Message}, {interruptProof, p.Interrupt}} {
 		if read.witness.Code != "" {
-			return &SchemaRefusal{Proof: read.proof, Code: read.witness.Code}
+			return &SchemaRefusal{
+				Proof: read.proof,
+				Code:  read.witness.Code,
+			}
 		}
 	}
 	return nil
@@ -178,5 +203,8 @@ func RefusedOf(f *domain.CodexFailure) *SchemaRefusal {
 	if f == nil || f.Code != Incompatible {
 		return nil
 	}
-	return &SchemaRefusal{Proof: baseProof, Code: cmp.Or(f.Detail, f.Code)}
+	return &SchemaRefusal{
+		Proof: baseProof,
+		Code:  cmp.Or(f.Detail, f.Code),
+	}
 }

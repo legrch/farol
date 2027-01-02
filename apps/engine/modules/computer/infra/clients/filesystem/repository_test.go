@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -30,7 +30,11 @@ func TestSearchNativeGitIsSearchedLast(t *testing.T) {
 	}
 	search := func(selected, want string, limited, scanned bool) {
 		t.Helper()
-		out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: selected, Pattern: "hit"})
+		out, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: selected,
+			Pattern:      "hit",
+		})
 		if err != nil || found(out) != want || out.ResultLimited != limited || out.ScanLimited != scanned {
 			t.Fatalf("search of %q: %+v %v", selected, out, err)
 		}
@@ -44,7 +48,11 @@ func TestSearchNativeGitIsSearchedLast(t *testing.T) {
 	search(".", "repo/src.md,z.md,repo/.GIT/notes", false, true)
 	w.afterRead = nil
 	put(t, d, ".git/notes", []byte(strings.Repeat("hit\n", searchMatches+20)))
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != searchMatches || !out.ResultLimited || out.Matches[0].Path != "repo/src.md" || out.Matches[1].Path != "z.md" {
 		t.Fatalf("a repository's store filled the result: %+v %v", out, err)
 	}

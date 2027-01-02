@@ -63,7 +63,11 @@ func Derive(computer snapshot.Computer, readiness snapshot.Readiness, now time.T
 		}
 		approval.Workspaces = append(approval.Workspaces, workspace)
 		for _, path := range saved.ExcludedPaths {
-			approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{WorkspaceID: saved.WorkspaceID, Path: path, RestrictionSource: authority.ComputerApprovalSource})
+			approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{
+				WorkspaceID:       saved.WorkspaceID,
+				Path:              path,
+				RestrictionSource: authority.ComputerApprovalSource,
+			})
 		}
 		write = write || saved.Access == authority.WriteAccess
 		shell = shell || workspace.ShellVerified
@@ -75,7 +79,10 @@ func Derive(computer snapshot.Computer, readiness snapshot.Readiness, now time.T
 		approval.Commands = authority.VerificationCommands
 	}
 	approval.Capabilities = capabilities(approval.Commands, hasFolders, write, shell)
-	return Derived{Approval: approval, Unbound: !hasFolders && len(computer.Workspaces) > 0 && approval.Commands != authority.FullCommands}
+	return Derived{
+		Approval: approval,
+		Unbound:  !hasFolders && len(computer.Workspaces) > 0 && approval.Commands != authority.FullCommands,
+	}
 }
 
 // capabilities orders both the consent limits and the published grant. Only

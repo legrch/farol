@@ -29,8 +29,16 @@ const (
 // contract is a message with one field.
 func contract(t *testing.T, label descriptorpb.FieldDescriptorProto_Label, kind descriptorpb.FieldDescriptorProto_Type, optional bool) protoreflect.MessageDescriptor {
 	t.Helper()
-	field := &descriptorpb.FieldDescriptorProto{Name: proto.String("shown_field"), Number: proto.Int32(1), Label: &label, Type: &kind}
-	outer := &descriptorpb.DescriptorProto{Name: proto.String("Outer"), Field: []*descriptorpb.FieldDescriptorProto{field}}
+	field := &descriptorpb.FieldDescriptorProto{
+		Name:   proto.String("shown_field"),
+		Number: proto.Int32(1),
+		Label:  &label,
+		Type:   &kind,
+	}
+	outer := &descriptorpb.DescriptorProto{
+		Name:  proto.String("Outer"),
+		Field: []*descriptorpb.FieldDescriptorProto{field},
+	}
 	if kind == message {
 		field.TypeName = proto.String(".Inner")
 	}
@@ -39,7 +47,8 @@ func contract(t *testing.T, label descriptorpb.FieldDescriptorProto_Label, kind 
 		outer.OneofDecl = []*descriptorpb.OneofDescriptorProto{{Name: proto.String("_shown_field")}}
 	}
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name: proto.String("one.proto"), Syntax: proto.String("proto3"),
+		Name:        proto.String("one.proto"),
+		Syntax:      proto.String("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{outer, {Name: proto.String("Inner")}},
 	}, nil)
 	if err != nil {
@@ -56,28 +65,43 @@ func TestAFieldFitsOnlyItsOwnMember(t *testing.T) {
 		want  member
 		fits  bool
 	}{
-		"a text":                       {contract(t, one, text, false), member{Type: "text"}, true},
-		"an optional text":             {contract(t, one, text, true), member{Type: "text", Optional: true}, true},
-		"a text that may be missed":    {contract(t, one, text, false), member{Type: "text", Optional: true}, false},
-		"a text that may not":          {contract(t, one, text, true), member{Type: "text"}, false},
-		"a list":                       {contract(t, many, text, false), member{Type: "text[]"}, true},
-		"a list for one":               {contract(t, many, text, false), member{Type: "text"}, false},
-		"one for a list":               {contract(t, one, text, false), member{Type: "text[]"}, false},
-		"a list that may be missed":    {contract(t, many, text, false), member{Type: "text[]", Optional: true}, false},
-		"a decimal":                    {contract(t, one, number, false), member{Type: "decimal"}, true},
-		"a decimal below zero":         {contract(t, one, signed, false), member{Type: "decimal"}, false},
-		"a decimal for a number":       {contract(t, one, number, false), member{Type: "uint32"}, false},
-		"raw JSON":                     {contract(t, one, raw, false), member{Type: "json"}, true},
-		"raw JSON that may be missed":  {contract(t, one, raw, true), member{Type: "json", Optional: true}, true},
-		"raw JSON for one that must":   {contract(t, one, raw, true), member{Type: "json"}, false},
-		"a list of raw JSON":           {contract(t, many, raw, false), member{Type: "json[]"}, true},
-		"raw JSON as a text":           {contract(t, one, text, false), member{Type: "json"}, false},
-		"a text as raw JSON":           {contract(t, one, raw, false), member{Type: "text"}, false},
-		"a message":                    {contract(t, one, message, false), member{Type: "Empty"}, true},
-		"a message that may be missed": {contract(t, one, message, false), member{Type: "Empty", Optional: true}, true},
-		"messages":                     {contract(t, many, message, false), member{Type: "Empty[]"}, true},
-		"another message":              {contract(t, one, message, false), member{Type: "ChatOperationKey"}, false},
-		"a message for a text":         {contract(t, one, message, false), member{Type: "text"}, false},
+		"a text": {contract(t, one, text, false), member{Type: "text"}, true},
+		"an optional text": {contract(t, one, text, true), member{
+			Type:     "text",
+			Optional: true,
+		}, true},
+		"a text that may be missed": {contract(t, one, text, false), member{
+			Type:     "text",
+			Optional: true,
+		}, false},
+		"a text that may not": {contract(t, one, text, true), member{Type: "text"}, false},
+		"a list":              {contract(t, many, text, false), member{Type: "text[]"}, true},
+		"a list for one":      {contract(t, many, text, false), member{Type: "text"}, false},
+		"one for a list":      {contract(t, one, text, false), member{Type: "text[]"}, false},
+		"a list that may be missed": {contract(t, many, text, false), member{
+			Type:     "text[]",
+			Optional: true,
+		}, false},
+		"a decimal":              {contract(t, one, number, false), member{Type: "decimal"}, true},
+		"a decimal below zero":   {contract(t, one, signed, false), member{Type: "decimal"}, false},
+		"a decimal for a number": {contract(t, one, number, false), member{Type: "uint32"}, false},
+		"raw JSON":               {contract(t, one, raw, false), member{Type: "json"}, true},
+		"raw JSON that may be missed": {contract(t, one, raw, true), member{
+			Type:     "json",
+			Optional: true,
+		}, true},
+		"raw JSON for one that must": {contract(t, one, raw, true), member{Type: "json"}, false},
+		"a list of raw JSON":         {contract(t, many, raw, false), member{Type: "json[]"}, true},
+		"raw JSON as a text":         {contract(t, one, text, false), member{Type: "json"}, false},
+		"a text as raw JSON":         {contract(t, one, raw, false), member{Type: "text"}, false},
+		"a message":                  {contract(t, one, message, false), member{Type: "Empty"}, true},
+		"a message that may be missed": {contract(t, one, message, false), member{
+			Type:     "Empty",
+			Optional: true,
+		}, true},
+		"messages":             {contract(t, many, message, false), member{Type: "Empty[]"}, true},
+		"another message":      {contract(t, one, message, false), member{Type: "ChatOperationKey"}, false},
+		"a message for a text": {contract(t, one, message, false), member{Type: "text"}, false},
 	} {
 		shapes["Test"] = shape{Fields: map[string]member{"shownField": test.want}}
 		if fits(test.field, "Test") != test.fits {
@@ -104,7 +128,11 @@ func panics(serve func()) (ended bool) {
 // A method that answers another message is found before it runs, also where that
 // message would fit.
 func TestAMethodThatAnswersAnotherMessageIsNotServed(t *testing.T) {
-	other := Call[wire.ChatOperationKey, *chatv1.OperationKey]{Request: "ChatOperationKey", Response: "ChatOperationKey", Ended: acknowledge.Ended}
+	other := Call[wire.ChatOperationKey, *chatv1.OperationKey]{
+		Request:  "ChatOperationKey",
+		Response: "ChatOperationKey",
+		Ended:    acknowledge.Ended,
+	}
 	service := &ledger{}
 	method := opened(t, service)
 	for name, served := range map[string]Served{
@@ -120,7 +148,11 @@ func TestAMethodThatAnswersAnotherMessageIsNotServed(t *testing.T) {
 
 // A message that does not have the fields of its shape is served by nobody.
 func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
-	call := Call[wire.ChatOperationKey, *chatv1.OperationRecord]{Request: "ChatOperationKey", Response: "ChatOperationKey", Ended: acknowledge.Ended}
+	call := Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
+		Request:  "ChatOperationKey",
+		Response: "ChatOperationKey",
+		Ended:    acknowledge.Ended,
+	}
 	for name, serve := range map[string]func(){
 		"read":   func() { call.Read(passed) },
 		"effect": func() { call.Effect(passed) },
@@ -133,7 +165,10 @@ func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
 	call.Result = func(out *chatv1.OperationRecord) (any, error) {
 		return wire.ChatOperationKey{OperationId: out.GetOperationId()}, nil
 	}
-	out, err := call.Effect(passed)(opened(t, &ledger{})).Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+	out, err := call.Effect(passed)(opened(t, &ledger{})).Handle(context.Background(), envelope.Request{
+		OperationID: "operation",
+		Body:        json.RawMessage(body),
+	})
 	if err != nil || string(out.Data) != body {
 		t.Error(out, err)
 	}
@@ -147,15 +182,21 @@ func TestARequestHasAFieldForEveryMember(t *testing.T) {
 		want  map[string]member
 		takes bool
 	}{
-		"a member":                    {contract(t, one, text, false), map[string]member{"shownField": {Type: "text"}}, true},
-		"a member that may be missed": {contract(t, one, text, false), map[string]member{"shownField": {Type: "text", Optional: true}}, true},
-		"no member":                   {contract(t, one, text, false), nil, true},
-		"another type":                {contract(t, one, text, false), map[string]member{"shownField": {Type: "boolean"}}, false},
-		"a text for a number":         {contract(t, one, signed, false), map[string]member{"shownField": {Type: "text"}}, false},
-		"texts for numbers":           {contract(t, many, signed, false), map[string]member{"shownField": {Type: "text[]"}}, false},
-		"another name":                {contract(t, one, text, false), map[string]member{"another": {Type: "text", Optional: true}}, false},
-		"a nested message":            {contract(t, one, message, false), map[string]member{"shownField": {Type: "Empty"}}, true},
-		"another nested message":      {contract(t, one, message, false), map[string]member{"shownField": {Type: "ChatOperationKey"}}, false},
+		"a member": {contract(t, one, text, false), map[string]member{"shownField": {Type: "text"}}, true},
+		"a member that may be missed": {contract(t, one, text, false), map[string]member{"shownField": {
+			Type:     "text",
+			Optional: true,
+		}}, true},
+		"no member":           {contract(t, one, text, false), nil, true},
+		"another type":        {contract(t, one, text, false), map[string]member{"shownField": {Type: "boolean"}}, false},
+		"a text for a number": {contract(t, one, signed, false), map[string]member{"shownField": {Type: "text"}}, false},
+		"texts for numbers":   {contract(t, many, signed, false), map[string]member{"shownField": {Type: "text[]"}}, false},
+		"another name": {contract(t, one, text, false), map[string]member{"another": {
+			Type:     "text",
+			Optional: true,
+		}}, false},
+		"a nested message":       {contract(t, one, message, false), map[string]member{"shownField": {Type: "Empty"}}, true},
+		"another nested message": {contract(t, one, message, false), map[string]member{"shownField": {Type: "ChatOperationKey"}}, false},
 	} {
 		shapes["Test"] = shape{Fields: test.want}
 		if takes(test.field, "Test") != test.takes {
@@ -218,9 +259,14 @@ func TestRawJSONIsFoundBelowItsShape(t *testing.T) {
 	if got, err = shown("ChatFrames", got); err != nil || string(got) != frames {
 		t.Fatal(string(got), err)
 	}
-	for name, broken := range map[string]string{"no object": ``, "cut": `{"frames":[{"data":`, "no base64": `{"frames":[{"data":"*"}]}`,
+	for name, broken := range map[string]string{
+		"no object": ``,
+		"cut":       `{"frames":[{"data":`,
+		"no base64": `{"frames":[{"data":"*"}]}`,
 		// Bytes that are no JSON value of their own: nothing, and one more member.
-		"empty": `{"frames":[{"data":""}]}`, "a member more": `{"frames":[{"data":"MSwia2luZCI6Im90aGVyIg=="}]}`} {
+		"empty":         `{"frames":[{"data":""}]}`,
+		"a member more": `{"frames":[{"data":"MSwia2luZCI6Im90aGVyIg=="}]}`,
+	} {
 		if _, err = shown("ChatFrames", json.RawMessage(broken)); err == nil {
 			t.Error(name)
 		}
@@ -233,8 +279,11 @@ func TestRawJSONIsFoundBelowItsShape(t *testing.T) {
 
 // A method whose request lacks a member of the wire is found before it runs.
 func TestAMethodThatTakesAnotherRequestIsNotServed(t *testing.T) {
-	other := Call[wire.ChatEventsRequest, *chatv1.OperationRecord]{Request: "ChatEventsRequest", Response: "ChatOperationRecord",
-		Result: func(*chatv1.OperationRecord) (any, error) { return nil, nil }}
+	other := Call[wire.ChatEventsRequest, *chatv1.OperationRecord]{
+		Request:  "ChatEventsRequest",
+		Response: "ChatOperationRecord",
+		Result:   func(*chatv1.OperationRecord) (any, error) { return nil, nil },
+	}
 	service := &ledger{}
 	if !panics(func() { other.Read(passed)(opened(t, service)) }) || !panics(func() { other.MustFit(opened(t, service)) }) || service.calls != 0 {
 		t.Error("served")

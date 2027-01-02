@@ -12,7 +12,12 @@ import (
 )
 
 func stopping(taskID, dispatchID, operation string) StopCommand {
-	return StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
+	return StopCommand{
+		OperationID:    operation,
+		DeadlineMillis: deadline(),
+		TaskID:         taskID,
+		DispatchID:     dispatchID,
+	}
 }
 
 func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
@@ -74,7 +79,10 @@ func TestStopNeedsOnlyTheStopCapability(t *testing.T) {
 }
 
 // neverKnown is told for good: neither a refusal nor something to ask about again.
-var neverKnown = task.Receipt{State: task.Uncertain, Code: task.NeverKnown}
+var neverKnown = task.Receipt{
+	State: task.Uncertain,
+	Code:  task.NeverKnown,
+}
 
 // A person who sees a turn run can stop it, whatever became of the effect before.
 // That one stays unknown for good and is never sent again.
@@ -201,7 +209,11 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 		if s := e.status(id); !s.Capabilities.Cancel {
 			t.Fatal("a running turn takes no stop", s)
 		}
-		if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+		if err := e.Codex.Report("op", task.ExecutionEvent{
+			EventID:           "end",
+			Kind:              task.ProviderTerminal,
+			ReportedLifecycle: task.Completed,
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if restarted {

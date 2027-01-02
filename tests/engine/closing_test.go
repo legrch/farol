@@ -142,23 +142,60 @@ func (p *page) waitsAt(kind string) wire.ChatHandle {
 		p.takes(kind)
 		return created
 	}
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
+	selection := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: "controlled-account",
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
 	created := data[wire.ChatHandle](t, "ChatHandle", p.e.ok("chat.conversation.create", wire.ChatCreate{
-		Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}, SessionId: "session", Prompt: "What does the status file say?", Selection: selection,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
-			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create"))
+		Required: wire.BrowserRequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		SessionId: "session",
+		Prompt:    "What does the status file say?",
+		Selection: selection,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      buildID,
+			TranslationId:     "configured",
+			Resolved:          selection,
+		},
+	}, "create"))
 	p.dispatch(created.HandleId, "send")
 	if kind != "prepare" {
 		serve(p, "prepare", func(asked wire.BrowserPrepare) any {
-			return wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease,
-				ViewId: "controlled-view", ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
+			return wire.BrowserPrepared{
+				Readiness: "ready",
+				Binding: wire.BrowserBinding{
+					ProviderState:      "home",
+					Lease:              asked.Lease,
+					ViewId:             "controlled-view",
+					ViewGeneration:     asked.Lease.SlotGeneration,
+					DocumentGeneration: asked.Lease.SlotGeneration,
+				},
+			}
 		})
 	}
 	if kind == "send" {
 		serve(p, "verify-send", func(asked wire.BrowserVerifySend) any {
-			return wire.BrowserVerified{Verification: wire.BrowserVerification{Binding: asked.Binding, Pinned: asked.Requested, Required: asked.Required,
-				Observed: controls(asked.Requested), PreviousUserTurnId: asked.PreviousUserTurnId, PreviousReplyId: asked.PreviousReplyId,
-				IntentDigest: asked.IntentDigest, EvidenceId: "proof-" + asked.Binding.Lease.Identity.OperationId}}
+			return wire.BrowserVerified{Verification: wire.BrowserVerification{
+				Binding:            asked.Binding,
+				Pinned:             asked.Requested,
+				Required:           asked.Required,
+				Observed:           controls(asked.Requested),
+				PreviousUserTurnId: asked.PreviousUserTurnId,
+				PreviousReplyId:    asked.PreviousReplyId,
+				IntentDigest:       asked.IntentDigest,
+				EvidenceId:         "proof-" + asked.Binding.Lease.Identity.OperationId,
+			}}
 		})
 	}
 	p.takes(kind)

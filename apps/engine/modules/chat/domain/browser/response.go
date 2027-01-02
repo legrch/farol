@@ -2,7 +2,9 @@ package browser
 
 import "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 
-type Reply interface{ browserReply() }
+type Reply interface {
+	browserReply()
+}
 
 type PreparedReply struct {
 	Saved     bool
@@ -11,11 +13,15 @@ type PreparedReply struct {
 	Code      string
 }
 
-type VerifiedReply struct{ Verification SendVerification }
+type VerifiedReply struct {
+	Verification SendVerification
+}
 
 type SentReply struct {
-	Binding                      turn.Binding
-	VerificationID, Status, Code string
+	Binding        turn.Binding
+	VerificationID string
+	Status         string
+	Code           string
 }
 
 func (PreparedReply) browserReply() {}

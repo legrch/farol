@@ -80,10 +80,16 @@ func (d *disk) create(raw []byte) error {
 		return refuse(err, unix.Unlinkat(d.dir, firstName, 0))
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.check(); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }
@@ -91,7 +97,9 @@ func (d *disk) create(raw []byte) error {
 // A current-consent refusal before rename is known and leaves Store usable for
 // safe observation/retirement. This classification never covers an attempted
 // publication or an error after it.
-type publicationRefusal struct{ cause error }
+type publicationRefusal struct {
+	cause error
+}
 
 func (e *publicationRefusal) Error() string {
 	return unavailable().Error()
@@ -127,7 +135,10 @@ func (d *disk) writeWithPublication(raw []byte, expected [32]byte, withPublicati
 		if !renamed {
 			if removed := unix.Unlinkat(d.dir, name, 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
 				if attempted {
-					err = &CommitFailure{Unknown: true, cause: errors.Join(err, removed)}
+					err = &CommitFailure{
+						Unknown: true,
+						cause:   errors.Join(err, removed),
+					}
 				} else {
 					err = refuse(err, removed)
 				}
@@ -163,7 +174,10 @@ func (d *disk) writeWithPublication(raw []byte, expected [32]byte, withPublicati
 		}
 		attempted = true
 		if renameErr := unix.Renameat(d.dir, name, d.dir, stateName); renameErr != nil {
-			publicationErr = &CommitFailure{Unknown: true, cause: renameErr}
+			publicationErr = &CommitFailure{
+				Unknown: true,
+				cause:   renameErr,
+			}
 		} else {
 			renamed = true
 		}
@@ -181,17 +195,29 @@ func (d *disk) writeWithPublication(raw []byte, expected [32]byte, withPublicati
 	// Once rename was attempted, a lost/malformed guard acknowledgement or any
 	// durability/readback failure remains UNKNOWN, even with visible new bytes.
 	if err != nil || calls != 1 || publicationErr != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(err, publicationErr)}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   errors.Join(err, publicationErr),
+		}
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.check(); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	current, err = d.read()
 	if err != nil || digest(current) != digest(raw) {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }
@@ -232,24 +258,42 @@ func (d *disk) confirm(expected []byte) (err error) {
 		return err
 	}
 	if err = d.syncSnapshot(fd); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	after, err = descriptor.Stat(fd)
 	if err != nil || !descriptor.Stable(before, after) {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = unix.Fstatat(d.dir, stateName, &named, unix.AT_SYMLINK_NOFOLLOW); err != nil || !descriptor.Stable(named, after) {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.check(); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	current, err := d.read()
 	if err != nil || !bytes.Equal(current, expected) {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }

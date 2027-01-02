@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -59,13 +59,23 @@ func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt,
 	if err != nil {
 		return nil, err
 	}
-	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, engine: engine, execution: execution, clock: now, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
+	return &SupervisedPreparer{
+		base: base,
+		boundary: &watchdogBoundary{
+			policy:    policy,
+			engine:    engine,
+			execution: execution,
+			clock:     now,
+			measure:   measureRetainedLaunch,
+			host:      nativeWatchdogHost{},
+		},
+	}, nil
 }
 
 func (p *SupervisedPreparer) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return p.base.MatchesPolicy(snapshot)
 }
-func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation process.Invocation) (client.Prepared, error) {
+func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation process.Invocation) (clientport.Prepared, error) {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 	prepared, err := p.base.Prepare(ctx, invocation)
@@ -89,9 +99,10 @@ func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation process.Inv
 		platformBinding = &binding
 	}
 	encoded, err := json.Marshal(struct {
-		CommandSHA256, Mode string
-		Executable          ExecutablePin
-		Platform            *PlatformStrategyBinding `json:",omitempty"`
+		CommandSHA256 string
+		Mode          string
+		Executable    ExecutablePin
+		Platform      *PlatformStrategyBinding `json:",omitempty"`
 	}{native.Seal().Digest, WatchdogCommand, p.boundary.engine, platformBinding})
 	if err != nil {
 		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
@@ -107,7 +118,11 @@ func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation process.Inv
 	}
 	p.boundary.platform = platform
 	native.boundary, native.execution = p.boundary, p.boundary.execution
-	p.selected = &watchdogSelected{Prepared: native, policy: p.boundary.policy, seal: seal}
+	p.selected = &watchdogSelected{
+		Prepared: native,
+		policy:   p.boundary.policy,
+		seal:     seal,
+	}
 	return p.selected, nil
 }
 
@@ -155,7 +170,7 @@ type watchdogBoundary struct {
 func (*watchdogBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
 	return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy} // Only the original lease can select time.
 }
-func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, request client.Spawn, stdout, stderr io.Writer) (owned, error) {
+func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, request clientport.Spawn, stdout, stderr io.Writer) (owned, error) {
 	budget := authority.OrdinaryExecutionLifetime
 	if b.strategy != nil {
 		budget = authority.ProcessExecutionLifetime
@@ -194,7 +209,11 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 		return nil, refusalAt(err, domain.RefusalConfinementPolicy)
 	}
 	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{
-		kind: "prepare", id: id, executable: launch.command.Executable, args: launch.command.Args, supervised: b.policy.selection.FilePolicy == authority.RootScopedFiles,
+		kind:       "prepare",
+		id:         id,
+		executable: launch.command.Executable,
+		args:       launch.command.Args,
+		supervised: b.policy.selection.FilePolicy == authority.RootScopedFiles,
 		recheck: func() bool {
 			return measurement.Recheck(bounded) == nil && launch.qualification.Qualify(bounded, copyCommand(launch.command)) == nil
 		},
@@ -202,14 +221,16 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 }
 
 type watchdogLaunch struct {
-	kind, id, executable string
-	args                 []string
-	supervised           bool
-	recheck              func() bool
+	kind       string
+	id         string
+	executable string
+	args       []string
+	supervised bool
+	recheck    func() bool
 }
 
 // supervise owns the one helper and the final authority checks in both modes.
-func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel context.CancelFunc, command Command, request client.Spawn, stdout, stderr io.Writer, launch watchdogLaunch) (owned, error) {
+func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel context.CancelFunc, command Command, request clientport.Spawn, stdout, stderr io.Writer, launch watchdogLaunch) (owned, error) {
 	id := launch.id
 	check := func() error {
 		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) || request.Check(bounded) != nil {
@@ -265,8 +286,16 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		case <-child.done:
 		}
 	}()
-	prepare := watchdogPrepare{Type: launch.kind, ID: id, Executable: launch.executable, Args: launch.args, Cwd: command.Cwd,
-		Environment: map[string]string{}, Stdin: base64.StdEncoding.EncodeToString(command.Input), Deadline: request.Deadline.UnixMilli()}
+	prepare := watchdogPrepare{
+		Type:        launch.kind,
+		ID:          id,
+		Executable:  launch.executable,
+		Args:        launch.args,
+		Cwd:         command.Cwd,
+		Environment: map[string]string{},
+		Stdin:       base64.StdEncoding.EncodeToString(command.Input),
+		Deadline:    request.Deadline.UnixMilli(),
+	}
 	for _, entry := range command.Environment {
 		name, value, _ := strings.Cut(entry, "=")
 		prepare.Environment[name] = value
@@ -276,7 +305,10 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 	disarm := context.AfterFunc(ctx, child.fence)
 	failed := child.send(bounded, prepare) != nil || child.await(bounded, child.prepared) != nil ||
 		launch.recheck != nil && !launch.recheck() || check() != nil ||
-		child.send(bounded, watchdogControl{Type: "start", ID: id}) != nil || child.await(bounded, child.ready) != nil
+		child.send(bounded, watchdogControl{
+			Type: "start",
+			ID:   id,
+		}) != nil || child.await(bounded, child.ready) != nil
 	if !disarm() || failed || ctx.Err() != nil {
 		child.fence()
 		return child, &domain.NativeFailure{Unknown: true}
@@ -292,9 +324,9 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 	return child, nil
 }
 
-var _ client.PolicyBound = (*SupervisedPreparer)(nil)
-var _ client.Prepared = (*watchdogSelected)(nil)
-var _ client.PolicyBound = (*watchdogSelected)(nil)
+var _ clientport.PolicyBound = (*SupervisedPreparer)(nil)
+var _ clientport.Prepared = (*watchdogSelected)(nil)
+var _ clientport.PolicyBound = (*watchdogSelected)(nil)
 var _ leaseBoundary = (*watchdogBoundary)(nil)
 
 // NewRootScopedSupervisedPreparer joins the explicitly qualified platform to the

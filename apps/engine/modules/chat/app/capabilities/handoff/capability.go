@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -17,12 +17,12 @@ import (
 // Capability is the one owner of the handoff record of this start.
 type Capability struct {
 	guard     owner.Gate
-	store     repo.HandoffStore
+	store     repoport.HandoffStore
 	uncertain bool
 	knownHead [32]byte
 }
 
-func New(store repo.HandoffStore) (*Capability, error) {
+func New(store repoport.HandoffStore) (*Capability, error) {
 	if store == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
@@ -30,7 +30,10 @@ func New(store repo.HandoffStore) (*Capability, error) {
 	if guard == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
-	return &Capability{store: store, guard: guard}, nil
+	return &Capability{
+		store: store,
+		guard: guard,
+	}, nil
 }
 
 func (s *Capability) check(ctx context.Context) error {
@@ -65,7 +68,11 @@ func (s *Capability) load(ctx context.Context) (*handoff.Head, error) {
 		return nil, domain.ErrHandoffUnknown
 	}
 	r := handoff.CopyRecord(*h.Record)
-	return &handoff.Head{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
+	return &handoff.Head{
+		Record:               &r,
+		Digest:               h.Digest,
+		EmptyRetirementChain: h.EmptyRetirementChain,
+	}, nil
 }
 
 // admit judges the transition from h to r before any store IO and returns the
@@ -95,7 +102,11 @@ func (s *Capability) confirm(ctx context.Context, h *handoff.Head, r handoff.Rec
 	}
 	copy := handoff.CopyRecord(r)
 	s.knownHead = got.Digest
-	return &handoff.Head{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
+	return &handoff.Head{
+		Record:               &copy,
+		Digest:               got.Digest,
+		EmptyRetirementChain: emptyChain,
+	}, nil
 }
 
 func (s *Capability) publish(ctx context.Context, h *handoff.Head, r handoff.Record) (*handoff.Head, error) {
@@ -103,7 +114,10 @@ func (s *Capability) publish(ctx context.Context, h *handoff.Head, r handoff.Rec
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.store.Publish(ctx, repo.HandoffParams{PriorDigest: h.Digest, Record: handoff.CopyRecord(r)})
+	got, err := s.store.Publish(ctx, repoport.HandoffParams{
+		PriorDigest: h.Digest,
+		Record:      handoff.CopyRecord(r),
+	})
 	return s.confirm(ctx, h, r, want, got, err)
 }
 
@@ -117,6 +131,6 @@ func (s *Capability) markUnknown(ctx context.Context) {
 }
 
 var (
-	_ capability.HandoffRecorder  = (*Capability)(nil)
-	_ capability.HandoffPublisher = (*Capability)(nil)
+	_ capabilityport.HandoffRecorder  = (*Capability)(nil)
+	_ capabilityport.HandoffPublisher = (*Capability)(nil)
 )

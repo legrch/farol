@@ -15,8 +15,20 @@ import (
 // doubles. This does not qualify a live connector or an installed application.
 func TestComputerEmptyCatalogueKeepsFileAccessDenied(t *testing.T) {
 	route, _, _, native, _, read := computerFixtureWithScopes(t, true)
-	methods := workspaceCalls(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls(), true)
-	request := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
+	methods := workspaceCalls(route).Methods(wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "backend",
+	}, typedCalls(), true)
+	request := wire.ComputerCatalogueRequest{
+		OwnerId:       read.OwnerId,
+		SessionId:     read.SessionId,
+		TaskId:        read.TaskId,
+		TaskEpoch:     read.TaskEpoch,
+		ParticipantId: read.ParticipantId,
+		TurnId:        read.TurnId,
+		Generation:    read.Generation,
+		CallId:        read.CallId,
+	}
 	out := computerInvoke(t, methods["computer.workspace.catalogue"], request)
 	if out.Status != "ok" || native.Calls != 0 {
 		t.Fatalf("empty catalogue reached native access or failed: %+v", out)
@@ -41,7 +53,16 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 	for _, mode := range []string{"revoked", "approval withdrawn", "expired", "wrong turn", "refresh refused"} {
 		t.Run(mode, func(t *testing.T) {
 			route, access, current, native, clock, read := computerFixtureWithScopes(t, true)
-			request := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
+			request := wire.ComputerCatalogueRequest{
+				OwnerId:       read.OwnerId,
+				SessionId:     read.SessionId,
+				TaskId:        read.TaskId,
+				TaskEpoch:     read.TaskEpoch,
+				ParticipantId: read.ParticipantId,
+				TurnId:        read.TurnId,
+				Generation:    read.Generation,
+				CallId:        read.CallId,
+			}
 			switch mode {
 			case "revoked":
 				current.binding = nil
@@ -54,7 +75,10 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 			case "refresh refused":
 				route.BeforeAdmission = func(context.Context) error { return workspace.Unavailable() }
 			}
-			out := computerInvoke(t, workspaceCalls(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls(), true)["computer.workspace.catalogue"], request)
+			out := computerInvoke(t, workspaceCalls(route).Methods(wire.Context{
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+			}, typedCalls(), true)["computer.workspace.catalogue"], request)
 			if out.Status != "refused" || native.Calls != 0 {
 				t.Fatalf("invalid empty approval accepted: %+v", out)
 			}
@@ -62,8 +86,20 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 	}
 	// A nonempty scope without List must not use the empty observation exception.
 	route, _, _, native, _, read := computerFixture(t, authority.Read)
-	request := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
-	out := computerInvoke(t, workspaceCalls(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls(), true)["computer.workspace.catalogue"], request)
+	request := wire.ComputerCatalogueRequest{
+		OwnerId:       read.OwnerId,
+		SessionId:     read.SessionId,
+		TaskId:        read.TaskId,
+		TaskEpoch:     read.TaskEpoch,
+		ParticipantId: read.ParticipantId,
+		TurnId:        read.TurnId,
+		Generation:    read.Generation,
+		CallId:        read.CallId,
+	}
+	out := computerInvoke(t, workspaceCalls(route).Methods(wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "backend",
+	}, typedCalls(), true)["computer.workspace.catalogue"], request)
 	if out.Status != "refused" || out.Code != "AUTHORITY_CAPABILITY_DENIED" || native.Calls != 0 {
 		t.Fatalf("nonempty catalogue bypassed List: %+v", out)
 	}

@@ -9,17 +9,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
 // journalOpenings records what the handoff owner asked the journal to do.
 type journalOpenings struct {
-	creates, succeeds int
-	scope             journal.Scope
-	proof             repo.CleanRetirement
-	fail              error
+	creates  int
+	succeeds int
+	scope    journal.Scope
+	proof    repoport.CleanRetirement
+	fail     error
 }
 
 func (j *journalOpenings) Create(context.Context) error {
@@ -27,7 +28,7 @@ func (j *journalOpenings) Create(context.Context) error {
 	return j.fail
 }
 
-func (j *journalOpenings) Succeed(_ context.Context, p repo.SucceedParams) error {
+func (j *journalOpenings) Succeed(_ context.Context, p repoport.SucceedParams) error {
 	j.succeeds++
 	j.scope, j.proof = p.Next, p.Origin
 	return j.fail
@@ -43,7 +44,11 @@ type loadStore struct {
 func (s loadStore) Load(context.Context) (*handoff.Head, error) { return s.answer, s.err }
 
 func openStart(mode handoff.StoreMode) handoff.Start {
-	return handoff.Start{Mode: mode, Binding: consumption().NextBinding, PreviousHostDrainConfirmed: true}
+	return handoff.Start{
+		Mode:                       mode,
+		Binding:                    consumption().NextBinding,
+		PreviousHostDrainConfirmed: true,
+	}
 }
 
 // open opens journal over s under the test's one attempt identity and counts
@@ -84,7 +89,10 @@ func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
 			store loadStore
 			want  error
 		}{
-			"error":    {loadStore{memoryStore: &memoryStore{}, err: lost}, lost},
+			"error": {loadStore{
+				memoryStore: &memoryStore{},
+				err:         lost,
+			}, lost},
 			"nil-head": {loadStore{memoryStore: &memoryStore{}}, domain.ErrHandoffRefused},
 		} {
 			records, attempts := &journalOpenings{}, 0

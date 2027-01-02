@@ -35,5 +35,8 @@ func (s *Capability) settle(ctx context.Context) Outcome {
 	if !settings.Unsettled(current) {
 		return s.done()
 	}
-	return s.commit(ctx, writing{change: settings.Recorded(connector.Settle), settling: true})
+	return s.commit(ctx, writing{
+		change:   settings.Recorded(connector.Settle),
+		settling: true,
+	})
 }

@@ -17,7 +17,10 @@ func TestVanishedFoldersAreWithdrawnInOneChange(t *testing.T) {
 	delete(w.disk, "/farol-folders/a")
 	w.linked["/farol-folders/c"] = true
 	result := withdraw(t, s, folder.Facts{})
-	expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordDone, "")
+	expect(t, connector.Outcome{
+		Status: result.Status,
+		Code:   result.Code,
+	}, connector.RecordDone, "")
 	if !result.Settled || !result.Withdrawn || result.Vanished != 2 || w.called("withdraw") != 1 ||
 		!slices.Equal(result.Drifts, []folder.Drift{folder.Unmeasured}) {
 		t.Fatalf("%+v %v", result, w.calls)
@@ -43,7 +46,10 @@ func TestALaunchThatCannotWithdrawIsNotSettled(t *testing.T) {
 	}
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
-	w.recorded["withdraw"] = connector.Recorded{Status: connector.RecordUnknown, Code: folder.CodeWriteFailed}
+	w.recorded["withdraw"] = connector.Recorded{
+		Status: connector.RecordUnknown,
+		Code:   folder.CodeWriteFailed,
+	}
 	if result := withdraw(t, s, folder.Facts{}); result.Settled || result.Status != connector.RecordUnknown {
 		t.Fatal(result.Code)
 	}
@@ -59,7 +65,10 @@ func TestAFolderThatCannotBeMeasuredKeepsItsEvidence(t *testing.T) {
 		fail(w)
 		w.running = true
 		result := withdraw(t, s, folder.Facts{})
-		expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordDone, "")
+		expect(t, connector.Outcome{
+			Status: result.Status,
+			Code:   result.Code,
+		}, connector.RecordDone, "")
 		if !result.Settled || result.Vanished != 0 || w.called("withdraw") != 0 || !slices.Equal(result.Unmeasured, []string{folderA}) {
 			t.Fatalf("%s: %+v %v", name, result, w.calls)
 		}
@@ -161,7 +170,10 @@ func TestNothingIsLookedAtWhileAnotherHoldsTheAuthority(t *testing.T) {
 	w.taken = true
 	s.deps.Facts = func() folder.Facts { t.Error("asked"); return folder.Facts{} }
 	result := s.Withdraw(context.Background())
-	expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordRefused, folder.CodeAuthority)
+	expect(t, connector.Outcome{
+		Status: result.Status,
+		Code:   result.Code,
+	}, connector.RecordRefused, folder.CodeAuthority)
 	if result.Settled || result.Withdrawn || result.Drifts != nil || w.looked.Load() != 0 || w.called("withdraw") != 0 {
 		t.Fatalf("%+v %v", result, w.calls)
 	}
@@ -177,7 +189,13 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 	s.deps.Facts = func() folder.Facts { return facts }
 	for _, want := range []connector.LaunchWithdrawal{
 		{Status: connector.RecordRefused, Code: folder.CodeAuthority, Drifts: []folder.Drift{folder.Unmeasured}, Vanished: 2},
-		{Status: connector.RecordDone, Settled: true, Drifts: []folder.Drift{folder.Unmeasured}, Vanished: 2, Withdrawn: true},
+		{
+			Status:    connector.RecordDone,
+			Settled:   true,
+			Drifts:    []folder.Drift{folder.Unmeasured},
+			Vanished:  2,
+			Withdrawn: true,
+		},
 	} {
 		if got := s.Withdraw(context.Background()); !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)

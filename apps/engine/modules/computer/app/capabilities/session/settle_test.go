@@ -23,7 +23,10 @@ func TestSettleKeepsPublicationWaitingUntilWithdrawalIsReadBack(t *testing.T) {
 	}
 	h.transport.closeErr = nil
 	h.ports.live = &slot.participant.Seal
-	gate := &publicationGate{waiting: make(chan struct{}, 1), calls: h.calls}
+	gate := &publicationGate{
+		waiting: make(chan struct{}, 1),
+		calls:   h.calls,
+	}
 	h.service.gate = gate
 	committed := make(chan struct{})
 	readBack := make(chan struct{})
@@ -106,7 +109,9 @@ func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
 		holds  bool
 		// revocations Settle asks, endpoints whose files it removes, and the
 		// revocations another Settle asks.
-		revoked, retired, again int
+		revoked int
+		retired int
+		again   int
 	}{
 		"a lost publication":           {unpublished, func(*harness) {}, false, 0, 0, 0},
 		"a Close that was never asked": {func(_ *testing.T, h *harness) { h.open("first") }, func(*harness) {}, false, 0, 1, 0},
@@ -169,7 +174,11 @@ func TestSettleAwaitsTheRenewalOfAnUnfinishedClose(t *testing.T) {
 	}
 	ctx, cancel := bounded()
 	defer cancel()
-	if _, err := h.service.Close(ctx, connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, func(string) (string, error) { return "", nil }); err == nil {
+	if _, err := h.service.Close(ctx, connector.CloseCommand{
+		OperationID: "close",
+		Binding:     h.binding,
+		Ordinary:    true,
+	}, func(string) (string, error) { return "", nil }); err == nil {
 		t.Fatal("an unjoined renewal was told as closed")
 	}
 	again, stop := bounded()

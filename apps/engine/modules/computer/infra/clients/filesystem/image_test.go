@@ -19,7 +19,11 @@ func imageFixtureRoot(t *testing.T, path string) workspace.Root {
 		t.Fatal(err)
 	}
 	v := info.Sys().(*syscall.Stat_t)
-	return workspace.Root{Path: path, Device: strconv.FormatUint(uint64(v.Dev), 10), Inode: strconv.FormatUint(uint64(v.Ino), 10)}
+	return workspace.Root{
+		Path:   path,
+		Device: strconv.FormatUint(uint64(v.Dev), 10),
+		Inode:  strconv.FormatUint(uint64(v.Ino), 10),
+	}
 }
 
 func TestComputerImageRootBindsKernelExecutable(t *testing.T) {
@@ -57,7 +61,11 @@ func TestImageDirectoryCoversTheWholeBundleOfAPackagedBackend(t *testing.T) {
 }
 
 func TestProtectedRootCarriesDecimalIdentity(t *testing.T) {
-	want := workspace.Root{Path: "/state", Device: "18446744073709551615", Inode: "9007199254740993"}
+	want := workspace.Root{
+		Path:   "/state",
+		Device: "18446744073709551615",
+		Inode:  "9007199254740993",
+	}
 	if got := ProtectedRoot("/state", 18446744073709551615, 9007199254740993); got != want {
 		t.Fatal(got)
 	}

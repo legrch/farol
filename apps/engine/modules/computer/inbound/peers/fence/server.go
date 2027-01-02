@@ -11,7 +11,10 @@ import (
 )
 
 // Phase is one summary-only phase that may be running.
-type Phase struct{ OperationID, TaskID string }
+type Phase struct {
+	OperationID string
+	TaskID      string
+}
 
 // owner is what this contract asks of the fence capability.
 type owner interface {
@@ -23,14 +26,18 @@ type owner interface {
 }
 
 // Server is the fence of one launch root.
-type Server struct{ owner owner }
+type Server struct {
+	owner owner
+}
 
 // New publishes the fence of the capability that also admits its connector calls.
 func New(service owner) *Server {
 	return &Server{owner: service}
 }
 
-type RaiseRequest struct{ Phase Phase }
+type RaiseRequest struct {
+	Phase Phase
+}
 
 type RaiseResponse struct{}
 
@@ -42,7 +49,9 @@ func (c *Server) Raise(ctx context.Context, request RaiseRequest) (*RaiseRespons
 	return &RaiseResponse{}, nil
 }
 
-type LowerRequest struct{ OperationID string }
+type LowerRequest struct {
+	OperationID string
+}
 
 type LowerResponse struct{}
 
@@ -54,7 +63,9 @@ func (c *Server) Lower(ctx context.Context, request LowerRequest) (*LowerRespons
 	return &LowerResponse{}, nil
 }
 
-type ReleaseRequest struct{ TaskID string }
+type ReleaseRequest struct {
+	TaskID string
+}
 
 type ReleaseResponse struct{}
 
@@ -66,7 +77,9 @@ func (c *Server) Release(ctx context.Context, request ReleaseRequest) (*ReleaseR
 	return &ReleaseResponse{}, nil
 }
 
-type ReconcileRequest struct{ Unresolved []Phase }
+type ReconcileRequest struct {
+	Unresolved []Phase
+}
 
 type ReconcileResponse struct{}
 
@@ -84,7 +97,9 @@ func (c *Server) Reconcile(ctx context.Context, request ReconcileRequest) (*Reco
 
 type StandingRequest struct{}
 
-type StandingResponse struct{ Recorded bool }
+type StandingResponse struct {
+	Recorded bool
+}
 
 // Standing says whether any phase has a record that stands.
 func (c *Server) Standing(ctx context.Context, _ StandingRequest) (*StandingResponse, error) {
@@ -96,5 +111,8 @@ func (c *Server) Standing(ctx context.Context, _ StandingRequest) (*StandingResp
 }
 
 func operation(phase Phase) fence.Operation {
-	return fence.Operation{ID: phase.OperationID, Task: phase.TaskID}
+	return fence.Operation{
+		ID:   phase.OperationID,
+		Task: phase.TaskID,
+	}
 }

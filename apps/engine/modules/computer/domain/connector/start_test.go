@@ -20,7 +20,11 @@ func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 }
 
 func TestWithheldAccessAdmitsNoStart(t *testing.T) {
-	gate := StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "reconciled"}, Withheld: true}
+	gate := StartGate{
+		OriginalStopClear: true,
+		Fence:             &FenceRecovery{Status: "reconciled"},
+		Withheld:          true,
+	}
 	for _, repair := range []bool{false, true} {
 		gate.Repair, gate.Running = repair, repair
 		if err := AdmitStart(Settings{}, gate); err != error(domain.ErrConnectorWithheld) {
@@ -51,8 +55,14 @@ func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
 }
 
 func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
-	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
-	for _, fault := range []StartFault{{}, {Stage: "later"}, {Stage: StageObserved}, {Stage: StageObserved, Observed: "later"}} {
+	want := StartOutcome{
+		Runtime: RuntimeUnknown,
+		Refusal: domain.ErrConnectorUnknown,
+	}
+	for _, fault := range []StartFault{{}, {Stage: "later"}, {Stage: StageObserved}, {
+		Stage:    StageObserved,
+		Observed: "later",
+	}} {
 		if got := ClassifyStart(fault); got != want {
 			t.Errorf("%+v: %+v", fault, got)
 		}
@@ -62,7 +72,10 @@ func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
 // Whatever else a step reported, an effect it says may have happened stays
 // unknown.
 func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
-	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
+	want := StartOutcome{
+		Runtime: RuntimeUnknown,
+		Refusal: domain.ErrConnectorUnknown,
+	}
 	for _, fault := range []StartFault{
 		{Stage: StageOpen},
 		{Stage: StageOpen, Classified: true},
@@ -87,7 +100,11 @@ func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
 		}
 	}
 	// A withdrawn launch publishes nothing: the owner's Stop decides closure.
-	withdrawn := StartFault{Stage: StageLaunch, Withdrawn: true, Unknown: true}
+	withdrawn := StartFault{
+		Stage:     StageLaunch,
+		Withdrawn: true,
+		Unknown:   true,
+	}
 	if got := ClassifyStart(withdrawn); got != (StartOutcome{Refusal: domain.ErrConnectorStart}) {
 		t.Errorf("withdrawn: %+v", got)
 	}
@@ -126,7 +143,10 @@ func TestOnlyAnUnreachableRuntimeOfADrainIsOwed(t *testing.T) {
 		"no runtime":    {nil, &drained, false},
 		"unknown state": {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnknown}}, &drained, false},
 	} {
-		settings := Settings{Connector: Connector{Runtime: test.runtime}, Connect: Readiness{Unavailable: test.reason}}
+		settings := Settings{
+			Connector: Connector{Runtime: test.runtime},
+			Connect:   Readiness{Unavailable: test.reason},
+		}
 		if Drained(settings) != test.owed {
 			t.Error(name)
 		}
@@ -134,7 +154,10 @@ func TestOnlyAnUnreachableRuntimeOfADrainIsOwed(t *testing.T) {
 }
 
 func TestAnOpensEndKeepsWhatItKnew(t *testing.T) {
-	failed := &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+	failed := &domain.OpenError{
+		Code:    "connector_open_unconfirmed",
+		Unknown: true,
+	}
 	outcome := ClassifyStart(FaultOf(failed))
 	if outcome.Runtime != RuntimeUnknown || failed.Error() != "connector open: connector_open_unconfirmed" {
 		t.Fatal(outcome, failed.Error())
@@ -146,12 +169,22 @@ func TestOnlyAFenceThatHoldsCallsBackAdmits(t *testing.T) {
 		fence   *FenceRecovery
 		refuses bool
 	}{
-		"nothing concluded":    {nil, true},
-		"untouched":            {&FenceRecovery{Status: "untouched"}, false},
-		"reconciled":           {&FenceRecovery{Status: "reconciled"}, false},
-		"kept, store unread":   {&FenceRecovery{Status: "kept", Code: "CONTEXT_STORE_UNREADABLE"}, false},
-		"kept, sentinel up":    {&FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}, false},
-		"kept, nothing raised": {&FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}, true},
+		"nothing concluded": {nil, true},
+		"untouched":         {&FenceRecovery{Status: "untouched"}, false},
+		"reconciled":        {&FenceRecovery{Status: "reconciled"}, false},
+		"kept, store unread": {&FenceRecovery{
+			Status: "kept",
+			Code:   "CONTEXT_STORE_UNREADABLE",
+		}, false},
+		"kept, sentinel up": {&FenceRecovery{
+			Status: "kept",
+			Code:   "EXECUTION_FENCE_UNRECONCILED",
+			Held:   true,
+		}, false},
+		"kept, nothing raised": {&FenceRecovery{
+			Status: "kept",
+			Code:   "EXECUTION_FENCE_UNRECONCILED",
+		}, true},
 	} {
 		if row.fence.Refuses() != row.refuses {
 			t.Error(name)

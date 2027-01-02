@@ -10,16 +10,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/netgex/rpc"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
+	exchangeclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 type browserReplyResult struct {
@@ -28,21 +29,80 @@ type browserReplyResult struct {
 }
 
 // exchangeFixture is the exchange as boot builds it, and a send it would take.
-func exchangeFixture(t *testing.T) (*exchange.Client, browser.SendCommand) {
+func exchangeFixture(t *testing.T) (*exchangeclient.Client, browser.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	b, err := exchange.New(ctx, exchange.Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, NewID: envelope.NewID})
+	b, err := exchangeclient.New(ctx, exchangeclient.Config{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		ValidID:           envelope.ValidID,
+		NewID:             envelope.NewID,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 9007199254740993}, BackendGeneration: "backend", Ordinal: 4, Generation: 9007199254740995}, Document: turn.Document{ProviderState: "bound", ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}}
-	command := browser.SendCommand{Binding: binding, Verification: browser.SendVerification{Binding: binding, Pinned: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: selection.RequiredControls{Model: true}, Observed: selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: selection.ControlFact{Source: "unknown"}, Mode: selection.ControlFact{Source: "unknown"}, Connector: selection.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
+	binding := turn.Binding{
+		Reservation: turn.Reservation{
+			Identity: turn.Identity{
+				ProfileID:   "profile",
+				OwnerID:     "owner",
+				SessionID:   "session",
+				TaskID:      "task",
+				TurnID:      "turn",
+				OperationID: "operation",
+				Generation:  9007199254740993,
+			},
+			BackendGeneration: "backend",
+			Ordinal:           4,
+			Generation:        9007199254740995,
+		},
+		Document: turn.Document{
+			ProviderState:      "bound",
+			ViewID:             "view",
+			ViewGeneration:     2,
+			DocumentGeneration: 3,
+			ConversationID:     "conversation",
+		},
+	}
+	command := browser.SendCommand{
+		Binding: binding,
+		Verification: browser.SendVerification{
+			Binding: binding,
+			Pinned: selection.Selection{
+				Provider:         "farol",
+				Alias:            "chatgpt",
+				AccountID:        "account",
+				ModelID:          "model",
+				Effort:           "high",
+				Mode:             "instant",
+				ConnectorID:      "connector",
+				ConnectorGrantID: "grant",
+			},
+			Required: selection.RequiredControls{Model: true},
+			Observed: selection.Facts{
+				Model: selection.ControlFact{
+					Source:  "public-control",
+					Value:   "model",
+					Literal: "model",
+				},
+				Effort:           selection.ControlFact{Source: "unknown"},
+				Mode:             selection.ControlFact{Source: "unknown"},
+				Connector:        selection.ControlFact{Source: "unknown"},
+				ObservedAtMillis: 1,
+			},
+			IntentDigest: strings.Repeat("a", 64),
+			EvidenceID:   "evidence",
+		},
+		IntentDigest:   strings.Repeat("a", 64),
+		Prompt:         "Useful text 🪔",
+		DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli()),
+	}
 	return b, command
 }
 
 // served are the methods over page, opened as boot does.
-func served(t *testing.T, page client.Mailbox) map[string]envelope.Method {
+func served(t *testing.T, page clientport.Mailbox) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(page).Register(server)
@@ -53,9 +113,15 @@ func served(t *testing.T, page client.Mailbox) map[string]envelope.Method {
 	return Methods(opened, page)
 }
 
-func beginBrowserCall(b *exchange.Client, ctx context.Context, c browser.Command) <-chan browserReplyResult {
+func beginBrowserCall(b *exchangeclient.Client, ctx context.Context, c browser.Command) <-chan browserReplyResult {
 	done := make(chan browserReplyResult, 1)
-	go func() { v, err := b.Exchange(ctx, c); done <- browserReplyResult{reply: v, err: err} }()
+	go func() {
+		v, err := b.Exchange(ctx, c)
+		done <- browserReplyResult{
+			reply: v,
+			err:   err,
+		}
+	}()
 	return done
 }
 
@@ -70,7 +136,7 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 	}
 }
 
-func nextBrowserCall(t *testing.T, b *exchange.Client) *client.Handout {
+func nextBrowserCall(t *testing.T, b *exchangeclient.Client) *clientport.Handout {
 	t.Helper()
 	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {
@@ -89,12 +155,18 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		if len(methods) != 2 || !next.Concurrent || reply.Concurrent || next.AfterReply != nil || reply.AfterReply != nil || next.PeerGone == nil || reply.PeerGone != nil {
 			t.Fatal("method table changed")
 		}
-		if next.Lane != (envelope.Lane{Name: "browser", Body: "BrowserNext"}) || reply.Lane != (envelope.Lane{}) {
+		if next.Lane != (envelope.Lane{
+			Name: "browser",
+			Body: "BrowserNext",
+		}) || reply.Lane != (envelope.Lane{}) {
 			t.Fatal("read lane changed", next.Lane, reply.Lane)
 		}
 		call := func(method envelope.Method, ctx context.Context, operation, body, status, code, data string) {
 			t.Helper()
-			out, err := method.Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+			out, err := method.Handle(ctx, envelope.Request{
+				OperationID: operation,
+				Body:        json.RawMessage(body),
+			})
 			if err != nil || out.Status != status || out.Code != code || string(out.Data) != data {
 				t.Fatalf("outcome = %+v %v, want %s %s %s", out, err, status, code, data)
 			}
@@ -114,7 +186,11 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		call(next, live, "", `{"deadlineMillis":"1"}`, "unavailable", "browser_exchange_unavailable", "")
 		call(next, live, "", soon(), "ok", "", `{}`)
 
-		done := beginBrowserCall(b, live, browser.ObserveCommand{Binding: command.Binding, Limit: 1, DeadlineMillis: command.DeadlineMillis})
+		done := beginBrowserCall(b, live, browser.ObserveCommand{
+			Binding:        command.Binding,
+			Limit:          1,
+			DeadlineMillis: command.DeadlineMillis,
+		})
 		out, err := next.Handle(live, envelope.Request{Body: json.RawMessage(`{"deadlineMillis":"` + envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
@@ -129,13 +205,20 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		}
 		raw, _ := json.Marshal(wire.BrowserObserved{Events: []wire.BrowserObservation{}})
 		id := result.Command.CommandId
-		encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "observe", Body: raw})
+		encoded, _ := json.Marshal(wire.BrowserReply{
+			CommandId: id,
+			Kind:      "observe",
+			Body:      raw,
+		})
 		canceled, cancel := context.WithCancel(live)
 		cancel()
 		invalid(reply, live, "", string(encoded))
 		invalid(reply, live, "other", string(encoded))
 		// A call that left before it began reached nobody, so the reply still counts.
-		if out, err := reply.Handle(canceled, envelope.Request{OperationID: id, Body: encoded}); out != nil || !errors.Is(err, context.Canceled) {
+		if out, err := reply.Handle(canceled, envelope.Request{
+			OperationID: id,
+			Body:        encoded,
+		}); out != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal("a reply of a call that ended", out, err)
 		}
 		invalid(reply, canceled, id, `{}`)

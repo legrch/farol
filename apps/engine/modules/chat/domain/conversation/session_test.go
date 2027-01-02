@@ -21,24 +21,27 @@ type policyTable struct {
 	}
 	Sessions []struct {
 		savedRow
-		Busy              bool
-		State, Continuity View
-		Refusal           *Refusal
+		Busy       bool
+		State      View
+		Continuity View
+		Refusal    *Refusal
 	}
 	Retentions []struct {
 		savedRow
-		Outcome       Outcome
-		Routed, Fails bool
-		Address       *string
-		Answer        View
-		Writes        []string
-		After         savedRow
+		Outcome Outcome
+		Routed  bool
+		Fails   bool
+		Address *string
+		Answer  View
+		Writes  []string
+		After   savedRow
 	}
 	Recoveries []struct {
-		Loaded          string // "failed" or a record
-		Address, Origin *string
-		After           savedRow
-		RetainedURL     *string `json:"retainedUrl"`
+		Loaded      string // "failed" or a record
+		Address     *string
+		Origin      *string
+		After       savedRow
+		RetainedURL *string `json:"retainedUrl"`
 	}
 }
 
@@ -70,7 +73,10 @@ func memory(row savedRow, address string) Saved {
 	held := Saved{Available: row.Available}
 	switch row.Record {
 	case "retained":
-		held.Record = &Record{State: RecordRetained, Address: address}
+		held.Record = &Record{
+			State:   RecordRetained,
+			Address: address,
+		}
 	case "unresolved":
 		held.Record = &Record{State: RecordUnresolved}
 	}
@@ -78,7 +84,10 @@ func memory(row savedRow, address string) Saved {
 }
 
 func shape(held Saved) savedRow {
-	row := savedRow{Available: held.Available, Record: "none"}
+	row := savedRow{
+		Available: held.Available,
+		Record:    "none",
+	}
 	if held.Record != nil {
 		row.Record = string(held.Record.State)
 	}

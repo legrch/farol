@@ -3,7 +3,7 @@ package model
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -14,7 +14,7 @@ var rolling = invocation.Call[wire.Empty, *taskv1.ModelRolledBack]{
 }
 
 func (s *Server) Rollback(ctx context.Context, _ *taskv1.ModelRollback) (*taskv1.ModelRolledBack, error) {
-	result, err := s.owner.Rollback(ctx, model.RollbackCommand{})
+	result, err := s.owner.Rollback(ctx, modelsvc.RollbackCommand{})
 	if err != nil {
 		return nil, err
 	}

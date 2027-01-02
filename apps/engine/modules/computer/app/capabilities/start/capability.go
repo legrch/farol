@@ -44,8 +44,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -67,37 +67,37 @@ const (
 var errStopUnconfirmed = errors.New(string(domain.ErrConnectorStopUnconfirmed))
 
 var (
-	_ capability.ConnectionStarts = (*Capability)(nil)
-	_ capability.ResumeConnector  = (*Capability)(nil)
-	_ capability.ConnectorProcess = (*Capability)(nil)
-	_ capability.AuthorityStarts  = (*Capability)(nil)
+	_ capabilityport.ConnectionStarts = (*Capability)(nil)
+	_ capabilityport.ResumeConnector  = (*Capability)(nil)
+	_ capabilityport.ConnectorProcess = (*Capability)(nil)
+	_ capabilityport.AuthorityStarts  = (*Capability)(nil)
 )
 
 // Deps are the owners around a start.
 type Deps struct {
-	Records     capability.StartRecords
-	Reservation capability.StartReservation
-	Slot        capability.StartSlot
-	Stops       capability.StartStops
-	Lifecycle   capability.StartLifecycle
-	Session     capability.StartSession
-	Tunnel      capability.StartTunnel
-	Samples     capability.StartSamples
-	Keys        capability.StartKeys
-	Desktop     capability.StartDesktop
+	Records     capabilityport.StartRecords
+	Reservation capabilityport.StartReservation
+	Slot        capabilityport.StartSlot
+	Stops       capabilityport.StartStops
+	Lifecycle   capabilityport.StartLifecycle
+	Session     capabilityport.StartSession
+	Tunnel      capabilityport.StartTunnel
+	Samples     capabilityport.StartSamples
+	Keys        capabilityport.StartKeys
+	Desktop     capabilityport.StartDesktop
 	// Recovery is what this launch concluded of the execution fence; nil
 	// concludes nothing.
-	Recovery capability.LaunchRecovery
+	Recovery capabilityport.LaunchRecovery
 	// MCP is the server the tunnel client is configured to run. Each start names
 	// its own launch contract.
-	MCP client.TunnelMCP
+	MCP clientport.TunnelMCP
 	// Root names the tunnel directory once the desktop has identified the host.
 	Root func() (string, bool)
 	// Held reports that a client, or what it started, holds the client's lock.
 	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
 	Held func(root string) bool
 	// Log takes the rows of the operations log about the connector.
-	Log capability.OperationsLog
+	Log capabilityport.OperationsLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
 	// that differs is rebound. It answers nil where a test fixture chooses the
 	// client, and may be nil itself then.
@@ -123,9 +123,11 @@ type Capability struct {
 	// begun counts the attempts of the first; acted is the count of the latest
 	// that sent or wrote something. waited is the count of a resume's start or a
 	// recovery that only waited for an earlier client, until it is taken.
-	running              *underway
-	stop                 *stopping
-	begun, acted, waited uint64
+	running *underway
+	stop    *stopping
+	begun   uint64
+	acted   uint64
+	waited  uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
@@ -173,8 +175,13 @@ type underway struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: gate.New(), turn: gate.New(), wake: make(chan struct{}),
-		last: healthTold{gate: gate.New()}}
+	return &Capability{
+		deps: deps,
+		mu:   gate.New(),
+		turn: gate.New(),
+		wake: make(chan struct{}),
+		last: healthTold{gate: gate.New()},
+	}
 }
 
 // begin registers the one attempt, before it is admitted, so that withdraw
@@ -187,11 +194,19 @@ func (s *Capability) begin(ctx context.Context) (*attempt, func(), bool) {
 		return nil, nil, false
 	}
 	own, cancel := context.WithCancel(ctx)
-	run := &underway{cancel: cancel, done: make(chan struct{})}
+	run := &underway{
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
 	s.running = run
 	s.gaveUp = false
 	s.begun++
-	begun := &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}
+	begun := &attempt{
+		s:    s,
+		ctx:  own,
+		kept: context.WithoutCancel(ctx),
+		nth:  s.begun,
+	}
 	return begun, func() {
 		s.mu.Lock()
 		s.running = nil
@@ -272,11 +287,14 @@ func (s *Capability) held(ctx context.Context) (connector.Settings, *document.Ob
 	return record, shown, true
 }
 
-func answer(status connector.RecordStatus, code string) capability.ConnectionAnswer {
-	return capability.ConnectionAnswer{Status: status, Code: code}
+func answer(status connector.RecordStatus, code string) capabilityport.ConnectionAnswer {
+	return capabilityport.ConnectionAnswer{
+		Status: status,
+		Code:   code,
+	}
 }
 
-func refused(code domain.ConnectorRefusal) capability.ConnectionAnswer {
+func refused(code domain.ConnectorRefusal) capabilityport.ConnectionAnswer {
 	return answer(connector.RecordRefused, string(code))
 }
 

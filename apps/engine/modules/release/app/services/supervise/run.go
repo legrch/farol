@@ -122,7 +122,10 @@ func (s *Service) lookup(ctx context.Context) update.Status {
 	case err != nil || staged && version == "":
 		return update.Status{State: update.Failed}
 	case staged:
-		return update.Status{State: update.Ready, Version: version}
+		return update.Status{
+			State:   update.Ready,
+			Version: version,
+		}
 	default:
 		return update.Status{State: update.Current}
 	}

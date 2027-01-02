@@ -13,7 +13,11 @@ func TestRouteRefusalNamesWhatAnOperationMayHear(t *testing.T) {
 	if RouteRefusal(cause) != cause || RouteRefusal(nil) != nil {
 		t.Fatal("unclassified failure was reclassified")
 	}
-	for _, tc := range []struct{ code, source, wantSource string }{
+	for _, tc := range []struct {
+		code       string
+		source     string
+		wantSource string
+	}{
 		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
 		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner", "authority-store"},
 		{"AUTHORITY_EXPIRED", "connector-owner", "connector-owner"},
@@ -27,8 +31,14 @@ func TestRouteRefusalNamesWhatAnOperationMayHear(t *testing.T) {
 
 func TestCapabilityRefusalComesBeforeTheLease(t *testing.T) {
 	const observation Capability = "observation"
-	held := Grant{Policy: Policy{Capabilities: []Capability{Read, Shell, NetworkUse}, Commands: FullCommands}}
-	narrow := Grant{Policy: Policy{Capabilities: []Capability{Read, Shell}, Commands: WorkspaceCommands}}
+	held := Grant{Policy: Policy{
+		Capabilities: []Capability{Read, Shell, NetworkUse},
+		Commands:     FullCommands,
+	}}
+	narrow := Grant{Policy: Policy{
+		Capabilities: []Capability{Read, Shell},
+		Commands:     WorkspaceCommands,
+	}}
 	full, verification := Approval{Commands: FullCommands}, Approval{Commands: VerificationCommands}
 	for name, tc := range map[string]struct {
 		kind     Capability

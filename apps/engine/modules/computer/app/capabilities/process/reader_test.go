@@ -125,7 +125,9 @@ func TestRetainedReadAuthorityPortFailuresNeverDisclose(t *testing.T) {
 	}
 }
 
-type swallowedObservation struct{ *startedExecution }
+type swallowedObservation struct {
+	*startedExecution
+}
 
 func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	e.startedExecution.WithSnapshot(ctx, id, inspect)

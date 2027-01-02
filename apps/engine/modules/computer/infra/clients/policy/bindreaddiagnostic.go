@@ -1,8 +1,8 @@
 package policy
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+import clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 
-func (o *Client) BindReadDiagnostic(request client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
+func (o *Client) BindReadDiagnostic(request clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return "", err

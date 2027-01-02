@@ -36,8 +36,19 @@ func (s *session) send(ctx context.Context, entry *pending, body []byte) error {
 	}
 	entry.sequence = s.sequence + 1
 	id := s.requestID(entry.sequence)
-	current := wire.Context{ProfileId: s.binding.ProfileId, BackendGeneration: s.binding.BackendGeneration}
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: entry.method, Params: wire.Call{Context: &current, Body: body}}
+	current := wire.Context{
+		ProfileId:         s.binding.ProfileId,
+		BackendGeneration: s.binding.BackendGeneration,
+	}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  entry.method,
+		Params: wire.Call{
+			Context: &current,
+			Body:    body,
+		},
+	}
 	if entry.operationID != "" {
 		request.Params.OperationId = &entry.operationID
 	}

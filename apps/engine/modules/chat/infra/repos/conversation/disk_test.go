@@ -10,11 +10,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-var errUnsafe = repo.ErrSavedConversationUnsafe
+var errUnsafe = repoport.ErrSavedConversationUnsafe
 
 // The directory is made private, and one that is not a directory of this user is
 // not used by any call.
@@ -210,15 +210,15 @@ func TestANewRecordFolderIsSyncedBeforeSaveAnswers(t *testing.T) {
 func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
 	ctx := context.Background()
 	record := made(t, "https://chatgpt.com/c/first000")
-	for name, change := range map[string]func(*Repo) repo.SavedConversationWrite{
-		"save":      func(r *Repo) repo.SavedConversationWrite { return r.Save(ctx, record) },
-		"clear":     func(r *Repo) repo.SavedConversationWrite { return r.Clear(ctx) },
-		"set aside": func(r *Repo) repo.SavedConversationWrite { return r.SetAside(ctx) },
-		"told":      func(r *Repo) repo.SavedConversationWrite { return r.Told(ctx) },
+	for name, change := range map[string]func(*Repo) repoport.SavedConversationWrite{
+		"save":      func(r *Repo) repoport.SavedConversationWrite { return r.Save(ctx, record) },
+		"clear":     func(r *Repo) repoport.SavedConversationWrite { return r.Clear(ctx) },
+		"set aside": func(r *Repo) repoport.SavedConversationWrite { return r.SetAside(ctx) },
+		"told":      func(r *Repo) repoport.SavedConversationWrite { return r.Told(ctx) },
 	} {
 		r := opened(t)
 		r.system.sync = func(*os.File) error { return errInjected }
-		if answer := change(r); answer != repo.SavedConversationUnproven {
+		if answer := change(r); answer != repoport.SavedConversationUnproven {
 			t.Error(name, answer)
 		}
 	}
@@ -249,7 +249,7 @@ func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	failed := 0
 	r.system.sync = failing(r, &failed)
 	for attempt := 1; attempt <= 2; attempt++ {
-		if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != attempt {
+		if answer := r.Save(ctx, record); answer != repoport.SavedConversationUnproven || failed != attempt {
 			t.Fatal(attempt, answer, failed)
 		}
 	}
@@ -259,7 +259,7 @@ func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	}
 	failed = 0
 	next.system.sync = failing(next, &failed)
-	if answer := next.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != 1 {
+	if answer := next.Save(ctx, record); answer != repoport.SavedConversationUnproven || failed != 1 {
 		t.Fatal("after a restart", answer, failed)
 	}
 	next.system.sync = native().sync
@@ -285,7 +285,7 @@ func TestARemovedRecordFolderIsProvenAgain(t *testing.T) {
 		}
 		return file.Sync()
 	}
-	if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven {
+	if answer := r.Save(ctx, record); answer != repoport.SavedConversationUnproven {
 		t.Fatal(answer)
 	}
 }

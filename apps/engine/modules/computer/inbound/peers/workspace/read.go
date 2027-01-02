@@ -11,23 +11,44 @@ import (
 )
 
 type ReadRequest struct {
-	OwnerID, SessionID, TaskID        string
-	TaskEpoch                         uint64
-	ParticipantID, TurnID             string
-	Generation                        uint64
-	CallID, WorkspaceID, RelativePath string
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	TurnID        string
+	Generation    uint64
+	CallID        string
+	WorkspaceID   string
+	RelativePath  string
 }
 type ReadResponse struct {
-	TaskID, TurnID                    string
-	CallID, WorkspaceID, RelativePath string
-	Text                              string
-	Bytes                             uint64
+	TaskID       string
+	TurnID       string
+	CallID       string
+	WorkspaceID  string
+	RelativePath string
+	Text         string
+	Bytes        uint64
 }
 
 // Read reads one whole file. Who reads is the binding of the service's lease.
 func (c *Server) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
-	expected := authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}
-	out, err := c.service.Read(ctx, workspacesvc.ReadQuery{Expected: expected, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
+	expected := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   request.OwnerID,
+			SessionID: request.SessionID,
+			TaskID:    request.TaskID,
+			TaskEpoch: request.TaskEpoch,
+		},
+		ParticipantID: request.ParticipantID,
+		TurnID:        request.TurnID,
+	}
+	out, err := c.service.Read(ctx, workspacesvc.ReadQuery{
+		Expected:     expected,
+		WorkspaceID:  request.WorkspaceID,
+		RelativePath: request.RelativePath,
+	})
 	if err != nil {
 		var admission *workspacesvc.AdmissionError
 		var decided *domain.WorkspaceFailure
@@ -43,8 +64,15 @@ func (c *Server) Read(ctx context.Context, request ReadRequest) (*ReadResponse, 
 	if out == nil {
 		return nil, published(workspace.Disclosed(nil))
 	}
-	return &ReadResponse{TaskID: request.TaskID, TurnID: request.TurnID, CallID: request.CallID, WorkspaceID: request.WorkspaceID,
-		RelativePath: request.RelativePath, Text: out.Text, Bytes: out.Bytes}, nil
+	return &ReadResponse{
+		TaskID:       request.TaskID,
+		TurnID:       request.TurnID,
+		CallID:       request.CallID,
+		WorkspaceID:  request.WorkspaceID,
+		RelativePath: request.RelativePath,
+		Text:         out.Text,
+		Bytes:        out.Bytes,
+	}, nil
 }
 
 // published is a refusal as the module publishes it to a neighbor. Any other
@@ -54,5 +82,10 @@ func published(err error) error {
 	if !errors.As(err, &decided) || decided == nil {
 		return err
 	}
-	return &Failure{Code: decided.Code, Source: decided.Source, Retry: decided.Retry, Excluded: decided.Excluded}
+	return &Failure{
+		Code:     decided.Code,
+		Source:   decided.Source,
+		Retry:    decided.Retry,
+		Excluded: decided.Excluded,
+	}
 }

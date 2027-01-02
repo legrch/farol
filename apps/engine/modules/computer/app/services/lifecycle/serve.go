@@ -100,7 +100,10 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 		}
 		return domain.ErrLifecycleStopping
 	}
-	run(ctx, Under{Stands: c.stopping, Ending: ending})
+	run(ctx, Under{
+		Stands: c.stopping,
+		Ending: ending,
+	})
 	if held.Release() != nil {
 		return domain.ErrFenceRelease
 	}

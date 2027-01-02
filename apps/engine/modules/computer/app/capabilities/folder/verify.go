@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -18,7 +18,11 @@ import (
 // exact published approval and records what it saw, only if the folder is still
 // the one measured.
 func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
-	v := &verification{s: s, facts: facts, asked: asked}
+	v := &verification{
+		s:     s,
+		facts: facts,
+		asked: asked,
+	}
 	// Refused at once while a start or a change is under way, as while a
 	// connector runs; none begins until this ends.
 	if s.deps.Slot != nil {
@@ -50,7 +54,7 @@ func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked autho
 	case err == nil:
 		measured = &identity
 	// Not measured is not gone.
-	case !errors.Is(err, repo.RootGone):
+	case !errors.Is(err, repoport.RootGone):
 		return v.failed(err), nil
 	}
 	if own := asked.Confirms; own != nil && (measured == nil || *measured != *own) {
@@ -68,8 +72,12 @@ func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked autho
 		}
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		bound := s.deps.Records.Record(kept, request.Bound(settings.BindCommand{WorkspaceID: w.WorkspaceID,
-			ExpectedRevision: state.Revision, ExpectedRoot: w.Root, RootIdentity: *measured}))
+		bound := s.deps.Records.Record(kept, request.Bound(settings.BindCommand{
+			WorkspaceID:      w.WorkspaceID,
+			ExpectedRevision: state.Revision,
+			ExpectedRoot:     w.Root,
+			RootIdentity:     *measured,
+		}))
 		if bound.Status != connector.RecordDone {
 			return v.answer(bound.Outcome()), nil
 		}
@@ -122,8 +130,13 @@ func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked autho
 	// A record that is done with a code says what of it could not be confirmed.
 	out := v.answer(recorded.Outcome())
 	if v.wrote && asked.Generation != nil && recorded.Code == "" {
-		out.Binding = &folder.Binding{WorkspaceID: w.WorkspaceID, CheckID: asked.CheckID,
-			RootIdentity: *measured, Generation: generation, VerifiedGeneration: recorded.Document.Count("computer.generation")}
+		out.Binding = &folder.Binding{
+			WorkspaceID:        w.WorkspaceID,
+			CheckID:            asked.CheckID,
+			RootIdentity:       *measured,
+			Generation:         generation,
+			VerifiedGeneration: recorded.Document.Count("computer.generation"),
+		}
 	}
 	out.WritableByOthers = seen.WritableByOthers
 	return out, nil
@@ -147,7 +160,13 @@ func (v *verification) answer(outcome connector.Outcome) connector.AuthorityVeri
 	if v.wrote && outcome.Status == connector.RecordRefused {
 		outcome.Status = connector.RecordDone
 	}
-	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: outcome.Status, Code: outcome.Code}, Drift: v.drift}
+	return connector.AuthorityVerified{
+		Recorded: connector.Recorded{
+			Status: outcome.Status,
+			Code:   outcome.Code,
+		},
+		Drift: v.drift,
+	}
 }
 
 func (v *verification) refuse(code string) connector.AuthorityVerified {
@@ -178,7 +197,10 @@ func (v *verification) stale(ctx context.Context, code string) connector.Authori
 	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
 		return v.refuse(code)
 	}
-	return v.answer(connector.Outcome{Status: connector.RecordDone, Code: code})
+	return v.answer(connector.Outcome{
+		Status: connector.RecordDone,
+		Code:   code,
+	})
 }
 
 // failed answers a folder that could not be measured: nothing is withdrawn or
@@ -199,7 +221,7 @@ func (v *verification) admission() string {
 
 // record writes one verification, false for values the document cannot carry.
 func (v *verification) record(ctx context.Context, w snapshot.Workspace, generation uint64,
-	measured authority.RootIdentity, seen capability.FolderInspection) (connector.Recorded, bool) {
+	measured authority.RootIdentity, seen capabilityport.FolderInspection) (connector.Recorded, bool) {
 	s, asked := v.s, v.asked
 	verification, valid := folder.VerificationOf(w.Access, asked.Runtime, s.deps.BuildID, asked.CheckID, measured, seen.Git)
 	if !valid {
@@ -210,9 +232,19 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 	kept, cancel := s.kept(ctx)
 	defer cancel()
 	return s.deps.Records.Record(kept, request.Verified(settings.VerifyCommand{
-		WorkspaceID: w.WorkspaceID, Profile: verification.Profile, RuntimeGeneration: verification.RuntimeGeneration,
-		BuildID: s.deps.BuildID, Protocol: verification.Protocol, CheckID: asked.CheckID, CheckedAt: at, VerifiedAt: at,
-		RootIdentity: measured, WritableByOthers: seen.WritableByOthers,
-		GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root, Unmarked: v.unmarked,
+		WorkspaceID:        w.WorkspaceID,
+		Profile:            verification.Profile,
+		RuntimeGeneration:  verification.RuntimeGeneration,
+		BuildID:            s.deps.BuildID,
+		Protocol:           verification.Protocol,
+		CheckID:            asked.CheckID,
+		CheckedAt:          at,
+		VerifiedAt:         at,
+		RootIdentity:       measured,
+		WritableByOthers:   seen.WritableByOthers,
+		GitMetadata:        &settings.Next[authority.GitMetadata]{Value: seen.Git},
+		ExpectedGeneration: &generation,
+		ExpectedRoot:       &root,
+		Unmarked:           v.unmarked,
 	}, asked.Revision)), true
 }

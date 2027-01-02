@@ -12,10 +12,11 @@ const (
 )
 
 type attempt struct {
-	source            Source
-	count             int
-	next              int64
-	stopped, recorded bool
+	source   Source
+	count    int
+	next     int64
+	stopped  bool
+	recorded bool
 }
 
 // Observer chooses the next process whose end to read. It never starts, stops or
@@ -32,7 +33,10 @@ type Observer struct {
 // NewObserver observes the processes of one backend generation: only their
 // owner retains the facts, and only for its lifetime.
 func NewObserver(generation string) *Observer {
-	return &Observer{generation: generation, attempts: map[Process]*attempt{}}
+	return &Observer{
+		generation: generation,
+		attempts:   map[Process]*attempt{},
+	}
 }
 
 // TrustedStart reports whether entry is the start of a process whose end may be

@@ -37,7 +37,10 @@ func refusal(err error) (*envelope.Outcome, error) {
 func mutationOutcome(err error) (*envelope.Outcome, error) {
 	var unsettled *unsettledError
 	if errors.As(err, &unsettled) {
-		return &envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, nil
+		return &envelope.Outcome{
+			Status: "unknown",
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		}, nil
 	}
 	return classifiedOutcome(err)
 }
@@ -64,12 +67,17 @@ func classifiedOutcome(err error) (*envelope.Outcome, error) {
 	if code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		status = "unknown"
 	}
-	return &envelope.Outcome{Status: status, Code: code}, nil
+	return &envelope.Outcome{
+		Status: status,
+		Code:   code,
+	}, nil
 }
 
 // unsettledError marks an attempt whose effect may have happened. Its cause is
 // an error of this contract or of the workspace's.
-type unsettledError struct{ Cause error }
+type unsettledError struct {
+	Cause error
+}
 
 func (*unsettledError) Error() string   { return "connector_mutation_unsettled" }
 func (e *unsettledError) Unwrap() error { return e.Cause }
@@ -82,7 +90,11 @@ func (e unknownCause) Error() string {
 }
 
 // mutationFailure is a refused or unknown mutation as the adapter hands it on.
-type mutationFailure struct{ Code, Source, Retry string }
+type mutationFailure struct {
+	Code   string
+	Source string
+	Retry  string
+}
 
 func (f *mutationFailure) Error() string {
 	return f.Code + " (" + f.Source + ")"
@@ -91,7 +103,11 @@ func (f *mutationFailure) Error() string {
 // boundary is an engine's error as the adapter hands it on.
 func boundary(err error) error {
 	code, source := mutation.Disclosed(err)
-	return &mutationFailure{Code: code, Source: source, Retry: "never"}
+	return &mutationFailure{
+		Code:   code,
+		Source: source,
+		Retry:  "never",
+	}
 }
 
 // ProcessRetirement reports a failed process drain on the shared operation
@@ -144,7 +160,11 @@ func connectorAnswered(out *mutation.ConnectorOutcome, present bool, err error) 
 		// Only a direct operation answer establishes that context.
 		var policy *domain.AuthorityFailure
 		if _, unmarked := mapped.(unknownCause); unmarked && errors.As(err, &policy) && policy != nil {
-			return nil, &mutationFailure{Code: policy.Code, Source: policy.Source, Retry: policy.Retry}
+			return nil, &mutationFailure{
+				Code:   policy.Code,
+				Source: policy.Source,
+				Retry:  policy.Retry,
+			}
 		}
 		return nil, mapped
 	}

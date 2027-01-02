@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
 func TestClaimHoldsAnOperationForOneCall(t *testing.T) {
 	f := newHandoffFixture(t)
 	release := f.claim(t, "operation")
-	if again, err := f.profile.Claim("operation", func(context.Context) error { return nil }); again != nil || err != capability.ErrHandoffHeld {
+	if again, err := f.profile.Claim("operation", func(context.Context) error { return nil }); again != nil || err != capabilityport.ErrHandoffHeld {
 		t.Fatal("claimed twice", err)
 	}
 	f.claim(t, "other")()

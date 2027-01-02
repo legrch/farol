@@ -17,15 +17,15 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chatdomain "github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -52,15 +52,26 @@ func admitReadIntent(t *testing.T, install func(*container.ChatIngress, *Compute
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", readIntentAdmission{
-		Publication: computer.receipt(), SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
+		Publication:  computer.receipt(),
+		SessionId:    "session",
+		TaskId:       "original-read-task",
+		TurnId:       "original-read-turn",
+		WorkspaceIds: []string{"work"},
 	})
 	if err != nil || a == nil {
 		t.Fatal("read admission", a, err)
 	}
 	fetched := computerInvoke(t, computer.Methods()["computer.workspace.read"], wire.ComputerReadRequest{
-		OwnerId: a.OwnerID, SessionId: a.SessionID, TaskId: a.TaskID, TaskEpoch: a.TaskEpoch,
-		ParticipantId: a.ParticipantID, TurnId: a.TurnID, Generation: a.Generation,
-		CallId: "selected-file-read", WorkspaceId: "work", RelativePath: "note.md",
+		OwnerId:       a.OwnerID,
+		SessionId:     a.SessionID,
+		TaskId:        a.TaskID,
+		TaskEpoch:     a.TaskEpoch,
+		ParticipantId: a.ParticipantID,
+		TurnId:        a.TurnID,
+		Generation:    a.Generation,
+		CallId:        "selected-file-read",
+		WorkspaceId:   "work",
+		RelativePath:  "note.md",
 	})
 	if fetched.Status != "ok" || native.calls != 1 || f.physical.sends != 0 {
 		t.Fatal("captured read", fetched, native.calls)
@@ -82,7 +93,7 @@ func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, in
 func unguardedReadIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intent.Receipt) {
 	t.Helper()
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		return intentsvc.Share(computer.intents, container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+		return intentsvc.Share(computer.intents, container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, _ func(context.Context) error) error {
 			return chat.Retain(ctx, id, binding, live, nil)
 		}), computer.ownChatHost(), computer.publicationIdentity())
 	})
@@ -97,7 +108,13 @@ func readIntentPromotion(a intent.Receipt) readPromotion {
 	in.Selection.AccountId = strings.Repeat("c", 64)
 	in.Resolution.Resolved = in.Selection
 	in.Resolution.ConfigSHA256 = "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e"
-	return readPromotion{Admission: a, Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: "Explain the selected text: test"}
+	return readPromotion{
+		Admission:  a,
+		Selection:  in.Selection,
+		Resolution: in.Resolution,
+		Required:   in.Required,
+		Prompt:     "Explain the selected text: test",
+	}
 }
 
 func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
@@ -265,7 +282,10 @@ func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
 
 func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 	for _, raw := range []bool{false, true} {
-		t.Run(map[bool]string{false: "ingress", true: "direct-handle"}[raw], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "ingress",
+			true:  "direct-handle",
+		}[raw], func(t *testing.T) {
 			fixture := readIntentFixture
 			if raw {
 				fixture = unguardedReadIntentFixture
@@ -328,7 +348,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	ctx := context.Background()
 	var occupied string
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		shared := container.IntentChat(chat.Facade, func(ctx context.Context, _ string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) error {
+		shared := container.IntentChat(chat.Facade, func(ctx context.Context, _ string, binding conversationpeer.Binding, live *conversationpeer.Handle, beforeSend func(context.Context) error) error {
 			return chat.Retain(ctx, occupied, binding, live, beforeSend)
 		})
 		return intentsvc.Share(computer.intents, shared, computer.ownChatHost(), computer.publicationIdentity())
@@ -414,7 +434,10 @@ func readChatStateFixture(t *testing.T, s *container.ChatIngress, h wire.ChatHan
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := chatMethods(t, s)["chat.conversation.state"].Handle(context.Background(), envelope.Request{RequestID: "state-read", Body: raw})
+	out, err := chatMethods(t, s)["chat.conversation.state"].Handle(context.Background(), envelope.Request{
+		RequestID: "state-read",
+		Body:      raw,
+	})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
 	}
@@ -491,7 +514,11 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	valid := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: h.HandleId})
 	before := readChatStateFixture(t, f.ingress, *h)
 	writes := len(f.records.entries)
-	for _, tc := range []struct{ name, operation, body string }{
+	for _, tc := range []struct {
+		name      string
+		operation string
+		body      string
+	}{
 		{"effect", "unwanted-effect", valid},
 		{"unowned", "", `{"handleId":"unowned"}`},
 		{"duplicate", "", `{"handleId":"unowned",` + valid[1:]},
@@ -499,7 +526,11 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 		{"trailing", "", valid + ` {}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := method.Handle(context.Background(), envelope.Request{RequestID: "read", OperationID: tc.operation, Body: []byte(tc.body)})
+			out, err := method.Handle(context.Background(), envelope.Request{
+				RequestID:   "read",
+				OperationID: tc.operation,
+				Body:        []byte(tc.body),
+			})
 			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 {
 				t.Fatal("expected an empty invalid-request refusal", out, err)
 			}
@@ -507,7 +538,10 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := method.Handle(ctx, envelope.Request{RequestID: "cancelled", Body: []byte(valid)})
+	out, err := method.Handle(ctx, envelope.Request{
+		RequestID: "cancelled",
+		Body:      []byte(valid),
+	})
 	if out != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal("expected a cancelled read without a state payload", out, err)
 	}
@@ -552,7 +586,12 @@ func (g *readIntentClaimHook) Unlock() {
 func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentClaimHook {
 	t.Helper()
 	gate := &readIntentClaimHook{root: computer}
-	claims, err := claim.New(claim.Deps{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        gate,
+		Revoked:     computer.revoked,
+		Valid:       envelope.ValidID,
+		Unavailable: workspace.Unavailable,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -566,10 +605,15 @@ func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentCl
 func readIntentAskedClaims(t *testing.T, computer *ComputerIngress) *[]string {
 	t.Helper()
 	asked := &[]string{}
-	claims, err := claim.New(claim.Deps{Gate: &computer.mu, Revoked: computer.revoked, Valid: func(id string) bool {
-		*asked = append(*asked, id)
-		return envelope.ValidID(id)
-	}, Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:    &computer.mu,
+		Revoked: computer.revoked,
+		Valid: func(id string) bool {
+			*asked = append(*asked, id)
+			return envelope.ValidID(id)
+		},
+		Unavailable: workspace.Unavailable,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +725,10 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
 			computer.setAccountClock(&readintent.Clock{Now: 1})
-			o := &owner{computer: computer, receipt: a}
+			o := &owner{
+				computer: computer,
+				receipt:  a,
+			}
 			for _, step := range test.setup {
 				step(t, o)
 			}
@@ -726,12 +773,13 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		return readIntentClass(v, err)
 	}
 	for _, test := range []struct {
-		name               string
-		approved, resolved bool
-		cancel             bool
-		act                func(late) string
-		want               string
-		poisoned           bool
+		name     string
+		approved bool
+		resolved bool
+		cancel   bool
+		act      func(late) string
+		want     string
+		poisoned bool
 	}{
 		{"approve cancelled before the grant", false, false, true, approve, "refused CHAT_ACCOUNT_APPROVAL_CANCELLED", false},
 		{"approve withdrawn", false, false, false, approve, "unknown read_intent_account_unconfirmed", true},
@@ -745,7 +793,11 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 			computer.setAccountClock(&readintent.Clock{Now: 1})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			l := late{ctx: ctx, computer: computer, receipt: a}
+			l := late{
+				ctx:      ctx,
+				computer: computer,
+				receipt:  a,
+			}
 			if test.approved {
 				l.approval = approveReadAccountFixture(t, computer, a).ApprovalId
 			}
@@ -776,7 +828,11 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.T) {
 	admit := func(computer *ComputerIngress, operation, task, running string) (*intent.Receipt, error) {
 		return computer.Admit(context.Background(), operation, readIntentAdmission{
-			Publication: computer.receipt(), SessionId: "session", TaskId: task, TurnId: running, WorkspaceIds: []string{"work"},
+			Publication:  computer.receipt(),
+			SessionId:    "session",
+			TaskId:       task,
+			TurnId:       running,
+			WorkspaceIds: []string{"work"},
 		})
 	}
 	unadmitted := func(t *testing.T) (*chatComputerFixture, *ComputerIngress, *chatComputerStore) {
@@ -834,21 +890,27 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	f.physical.distinctViews = true
 	computer, _, _, _ := f.computer(t)
 	// No check ahead of a Send, so that a Send asks the conversation itself.
-	shared := container.IntentChat(f.ingress.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+	shared := container.IntentChat(f.ingress.Facade, func(ctx context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, _ func(context.Context) error) error {
 		err := f.ingress.Retain(ctx, id, binding, live, nil)
 		if registered != nil {
 			registered(id)
 		}
 		return err
 	})
-	var installed peer.IntentChat = shared
+	var installed peerport.IntentChat = shared
 	if asked != nil {
 		installed = askedChat{shared, asked}
 	}
 	if err := intentsvc.Share(computer.intents, installed, computer.ownChatHost(), computer.publicationIdentity()); err != nil {
 		t.Fatal(err)
 	}
-	a, err := computer.Admit(ctx, "admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
+	a, err := computer.Admit(ctx, "admission", readIntentAdmission{
+		Publication:  computer.receipt(),
+		SessionId:    "session",
+		TaskId:       "task",
+		TurnId:       "turn",
+		WorkspaceIds: []string{"work"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -860,26 +922,26 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 
 // askedChat puts asked around the live callback that the real Confirm calls.
 type askedChat struct {
-	peer.IntentChat
+	peerport.IntentChat
 	asked func(func() bool) bool
 }
 
 type askedOwner struct {
-	peer.IntentOwner
+	peerport.IntentOwner
 	asked func(func() bool) bool
 }
 
 type askedTurn struct {
-	peer.IntentTurn
+	peerport.IntentTurn
 	asked func(func() bool) bool
 }
 
-func (c askedChat) Admit(ctx context.Context, binding intent.Binding, digest string) (peer.IntentOwner, error) {
+func (c askedChat) Admit(ctx context.Context, binding intent.Binding, digest string) (peerport.IntentOwner, error) {
 	owner, err := c.IntentChat.Admit(ctx, binding, digest)
 	return askedOwner{owner, c.asked}, err
 }
 
-func (o askedOwner) Promote(ctx context.Context, in intent.Promotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
+func (o askedOwner) Promote(ctx context.Context, in intent.Promotion, authorize func(context.Context, peerport.IntentSend) error) (peerport.IntentTurn, error) {
 	running, err := o.IntentOwner.Promote(ctx, in, authorize)
 	if running == nil {
 		return nil, err
@@ -1160,13 +1222,16 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 // the same owner in process, through chat.readonly.*.
 type (
 	readIntentAdmission struct {
-		Publication               wire.ComputerAuthorityPublication
-		SessionId, TaskId, TurnId string
-		WorkspaceIds              []string
+		Publication  wire.ComputerAuthorityPublication
+		SessionId    string
+		TaskId       string
+		TurnId       string
+		WorkspaceIds []string
 	}
 	readApproved struct {
-		Admission                intent.Receipt
-		ApprovalId, PrincipalKey string
+		Admission    intent.Receipt
+		ApprovalId   string
+		PrincipalKey string
 	}
 	readResolved struct {
 		Admission  intent.Receipt
@@ -1181,8 +1246,12 @@ type (
 		Required   wire.BrowserRequiredControls
 		Prompt     string
 	}
-	readWithdrawal struct{ Admission intent.Receipt }
-	readWithdrawn  struct{ Admission intent.Receipt }
+	readWithdrawal struct {
+		Admission intent.Receipt
+	}
+	readWithdrawn struct {
+		Admission intent.Receipt
+	}
 )
 
 func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*intent.Receipt, error) {
@@ -1191,8 +1260,15 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication),
-		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
+	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{
+		OperationID:  operation,
+		Publication:  mapping.PublicationFromWire(in.Publication),
+		SessionID:    in.SessionId,
+		TaskID:       in.TaskId,
+		TurnID:       in.TurnId,
+		WorkspaceIDs: in.WorkspaceIds,
+		Digest:       hex.EncodeToString(digest[:]),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1201,12 +1277,26 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 
 func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readintent.Confirmation) (*readApproved, error) {
 	seen := in.Observation
-	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{OperationID: operation, Receipt: in.Admission,
-		Confirmation: intentsvc.Confirmation{ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}})
+	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{
+		OperationID: operation,
+		Receipt:     in.Admission,
+		Confirmation: intentsvc.Confirmation{
+			ConfirmedPrincipalKey: in.ConfirmedPrincipalKey,
+			State:                 seen.State,
+			Source:                seen.Source,
+			PrincipalKey:          seen.PrincipalKey,
+			ObservedAtMillis:      seen.ObservedAtMillis,
+			ExpiresAtMillis:       seen.ExpiresAtMillis,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &readApproved{Admission: in.Admission, ApprovalId: out.Approved.ApprovalID, PrincipalKey: out.Approved.PrincipalKey}, nil
+	return &readApproved{
+		Admission:    in.Admission,
+		ApprovalId:   out.Approved.ApprovalID,
+		PrincipalKey: out.Approved.PrincipalKey,
+	}, nil
 }
 
 // resolveRead resolves as the read-only task does: the wire arrays mapped by
@@ -1217,33 +1307,61 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 		return nil, err
 	}
 	requested := in.Requested
-	resolver := intentsvc.Previews{Service: s.intents}.For(func() (peer.IntentCatalogue, error) {
+	resolver := intentsvc.Previews{Service: s.intents}.For(func() (peerport.IntentCatalogue, error) {
 		asked := &chatv1.ReadSubmit{}
-		shown, err := json.Marshal(map[string]any{"policy": in.Policy, "profiles": in.Profiles})
+		shown, err := json.Marshal(map[string]any{
+			"policy":   in.Policy,
+			"profiles": in.Profiles,
+		})
 		if err != nil {
 			return nil, err
 		}
 		if err := protojson.Unmarshal(shown, asked); err != nil {
 			return nil, err
 		}
-		var cmd read.SubmitCommand
-		err = turn.ConfigureRead(asked, &cmd)
+		var cmd readsvc.SubmitCommand
+		err = turnrpc.ConfigureRead(asked, &cmd)
 		if err != nil {
 			return nil, err
 		}
 		return readCatalogue{cmd.Policy, cmd.Profiles}, nil
 	},
 		func(intent.Capture) bool { return true })
-	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{OperationID: operation, Receipt: in.Admission, Digest: sha256.Sum256(raw),
-		Request: intent.Request{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, Mode: requested.Mode}})
+	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{
+		OperationID: operation,
+		Receipt:     in.Admission,
+		Digest:      sha256.Sum256(raw),
+		Request: intent.Request{
+			Harness: requested.Harness,
+			Model:   requested.Model,
+			Effort:  requested.Effort,
+			Mode:    requested.Mode,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
 	c := out.Capture
 	r := c.Resolution
-	return &readResolved{Admission: in.Admission, Selection: wire.BrowserSelection(wireReadSelection(c.Selection)),
-		Resolution: wire.BrowserResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: wireReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationId: r.TranslationID},
-		Required:   wire.BrowserRequiredControls{Model: c.Required.Model, Effort: c.Required.Effort, Mode: c.Required.Mode, Connector: c.Required.Connector}}, nil
+	return &readResolved{
+		Admission: in.Admission,
+		Selection: wire.BrowserSelection(wireReadSelection(c.Selection)),
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    r.RequestedAlias,
+			RequestedExecutor: r.RequestedExecutor,
+			RequestedEffort:   r.RequestedEffort,
+			RequestedMode:     r.RequestedMode,
+			Resolved:          wireReadSelection(r.Resolved),
+			ConfigSHA256:      r.ConfigSHA256,
+			TranslationId:     r.TranslationID,
+		},
+		Required: wire.BrowserRequiredControls{
+			Model:     c.Required.Model,
+			Effort:    c.Required.Effort,
+			Mode:      c.Required.Mode,
+			Connector: c.Required.Connector,
+		},
+	}, nil
 }
 
 type readCatalogue struct {
@@ -1252,39 +1370,108 @@ type readCatalogue struct {
 }
 
 func (c readCatalogue) Resolve(requested intent.Request, account string) (*intent.Capture, error) {
-	out, err := selectioncap.New().Resolve(c.policy, selection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
+	out, err := selectioncap.New().Resolve(c.policy, selection.ModelRequest{
+		Harness:       requested.Harness,
+		Model:         requested.Model,
+		Effort:        requested.Effort,
+		RequestedMode: requested.Mode,
+	}, c.profiles, account)
 	if err != nil {
 		return nil, err
 	}
 	r := out.Resolution
 	return &intent.Capture{Selection: intent.Selection(out.Selection),
-		Resolution: intent.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: intent.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID},
-		Required:   intent.Controls(out.Required)}, nil
+		Resolution: intent.Resolution{
+			RequestedAlias:    r.RequestedAlias,
+			RequestedExecutor: r.RequestedExecutor,
+			RequestedEffort:   r.RequestedEffort,
+			RequestedMode:     r.RequestedMode,
+			Resolved:          intent.Selection(r.Resolved),
+			ConfigSHA256:      r.ConfigSHA256,
+			TranslationID:     r.TranslationID,
+		},
+		Required: intent.Controls(out.Required)}, nil
 }
 
 func wireReadSelection(s intent.Selection) wire.BrowserSelection {
-	return wire.BrowserSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorId: s.ConnectorID, ConnectorGrantId: s.ConnectorGrantID}
+	return wire.BrowserSelection{
+		Provider:         s.Provider,
+		Alias:            s.Alias,
+		AccountId:        s.AccountID,
+		ModelId:          s.ModelID,
+		Effort:           s.Effort,
+		Mode:             s.Mode,
+		ToolsEnabled:     s.ToolsEnabled,
+		ConnectorId:      s.ConnectorID,
+		ConnectorGrantId: s.ConnectorGrantID,
+	}
 }
 
 func portReadSelection(s wire.BrowserSelection) intent.Selection {
-	return intent.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountId, ModelID: s.ModelId, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorId, ConnectorGrantID: s.ConnectorGrantId}
+	return intent.Selection{
+		Provider:         s.Provider,
+		Alias:            s.Alias,
+		AccountID:        s.AccountId,
+		ModelID:          s.ModelId,
+		Effort:           s.Effort,
+		Mode:             s.Mode,
+		ToolsEnabled:     s.ToolsEnabled,
+		ConnectorID:      s.ConnectorId,
+		ConnectorGrantID: s.ConnectorGrantId,
+	}
 }
 
 func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in readPromotion) (*wire.ChatHandle, error) {
 	r := in.Resolution
-	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{OperationID: operation, Receipt: in.Admission,
-		Promotion: intent.Promotion{Prompt: in.Prompt, Selection: portReadSelection(in.Selection),
-			Resolution: intent.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
-			Required:   intent.Controls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}}})
+	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{
+		OperationID: operation,
+		Receipt:     in.Admission,
+		Promotion: intent.Promotion{
+			Prompt:    in.Prompt,
+			Selection: portReadSelection(in.Selection),
+			Resolution: intent.Resolution{
+				RequestedAlias:    r.RequestedAlias,
+				RequestedExecutor: r.RequestedExecutor,
+				RequestedEffort:   r.RequestedEffort,
+				RequestedMode:     r.RequestedMode,
+				Resolved:          portReadSelection(r.Resolved),
+				ConfigSHA256:      r.ConfigSHA256,
+				TranslationID:     r.TranslationId,
+			},
+			Required: intent.Controls{
+				Model:     in.Required.Model,
+				Effort:    in.Required.Effort,
+				Mode:      in.Required.Mode,
+				Connector: in.Required.Connector,
+			},
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
 	b := out.Handle.Binding
-	return &wire.ChatHandle{HandleId: out.Handle.ID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
+	return &wire.ChatHandle{
+		HandleId: out.Handle.ID,
+		Binding: wire.ChatTurnBinding{
+			ProfileId:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+			OwnerId:           b.OwnerID,
+			SessionId:         b.SessionID,
+			TaskId:            b.TaskID,
+			TaskEpoch:         envelope.Decimal(b.TaskEpoch),
+			ParticipantId:     b.ParticipantID,
+			TurnId:            b.TurnID,
+			OperationId:       b.OperationID,
+			TurnGeneration:    envelope.Decimal(b.TurnGeneration),
+		},
+	}, nil
 }
 
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
-	if _, err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: operation, Receipt: in.Admission}); err != nil {
+	if _, err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{
+		OperationID: operation,
+		Receipt:     in.Admission,
+	}); err != nil {
 		return nil, err
 	}
 	return &readWithdrawn{Admission: in.Admission}, nil
@@ -1295,7 +1482,10 @@ func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in
 func readAccountOutcome(err error) (*envelope.Outcome, error) {
 	var refusal computerdomain.IntentRefusal
 	if errors.As(err, &refusal) {
-		return &envelope.Outcome{Status: "refused", Code: refusal.Error()}, nil
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   refusal.Error(),
+		}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -1303,13 +1493,13 @@ func readAccountOutcome(err error) (*envelope.Outcome, error) {
 	return &envelope.Outcome{Status: "ok"}, nil
 }
 
-func (s *ComputerIngress) setAccountClock(clock peer.IntentClock) {
+func (s *ComputerIngress) setAccountClock(clock peerport.IntentClock) {
 	s.approvals = clock
 }
 
-func (s *ComputerIngress) attachChat(t *testing.T, chat *lifecycle.Capability) {
+func (s *ComputerIngress) attachChat(t *testing.T, chat *lifecyclecap.Capability) {
 	t.Helper()
-	if err := intentsvc.Attach(s.intents, container.IntentChat(conversation.New(chat), nil)); err != nil {
+	if err := intentsvc.Attach(s.intents, container.IntentChat(conversationpeer.New(chat), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

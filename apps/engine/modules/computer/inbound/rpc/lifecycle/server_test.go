@@ -16,10 +16,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -28,7 +30,6 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 var (
@@ -51,16 +52,22 @@ func methodsOf(membership Membership) (map[string]envelope.Method, error) {
 // owners are what admits a connection. Without a lifetime there is no root to
 // admit to.
 type owners struct {
-	lifetime capability.LaunchRoot
-	fence    capability.ExecutionFence
+	lifetime capabilityport.LaunchRoot
+	fence    capabilityport.ExecutionFence
 	patience time.Duration
 }
 
 // Session ends with the test where the test does not end it.
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
-	methods, end := Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
+	methods, end := Sessions(func() *lifecyclesvc.Service {
+		return lifecyclesvc.New(lifecyclesvc.Deps{
+			Gate:     &sync.Mutex{},
+			Root:     o.lifetime,
+			Fence:    o.fence,
+			Timers:   clock.System{},
+			Patience: o.patience,
+		})
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end
@@ -133,7 +140,10 @@ func (p *product) confirm() error {
 }
 
 func (p *product) raise() error {
-	err := p.fence.Raise(ctx, fence.Operation{ID: "summary", Task: "task"})
+	err := p.fence.Raise(ctx, fence.Operation{
+		ID:   "summary",
+		Task: "task",
+	})
 	return err
 }
 
@@ -149,11 +159,13 @@ func (p *product) instances(t *testing.T) int {
 
 // connection is one connection over a shared effect whose calls can be held.
 type connection struct {
-	methods       map[string]envelope.Method
-	end           func()
-	calls, logged int
+	methods map[string]envelope.Method
+	end     func()
+	calls   int
+	logged  int
 	// held is closed by a test to let a held call return.
-	entered, held chan struct{}
+	entered chan struct{}
+	held    chan struct{}
 }
 
 func over(t *testing.T, from owners) *connection {
@@ -168,9 +180,12 @@ func over(t *testing.T, from owners) *connection {
 			}
 			return &envelope.Outcome{Status: "ok"}, nil
 		}},
-		"computer.process.start": {Concurrent: true, Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-			return &envelope.Outcome{Status: "ok"}, nil
-		}},
+		"computer.process.start": {
+			Concurrent: true,
+			Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+				return &envelope.Outcome{Status: "ok"}, nil
+			},
+		},
 		"operation.log.append": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 			c.logged++
 			return &envelope.Outcome{Status: "ok"}, nil
@@ -181,7 +196,10 @@ func over(t *testing.T, from owners) *connection {
 }
 
 func (p *product) owners() owners {
-	return owners{lifetime: p.lifetime, fence: p.fence}
+	return owners{
+		lifetime: p.lifetime,
+		fence:    p.fence,
+	}
 }
 
 func (p *product) connect(t *testing.T) *connection {
@@ -197,7 +215,11 @@ func (c *connection) call(t *testing.T, name, operation string, body any) string
 		t.Error(err)
 		return ""
 	}
-	out, err := c.methods[name].Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: raw})
+	out, err := c.methods[name].Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        raw,
+	})
 	if err != nil || out == nil {
 		t.Errorf("%s: %v", name, err)
 		return ""
@@ -254,16 +276,16 @@ func (a *asked) ask(command any) error {
 	return a.err
 }
 
-func (a *asked) Admit(_ context.Context, c lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error) {
-	return &lifecycle.AdmitResult{}, a.ask(c)
+func (a *asked) Admit(_ context.Context, c lifecyclesvc.AdmitCommand) (*lifecyclesvc.AdmitResult, error) {
+	return &lifecyclesvc.AdmitResult{}, a.ask(c)
 }
 
-func (a *asked) Depart(_ context.Context, c lifecycle.DepartCommand) (*lifecycle.DepartResult, error) {
-	return &lifecycle.DepartResult{}, a.ask(c)
+func (a *asked) Depart(_ context.Context, c lifecyclesvc.DepartCommand) (*lifecyclesvc.DepartResult, error) {
+	return &lifecyclesvc.DepartResult{}, a.ask(c)
 }
 
-func (a *asked) Watch(_ context.Context, q lifecycle.WatchQuery) (*lifecycle.WatchResult, error) {
-	return &lifecycle.WatchResult{Stopping: a.stands}, a.ask(q)
+func (a *asked) Watch(_ context.Context, q lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error) {
+	return &lifecyclesvc.WatchResult{Stopping: a.stands}, a.ask(q)
 }
 
 func served(t *testing.T, membership Membership) map[string]envelope.Method {
@@ -298,17 +320,21 @@ func TestTheMethodsKeepTheirNamesAndClasses(t *testing.T) {
 // Every answer is spelled as it always was.
 func TestTheAnswersKeepTheirJSON(t *testing.T) {
 	for _, row := range []struct {
-		name, want string
-		stands     bool
-		command    any
+		name    string
+		want    string
+		stands  bool
+		command any
 	}{
-		{"computer.member.join", `{}`, false, lifecycle.AdmitCommand{Digest: a}},
-		{"computer.member.leave", `{}`, false, lifecycle.DepartCommand{EffectsUnresolved: true}},
-		{"computer.member.observe", `{"stopping":false}`, false, lifecycle.WatchQuery{}},
-		{"computer.member.observe", `{"stopping":true}`, true, lifecycle.WatchQuery{}},
+		{"computer.member.join", `{}`, false, lifecyclesvc.AdmitCommand{Digest: a}},
+		{"computer.member.leave", `{}`, false, lifecyclesvc.DepartCommand{EffectsUnresolved: true}},
+		{"computer.member.observe", `{"stopping":false}`, false, lifecyclesvc.WatchQuery{}},
+		{"computer.member.observe", `{"stopping":true}`, true, lifecyclesvc.WatchQuery{}},
 	} {
 		member := &asked{stands: row.stands}
-		out, err := served(t, member)[row.name].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte(bodies[row.name])})
+		out, err := served(t, member)[row.name].Handle(ctx, envelope.Request{
+			RequestID: "request",
+			Body:      []byte(bodies[row.name]),
+		})
 		if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != row.want || member.command != row.command {
 			t.Error(row.name, out, err, member.command)
 		}
@@ -357,7 +383,10 @@ func TestADepartureIsServedAfterItsCallerIsGone(t *testing.T) {
 	expect(t, c.join(t, a), "ok")
 	gone, leave := context.WithCancel(ctx)
 	leave()
-	out, err := c.methods["computer.member.leave"].Handle(gone, envelope.Request{RequestID: "request", Body: []byte(`{"effectsUnresolved":false}`)})
+	out, err := c.methods["computer.member.leave"].Handle(gone, envelope.Request{
+		RequestID: "request",
+		Body:      []byte(`{"effectsUnresolved":false}`),
+	})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}

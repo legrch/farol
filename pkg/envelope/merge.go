@@ -4,7 +4,9 @@ import "context"
 
 // MethodConflictError names the first method that two merged sets both
 // register. Merge never lets a later set replace an earlier handler.
-type MethodConflictError struct{ Name string }
+type MethodConflictError struct {
+	Name string
+}
 
 func (e *MethodConflictError) Error() string {
 	return "desktop method registered twice: " + e.Name

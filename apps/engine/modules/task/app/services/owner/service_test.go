@@ -9,9 +9,9 @@ import (
 	"time"
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -21,42 +21,64 @@ import (
 // engine is one run of the fixture with the ports the service is composed over.
 type engine struct {
 	*handofffixture.Engine
-	parts capability.HandoffParts
+	parts capabilityport.HandoffParts
 }
 
 // composed takes the ports of a run of the fixture.
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
 	return &engine{Engine: run,
-		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Projects: run.Agency, Effects: run.Effects}}
+		parts: capabilityport.HandoffParts{
+			Origin:      run.Grant.Origin,
+			Journal:     run.Records,
+			Lifetime:    run.Served,
+			Access:      run.Access,
+			Observation: run.Observation,
+			Projects:    run.Agency,
+			Effects:     run.Effects,
+		}}
 }
 
 func start(t *testing.T) *engine   { t.Helper(); return composed(handofffixture.Start(t)) }
 func (e *engine) restart() *engine { e.T.Helper(); return composed(e.Engine.Restart()) }
 
 // serving is the service of the owner over the given ports.
-func serving(e *engine, parts *capability.HandoffParts, ways capability.HandoffOwners) *Service {
-	return New(Deps{Run: &handofffixture.Run{Parts: parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
+func serving(e *engine, parts *capabilityport.HandoffParts, ways capabilityport.HandoffOwners) *Service {
+	return New(Deps{
+		Run:    &handofffixture.Run{Parts: parts},
+		Ways:   ways,
+		Budget: handofffixture.Deadlines(),
+		Clock:  e,
+	})
 }
 
-func (e *engine) owner(ways capability.HandoffOwners) *Service { return serving(e, &e.parts, ways) }
+func (e *engine) owner(ways capabilityport.HandoffOwners) *Service { return serving(e, &e.parts, ways) }
 
 // switchedOff takes everything from the connector: no right and no route.
 func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 
 // connector is the connector's service of the same run, over a slot that may ask
 // everything: it makes the tasks an owner is told of.
-func (e *engine) connector() *handoff.Service {
+func (e *engine) connector() *handoffsvc.Service {
 	return e.slotFor(task.ChatGPT)
 }
 
-func (e *engine) slotFor(client task.Client) *handoff.Service {
+func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 	end := time.Now().Add(time.Hour)
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return end, handofffixture.Allowed, nil
 	}
-	return handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
-		Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+	return handoffsvc.New(handoffsvc.Deps{
+		Rights: task.HandoffRights{
+			See:     true,
+			Create:  true,
+			Control: true,
+		},
+		Run:       &handofffixture.Run{Parts: &e.parts},
+		Grants:    e.Saved,
+		Budget:    handofffixture.Deadlines(),
+		Revisions: e,
+		Clock:     e,
 		// The engine's clock stands still, so a look ends after its share of it.
 		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
 			if until.Equal(end) {
@@ -64,17 +86,29 @@ func (e *engine) slotFor(client task.Client) *handoff.Service {
 			}
 			return e.Within(ctx, until)
 		},
-		Slot: capability.HandoffSlot{Client: client, Read: lease, Write: lease, Published: handofffixture.Allowed,
+		Slot: capabilityport.HandoffSlot{
+			Client:    client,
+			Read:      lease,
+			Write:     lease,
+			Published: handofffixture.Allowed,
 			Project: func(ctx context.Context, project publication.AgentProject) (bool, error) {
 				return e.Project(ctx, project)
 			},
 			Stopped: func(context.Context) func(context.Context) bool {
 				return func(context.Context) bool { return false }
-			}}})
+			},
+		},
+	})
 }
 
-func creating(operation string) handoff.CreateCommand {
-	return handoff.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
+func creating(operation string) handoffsvc.CreateCommand {
+	return handoffsvc.CreateCommand{
+		OperationID:      operation,
+		DeadlineMillis:   deadline(),
+		ProjectID:        handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()),
+		ExpectedRevision: handofffixture.Head,
+		Message:          "do the work",
+	}
 }
 
 func (e *engine) created(operation string) string {
@@ -87,27 +121,42 @@ func (e *engine) created(operation string) string {
 	if e.Codex.Sent() == before {
 		return out.TaskID
 	}
-	if err := e.Codex.Report(operation, task.ExecutionEvent{EventID: "tool", Kind: task.ToolStarted, ItemID: "item"}); err != nil {
+	if err := e.Codex.Report(operation, task.ExecutionEvent{
+		EventID: "tool",
+		Kind:    task.ToolStarted,
+		ItemID:  "item",
+	}); err != nil {
 		e.T.Fatal("the running turn lost its connection", err)
 	}
 	return out.TaskID
 }
 
-func (e *engine) status(taskID string) *handoff.StatusResult {
+func (e *engine) status(taskID string) *handoffsvc.StatusResult {
 	e.T.Helper()
-	out, err := e.connector().Status(context.Background(), handoff.StatusCommand{TaskID: taskID})
+	out, err := e.connector().Status(context.Background(), handoffsvc.StatusCommand{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}
 	return out
 }
 
-func following(taskID, dispatchID, operation string) handoff.MessageCommand {
-	return handoff.MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+func following(taskID, dispatchID, operation string) handoffsvc.MessageCommand {
+	return handoffsvc.MessageCommand{
+		OperationID:    operation,
+		DeadlineMillis: deadline(),
+		TaskID:         taskID,
+		DispatchID:     dispatchID,
+		Message:        "and this",
+	}
 }
 
-func stopping(taskID, dispatchID, operation string) handoff.StopCommand {
-	return handoff.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
+func stopping(taskID, dispatchID, operation string) handoffsvc.StopCommand {
+	return handoffsvc.StopCommand{
+		OperationID:    operation,
+		DeadlineMillis: deadline(),
+		TaskID:         taskID,
+		DispatchID:     dispatchID,
+	}
 }
 
 // rowsOf is the rows of the owner's list.
@@ -120,7 +169,12 @@ func rowsOf(ctx context.Context, o *Service) ([]Row, error) {
 }
 
 func pressing(taskID, operation string) StopCommand {
-	return StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: "op"}
+	return StopCommand{
+		OperationID:    operation,
+		DeadlineMillis: deadline(),
+		TaskID:         taskID,
+		DispatchID:     "op",
+	}
 }
 
 const named = "t-0123456789abcdef01234567"
@@ -134,18 +188,30 @@ type wall struct{}
 func (wall) Now() time.Time { return time.Now() }
 
 func press() StopCommand {
-	return StopCommand{OperationID: "press", TaskID: named, DispatchID: "dispatch", DeadlineMillis: deadline()}
+	return StopCommand{
+		OperationID:    "press",
+		TaskID:         named,
+		DispatchID:     "dispatch",
+		DeadlineMillis: deadline(),
+	}
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := start(t)
-	whole := Deps{Run: &handofffixture.Run{Parts: &e.parts}, Ways: &handofffixture.OwnerWay{E: e.Engine}, Budget: handofffixture.Deadlines(), Clock: e}
+	whole := Deps{
+		Run:    &handofffixture.Run{Parts: &e.parts},
+		Ways:   &handofffixture.OwnerWay{E: e.Engine},
+		Budget: handofffixture.Deadlines(),
+		Clock:  e,
+	}
 	if New(whole) == nil {
 		t.Fatal("not composed")
 	}
 	for name, without := range map[string]func(*Deps){
-		"run": func(d *Deps) { d.Run = nil }, "ways": func(d *Deps) { d.Ways = nil },
-		"budget": func(d *Deps) { d.Budget = nil }, "clock": func(d *Deps) { d.Clock = nil },
+		"run":    func(d *Deps) { d.Run = nil },
+		"ways":   func(d *Deps) { d.Ways = nil },
+		"budget": func(d *Deps) { d.Budget = nil },
+		"clock":  func(d *Deps) { d.Clock = nil },
 	} {
 		d := whole
 		without(&d)
@@ -157,7 +223,14 @@ func TestNewNeedsEveryPort(t *testing.T) {
 
 // The owner has their operations whatever the connector is granted.
 func TestTheOwnerNeedsNoRight(t *testing.T) {
-	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+	for name, rights := range map[string]task.HandoffRights{
+		"off": {},
+		"see": {See: true},
+		"control": {
+			See:     true,
+			Control: true,
+		},
+	} {
 		s := ownedOver(t, rights, &handofffixture.OwnerWay{})
 		if rows, err := rowsOf(context.Background(), s.Service); err != nil || len(rows) != 0 {
 			t.Fatal(name, rows, err)
@@ -171,25 +244,25 @@ func TestTheOwnerNeedsNoRight(t *testing.T) {
 
 // told is the journal and the effects of the parts, with what a test put there.
 type told struct {
-	capability.ProfileJournal
-	capability.HandoffEffects
-	rows    []repo.ProfileTask
-	stopped capability.HandoffStopped
+	capabilityport.ProfileJournal
+	capabilityport.HandoffEffects
+	rows    []repoport.ProfileTask
+	stopped capabilityport.HandoffStopped
 	err     error
-	stops   []capability.HandoffEffect
+	stops   []capabilityport.HandoffEffect
 	// bounded says whether a stop came with a deadline.
 	bounded bool
 }
 
-func (o *told) List(context.Context) ([]repo.ProfileTask, error) { return o.rows, o.err }
+func (o *told) List(context.Context) ([]repoport.ProfileTask, error) { return o.rows, o.err }
 
-func (o *told) Read(context.Context, string) (*repo.Snapshot, error) {
-	return &repo.Snapshot{Task: o.rows[0].Snapshot.Task}, nil
+func (o *told) Read(context.Context, string) (*repoport.Snapshot, error) {
+	return &repoport.Snapshot{Task: o.rows[0].Snapshot.Task}, nil
 }
 
-func (o *told) Lookup(context.Context, string) (*repo.OperationRecord, error) { return nil, nil }
+func (o *told) Lookup(context.Context, string) (*repoport.OperationRecord, error) { return nil, nil }
 
-func (o *told) Stop(ctx context.Context, _ capability.HandoffParty, c capability.HandoffEffect) (capability.HandoffStopped, error) {
+func (o *told) Stop(ctx context.Context, _ capabilityport.HandoffParty, c capabilityport.HandoffEffect) (capabilityport.HandoffStopped, error) {
 	o.stops = append(o.stops, c)
 	_, o.bounded = ctx.Deadline()
 	return o.stopped, o.err
@@ -197,8 +270,16 @@ func (o *told) Stop(ctx context.Context, _ capability.HandoffParty, c capability
 
 func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 	e := start(t)
-	found := repo.ProfileTask{Snapshot: repo.Snapshot{Task: restored(t, task.Stored{Admission: owners(named), ID: named, Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: task.Unknown}})}}
-	op := &told{rows: []repo.ProfileTask{found}, stopped: capability.HandoffStopped{Receipt: task.Receipt{State: task.Uncertain}}}
+	found := repoport.ProfileTask{Snapshot: repoport.Snapshot{Task: restored(t, task.Stored{
+		Admission: owners(named),
+		ID:        named,
+		Binding:   e.Grant.Selection.Binding(),
+		Run:       task.Run{Lifecycle: task.Unknown},
+	})}}
+	op := &told{
+		rows:    []repoport.ProfileTask{found},
+		stopped: capabilityport.HandoffStopped{Receipt: task.Receipt{State: task.Uncertain}},
+	}
 	parts := e.parts
 	parts.Journal, parts.Effects = op, op
 	s := serving(e, &parts, &handofffixture.OwnerWay{E: e.Engine})
@@ -207,8 +288,17 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 	}
 	asked := press()
 	out, err := s.Stop(context.Background(), asked)
-	want := StopResult{TaskID: named, Requested: true, Receipt: op.stopped.Receipt}
-	effect := capability.HandoffEffect{Action: task.Cancel, OperationID: asked.OperationID, TaskID: asked.TaskID, DispatchID: asked.DispatchID}
+	want := StopResult{
+		TaskID:    named,
+		Requested: true,
+		Receipt:   op.stopped.Receipt,
+	}
+	effect := capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: asked.OperationID,
+		TaskID:      asked.TaskID,
+		DispatchID:  asked.DispatchID,
+	}
 	if err != nil || *out != want || !op.bounded || len(op.stops) != 1 || op.stops[0] != effect {
 		t.Fatal(out, err, op.stops)
 	}
@@ -268,25 +358,37 @@ type running struct {
 	retired  atomic.Int32
 }
 
-func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffOwners) *running {
+func ownedOver(t *testing.T, rights task.HandoffRights, ways capabilityport.HandoffOwners) *running {
 	t.Helper()
 	e := handofffixture.Start(t)
 	s := &running{}
-	s.lifetime = handoffcap.New(handoffcap.Deps{Rights: rights, Clock: wall{}, WithDeadline: context.WithDeadline,
-		Open: func(func()) (capability.HandoffParts, error) {
+	s.lifetime = handoffcap.New(handoffcap.Deps{
+		Rights:       rights,
+		Clock:        wall{},
+		WithDeadline: context.WithDeadline,
+		Open: func(func()) (capabilityport.HandoffParts, error) {
 			s.opens++
 			if s.opening != nil {
-				return capability.HandoffParts{}, s.opening
+				return capabilityport.HandoffParts{}, s.opening
 			}
 			return e.Ports(e.Saved, func() {}), nil
 		},
-		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
+		WithTimeout: context.WithTimeout,
+		Agents:      idle,
+		Daemon:      idle,
+		Discovery:   idle,
 		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
 			s.retired.Add(1)
 			join(ctx)
 			return nil
-		}})
-	s.Service = New(Deps{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
+		},
+	})
+	s.Service = New(Deps{
+		Run:    s.lifetime,
+		Ways:   ways,
+		Budget: handofffixture.Deadlines(),
+		Clock:  wall{},
+	})
 	return s
 }
 
@@ -305,12 +407,28 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }
 
 // owners is a closed admission of the owner of these tests.
 func owners(taskID string) task.ExecutionAdmission {
-	return task.ExecutionAdmission{Binding: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: taskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, State: task.AdmissionClosed}
+	return task.ExecutionAdmission{
+		Binding: task.AdmissionBinding{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        taskID,
+			TaskEpoch:     1,
+			ParticipantID: "participant",
+			TurnID:        "farol-turn",
+		},
+		State: task.AdmissionClosed,
+	}
 }

@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (f *faults) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, bool, error) {
+func (f *faults) Admission(ctx context.Context, exclusive bool) (repoport.FenceLock, bool, error) {
 	lock, busy, err := f.Repo.Admission(ctx, exclusive)
 	if lock != nil && f.admission != nil {
 		lock = broken{lock, f.admission}

@@ -30,7 +30,11 @@ func (c *Capability) Check(ctx context.Context, runtime string) (*tunnel.Check, 
 	}
 	answer.State = c.Snapshot()
 	answer.Ready, answer.Verdict = sampled(answer.State, runtime, ready)
-	sample := connector.HealthSample{Runtime: runtime, Seen: seen(answer.State), Ready: answer.Ready}
+	sample := connector.HealthSample{
+		Runtime: runtime,
+		Seen:    seen(answer.State),
+		Ready:   answer.Ready,
+	}
 	if answer.Polling != nil {
 		sample.Polled = answer.Polling.RuntimeGeneration
 	}
@@ -39,7 +43,10 @@ func (c *Capability) Check(ctx context.Context, runtime string) (*tunnel.Check, 
 		return nil, err
 	}
 	if judged.Refused != "" {
-		return &tunnel.Check{Refused: judged.Refused, Evidence: judged.Evidence}, nil
+		return &tunnel.Check{
+			Refused:  judged.Refused,
+			Evidence: judged.Evidence,
+		}, nil
 	}
 	answer.Evidence = judged.Evidence
 	return &answer, nil

@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -49,7 +49,7 @@ func (s *Repo) updateApproval(ctx context.Context, revision uint64, value author
 	}
 	return s.commitWithPublication(ctx, n, withPublication)
 }
-func (s *Repo) Admit(ctx context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
+func (s *Repo) Admit(ctx context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, params.Revision)

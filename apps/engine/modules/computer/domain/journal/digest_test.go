@@ -12,8 +12,14 @@ import (
 // else is, U+2028 and <>& included.
 func TestDigestsHashTheDesktopText(t *testing.T) {
 	command := document.New(
-		document.Pair{Key: "kind", Value: "computer.rename"},
-		document.Pair{Key: "name", Value: "a \"b\" <c>&\u2028\n\x01 ж 😀"},
+		document.Pair{
+			Key:   "kind",
+			Value: "computer.rename",
+		},
+		document.Pair{
+			Key:   "name",
+			Value: "a \"b\" <c>&\u2028\n\x01 ж 😀",
+		},
 	)
 	sum := func(text string) string {
 		s := sha256.Sum256([]byte(text))

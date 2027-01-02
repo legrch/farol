@@ -14,7 +14,10 @@ func pending(t *testing.T, s *Repo) (*flight, Publication) {
 	f := admit(t, s, asked).validated("checkpoint-1", 1000)
 	source := original(asked)
 	return f, Publication{f.checkpoint, Expected{
-		Source: source, SourceSHA256: Digest(originalValue(source)), SourceEpoch: 1, Policy: Policy{s.limits},
+		Source:       source,
+		SourceSHA256: Digest(originalValue(source)),
+		SourceEpoch:  1,
+		Policy:       Policy{s.limits},
 	}}
 }
 

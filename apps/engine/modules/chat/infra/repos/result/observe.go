@@ -15,12 +15,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // No mutable owner, fsync, repair, fence publication or retirement path reaches
@@ -44,7 +45,12 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if canonical != root.Path {
 		return nil, Refused
 	}
-	d := &resultDisk{root: root, rootFD: -1, dir: -1, claim: -1}
+	d := &resultDisk{
+		root:   root,
+		rootFD: -1,
+		dir:    -1,
+		claim:  -1,
+	}
 	retained := false
 	defer func() {
 		if !retained && d.close() != nil {
@@ -68,7 +74,11 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if err != nil || !descriptor.Private(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return nil, Refused
 	}
-	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
+	d.childIdentity = journal.Root{
+		Device:   uint64(d.dirMeta.Dev),
+		Inode:    uint64(d.dirMeta.Ino),
+		OwnerUID: d.dirMeta.Uid,
+	}
 	if !validRoots(root.Identity, d.childIdentity) || d.checkRoots(true) != nil {
 		return nil, Refused
 	}
@@ -100,7 +110,10 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if !bytes.Equal(raw, expected) {
 		return nil, Refused
 	}
-	a := &archiveDisk{d: d, claim: raw}
+	a := &archiveDisk{
+		d:     d,
+		claim: raw,
+	}
 	err = unix.Fstatat(d.dir, resultUnknown, &a.unknownMeta, unix.AT_SYMLINK_NOFOLLOW)
 	if err == nil {
 		a.unknown = true
@@ -187,7 +200,7 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 	return raw, nil
 }
 
-func (a *archiveDisk) record(ctx context.Context, key string) (*repo.ArchivedReply, string, error) {
+func (a *archiveDisk) record(ctx context.Context, key string) (*repoport.ArchivedReply, string, error) {
 	raw, err := archiveFile(ctx, a.d, key+".attempt", journal.MaxResultRecordBytes)
 	if err != nil {
 		return nil, "", err
@@ -208,13 +221,27 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*repo.ArchivedRep
 	if !utf8.Valid(q.Payload) {
 		return nil, q.Binding.OwnerID, nil
 	}
-	return &repo.ArchivedReply{Summary: repo.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: sum}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
+	return &repoport.ArchivedReply{
+		Summary: repoport.ArchiveSummary{
+			Key:               key,
+			ProfileID:         q.Binding.ProfileID,
+			OwnerID:           q.Binding.OwnerID,
+			BackendGeneration: q.Binding.BackendGeneration,
+			OperationID:       q.Binding.OperationID,
+			ResultID:          q.Result.ID,
+			ConversationID:    q.Conversation.ProviderConversationID,
+			RecordedOutcome:   string(q.Result.Outcome),
+			Bytes:             len(q.Payload),
+			Digest:            sum,
+		},
+		Text: string(q.Payload),
+	}, q.Binding.OwnerID, nil
 }
 
 // A visitor streams qualified metadata to the retired namespace projection.
 // It never escapes the original read-only claim or exposes unverified text.
 // The answer says whether the namespace holds anything it could not show.
-func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func(repo.ArchiveSummary) error) (unresolved bool, err error) {
+func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func(repoport.ArchiveSummary) error) (unresolved bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
@@ -301,7 +328,7 @@ func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func
 	return unresolved, nil
 }
 
-func (a *Archive) readArchive(ctx context.Context, selection repo.ArchiveReadSelection) (result *repo.ArchivedReply, err error) {
+func (a *Archive) readArchive(ctx context.Context, selection repoport.ArchiveReadSelection) (result *repoport.ArchivedReply, err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)

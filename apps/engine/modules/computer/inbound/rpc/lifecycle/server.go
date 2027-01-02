@@ -12,24 +12,27 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/netgex/rpc"
+
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Membership is that of the server's connection.
 type Membership interface {
-	Admit(context.Context, lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error)
-	Depart(context.Context, lifecycle.DepartCommand) (*lifecycle.DepartResult, error)
-	Watch(context.Context, lifecycle.WatchQuery) (*lifecycle.WatchResult, error)
+	Admit(context.Context, lifecyclesvc.AdmitCommand) (*lifecyclesvc.AdmitResult, error)
+	Depart(context.Context, lifecyclesvc.DepartCommand) (*lifecyclesvc.DepartResult, error)
+	Watch(context.Context, lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error)
 }
 
-var _ Membership = (*lifecycle.Service)(nil)
+var _ Membership = (*lifecyclesvc.Service)(nil)
 
 // Server holds the membership of one connection.
-type Server struct{ membership Membership }
+type Server struct {
+	membership Membership
+}
 
 // New returns the server of the connection that has membership.
 func New(membership Membership) *Server {

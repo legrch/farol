@@ -24,17 +24,21 @@ const filesystemPendingName = "journal.pending"
 const filesystemNextName = "journal.next"
 
 type filesystemLockRecord struct {
-	ProfileID     string
-	Version       uint8
-	Device, Inode uint64
-	UID           uint32
+	ProfileID string
+	Version   uint8
+	Device    uint64
+	Inode     uint64
+	UID       uint32
 }
 type filesystemNative struct {
-	root            FilesystemRoot
-	directory, lock *os.File
-	uid             uint32
-	lockStat, last  unix.Stat_t
-	hasLast, closed bool
+	root      FilesystemRoot
+	directory *os.File
+	lock      *os.File
+	uid       uint32
+	lockStat  unix.Stat_t
+	last      unix.Stat_t
+	hasLast   bool
+	closed    bool
 }
 
 // peekImage reads the published image of the root without the lease: the writer
@@ -50,7 +54,10 @@ func peekImage(root FilesystemRoot) ([]byte, error) {
 	if unix.Fstat(fd, &held) != nil || uint64(held.Dev) != root.Device || uint64(held.Ino) != root.Inode {
 		return nil, domain.ErrUnavailable
 	}
-	n := filesystemNative{uid: uint32(os.Geteuid()), directory: directory}
+	n := filesystemNative{
+		uid:       uint32(os.Geteuid()),
+		directory: directory,
+	}
 	fd, err = unix.Openat(int(directory.Fd()), filesystemImageName, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, domain.ErrUnavailable
@@ -76,7 +83,11 @@ func openFilesystemStorage(root FilesystemRoot) (filesystemStorage, error) {
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
-	n := &filesystemNative{root: root, directory: os.NewFile(uintptr(fd), "task-journal-root"), uid: uint32(os.Geteuid())}
+	n := &filesystemNative{
+		root:      root,
+		directory: os.NewFile(uintptr(fd), "task-journal-root"),
+		uid:       uint32(os.Geteuid()),
+	}
 	fail := func(cause error) (filesystemStorage, error) {
 		if n.Close() != nil {
 			return nil, domain.ErrUnknown

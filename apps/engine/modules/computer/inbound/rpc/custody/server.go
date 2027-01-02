@@ -11,26 +11,27 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/netgex/rpc"
+
+	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Server holds the one owner of the key.
 type Server struct {
-	custody *custody.Capability
+	custody *custodycap.Capability
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
 }
 
 // New returns the server over custody, whose answers carry what state reads.
-func New(custodyCapability *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+func New(custodyCapability *custodycap.Capability, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
 	return &Server{custodyCapability, state}
 }
 
@@ -57,15 +58,22 @@ func call[Body any]() invocation.Call[Body, *computerv1.CustodyAnswer] {
 	}
 }
 
-var statuses = map[connector.RecordStatus]string{connector.RecordDone: "done", connector.RecordRefused: "refused", connector.RecordUnknown: "unknown"}
+var statuses = map[connector.RecordStatus]string{
+	connector.RecordDone:    "done",
+	connector.RecordRefused: "refused",
+	connector.RecordUnknown: "unknown",
+}
 
 // answered is one answer of the owner with the settings; a method adds what only it answers.
-func (s *Server) answered(ctx context.Context, answer capability.KeyAnswer) (*computerv1.CustodyAnswer, error) {
+func (s *Server) answered(ctx context.Context, answer capabilityport.KeyAnswer) (*computerv1.CustodyAnswer, error) {
 	state, err := s.state(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.CustodyAnswer{Status: statuses[answer.Status], State: state}
+	out := &computerv1.CustodyAnswer{
+		Status: statuses[answer.Status],
+		State:  state,
+	}
 	if answer.Code != "" {
 		out.Code = &answer.Code
 	}

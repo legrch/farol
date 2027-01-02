@@ -8,23 +8,34 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type Binding struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
-	TaskEpoch                                                uint64
-	ParticipantID, TurnID, OperationID                       string
-	TurnGeneration                                           uint64
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	SessionID         string
+	TaskID            string
+	TaskEpoch         uint64
+	ParticipantID     string
+	TurnID            string
+	OperationID       string
+	TurnGeneration    uint64
 }
 type Selection struct {
-	Provider, Alias, AccountID, ModelID, Effort string
-	Mode                                        string
-	ToolsEnabled                                bool
-	ConnectorID, ConnectorGrantID               string
+	Provider         string
+	Alias            string
+	AccountID        string
+	ModelID          string
+	Effort           string
+	Mode             string
+	ToolsEnabled     bool
+	ConnectorID      string
+	ConnectorGrantID string
 }
 type Input struct {
 	Required   RequiredControls
@@ -69,12 +80,18 @@ func failure(err error) error {
 
 // conversations is what the facade asks of the lifecycle owner: the port of its
 // read intents.
-type conversations interface{ capability.ReadTurns }
+type conversations interface {
+	capabilityport.ReadTurns
+}
 
 // Server is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
-type Server struct{ service conversations }
-type Handle struct{ current capability.StagedTurn }
+type Server struct {
+	service conversations
+}
+type Handle struct {
+	current capabilityport.StagedTurn
+}
 
 // New captures the owner. An absent owner, also a nil pointer in the port,
 // refuses every operation itself.
@@ -83,16 +100,54 @@ func New(service conversations) *Server {
 }
 
 func toInput(i Input) conversation.Input {
-	return conversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
+	return conversation.Input{
+		Required:   toRequired(i.Required),
+		Binding:    toBinding(i.Binding),
+		Selection:  toSelection(i.Selection),
+		Resolution: toResolution(i.Resolution),
+		Prompt:     i.Prompt,
+	}
 }
 func toBinding(b Binding) turn.TurnBinding {
-	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+	return turn.TurnBinding{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+		TaskID:            b.TaskID,
+		TaskEpoch:         b.TaskEpoch,
+		ParticipantID:     b.ParticipantID,
+		TurnID:            b.TurnID,
+		OperationID:       b.OperationID,
+		TurnGeneration:    b.TurnGeneration,
+	}
 }
 func fromBinding(b turn.TurnBinding) Binding {
-	return Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+	return Binding{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+		TaskID:            b.TaskID,
+		TaskEpoch:         b.TaskEpoch,
+		ParticipantID:     b.ParticipantID,
+		TurnID:            b.TurnID,
+		OperationID:       b.OperationID,
+		TurnGeneration:    b.TurnGeneration,
+	}
 }
 func toSelection(s Selection) selection.Selection {
-	return selection.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
+	return selection.Selection{
+		Provider:         s.Provider,
+		Alias:            s.Alias,
+		AccountID:        s.AccountID,
+		ModelID:          s.ModelID,
+		Effort:           s.Effort,
+		Mode:             s.Mode,
+		ToolsEnabled:     s.ToolsEnabled,
+		ConnectorID:      s.ConnectorID,
+		ConnectorGrantID: s.ConnectorGrantID,
+	}
 }
 
 // Busy is the Failure with which StageReadIntent and Confirm say that work in
@@ -111,17 +166,39 @@ func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
 }
 
 type ModelResolution struct {
-	RequestedAlias, RequestedExecutor, RequestedEffort, RequestedMode string
-	Resolved                                                          Selection
-	ConfigSHA256, TranslationID                                       string
+	RequestedAlias    string
+	RequestedExecutor string
+	RequestedEffort   string
+	RequestedMode     string
+	Resolved          Selection
+	ConfigSHA256      string
+	TranslationID     string
 }
 
 func toResolution(r ModelResolution) selection.ModelResolution {
-	return selection.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: toSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+	return selection.ModelResolution{
+		RequestedAlias:    r.RequestedAlias,
+		RequestedExecutor: r.RequestedExecutor,
+		RequestedEffort:   r.RequestedEffort,
+		RequestedMode:     r.RequestedMode,
+		Resolved:          toSelection(r.Resolved),
+		ConfigSHA256:      r.ConfigSHA256,
+		TranslationID:     r.TranslationID,
+	}
 }
 
-type RequiredControls struct{ Model, Effort, Mode, Connector bool }
+type RequiredControls struct {
+	Model     bool
+	Effort    bool
+	Mode      bool
+	Connector bool
+}
 
 func toRequired(v RequiredControls) selection.RequiredControls {
-	return selection.RequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
+	return selection.RequiredControls{
+		Model:     v.Model,
+		Effort:    v.Effort,
+		Mode:      v.Mode,
+		Connector: v.Connector,
+	}
 }

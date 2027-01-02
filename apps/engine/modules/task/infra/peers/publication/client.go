@@ -7,19 +7,19 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/snapshot"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	snapshotpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/snapshot"
 )
 
-type reader = snapshot.Client
+type reader = snapshotpeer.Client
 
 // contract is Computer's published publication of one root. Its one value per
 // root is comparable and names that root.
 type contract interface {
-	Identity(context.Context) (publication.Identity, bool)
-	WithCurrent(context.Context, func(publication.Current) error) error
+	Identity(context.Context) (publicationpeer.Identity, bool)
+	WithCurrent(context.Context, func(publicationpeer.Current) error) error
 }
 
 // Client is Task's view of one Computer publication. Every answer is read
@@ -32,18 +32,28 @@ type Client struct {
 // New views published. Computer's contract of a missing root is nil and refuses
 // every call, and so does no contract at all. valid is the identifier rule of a read's host.
 func New(published contract, valid func(string) bool) Client {
-	return Client{published: published, reader: snapshot.New(published, valid, selectedRoute)}
+	return Client{
+		published: published,
+		reader:    snapshotpeer.New(published, valid, selectedRoute),
+	}
 }
 
-func readable(held publication.Current, selected bool) error {
-	return task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
-		Selected: selected, Fence: held.Fence, Revision: held.Revision})
+func readable(held publicationpeer.Current, selected bool) error {
+	return task.Readable(task.Visit{
+		Unknown:     held.Unknown,
+		Exhausted:   held.Exhausted,
+		Withdrawing: held.Withdrawing,
+		Published:   held.Published,
+		Selected:    selected,
+		Fence:       held.Fence,
+		Revision:    held.Revision,
+	})
 }
 
-func selectedRoute(held publication.Current) (*codex.AuthoritySnapshot, error) {
+func selectedRoute(held publicationpeer.Current) (*codexclient.AuthoritySnapshot, error) {
 	carried := Selected(held.Carried)
 	selected := carried.Codex
-	if carried.Journal != nil && carried.Journal.State == codex.AuthorityJournal {
+	if carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
 		selected = carried.Journal
 	}
 	if err := readable(held, selected != nil); err != nil {

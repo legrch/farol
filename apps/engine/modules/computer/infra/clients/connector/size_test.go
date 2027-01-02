@@ -18,7 +18,15 @@ func projectAudit(command string, in output.Capture) process.AuditDetails {
 }
 
 func completeAudit(stdout, stderr string) output.Capture {
-	return output.Capture{Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}
+	return output.Capture{
+		Stdout:        []byte(stdout),
+		Stderr:        []byte(stderr),
+		OutputDrained: true,
+		StdoutNext:    uint64(len(stdout)),
+		StdoutBytes:   uint64(len(stdout)),
+		StderrNext:    uint64(len(stderr)),
+		StderrBytes:   uint64(len(stderr)),
+	}
 }
 
 // The application's excerpt and entry limits.
@@ -53,7 +61,10 @@ func TestProjectionEntryBoundIsExact(t *testing.T) {
 		t.Fatal("an entry of exactly the limit was not kept", len(encoded), err)
 	}
 	got = projectAudit(command, completeAudit(stdout, stderr+"a"))
-	withheld := process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
+	withheld := process.AuditExcerpt{
+		State:  "withheld",
+		Reason: "entry_limit",
+	}
 	if got.Command.Text != command || got.Stdout != withheld || got.Stderr != withheld {
 		t.Fatalf("one byte over the limit: %+v", got)
 	}

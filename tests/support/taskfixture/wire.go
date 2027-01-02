@@ -51,7 +51,12 @@ type TaskWireTestPeer struct {
 
 func TaskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *TaskWireTestPeer {
 	t.Helper()
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "task-fixture",
+		ProfileID:  peer.ProfileId,
+		Generation: peer.BackendGeneration,
+		Methods:    methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +75,12 @@ func TaskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 			t.Error("CPU framed server did not close")
 		}
 	})
-	p := &TaskWireTestPeer{T: t, In: send, Out: receive, Scope: peer}
+	p := &TaskWireTestPeer{
+		T:     t,
+		In:    send,
+		Out:   receive,
+		Scope: peer,
+	}
 	response := p.Call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, peer.ProfileId))
 	if response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("handshake", response)
@@ -95,7 +105,16 @@ func (p *TaskWireTestPeer) Call(method, operation, body string) wire.Response {
 		copy := p.Scope
 		scope = &copy
 	}
-	request := wire.Request{Jsonrpc: "2.0", Id: WireTestID(p.sequence), Method: method, Params: wire.Call{Context: scope, OperationId: TaskWireOptional(operation), Body: json.RawMessage(body)}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      WireTestID(p.sequence),
+		Method:  method,
+		Params: wire.Call{
+			Context:     scope,
+			OperationId: TaskWireOptional(operation),
+			Body:        json.RawMessage(body),
+		},
+	}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		p.T.Fatal(err)
@@ -118,7 +137,10 @@ func (p *TaskWireTestPeer) Call(method, operation, body string) wire.Response {
 		// An unparseable frame names no request, so it consumed no sequence.
 		p.sequence--
 	}
-	p.Frames = append(p.Frames, taskWireTestFrame{Method: method, Response: append(json.RawMessage(nil), raw...)})
+	p.Frames = append(p.Frames, taskWireTestFrame{
+		Method:   method,
+		Response: append(json.RawMessage(nil), raw...),
+	})
 	return response
 }
 

@@ -14,7 +14,10 @@ import (
 )
 
 // Pin is one measured executable.
-type Pin struct{ Path, SHA256 string }
+type Pin struct {
+	Path   string
+	SHA256 string
+}
 
 // Access is what the command may do below one approved directory.
 type Access string
@@ -31,9 +34,10 @@ const (
 
 // Tree is one approved directory and the object it was measured to be.
 type Tree struct {
-	Path          string
-	Device, Inode uint64
-	Access        Access
+	Path   string
+	Device uint64
+	Inode  uint64
+	Access Access
 }
 
 // File is one file or device outside every tree. A file that is missing or is a
@@ -54,9 +58,10 @@ type Shield struct {
 
 // Plan is the whole fence of one command. What it does not name is denied.
 type Plan struct {
-	Executable             Pin
-	Arguments, Environment []string
-	Cwd                    string
+	Executable  Pin
+	Arguments   []string
+	Environment []string
+	Cwd         string
 	// System are the root-owned directories a command reads and executes.
 	System  []string
 	Files   []File

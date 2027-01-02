@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -15,7 +15,7 @@ func TestSampledHealthIsTheCheckOfTheDesktop(t *testing.T) {
 	if polling, refused := s.SampleHealth(t.Context(), "run"); polling != s.owner.polled || refused != "" {
 		t.Fatal(polling, refused)
 	}
-	s.judge.judged = capability.TunnelJudgement{Refused: "CONNECTOR_DOCTOR_FAILED"}
+	s.judge.judged = capabilityport.TunnelJudgement{Refused: "CONNECTOR_DOCTOR_FAILED"}
 	if polling, refused := s.SampleHealth(t.Context(), "run"); polling != nil || refused != "CONNECTOR_DOCTOR_FAILED" {
 		t.Fatal(polling, refused)
 	}

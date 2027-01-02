@@ -5,26 +5,28 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
-	original := &struct{ client.ProfileClient }{}
+	original := &struct {
+		clientport.ProfileClient
+	}{}
 	_, route := ownerRoute(t, journal())
 	authority := &fakeAuthority{binding: binding(task.Codex)}
-	for name, build := range map[string]func() (capability.HandoffTurn, error){
-		"no client":    func() (capability.HandoffTurn, error) { return shared().Build(route, nil, authority, false) },
-		"no authority": func() (capability.HandoffTurn, error) { return shared().Build(route, original, nil, false) },
-		"no route":     func() (capability.HandoffTurn, error) { return shared().Build(nil, original, authority, true) },
+	for name, build := range map[string]func() (capabilityport.HandoffTurn, error){
+		"no client":    func() (capabilityport.HandoffTurn, error) { return shared().Build(route, nil, authority, false) },
+		"no authority": func() (capabilityport.HandoffTurn, error) { return shared().Build(route, original, nil, false) },
+		"no route":     func() (capabilityport.HandoffTurn, error) { return shared().Build(nil, original, authority, true) },
 	} {
 		if built, err := build(); built != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, built, err)
 		}
 	}
-	if receipt, err := (&turn{}).Apply(context.Background(), capability.HandoffEffect{Action: task.Resume}); err != domain.ErrUnsupported || receipt != (task.Receipt{}) {
+	if receipt, err := (&turn{}).Apply(context.Background(), capabilityport.HandoffEffect{Action: task.Resume}); err != domain.ErrUnsupported || receipt != (task.Receipt{}) {
 		t.Fatal(receipt, err)
 	}
 }
@@ -33,11 +35,23 @@ func TestAnObservingTurnOnlyAnswersWhatIsStored(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	store := &windowJournal{fakeJournal: j}
 	s := observing(t, store, a, f)
-	for _, e := range []capability.HandoffEffect{
-		{Action: task.Create, OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: request(task.Codex).Selection},
+	for _, e := range []capabilityport.HandoffEffect{
+		{
+			Action:      task.Create,
+			OperationID: "create-1",
+			TaskID:      "task-1",
+			Message:     "bounded task",
+			Selection:   request(task.Codex).Selection,
+		},
 		{Action: task.Continue, OperationID: "next", TaskID: "task-1", Message: "next", DispatchID: "create-1"},
 		{Action: task.Message, OperationID: "steer", TaskID: "task-1", Message: "steer", DispatchID: "create-1"},
-		{Action: task.Cancel, OperationID: "stop", TaskID: "task-1", DispatchID: "create-1", Expected: reference(task.Codex, "turn-1")},
+		{
+			Action:      task.Cancel,
+			OperationID: "stop",
+			TaskID:      "task-1",
+			DispatchID:  "create-1",
+			Expected:    reference(task.Codex, "turn-1"),
+		},
 	} {
 		if receipt, err := s.Apply(ctx, e); err != domain.ErrUnsupported || receipt != (task.Receipt{}) {
 			t.Fatal(e.Action, receipt, err)

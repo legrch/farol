@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -18,12 +18,28 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending := task.Intent{OperationID: "pending", TaskID: "task", Action: task.Cancel, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference(), Admission: before.Task.Admission().Binding}
+	pending := task.Intent{
+		OperationID: "pending",
+		TaskID:      "task",
+		Action:      task.Cancel,
+		Digest:      strings.Repeat("b", 64),
+		Binding:     before.Task.Binding(),
+		Parent:      before.Task.Parent(),
+		Expected:    before.Task.Reference(),
+		Admission:   before.Task.Admission().Binding,
+	}
 	prepared := revised(t, before.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-	if admitted, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: pending, Revision: before.Revision, Prepared: prepared}); err != nil || !admitted.Claimed {
+	if admitted, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   pending,
+		Revision: before.Revision,
+		Prepared: prepared,
+	}); err != nil || !admitted.Claimed {
 		t.Fatal(admitted, err)
 	}
-	if err := route.Progress(filesystemCtx, repo.ProgressParams{OperationID: "pending", Lineage: before.Task.Reference()}); err != nil {
+	if err := route.Progress(filesystemCtx, repoport.ProgressParams{
+		OperationID: "pending",
+		Lineage:     before.Task.Reference(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := route.WithCurrent(filesystemCtx, func(current *task.CurrentBinding) error {

@@ -3,8 +3,8 @@ package effect
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -14,7 +14,7 @@ import (
 // renumbered since: Codex is written to only under the binding the task was
 // started with. A turn whose end was reported takes no stop, although Codex may
 // still list it as running.
-func (c *Capability) Offered(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
+func (c *Capability) Offered(ctx context.Context, grant *capabilityport.HandoffGrant, found *repoport.Snapshot) task.Capabilities {
 	if !grant.Control || found.Task.Binding() != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}

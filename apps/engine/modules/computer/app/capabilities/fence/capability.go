@@ -13,8 +13,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
@@ -35,7 +35,9 @@ type reader struct {
 
 // taker is someone taking the fence alone. Its context ends when it has the
 // fence, or failed to, and at its deadline at the latest.
-type taker struct{ taking context.Context }
+type taker struct {
+	taking context.Context
+}
 
 // readers are those admissions and whoever is taking the fence from them. The
 // Capability's turn guards them.
@@ -45,7 +47,7 @@ type readers struct {
 }
 
 type Capability struct {
-	files    repo.Fence
+	files    repoport.Fence
 	now      func() time.Time
 	patience time.Duration
 
@@ -56,13 +58,22 @@ type Capability struct {
 }
 
 var (
-	_ capability.ShellHistory   = (*Capability)(nil)
-	_ capability.ExecutionFence = (*Capability)(nil)
+	_ capabilityport.ShellHistory   = (*Capability)(nil)
+	_ capabilityport.ExecutionFence = (*Capability)(nil)
 )
 
-func New(files repo.Fence, now func() time.Time) *Capability {
-	return &Capability{files: files, now: now, patience: patience, turn: make(chan struct{}, 1),
-		readers: readers{under: map[*reader]struct{}{}, takers: map[*taker]struct{}{}}, yield: yield}
+func New(files repoport.Fence, now func() time.Time) *Capability {
+	return &Capability{
+		files:    files,
+		now:      now,
+		patience: patience,
+		turn:     make(chan struct{}, 1),
+		readers: readers{
+			under:  map[*reader]struct{}{},
+			takers: map[*taker]struct{}{},
+		},
+		yield: yield,
+	}
 }
 
 // changed classifies a failure by whether anything had already changed.
@@ -75,7 +86,7 @@ func changed(err error, done bool) error {
 
 // released reports a lock that could not be given up: the change under it may
 // stand, so nothing about it is claimed.
-func released(err error, lock repo.FenceLock) error {
+func released(err error, lock repoport.FenceLock) error {
 	if failed := lock.Release(); failed != nil {
 		return fence.Doubtful(errors.Join(err, failed))
 	}
@@ -84,7 +95,7 @@ func released(err error, lock repo.FenceLock) error {
 
 // exclusive takes the fence alone, ending the calls that only read, which are
 // told why.
-func (s *Capability) exclusive(ctx context.Context, why error) (repo.FenceLock, error) {
+func (s *Capability) exclusive(ctx context.Context, why error) (repoport.FenceLock, error) {
 	defer s.clear(ctx, why)()
 	lock, busy, err := s.files.Admission(ctx, true)
 	if err != nil {
@@ -125,7 +136,10 @@ func (s *Capability) join(ctx context.Context, end func(error)) (*reader, error)
 			}
 		}
 		if ahead == nil {
-			joined := &reader{end: end, gone: make(chan struct{})}
+			joined := &reader{
+				end:  end,
+				gone: make(chan struct{}),
+			}
 			s.readers.under[joined] = struct{}{}
 			<-s.turn
 			return joined, nil

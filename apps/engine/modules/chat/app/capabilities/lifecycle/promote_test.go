@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -23,7 +23,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	ctx, i := context.Background(), input("1")
 	h := admit(t, s, "1")
 	admission := j.writes[0]
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind != "promote-conversation" || w.Entry.Binding != h.fixed || w.Entry.Before.Phase != turn.Admitted || w.Entry.After.Phase != turn.Pending {
 			t.Fatal("promotion is not one correlated transition", w)
 		}
@@ -105,7 +105,13 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 		{"selection", func(i *conversation.Input) { i.Selection.ModelID = "other" }},
 		{"required", func(i *conversation.Input) { i.Required.Effort = false }},
 		{"resolution", func(i *conversation.Input) {
-			i.Resolution = selection.ModelResolution{RequestedAlias: "chatgpt", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("b", 64), TranslationID: "configured"}
+			i.Resolution = selection.ModelResolution{
+				RequestedAlias:    "chatgpt",
+				RequestedExecutor: "farol",
+				Resolved:          i.Selection,
+				ConfigSHA256:      strings.Repeat("b", 64),
+				TranslationID:     "configured",
+			}
 		}},
 		{"binding", func(i *conversation.Input) { i.Binding.ParticipantID = "other" }},
 	} {
@@ -172,7 +178,11 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 				running(t, s, h)
 			case "result":
 				binding := running(t, s, h)
-				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "completed-read", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("read result")); err != nil {
+				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{
+					ID:      "completed-read",
+					Outcome: turn.Completed,
+					Code:    "COMPLETED",
+				}, []byte("read result")); err != nil {
 					t.Fatal(err)
 				}
 			case "frozen":
@@ -217,7 +227,7 @@ func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(repo.JournalWrite) { close(entered); <-release }
+	j.hook = func(repoport.JournalWrite) { close(entered); <-release }
 	done := make(chan error, 1)
 	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered

@@ -9,26 +9,31 @@ import (
 
 // Assessment describes one shown document. None of it is saved.
 type Assessment struct {
-	BuildID                   string
-	RuntimeCurrent, Confirmed bool
-	SelectedApp               string
-	ConnectorUncertain        bool
-	Recovery                  *connector.KeyRecovery
-	Folders                   []FolderAssessment
-	TaskReady                 bool
-	Holds                     SavedHolds
+	BuildID            string
+	RuntimeCurrent     bool
+	Confirmed          bool
+	SelectedApp        string
+	ConnectorUncertain bool
+	Recovery           *connector.KeyRecovery
+	Folders            []FolderAssessment
+	TaskReady          bool
+	Holds              SavedHolds
 }
 
 // FolderAssessment names one saved folder in document order.
 type FolderAssessment struct {
-	WorkspaceID            string
-	Checked, ReadCandidate bool
+	WorkspaceID   string
+	Checked       bool
+	ReadCandidate bool
 }
 
 // SavedHolds shows each exception separately. Chat is added only where
 // the command depends on ChatGPT.
 type SavedHolds struct {
-	Ordinary, Recovering, Checking, Chat bool
+	Ordinary   bool
+	Recovering bool
+	Checking   bool
+	Chat       bool
 }
 
 // Describe judges each proof independently, even when Finish is held.
@@ -57,7 +62,12 @@ func Describe(d *document.Object, buildID string, retained *connector.KeyRecover
 		Checking:   base || out.ConnectorUncertain,
 		Chat:       chat.Flag("outcomeUnknown"),
 	}
-	evidence := folderEvidence{saved: d, buildID: buildID, verified: d.At("setup.computer.verified"), knownAccount: knownAccount}
+	evidence := folderEvidence{
+		saved:        d,
+		buildID:      buildID,
+		verified:     d.At("setup.computer.verified"),
+		knownAccount: knownAccount,
+	}
 	out.Folders = make([]FolderAssessment, 0, len(folders))
 	for _, member := range folders {
 		folder, _ := member.(*document.Object)
@@ -93,7 +103,10 @@ func publicRecovery(held connector.Settings, retained *connector.KeyRecovery) *c
 	if !held.CredentialFenced() {
 		return nil
 	}
-	out := &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
+	out := &connector.KeyRecovery{
+		Generation: held.Connector.Generation,
+		Revision:   held.Revision,
+	}
 	if retained != nil && retained.Generation == out.Generation && retained.Revision == out.Revision && retained.TunnelID != nil {
 		tunnel := *retained.TunnelID
 		out.TunnelID = &tunnel
@@ -126,9 +139,10 @@ func folderChecked(d, folder *document.Object, buildID string) bool {
 }
 
 type folderEvidence struct {
-	saved, verified *document.Object
-	buildID         string
-	knownAccount    bool
+	saved        *document.Object
+	verified     *document.Object
+	buildID      string
+	knownAccount bool
 }
 
 // Assessment keeps a folder's own proof separate from the single folder that
@@ -136,7 +150,10 @@ type folderEvidence struct {
 func (e folderEvidence) Assessment(folder *document.Object) FolderAssessment {
 	id := folder.Text("workspaceId")
 	checked := folderChecked(e.saved, folder, e.buildID)
-	return FolderAssessment{WorkspaceID: id, Checked: checked,
+	return FolderAssessment{
+		WorkspaceID: id,
+		Checked:     checked,
 		ReadCandidate: checked && folder.Text("access") == "read" && e.knownAccount &&
-			id == e.verified.Text("workspaceId") && e.verified.Count("configRevision") == e.saved.Count("computer.generation")}
+			id == e.verified.Text("workspaceId") && e.verified.Count("configRevision") == e.saved.Count("computer.generation"),
+	}
 }

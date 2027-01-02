@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -39,7 +39,7 @@ type harness struct {
 	// stateHeld records whether each claim saw the State gate held.
 	stateHeld []bool
 
-	status     repo.ApprovalStatus
+	status     repoport.ApprovalStatus
 	statusErr  error
 	statuses   int
 	afterClaim func()
@@ -56,7 +56,7 @@ type harness struct {
 	ids          int
 	access       authority.Snapshot
 	participants []string
-	owner        func(read int) (repo.ApprovalStatus, *authority.Approval)
+	owner        func(read int) (repoport.ApprovalStatus, *authority.Approval)
 	ownerReads   int
 	ownerCtx     context.Context
 	// ownerHeld records whether each owner read saw the projection held for
@@ -78,7 +78,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{status: repo.ApprovalStatus{Revision: 7}}
+	h := &harness{status: repoport.ApprovalStatus{Revision: 7}}
 	svc, err := New(h.dependencies())
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,11 @@ func newHarness(t *testing.T) *harness {
 }
 
 func (h *harness) dependencies() Deps {
-	return Deps{Effects: &h.effects, Projection: &h.projection, Fence: &h.fence, State: &h.state,
+	return Deps{
+		Effects:    &h.effects,
+		Projection: &h.projection,
+		Fence:      &h.fence,
+		State:      &h.state,
 		Claims: func(state Gate, revoked func() bool) (func(string) error, error) {
 			return func(operation string) error {
 				state.Lock()
@@ -109,7 +113,8 @@ func (h *harness) dependencies() Deps {
 				return nil
 			}, nil
 		},
-		Store: h, Codec: h,
+		Store:    h,
+		Codec:    h,
 		Identity: func() authority.PublicationIdentity { return h.identity },
 		Clock:    func() clock.Clock { return h },
 		Timers:   &h.timers,
@@ -133,17 +138,17 @@ func (h *harness) WithSnapshot(_ context.Context, participant string, inspect fu
 	return inspect(h.access)
 }
 
-func (h *harness) Status(context.Context) (repo.ApprovalStatus, error) {
+func (h *harness) Status(context.Context) (repoport.ApprovalStatus, error) {
 	h.statuses++
 	return h.status, h.statusErr
 }
 
-func (h *harness) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+func (h *harness) UpdateApproval(_ context.Context, p repoport.ApprovalParams) error {
 	h.updates = append(h.updates, p.Approval)
 	return h.updateErr
 }
 
-func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	h.ownerReads++
 	h.ownerCtx = ctx
 	held := !h.projection.TryRLock()
@@ -166,7 +171,7 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repo.Appro
 	return inspect(status, approval)
 }
 
-func (h *harness) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+func (h *harness) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
 	h.renewed = append(h.renewed, p.Approval)
 	if err := publish(func() error { h.published++; return nil }); err != nil {
 		if h.preRefusal != nil {
@@ -301,7 +306,10 @@ func (g *announcedGate) Lock() {
 func TestSnapshotCopiesUnderTheStateGate(t *testing.T) {
 	h := newHarness(t)
 	h.svc.known, h.svc.unknown = &publication.Known{Publication: identity.Publication{Fence: "1"}}, true
-	gate := &announcedGate{Mutex: &h.state, entering: make(chan struct{})}
+	gate := &announcedGate{
+		Mutex:    &h.state,
+		entering: make(chan struct{}),
+	}
 	h.svc.state = gate
 	h.state.Lock()
 	type read struct {
@@ -394,8 +402,20 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
-			owner := &slot{binding: &authority.Binding{}, h: h}
-			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
+			owner := &slot{
+				binding: &authority.Binding{},
+				h:       h,
+			}
+			renewal := &Renewal{
+				Owner:       owner,
+				Publication: h.svc.known.Publication,
+				Host: connector.Host{
+					Client:              identity.ChatGPT,
+					ProfileID:           "profile",
+					BackendGeneration:   "backend",
+					ConnectorGeneration: 2,
+				},
+			}
 			h.svc.renewals.set(renewal.Host.Client, renewal)
 			if tc.edit != nil {
 				tc.edit(h, renewal, owner)

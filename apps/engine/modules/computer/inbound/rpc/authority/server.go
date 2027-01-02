@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -25,13 +25,13 @@ type Changes interface {
 
 // Holds is the owner of the holds that the desktop keeps by name.
 type Holds interface {
-	Acquire(context.Context, authority.AcquireCommand) (*authority.AcquireResult, error)
-	Release(context.Context, authority.ReleaseCommand) (*authority.ReleaseResult, error)
+	Acquire(context.Context, authoritysvc.AcquireCommand) (*authoritysvc.AcquireResult, error)
+	Release(context.Context, authoritysvc.ReleaseCommand) (*authoritysvc.ReleaseResult, error)
 }
 
 var (
 	_ Changes = (*authoritycap.Capability)(nil)
-	_ Holds   = (*authority.Service)(nil)
+	_ Holds   = (*authoritysvc.Service)(nil)
 )
 
 // Server holds the two owners of the authority.

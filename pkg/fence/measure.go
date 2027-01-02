@@ -31,7 +31,10 @@ var searchPath = []string{"/usr/local/bin", "/usr/bin", "/bin"}
 // systemFiles are the public files outside those trees that the loader, the C
 // library, Git and Python read before the command's own work.
 var systemFiles = []File{
-	{Path: "/dev/null", Write: true}, {Path: "/dev/zero"}, {Path: "/dev/random"}, {Path: "/dev/urandom"},
+	{
+		Path:  "/dev/null",
+		Write: true,
+	}, {Path: "/dev/zero"}, {Path: "/dev/random"}, {Path: "/dev/urandom"},
 	{Path: "/etc/ld.so.cache"}, {Path: "/etc/nsswitch.conf"}, {Path: "/etc/passwd"}, {Path: "/etc/group"},
 	{Path: "/etc/ssl/openssl.cnf"}, {Path: "/etc/localtime"},
 }

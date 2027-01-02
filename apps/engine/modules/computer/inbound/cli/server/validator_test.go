@@ -44,8 +44,18 @@ func TestIssuesAreSpelledAsTheLibrarySpellsThem(t *testing.T) {
 }
 
 func TestSchemasNameTheKindTheyGot(t *testing.T) {
-	for in, kind := range map[string]string{"": "undefined", "null": "null", "true": "boolean", "-1": "number", `"a"`: "string", "[]": "array"} {
-		for name, check := range map[string]schema{"object": shape(), "record": record(nil)} {
+	for in, kind := range map[string]string{
+		"":     "undefined",
+		"null": "null",
+		"true": "boolean",
+		"-1":   "number",
+		`"a"`:  "string",
+		"[]":   "array",
+	} {
+		for name, check := range map[string]schema{
+			"object": shape(),
+			"record": record(nil),
+		} {
 			found := check([]byte(in), nil)
 			if len(found) != 1 || found[0].message != "Invalid input: expected "+name+", received "+kind {
 				t.Error(in, name, found)

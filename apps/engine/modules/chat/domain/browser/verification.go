@@ -11,13 +11,15 @@ import (
 // Zero means unqualified. It is never derived from Pinned.AccountID and grants
 // no authority; account-approved composition must check a current private grant.
 type SendVerification struct {
-	Account                             approval.AccountObservation
-	Pinned                              selection.Selection
-	Required                            selection.RequiredControls
-	Binding                             turn.Binding
-	Observed                            selection.Facts
-	PreviousUserTurnID, PreviousReplyID string
-	IntentDigest, EvidenceID            string
+	Account            approval.AccountObservation
+	Pinned             selection.Selection
+	Required           selection.RequiredControls
+	Binding            turn.Binding
+	Observed           selection.Facts
+	PreviousUserTurnID string
+	PreviousReplyID    string
+	IntentDigest       string
+	EvidenceID         string
 }
 
 func ValidVerification(request VerifySendCommand, proof *SendVerification) bool {
@@ -27,7 +29,15 @@ func ValidVerification(request VerifySendCommand, proof *SendVerification) bool 
 // Evidence is what is known of a turn's selection. A zero EvidenceID is a turn
 // without a verification.
 func (v SendVerification) Evidence(requested selection.Selection, resolution selection.ModelResolution) selection.Evidence {
-	e := selection.Evidence{Requested: requested, Resolution: resolution, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (selection.Facts{}).Projection()}
+	e := selection.Evidence{
+		Requested:         requested,
+		Resolution:        resolution,
+		ResolutionSource:  "unknown",
+		AdmissionSource:   "unknown",
+		ObservationSource: "unknown",
+		PinnedSource:      "configured-pinned-scope",
+		Observed:          (selection.Facts{}).Projection(),
+	}
 	if resolution != (selection.ModelResolution{}) {
 		e.ResolutionSource = "configured"
 	}

@@ -20,7 +20,10 @@ import (
 
 func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	s, repo, _ := fixture(t)
-	for digest, want := range map[string]error{"x": domain.ErrLifecycleDigest, a: domain.ErrLifecyclePrepared} {
+	for digest, want := range map[string]error{
+		"x": domain.ErrLifecycleDigest,
+		a:   domain.ErrLifecyclePrepared,
+	} {
 		if _, err := s.Join(ctx, digest); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Fatal(digest, err)
 		}
@@ -66,7 +69,10 @@ func full(t *testing.T, step func()) {
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 0, Max: was.Max}); err != nil {
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{
+		Cur: 0,
+		Max: was.Max,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
@@ -150,7 +156,10 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 		if err := prepare(s, b); err != nil {
 			t.Fatal(err)
 		}
-		for name, held := range map[string]string{lifecycle.Revoked(b): lifecycle.Content, lifecycle.Prepared(a): content} {
+		for name, held := range map[string]string{
+			lifecycle.Revoked(b):  lifecycle.Content,
+			lifecycle.Prepared(a): content,
+		} {
 			if err := os.WriteFile(filepath.Join(root, lifecycle.Directory, name), []byte(held), 0o600); err != nil {
 				t.Fatal(err)
 			}

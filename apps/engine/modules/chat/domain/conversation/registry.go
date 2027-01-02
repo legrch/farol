@@ -23,18 +23,25 @@ type Stored struct {
 // Live is a task as this run publishes it: without the conversation URL, which
 // is only stored.
 type Live struct {
-	ID, SessionID, TurnID         string
-	Label                         string
-	RequestedModel, ObservedModel string
-	RequestedMode, ObservedMode   string
-	HasComputer, Pinned           bool
-	Lifecycle                     Lifecycle
-	Agent                         AgentSummary
-	Context                       ContextSummary
+	ID             string
+	SessionID      string
+	TurnID         string
+	Label          string
+	RequestedModel string
+	ObservedModel  string
+	RequestedMode  string
+	ObservedMode   string
+	HasComputer    bool
+	Pinned         bool
+	Lifecycle      Lifecycle
+	Agent          AgentSummary
+	Context        ContextSummary
 }
 
 // entry holds only comparable values, so a copy of the slice shares nothing.
-type entry struct{ task Tab }
+type entry struct {
+	task Tab
+}
 
 // Registry is one state, and its zero value is the empty one. A transition
 // never changes the state it is called on: it returns the next one, or that
@@ -55,7 +62,10 @@ func (r Registry) Stored() Stored {
 	for i, e := range r.entries {
 		tasks[i] = e.task
 	}
-	return Stored{Revision: r.revision, Tasks: tasks}
+	return Stored{
+		Revision: r.revision,
+		Tasks:    tasks,
+	}
 }
 
 // Live lists the tasks in their published order.
@@ -79,11 +89,19 @@ func (r Registry) Tab(id string) (Live, bool) {
 func (e entry) live() Live {
 	t := e.task
 	return Live{
-		ID: t.ID, SessionID: t.SessionID, TurnID: t.TurnID, Label: t.Label,
-		RequestedModel: t.RequestedModel, ObservedModel: t.ObservedModel,
-		RequestedMode: t.RequestedMode, ObservedMode: t.ObservedMode,
-		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: t.Lifecycle,
-		Agent: t.Agent, Context: t.Context,
+		ID:             t.ID,
+		SessionID:      t.SessionID,
+		TurnID:         t.TurnID,
+		Label:          t.Label,
+		RequestedModel: t.RequestedModel,
+		ObservedModel:  t.ObservedModel,
+		RequestedMode:  t.RequestedMode,
+		ObservedMode:   t.ObservedMode,
+		HasComputer:    t.HasComputer,
+		Pinned:         t.Pinned,
+		Lifecycle:      t.Lifecycle,
+		Agent:          t.Agent,
+		Context:        t.Context,
 	}
 }
 
@@ -103,7 +121,10 @@ func (r Registry) change(id string, edit func(*entry) (uint64, error)) (Registry
 	if err != nil {
 		return r, err
 	}
-	next := Registry{revision: r.revision + steps, entries: slices.Clone(r.entries)}
+	next := Registry{
+		revision: r.revision + steps,
+		entries:  slices.Clone(r.entries),
+	}
 	next.entries[i] = e
 	return r.advance(next)
 }

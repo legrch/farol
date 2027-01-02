@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -28,17 +28,30 @@ func widest() conversation.Stored {
 		// costs as much as a surrogate.
 		id := text(119) + string(rune(1+i))
 		state.Tasks = append(state.Tasks, conversation.Tab{
-			ID: id, SessionID: id, TurnID: id, Label: text(80),
-			RequestedModel: text(120), ObservedModel: text(120), RequestedMode: text(120), ObservedMode: text(120),
-			Lifecycle: conversation.Unknown,
+			ID:             id,
+			SessionID:      id,
+			TurnID:         id,
+			Label:          text(80),
+			RequestedModel: text(120),
+			ObservedModel:  text(120),
+			RequestedMode:  text(120),
+			ObservedMode:   text(120),
+			Lifecycle:      conversation.Unknown,
 			Agent: conversation.AgentSummary{
-				Presence: conversation.Reported, Binding: strings.Repeat("f", 64), Phase: conversation.AgentUnknown,
-				WorkspaceID: text(120), Delivery: conversation.DeliveryNone, Enforcement: conversation.EnforcementNone,
+				Presence:    conversation.Reported,
+				Binding:     strings.Repeat("f", 64),
+				Phase:       conversation.AgentUnknown,
+				WorkspaceID: text(120),
+				Delivery:    conversation.DeliveryNone,
+				Enforcement: conversation.EnforcementNone,
 				Observation: conversation.ObservationUnavailable,
 			},
 			Context: conversation.ContextSummary{
-				Presence: conversation.Reported, Epoch: maxInteger, Phase: session.HostContextConfirmed,
-				Source: session.CanonicalHistory, Code: text(160),
+				Presence: conversation.Reported,
+				Epoch:    maxInteger,
+				Phase:    session.HostContextConfirmed,
+				Source:   session.CanonicalHistory,
+				Code:     text(160),
 			},
 			// The shortest scheme leaves every other code point of the address free.
 			ConversationURL: "a:" + text(2046),
@@ -66,7 +79,13 @@ func TestTheLargestLegalStateIsUnderTheReadBound(t *testing.T) {
 }
 
 func TestEncodeRefusesWhatTheFileCannotHold(t *testing.T) {
-	task := conversation.Tab{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: conversation.Idle}
+	task := conversation.Tab{
+		ID:        "a",
+		SessionID: "a",
+		TurnID:    "a",
+		Label:     "a",
+		Lifecycle: conversation.Idle,
+	}
 	long := task
 	long.Label = strings.Repeat("a", 81)
 	broken := task
@@ -91,7 +110,13 @@ func TestEncodeRefusesWhatTheFileCannotHold(t *testing.T) {
 // The state is written as the file holds it: a running turn stays running, the
 // caller's slice stays as it was.
 func TestEncodeNormalizesACopy(t *testing.T) {
-	state := conversation.Stored{Tasks: []conversation.Tab{{ID: " a ", SessionID: "a", TurnID: "a", Label: " a ", Lifecycle: conversation.Running}}}
+	state := conversation.Stored{Tasks: []conversation.Tab{{
+		ID:        " a ",
+		SessionID: "a",
+		TurnID:    "a",
+		Label:     " a ",
+		Lifecycle: conversation.Running,
+	}}}
 	data, err := encode(state, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -109,12 +134,25 @@ func TestEncodeNormalizesACopy(t *testing.T) {
 // What the corpus does not hold: each of these differs from an accepted file in
 // one value only.
 func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
-	task := conversation.Tab{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: conversation.Idle}
-	task.Agent = conversation.AgentSummary{
-		Presence: conversation.Reported, Phase: conversation.AgentRunning, WorkspaceID: "w",
-		Delivery: conversation.DeliveryNone, Enforcement: conversation.EnforcementNone,
+	task := conversation.Tab{
+		ID:        "a",
+		SessionID: "a",
+		TurnID:    "a",
+		Label:     "a",
+		Lifecycle: conversation.Idle,
 	}
-	task.Context = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
+	task.Agent = conversation.AgentSummary{
+		Presence:    conversation.Reported,
+		Phase:       conversation.AgentRunning,
+		WorkspaceID: "w",
+		Delivery:    conversation.DeliveryNone,
+		Enforcement: conversation.EnforcementNone,
+	}
+	task.Context = conversation.ContextSummary{
+		Presence: conversation.Reported,
+		Epoch:    1,
+		Phase:    session.Active,
+	}
 	data, err := encode(conversation.Stored{Tasks: []conversation.Tab{task}}, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +188,7 @@ func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
 		if bytes.Equal(altered, data) {
 			t.Fatal("no such text", change[0])
 		}
-		if state, err := decode(altered); !errors.Is(err, repo.ErrRegistryCorrupt) || state.Tasks != nil {
+		if state, err := decode(altered); !errors.Is(err, repoport.ErrRegistryCorrupt) || state.Tasks != nil {
 			t.Error(change, err)
 		}
 	}
@@ -159,12 +197,25 @@ func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
 // The codec reads and writes an Agent that owes a result as it stands: only the
 // domain's restore settles it, so that an open sees the change and saves it.
 func TestTheCodecDoesNotSettleAnOwingAgent(t *testing.T) {
-	task := conversation.Tab{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: conversation.Running}
-	task.Agent = conversation.AgentSummary{
-		Presence: conversation.Reported, Phase: conversation.AgentCompleted, WorkspaceID: "w", ResultAvailable: true,
-		Delivery: conversation.DeliveryPending, Enforcement: conversation.EnforcementVerified,
+	task := conversation.Tab{
+		ID:        "a",
+		SessionID: "a",
+		TurnID:    "a",
+		Label:     "a",
+		Lifecycle: conversation.Running,
 	}
-	data, err := encode(conversation.Stored{Revision: 2, Tasks: []conversation.Tab{task}}, time.UnixMilli(0))
+	task.Agent = conversation.AgentSummary{
+		Presence:        conversation.Reported,
+		Phase:           conversation.AgentCompleted,
+		WorkspaceID:     "w",
+		ResultAvailable: true,
+		Delivery:        conversation.DeliveryPending,
+		Enforcement:     conversation.EnforcementVerified,
+	}
+	data, err := encode(conversation.Stored{
+		Revision: 2,
+		Tasks:    []conversation.Tab{task},
+	}, time.UnixMilli(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +228,13 @@ func TestTheCodecDoesNotSettleAnOwingAgent(t *testing.T) {
 // How the reader takes what JavaScript and encoding/json could take otherwise:
 // each case differs from an accepted file in one place.
 func TestDecodeReadsAsJavaScriptDoes(t *testing.T) {
-	task := conversation.Tab{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: conversation.Idle}
+	task := conversation.Tab{
+		ID:        "a",
+		SessionID: "a",
+		TurnID:    "a",
+		Label:     "a",
+		Lifecycle: conversation.Idle,
+	}
 	data, err := encode(conversation.Stored{Tasks: []conversation.Tab{task}}, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +270,7 @@ func TestDecodeReadsAsJavaScriptDoes(t *testing.T) {
 		"no document":                nil,
 		"text after the document":    append(bytes.Clone(data), "{}"...),
 	} {
-		if state, err := decode(refused); !errors.Is(err, repo.ErrRegistryCorrupt) || state.Tasks != nil {
+		if state, err := decode(refused); !errors.Is(err, repoport.ErrRegistryCorrupt) || state.Tasks != nil {
 			t.Error(name, err)
 		}
 	}

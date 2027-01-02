@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -104,7 +104,11 @@ func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
 	h := newHarness(t)
 	slot := h.open("first")
 	h.calls.take()
-	_, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, nil)
+	_, err := h.service.Close(context.Background(), connector.CloseCommand{
+		OperationID: "close",
+		Binding:     h.binding,
+		Ordinary:    true,
+	}, nil)
 	if !errors.Is(err, errUnavailable) || h.service.current != slot || slot.Closing() {
 		t.Fatal("close without acknowledgement", err)
 	}
@@ -275,22 +279,45 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
 	h := newHarness(t)
 	h.open("earlier")
-	if _, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close-earlier",
-		Binding: h.binding, OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent-earlier"}, func(string) (string, error) { return "digest-earlier", nil }); err != nil {
+	if _, err := h.service.Close(context.Background(), connector.CloseCommand{
+		OperationID:        "close-earlier",
+		Binding:            h.binding,
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		OriginalStopParent: "parent-earlier",
+	}, func(string) (string, error) { return "digest-earlier", nil }); err != nil {
 		t.Fatal(err)
 	}
 	h.open("first")
 	failed := func(string) (string, error) { return "", errors.New("encode") }
-	_, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
-		OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent"}, failed)
+	_, err := h.service.Close(context.Background(), connector.CloseCommand{
+		OperationID:        "close",
+		Binding:            h.binding,
+		Ordinary:           true,
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		OriginalStopParent: "parent",
+	}, failed)
 	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
-	q := capability.OriginalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
+	q := capabilityport.OriginalClose{
+		ParentID:          "parent",
+		OperationID:       "close",
+		ReceiptDigest:     "digest-close",
+		BackendGeneration: "backend",
+		RuntimeID:         "runtime",
+	}
 	if err := h.verifyClose(q); !errors.Is(err, errUnavailable) {
 		t.Fatal("verified an unacknowledged Close", err)
 	}
-	earlier := capability.OriginalClose{ParentID: "parent-earlier", OperationID: "close-earlier", ReceiptDigest: "digest-earlier", BackendGeneration: "backend", RuntimeID: "runtime"}
+	earlier := capabilityport.OriginalClose{
+		ParentID:          "parent-earlier",
+		OperationID:       "close-earlier",
+		ReceiptDigest:     "digest-earlier",
+		BackendGeneration: "backend",
+		RuntimeID:         "runtime",
+	}
 	if err := h.verifyClose(earlier); !errors.Is(err, errUnavailable) {
 		t.Fatal("the receipt of an earlier Close answers for this one", err)
 	}
@@ -308,7 +335,11 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	h.calls.take()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, err := h.service.Close(ctx, connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, func(string) (string, error) { return "", nil })
+	_, err := h.service.Close(ctx, connector.CloseCommand{
+		OperationID: "close",
+		Binding:     h.binding,
+		Ordinary:    true,
+	}, func(string) (string, error) { return "", nil })
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}
@@ -320,7 +351,10 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 
 func TestCloseJoinsRenewalWaitingForPublicationBeforeWithdrawal(t *testing.T) {
 	h := newHarness(t)
-	gate := &publicationGate{waiting: make(chan struct{}, 1), calls: h.calls}
+	gate := &publicationGate{
+		waiting: make(chan struct{}, 1),
+		calls:   h.calls,
+	}
 	h.service.gate = gate
 	gate.mu.Lock()
 	slot := h.started("poll", func(ctx context.Context) {
@@ -444,52 +478,68 @@ func TestCloseNamesTheLedgerHeldBeforeItWaits(t *testing.T) {
 	if err := h.admission.AwaitWaiting(bound, 1); err != nil {
 		t.Fatal("the Close did not wait for the held admission", err)
 	}
-	h.ports.ledger = &ledgerDouble{p: h.ports, disposition: ledger.SettledLedger}
+	h.ports.ledger = &ledgerDouble{
+		p:           h.ports,
+		disposition: ledger.SettledLedger,
+	}
 	h.admission.Release()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if h.service.closed.ledger != repo.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
+	if h.service.closed.ledger != repoport.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
 		t.Fatal("the origin names a ledger composed during the wait", out.Recovery)
 	}
 }
 
-type gateStore struct{ repo.PublicationStore }
-type gateCodec struct{ client.PublicationCodec }
+type gateStore struct {
+	repoport.PublicationStore
+}
+type gateCodec struct {
+	clientport.PublicationCodec
+}
 
 // Use the real gate with virtual time. Only the effects lock and timers run.
 func busyGate(t *testing.T, h *harness) *sync.Mutex {
 	t.Helper()
 	effects := &sync.Mutex{}
-	root, err := publication.New(publication.Deps{
-		Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(publication.Gate, func() bool) (func(string) error, error) {
+	root, err := publicationcap.New(publicationcap.Deps{
+		Effects:    effects,
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return h.root.Claim, nil
 		},
-		Store: gateStore{}, Codec: gateCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock: func() clock.Clock { return systemclock.System{} }, Timers: systemclock.System{},
-		NewID: func() (string, error) { return "id", nil }, Native: func() bool { return false },
-		Unavailable: h.service.unavailable, PublicationUnknown: h.service.unavailable,
+		Store:              gateStore{},
+		Codec:              gateCodec{},
+		Identity:           func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
+		Clock:              func() clock.Clock { return systemclock.System{} },
+		Timers:             systemclock.System{},
+		NewID:              func() (string, error) { return "id", nil },
+		Native:             func() bool { return false },
+		Unavailable:        h.service.unavailable,
+		PublicationUnknown: h.service.unavailable,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.service.gate = publication.Session[parts]{Publications: root}
+	h.service.gate = publicationcap.Session[parts]{Publications: root}
 	effects.Lock()
 	return effects
 }
 
 // Pause the Store reply after the commit so publication can move the revision.
 type pausedStore struct {
-	repo.MemberStore
-	revision          uint64
-	participantID     string
-	approval          authority.Approval
-	committed, resume chan struct{}
+	repoport.MemberStore
+	revision      uint64
+	participantID string
+	approval      authority.Approval
+	committed     chan struct{}
+	resume        chan struct{}
 }
 
-func (s *pausedStore) Status(context.Context) (repo.ApprovalStatus, error) {
-	return repo.ApprovalStatus{Revision: s.revision}, nil
+func (s *pausedStore) Status(context.Context) (repoport.ApprovalStatus, error) {
+	return repoport.ApprovalStatus{Revision: s.revision}, nil
 }
 
 func (s *pausedStore) RevokeParticipant(ctx context.Context, id string) error {
@@ -503,7 +553,7 @@ func (s *pausedStore) RevokeParticipant(ctx context.Context, id string) error {
 	return ctx.Err()
 }
 
-func (s *pausedStore) UpdateApproval(_ context.Context, params repo.ApprovalParams) error {
+func (s *pausedStore) UpdateApproval(_ context.Context, params repoport.ApprovalParams) error {
 	if params.Revision != s.revision {
 		return errors.New("approval revision changed")
 	}
@@ -516,9 +566,17 @@ func TestCloseConfirmsWithdrawalAcrossApprovalPublication(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		slot := h.open("first")
-		store := &pausedStore{revision: 2, participantID: slot.participant.Seal.ParticipantID,
-			committed: make(chan struct{}), resume: make(chan struct{})}
-		journal, err := grant.New(grant.Deps{Store: store, ProfileID: "profile", Clock: h.clock})
+		store := &pausedStore{
+			revision:      2,
+			participantID: slot.participant.Seal.ParticipantID,
+			committed:     make(chan struct{}),
+			resume:        make(chan struct{}),
+		}
+		journal, err := grantcap.New(grantcap.Deps{
+			Store:     store,
+			ProfileID: "profile",
+			Clock:     h.clock,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -542,7 +600,10 @@ func TestCloseConfirmsWithdrawalAcrossApprovalPublication(t *testing.T) {
 		renewed := h.ports.approval.Clone()
 		renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Minute)
 		err = h.service.gate.HoldPublication(func() error {
-			return store.UpdateApproval(t.Context(), repo.ApprovalParams{Revision: 3, Approval: renewed})
+			return store.UpdateApproval(t.Context(), repoport.ApprovalParams{
+				Revision: 3,
+				Approval: renewed,
+			})
 		})
 		close(store.resume)
 		if closeErr := <-done; err != nil || closeErr != nil || h.service.closedDigest != "digest-close" {
@@ -564,7 +625,11 @@ func TestWithdrawalOutlivesCallerWaitingForPublication(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newHarness(t)
 				h.open("first")
-				cmd := connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}
+				cmd := connector.CloseCommand{
+					OperationID: "close",
+					Binding:     h.binding,
+					Ordinary:    true,
+				}
 				switch path {
 				case "ordinary":
 					h.owner.releaseErr = errors.New("release refused")

@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -27,12 +27,12 @@ var (
 	errAlreadyRunning    = failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING")
 	// A client this process does not own holds the lock: nothing is run, and
 	// whether that client ever ends is not known.
-	errClientHeld = failure.New(failure.Unknown, client.TunnelEarlierClient)
+	errClientHeld = failure.New(failure.Unknown, clientport.TunnelEarlierClient)
 )
 
 // Start starts the tunnel and waits for its readiness. Ending the wait through
 // ctx or Check leaves the tunnel running for Stop.
-func (s *Client) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (s *Client) Start(ctx context.Context, start clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	r, result, err := s.launch(ctx, start)
 	if r == nil {
 		return result, err
@@ -42,7 +42,7 @@ func (s *Client) Start(ctx context.Context, start client.TunnelStart) (*client.T
 
 // launch spawns the group and registers it. It returns the run to wait for, or
 // the start's final answer.
-func (s *Client) launch(ctx context.Context, start client.TunnelStart) (*run, *client.TunnelStarted, error) {
+func (s *Client) launch(ctx context.Context, start clientport.TunnelStart) (*run, *clientport.TunnelStarted, error) {
 	preparation, withdraw := context.WithCancel(ctx)
 	defer withdraw()
 	// A start whose outcome is unknown is not authority for another one, so
@@ -78,7 +78,7 @@ func (s *Client) launch(ctx context.Context, start client.TunnelStart) (*run, *c
 	process, err := s.system.spawn(s.config.Anchor, startCommand)
 	if err != nil {
 		if failure.Of(err) == failure.Unknown {
-			attempt.Outcome = client.TunnelUnknown
+			attempt.Outcome = clientport.TunnelUnknown
 			s.mutex.Lock()
 			uncertain := *attempt
 			s.uncertain = &uncertain
@@ -86,7 +86,13 @@ func (s *Client) launch(ctx context.Context, start client.TunnelStart) (*run, *c
 		}
 		return nil, attempt, nil
 	}
-	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{}), life: newLifetime()}
+	r := &run{
+		process:    process,
+		generation: attempt.RuntimeGeneration,
+		observed:   make(chan struct{}),
+		watched:    make(chan struct{}),
+		life:       newLifetime(),
+	}
 	s.mutex.Lock()
 	s.current = r
 	s.mutex.Unlock()
@@ -98,7 +104,7 @@ func (s *Client) launch(ctx context.Context, start client.TunnelStart) (*run, *c
 // so it holds the claim and no mutex, and it touches nothing a later start owns.
 // It permits the attempt by handing over the client's taken lock; without one,
 // its other two results are the start's answer.
-func (s *Client) prepare(ctx context.Context, held *claim, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
+func (s *Client) prepare(ctx context.Context, held *claim, start clientport.TunnelStart) (attempt *clientport.TunnelStarted, lock *os.File, err error) {
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
@@ -115,7 +121,11 @@ func (s *Client) prepare(ctx context.Context, held *claim, start client.TunnelSt
 	if err != nil {
 		return nil, nil, errNotStarted
 	}
-	attempt = &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: deriveGeneration(id, start), Code: client.TunnelStartFailed}
+	attempt = &clientport.TunnelStarted{
+		Outcome:           clientport.TunnelUnreachable,
+		RuntimeGeneration: deriveGeneration(id, start),
+		Code:              clientport.TunnelStartFailed,
+	}
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
@@ -180,13 +190,19 @@ func (s *Client) awaitLock(ctx context.Context, check, wait func(context.Context
 
 // await observes one run until it is ready, ended, superseded by a Stop or out
 // of time.
-func (s *Client) await(ctx context.Context, r *run, check func(context.Context) error) (*client.TunnelStarted, error) {
-	result := func(outcome client.TunnelOutcome, code string) *client.TunnelStarted {
-		return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: r.generation, Code: code}
+func (s *Client) await(ctx context.Context, r *run, check func(context.Context) error) (*clientport.TunnelStarted, error) {
+	result := func(outcome clientport.TunnelOutcome, code string) *clientport.TunnelStarted {
+		return &clientport.TunnelStarted{
+			Outcome:           outcome,
+			RuntimeGeneration: r.generation,
+			Code:              code,
+		}
 	}
-	superseded := func() *client.TunnelStarted { return result(client.TunnelUnreachable, client.TunnelExitedEarly) }
+	superseded := func() *clientport.TunnelStarted {
+		return result(clientport.TunnelUnreachable, clientport.TunnelExitedEarly)
+	}
 	// terminal is what the client's observed end or a Stop says about the start.
-	terminal := func() *client.TunnelStarted {
+	terminal := func() *clientport.TunnelStarted {
 		s.mutex.Lock()
 		defer s.mutex.Unlock()
 		switch {
@@ -197,12 +213,12 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 		case r.exit.Exited:
 			return superseded()
 		}
-		return result(client.TunnelUnreachable, client.TunnelUnobserved)
+		return result(clientport.TunnelUnreachable, clientport.TunnelUnobserved)
 	}
 	// fail ends the group before a failed start is reported, keeping its code.
 	// The proof of that end alone decides the outcome: with it the start is
 	// unreachable, without it unknown and the run stays owned.
-	fail := func(failed *client.TunnelStarted, grace, limit time.Duration) *client.TunnelStarted {
+	fail := func(failed *clientport.TunnelStarted, grace, limit time.Duration) *clientport.TunnelStarted {
 		if !s.holds(r) {
 			return superseded()
 		}
@@ -212,7 +228,7 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 			return superseded()
 		}
 		if !proven {
-			failed.Outcome = client.TunnelUnknown
+			failed.Outcome = clientport.TunnelUnknown
 			return failed
 		}
 		s.forget(r)
@@ -220,7 +236,7 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 	}
 	// stopped is the answer to one question between two steps: the client's
 	// end wins over a withdrawn admission.
-	stopped := func() (*client.TunnelStarted, error) {
+	stopped := func() (*clientport.TunnelStarted, error) {
 		if failed := terminal(); failed != nil {
 			return fail(failed, s.limits.grace, s.limits.kill), nil
 		}
@@ -241,7 +257,7 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 		}
 		base, err := readHealthURL(healthFile)
 		if err != nil {
-			return fail(result(client.TunnelUnreachable, client.TunnelStartFailed), s.limits.grace, s.limits.kill), nil
+			return fail(result(clientport.TunnelUnreachable, clientport.TunnelStartFailed), s.limits.grace, s.limits.kill), nil
 		}
 		if answer, err := stopped(); answer != nil || err != nil {
 			return answer, err
@@ -258,7 +274,7 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 			}
 			// Asked again: a late answer publishes nothing.
 			if ready && !s.system.now().After(deadline) && s.publish(r, base) {
-				started := result(client.TunnelReady, "")
+				started := result(clientport.TunnelReady, "")
 				started.HealthURL = base
 				return started, nil
 			}
@@ -276,17 +292,17 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 		return superseded(), nil
 	}
 	if !published {
-		return fail(result(client.TunnelUnreachable, client.TunnelReadinessTimeout), s.limits.startup, s.limits.startup), nil
+		return fail(result(clientport.TunnelUnreachable, clientport.TunnelReadinessTimeout), s.limits.startup, s.limits.startup), nil
 	}
 	// A client that published its health but never became ready may be at
 	// work: it keeps running until Stop.
-	return result(client.TunnelUnknown, client.TunnelReadinessTimeout), nil
+	return result(clientport.TunnelUnknown, clientport.TunnelReadinessTimeout), nil
 }
 
 // stopEnds waits out a Stop that was asked: it reports whether the run's end
 // was proven. Any other refusal waits for nothing.
 func (s *Client) stopEnds(ctx context.Context, r *run, check func(context.Context) error) bool {
-	if ctx.Err() != nil || !errors.Is(check(ctx), client.ErrStopAsked) {
+	if ctx.Err() != nil || !errors.Is(check(ctx), clientport.ErrStopAsked) {
 		return false
 	}
 	for ctx.Err() == nil {
@@ -323,7 +339,7 @@ func admitted(ctx context.Context, check func(context.Context) error) bool {
 	return ctx.Err() == nil && (check == nil || check(ctx) == nil)
 }
 
-func validateStart(start client.TunnelStart) error {
+func validateStart(start clientport.TunnelStart) error {
 	if !absolute(start.Executable.Path) {
 		return errExecutableInvalid
 	}
@@ -335,7 +351,7 @@ func validateStart(start client.TunnelStart) error {
 }
 
 // deriveGeneration is one digest over a nonce and the exact identity started.
-func deriveGeneration(nonce string, start client.TunnelStart) string {
+func deriveGeneration(nonce string, start clientport.TunnelStart) string {
 	return digest.Of([]byte(strings.Join([]string{
 		nonce,
 		start.Executable.SHA256,

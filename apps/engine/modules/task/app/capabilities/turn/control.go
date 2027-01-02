@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -15,7 +15,7 @@ import (
 // A cancel names the dispatch and the complete provider reference, and may take
 // the place of a message or stop of unknown outcome, which is never known once
 // this one is stored, and pending until then.
-func (t *turn) control(ctx context.Context, req capability.HandoffEffect) (none task.Receipt, err error) {
+func (t *turn) control(ctx context.Context, req capabilityport.HandoffEffect) (none task.Receipt, err error) {
 	expectedDispatchID, replaces := req.DispatchID, ""
 	var expectedReference *task.Reference
 	if req.Action == task.Cancel {
@@ -67,7 +67,14 @@ func (t *turn) control(ctx context.Context, req capability.HandoffEffect) (none 
 	if !before.Task.Allows(req.Action, caps) {
 		return none, domain.ErrState
 	}
-	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: req.Action, Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference()}
+	intent := task.Intent{
+		OperationID: req.OperationID,
+		TaskID:      req.TaskID,
+		Action:      req.Action,
+		Binding:     before.Task.Binding(),
+		Parent:      before.Task.Parent(),
+		Expected:    before.Task.Reference(),
+	}
 	if expectedReference != nil {
 		intent.ExactDispatchID = expectedDispatchID
 	}

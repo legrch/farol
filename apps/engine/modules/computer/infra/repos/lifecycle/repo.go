@@ -14,22 +14,25 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/id"
-	"golang.org/x/sys/unix"
 )
 
 // Repo holds only paths: nothing is touched until a method asks.
 type Repo struct {
-	root, directory string
-	sync, close     func(int) error
+	root      string
+	directory string
+	sync      func(int) error
+	close     func(int) error
 }
 
-var _ repo.Lifecycle = (*Repo)(nil)
+var _ repoport.Lifecycle = (*Repo)(nil)
 
 // Root is the launch root under a state directory that the connector, its
 // processes and the context owner share. The desktop app names it the same.
@@ -47,7 +50,12 @@ func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
 		return nil, domain.ErrLifecycleRoot
 	}
-	return &Repo{root: root, directory: filepath.Join(root, lifecycle.Directory), sync: unix.Fsync, close: unix.Close}, nil
+	return &Repo{
+		root:      root,
+		directory: filepath.Join(root, lifecycle.Directory),
+		sync:      unix.Fsync,
+		close:     unix.Close,
+	}, nil
 }
 
 func kind(info unix.Stat_t) uint32 {

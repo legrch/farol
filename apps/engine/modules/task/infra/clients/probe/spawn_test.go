@@ -14,7 +14,11 @@ import (
 	"time"
 )
 
-var quick = limits{time: 10 * time.Second, output: 1 << 10, grace: 300 * time.Millisecond}
+var quick = limits{
+	time:   10 * time.Second,
+	output: 1 << 10,
+	grace:  300 * time.Millisecond,
+}
 
 // script writes an executable. No other test may fork while it is open, or Linux
 // refuses to run it.
@@ -45,8 +49,9 @@ func TestRunAnswersOnlyAnEndThatWasGood(t *testing.T) {
 	root := temporary(t)
 	environment := []string{"PATH=/usr/bin:/bin", "ONLY=this"}
 	for name, tc := range map[string]struct {
-		text, want string
-		good       bool
+		text string
+		want string
+		good bool
 	}{
 		"good":             {`echo "$1 $ONLY $PWD"`, "one this " + root + "\n", true},
 		"silent":           {`:`, "", true},

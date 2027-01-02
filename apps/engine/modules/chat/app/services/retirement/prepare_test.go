@@ -51,7 +51,10 @@ func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != domain.ErrHandoffRefused {
 				t.Fatal("claim released", out, err)
 			}
-			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != domain.ErrHandoffRefused || cells.releases != 0 {
+			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{
+				HandoffID:     "handoff-1",
+				ReceiptDigest: strings.Repeat("ab", 32),
+			}); ack != nil || err != domain.ErrHandoffRefused || cells.releases != 0 {
 				t.Fatal("ACK after a failed prepare", ack, err)
 			}
 			if r.publication != nil || cells.freezes != 1 || m.calls != c.calls {
@@ -74,9 +77,37 @@ func TestRetirementRefusesAnUnpublishableHandoffBeforeTheClaim(t *testing.T) {
 }
 
 func binding() handoff.Binding {
-	return handoff.Binding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
+	return handoff.Binding{
+		ProfileID:         "profile",
+		BackendGeneration: "generation-1",
+		BuildID:           "build",
+		HostLifetimeID:    "host-1",
+		ChildLaunchID:     "child-1",
+		ParentRoot: journal.Root{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 501,
+		},
+		ChatRoot: journal.Root{
+			Device:   1,
+			Inode:    3,
+			OwnerUID: 501,
+		},
+	}
 }
 
 func receipt(b handoff.Binding) journal.RetirementReceipt {
-	return journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, PreviousRevision: 0, Revision: 1, Turns: []journal.RetirementTurn{}}, PublicationDigest: [32]byte{7}}
+	return journal.RetirementReceipt{
+		Write: journal.RetirementWrite{
+			Scope: journal.Scope{
+				ProfileID:         b.ProfileID,
+				BackendGeneration: b.BackendGeneration,
+			},
+			Root:             b.ChatRoot,
+			PreviousRevision: 0,
+			Revision:         1,
+			Turns:            []journal.RetirementTurn{},
+		},
+		PublicationDigest: [32]byte{7},
+	}
 }

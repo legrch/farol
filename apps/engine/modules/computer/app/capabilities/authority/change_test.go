@@ -11,9 +11,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -29,9 +29,12 @@ const (
 
 func change(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-		return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-	}}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
+	result, err := (Writer{
+		Authority: s,
+		Apply: func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+		},
+	}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,13 +47,13 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	var start func()
 	w.on["apply"] = func() {
 		second = change(t, s, w, rename)
-		start, _ = reservationOf(s).Take(capability.HolderStart, "")
+		start, _ = reservationOf(s).Take(capabilityport.HolderStart, "")
 	}
 	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
 		t.Fatal(first.Status, first.Code)
 	}
 	if second.Status != Refused || second.Code != codeTransition || second.Applied ||
-		second.HeldBy != capability.HolderChange || second.Running != "computer.rename" {
+		second.HeldBy != capabilityport.HolderChange || second.Running != "computer.rename" {
 		t.Fatal("a second change", second.Status, second.Code, second.Held)
 	}
 	if start != nil {
@@ -69,12 +72,12 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 	const folder = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001"}`
 	for name, row := range map[string]struct {
-		holder   capability.Holder
+		holder   capabilityport.Holder
 		activate func(*world)
 		code     string
 	}{
 		// A start in progress holds the slot of the connector.
-		"connector start": {capability.HolderStart, func(w *world) { w.busy, w.running = true, true },
+		"connector start": {capabilityport.HolderStart, func(w *world) { w.busy, w.running = true, true },
 			"CONNECTOR_STOP_REQUIRED"},
 	} {
 		for _, text := range []string{rename, folder} {
@@ -120,7 +123,10 @@ func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 
 func TestAChangeThatAnswersNoStatusIsUnknown(t *testing.T) {
 	s, _ := open(t)
-	got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil }}).Change(context.Background(), ChangeCommand{Command: command(t, rename)})
+	got, err := (Writer{
+		Authority: s,
+		Apply:     func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil },
+	}).Change(context.Background(), ChangeCommand{Command: command(t, rename)})
 	if err != nil || got.Status != Unknown || got.Code != codeWrite || !got.Applied {
 		t.Fatal(got, err)
 	}
@@ -130,12 +136,15 @@ func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	s, w := open(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	result, err := (Writer{Authority: s, Apply: func(ctx context.Context) (connector.Recorded, error) {
-		if ctx.Err() != nil {
-			t.Error("the change was abandoned")
-		}
-		return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-	}}).Change(ctx, ChangeCommand{Command: command(t, rename)})
+	result, err := (Writer{
+		Authority: s,
+		Apply: func(ctx context.Context) (connector.Recorded, error) {
+			if ctx.Err() != nil {
+				t.Error("the change was abandoned")
+			}
+			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+		},
+	}).Change(ctx, ChangeCommand{Command: command(t, rename)})
 	if err != nil || result.Status != Done {
 		t.Fatal(result, err)
 	}
@@ -184,10 +193,13 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("an open desktop still refuses", reserved.Code)
 	}
 	release()
-	got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-		w.closed = true
-		return connector.Recorded{Status: Done}, nil
-	}}).Change(ctx, ChangeCommand{Command: command(t, rename)})
+	got, err := (Writer{
+		Authority: s,
+		Apply: func(context.Context) (connector.Recorded, error) {
+			w.closed = true
+			return connector.Recorded{Status: Done}, nil
+		},
+	}).Change(ctx, ChangeCommand{Command: command(t, rename)})
 	if err != nil || got.Status != Done {
 		t.Fatal("a change under way did not finish", got.Status, got.Code, err)
 	}
@@ -245,7 +257,7 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a holder": {remove, func(_ *world, s *Capability) {
-			_, _ = reservationOf(s).Take(capability.HolderChange, "")
+			_, _ = reservationOf(s).Take(capabilityport.HolderChange, "")
 		}, codeTransition},
 	} {
 		s, w := open(t)
@@ -288,12 +300,18 @@ func published(w *world, text string) func(context.Context) (connector.Recorded,
 	}
 	return func(ctx context.Context) (connector.Recorded, error) {
 		next, err := settings.Publication(w.saved, settings.Ruled(rules[text]),
-			settings.Write{Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
+			settings.Write{Unstopped: ctx.Value(capabilityport.NothingStopped{}) != nil})
 		if err != nil {
-			return connector.Recorded{Status: connector.RecordRefused, Code: err.Error()}, nil
+			return connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   err.Error(),
+			}, nil
 		}
 		w.saved = next
-		return connector.Recorded{Status: connector.RecordDone, Document: next}, nil
+		return connector.Recorded{
+			Status:   connector.RecordDone,
+			Document: next,
+		}, nil
 	}
 }
 
@@ -306,7 +324,10 @@ func granted(w *world) {
 
 func apply(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := (Writer{Authority: s, Apply: published(w, text)}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
+	result, err := (Writer{
+		Authority: s,
+		Apply:     published(w, text),
+	}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,8 +340,9 @@ func apply(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 // outcome.
 func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 	for name, row := range map[string]struct {
-		given         func(*world)
-		stopped, kept bool
+		given   func(*world)
+		stopped bool
+		kept    bool
 	}{
 		"stopped":            {func(w *world) { w.running = true }, true, false},
 		"its stop fails":     {func(w *world) { w.running, w.failures["halt"] = true, true }, false, true},
@@ -386,9 +408,15 @@ func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		result, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordDone, Code: held}, nil
-		}}).Change(context.Background(), ChangeCommand{Command: command(t, removal)})
+		result, err := (Writer{
+			Authority: s,
+			Apply: func(context.Context) (connector.Recorded, error) {
+				return connector.Recorded{
+					Status: connector.RecordDone,
+					Code:   held,
+				}, nil
+			},
+		}).Change(context.Background(), ChangeCommand{Command: command(t, removal)})
 		if err != nil || result.Status != Done || result.Code != row.code {
 			t.Error(name, result, err)
 		}
@@ -415,16 +443,22 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		if _, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
-		},
+		if _, err := (Writer{
+			Authority: s,
+			Apply: func(context.Context) (connector.Recorded, error) {
+				return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
+			},
 			Announce: func(context.Context) func(bool) string {
 				_ = w.reached("announce")
 				return func(refused bool) string {
-					_ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused])
+					_ = w.reached(map[bool]string{
+						true:  "retract",
+						false: "unknown",
+					}[refused])
 					return ""
 				}
-			}}).Change(context.Background(), ChangeCommand{Command: command(t, row.text)}); err != nil {
+			},
+		}).Change(context.Background(), ChangeCommand{Command: command(t, row.text)}); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(w.asked, row.order) {
@@ -452,10 +486,13 @@ func TestAnUnmadeChangeSaysWhatARestartMayGiveBack(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		},
-			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } }}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
+		got, err := (Writer{
+			Authority: s,
+			Apply: func(context.Context) (connector.Recorded, error) {
+				return connector.Recorded{Status: connector.RecordDone}, nil
+			},
+			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } },
+		}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 		if err != nil || got.Status != row.status || got.Code != row.code {
 			t.Error(name, got.Status, got.Code, err)
 		}
@@ -476,10 +513,12 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 				s, w := open(t)
 				given(w)
 				began := time.Now()
-				got, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
-					t.Error("the change was made")
-					return connector.Recorded{Status: connector.RecordDone}, nil
-				},
+				got, err := (Writer{
+					Authority: s,
+					Apply: func(context.Context) (connector.Recorded, error) {
+						t.Error("the change was made")
+						return connector.Recorded{Status: connector.RecordDone}, nil
+					},
 					Announce: func(context.Context) func(bool) string {
 						time.Sleep(limit)
 						return func(refused bool) string {
@@ -488,7 +527,8 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 							}
 							return here
 						}
-					}}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
+					},
+				}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 				if err != nil || got.Status != Unknown || got.Code != here || got.Applied {
 					t.Fatal(got.Status, got.Code, got.Applied, err)
 				}
@@ -562,7 +602,11 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	o := &owned{}
 	var ended []bool
-	s := &Capability{deps: Deps{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
+	s := &Capability{deps: Deps{
+		Starts:  o,
+		Session: o,
+		Ended:   func(live bool) { ended = append(ended, live) },
+	}}
 	lost := errors.New("unconfirmed")
 	for _, row := range []struct {
 		asked bool
@@ -590,10 +634,10 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 
 // around is what else a change over an idle connector asks.
 type around struct {
-	capability.OriginalStops
-	capability.Admissions
-	capability.ExecutionLifecycle
-	capability.AuthorityRecords
+	capabilityport.OriginalStops
+	capabilityport.Admissions
+	capabilityport.ExecutionLifecycle
+	capabilityport.AuthorityRecords
 }
 
 func (around) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
@@ -604,8 +648,11 @@ func (around) Facts() host.Facts                                  { return host.
 // Over the real slot no check begins from the Stop of an idle connector to the
 // end of the change, but for the one that a verification of a folder is.
 func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
-	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
-		targetSlot, seen := slot.New(&sync.Mutex{}), map[string]bool{}
+	for kind, admitted := range map[string]bool{
+		"computer.rename":           false,
+		"computer.verify-workspace": true,
+	} {
+		targetSlot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
 		check := func(at string) {
 			release, ok := targetSlot.Check()
 			if ok {
@@ -613,14 +660,29 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			}
 			seen[at] = ok
 		}
-		o := &owned{did: true, idling: func() { check("stop") }}
-		changes := New(Deps{Reservation: reservation.New(reservation.Deps{}), Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
-			Starts: o, Session: o, Slot: targetSlot, Ended: func(bool) {}})
+		o := &owned{
+			did:    true,
+			idling: func() { check("stop") },
+		}
+		changes := New(Deps{
+			Reservation: reservationcap.New(reservationcap.Deps{}),
+			Records:     around{},
+			Stops:       around{},
+			Lifecycle:   around{},
+			Desktop:     around{},
+			Starts:      o,
+			Session:     o,
+			Slot:        targetSlot,
+			Ended:       func(bool) {},
+		})
 		result, err := (Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {
 				check("change")
 				return connector.Recorded{Status: connector.RecordDone}, nil
-			}}).Change(context.Background(), ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind})})
+			}}).Change(context.Background(), ChangeCommand{Command: document.New(document.Pair{
+			Key:   "kind",
+			Value: kind,
+		})})
 		if err != nil || result.Status != Done || targetSlot.Busy() ||
 			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
 			t.Fatal(kind, result, err, seen, targetSlot.Busy())
@@ -629,19 +691,36 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 }
 
 func TestAHaltIsConfirmedOrAnError(t *testing.T) {
-	want := capability.Halted{Revision: connector.StartRevision{Lifetime: "host", Stop: 2},
-		Closure: capability.Closure{Closed: true, OperationID: "close", Digest: "digest",
-			BackendGeneration: "backend", RuntimeID: "runtime"}}
+	want := capabilityport.Halted{Revision: connector.StartRevision{
+		Lifetime: "host",
+		Stop:     2,
+	},
+		Closure: capabilityport.Closure{
+			Closed:            true,
+			OperationID:       "close",
+			Digest:            "digest",
+			BackendGeneration: "backend",
+			RuntimeID:         "runtime",
+		}}
 	lost := errors.New("unconfirmed")
-	o := &owned{halted: want, err: lost}
+	o := &owned{
+		halted: want,
+		err:    lost,
+	}
 	ended := 0
-	s := &Capability{deps: Deps{Starts: o, Ended: func(live bool) {
-		if live {
-			ended++
-		}
-	}}}
-	halt := capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }}
-	if got, err := s.halt(context.Background(), halt); !errors.Is(err, lost) || got != (capability.Halted{}) || ended != 0 {
+	s := &Capability{deps: Deps{
+		Starts: o,
+		Ended: func(live bool) {
+			if live {
+				ended++
+			}
+		},
+	}}
+	halt := capabilityport.OriginalHalt{
+		Parent: "parent",
+		Admit:  func(context.Context) bool { return true },
+	}
+	if got, err := s.halt(context.Background(), halt); !errors.Is(err, lost) || got != (capabilityport.Halted{}) || ended != 0 {
 		t.Fatal(got, err, ended)
 	}
 	o.err = nil
@@ -650,7 +729,7 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 		t.Fatal(got, err, o.asked.Parent, ended)
 	}
 	// One that closed no session ended no live connector.
-	o.halted.Closure = capability.Closure{}
+	o.halted.Closure = capabilityport.Closure{}
 	if _, err := s.halt(context.Background(), halt); err != nil || ended != 1 {
 		t.Fatal(err, ended)
 	}
@@ -711,7 +790,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
-		if free, _ := reservationOf(s).Take(capability.HolderStart, ""); free == nil || w.claimed {
+		if free, _ := reservationOf(s).Take(capabilityport.HolderStart, ""); free == nil || w.claimed {
 			t.Error(name, "keeps the authority")
 		}
 	}
@@ -719,7 +798,10 @@ func TestAdmissionAnswers(t *testing.T) {
 
 func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 	w := &world{}
-	s := &Capability{deps: Deps{Starts: w, Slot: worldSlot{w, slot.New(&sync.Mutex{})}}}
+	s := &Capability{deps: Deps{
+		Starts: w,
+		Slot:   worldSlot{w, slotcap.New(&sync.Mutex{})},
+	}}
 	if s.facts().ConnectorRunning || !s.facts().Drainable {
 		t.Fatal("an idle connector")
 	}

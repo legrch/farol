@@ -37,7 +37,10 @@ func (s Session) Abandoned(a Admission) bool {
 }
 
 // Grant is the hold on the admission of one session.
-type Grant struct{ SessionKey, Token string }
+type Grant struct {
+	SessionKey string
+	Token      string
+}
 
 // Admitted is the answer to asking for a compaction: a grant with its
 // admission, a conflict, or neither when another holds the session.

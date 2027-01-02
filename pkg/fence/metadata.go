@@ -10,11 +10,12 @@ type change struct {
 	name      uint64
 	follow    bool
 	// self allows an empty name to mean the descriptor.
-	self     bool
-	mode     uint32
-	uid, gid int
-	times    uint64
-	unit     timeUnit
+	self  bool
+	mode  uint32
+	uid   int
+	gid   int
+	times uint64
+	unit  timeUnit
 }
 
 type changeKind int
@@ -43,7 +44,10 @@ const (
 // changeOf reads one of the notified calls.
 func changeOf(call string, a [6]uint64) (change, bool) {
 	fd := func(v uint64) int { return int(int32(uint32(v))) }
-	c := change{directory: currentDirectory, follow: true}
+	c := change{
+		directory: currentDirectory,
+		follow:    true,
+	}
 	flags := uint64(0)
 	switch call {
 	case "chmod":

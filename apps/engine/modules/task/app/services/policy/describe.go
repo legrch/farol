@@ -42,7 +42,11 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 	if err != nil || !validCatalogue(catalogue) {
 		return nil, &CatalogueFailure{Code: catalogueInvalid}
 	}
-	out := &DescribeResult{Harness: strings.Clone(harness), Catalogue: cloneCatalogue(catalogue), Configured: make([]ConfiguredModel, 0)}
+	out := &DescribeResult{
+		Harness:    strings.Clone(harness),
+		Catalogue:  cloneCatalogue(catalogue),
+		Configured: make([]ConfiguredModel, 0),
+	}
 	configError := catalogueConfigUnavailable
 	out.ConfigError = &configError
 	configured, err := s.policy.Read(ctx, configJSON)
@@ -58,7 +62,10 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 	}
 	models := make(map[string]policy.Model, len(entry.Models))
 	for alias, model := range entry.Models {
-		models[strings.Clone(alias)] = policy.Model{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
+		models[strings.Clone(alias)] = policy.Model{
+			Model:         strings.Clone(model.Model),
+			DefaultEffort: cloneString(model.DefaultEffort),
+		}
 	}
 	order, err := s.catalogue.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
 	if err != nil || len(order) != len(models) {
@@ -81,7 +88,12 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 	}
 	for _, alias := range order {
 		model := models[alias]
-		row := ConfiguredModel{Alias: strings.Clone(alias), Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort), Available: "unknown"}
+		row := ConfiguredModel{
+			Alias:         strings.Clone(alias),
+			Model:         strings.Clone(model.Model),
+			DefaultEffort: cloneString(model.DefaultEffort),
+			Available:     "unknown",
+		}
 		if out.Catalogue.Status == "ready" {
 			runtime, found := actual[model.Model]
 			row.Available = "no"
@@ -158,9 +170,24 @@ func cloneString(s *string) *string {
 }
 
 func cloneCatalogue(c codex.RuntimeCatalogue) codex.RuntimeCatalogue {
-	out := codex.RuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]codex.RuntimeModel, 0, len(c.Models))}
+	out := codex.RuntimeCatalogue{
+		Status:     strings.Clone(c.Status),
+		Source:     strings.Clone(c.Source),
+		Scope:      strings.Clone(c.Scope),
+		ObservedAt: c.ObservedAt,
+		Code:       strings.Clone(c.Code),
+		Models:     make([]codex.RuntimeModel, 0, len(c.Models)),
+	}
 	for _, m := range c.Models {
-		model := codex.RuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, Default: m.Default, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
+		model := codex.RuntimeModel{
+			ID:               strings.Clone(m.ID),
+			Model:            strings.Clone(m.Model),
+			DisplayName:      strings.Clone(m.DisplayName),
+			Hidden:           m.Hidden,
+			Default:          m.Default,
+			DefaultEffort:    cloneString(m.DefaultEffort),
+			SupportedEfforts: make([]string, 0, len(m.SupportedEfforts)),
+		}
 		for _, effort := range m.SupportedEfforts {
 			model.SupportedEfforts = append(model.SupportedEfforts, strings.Clone(effort))
 		}

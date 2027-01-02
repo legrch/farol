@@ -12,8 +12,10 @@ func TestNewNeedsWhatOpensAndEndsTheLifetime(t *testing.T) {
 		t.Fatal("not composed")
 	}
 	for name, without := range map[string]func(*Deps){
-		"opening": func(d *Deps) { d.Open = nil }, "timeout": func(d *Deps) { d.WithTimeout = nil },
-		"clock": func(d *Deps) { d.Clock = nil }, "deadline": func(d *Deps) { d.WithDeadline = nil },
+		"opening":  func(d *Deps) { d.Open = nil },
+		"timeout":  func(d *Deps) { d.WithTimeout = nil },
+		"clock":    func(d *Deps) { d.Clock = nil },
+		"deadline": func(d *Deps) { d.WithDeadline = nil },
 	} {
 		d := parts()
 		without(&d)
@@ -26,7 +28,10 @@ func TestNewNeedsWhatOpensAndEndsTheLifetime(t *testing.T) {
 // Without the right to see only the owner calls: where nothing was called, the
 // end of the run has no lifetime to end.
 func TestNothingCalledWithoutTheRightToSeeEndsNoLifetime(t *testing.T) {
-	for name, rights := range map[string]task.HandoffRights{"off": {}, "control alone": {Control: true}} {
+	for name, rights := range map[string]task.HandoffRights{
+		"off":           {},
+		"control alone": {Control: true},
+	} {
 		s := served(rights)
 		s.Settle(context.Background())
 		if err := s.Retire(context.Background()); err != nil || s.retired.Load() != 0 {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Pure owner policy only: synthetic numeric helper reports are not HTTP,
@@ -27,7 +27,10 @@ func TestPollingUsesCurrentOwnerClockWithoutChangingAdmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			cycles, errors := uint64(10), uint64(3)
-			input := client.ConnectorPollingQuery{Cycles: &cycles, Errors: &errors}
+			input := clientport.ConnectorPollingQuery{
+				Cycles: &cycles,
+				Errors: &errors,
+			}
 			if sample.present {
 				last := uint64(f.clock.Now().UnixMilli() - sample.age)
 				input.LastSuccessMillis = &last
@@ -54,18 +57,18 @@ func TestPollingUsesCurrentOwnerClockWithoutChangingAdmission(t *testing.T) {
 }
 func TestPollingCannotReviveLostOwnerOrAdmitPending(t *testing.T) {
 	f := newFixture(t)
-	if out, err := f.owner.ObservePolling(ctx, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(ctx, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("pending owner became observed", out, err)
 	}
 	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.guard.change(func(g *guard) { g.current = false })
-	if out, err := f.owner.ObservePolling(ctx, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(ctx, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("lost owner disclosed", out, err)
 	}
 	f.guard.change(func(g *guard) { g.current = true })
-	if out, err := f.owner.ObservePolling(ctx, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(ctx, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("lost owner revived", out, err)
 	}
 }
@@ -75,19 +78,19 @@ func TestPollingRefusesInvalidNumbersCancellationAndClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	huge := uint64(9007199254740992)
-	if out, err := f.owner.ObservePolling(ctx, client.ConnectorPollingQuery{Cycles: &huge}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(ctx, clientport.ConnectorPollingQuery{Cycles: &huge}); out != nil || err == nil {
 		t.Fatal("unsafe number admitted")
 	}
-	if out, err := f.owner.ObservePolling(nil, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(nil, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("nil context admitted")
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if out, err := f.owner.ObservePolling(cancelled, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(cancelled, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("cancelled query disclosed")
 	}
 	f.clock.advance(-time.Hour * 1000000)
-	if out, err := f.owner.ObservePolling(ctx, client.ConnectorPollingQuery{}); out != nil || err == nil {
+	if out, err := f.owner.ObservePolling(ctx, clientport.ConnectorPollingQuery{}); out != nil || err == nil {
 		t.Fatal("invalid clock disclosed")
 	}
 }

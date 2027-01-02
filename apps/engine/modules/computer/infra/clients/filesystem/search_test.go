@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // TestSearchPure* never opens a workspace, touches native storage or spawns a
@@ -22,7 +23,12 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &searchScan{ctx: context.Background(), deadline: time.Now().Add(time.Minute), expression: expression, result: &client.SearchResponse{Matches: []workspace.Match{}}}
+	return &searchScan{
+		ctx:        context.Background(),
+		deadline:   time.Now().Add(time.Minute),
+		expression: expression,
+		result:     &clientport.SearchResponse{Matches: []workspace.Match{}},
+	}
 }
 func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
 	late := pureSearch(t, "hit")
@@ -43,7 +49,7 @@ func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
 }
 
 // found is the paths of the matches, in order.
-func found(out *client.SearchResponse) string {
+func found(out *clientport.SearchResponse) string {
 	var paths []string
 	for _, match := range out.Matches {
 		paths = append(paths, match.Path)
@@ -53,7 +59,7 @@ func found(out *client.SearchResponse) string {
 
 // age dates the files and directories of names long ago, so that a change made
 // during a search shows however coarse the filesystem's clock is.
-func age(t *testing.T, d client.Descriptor, names ...string) {
+func age(t *testing.T, d clientport.Descriptor, names ...string) {
 	t.Helper()
 	long := time.Unix(946684800, 0)
 	for _, name := range names {
@@ -112,14 +118,21 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	put(t, d, "sub/Nested.md", []byte("# Known Markdown"))
 	put(t, d, "empty.md", []byte{})
 	for generation := 0; generation < 3; generation++ {
-		out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "Markdown"})
+		out, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: ".",
+			Pattern:      "Markdown",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if out.ResultLimited || out.ScanLimited || len(out.Matches) != 4 || out.Binding.ApprovedRoot != d.ApprovedRoot || out.Binding.Root != d.Root {
 			t.Fatalf("lost Markdown generation %d: %+v", generation, out)
 		}
-		listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+		listed, err := w.List(context.Background(), clientport.ListRequest{
+			Workspace:    d,
+			RelativePath: ".",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,17 +146,28 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 			if !found {
 				t.Fatalf("known Markdown absent from list: %s", name)
 			}
-			read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name})
+			read, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: name,
+			})
 			if err != nil || !strings.Contains(read.Text, "Markdown") {
 				t.Fatalf("read %s: %v", name, err)
 			}
 		}
 	}
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "Markdown"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "sub",
+		Pattern:      "Markdown",
+	})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "sub/Nested.md" {
 		t.Fatalf("relative scope: %+v %v", out, err)
 	}
-	out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "empty.md", Pattern: "^"})
+	out, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "empty.md",
+		Pattern:      "^",
+	})
 	if err != nil || out.Matches == nil || len(out.Matches) != 0 {
 		t.Fatalf("empty file: %+v %v", out, err)
 	}
@@ -168,23 +192,42 @@ func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.DeniedPaths = []string{"private.md"}
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "visible.md" {
 		t.Fatalf("filtered search: %+v %v", out, err)
 	}
-	for _, test := range []struct{ path, code string }{{"private.md", "WORKSPACE_PATH_REFUSED"}, {".env", "WORKSPACE_PATH_REFUSED"}, {".SSH", "WORKSPACE_PATH_REFUSED"}, {"link.md", "WORKSPACE_PATH_REFUSED"}, {"hard.md", "WORKSPACE_PATH_REFUSED"}, {"binary", "WORKSPACE_NOT_TEXT"}, {"invalid", "WORKSPACE_NOT_TEXT"}, {"absent", "WORKSPACE_NOT_FOUND"}} {
-		out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: test.path, Pattern: "hit"})
+	for _, test := range []struct {
+		path string
+		code string
+	}{{"private.md", "WORKSPACE_PATH_REFUSED"}, {".env", "WORKSPACE_PATH_REFUSED"}, {".SSH", "WORKSPACE_PATH_REFUSED"}, {"link.md", "WORKSPACE_PATH_REFUSED"}, {"hard.md", "WORKSPACE_PATH_REFUSED"}, {"binary", "WORKSPACE_NOT_TEXT"}, {"invalid", "WORKSPACE_NOT_TEXT"}, {"absent", "WORKSPACE_NOT_FOUND"}} {
+		out, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: test.path,
+			Pattern:      "hit",
+		})
 		if out != nil {
 			t.Fatalf("disclosed %s", test.path)
 		}
 		expectCode(t, err, test.code)
 	}
-	out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "ignored.md", Pattern: "hit"})
+	out, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "ignored.md",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 1 {
 		t.Fatal("explicit file failed to override ignore")
 	}
 	d.ExactFilePaths = []string{"visible.md"}
-	out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "visible.md", Pattern: "hit"})
+	out, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "visible.md",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 1 {
 		t.Fatal("exact file failed")
 	}
@@ -195,7 +238,11 @@ func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {
 	put(t, d, "folder/note.md", []byte("hit"))
 	d.ExactFilePaths = append(d.ExactFilePaths, "folder")
 	for _, path := range []string{".", "folder", "folder/note.md", "ignored.md"} {
-		out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: path, Pattern: "hit"})
+		out, err = w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: path,
+			Pattern:      "hit",
+		})
 		if out != nil {
 			t.Fatalf("disclosed %s beside the exact files", path)
 		}
@@ -206,7 +253,11 @@ func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	put(t, d, "hits.md", []byte(strings.Repeat("hit\n", 101)))
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "hits.md", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "hits.md",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 100 || !out.ResultLimited || out.ScanLimited {
 		t.Fatalf("result bound: %+v %v", out, err)
 	}
@@ -219,9 +270,17 @@ func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "oversized", Pattern: "hit"})
+	_, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "oversized",
+		Pattern:      "hit",
+	})
 	expectCode(t, err, "WORKSPACE_FILE_TOO_LARGE")
-	out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "absent"})
+	out, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "absent",
+	})
 	if err != nil || !out.ScanLimited || out.ResultLimited || len(out.Matches) != 0 {
 		t.Fatalf("scan bound: %+v %v", out, err)
 	}
@@ -232,7 +291,11 @@ func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	put(t, d, "sub/.gitignore", []byte("!keep.md\n"))
 	put(t, d, "sub/keep.md", []byte("hit"))
 	put(t, d, "sub/skip.md", []byte("hit"))
-	out, err = w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "sub", Pattern: "hit"})
+	out, err = w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "sub",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 1 || out.Matches[0].Path != "sub/keep.md" {
 		t.Fatalf("nested rules: %+v %v", out, err)
 	}
@@ -269,7 +332,11 @@ func TestSearchNativeRaceRootAndCancellation(t *testing.T) {
 					}
 				}
 			}
-			out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+			out, err := w.Search(context.Background(), clientport.SearchRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+				Pattern:      "hit",
+			})
 			if out != nil {
 				t.Fatal("raced bytes disclosed")
 			}
@@ -284,13 +351,21 @@ func TestSearchNativeRaceRootAndCancellation(t *testing.T) {
 	put(t, d, "note.md", []byte("hit"))
 	// A stale saved pair (a reboot renumbered the volume) no longer refuses.
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	_, err := New(d.Root+"-home").Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+	_, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+		Pattern:      "hit",
+	})
 	if err != nil {
 		t.Fatalf("stale saved identity refused: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = New(d.Root+"-home").Search(ctx, client.SearchRequest{Workspace: d, RelativePath: "note.md", Pattern: "hit"})
+	_, err = New(d.Root+"-home").Search(ctx, clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+		Pattern:      "hit",
+	})
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 
@@ -302,7 +377,9 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 		"removed":   os.Remove,
 	}
 	for _, place := range []struct {
-		name, ignore, secret string
+		name   string
+		ignore string
+		secret string
 		// refused: the ignore file rules what the request names.
 		refused bool
 	}{
@@ -328,7 +405,11 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 						t.Fatal(err)
 					}
 				})
-				out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "app", Pattern: "hit"})
+				out, err := w.Search(context.Background(), clientport.SearchRequest{
+					Workspace:    d,
+					RelativePath: "app",
+					Pattern:      "hit",
+				})
 				if place.refused {
 					if out != nil {
 						t.Fatalf("searched without its rules: %s %+v", found(out), out)
@@ -358,7 +439,11 @@ func TestSearchNativeIgnoreChangedAsContentKeepsItsRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil || found(out) != "visible.md" || !out.ScanLimited {
 		t.Fatalf("searched without its rules: %+v %v", out, err)
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -85,7 +85,10 @@ func TestAFreshStartSettlesASavedUnknownStart(t *testing.T) {
 func TestAFreshStartThatCannotWriteLeavesTheUnknownToTheNext(t *testing.T) {
 	first := lostStart(t, "configure")
 	before := first.digest()
-	failed := first.next(row{Setup: setup{FreshStart: true, SaveFails: true}})
+	failed := first.next(row{Setup: setup{
+		FreshStart: true,
+		SaveFails:  true,
+	}})
 	if got := answered(failed.run("start")); got != uncertain || failed.digest() != before {
 		t.Fatal("over a failed write:", got)
 	}
@@ -101,7 +104,10 @@ func TestACoreThatDiesAfterSettlingHasNothingLeftToSettle(t *testing.T) {
 				t.Fatal("the process did not die in its write")
 			}
 		}()
-		first.next(row{Crash: "saved", Setup: setup{FreshStart: true}})
+		first.next(row{
+			Crash: "saved",
+			Setup: setup{FreshStart: true},
+		})
 	}()
 	written := first.digest()
 	if written == before {
@@ -117,16 +123,16 @@ func TestACoreThatDiesAfterSettlingHasNothingLeftToSettle(t *testing.T) {
 // quiet is everything around the connection that a Stop does not decide by.
 type quiet struct{}
 
-func (quiet) Launch(context.Context, capability.ConnectionLaunch) (string, error) { return "", nil }
-func (quiet) Answered()                                                           {}
-func (quiet) Supersede()                                                          {}
-func (quiet) Started(context.Context)                                             {}
-func (quiet) Stop(context.Context) error                                          { return nil }
-func (quiet) Stopped(connector.StopRecord)                                        {}
-func (quiet) Ended(bool)                                                          {}
-func (quiet) GivesBack() domain.ConnectorRefusal                                  { return "" }
-func (quiet) Suspend()                                                            {}
-func (quiet) Wake()                                                               {}
+func (quiet) Launch(context.Context, capabilityport.ConnectionLaunch) (string, error) { return "", nil }
+func (quiet) Answered()                                                               {}
+func (quiet) Supersede()                                                              {}
+func (quiet) Started(context.Context)                                                 {}
+func (quiet) Stop(context.Context) error                                              { return nil }
+func (quiet) Stopped(connector.StopRecord)                                            {}
+func (quiet) Ended(bool)                                                              {}
+func (quiet) GivesBack() domain.ConnectorRefusal                                      { return "" }
+func (quiet) Suspend()                                                                {}
+func (quiet) Wake()                                                                   {}
 func (quiet) View(context.Context) (connector.FolderCheck, bool) {
 	return "", false
 }
@@ -145,9 +151,15 @@ func (slot) Stop() func() { return func() {} }
 func (d *desktop) halts(by connection.Stopper) *connectioncap.StopResult {
 	d.t.Helper()
 	around := connectioncap.New(connectioncap.Deps{
-		Records: d.owner, Starts: d.service,
-		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
-		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
+		Records: d.owner,
+		Starts:  d.service,
+		Resume:  quiet{},
+		Taken:   func() bool { return false },
+		Busy:    func() bool { return false },
+		Desktop: d,
+		Slot:    slot{},
+		Timers:  quiet{},
+		Now:     time.Now,
 	})
 	defer func() { must(d.t, around.Close(context.Background())) }()
 	return around.Stop(context.Background(), connectioncap.StopCommand{By: by})
@@ -167,7 +179,11 @@ func TestAConfirmedStopSettlesAnUnknownStart(t *testing.T) {
 // session alone, which confirms its Stop as well.
 func TestAFreshSessionsStopSettlesWhatItsStartCouldNotWrite(t *testing.T) {
 	first := lostStart(t, "configure")
-	d := first.next(row{Setup: setup{Fresh: true, FreshStart: true, SaveFails: true}})
+	d := first.next(row{Setup: setup{
+		Fresh:      true,
+		FreshStart: true,
+		SaveFails:  true,
+	}})
 	if result := d.halts(connection.Owner); result.Status != connectioncap.Done {
 		t.Fatal(result.Status, result.Code, d.events)
 	}

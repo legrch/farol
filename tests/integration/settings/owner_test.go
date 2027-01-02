@@ -11,13 +11,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -25,41 +25,67 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type ownerRoot struct{ name string }
+type ownerRoot struct {
+	name string
+}
 
-type ownerClock struct{ at time.Time }
+type ownerClock struct {
+	at time.Time
+}
 
 func (c ownerClock) Now() time.Time { return c.at }
 
-func ownerWrites() capability.MutationOwners {
-	return capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ client.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+func ownerWrites() capabilityport.MutationOwners {
+	return capabilityport.MutationOwners{
+		Repository: struct {
+			repoport.MutationJournal
+		}{},
+		Native: struct {
+			clientport.MutableWorkspace
+		}{},
+		Digester: struct {
+			clientport.MutationDigester
+		}{},
+	}
 }
 
 // ownerInputs is one complete root, its claim set and the write owners.
 type ownerInputs struct {
 	mutationcap.Deps
 	Claim  func(string) error
-	Claims *claim.Capability
+	Claims *claimcap.Capability
 }
 
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
-	claims, err := claim.New(claim.Deps{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
-		Valid: func(string) bool { return true }, Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        &sync.Mutex{},
+		Revoked:     func() bool { return false },
+		Valid:       func(string) bool { return true },
+		Unavailable: workspace.Unavailable,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerInputs{Deps: mutationcap.Deps{ID: mutationcap.RootOf(&ownerRoot{"root"}),
+	return ownerInputs{Deps: mutationcap.Deps{
+		ID: mutationcap.RootOf(&ownerRoot{"root"}),
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:  "profile",
+				OwnerID:    "owner",
+				ComputerID: "computer",
+			}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
-		Clock: func() clock.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
+		Clock:    func() clock.Clock { return nil },
+		Fallback: ownerClock{time.Unix(1, 0)},
+		Writes:   ownerWrites(),
+	},
 		Claim: func(id string) error {
-			_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: id})
+			_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
 			return err
 		},
 		Claims: claims}
@@ -76,7 +102,10 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"fallback":  func(d *ownerInputs) { d.Fallback = nil },
 		"profile": func(d *ownerInputs) {
 			d.Identity = func() authority.PublicationIdentity {
-				return authority.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+				return authority.PublicationIdentity{
+					OwnerID:    "owner",
+					ComputerID: "computer",
+				}
 			}
 		},
 		"repository": func(d *ownerInputs) { d.Writes.Repository = nil },
@@ -112,17 +141,17 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
 	}
-	if edits, commands := absent.EditWriter(mutationcap.RootID{}), absent.CommandWriter(); edits != (write.Writer{}) || commands != (command.Writer{}) || absent.EditWriter(mutationcap.RootID{}).Joined {
+	if edits, commands := absent.EditWriter(mutationcap.RootID{}), absent.CommandWriter(); edits != (writecap.Writer{}) || commands != (commandcap.Writer{}) || absent.EditWriter(mutationcap.RootID{}).Joined {
 		t.Fatal("an absent owner writes", edits, commands)
 	}
 	if err := absent.Retire(); err != nil {
 		t.Fatal(err)
 	}
 	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
-	if _, err := absent.Edits().Execute(context.Background(), mutation.SettingsSelection{}, capability.EditInput{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Execute(context.Background(), mutation.SettingsSelection{}, capabilityport.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Edits().Observe(context.Background(), mutation.SettingsSelection{}, capability.EditObservation{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Observe(context.Background(), mutation.SettingsSelection{}, capabilityport.EditObservation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
@@ -153,11 +182,15 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	d := ownerDependencies(t)
 	name, now := "owner", clock.Clock(nil)
 	d.Identity = func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+		return authority.PublicationIdentity{
+			ProfileID:  "profile",
+			OwnerID:    name,
+			ComputerID: "computer",
+		}
 	}
 	d.Clock = func() clock.Clock { return now }
 	var requested identity.Publication
-	d.Authority = func(_ context.Context, publication identity.Publication) (capability.CurrentOwnerApproval, error) {
+	d.Authority = func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
 	}
@@ -166,11 +199,18 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, now = "later", ownerClock{time.Unix(2, 0)}
-	m, ok := owner.EditWriter(owner.ID).Engine.(capability.SettingsEngine)
+	m, ok := owner.EditWriter(owner.ID).Engine.(capabilityport.SettingsEngine)
 	if !ok {
 		t.Fatal("the writer's engine makes no settings edit")
 	}
-	want := identity.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	want := identity.Publication{
+		Fence:              "1",
+		StoreRevision:      "2",
+		SettingsRevision:   "3",
+		Generation:         "4",
+		ApprovalDigest:     "5",
+		PublishOperationID: "6",
+	}
 	// The authority answers no approval, so the engine opens nothing.
 	if out, err := m.Open(context.Background(), "op", 4, want); out != nil || err == nil || requested != want {
 		t.Fatal("authority of an edit", out, requested, err)
@@ -199,7 +239,9 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	}
 }
 
-type exchangeStore struct{ repo.DeliveryStore }
+type exchangeStore struct {
+	repoport.DeliveryStore
+}
 
 // The edits read the write owners at each call: an owner that lost its digester
 // after they were composed refuses before it renews, admits or claims anything.
@@ -213,9 +255,25 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := capability.EditInput{Authority: identity.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
-		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
-		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "a", NewText: "b"}}}}
+	edit := capabilityport.EditInput{
+		Authority: identity.Publication{
+			Fence:              "1",
+			StoreRevision:      "1",
+			SettingsRevision:   "1",
+			Generation:         "1",
+			ApprovalDigest:     strings.Repeat("a", 64),
+			PublishOperationID: "publish",
+		},
+		WorkspaceID: "work",
+		Operation: mutation.Edit{
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("b", 64),
+			Edits: []mutation.TextEdit{{
+				OldText: "a",
+				NewText: "b",
+			}},
+		},
+	}
 	owner.Writes.Digester = nil
 	out, err := edits.Execute(context.Background(), mutation.SettingsSelection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
@@ -234,18 +292,28 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := active.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: ledger.Edit{}}); refusal != ledger.Admitted || err != nil {
+	if refusal, _, err := active.AdmitEdit(context.Background(), repoport.EditParams{
+		Operation: "edit",
+		Edit:      ledger.Edit{},
+	}); refusal != ledger.Admitted || err != nil {
 		t.Fatal("an active owner admits no edit", refusal, err)
 	}
 	if err := retired.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := retired.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: ledger.Edit{}}); refusal != ledger.Frozen || err != nil {
+	if refusal, _, err := retired.AdmitEdit(context.Background(), repoport.EditParams{
+		Operation: "edit",
+		Edit:      ledger.Edit{},
+	}); refusal != ledger.Frozen || err != nil {
 		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 	d = ownerDependencies(t)
 	d.Identity = func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
+		return authority.PublicationIdentity{
+			ProfileID:  "00000000-0000-4000-8000-000000000001",
+			OwnerID:    "owner",
+			ComputerID: "00000000-0000-4000-8000-000000000002",
+		}
 	}
 	complete, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {

@@ -19,8 +19,10 @@ func ObserveOwnerStopped(now uint64) Observation {
 		return bare(StateUnobserved, reasonTimestampOverflow)
 	}
 	return Observation{
-		State: StateStopped, Reason: reasonOwnerStopped,
-		ObservedAtMillis: millis(now), ValidUntilMillis: millis(until),
+		State:            StateStopped,
+		Reason:           reasonOwnerStopped,
+		ObservedAtMillis: millis(now),
+		ValidUntilMillis: millis(until),
 	}
 }
 

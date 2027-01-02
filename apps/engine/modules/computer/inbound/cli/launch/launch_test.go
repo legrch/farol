@@ -12,11 +12,15 @@ import (
 )
 
 // readSelection stands for the Task module's Codex host slot.
-type readSelection struct{ valid bool }
+type readSelection struct {
+	valid bool
+}
 
 func (r *readSelection) Valid() bool { return r.valid }
 
-type shellSelection struct{ payload string }
+type shellSelection struct {
+	payload string
+}
 
 type testLaunch = Launch[*readSelection, *shellSelection]
 
@@ -24,7 +28,12 @@ type testLaunch = Launch[*readSelection, *shellSelection]
 func identifier(id string) bool { return id != "" && !strings.Contains(id, " ") }
 
 func checkedLaunch() testLaunch {
-	return testLaunch{OwnerID: "owner", ComputerID: "computer", Home: "/home", StoreMode: "create"}
+	return testLaunch{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Home:       "/home",
+		StoreMode:  "create",
+	}
 }
 
 func TestCheckAdmitsEveryRoute(t *testing.T) {

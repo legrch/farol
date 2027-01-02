@@ -33,16 +33,26 @@ func (f *concurrentFixture) id() string { f.sequence++; return seq(f.sequence) }
 
 func concurrentServer(t *testing.T, handler func(context.Context, envelope.Request) (*envelope.Outcome, error)) *concurrentFixture {
 	t.Helper()
-	server, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{
-		"computer.workspace.read": {Concurrent: true, Handle: handler},
-	}})
+	server, err := New(Config{
+		BuildID:    "build",
+		ProfileID:  "test",
+		Generation: "generation",
+		Methods: map[string]envelope.Method{
+			"computer.workspace.read": {Concurrent: true, Handle: handler},
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	in, input := io.Pipe()
 	output, out := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &concurrentFixture{input: input, output: output, terminal: make(chan error, 1), cancel: cancel}
+	f := &concurrentFixture{
+		input:    input,
+		output:   output,
+		terminal: make(chan error, 1),
+		cancel:   cancel,
+	}
 	go func() { f.terminal <- server.Serve(ctx, in, out) }()
 	t.Cleanup(func() {
 		cancel()
@@ -113,7 +123,10 @@ func TestConcurrentHandlerAllowsReciprocalTrafficAndDeduplicatesBeforeDispatch(t
 			return nil, ctx.Err()
 		}
 	})
-	ctx := wire.Context{ProfileId: "test", BackendGeneration: "generation"}
+	ctx := wire.Context{
+		ProfileId:         "test",
+		BackendGeneration: "generation",
+	}
 	heldID := f.id()
 	raw := request(heldID, "computer.workspace.read", `{}`, &ctx)
 	f.send(t, raw)
@@ -151,7 +164,10 @@ func TestConcurrentSaturationRefusesWithoutBlockingCompletionTraffic(t *testing.
 			return nil, ctx.Err()
 		}
 	})
-	ctx := wire.Context{ProfileId: "test", BackendGeneration: "generation"}
+	ctx := wire.Context{
+		ProfileId:         "test",
+		BackendGeneration: "generation",
+	}
 	for i := 0; i < 32; i++ {
 		f.send(t, request(f.id(), "computer.workspace.read", `{}`, &ctx))
 		<-started
@@ -185,7 +201,10 @@ func TestConcurrentBoundaryValidationPrecedesOwnerDispatch(t *testing.T) {
 		calls.Add(1)
 		return &envelope.Outcome{Status: "ok"}, nil
 	})
-	stale := wire.Context{ProfileId: "test", BackendGeneration: "other"}
+	stale := wire.Context{
+		ProfileId:         "test",
+		BackendGeneration: "other",
+	}
 	f.send(t, request(f.id(), "computer.workspace.read", `{}`, &stale))
 	if f.read(t).Error == nil || calls.Load() != 0 {
 		t.Fatal("stale request reached owner")
@@ -200,7 +219,10 @@ func TestConcurrentCancellationWaitsForExactHandlerTerminal(t *testing.T) {
 		close(stopped)
 		return nil, ctx.Err()
 	})
-	ctx := wire.Context{ProfileId: "test", BackendGeneration: "generation"}
+	ctx := wire.Context{
+		ProfileId:         "test",
+		BackendGeneration: "generation",
+	}
 	f.send(t, request(f.id(), "computer.workspace.read", `{}`, &ctx))
 	<-started
 	f.cancel()
@@ -319,7 +341,11 @@ func newDeliveryRecorder() *deliveryRecorder {
 
 func (r *deliveryRecorder) callback(w *deliveryWriter) func(envelope.Request, bool) {
 	return func(request envelope.Request, delivered bool) {
-		event := deliveryEvent{request: request, delivered: delivered, written: w.snapshot()}
+		event := deliveryEvent{
+			request:   request,
+			delivered: delivered,
+			written:   w.snapshot(),
+		}
 		r.mu.Lock()
 		r.events = append(r.events, event)
 		r.mu.Unlock()
@@ -340,15 +366,30 @@ func newDeliveryFixture(t *testing.T, concurrent bool, mode string, recorder *de
 	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
-	w := &deliveryWriter{PipeWriter: out, mode: mode, partial: make(chan struct{}), release: make(chan struct{}), closed: make(chan struct{})}
-	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{
-		"task.handoff.create": {Concurrent: concurrent, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			if mode != "" {
-				w.armed.Store(true)
-			}
-			return handle(ctx, request)
-		}, AfterReply: recorder.callback(w)},
-	}})
+	w := &deliveryWriter{
+		PipeWriter: out,
+		mode:       mode,
+		partial:    make(chan struct{}),
+		release:    make(chan struct{}),
+		closed:     make(chan struct{}),
+	}
+	s, err := New(Config{
+		BuildID:    "build",
+		ProfileID:  "test",
+		Generation: "generation",
+		Methods: map[string]envelope.Method{
+			"task.handoff.create": {
+				Concurrent: concurrent,
+				Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+					if mode != "" {
+						w.armed.Store(true)
+					}
+					return handle(ctx, request)
+				},
+				AfterReply: recorder.callback(w),
+			},
+		},
+	})
 	if err != nil {
 		input.Close()
 		in.Close()
@@ -357,7 +398,14 @@ func newDeliveryFixture(t *testing.T, concurrent bool, mode string, recorder *de
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &deliveryFixture{input: input, output: output, writer: w, cancel: cancel, done: make(chan struct{}), joined: make(chan struct{})}
+	f := &deliveryFixture{
+		input:  input,
+		output: output,
+		writer: w,
+		cancel: cancel,
+		done:   make(chan struct{}),
+		joined: make(chan struct{}),
+	}
 	go func() {
 		f.err = s.Serve(ctx, in, w)
 		close(f.done)
@@ -452,7 +500,16 @@ func (f *deliveryFixture) read(t *testing.T) wire.Response {
 
 func deliveryRequest(t *testing.T, id string, operation *string, bound wire.Context) []byte {
 	t.Helper()
-	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "task.handoff.create", Params: wire.Call{Context: &bound, OperationId: operation, Body: json.RawMessage(`{"probe":"delivery"}`)}})
+	raw, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  "task.handoff.create",
+		Params: wire.Call{
+			Context:     &bound,
+			OperationId: operation,
+			Body:        json.RawMessage(`{"probe":"delivery"}`),
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +517,10 @@ func deliveryRequest(t *testing.T, id string, operation *string, bound wire.Cont
 }
 
 func deliveryContext() wire.Context {
-	return wire.Context{ProfileId: "test", BackendGeneration: "generation"}
+	return wire.Context{
+		ProfileId:         "test",
+		BackendGeneration: "generation",
+	}
 }
 
 func assertDeliveryRequest(t *testing.T, event deliveryEvent, id string, delivered bool) {
@@ -477,7 +537,10 @@ func TestResponseDeliveryAfterCompleteOKFrame(t *testing.T) {
 			var calls atomic.Int32
 			f := newDeliveryFixture(t, concurrent, "hold_tail", recorder, func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 				calls.Add(1)
-				return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"accepted":true}`)}, nil
+				return &envelope.Outcome{
+					Status: "ok",
+					Data:   json.RawMessage(`{"accepted":true}`),
+				}, nil
 			})
 			f.send(t, deliveryRequest(t, seq(2), optional("exact-op"), deliveryContext()))
 			type frameResult struct {
@@ -570,14 +633,35 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 		}{
 			{"owner_error", &envelope.Outcome{Status: "ok"}, errors.New("owner failed"), "unknown", "owner_outcome_unknown"},
 			{"nil_outcome", nil, nil, "unknown", "owner_outcome_unknown"},
-			{"refused", &envelope.Outcome{Status: "refused", Code: "owner_refused"}, nil, "refused", "owner_refused"},
+			{"refused", &envelope.Outcome{
+				Status: "refused",
+				Code:   "owner_refused",
+			}, nil, "refused", "owner_refused"},
 			{"invalid_status", &envelope.Outcome{Status: "invalid"}, nil, "unknown", "owner_output_invalid"},
-			{"invalid_json", &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{`)}, nil, "unknown", "owner_output_invalid"},
-			{"duplicate_json_key", &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"x":1,"x":2}`)}, nil, "unknown", "owner_output_invalid"},
-			{"invalid_code", &envelope.Outcome{Status: "ok", Code: "bad\ncode"}, nil, "unknown", "owner_output_invalid"},
-			{"oversized_data", &envelope.Outcome{Status: "ok", Data: json.RawMessage(`"` + strings.Repeat("a", ipc.MaxFrameBytes) + `"`)}, nil, "unknown", "owner_output_bound"},
-			{"escaped_data_expansion", &envelope.Outcome{Status: "ok", Data: json.RawMessage(`"` + strings.Repeat("<", ipc.MaxFrameBytes/4) + `"`)}, nil, "unknown", "owner_output_bound"},
-			{"oversized_code", &envelope.Outcome{Status: "ok", Code: strings.Repeat("a", 257)}, nil, "unknown", "owner_output_bound"},
+			{"invalid_json", &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`{`),
+			}, nil, "unknown", "owner_output_invalid"},
+			{"duplicate_json_key", &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`{"x":1,"x":2}`),
+			}, nil, "unknown", "owner_output_invalid"},
+			{"invalid_code", &envelope.Outcome{
+				Status: "ok",
+				Code:   "bad\ncode",
+			}, nil, "unknown", "owner_output_invalid"},
+			{"oversized_data", &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`"` + strings.Repeat("a", ipc.MaxFrameBytes) + `"`),
+			}, nil, "unknown", "owner_output_bound"},
+			{"escaped_data_expansion", &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`"` + strings.Repeat("<", ipc.MaxFrameBytes/4) + `"`),
+			}, nil, "unknown", "owner_output_bound"},
+			{"oversized_code", &envelope.Outcome{
+				Status: "ok",
+				Code:   strings.Repeat("a", 257),
+			}, nil, "unknown", "owner_output_bound"},
 		} {
 			t.Run(fmt.Sprintf("concurrent=%t/%s", concurrent, test.name), func(t *testing.T) {
 				recorder := newDeliveryRecorder()
@@ -592,7 +676,10 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 					t.Fatalf("normalized owner output: %+v", response)
 				}
 				assertDeliveryRequest(t, deliveryWait(t, f, recorder.notify), seq(2), false)
-				f.send(t, request(seq(3), "core.status", `{}`, &wire.Context{ProfileId: "test", BackendGeneration: "generation"}))
+				f.send(t, request(seq(3), "core.status", `{}`, &wire.Context{
+					ProfileId:         "test",
+					BackendGeneration: "generation",
+				}))
 				if after := f.read(t); after.Result == nil || after.Result.Status != "ok" || after.Result.RequestId != seq(3) {
 					t.Fatalf("owner output closed unrelated traffic: %+v", after)
 				}
@@ -606,7 +693,11 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 }
 
 func TestAMethodAnsweredInOrderCannotRunBesideOthers(t *testing.T) {
-	for how, method := range map[string]envelope.Method{"concurrent": {Concurrent: true}, "shared": {Shared: true}, "ahead": {Ahead: true}} {
+	for how, method := range map[string]envelope.Method{
+		"concurrent": {Concurrent: true},
+		"shared":     {Shared: true},
+		"ahead":      {Ahead: true},
+	} {
 		t.Run(how, func(t *testing.T) { refusesInOrder(t, method) })
 	}
 }
@@ -621,7 +712,12 @@ func refusesInOrder(t *testing.T, method envelope.Method) {
 		if name == "core.handshake" || name == "core.status" {
 			continue
 		}
-		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{name: method}})
+		_, err := New(Config{
+			BuildID:    "build",
+			ProfileID:  "test",
+			Generation: "generation",
+			Methods:    map[string]envelope.Method{name: method},
+		})
 		if (err != nil) != wire.AnsweredInOrder(name) {
 			t.Fatal(name, err)
 		}
@@ -648,7 +744,10 @@ func TestStatusIsAnsweredAfterTheEarlierSerialRequest(t *testing.T) {
 	deliveryWait(t, f, started)
 	sent := make(chan error, 1)
 	go func() {
-		sent <- ipc.WriteFrame(f.input, request(seq(3), "core.status", `{}`, &wire.Context{ProfileId: "test", BackendGeneration: "generation"}))
+		sent <- ipc.WriteFrame(f.input, request(seq(3), "core.status", `{}`, &wire.Context{
+			ProfileId:         "test",
+			BackendGeneration: "generation",
+		}))
 	}()
 	// Long enough for a status that does not wait to be answered first.
 	time.AfterFunc(100*time.Millisecond, func() { close(held) })
@@ -795,7 +894,10 @@ const memberWatch = "computer.member.observe"
 
 func sharedServer(t *testing.T, handle func(*heldCalls) func(context.Context, envelope.Request) (*envelope.Outcome, error), ahead ...string) *sharedConnection {
 	t.Helper()
-	held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 64)}
+	held := &heldCalls{
+		gates:   map[string]chan struct{}{},
+		entered: make(chan string, 64),
+	}
 	owner := handle(held)
 	methods := map[string]envelope.Method{
 		"computer.workspace.read":   {Shared: true, Handle: owner},
@@ -804,14 +906,22 @@ func sharedServer(t *testing.T, handle func(*heldCalls) func(context.Context, en
 		"computer.workspace.list":   {Concurrent: true, Handle: owner},
 	}
 	for _, name := range ahead {
-		methods[name] = envelope.Method{Ahead: true, Handle: owner}
+		methods[name] = envelope.Method{
+			Ahead:  true,
+			Handle: owner,
+		}
 	}
 	return heldServer(t, held, methods)
 }
 
 func heldServer(t *testing.T, held *heldCalls, methods map[string]envelope.Method) *sharedConnection {
 	t.Helper()
-	server, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: methods})
+	server, err := New(Config{
+		BuildID:    "build",
+		ProfileID:  "test",
+		Generation: "generation",
+		Methods:    methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -819,10 +929,18 @@ func heldServer(t *testing.T, held *heldCalls, methods map[string]envelope.Metho
 	output, out := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &sharedConnection{
-		concurrentFixture: &concurrentFixture{input: input, output: output, terminal: make(chan error, 1), cancel: cancel},
-		held:              held,
-		bound:             wire.Context{ProfileId: "test", BackendGeneration: "generation"},
-		frames:            make(chan []byte, 64),
+		concurrentFixture: &concurrentFixture{
+			input:    input,
+			output:   output,
+			terminal: make(chan error, 1),
+			cancel:   cancel,
+		},
+		held: held,
+		bound: wire.Context{
+			ProfileId:         "test",
+			BackendGeneration: "generation",
+		},
+		frames: make(chan []byte, 64),
 	}
 	go func() { c.terminal <- server.Serve(ctx, in, out) }()
 	wrote := make(chan struct{})
@@ -875,7 +993,16 @@ func (c *sharedConnection) ask(method string) string {
 func (c *sharedConnection) effect(t *testing.T) string {
 	t.Helper()
 	id, operation := c.id(), "effect-1"
-	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "computer.workspace.write", Params: wire.Call{Context: &c.bound, OperationId: &operation, Body: json.RawMessage(`{}`)}})
+	raw, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  "computer.workspace.write",
+		Params: wire.Call{
+			Context:     &c.bound,
+			OperationId: &operation,
+			Body:        json.RawMessage(`{}`),
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -926,12 +1053,18 @@ func heldBrowserPoll(held *heldCalls) envelope.Method {
 	wait := untilReleased(held)
 	return envelope.Method{
 		Concurrent: true,
-		Lane:       envelope.Lane{Name: "browser", Body: "BrowserNext"},
+		Lane: envelope.Lane{
+			Name: "browser",
+			Body: "BrowserNext",
+		},
 		Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			if _, err := wait(ctx, r); err != nil {
 				return nil, err
 			}
-			return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+			return &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`{}`),
+			}, nil
 		},
 	}
 }
@@ -941,8 +1074,16 @@ func (c *sharedConnection) startPollAndQuit(t *testing.T, method, operation, bod
 	c.frames <- request(browserQuitPollID, "chat.browser.next", `{"deadlineMillis":"1"}`, &c.bound)
 	c.enters(t, browserQuitPollID)
 	id := c.id()
-	frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method,
-		Params: wire.Call{Context: &c.bound, OperationId: optional(operation), Body: json.RawMessage(body)}})
+	frame, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context:     &c.bound,
+			OperationId: optional(operation),
+			Body:        json.RawMessage(body),
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -994,7 +1135,10 @@ func TestBrowserPollAndQuitDrainKeepOperationIdentity(t *testing.T) {
 	for _, pollFirst := range []bool{true, false} {
 		for _, status := range []string{"ok", "refused", "unknown"} {
 			t.Run(fmt.Sprintf("pollFirst=%t/%s", pollFirst, status), func(t *testing.T) {
-				held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 2)}
+				held := &heldCalls{
+					gates:   map[string]chan struct{}{},
+					entered: make(chan string, 2),
+				}
 				wait := untilReleased(held)
 				drain := func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 					if _, err := wait(ctx, r); err != nil {
@@ -1002,11 +1146,17 @@ func TestBrowserPollAndQuitDrainKeepOperationIdentity(t *testing.T) {
 					}
 					switch status {
 					case "refused":
-						return &envelope.Outcome{Status: "refused", Code: "TASK_OPERATION_IN_PROGRESS"}, nil
+						return &envelope.Outcome{
+							Status: "refused",
+							Code:   "TASK_OPERATION_IN_PROGRESS",
+						}, nil
 					case "unknown":
 						return nil, errors.New("owner failed")
 					default:
-						return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{"revision":"1"}`)}, nil
+						return &envelope.Outcome{
+							Status: "ok",
+							Data:   json.RawMessage(`{"revision":"1"}`),
+						}, nil
 					}
 				}
 				c := heldServer(t, held, map[string]envelope.Method{
@@ -1037,7 +1187,10 @@ func TestBrowserPollAndConnectorStopKeepOperationIdentity(t *testing.T) {
 	if err := wire.Validate("ComputerConnectorStop", []byte(body)); err != nil {
 		t.Fatal(err)
 	}
-	held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 2)}
+	held := &heldCalls{
+		gates:   map[string]chan struct{}{},
+		entered: make(chan string, 2),
+	}
 	release := held.gate(browserQuitPollID)
 	stop := func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		held.entered <- r.RequestID

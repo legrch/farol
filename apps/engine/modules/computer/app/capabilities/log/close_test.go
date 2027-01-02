@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestCloseStoresWhatIsLeftAndTakesNoMore(t *testing.T) {
@@ -13,7 +13,7 @@ func TestCloseStoresWhatIsLeftAndTakesNoMore(t *testing.T) {
 	j, _, _ := opened(t, o)
 	j.record(numbered(1), true)
 	j.Close(context.Background())
-	j.Begin(client.LogCall{})(ok())
+	j.Begin(clientport.LogCall{})(ok())
 	last := o.bodies(methodFlush)
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -27,7 +27,7 @@ func TestNothingIsSentAfterTheClose(t *testing.T) {
 	o := newOwner()
 	j, _, _ := opened(t, o)
 	j.Close(context.Background())
-	j.Begin(client.LogCall{})(ok())
+	j.Begin(clientport.LogCall{})(ok())
 	j.mu.Lock()
 	j.pump()
 	j.mu.Unlock()

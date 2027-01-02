@@ -84,7 +84,11 @@ func served(t *testing.T, owner Owner) map[string]envelope.Method {
 
 func call(t *testing.T, methods map[string]envelope.Method, method, operation, body string) *envelope.Outcome {
 	t.Helper()
-	got, err := methods[method].Handle(t.Context(), envelope.Request{RequestID: "request", OperationID: operation, Body: []byte(body)})
+	got, err := methods[method].Handle(t.Context(), envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        []byte(body),
+	})
 	if err != nil || got == nil {
 		t.Fatal(method, got, err)
 	}
@@ -116,8 +120,17 @@ func bodies() map[string]string {
 
 // granted is what a published approval of one folder serves.
 func granted() settings.Served {
-	return settings.Served{Kind: settings.ServedGranted, Publication: &identity.Publication{Fence: "4", StoreRevision: "6", SettingsRevision: "5",
-		Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}
+	return settings.Served{
+		Kind: settings.ServedGranted,
+		Publication: &identity.Publication{
+			Fence:              "4",
+			StoreRevision:      "6",
+			SettingsRevision:   "5",
+			Generation:         "2",
+			ApprovalDigest:     strings.Repeat("a", 64),
+			PublishOperationID: "publication",
+		},
+	}
 }
 
 const publication = `"publication":{"fence":"4","storeRevision":"6","settingsRevision":"5","generation":"2","approvalDigest":"` +
@@ -126,7 +139,12 @@ const publication = `"publication":{"fence":"4","storeRevision":"6","settingsRev
 var none = settings.Served{Kind: settings.ServedNone}
 
 // small is a document whose bytes a test can spell, and encoded those in base64.
-func small() *document.Object { return document.New(document.Pair{Key: "a", Value: "<é>"}) }
+func small() *document.Object {
+	return document.New(document.Pair{
+		Key:   "a",
+		Value: "<é>",
+	})
+}
 
 const encoded = "eyJhIjoiPMOpPiJ9"
 
@@ -139,7 +157,10 @@ func TestOnlyTheNextStateHasALane(t *testing.T) {
 	for name, method := range methods {
 		want := envelope.Lane{}
 		if name == observation {
-			want = envelope.Lane{Name: "settings", Body: "SettingsDocumentNext"}
+			want = envelope.Lane{
+				Name: "settings",
+				Body: "SettingsDocumentNext",
+			}
 		}
 		if method.Lane != want || !method.Concurrent {
 			t.Error(name, method.Lane, method.Concurrent)
@@ -153,7 +174,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for name, body := range bodies() {
-		envelopeRequest := envelope.Request{RequestID: "request", Body: []byte(body)}
+		envelopeRequest := envelope.Request{
+			RequestID: "request",
+			Body:      []byte(body),
+		}
 		if name != observation {
 			envelopeRequest.OperationID = "left-" + name
 		}

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -13,7 +13,8 @@ import (
 type measurement struct {
 	enabled bool
 	// served is what the last acknowledged publication carried of held.
-	held, served *settings.Controls
+	held   *settings.Controls
+	served *settings.Controls
 	// owed says that something needs one also where none is published.
 	owed func() bool
 }
@@ -127,7 +128,7 @@ func (s *Capability) carried(controls *settings.Controls) {
 // publishing asks for the publication of saved with what is held beside it. That
 // counts as carried only once a publication is acknowledged. The caller holds the
 // turn.
-func (s *Capability) publishing(ctx context.Context, publisher peer.DocumentPublisher, saved *document.Object) error {
+func (s *Capability) publishing(ctx context.Context, publisher peerport.DocumentPublisher, saved *document.Object) error {
 	controls := s.offered()
 	acknowledged, err := publisher.Publish(ctx, saved, controls)
 	if err == nil && acknowledged {

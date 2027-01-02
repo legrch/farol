@@ -11,8 +11,12 @@ func TestAssessmentConnector(t *testing.T) {
 	d := ready(t)
 	const path = "connectors.secureMcp."
 	for field, value := range map[string]any{
-		"tunnelClient": nil, "credential": "missing", "runtime.state": "unreachable",
-		"runtime.buildId": anotherBuild, "runtime.computerGeneration": 3.0, "runtime.connectorGeneration": 2.0,
+		"tunnelClient":                nil,
+		"credential":                  "missing",
+		"runtime.state":               "unreachable",
+		"runtime.buildId":             anotherBuild,
+		"runtime.computerGeneration":  3.0,
+		"runtime.connectorGeneration": 2.0,
 	} {
 		got := Describe(d.With(path+field, value), runningBuild, nil)
 		if got.RuntimeCurrent || !got.Confirmed || got.SelectedApp == "" {
@@ -38,8 +42,10 @@ func TestAssessmentFolderAndTaskProofs(t *testing.T) {
 	with := func(first *document.Object) *document.Object { return d.With("computer.workspaces", []any{first}) }
 	id := folder.Text("workspaceId")
 	for _, row := range []struct {
-		doc                 *document.Object
-		checked, read, task bool
+		doc     *document.Object
+		checked bool
+		read    bool
+		task    bool
 	}{
 		{with(folder), true, true, true},
 		{with(folder.Without("accessCheck")), true, true, true},
@@ -72,32 +78,60 @@ func TestAssessmentFolderAndTaskProofs(t *testing.T) {
 
 func TestAssessmentHoldsAndFence(t *testing.T) {
 	d := ready(t)
-	edit := document.New(document.Pair{Key: "workspaceId", Value: d.Text("setup.computer.verified.workspaceId")})
+	edit := document.New(document.Pair{
+		Key:   "workspaceId",
+		Value: d.Text("setup.computer.verified.workspaceId"),
+	})
 	runtime := "connectors.secureMcp.runtime"
 	fence := d.With(runtime, nil).With("setup.connect.outcomeUnknown", true)
-	shared := SavedHolds{Ordinary: true, Recovering: true, Checking: true}
+	shared := SavedHolds{
+		Ordinary:   true,
+		Recovering: true,
+		Checking:   true,
+	}
 	for label, row := range map[string]struct {
 		doc  *document.Object
 		want SavedHolds
 	}{
-		"chat":    {d.With("setup.chatgpt.outcomeUnknown", true), SavedHolds{Chat: true}},
-		"file":    {d.With("setup.computer.outcomeUnknown", true), SavedHolds{Ordinary: true, Recovering: true}},
+		"chat": {d.With("setup.chatgpt.outcomeUnknown", true), SavedHolds{Chat: true}},
+		"file": {d.With("setup.computer.outcomeUnknown", true), SavedHolds{
+			Ordinary:   true,
+			Recovering: true,
+		}},
 		"hosts":   {d.With("setup.hosts.outcomeUnknown", true), shared},
 		"verify":  {d.With("setup.verify.outcomeUnknown", true), shared},
 		"pending": {d.With("computer.pendingEdit", edit), shared},
 		"removed": {d.With("computer.pendingEdit", edit.With("workspaceId", "removed")), SavedHolds{}},
 		"runtime": {d.With(runtime+".state", "outcome_unknown"), shared},
-		"key":     {fence, SavedHolds{Ordinary: true, Checking: true}},
-		"both":    {fence.With("setup.computer.outcomeUnknown", true), shared},
+		"key": {fence, SavedHolds{
+			Ordinary: true,
+			Checking: true,
+		}},
+		"both": {fence.With("setup.computer.outcomeUnknown", true), shared},
 	} {
 		if got := Describe(row.doc, runningBuild, nil).Holds; got != row.want {
 			t.Error(label, got)
 		}
 	}
 	tunnel := "tunnel_next"
-	bare := &connector.KeyRecovery{Generation: 3, Revision: 11}
-	complete := &connector.KeyRecovery{Generation: 3, Revision: 11, TunnelID: &tunnel}
-	for _, held := range []*connector.KeyRecovery{nil, bare, complete, {Generation: 4, Revision: 11, TunnelID: &tunnel}, {Generation: 3, Revision: 12, TunnelID: &tunnel}} {
+	bare := &connector.KeyRecovery{
+		Generation: 3,
+		Revision:   11,
+	}
+	complete := &connector.KeyRecovery{
+		Generation: 3,
+		Revision:   11,
+		TunnelID:   &tunnel,
+	}
+	for _, held := range []*connector.KeyRecovery{nil, bare, complete, {
+		Generation: 4,
+		Revision:   11,
+		TunnelID:   &tunnel,
+	}, {
+		Generation: 3,
+		Revision:   12,
+		TunnelID:   &tunnel,
+	}} {
 		want := bare
 		if held == complete {
 			want = complete

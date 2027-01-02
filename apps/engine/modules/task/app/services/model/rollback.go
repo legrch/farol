@@ -5,15 +5,17 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
 type RollbackCommand struct{}
 type RollbackResult struct {
-	Status, Code     string
-	Block, Selection bool
+	Status    string
+	Code      string
+	Block     bool
+	Selection bool
 }
 
 func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackResult, error) {
@@ -42,7 +44,10 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		return refusal(rollbackFailed), nil
 	}
 	if edit.Selection || edit.Block {
-		if err = s.file.Save(repo.SaveParams{Before: current, Text: edit.Text}); err != nil {
+		if err = s.file.Save(repoport.SaveParams{
+			Before: current,
+			Text:   edit.Text,
+		}); err != nil {
 			if errors.Is(err, domain.ErrConfigLink) {
 				return refusal(domain.ErrConfigLink.Error()), nil
 			}
@@ -58,16 +63,26 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	if swept != nil || cleaned != nil {
 		return uncertain(), nil
 	}
-	return &RollbackResult{Status: "done", Block: edit.Block, Selection: edit.Selection}, nil
+	return &RollbackResult{
+		Status:    "done",
+		Block:     edit.Block,
+		Selection: edit.Selection,
+	}, nil
 }
 
 const rollbackFailed = "MODEL_CONFIG_ROLLBACK_FAILED"
 const rollbackUnknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
 func refusal(code string) *RollbackResult {
-	return &RollbackResult{Status: "refused", Code: code}
+	return &RollbackResult{
+		Status: "refused",
+		Code:   code,
+	}
 }
 
 func uncertain() *RollbackResult {
-	return &RollbackResult{Status: "unknown", Code: rollbackUnknown}
+	return &RollbackResult{
+		Status: "unknown",
+		Code:   rollbackUnknown,
+	}
 }

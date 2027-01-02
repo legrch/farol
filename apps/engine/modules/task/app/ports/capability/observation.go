@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
 
 // HandoffSwept is what one look of the reader came to. Unfinished also covers a
@@ -19,14 +19,14 @@ type HandoffSwept struct {
 // lifetime's turnstile.
 type HandoffObservation interface {
 	// Find reads a task the grant shows. A hidden one answers as one that never was.
-	Find(ctx context.Context, grant *HandoffGrant, taskID string) (*repo.Snapshot, error)
+	Find(ctx context.Context, grant *HandoffGrant, taskID string) (*repoport.Snapshot, error)
 	// Operation is Find for an operation.
-	Operation(ctx context.Context, grant *HandoffGrant, operationID string) (*repo.OperationRecord, error)
+	Operation(ctx context.Context, grant *HandoffGrant, operationID string) (*repoport.OperationRecord, error)
 	// Refresh asks Codex about an unknown outcome and a running turn, and stores
 	// what it saw. Observed says that the task is as it is now.
-	Refresh(ctx context.Context, grant *HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error)
+	Refresh(ctx context.Context, grant *HandoffGrant, before *repoport.Snapshot) (now *repoport.Snapshot, observed bool, err error)
 	// Reject closes a create that never asked for a turn.
-	Reject(ctx context.Context, before repo.Snapshot) error
+	Reject(ctx context.Context, before repoport.Snapshot) error
 	// Sweep closes such creates, then looks at one unfinished task after the one
 	// named, under the grant kept from the last look where that still holds.
 	Sweep(ctx context.Context, after string, kept *HandoffGrant) (HandoffSwept, error)

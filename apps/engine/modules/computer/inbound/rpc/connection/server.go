@@ -44,7 +44,10 @@ type Server struct {
 
 // New returns the server over owner, whose answers carry what state reads.
 func New(owner Owner, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
-	return &Server{owner: owner, state: state}
+	return &Server{
+		owner: owner,
+		state: state,
+	}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

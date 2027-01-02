@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -42,9 +42,10 @@ var fault = errors.New("fault")
 // may refuse the step; after runs once it is done and may still report failure.
 type faulty struct {
 	folder
-	log           *[]string
-	before, after map[string]func(int) error
-	seen          map[string]int
+	log    *[]string
+	before map[string]func(int) error
+	after  map[string]func(int) error
+	seen   map[string]int
 }
 
 func (f *faulty) step(name string, act func() error) error {
@@ -130,14 +131,29 @@ func inject(r *Repo, log *[]string, before, after map[string]func(int) error) {
 		if err != nil {
 			return nil, err
 		}
-		return &faulty{folder: held, log: log, before: before, after: after, seen: map[string]int{}}, nil
+		return &faulty{
+			folder: held,
+			log:    log,
+			before: before,
+			after:  after,
+			seen:   map[string]int{},
+		}, nil
 	}
 }
 
 func state(revision uint64) conversation.Stored {
-	return conversation.Stored{Revision: revision, Tasks: []conversation.Tab{
-		{ID: "a", SessionID: "a", TurnID: "a", Label: "Task " + strconv.FormatUint(revision, 10), Lifecycle: conversation.Running},
-	}}
+	return conversation.Stored{
+		Revision: revision,
+		Tasks: []conversation.Tab{
+			{
+				ID:        "a",
+				SessionID: "a",
+				TurnID:    "a",
+				Label:     "Task " + strconv.FormatUint(revision, 10),
+				Lifecycle: conversation.Running,
+			},
+		},
+	}
 }
 
 func written(t *testing.T, revision uint64) []byte {
@@ -175,11 +191,11 @@ func check(t *testing.T, err error, want answer) {
 	t.Helper()
 	got := saved
 	switch {
-	case errors.Is(err, repo.ErrRegistryUnsaved) && errors.Is(err, repo.ErrRegistryUnknown):
+	case errors.Is(err, repoport.ErrRegistryUnsaved) && errors.Is(err, repoport.ErrRegistryUnknown):
 		t.Fatal("both answers", err)
-	case errors.Is(err, repo.ErrRegistryUnsaved):
+	case errors.Is(err, repoport.ErrRegistryUnsaved):
 		got = notSaved
-	case errors.Is(err, repo.ErrRegistryUnknown):
+	case errors.Is(err, repoport.ErrRegistryUnknown):
 		got = unsure
 	case err != nil:
 		t.Fatal("an unclassified answer", err)
@@ -220,43 +236,89 @@ func TestASaveUnderFaults(t *testing.T) {
 	}
 	type hooks = map[string]func(int) error
 	for _, c := range []struct {
-		name          string
-		empty         bool
-		before, after func(target string) hooks
-		verify        error
-		want          answer
-		disk          string
+		name   string
+		empty  bool
+		before func(target string) hooks
+		after  func(target string) hooks
+		verify error
+		want   answer
+		disk   string
 	}{
 		{name: "no fault", want: saved, disk: next},
 		{name: "no fault, first save", empty: true, want: saved, disk: next},
-		{name: "look at the target", before: func(string) hooks { return hooks{stepLook: always} }, want: notSaved, disk: old},
+		{
+			name:   "look at the target",
+			before: func(string) hooks { return hooks{stepLook: always} },
+			want:   notSaved,
+			disk:   old,
+		},
 		{name: "create", before: func(string) hooks { return hooks{stepCreate: always} }, want: notSaved, disk: old},
 		{name: "write", before: func(string) hooks { return hooks{stepWrite: always} }, want: notSaved, disk: old},
 		{name: "file sync", before: func(string) hooks { return hooks{stepSync: always} }, want: notSaved, disk: old},
 		{name: "file close", after: func(string) hooks { return hooks{stepClose: always} }, want: notSaved, disk: old},
-		{name: "look at the temporary", before: func(string) hooks { return hooks{"stat temporary": always} }, want: notSaved, disk: old},
-		{name: "the hold is lost", verify: client.ErrLeaseLost, want: notSaved, disk: old},
+		{
+			name:   "look at the temporary",
+			before: func(string) hooks { return hooks{"stat temporary": always} },
+			want:   notSaved,
+			disk:   old,
+		},
+		{name: "the hold is lost", verify: clientport.ErrLeaseLost, want: notSaved, disk: old},
 		{name: "rename fails", before: func(string) hooks { return hooks{stepRename: always} }, want: notSaved, disk: old},
-		{name: "rename fails, first save", empty: true, before: func(string) hooks { return hooks{stepRename: always} }, want: notSaved, disk: absent},
-		{name: "rename done, reported failed", after: func(string) hooks { return hooks{stepRename: always} }, want: saved, disk: next},
-		{name: "first rename done, reported failed", empty: true, after: func(string) hooks { return hooks{stepRename: always} }, want: saved, disk: next},
+		{
+			name:   "rename fails, first save",
+			empty:  true,
+			before: func(string) hooks { return hooks{stepRename: always} },
+			want:   notSaved,
+			disk:   absent,
+		},
+		{
+			name:  "rename done, reported failed",
+			after: func(string) hooks { return hooks{stepRename: always} },
+			want:  saved,
+			disk:  next,
+		},
+		{
+			name:  "first rename done, reported failed",
+			empty: true,
+			after: func(string) hooks { return hooks{stepRename: always} },
+			want:  saved,
+			disk:  next,
+		},
 		{
 			name:   "rename done, reported failed, and the sync fails",
 			after:  func(string) hooks { return hooks{stepRename: always} },
 			before: func(string) hooks { return hooks{stepSettle: always} },
-			want:   unsure, disk: next,
+			want:   unsure,
+			disk:   next,
 		},
-		{name: "directory sync fails once", before: func(string) hooks { return hooks{stepSettle: once} }, want: saved, disk: next},
-		{name: "directory sync fails twice", before: func(string) hooks { return hooks{stepSettle: always} }, want: unsure, disk: next},
 		{
-			name:   "directory sync fails and the new file cannot be read",
-			before: func(string) hooks { return hooks{stepSettle: once, stepRead: always} },
-			want:   unsure, disk: next,
+			name:   "directory sync fails once",
+			before: func(string) hooks { return hooks{stepSettle: once} },
+			want:   saved,
+			disk:   next,
+		},
+		{
+			name:   "directory sync fails twice",
+			before: func(string) hooks { return hooks{stepSettle: always} },
+			want:   unsure,
+			disk:   next,
+		},
+		{
+			name: "directory sync fails and the new file cannot be read",
+			before: func(string) hooks {
+				return hooks{
+					stepSettle: once,
+					stepRead:   always,
+				}
+			},
+			want: unsure,
+			disk: next,
 		},
 		{
 			name:   "rename fails and somebody else took the target",
 			before: func(target string) hooks { return hooks{stepRename: replace(target, fault)} },
-			want:   unsure, disk: other,
+			want:   unsure,
+			disk:   other,
 		},
 		{
 			name: "rename done, somebody else took the target, and the sync fails",
@@ -264,7 +326,8 @@ func TestASaveUnderFaults(t *testing.T) {
 				return hooks{stepRename: replace(target, nil)}
 			},
 			before: func(string) hooks { return hooks{stepSettle: once} },
-			want:   unsure, disk: other,
+			want:   unsure,
+			disk:   other,
 		},
 		{
 			name: "rename done, the old file is back, and the sync fails",
@@ -277,33 +340,40 @@ func TestASaveUnderFaults(t *testing.T) {
 					stepSettle: once,
 				}
 			},
-			want: unsure, disk: old,
+			want: unsure,
+			disk: old,
 		},
 		{
 			name: "rename fails and the target is gone",
 			before: func(target string) hooks {
 				return hooks{stepRename: func(int) error { return errors.Join(fault, os.Remove(target)) }}
 			},
-			want: unsure, disk: absent,
+			want: unsure,
+			disk: absent,
 		},
 		{
 			name: "rename fails and the target was rewritten in place",
 			before: func(target string) hooks {
 				return hooks{stepRename: func(int) error { return errors.Join(fault, os.WriteFile(target, []byte(other), 0o600)) }}
 			},
-			want: unsure, disk: other,
+			want: unsure,
+			disk: other,
 		},
 		{
 			name: "rename fails and the target cannot be looked at",
 			before: func(string) hooks {
-				return hooks{stepRename: always, stepLook: func(n int) error {
-					if n > 1 {
-						return fault
-					}
-					return nil
-				}}
+				return hooks{
+					stepRename: always,
+					stepLook: func(n int) error {
+						if n > 1 {
+							return fault
+						}
+						return nil
+					},
+				}
 			},
-			want: unsure, disk: old,
+			want: unsure,
+			disk: old,
 		},
 		{
 			// Our file left its temporary name: it may have been the target.
@@ -314,7 +384,8 @@ func TestASaveUnderFaults(t *testing.T) {
 					return errors.Join(fault, os.Remove(temporaries[0]))
 				}}
 			},
-			want: unsure, disk: old,
+			want: unsure,
+			disk: old,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -344,7 +415,11 @@ func TestASaveUnderFaults(t *testing.T) {
 					t.Fatal(err)
 				}
 			default:
-				want := map[string][]byte{old: written(t, 1), next: written(t, 2), other: []byte(other)}[c.disk]
+				want := map[string][]byte{
+					old:   written(t, 1),
+					next:  written(t, 2),
+					other: []byte(other),
+				}[c.disk]
 				if got := content(t, target); !bytes.Equal(got, want) {
 					t.Fatalf("on disk\n%q\nwant %s", got, c.disk)
 				}
@@ -414,7 +489,7 @@ func TestASaveNeverStartedIsNotSaved(t *testing.T) {
 	if !errors.Is(err, domain.ErrConversationValue) {
 		t.Fatal(err)
 	}
-	r.open = func(string) (folder, error) { return nil, repo.ErrRegistryUnsafe }
+	r.open = func(string) (folder, error) { return nil, repoport.ErrRegistryUnsafe }
 	check(t, save(r, background, state(2), stored, nil), notSaved)
 	if !bytes.Equal(content(t, target), written(t, 1)) || len(names(t, target)) != 1 {
 		t.Fatal(names(t, target))
@@ -436,7 +511,7 @@ func TestASaveRefusesAnUnsafeTarget(t *testing.T) {
 			}
 			err = save(r, background, state(2), stored, nil)
 			check(t, err, notSaved)
-			if !errors.Is(err, repo.ErrRegistryUnsafe) {
+			if !errors.Is(err, repoport.ErrRegistryUnsafe) {
 				t.Fatal(err)
 			}
 			if after, err := os.Lstat(target); err != nil || !os.SameFile(before, after) || after.Mode() != before.Mode() {
@@ -452,7 +527,11 @@ func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 	var saves sync.WaitGroup
 	for i := range 8 {
 		saves.Go(func() {
-			if err := held.Save(background, repo.RegistrySaveParams{State: state(uint64(i)), At: stored, Hold: nil}); err != nil {
+			if err := held.Save(background, repoport.RegistrySaveParams{
+				State: state(uint64(i)),
+				At:    stored,
+				Hold:  nil,
+			}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -561,12 +640,20 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 func TestADirectoryMovedDuringASaveRefusesIt(t *testing.T) {
 	r, target := profile(t)
 	held := own(t, r)
-	must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
+	must(t, held.Save(background, repoport.RegistrySaveParams{
+		State: state(1),
+		At:    stored,
+		Hold:  nil,
+	}))
 	directory := filepath.Dir(target)
 	var log []string
-	err := held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: holder{&log, func() error { return os.Rename(directory, directory+".moved") }}})
+	err := held.Save(background, repoport.RegistrySaveParams{
+		State: state(2),
+		At:    stored,
+		Hold:  holder{&log, func() error { return os.Rename(directory, directory+".moved") }},
+	})
 	check(t, err, notSaved)
-	if !errors.Is(err, repo.ErrRegistryUnreadable) {
+	if !errors.Is(err, repoport.ErrRegistryUnreadable) {
 		t.Fatal(err)
 	}
 	if got := content(t, filepath.Join(directory+".moved", fileName)); !bytes.Equal(got, written(t, 1)) {
@@ -584,11 +671,15 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	var log []string
 	done := make(chan error, 1)
 	go func() {
-		done <- held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: holder{&log, func() error {
-			close(saving)
-			<-finish
-			return nil
-		}}})
+		done <- held.Save(background, repoport.RegistrySaveParams{
+			State: state(1),
+			At:    stored,
+			Hold: holder{&log, func() error {
+				close(saving)
+				<-finish
+				return nil
+			}},
+		})
 	}()
 	<-saving
 	closed := make(chan error, 1)

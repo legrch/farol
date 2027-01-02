@@ -47,7 +47,9 @@ func TestAFailureSaysWhetherItIsAPlainRefusal(t *testing.T) {
 		{Refuse("TASK_RUNTIME_INPUT_INVALID"), true},
 		{RuntimeFailure(domain.ErrUnknown), false},
 	} {
-		refusal, ok := c.err.(interface{ Refused() bool })
+		refusal, ok := c.err.(interface {
+			Refused() bool
+		})
 		if !ok || refusal.Refused() != c.want {
 			t.Fatal(c.err, "told", !c.want)
 		}

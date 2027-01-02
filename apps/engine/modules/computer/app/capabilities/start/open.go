@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -13,7 +13,7 @@ import (
 
 // open opens the session under a new runtime and prepares the lifecycle for its
 // launch contract.
-func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) capability.ConnectionAnswer {
+func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) capabilityport.ConnectionAnswer {
 	deps := a.s.deps
 	runtimeID := deps.NewID()
 	a.effected = true
@@ -21,16 +21,22 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 		return a.withdrawn()
 	}
 	digest, err := connector.Intent{
-		BuildID: deps.BuildID, RuntimeID: runtimeID, ComputerGeneration: held.Computer.Generation,
+		BuildID:             deps.BuildID,
+		RuntimeID:           runtimeID,
+		ComputerGeneration:  held.Computer.Generation,
 		ConnectorGeneration: held.Connector.Generation,
 	}.Digest()
 	if err != nil {
 		return a.end(domain.ErrConnectorStart)
 	}
-	request := capability.OpenRequest{
-		RequestID: deps.NewID(), OperationID: deps.NewID(), RuntimeID: runtimeID,
-		ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
-		IntentDigest: digest, RecoveryFrom: a.from,
+	request := capabilityport.OpenRequest{
+		RequestID:           deps.NewID(),
+		OperationID:         deps.NewID(),
+		RuntimeID:           runtimeID,
+		ComputerGeneration:  held.Computer.Generation,
+		ConnectorGeneration: held.Connector.Generation,
+		IntentDigest:        digest,
+		RecoveryFrom:        a.from,
 	}
 	opened, err := deps.Session.Open(a.kept, request)
 	// A session without its launch contract may be published.
@@ -48,14 +54,17 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		return a.end(connector.ClassifyStart(connector.StartFault{Stage: connector.StageOpen, Code: code(err)}).Refusal)
+		return a.end(connector.ClassifyStart(connector.StartFault{
+			Stage: connector.StageOpen,
+			Code:  code(err),
+		}).Refusal)
 	}
 	return a.tunnel(held, selected, reference, opened)
 }
 
 // unopened classifies the end of an open. An unknown one keeps its identities as
 // the sticky runtime generation, and is never opened again.
-func (a *attempt) unopened(err error, request capability.OpenRequest) capability.ConnectionAnswer {
+func (a *attempt) unopened(err error, request capabilityport.OpenRequest) capabilityport.ConnectionAnswer {
 	var failed *domain.OpenError
 	if !errors.As(err, &failed) {
 		failed = &domain.OpenError{Unknown: true}
@@ -67,7 +76,11 @@ func (a *attempt) unopened(err error, request capability.OpenRequest) capability
 	}
 	ended := a.end(outcome.Refusal)
 	if failed.Unknown || failed.Classified {
-		ended.Attempt = &connection.Attempt{RequestID: request.RequestID, OperationID: request.OperationID, Unknown: failed.Unknown}
+		ended.Attempt = &connection.Attempt{
+			RequestID:   request.RequestID,
+			OperationID: request.OperationID,
+			Unknown:     failed.Unknown,
+		}
 	}
 	return ended
 }

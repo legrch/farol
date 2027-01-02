@@ -70,9 +70,10 @@ func TestAFolderChangeGivesBackOnlyWhatItEnded(t *testing.T) {
 	}
 	for change, made := range folderChanges {
 		for name, row := range map[string]struct {
-			before, during func(*testing.T, *engine)
-			want           string
-			ran            int
+			before func(*testing.T, *engine)
+			during func(*testing.T, *engine)
+			want   string
+			ran    int
 		}{
 			"no Disconnect":                 {nil, nil, "done", 2},
 			"disconnected before":           {saves, nil, byOwner, 1},
@@ -133,7 +134,10 @@ func TestADisconnectWinsOverTheFolderFlowsStart(t *testing.T) {
 		t.Fatal("the flow's stop:", got)
 	}
 	hold := fx.write(t, filepath.Join("home", holdName), "")
-	asked := e.start("computer.connector.start", wire.ComputerConnectorStart{Kind: "start", Resume: new(true)}, "flow-start")
+	asked := e.start("computer.connector.start", wire.ComputerConnectorStart{
+		Kind:   "start",
+		Resume: new(true),
+	}, "flow-start")
 	second := fx.begun(t, 2)
 	if got := e.stops("disconnect"); got != "done" {
 		t.Fatal("the Disconnect:", got)
@@ -190,7 +194,10 @@ func (e *engine) dies(t *testing.T) {
 func TestAFolderChangeGivesBackAConnectionWhoseClientDied(t *testing.T) {
 	t.Parallel()
 	for change, made := range folderChanges {
-		for name, his := range map[string]bool{"no Disconnect": false, "disconnected since": true} {
+		for name, his := range map[string]bool{
+			"no Disconnect":      false,
+			"disconnected since": true,
+		} {
 			t.Run(change+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				fx, e, second := twoFolders(t)

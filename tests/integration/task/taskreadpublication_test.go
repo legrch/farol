@@ -13,19 +13,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
-func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, taskSource *source.CodexSource) error {
+func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, taskSource *sourcepeer.CodexSource) error {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("read-withdraw-%d", p.sequence))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence),
-		Approval: p.grant, Facts: p.sourceFacts(t, taskSource),
+	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{
+		withdrawn:        *d,
+		SettingsRevision: fmt.Sprint(p.sequence),
+		Approval:         p.grant,
+		Facts:            p.sourceFacts(t, taskSource),
 	})
 	return err
 }
@@ -137,7 +140,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 			}
 			updates := p.store.updates
 			a, err := ingress.currentCodexAuthority(ctx, host, scratch)
-			if !errors.Is(err, wantErr) || a != (codex.AuthoritySnapshot{}) || p.store.updates != updates {
+			if !errors.Is(err, wantErr) || a != (codexclient.AuthoritySnapshot{}) || p.store.updates != updates {
 				t.Fatal("negative guard returned metadata or wrote Store", a, err)
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)
@@ -161,7 +164,7 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		a, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		if err == nil && a.State != codex.AuthorityReady {
+		if err == nil && a.State != codexclient.AuthorityReady {
 			err = errors.New("exact metadata lost")
 		}
 		done <- err
@@ -211,7 +214,7 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	}
 	visited(1, func() {
 		a, err := root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot)
-		if err != nil || a.State != codex.AuthorityReady {
+		if err != nil || a.State != codexclient.AuthorityReady {
 			t.Fatal(a, err)
 		}
 	})

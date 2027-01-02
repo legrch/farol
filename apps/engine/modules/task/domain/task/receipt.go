@@ -43,7 +43,10 @@ func (r Receipt) RefusesAfter(action Action, at Reference) bool {
 // again brings no other answer.
 func (r Receipt) Told() Receipt {
 	if r.State == Rejected && r.Code == NeverKnown {
-		return Receipt{State: Uncertain, Code: NeverKnown}
+		return Receipt{
+			State: Uncertain,
+			Code:  NeverKnown,
+		}
 	}
 	return r
 }

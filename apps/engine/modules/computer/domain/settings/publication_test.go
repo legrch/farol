@@ -41,7 +41,10 @@ func TestPublicationKeepsAWithdrawnTaskSourceUnlessTheHostWasChecked(t *testing.
 	if err != nil || held.Get("nativeHosts.codex.taskSource") != nil || held.Count("nativeHosts.generation") != 3 {
 		t.Fatal(err)
 	}
-	fresh, err := Publication(d, setting("general.openAtLaunch", "home"), Write{Floor: 3, Fresh: true})
+	fresh, err := Publication(d, setting("general.openAtLaunch", "home"), Write{
+		Floor: 3,
+		Fresh: true,
+	})
 	if err != nil || fresh.Get("nativeHosts.codex.taskSource") == nil {
 		t.Fatal(err)
 	}
@@ -147,7 +150,10 @@ func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
 	runtime := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
 	// A lost answer of a connector write over a connector that reads ready.
 	sent := d.With("setup.connect.outcomeUnknown", true)
-	for name, before := range map[string]*document.Object{"an unknown runtime": runtime, "a connector write": sent} {
+	for name, before := range map[string]*document.Object{
+		"an unknown runtime": runtime,
+		"a connector write":  sent,
+	} {
 		for reduction, rule := range map[string]func(State) (Delta, error){
 			"a removal":   func(s State) (Delta, error) { return Remove(s, docFolder) },
 			"read only":   func(s State) (Delta, error) { return SetAccess(s, docFolder, authority.ReadAccess) },

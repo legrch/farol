@@ -110,7 +110,11 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			if call.request.Params.OperationId != nil {
 				operation = *call.request.Params.OperationId
 			}
-			call.method.AfterReply(envelope.Request{RequestID: call.request.Id, OperationID: operation, Body: call.request.Params.Body}, err == nil && response.Result != nil && response.Result.Status == "ok")
+			call.method.AfterReply(envelope.Request{
+				RequestID:   call.request.Id,
+				OperationID: operation,
+				Body:        call.request.Params.Body,
+			}, err == nil && response.Result != nil && response.Result.Status == "ok")
 		}
 		return err
 	}
@@ -126,7 +130,10 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			}()
 			return nil
 		default:
-			return write(s.result(call.request, &envelope.Outcome{Status: "unavailable", Code: "handler_backpressure"}))
+			return write(s.result(call.request, &envelope.Outcome{
+				Status: "unavailable",
+				Code:   "handler_backpressure",
+			}))
 		}
 	}
 	receive := func() arrival {
@@ -135,7 +142,10 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			return arrival{err: err}
 		}
 		response, call := s.prepareDispatch(data)
-		return arrival{response: response, call: call}
+		return arrival{
+			response: response,
+			call:     call,
+		}
 	}
 	if s.servesAhead() {
 		// Such a connection is read beside its calls: one that waits for its

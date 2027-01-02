@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -13,13 +13,16 @@ import (
 type SearchQuery struct {
 	Expected authority.Binding
 
-	WorkspaceID, RelativePath, Pattern string
+	WorkspaceID  string
+	RelativePath string
+	Pattern      string
 }
 
 type SearchResult struct {
-	Matches                    []workspace.Match
-	ResultLimited, ScanLimited bool
-	Unshown                    folder.Unshown
+	Matches       []workspace.Match
+	ResultLimited bool
+	ScanLimited   bool
+	Unshown       folder.Unshown
 }
 
 // Search uses the selected operation's existing execution lease for both native
@@ -40,7 +43,11 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.Search(ctx, client.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath, Pattern: q.Pattern})
+	result, err := s.workspace.Search(ctx, clientport.SearchRequest{
+		Workspace:    cloneDescriptor(admitted.descriptor),
+		RelativePath: q.RelativePath,
+		Pattern:      q.Pattern,
+	})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}
@@ -60,7 +67,12 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	}
 	var response *SearchResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &SearchResult{Matches: result.Matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
+		response = &SearchResult{
+			Matches:       result.Matches,
+			ResultLimited: result.ResultLimited,
+			ScanLimited:   result.ScanLimited,
+			Unshown:       result.Unshown,
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -68,7 +80,7 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	return response, nil
 }
 
-func validSearchResult(result *client.SearchResponse, q SearchQuery, d client.Descriptor) bool {
+func validSearchResult(result *clientport.SearchResponse, q SearchQuery, d clientport.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != q.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > workspace.MaxMatches {
 		return false
 	}

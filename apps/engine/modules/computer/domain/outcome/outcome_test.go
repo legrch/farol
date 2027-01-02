@@ -20,7 +20,9 @@ func decoded(t *testing.T, text string) *document.Object {
 func TestExplain(t *testing.T) {
 	const page = `{"status":"ok","data":{"text":"x","page":{"offset":"4","size":"9","nextOffset":"5"}}}`
 	for name, test := range map[string]struct {
-		tool, answer, want string
+		tool   string
+		answer string
+		want   string
 	}{
 		"said":           {"computer_workspace_read", `{"status":"ok","message":"m","data":{}}`, "m"},
 		"whole":          {"computer_workspace_read", `{"status":"ok","data":{"text":"x","page":{"offset":"0","size":"1"}}}`, ""},

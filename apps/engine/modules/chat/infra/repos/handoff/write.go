@@ -76,7 +76,12 @@ func (d *disk) prepare(ctx context.Context, index int, raw []byte) (staged, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &attempt{disk: d, index: index, raw: bytes.Clone(raw), file: f}
+	a := &attempt{
+		disk:  d,
+		index: index,
+		raw:   bytes.Clone(raw),
+		file:  f,
+	}
 	n, e := f.Write(raw)
 	ok := e == nil && n == len(raw) && f.Sync() == nil
 	a.meta, err = descriptor.Stat(int(f.Fd()))

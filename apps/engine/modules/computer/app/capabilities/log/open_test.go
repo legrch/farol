@@ -8,7 +8,16 @@ import (
 func TestAJournalKnowsTheNamesOfTheWorkspaces(t *testing.T) {
 	o := newOwner()
 	o.scripted[methodLabels] = []reply{
-		{status: "ok", data: `{"workspaces":[{"id":"w","label":"Old"}]}`}, {status: "refused", code: "no"}, {status: "ok", data: `{"workspaces":[]}`},
+		{
+			status: "ok",
+			data:   `{"workspaces":[{"id":"w","label":"Old"}]}`,
+		}, {
+			status: "refused",
+			code:   "no",
+		}, {
+			status: "ok",
+			data:   `{"workspaces":[]}`,
+		},
 	}
 	j, _, _ := opened(t, o)
 	if j.writer != "1700000000000-id-1" {

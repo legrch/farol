@@ -5,7 +5,7 @@ package operation
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // errDependencies refuses a service without one of its ports.
@@ -13,7 +13,7 @@ var errDependencies = errors.New("the operation service needs all its ports")
 
 // Deps are a Service's ports; all are required.
 type Deps struct {
-	Ledger capability.Ledger
+	Ledger capabilityport.Ledger
 }
 
 // Service answers the callers of the module over the one ledger.

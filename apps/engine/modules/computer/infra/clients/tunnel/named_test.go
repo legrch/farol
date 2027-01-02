@@ -22,14 +22,19 @@ func TestNamedIsTheFileBehindThePathAndItsDigest(t *testing.T) {
 	must(t, os.Symlink(file, alias))
 	for _, path := range []string{file, alias} {
 		named, err := Programs{}.Named(path)
-		if err != nil || *named != (tunnel.Executable{Path: file, SHA256: digestOf(t, file)}) {
+		if err != nil || *named != (tunnel.Executable{
+			Path:   file,
+			SHA256: digestOf(t, file),
+		}) {
 			t.Error(path, named, err)
 		}
 		must(t, (&Client{}).Verify(context.Background(), *named))
 	}
 	for path, want := range map[string]error{
-		"tunnel-client": errSelectionInvalid, file + "\x00": errSelectionInvalid,
-		directory: errExecutableUnsafe, filepath.Join(directory, "absent"): errExecutableUnsafe,
+		"tunnel-client":                    errSelectionInvalid,
+		file + "\x00":                      errSelectionInvalid,
+		directory:                          errExecutableUnsafe,
+		filepath.Join(directory, "absent"): errExecutableUnsafe,
 	} {
 		if named, err := (Programs{}).Named(path); named != nil || !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Errorf("%q: %v %v", path, named, err)

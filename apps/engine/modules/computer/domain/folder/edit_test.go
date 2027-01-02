@@ -10,7 +10,11 @@ import (
 func TestEditOwnsTheExpectedVersionAndReplacements(t *testing.T) {
 	before := strings.Repeat("a", 64)
 	hash := before
-	write, err := NewEdit("work", mutation.Write{RelativePath: "note", ExpectedSHA256: &hash, Content: "new"})
+	write, err := NewEdit("work", mutation.Write{
+		RelativePath:   "note",
+		ExpectedSHA256: &hash,
+		Content:        "new",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +24,11 @@ func TestEditOwnsTheExpectedVersionAndReplacements(t *testing.T) {
 		t.Fatal("write lost its original precondition")
 	}
 	changes := []mutation.TextEdit{{OldText: "old", NewText: "new"}}
-	edit, err := NewEdit("work", mutation.Edit{RelativePath: "note", ExpectedSHA256: before, Edits: changes})
+	edit, err := NewEdit("work", mutation.Edit{
+		RelativePath:   "note",
+		ExpectedSHA256: before,
+		Edits:          changes,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +59,13 @@ func TestEditKeepsItsFolderAndBinding(t *testing.T) {
 }
 
 func TestOnlyAPreparedOrUnknownRecordIsUnsettled(t *testing.T) {
-	for phase, want := range map[string]bool{"prepared": true, "outcome_unknown": true, "completed": false, "failed": false, "": false} {
+	for phase, want := range map[string]bool{
+		"prepared":        true,
+		"outcome_unknown": true,
+		"completed":       false,
+		"failed":          false,
+		"":                false,
+	} {
 		if Unsettled(phase) != want {
 			t.Error(phase)
 		}

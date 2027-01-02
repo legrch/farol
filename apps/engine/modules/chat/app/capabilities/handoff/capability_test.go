@@ -10,9 +10,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -34,11 +34,11 @@ type memoryStore struct {
 }
 
 // Only historyStore answers history.
-func (*memoryStore) HistoryPage(context.Context, repo.HistoryPageParams) (*repo.HistoryPage, error) {
+func (*memoryStore) HistoryPage(context.Context, repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repo.HistoryFindParams) (*repo.HistoryMatch, error) {
+func (*memoryStore) HistoryFind(context.Context, repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -53,10 +53,14 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 		return &handoff.Head{}, nil
 	}
 	r := handoff.CopyRecord(*m.head.Record)
-	return &handoff.Head{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
+	return &handoff.Head{
+		Record:               &r,
+		Digest:               m.head.Digest,
+		EmptyRetirementChain: m.head.EmptyRetirementChain,
+	}, nil
 }
 
-func (m *memoryStore) Publish(ctx context.Context, p repo.HandoffParams) (*handoff.Head, error) {
+func (m *memoryStore) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -75,21 +79,38 @@ func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*handoff.He
 	digest, _ := Digest(r)
 	r = handoff.CopyRecord(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	m.head = handoff.Head{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
+	m.head = handoff.Head{
+		Record:               &r,
+		Digest:               digest,
+		EmptyRetirementChain: emptyChain,
+	}
 	switch m.fault {
 	case "error":
 		return nil, errors.New("lost publication")
 	case "nil":
 		return nil, nil
 	case "digest":
-		return &handoff.Head{Record: &r, Digest: [32]byte{}}, nil
+		return &handoff.Head{
+			Record: &r,
+			Digest: [32]byte{},
+		}, nil
 	case "crossed-digest":
-		return &handoff.Head{Record: &r, Digest: [32]byte{5}}, nil
+		return &handoff.Head{
+			Record: &r,
+			Digest: [32]byte{5},
+		}, nil
 	case "record":
 		r.Origin = ""
-		return &handoff.Head{Record: &r, Digest: digest}, nil
+		return &handoff.Head{
+			Record: &r,
+			Digest: digest,
+		}, nil
 	case "prefix":
-		return &handoff.Head{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
+		return &handoff.Head{
+			Record:               &r,
+			Digest:               digest,
+			EmptyRetirementChain: !emptyChain,
+		}, nil
 	case "cancel":
 		if cancel, ok := ctx.Value(cancelKey{}).(context.CancelFunc); ok {
 			cancel()
@@ -100,7 +121,7 @@ func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*handoff.He
 
 // Prepare holds the Terminated step back until Finalize publishes it; the
 // "prepare-" faults are its own reply, the others that of Finalize.
-func (m *memoryStore) Prepare(ctx context.Context, p repo.HandoffParams) (repo.HandoffPreparation, error) {
+func (m *memoryStore) Prepare(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -111,7 +132,11 @@ func (m *memoryStore) Prepare(ctx context.Context, p repo.HandoffParams) (repo.H
 	if err := p.Record.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
 	}
-	step := &memoryStep{store: m, expected: p.PriorDigest, record: handoff.CopyRecord(p.Record)}
+	step := &memoryStep{
+		store:    m,
+		expected: p.PriorDigest,
+		record:   handoff.CopyRecord(p.Record),
+	}
 	switch m.fault {
 	case "prepare-error":
 		return step, errors.New("lost preparation")
@@ -173,20 +198,82 @@ func (o *fixtureOrigin) WithRetirement(_ context.Context, f func(*journal.Retire
 }
 
 func binding() handoff.Binding {
-	return handoff.Binding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
+	return handoff.Binding{
+		ProfileID:         "profile",
+		BackendGeneration: "generation-1",
+		BuildID:           "build",
+		HostLifetimeID:    "host-1",
+		ChildLaunchID:     "child-1",
+		ParentRoot: journal.Root{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 501,
+		},
+		ChatRoot: journal.Root{
+			Device:   1,
+			Inode:    3,
+			OwnerUID: 501,
+		},
+	}
 }
 
 func receipt(b handoff.Binding) journal.RetirementReceipt {
-	return journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, PreviousRevision: 0, Revision: 1, Turns: []journal.RetirementTurn{}}, PublicationDigest: [32]byte{7}}
+	return journal.RetirementReceipt{
+		Write: journal.RetirementWrite{
+			Scope: journal.Scope{
+				ProfileID:         b.ProfileID,
+				BackendGeneration: b.BackendGeneration,
+			},
+			Root:             b.ChatRoot,
+			PreviousRevision: 0,
+			Revision:         1,
+			Turns:            []journal.RetirementTurn{},
+		},
+		PublicationDigest: [32]byte{7},
+	}
 }
 
 // Value fixture for hostile receipt sensitivity, not an actual retirement proof.
 func cancelledReceipt(b handoff.Binding) journal.RetirementReceipt {
 	r := receipt(b)
-	fixed := turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
-	identity := turn.Identity{ProfileID: fixed.ProfileID, OwnerID: fixed.OwnerID, SessionID: fixed.SessionID, TaskID: fixed.TaskID, TurnID: fixed.TurnID, OperationID: fixed.OperationID, Generation: fixed.TurnGeneration}
+	fixed := turn.TurnBinding{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         1,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    1,
+	}
+	identity := turn.Identity{
+		ProfileID:   fixed.ProfileID,
+		OwnerID:     fixed.OwnerID,
+		SessionID:   fixed.SessionID,
+		TaskID:      fixed.TaskID,
+		TurnID:      fixed.TurnID,
+		OperationID: fixed.OperationID,
+		Generation:  fixed.TurnGeneration,
+	}
 	r.Write.PreviousRevision, r.Write.Revision = 3, 4
-	r.Write.Turns = []journal.RetirementTurn{{Binding: fixed, AcknowledgedRevision: 3, Snapshot: turn.Snapshot{Identity: identity, Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true}}}
+	r.Write.Turns = []journal.RetirementTurn{{
+		Binding:              fixed,
+		AcknowledgedRevision: 3,
+		Snapshot: turn.Snapshot{
+			Identity:  identity,
+			Phase:     turn.Cancelled,
+			HasResult: true,
+			Result: turn.Result{
+				ID:      "result",
+				Outcome: turn.CancelledOutcome,
+				Code:    "NOT_DISPATCHED",
+			},
+			DeliveryAcknowledged: true,
+			LifecycleSettled:     true,
+		},
+	}}
 	return r
 }
 
@@ -214,7 +301,13 @@ func acknowledged(t *testing.T) (*Capability, *memoryStore, handoff.Publication,
 
 func terminal(p handoff.Publication, d [32]byte) handoff.Terminal {
 	zero := 0
-	return handoff.Terminal{Publication: p, KnownACKDigest: d, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero}
+	return handoff.Terminal{
+		Publication:    p,
+		KnownACKDigest: d,
+		Kind:           handoff.NormalExit,
+		StopMode:       handoff.GracefulStop,
+		ExitCode:       &zero,
+	}
 }
 
 func terminated(t *testing.T) (*Capability, *memoryStore, handoff.Publication) {
@@ -231,7 +324,15 @@ func consumption() handoff.Consumption {
 	b.BackendGeneration = "generation-2"
 	b.HostLifetimeID = "host-2"
 	b.ChildLaunchID = "child-2"
-	return handoff.Consumption{PreviousHostDrainConfirmed: true, Next: journal.Scope{ProfileID: "profile", BackendGeneration: "generation-2"}, AttemptID: "attempt-2", NextBinding: b}
+	return handoff.Consumption{
+		PreviousHostDrainConfirmed: true,
+		Next: journal.Scope{
+			ProfileID:         "profile",
+			BackendGeneration: "generation-2",
+		},
+		AttemptID:   "attempt-2",
+		NextBinding: b,
+	}
 }
 
 // Use actual live Service.Retire; journal remains a CPU fixture. This protects
@@ -245,28 +346,36 @@ func (g *trackingGate) Lock() { g.Mutex.Lock(); g.inside = true }
 
 func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-type liveJournal struct{ root journal.Root }
-
-func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Root: j.root, Scope: s}, nil
+type liveJournal struct {
+	root journal.Root
 }
 
-func (j liveJournal) Commit(context.Context, repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+	return &repoport.JournalHead{
+		Root:  j.root,
+		Scope: s,
+	}, nil
+}
+
+func (j liveJournal) Commit(context.Context, repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	return nil, errors.New("unused")
 }
 
 func (j liveJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
-	return &journal.RetirementReceipt{Write: journal.CopyRetirement(w), PublicationDigest: [32]byte{7}}, nil
+	return &journal.RetirementReceipt{
+		Write:             journal.CopyRetirement(w),
+		PublicationDigest: [32]byte{7},
+	}, nil
 }
 
 // Deterministic exact-reply journal, without native durability qualification.
 type withdrawalJournal struct {
 	liveJournal
-	writes       []repo.JournalWrite
+	writes       []repoport.JournalWrite
 	failRevision uint64
 }
 
-func (j *withdrawalJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *withdrawalJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if w.PreviousRevision != uint64(len(j.writes)) || w.Revision != w.PreviousRevision+1 {
 		return nil, errors.New("crossed fixture revision")
 	}
@@ -274,7 +383,7 @@ func (j *withdrawalJournal) Commit(_ context.Context, w repo.JournalWrite) (*rep
 	if w.Revision == j.failRevision {
 		return nil, errors.New("lost fixture reply")
 	}
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }
 
 func (m *memoryStore) Guard() owner.Gate { return &m.guard }
@@ -308,30 +417,30 @@ func terminateReceipt(t *testing.T, s *Capability, b handoff.Binding, id string,
 	return *p
 }
 
-func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
-func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*turn.TurnBinding, error) {
+func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*turn.TurnBinding, error) {
 	return s.PrepareNext(ctx, deadline)
 }
 
-func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capabilityport.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 
-func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capabilityport.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *Capability, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
+func captured(s *Capability, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, binding, id, origin)
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -356,7 +465,7 @@ func consumeOnce(s *Capability, ctx context.Context, publication handoff.Publica
 }
 
 // retired returns the original proof only on success.
-func retired(s *lifecycle.Capability, ctx context.Context) (repo.CleanRetirement, error) {
+func retired(s *lifecyclecap.Capability, ctx context.Context) (repoport.CleanRetirement, error) {
 	out, err := s.Retire(ctx)
 	if err != nil {
 		return nil, err
@@ -553,7 +662,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 }
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
-func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, binding, resultID)
 }

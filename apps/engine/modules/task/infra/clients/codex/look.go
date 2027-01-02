@@ -7,9 +7,9 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // sight is what one look found of the server.
@@ -42,7 +42,7 @@ func (d *Daemon) standing(home string) standing {
 func (d *Daemon) observe(ctx context.Context, f *flight) (codex.Server, error) {
 	refuse := func(code string) (codex.Server, error) { return codex.Server{}, failure(code) }
 	host := f.host
-	if !filesystem.Canonical(d.account) || !filesystem.Canonical(host.Home) {
+	if !filesystemclient.Canonical(d.account) || !filesystemclient.Canonical(host.Home) {
 		return refuse(codex.DaemonUnavailable)
 	}
 	proven, err := executable(ctx, host)
@@ -90,7 +90,7 @@ func (d *Daemon) observe(ctx context.Context, f *flight) (codex.Server, error) {
 // The server's names have to lead to the same before the question and after the
 // proof: otherwise what was proven is not one server, and the caller may ask
 // again. The error is why there is no server, unless it is absent.
-func (d *Daemon) look(ctx context.Context, host client.CodexHost, proven filesystem.Stamp) (sight, codex.Server, error) {
+func (d *Daemon) look(ctx context.Context, host clientport.CodexHost, proven filesystemclient.Stamp) (sight, codex.Server, error) {
 	refuse := func(code string) (sight, codex.Server, error) { return unsure, codex.Server{}, failure(code) }
 	before := d.standing(host.Home)
 	said, err := d.command(ctx, host, proven, "version", d.bounds.version)

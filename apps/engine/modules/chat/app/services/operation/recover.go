@@ -26,5 +26,9 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 	if err != nil {
 		return nil, err
 	}
-	return &RecoverResult{ObservationUnknown: recovered.ObservationUnknown, Record: recovered.Record, Outstanding: recovered.Outstanding}, nil
+	return &RecoverResult{
+		ObservationUnknown: recovered.ObservationUnknown,
+		Record:             recovered.Record,
+		Outstanding:        recovered.Outstanding,
+	}, nil
 }

@@ -1,7 +1,7 @@
 package recovery
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -10,10 +10,10 @@ import (
 // errors unchanged.
 type Profiles struct{}
 
-var _ client.RecoveryProfiles = Profiles{}
+var _ clientport.RecoveryProfiles = Profiles{}
 
 // Qualify applies profile.Qualify.
-func (Profiles) Qualify(p recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
+func (Profiles) Qualify(p recovery.RecoveryProfile) (clientport.QualifiedRecoveryProfile, error) {
 	q, err := profile.Qualify(profile.Binding(p))
 	if err != nil {
 		return nil, err
@@ -21,7 +21,9 @@ func (Profiles) Qualify(p recovery.RecoveryProfile) (client.QualifiedRecoveryPro
 	return qualified{q}, nil
 }
 
-type qualified struct{ q *profile.Qualified }
+type qualified struct {
+	q *profile.Qualified
+}
 
 func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
 	computer, chat, err := q.q.Roots()

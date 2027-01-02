@@ -6,24 +6,26 @@ package fence
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
 // contract is the published Computer surface this peer uses. Tests supply a
 // labelled double; production passes the actual *computer.Contract.
 type contract interface {
-	Raise(context.Context, fence.RaiseRequest) (*fence.RaiseResponse, error)
-	Lower(context.Context, fence.LowerRequest) (*fence.LowerResponse, error)
-	Release(context.Context, fence.ReleaseRequest) (*fence.ReleaseResponse, error)
-	Reconcile(context.Context, fence.ReconcileRequest) (*fence.ReconcileResponse, error)
-	Standing(context.Context, fence.StandingRequest) (*fence.StandingResponse, error)
+	Raise(context.Context, fencepeer.RaiseRequest) (*fencepeer.RaiseResponse, error)
+	Lower(context.Context, fencepeer.LowerRequest) (*fencepeer.LowerResponse, error)
+	Release(context.Context, fencepeer.ReleaseRequest) (*fencepeer.ReleaseResponse, error)
+	Reconcile(context.Context, fencepeer.ReconcileRequest) (*fencepeer.ReconcileResponse, error)
+	Standing(context.Context, fencepeer.StandingRequest) (*fencepeer.StandingResponse, error)
 }
 
-type Client struct{ computer contract }
+type Client struct {
+	computer contract
+}
 
-var _ client.ContextFences = (*Client)(nil)
+var _ clientport.ContextFences = (*Client)(nil)
 
-func New(owner *fence.Server) *Client {
+func New(owner *fencepeer.Server) *Client {
 	return &Client{computer: owner}
 }

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -17,14 +17,14 @@ import (
 func TestRemoveAnswersWhatTheStoreProved(t *testing.T) {
 	ctx := context.Background()
 	for _, row := range []struct {
-		answer repo.SavedConversationWrite
+		answer repoport.SavedConversationWrite
 		want   error
 		kind   failure.Kind
 		state  string
 	}{
-		{repo.SavedConversationWritten, nil, 0, "new"},
-		{repo.SavedConversationRefused, ErrUnavailable, failure.Refused, "retained"},
-		{repo.SavedConversationUnproven, errUnconfirmed, failure.Unknown, "unavailable"},
+		{repoport.SavedConversationWritten, nil, 0, "new"},
+		{repoport.SavedConversationRefused, ErrUnavailable, failure.Refused, "retained"},
+		{repoport.SavedConversationUnproven, errUnconfirmed, failure.Unknown, "unavailable"},
 	} {
 		d := written(stored())
 		service, _ := recovered(t, d)
@@ -55,7 +55,7 @@ func TestRemoveDismissesTheSharedOperationFirst(t *testing.T) {
 		t.Fatal(err, d.record, d.shared.dismissals)
 	}
 	saves := d.saves
-	if _, next := recovered(t, d); next != (capability.SavedRecovery{Known: told("new")}) || d.saves != saves {
+	if _, next := recovered(t, d); next != (capabilityport.SavedRecovery{Known: told("new")}) || d.saves != saves {
 		t.Error("the reset was undone", next)
 	}
 }
@@ -63,8 +63,9 @@ func TestRemoveDismissesTheSharedOperationFirst(t *testing.T) {
 func TestRemoveKeepsTheRecordWhenTheOperationStays(t *testing.T) {
 	ctx := context.Background()
 	for _, row := range []struct {
-		undropped, want error
-		after           conversation.View
+		undropped error
+		want      error
+		after     conversation.View
 	}{
 		{failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED"), ErrUnavailable, "retained"},
 		{failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED"), errUnconfirmed, "unavailable"},
@@ -86,7 +87,7 @@ func TestRemoveKeepsTheRecordWhenTheOperationStays(t *testing.T) {
 // something was written all the same, so the reset is not a refusal.
 func TestRemoveIsUnconfirmedWhereTheRecordOutlivesTheDismissal(t *testing.T) {
 	ctx := context.Background()
-	for _, answer := range []repo.SavedConversationWrite{repo.SavedConversationRefused, repo.SavedConversationUnproven} {
+	for _, answer := range []repoport.SavedConversationWrite{repoport.SavedConversationRefused, repoport.SavedConversationUnproven} {
 		d := written(stored())
 		d.shared = shared(operation.Intended, "")
 		service, _ := recovered(t, d)
@@ -135,9 +136,14 @@ func (g *changingGate) Lock() {
 
 func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 	for _, row := range []struct {
-		name                                    string
-		busy, pending, review, changed, missing bool
-		err, want                               error
+		name    string
+		busy    bool
+		pending bool
+		review  bool
+		changed bool
+		missing bool
+		err     error
+		want    error
 	}{
 		{name: "busy before preview", busy: true, pending: true, review: true, want: domain.ErrPreviewBusy},
 		{name: "preview before review", pending: true, review: true, want: domain.ErrPreviewPending},
@@ -155,10 +161,13 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 			before := s.known()
 			slot := &lane{busy: row.busy}
 			if row.pending {
-				slot.held = &capability.Preview{ID: "preview"}
+				slot.held = &capabilityport.Preview{ID: "preview"}
 			}
 			s.parts.Previews = slot
-			fact := outcome{unknown: row.review, err: row.err}
+			fact := outcome{
+				unknown: row.review,
+				err:     row.err,
+			}
 			if !row.missing {
 				fact.changed = make(chan struct{})
 			}
@@ -181,9 +190,12 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 // reset leaves the slot what it held.
 func TestResetWaitsOnlyForAPreviewThatWasNotGiven(t *testing.T) {
 	for _, row := range []struct {
-		held *capability.Preview
+		held *capabilityport.Preview
 		want error
-	}{{nil, nil}, {&capability.Preview{ID: "preview"}, domain.ErrPreviewPending}, {&capability.Preview{ID: "sent", Given: true}, nil}} {
+	}{{nil, nil}, {&capabilityport.Preview{ID: "preview"}, domain.ErrPreviewPending}, {&capabilityport.Preview{
+		ID:    "sent",
+		Given: true,
+	}, nil}} {
 		s, _ := recovered(t, written(stored()))
 		slot := &lane{held: row.held}
 		s.parts.Previews = slot

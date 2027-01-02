@@ -194,7 +194,14 @@ func TestParseAndEncodeAsJavaScriptDoes(t *testing.T) {
 func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 	lone := string(codec.AppendSurrogate(nil, 0xD800))
 	for text, want := range map[string][2]int{
-		"": {0, 0}, "a": {1, 1}, "é": {1, 1}, "漢": {1, 1}, "😀": {1, 2}, "a😀b": {3, 4}, lone: {1, 1}, lone + "a": {2, 2},
+		"":         {0, 0},
+		"a":        {1, 1},
+		"é":        {1, 1},
+		"漢":        {1, 1},
+		"😀":        {1, 2},
+		"a😀b":      {3, 4},
+		lone:       {1, 1},
+		lone + "a": {2, 2},
 	} {
 		if points(text) != want[0] || units(text) != want[1] {
 			t.Errorf("%q: points %d units %d", text, points(text), units(text))
@@ -206,7 +213,13 @@ func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 }
 
 func TestReadsStrictSchemaFields(t *testing.T) {
-	object := codec.Object{{Name: "a", Value: 1.0}, {Name: "b", Value: nil}}
+	object := codec.Object{{
+		Name:  "a",
+		Value: 1.0,
+	}, {
+		Name:  "b",
+		Value: nil,
+	}}
 	for _, c := range []struct {
 		names []string
 		ok    bool
@@ -221,7 +234,16 @@ func TestReadsStrictSchemaFields(t *testing.T) {
 	if _, ok := Fields([]any{}); ok {
 		t.Error("a list is not an object")
 	}
-	for value, ok := range map[any]bool{1.0: true, 9007199254740991.0: true, 0.0: false, -1.0: false, 1.5: false, 9007199254740992.0: false, "1": false, nil: false} {
+	for value, ok := range map[any]bool{
+		1.0:                true,
+		9007199254740991.0: true,
+		0.0:                false,
+		-1.0:               false,
+		1.5:                false,
+		9007199254740992.0: false,
+		"1":                false,
+		nil:                false,
+	} {
 		if _, got := Positive(value); got != ok {
 			t.Errorf("Positive(%v) = %v", value, got)
 		}
@@ -248,12 +270,36 @@ func TestRepresentable(t *testing.T) {
 		return value
 	}
 	object := codec.Object{}
-	object = append(object, codec.Member{Name: "self", Value: nil})
+	object = append(object, codec.Member{
+		Name:  "self",
+		Value: nil,
+	})
 	object[0].Value = object
 	for name, value := range map[string]any{
-		"null": nil, "false": false, "zero": 0.0, "text": "a\u2028\U0001F600", "a lone high half": "\xed\xa0\x80",
-		"a lone low half": "\xed\xb0\x80", "low before high": "\xed\xb0\x80\xed\xa0\x80", "halves apart": "\xed\xa0\x80a\xed\xb0\x80",
-		"a replacement": "\ufffd", "empty": codec.Object{}, "nil list": []any(nil), "indexes first": codec.Object{{Name: "0", Value: 1.0}, {Name: "2", Value: nil}, {Name: "b", Value: nil}, {Name: "a", Value: nil}},
+		"null":             nil,
+		"false":            false,
+		"zero":             0.0,
+		"text":             "a\u2028\U0001F600",
+		"a lone high half": "\xed\xa0\x80",
+		"a lone low half":  "\xed\xb0\x80",
+		"low before high":  "\xed\xb0\x80\xed\xa0\x80",
+		"halves apart":     "\xed\xa0\x80a\xed\xb0\x80",
+		"a replacement":    "\ufffd",
+		"empty":            codec.Object{},
+		"nil list":         []any(nil),
+		"indexes first": codec.Object{{
+			Name:  "0",
+			Value: 1.0,
+		}, {
+			Name:  "2",
+			Value: nil,
+		}, {
+			Name:  "b",
+			Value: nil,
+		}, {
+			Name:  "a",
+			Value: nil,
+		}},
 		"at the bound": nested(10000),
 	} {
 		if !Representable(value) {
@@ -265,13 +311,56 @@ func TestRepresentable(t *testing.T) {
 		}
 	}
 	for name, value := range map[string]any{
-		"int": 1, "float32": float32(1), "map": map[string]any{}, "nil pointer": (*string)(nil), "strings": []string{},
-		"not a number": math.NaN(), "infinity": math.Inf(-1), "a byte": "\xff", "a cut character": "\xed\xa0",
-		"an overlong form": "\xc0\x80", "a pair apart": "\xed\xa0\x80\xed\xb0\x80", "inside a list": []any{[]any{1}},
-		"inside an object": codec.Object{{Name: "a", Value: codec.Object{{Name: "b", Value: 1}}}}, "a repeated name": codec.Object{{Name: "a", Value: nil}, {Name: "a", Value: nil}},
-		"an index after a name": codec.Object{{Name: "a", Value: nil}, {Name: "0", Value: nil}}, "indexes reversed": codec.Object{{Name: "2", Value: nil}, {Name: "0", Value: nil}},
-		"a name that is a byte": codec.Object{{Name: "\xff", Value: nil}}, "past the bound": nested(10001),
-		"an object past the bound": codec.Object{{Name: "a", Value: nested(10000)}}, "a cycle": object,
+		"int":              1,
+		"float32":          float32(1),
+		"map":              map[string]any{},
+		"nil pointer":      (*string)(nil),
+		"strings":          []string{},
+		"not a number":     math.NaN(),
+		"infinity":         math.Inf(-1),
+		"a byte":           "\xff",
+		"a cut character":  "\xed\xa0",
+		"an overlong form": "\xc0\x80",
+		"a pair apart":     "\xed\xa0\x80\xed\xb0\x80",
+		"inside a list":    []any{[]any{1}},
+		"inside an object": codec.Object{{
+			Name: "a",
+			Value: codec.Object{{
+				Name:  "b",
+				Value: 1,
+			}},
+		}},
+		"a repeated name": codec.Object{{
+			Name:  "a",
+			Value: nil,
+		}, {
+			Name:  "a",
+			Value: nil,
+		}},
+		"an index after a name": codec.Object{{
+			Name:  "a",
+			Value: nil,
+		}, {
+			Name:  "0",
+			Value: nil,
+		}},
+		"indexes reversed": codec.Object{{
+			Name:  "2",
+			Value: nil,
+		}, {
+			Name:  "0",
+			Value: nil,
+		}},
+		"a name that is a byte": codec.Object{{
+			Name:  "\xff",
+			Value: nil,
+		}},
+		"past the bound": nested(10001),
+		"an object past the bound": codec.Object{{
+			Name:  "a",
+			Value: nested(10000),
+		}},
+		"a cycle": object,
 	} {
 		if Representable(value) {
 			t.Errorf("%s accepted", name)
@@ -280,7 +369,10 @@ func TestRepresentable(t *testing.T) {
 }
 
 func TestCopySharesNothing(t *testing.T) {
-	value := []any{codec.Object{{Name: "a", Value: []any{1.0}}}, "s", nil, []any(nil)}
+	value := []any{codec.Object{{
+		Name:  "a",
+		Value: []any{1.0},
+	}}, "s", nil, []any(nil)}
 	before := string(Encode(value))
 	copied := Copy(value).([]any)
 	if string(Encode(copied)) != before {

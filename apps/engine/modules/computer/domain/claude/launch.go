@@ -10,8 +10,10 @@ import (
 
 // Launch identifies the launch file for one generation of the local connector.
 type Launch struct {
-	File, SHA256, RuntimeID string
-	Generation              uint64
+	File       string
+	SHA256     string
+	RuntimeID  string
+	Generation uint64
 }
 
 func (l Launch) Valid() bool {

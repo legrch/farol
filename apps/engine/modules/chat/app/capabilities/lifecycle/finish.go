@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
@@ -23,24 +23,30 @@ func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 		return nil, domain.ErrLifecycleInvalid
 	}
 	var metadata conversation.Retained
-	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		if before.HasResult {
-			return repo.JournalEntry{}, domain.ErrTurnTransition
+			return repoport.JournalEntry{}, domain.ErrTurnTransition
 		}
 		if binding.Reservation.Identity != h.fixed.Identity() {
-			return repo.JournalEntry{}, domain.ErrLifecycleMismatch
+			return repoport.JournalEntry{}, domain.ErrLifecycleMismatch
 		}
 		if h.conversation != nil {
 			if observed == nil || observed.Text() != string(payload) {
-				return repo.JournalEntry{}, domain.ErrLifecycleInvalid
+				return repoport.JournalEntry{}, domain.ErrLifecycleInvalid
 			}
 			metadata = retainedConversation(h, *observed)
 			if !metadata.Valid(result, payload) {
-				return repo.JournalEntry{}, domain.ErrLifecycleInvalid
+				return repoport.JournalEntry{}, domain.ErrLifecycleInvalid
 			}
 		}
 		after, err := q.Finish(binding, result)
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Finish, Before: before, After: after, Closed: true}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.Finish,
+			Before:  before,
+			After:   after,
+			Closed:  true,
+		}, err
 	})
 	if err != nil {
 		return nil, err
@@ -63,7 +69,12 @@ func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 // both owners; no reload or compensating Retain can make the outcome known.
 func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload []byte, metadata conversation.Retained) error {
 	s := m.handle.owner
-	request := repo.RetainRequest{Binding: m.handle.fixed, Result: result, Payload: append([]byte(nil), payload...), Conversation: metadata}
+	request := repoport.RetainRequest{
+		Binding:      m.handle.fixed,
+		Result:       result,
+		Payload:      append([]byte(nil), payload...),
+		Conversation: metadata,
+	}
 	receipt, err := s.deps.Results.Retain(ctx, request)
 	s.deps.Gate.Lock()
 	current := s.current(ctx, m)
@@ -96,8 +107,11 @@ func retainedConversation(h *handle, state output.State) conversation.Retained {
 	}
 	return conversation.Retained{
 		ProviderConversationID: h.conversation.providerID,
-		ProviderUserTurnID:     state.UserID(), ProviderReplyID: state.ReplyID(),
-		Requested: h.target.Selection, Observed: h.verification.Observed.Projection(),
-		Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Complete: state.Complete(),
+		ProviderUserTurnID:     state.UserID(),
+		ProviderReplyID:        state.ReplyID(),
+		Requested:              h.target.Selection,
+		Observed:               h.verification.Observed.Projection(),
+		Evidence:               h.verification.Evidence(h.target.Selection, h.target.Resolution),
+		Complete:               state.Complete(),
 	}
 }

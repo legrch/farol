@@ -7,9 +7,10 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 // Store revision as requested, the Settings revision and the standing
 // renewal consent.
 type Prepared struct {
-	Approval                authority.Approval
-	Task                    any
-	Fence, ExpectedRevision string
-	SettingsRevision        string
-	Renewable               bool
+	Approval         authority.Approval
+	Task             any
+	Fence            string
+	ExpectedRevision string
+	SettingsRevision string
+	Renewable        bool
 }

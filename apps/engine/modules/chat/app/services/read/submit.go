@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -20,14 +20,15 @@ import (
 // beside. Confirmed: the owner was shown that the account is approved. Policy,
 // Profiles and Request select the model. Digest covers all three.
 type SubmitCommand struct {
-	OperationID, ID string
-	Facts           task.Facts
-	Saved           bool
-	Confirmed       bool
-	Policy          selection.TaskPolicy
-	Profiles        []selection.BrowserProfile
-	Request         selection.ModelRequest
-	Digest          [32]byte
+	OperationID string
+	ID          string
+	Facts       task.Facts
+	Saved       bool
+	Confirmed   bool
+	Policy      selection.TaskPolicy
+	Profiles    []selection.BrowserProfile
+	Request     selection.ModelRequest
+	Digest      [32]byte
 }
 
 // SubmitResult has the queued turn where Started: it was sent, found no free page
@@ -74,7 +75,10 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 			}
 			held = nil
 		}
-		return &SubmitResult{Code: next.Code, Dropped: next.Drop}, nil
+		return &SubmitResult{
+			Code:    next.Code,
+			Dropped: next.Drop,
+		}, nil
 	}
 	began := s.parts.Clock.NowMillis()
 	started, why := s.start(ctx, cmd, held)
@@ -92,7 +96,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	_, err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
-	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {
+	if err != nil && !errors.Is(err, clientport.ErrNotHandedOut) {
 		return nil, failure.Wrap(failure.Unknown, domain.ErrConversationUnconfirmed.Code(), err)
 	}
 	return result, nil
@@ -115,7 +119,9 @@ type submission struct {
 }
 
 // Submissions exposes the preview operations with a separate check for each send.
-type Submissions struct{ *Service }
+type Submissions struct {
+	*Service
+}
 
 // For binds the answer check to one submission.
 func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
@@ -123,7 +129,7 @@ func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
 }
 
 // start captures the model and turns the intent into its queued turn.
-func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capability.Preview) (*Started, *failure.Error) {
+func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabilityport.Preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
 		return nil, domain.ErrConversationRefused
@@ -138,7 +144,10 @@ func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabili
 	if err != nil || busy {
 		return nil, read.StartFailure(err, busy)
 	}
-	return &Started{Turn: turn, Capture: capture}, nil
+	return &Started{
+		Turn:    turn,
+		Capture: capture,
+	}, nil
 }
 
 func (s submission) choose(cmd SubmitCommand, account string) (selection.Capture, error) {

@@ -3626,10 +3626,13 @@ func (s *session) End() {}
   const containerStems = [
     "authority",
     "chat",
+    "chatingress",
     "close",
     "commands",
     "computer",
+    "computeringress",
     "connector",
+    "connectorcalls",
     "container",
     "conversation",
     "operations",
@@ -3811,8 +3814,8 @@ func run(modes []string) {
         ({ file, amount }) => `${file}: ${amount}`,
       );
     const owners = {
-      chat: ["ChatIngress"],
-      computer: ["ComputerIngress"],
+      chatingress: ["ChatIngress"],
+      computeringress: ["ComputerIngress"],
       connector: ["Connector", "ConnectorParts"],
     };
     expect(
@@ -3830,7 +3833,11 @@ func run(modes []string) {
       found({
         // Another file's owner, another exported type and another shape.
         "apps/engine/boot/container/chat.go":
-          "package container\ntype Container struct{}\n",
+          "package container\ntype ChatIngress struct{}\n",
+        "apps/engine/boot/container/computer.go":
+          "package container\ntype ComputerIngress struct{}\n",
+        "apps/engine/boot/container/connectorcalls.go":
+          "package container\ntype Connector struct{}\n",
         "apps/engine/boot/container/serve.go":
           "package container\ntype (\n\tcontainer struct{}\n\tContainer struct{}\n)\n",
         "apps/engine/boot/container/connector.go":
@@ -3840,7 +3847,9 @@ func run(modes []string) {
       }),
     ).toEqual([
       "apps/engine/boot/container/chat.go: 1",
+      "apps/engine/boot/container/computer.go: 1",
       "apps/engine/boot/container/connector.go: 2",
+      "apps/engine/boot/container/connectorcalls.go: 1",
       "apps/engine/boot/container/serve.go: 1",
       "apps/engine/boot/container/task.go: 1",
     ]);
@@ -4319,7 +4328,7 @@ func (f *Failure) Error() string { return f.Code }
     ).toHaveLength(1);
   });
 
-  it("GO_OPERATION_SHAPE: Command or Query in, Result out", () => {
+  it("GO_OPERATION_SHAPE: Command or Query in, Result or only an error out", () => {
     const valid = `package turn
 import "context"
 type CreateCommand struct{ Name string }
@@ -4330,6 +4339,8 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 type ListQuery struct{}
 type ListResult struct{}
 func (s *Service) List(_ context.Context, q ListQuery) (*ListResult, error) { return nil, nil }
+type CloseCommand struct{}
+func (s *Service) Close(ctx context.Context, cmd CloseCommand) error { return nil }
 func (s *Service) close(id string) error { return nil }
 func (r *Runner) Run(id string) error { return nil }
 `;
@@ -4369,11 +4380,11 @@ func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { re
       ).map(({ detail }) => detail),
     ).toEqual([
       "Application type ApproveRequest uses a wire suffix; use Command, Query or Result",
-      "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error)",
+      "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error), or error when nothing is worth returning",
       "Service.Close names its input command; write cmd",
       "Service.List names its input cmd; write q",
-      "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error)",
-      "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error)",
+      "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error), or error when nothing is worth returning",
+      "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error), or error when nothing is worth returning",
       "Contract type CreateCommand uses an application suffix; use Request or Response",
     ]);
   });
@@ -5673,10 +5684,33 @@ describe("ADR-0002 names of imported packages", () => {
   const wanted = (inside: string, found: string, want: string) =>
     `imports ${inside} as ${found}; its name is ${want}`;
 
+  it.each([
+    ["app/services", "svc"],
+    ["app/capabilities", "cap"],
+    ["app/ports", "port"],
+    ["inbound/rpc", "rpc"],
+    ["inbound/cli", "cli"],
+    ["inbound/jobs", "job"],
+    ["inbound/peers", "peer"],
+    ["infra/repos", "repo"],
+    ["infra/clients", "client"],
+    ["infra/peers", "peer"],
+  ])("requires the role of %s even for a single import", (folder, role) => {
+    const path = `task/${folder}/turn`;
+    const name = `turn${role}`;
+    expect(names([path, name])).toEqual([]);
+    expect(names([path])).toEqual([wanted(path, "turn", name)]);
+    const suffixed = `task/${folder}/${name}`;
+    expect(names([suffixed])).toEqual([]);
+    expect(names([suffixed, name + role])).toEqual([
+      wanted(suffixed, name + role, name),
+    ]);
+  });
+
   it.each<[string, [string, string?][]]>([
-    ["a plain name", [["task/app/services/handoff"]]],
+    ["a plain domain name", [["task/domain/turn"]]],
     [
-      "a service beside its domain",
+      "a service beside its domain and repository",
       [
         ["task/domain/handoff"],
         ["task/app/services/handoff", "handoffsvc"],
@@ -5684,27 +5718,34 @@ describe("ADR-0002 names of imported packages", () => {
       ],
     ],
     [
-      "two modules in one layer, the module's own plain",
+      "two domains, the module's own plain",
       [["task/domain/task"], ["chat/domain/task", "chattask"]],
     ],
     [
-      "two ports, and a second port package of a module",
+      "two ports with the same name and a third with a different name",
       [
         ["task/app/ports/repo", "taskrepoport"],
-        ["task/app/ports/client"],
-        ["chat/app/ports/repo", "chatport"],
+        ["task/app/ports/client", "clientport"],
+        ["chat/app/ports/repo", "chatrepoport"],
       ],
     ],
     [
-      "an outside package over a port",
+      "a domain beside a port with the same name",
+      [["task/domain/repoport"], ["chat/app/ports/repo", "chatrepoport"]],
+    ],
+    [
+      "an outside package beside a port",
       [["/context"], ["task/app/ports/context", "contextport"]],
     ],
     [
-      "an outside package under a service",
-      [["/errors", "stderrors"], ["task/app/services/errors"]],
+      "an outside alias beside a service",
+      [
+        ["/errors", "stderrors"],
+        ["task/app/services/errors", "errorssvc"],
+      ],
     ],
     [
-      "nested packages, which are in no layer",
+      "nested packages that yield to the domain and an outside package",
       [
         ["computer/inbound/rpc/a/journal", "computerjournal"],
         ["computer/inbound/rpc/b/root", "computerroot"],
@@ -5712,35 +5753,64 @@ describe("ADR-0002 names of imported packages", () => {
         ["computer/domain/journal"],
       ],
     ],
-    [
-      "two collisions with one name",
-      [
-        ["task/infra/repos/a", "arepo"],
-        ["task/domain/a"],
-        ["task/domain/arepo"],
-      ],
-    ],
     ["a blank import", [["task/domain/task", "_"]]],
   ])("admits %s", (_name, lines) => {
     expect(names(...lines)).toEqual([]);
   });
 
-  it("asks for the name of each layer", () => {
-    const layers = [
-      ["app/services", "svc"],
-      ["app/capabilities", "cap"],
-      ["inbound/rpc", "rpc"],
-      ["inbound/cli", "cli"],
-      ["inbound/peers", "api"],
-      ["infra/repos", "repo"],
-      ["infra/clients", "client"],
-      ["infra/peers", "peer"],
-    ];
-    for (const [folder, suffix] of layers)
-      expect(
-        names(["task/domain/turn"], [`task/${folder}/turn`]),
-        folder,
-      ).toEqual([wanted(`task/${folder}/turn`, "turn", `turn${suffix}`)]);
+  it("asks to split a file whose prefixed names still collide", () => {
+    const twice = (path: string, found: string) =>
+      expect.stringMatching(
+        new RegExp(`${path} as ${found}; .* taskrepoport too: split the file$`),
+      );
+    expect(
+      names(
+        ["task/app/ports/repo", "storage"],
+        ["chat/app/ports/repo", "chatrepoport"],
+        ["task/domain/taskrepoport"],
+      ),
+    ).toEqual([
+      twice("task/app/ports/repo", "storage"),
+      twice("task/domain/taskrepoport", "taskrepoport"),
+    ]);
+  });
+
+  it("requires a module prefix on both sides of a role collision", () => {
+    expect(
+      names(
+        ["task/app/ports/repo", "repoport"],
+        ["chat/app/ports/repo", "chatport"],
+      ),
+    ).toEqual([
+      wanted("chat/app/ports/repo", "chatport", "chatrepoport"),
+      wanted("task/app/ports/repo", "repoport", "taskrepoport"),
+    ]);
+  });
+
+  it("keeps the domain name and prefixes the other package", () => {
+    expect(
+      names(["task/domain/task", "tasktask"], ["chat/domain/task"]),
+    ).toEqual([
+      wanted("chat/domain/task", "task", "chattask"),
+      wanted("task/domain/task", "tasktask", "task"),
+    ]);
+    expect(
+      names(["task/domain/repoport"], ["chat/app/ports/repo", "repoport"]),
+    ).toEqual([wanted("chat/app/ports/repo", "repoport", "chatrepoport")]);
+  });
+
+  it("yields to an outside name even when it is an alias", () => {
+    expect(
+      names(
+        ["/context", "turnsvc"],
+        ["task/app/services/turn", "turnsvc"],
+        ["/os/root"],
+        ["computer/inbound/rpc/b/root"],
+      ),
+    ).toEqual([
+      wanted("computer/inbound/rpc/b/root", "root", "computerroot"),
+      wanted("task/app/services/turn", "turnsvc", "taskturnsvc"),
+    ]);
   });
 
   it("refuses a needless alias and a wrong suffix", () => {
@@ -5748,17 +5818,13 @@ describe("ADR-0002 names of imported packages", () => {
       names(
         ["task/domain/turn", "turndomain"],
         ["task/domain/slot", "slot"],
-        ["task/app/ports/repo"],
-        ["chat/app/ports/repo"],
+        ["task/app/ports/repo", "taskport"],
       ),
-    ).toEqual(
-      [
-        wanted("chat/app/ports/repo", "repo", "chatport"),
-        wanted("task/app/ports/repo", "repo", "taskport"),
-        "imports task/domain/slot with the alias slot; its name is slot without an alias",
-        wanted("task/domain/turn", "turndomain", "turn"),
-      ].sort(),
-    );
+    ).toEqual([
+      wanted("task/app/ports/repo", "taskport", "repoport"),
+      "imports task/domain/slot with the alias slot; its name is slot without an alias",
+      wanted("task/domain/turn", "turndomain", "turn"),
+    ]);
   });
 
   it("reads the package clause and tests, but no testdata", () => {

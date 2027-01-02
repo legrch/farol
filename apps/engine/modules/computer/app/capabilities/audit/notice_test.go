@@ -10,7 +10,13 @@ import (
 )
 
 func noticing(store *memory) *Capability {
-	return New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	return New(Deps{
+		Repository: store,
+		Clock:      &clock{start},
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 }
 
 func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
@@ -46,8 +52,14 @@ func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
 // returns how many notices it wrote. A second question of it never writes one.
 func told(t *testing.T, store *memory, now time.Time, commands map[string]time.Time) int {
 	t.Helper()
-	s := New(Deps{Repository: store, Clock: &clock{now}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{},
-		Interrupted: func() map[string]time.Time { return commands }})
+	s := New(Deps{
+		Repository:  store,
+		Clock:       &clock{now},
+		Limits:      audit.Kept,
+		Generation:  "generation",
+		Gate:        &sync.Mutex{},
+		Interrupted: func() map[string]time.Time { return commands },
+	})
 	before := len(store.entries)
 	first, err := s.Notice(context.Background())
 	written := len(store.entries) - before
@@ -74,23 +86,44 @@ func TestEveryInterruptedCommandIsNoticedOnce(t *testing.T) {
 		"a later command": {
 			{0, began{"a": -time.Minute}, 1},
 			{time.Hour, began{"a": -time.Minute}, 0},
-			{2 * time.Hour, began{"a": -time.Minute, "b": time.Hour}, 1}},
+			{2 * time.Hour, began{
+				"a": -time.Minute,
+				"b": time.Hour,
+			}, 1}},
 		"two at once, then one is settled": {
-			{0, began{"a": -time.Minute, "b": -time.Minute}, 2},
+			{0, began{
+				"a": -time.Minute,
+				"b": -time.Minute,
+			}, 2},
 			{time.Hour, began{"b": -time.Minute}, 0},
 			{2 * time.Hour, nil, 0}},
 		"noticed, the clock set back, then a new command": {
 			{2 * time.Hour, began{"a": time.Hour}, 1},
-			{6 * time.Minute, began{"a": time.Hour, "b": 5 * time.Minute}, 1}},
+			{6 * time.Minute, began{
+				"a": time.Hour,
+				"b": 5 * time.Minute,
+			}, 1}},
 		"begun at a time to come, noticed, then that time passes": {
 			{5 * time.Minute, began{"a": time.Hour}, 1},
 			{2 * time.Hour, began{"a": time.Hour}, 0}},
 		"older than the log keeps": {
-			{0, began{"a": -40 * day, "b": -50 * day}, 1},
-			{time.Hour, began{"a": -40 * day, "b": -50 * day}, 0}},
+			{0, began{
+				"a": -40 * day,
+				"b": -50 * day,
+			}, 1},
+			{time.Hour, began{
+				"a": -40 * day,
+				"b": -50 * day,
+			}, 0}},
 		"an old and a new one": {
-			{0, began{"a": -40 * day, "b": -time.Hour}, 1},
-			{time.Hour, began{"a": -40 * day, "b": -time.Hour}, 0}},
+			{0, began{
+				"a": -40 * day,
+				"b": -time.Hour,
+			}, 1},
+			{time.Hour, began{
+				"a": -40 * day,
+				"b": -time.Hour,
+			}, 0}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &memory{}
@@ -111,7 +144,10 @@ func TestEveryInterruptedCommandIsNoticedOnce(t *testing.T) {
 // began before it.
 func TestANoticeOfAnEarlierVersionStandsForWhatBeganBefore(t *testing.T) {
 	store := &memory{entries: []audit.Entry{audit.Interrupted("00000000-0000-4000-8000-000000000001", start.UnixMilli())}}
-	commands := map[string]time.Time{"a": start.Add(-time.Minute), "b": start.Add(48 * time.Hour)}
+	commands := map[string]time.Time{
+		"a": start.Add(-time.Minute),
+		"b": start.Add(48 * time.Hour),
+	}
 	if written := told(t, store, start.Add(time.Hour), commands); written != 0 {
 		t.Fatal(written)
 	}

@@ -36,8 +36,16 @@ var signedInBuild = strings.Repeat("a", 64)
 // signsIn saves that ChatGPT was seen signed in. No task starts before it.
 func (e *engine) signsIn() {
 	e.t.Helper()
-	e.change("signed-in", "observeChatGpt", map[string]any{"preserve": false, "observation": map[string]string{
-		"state": "authenticated", "profile": "chatgpt.app-partition/1", "runtimeGeneration": "partition:" + signedInBuild, "buildId": signedInBuild, "protocol": "chatgpt-page-readiness/1"}})
+	e.change("signed-in", "observeChatGpt", map[string]any{
+		"preserve": false,
+		"observation": map[string]string{
+			"state":             "authenticated",
+			"profile":           "chatgpt.app-partition/1",
+			"runtimeGeneration": "partition:" + signedInBuild,
+			"buildId":           signedInBuild,
+			"protocol":          "chatgpt-page-readiness/1",
+		},
+	})
 }
 
 // works admits a task whose page is seen at work.
@@ -45,7 +53,11 @@ func (e *engine) works(name string) wire.TaskRegistryTask {
 	e.t.Helper()
 	task := e.registers("admit", "admit-"+name, wire.Empty{})
 	running := "running"
-	seen := e.registers("observe", "observe-"+name, wire.TaskRegistryObserve{TaskId: task.TaskId, TurnId: task.TurnId, Activity: &running})
+	seen := e.registers("observe", "observe-"+name, wire.TaskRegistryObserve{
+		TaskId:   task.TaskId,
+		TurnId:   task.TurnId,
+		Activity: &running,
+	})
 	if seen.Lifecycle != "running" {
 		e.t.Fatalf("the task at work: %+v", seen)
 	}
@@ -62,8 +74,14 @@ func TestTheTaskRegistryIsReadBackAfterARestart(t *testing.T) {
 	e.ok("task.registry.open", wire.Empty{}, "open-tasks")
 	cancelled, left := e.works("cancelled"), e.works("left")
 	ticket := data[wire.TaskRegistryTicket](t, "TaskRegistryTicket", e.ok("task.registry.cancel",
-		wire.TaskRegistryRef{TaskId: cancelled.TaskId, TurnId: cancelled.TurnId}, "cancel"))
-	if done := e.registers("cancelled", "cancelled", wire.TaskRegistryCancelled{Ticket: ticket.Ticket, Result: "cancelled"}); done.Lifecycle != "cancelled" {
+		wire.TaskRegistryRef{
+			TaskId: cancelled.TaskId,
+			TurnId: cancelled.TurnId,
+		}, "cancel"))
+	if done := e.registers("cancelled", "cancelled", wire.TaskRegistryCancelled{
+		Ticket: ticket.Ticket,
+		Result: "cancelled",
+	}); done.Lifecycle != "cancelled" {
 		t.Fatalf("cancelled: %+v", done)
 	}
 

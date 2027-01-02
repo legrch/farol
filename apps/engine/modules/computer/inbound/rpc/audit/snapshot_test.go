@@ -35,17 +35,36 @@ func TestAPageIsSpelledAsTheWireSpellsIt(t *testing.T) {
 	next, since := "r:1", "old"
 	for want, page := range map[string]audit.Page{
 		`{"revision":"r","names":"n","unchanged":false,"since":"old","entries":[[0,2],{"b":"<é&>","a":1e2,"n":null}],"next":"r:1","diagnostics":{"droppedEntries":2},"corruptLines":4294967295,"readIncomplete":true}`: {
-			Revision: "r", Names: "n", Since: since, Next: next, Entries: [][]byte{[]byte(`[0,2]`), []byte(`{"b":"<é&>","a":1e2,"n":null}`)},
-			Counters: []byte(`{"droppedEntries":2}`), Corrupt: 4294967295, Incomplete: true},
-		`{"revision":"r","names":"n","unchanged":true,"entries":[],"corruptLines":0,"readIncomplete":false}`: {Revision: "r", Names: "n", Unchanged: true, Counters: []byte{}},
+			Revision:   "r",
+			Names:      "n",
+			Since:      since,
+			Next:       next,
+			Entries:    [][]byte{[]byte(`[0,2]`), []byte(`{"b":"<é&>","a":1e2,"n":null}`)},
+			Counters:   []byte(`{"droppedEntries":2}`),
+			Corrupt:    4294967295,
+			Incomplete: true,
+		},
+		`{"revision":"r","names":"n","unchanged":true,"entries":[],"corruptLines":0,"readIncomplete":false}`: {
+			Revision:  "r",
+			Names:     "n",
+			Unchanged: true,
+			Counters:  []byte{},
+		},
 	} {
 		log := &answering{page: page}
 		out, err := log.methods(t)["operation.log.snapshot"].Handle(t.Context(), envelope.Request{Body: []byte(`{"writer":"w","known":"k","cursor":"c"}`)})
 		if err != nil || out.Status != "ok" || log.asked != [3]string{"w", "k", "c"} {
 			t.Fatal(out, err, log.asked)
 		}
-		response := wire.OperationLogSnapshotResponse{Revision: page.Revision, Names: page.Names, Unchanged: page.Unchanged, CorruptLines: uint32(page.Corrupt),
-			ReadIncomplete: page.Incomplete, Diagnostics: page.Counters, Entries: []byte("[" + string(bytes.Join(page.Entries, []byte(","))) + "]")}
+		response := wire.OperationLogSnapshotResponse{
+			Revision:       page.Revision,
+			Names:          page.Names,
+			Unchanged:      page.Unchanged,
+			CorruptLines:   uint32(page.Corrupt),
+			ReadIncomplete: page.Incomplete,
+			Diagnostics:    page.Counters,
+			Entries:        []byte("[" + string(bytes.Join(page.Entries, []byte(","))) + "]"),
+		}
 		if page.Since != "" {
 			response.Since, response.Next = &since, &next
 		}

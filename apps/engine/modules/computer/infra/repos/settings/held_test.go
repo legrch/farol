@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -17,8 +17,14 @@ func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
 	if held := mark.Read(); !held.None() {
 		t.Fatal("held without a mark", held)
 	}
-	taken := settings.Reduction{Before: first, Lowered: first.With("computer.name", "Desk")}
-	if err := mark.Write(settings.HeldAccess{Reductions: []settings.Reduction{taken}, Unknown: true}); err != nil {
+	taken := settings.Reduction{
+		Before:  first,
+		Lowered: first.With("computer.name", "Desk"),
+	}
+	if err := mark.Write(settings.HeldAccess{
+		Reductions: []settings.Reduction{taken},
+		Unknown:    true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// The writer that is lost still says what it could not save.
@@ -114,7 +120,10 @@ func TestAMarkThatDoesNotFitIsWrittenAsUnknown(t *testing.T) {
 	_, file, first := folder(t)
 	many := settings.HeldAccess{}
 	for size := 0; size <= heldMaximum; size += len(document.Compact(first)) {
-		many.Reductions = append(many.Reductions, settings.Reduction{Before: first, Lowered: first})
+		many.Reductions = append(many.Reductions, settings.Reduction{
+			Before:  first,
+			Lowered: first,
+		})
 	}
 	if err := file.Held().Write(many); err != nil {
 		t.Fatal(err)
@@ -134,10 +143,16 @@ func TestTheSettingsAreReadBesideAMark(t *testing.T) {
 	if loaded, err := file.Load(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	for name, read := range map[string]func() (*document.Object, error){"load": file.Load, "existing": file.Existing} {
+	for name, read := range map[string]func() (*document.Object, error){
+		"load":     file.Load,
+		"existing": file.Existing,
+	} {
 		if loaded, err := read(); err != nil || !document.Same(loaded, first) {
 			t.Fatal(name, err)
 		}

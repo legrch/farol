@@ -17,24 +17,41 @@ var (
 )
 
 func in(phase Phase) Record {
-	r := Record{ID: one, Kind: Readonly, Phase: phase, Created: made, Updated: made}
+	r := Record{
+		ID:      one,
+		Kind:    Readonly,
+		Phase:   phase,
+		Created: made,
+		Updated: made,
+	}
 	if phase == Retained || phase == Acknowledged {
-		r.Result, r.HasResult = Result{State: Completed, Deltas: 3}, true
+		r.Result, r.HasResult = Result{
+			State:  Completed,
+			Deltas: 3,
+		}, true
 	}
 	return r
 }
 
 func TestAResultHasABoundForEveryFact(t *testing.T) {
 	widest := Result{
-		State: OutcomeUnknown, Code: "A" + strings.Repeat("_", 118) + "9", Deltas: MaxInteger,
-		Characters: MaxInteger, Attachments: 4, Bytes: 20 << 20, Cleanup: PendingCleanup,
+		State:       OutcomeUnknown,
+		Code:        "A" + strings.Repeat("_", 118) + "9",
+		Deltas:      MaxInteger,
+		Characters:  MaxInteger,
+		Attachments: 4,
+		Bytes:       20 << 20,
+		Cleanup:     PendingCleanup,
 	}
 	for _, state := range []State{Completed, SendRequested, NotAuthenticated, FailedBeforeSubmit, OutcomeUnknown} {
 		if !(Result{State: state}).Valid() {
 			t.Error(state)
 		}
 	}
-	if !widest.Valid() || !(Result{State: Completed, Cleanup: Removed}).Valid() {
+	if !widest.Valid() || !(Result{
+		State:   Completed,
+		Cleanup: Removed,
+	}).Valid() {
 		t.Fatal("the widest result is refused")
 	}
 	for name, spoil := range map[string]func(*Result){

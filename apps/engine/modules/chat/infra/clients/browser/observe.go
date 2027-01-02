@@ -16,7 +16,12 @@ func (a *Client) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, er
 	if !a.validBinding(r.Binding) || limit < 1 || limit > browser.MaxObserveEvents || r.AfterSequence == math.MaxUint64 {
 		return nil, Invalid
 	}
-	raw, err := a.call(browser.ObserveCommand{Binding: r.Binding, AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browser.ObserveCommand{
+		Binding:        r.Binding,
+		AfterSequence:  r.AfterSequence,
+		Limit:          limit,
+		DeadlineMillis: r.DeadlineMillis,
+	}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}

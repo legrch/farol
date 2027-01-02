@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -21,9 +21,18 @@ func granted(t *testing.T) (*Capability, *effects) {
 	return s, e
 }
 
-func ended() capability.PreparedEnd {
+func ended() capabilityport.PreparedEnd {
 	address := "https://chatgpt.com/c/one"
-	return capability.PreparedEnd{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &conversation.Shown{Routed: true, Address: &address}}
+	return capabilityport.PreparedEnd{
+		ID:         one,
+		State:      operation.Completed,
+		Deltas:     3,
+		Characters: 42,
+		Page: &conversation.Shown{
+			Routed:  true,
+			Address: &address,
+		},
+	}
 }
 
 func TestAFinishedTaskIsKeptOnceAfterItsCopiesWent(t *testing.T) {
@@ -33,7 +42,14 @@ func TestAFinishedTaskIsKeptOnceAfterItsCopiesWent(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	did(t, e, "remove", "keep "+one, "retain")
-	if want := (operation.Result{State: "completed", Deltas: 3, Characters: 42, Attachments: 1, Bytes: 1, Cleanup: operation.Removed}); e.ended != want {
+	if want := (operation.Result{
+		State:       "completed",
+		Deltas:      3,
+		Characters:  42,
+		Attachments: 1,
+		Bytes:       1,
+		Cleanup:     operation.Removed,
+	}); e.ended != want {
 		t.Fatal(e.ended)
 	}
 	if got.Saved == nil || got.Saved.State != "retained" || !got.Record.HasResult || !e.left.Routed || *e.left.Address != "https://chatgpt.com/c/one" {
@@ -106,7 +122,9 @@ func TestAPageThatOutlivesThePreviewIsFinished(t *testing.T) {
 	prepared(t, s, attach(other))
 }
 
-type crossedLedger struct{ *effects }
+type crossedLedger struct {
+	*effects
+}
 
 func (l crossedLedger) Retain(ctx context.Context, _ string, result operation.Result, before bool) (operation.Record, error) {
 	return l.effects.Retain(ctx, other, result, before)

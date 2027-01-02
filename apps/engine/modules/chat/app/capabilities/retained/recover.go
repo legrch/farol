@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -23,7 +23,7 @@ import (
 // Once an answer has said that a record was set aside, the desktop asks again
 // when the window has it, and that repeat keeps that the owner was told. Until
 // then the next run says it again.
-func (c *Capability) Recover(ctx context.Context, fixtureOrigin string) (*capability.SavedRecovery, error) {
+func (c *Capability) Recover(ctx context.Context, fixtureOrigin string) (*capabilityport.SavedRecovery, error) {
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
 	if !c.recovered {
@@ -35,10 +35,14 @@ func (c *Capability) Recover(ctx context.Context, fixtureOrigin string) (*capabi
 			return nil, err
 		}
 	} else if c.said && !c.noticeClosed {
-		c.noticeClosed = c.parts.Records.Told(ctx) != repo.SavedConversationRefused
+		c.noticeClosed = c.parts.Records.Told(ctx) != repoport.SavedConversationRefused
 	}
 	c.said = c.setAside
-	return &capability.SavedRecovery{Known: c.known(), Address: c.saved.Address(), SetAside: c.setAside}, nil
+	return &capabilityport.SavedRecovery{
+		Known:    c.known(),
+		Address:  c.saved.Address(),
+		SetAside: c.setAside,
+	}, nil
 }
 
 // start takes in the record, what a task left beside it and what an earlier run
@@ -70,19 +74,19 @@ func (c *Capability) load(ctx context.Context) error {
 		if c.saved.Available {
 			return nil
 		}
-		err = repo.ErrSavedConversationCorrupt
+		err = repoport.ErrSavedConversationCorrupt
 	}
 	c.parts.Log.Println("saved conversation: not read:", err)
-	if !errors.Is(err, repo.ErrSavedConversationCorrupt) && !errors.Is(err, repo.ErrSavedConversationUnsafe) {
+	if !errors.Is(err, repoport.ErrSavedConversationCorrupt) && !errors.Is(err, repoport.ErrSavedConversationUnsafe) {
 		return unread(err)
 	}
 	switch c.parts.Records.SetAside(ctx) {
-	case repo.SavedConversationWritten:
+	case repoport.SavedConversationWritten:
 		c.parts.Log.Println("saved conversation: the record was set aside")
 		c.setAside = true
 		c.saved = conversation.Saved{Available: true}
 		return nil
-	case repo.SavedConversationRefused:
+	case repoport.SavedConversationRefused:
 		return unread(err)
 	}
 	return errUnconfirmed
@@ -111,9 +115,9 @@ var (
 // unread is why a record was not read; nothing was written.
 func unread(err error) error {
 	switch {
-	case errors.Is(err, repo.ErrSavedConversationUnsafe):
+	case errors.Is(err, repoport.ErrSavedConversationUnsafe):
 		return errUnsafe
-	case errors.Is(err, repo.ErrSavedConversationCorrupt):
+	case errors.Is(err, repoport.ErrSavedConversationCorrupt):
 		return errCorrupt
 	}
 	return ErrUnavailable

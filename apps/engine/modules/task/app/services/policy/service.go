@@ -3,22 +3,25 @@
 package policy
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
 type Deps struct {
-	Policy    capability.TaskPolicy
-	Catalogue client.TaskModelCatalogueDecoder
+	Policy    capabilityport.TaskPolicy
+	Catalogue clientport.TaskModelCatalogueDecoder
 }
 
 type Service struct {
-	policy    capability.TaskPolicy
-	catalogue client.TaskModelCatalogueDecoder
+	policy    capabilityport.TaskPolicy
+	catalogue clientport.TaskModelCatalogueDecoder
 }
 
 func New(d Deps) *Service {
-	return &Service{policy: d.Policy, catalogue: d.Catalogue}
+	return &Service{
+		policy:    d.Policy,
+		catalogue: d.Catalogue,
+	}
 }
 
 const maxCatalogueBytes = 1 << 20
@@ -26,6 +29,8 @@ const catalogueInvalid = "TASK_MODEL_CATALOGUE_INVALID"
 const CatalogueUnavailable = "TASK_MODEL_CATALOGUE_UNAVAILABLE"
 const catalogueConfigUnavailable = "TASK_MODEL_CONFIG_UNAVAILABLE"
 
-type CatalogueFailure struct{ Code string }
+type CatalogueFailure struct {
+	Code string
+}
 
 func (f *CatalogueFailure) Error() string { return f.Code }

@@ -18,7 +18,10 @@ func TestDecodeRefusesWhatJSONParseRefuses(t *testing.T) {
 
 func TestReplacedCountsAsTheWHATWGDecoderDoes(t *testing.T) {
 	const bad = "\uFFFD"
-	for _, row := range []struct{ read, want string }{
+	for _, row := range []struct {
+		read string
+		want string
+	}{
 		{"a\xe2\x82z", "a" + bad + "z"},
 		{"\xff\xfe", bad + bad},
 		{"\xc0\xaf", bad + bad},

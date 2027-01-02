@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -23,7 +23,7 @@ const owner = "owner-desktop"
 // process group of its own, so that a terminal's signal reaches only the host,
 // and its input is a pipe whose only other end is the host's, so that a killed
 // host ends it.
-func (e Client) Start(launch client.EngineLaunch) (client.Engine, error) {
+func (e Client) Start(launch clientport.EngineLaunch) (clientport.Engine, error) {
 	executable := e.Executable
 	if executable == "" {
 		var err error
@@ -53,8 +53,17 @@ func (e Client) Start(launch client.EngineLaunch) (client.Engine, error) {
 	if err != nil {
 		return nil, errors.Join(err, write.Close(), read.Close())
 	}
-	child := &engine{buildID: e.BuildID, command: command, input: write, said: said, nonce: profile.NewID(), temp: filepath.Clean(os.TempDir()),
-		frames: make(chan []byte), closed: make(chan struct{}), exited: make(chan struct{})}
+	child := &engine{
+		buildID: e.BuildID,
+		command: command,
+		input:   write,
+		said:    said,
+		nonce:   profile.NewID(),
+		temp:    filepath.Clean(os.TempDir()),
+		frames:  make(chan []byte),
+		closed:  make(chan struct{}),
+		exited:  make(chan struct{}),
+	}
 	go child.receive(read)
 	go child.wait(read)
 	return child, nil

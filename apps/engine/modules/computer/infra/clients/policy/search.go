@@ -3,10 +3,10 @@ package policy
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (o *Client) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
+func (o *Client) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

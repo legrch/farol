@@ -37,7 +37,10 @@ func (s *Repo) Tasks(ctx context.Context) ([]TaskBinding, error) {
 			listed = append(listed, TaskBinding{Key: name})
 		case !found:
 			asked, err := names(attemptsIn(s.layout.Tasks() + "/" + name))
-			listed = append(listed, TaskBinding{Key: name, Unstored: err == nil && len(asked) == 0})
+			listed = append(listed, TaskBinding{
+				Key:      name,
+				Unstored: err == nil && len(asked) == 0,
+			})
 		default:
 			listed = append(listed, DecodeTaskBinding(stored.Value, name))
 		}

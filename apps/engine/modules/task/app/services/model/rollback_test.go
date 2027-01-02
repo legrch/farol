@@ -5,23 +5,26 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type fixture struct {
-	text                       string
-	read, save, sweep, backups error
-	events                     string
-	saved                      string
+	text    string
+	read    error
+	save    error
+	sweep   error
+	backups error
+	events  string
+	saved   string
 }
 
 func (f *fixture) Close() {}
-func (f *fixture) Read() (repo.ConfigFile, error) {
+func (f *fixture) Read() (repoport.ConfigFile, error) {
 	f.events += "read "
-	return repo.ConfigFile{Text: f.text}, f.read
+	return repoport.ConfigFile{Text: f.text}, f.read
 }
-func (f *fixture) Save(p repo.SaveParams) error {
+func (f *fixture) Save(p repoport.SaveParams) error {
 	f.events += "save "
 	f.saved = p.Text
 	if p.Before.Text != f.text {
@@ -40,19 +43,39 @@ func TestRefusalOrder(t *testing.T) {
 	const selection = "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand\nmodel = 'chatgpt'\n# END FAROL MANAGED MODEL_PROVIDER SELECTION\n"
 	fault := errors.New("failed")
 	for _, tc := range []struct {
-		name                 string
-		file                 fixture
-		status, code, events string
+		name   string
+		file   fixture
+		status string
+		code   string
+		events string
 	}{
-		{"link first", fixture{text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand", read: domain.ErrConfigLink}, "refused", "MODEL_CONFIG_SYMLINK", "read "},
+		{"link first", fixture{
+			text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand",
+			read: domain.ErrConfigLink,
+		}, "refused", "MODEL_CONFIG_SYMLINK", "read "},
 		{"read", fixture{read: fault}, "refused", rollbackFailed, "read "},
 		{"bad selection", fixture{text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand\n" + block}, "refused", "MODEL_CONFIG_MALFORMED", "read "},
 		{"bad block", fixture{text: selection + "# BEGIN FAROL MANAGED BLOCK — do not edit by hand"}, "refused", "MODEL_CONFIG_MALFORMED", "read "},
-		{"link at save", fixture{text: block, save: domain.ErrConfigLink}, "refused", "MODEL_CONFIG_SYMLINK", "read save "},
-		{"changed before save", fixture{text: block, save: domain.ErrConfigChanged}, "refused", rollbackFailed, "read save "},
-		{"lost write", fixture{text: selection + block, save: fault}, "unknown", rollbackUnknown, "read save "},
-		{"sweep", fixture{text: block, sweep: fault}, "unknown", rollbackUnknown, "read save sweep backups"},
-		{"backup", fixture{text: selection, backups: fault}, "unknown", rollbackUnknown, "read save sweep backups"},
+		{"link at save", fixture{
+			text: block,
+			save: domain.ErrConfigLink,
+		}, "refused", "MODEL_CONFIG_SYMLINK", "read save "},
+		{"changed before save", fixture{
+			text: block,
+			save: domain.ErrConfigChanged,
+		}, "refused", rollbackFailed, "read save "},
+		{"lost write", fixture{
+			text: selection + block,
+			save: fault,
+		}, "unknown", rollbackUnknown, "read save "},
+		{"sweep", fixture{
+			text:  block,
+			sweep: fault,
+		}, "unknown", rollbackUnknown, "read save sweep backups"},
+		{"backup", fixture{
+			text:    selection,
+			backups: fault,
+		}, "unknown", rollbackUnknown, "read save sweep backups"},
 		{"absent", fixture{}, "done", "", "read sweep backups"},
 		{"both", fixture{text: selection + block}, "done", "", "read save sweep backups"},
 	} {

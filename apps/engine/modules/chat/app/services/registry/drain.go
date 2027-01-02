@@ -4,7 +4,9 @@ import "context"
 
 type DrainCommand struct{}
 
-type DrainResult struct{ Revision uint64 }
+type DrainResult struct {
+	Revision uint64
+}
 
 // Drain stops new admissions and edits for the rest of the process. The
 // results of work already started are still taken. It answers once the running

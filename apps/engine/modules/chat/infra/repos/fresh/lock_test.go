@@ -67,7 +67,10 @@ func TestShareRefusesOnlyARootOfSessions(t *testing.T) {
 		"session name on a file":        {file: session},
 		"beside the handoff claim":      {legacy: []string{"chat-handoff.claim"}, file: "fresh-session.claim"},
 		"beside the lifecycle claim":    {legacy: []string{"chat-lifecycle.claim"}, file: "fresh-session.claim"},
-		"beside the results claim":      {legacy: []string{filepath.Join("chat-results", "chat-results.claim")}, directory: session},
+		"beside the results claim": {
+			legacy:    []string{filepath.Join("chat-results", "chat-results.claim")},
+			directory: session,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := claimRoot(t, tc.legacy...)

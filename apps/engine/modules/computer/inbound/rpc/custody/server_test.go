@@ -12,9 +12,9 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -52,10 +52,15 @@ func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
 // process is the connector process as the tunnel tells it.
-type process struct{ told *tunnel.State }
+type process struct {
+	told *tunnel.State
+}
 
 func (p process) State() connector.Process {
-	return connector.Process{Running: p.told.Running, Unresolved: p.told.Unresolved}
+	return connector.Process{
+		Running:    p.told.Running,
+		Unresolved: p.told.Unresolved,
+	}
 }
 
 type routed struct {
@@ -81,7 +86,10 @@ type reservation struct {
 func (r *reservation) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	r.asked++
 	if r.taken {
-		return nil, connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return nil, connector.Recorded{
+			Status: connector.RecordRefused,
+			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		}
 	}
 	r.taken = true
 	return func() { r.taken = false }, connector.Recorded{}
@@ -94,18 +102,24 @@ func route(t *testing.T) routed {
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records *settings.Capability) routed {
+func over(t *testing.T, records *settingscap.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custodyHold := custody.New(custody.Deps{
-		Authority: owned, Records: records, Keys: keys,
-		Process: process{told}, Left: func(context.Context) error { return nil },
+	custodyHold := custodycap.New(custodycap.Deps{
+		Authority: owned,
+		Records:   records,
+		Keys:      keys,
+		Process:   process{told},
+		Left:      func(context.Context) error { return nil },
 	})
 	server := connect.NewServer()
 	typed := New(custodyHold, func(context.Context) (*computerv1.SettingsState, error) {
 		*reads++
-		return &computerv1.SettingsState{Sequence: "1", Served: "none"}, *lost
+		return &computerv1.SettingsState{
+			Sequence: "1",
+			Served:   "none",
+		}, *lost
 	})
 	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
@@ -114,7 +128,16 @@ func over(t *testing.T, records *settings.Capability) routed {
 		t.Fatal(err)
 	}
 	methods := Methods(opened, ids.Claim)
-	return routed{t: t, server: typed, methods: methods, keys: keys, owned: owned, tunnel: told, reads: reads, lost: lost}
+	return routed{
+		t:       t,
+		server:  typed,
+		methods: methods,
+		keys:    keys,
+		owned:   owned,
+		tunnel:  told,
+		reads:   reads,
+		lost:    lost,
+	}
 }
 
 func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {
@@ -127,7 +150,11 @@ func (r routed) call(method, operation string, body any) (*envelope.Outcome, wir
 		}
 		raw = encoded
 	}
-	outcome, err := r.methods[method].Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: raw})
+	outcome, err := r.methods[method].Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        raw,
+	})
 	if err != nil || outcome == nil {
 		r.t.Fatal(method, err)
 	}
@@ -144,7 +171,10 @@ func (r routed) call(method, operation string, body any) (*envelope.Outcome, wir
 }
 
 func change(key *string) wire.ComputerCustodyConfigure {
-	return wire.ComputerCustodyConfigure{TunnelId: "tunnel_fixture0000000000000000000000000", Key: key}
+	return wire.ComputerCustodyConfigure{
+		TunnelId: "tunnel_fixture0000000000000000000000000",
+		Key:      key,
+	}
 }
 
 func said(code *string) string {
@@ -169,7 +199,7 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repo.SaveParams) (bool, error) {
+func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
@@ -184,8 +214,8 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Written: document.NotWritten}
+func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence()      {}
@@ -194,10 +224,14 @@ func (m *memory) Room() error { return nil }
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
-func records(t *testing.T) (*settings.Capability, *memory) {
+func records(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := settings.New(settings.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Deps{
+		Documents: file,
+		History:   file,
+		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+	})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -268,7 +302,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := envelope.Request{RequestID: "request", Body: raw}
+		request := envelope.Request{
+			RequestID: "request",
+			Body:      raw,
+		}
 		if slices.Contains(effects, name) {
 			request.OperationID = "left-" + name
 		}
@@ -324,7 +361,11 @@ func TestAnEffectWithoutItsAnswerIsNoRefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		outcome, err := r.methods[name].Handle(t.Context(), envelope.Request{RequestID: "request", OperationID: "operation", Body: raw})
+		outcome, err := r.methods[name].Handle(t.Context(), envelope.Request{
+			RequestID:   "request",
+			OperationID: "operation",
+			Body:        raw,
+		})
 		if outcome != nil || !errors.Is(err, *r.lost) {
 			t.Fatal(name, outcome, err)
 		}

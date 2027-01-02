@@ -134,14 +134,24 @@ type command struct {
 }
 
 func (i identityRow) value() authority.RootIdentity {
-	return authority.RootIdentity{Device: i.Device, Inode: i.Inode}
+	return authority.RootIdentity{
+		Device: i.Device,
+		Inode:  i.Inode,
+	}
 }
 
 func (c *checkRow) value() *snapshot.AccessCheck {
 	if c == nil {
 		return nil
 	}
-	return &snapshot.AccessCheck{CheckID: c.CheckID, ComputerGeneration: c.ComputerGeneration, BuildID: c.BuildID, VerifiedAt: c.VerifiedAt, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers}
+	return &snapshot.AccessCheck{
+		CheckID:            c.CheckID,
+		ComputerGeneration: c.ComputerGeneration,
+		BuildID:            c.BuildID,
+		VerifiedAt:         c.VerifiedAt,
+		RootIdentity:       c.RootIdentity.value(),
+		WritableByOthers:   c.WritableByOthers,
+	}
 }
 
 func (v *verificationRow) value() *snapshot.Verification {
@@ -153,9 +163,23 @@ func (v *verificationRow) value() *snapshot.Verification {
 }
 
 func (s savedState) value() State {
-	computer := snapshot.Computer{ComputerID: s.Computer.ComputerID, Generation: s.Computer.Generation, Name: s.Computer.Name, Commands: s.Computer.Commands, FilePolicy: s.Computer.FilePolicy}
+	computer := snapshot.Computer{
+		ComputerID: s.Computer.ComputerID,
+		Generation: s.Computer.Generation,
+		Name:       s.Computer.Name,
+		Commands:   s.Computer.Commands,
+		FilePolicy: s.Computer.FilePolicy,
+	}
 	for _, w := range s.Computer.Workspaces {
-		folder := snapshot.Workspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: append([]string{}, w.ExcludedPaths...), GitHistoryApproved: w.GitHistoryApproved, AccessCheck: w.AccessCheck.value()}
+		folder := snapshot.Workspace{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Label:              w.Label,
+			Access:             w.Access,
+			ExcludedPaths:      append([]string{}, w.ExcludedPaths...),
+			GitHistoryApproved: w.GitHistoryApproved,
+			AccessCheck:        w.AccessCheck.value(),
+		}
 		if w.RootIdentity != nil {
 			folder.RootIdentity = new(w.RootIdentity.value())
 		}
@@ -164,17 +188,31 @@ func (s savedState) value() State {
 		}
 		computer.Workspaces = append(computer.Workspaces, folder)
 	}
-	return State{Revision: s.Revision, Computer: computer, Step: snapshot.Readiness{
-		Configured: s.Step.Configured, Reachable: s.Step.Reachable, Verified: s.Step.Verified.value(),
-		NeedsAction: s.Step.NeedsAction, Unavailable: s.Step.Unavailable, OutcomeUnknown: s.Step.OutcomeUnknown,
-	}}
+	return State{
+		Revision: s.Revision,
+		Computer: computer,
+		Step: snapshot.Readiness{
+			Configured:     s.Step.Configured,
+			Reachable:      s.Step.Reachable,
+			Verified:       s.Step.Verified.value(),
+			NeedsAction:    s.Step.NeedsAction,
+			Unavailable:    s.Step.Unavailable,
+			OutcomeUnknown: s.Step.OutcomeUnknown,
+		},
+	}
 }
 
 func (c command) run(t *testing.T, state State) (Delta, error) {
 	t.Helper()
 	switch c.Kind {
 	case "add":
-		cmd := AddCommand{WorkspaceID: c.ID, Root: c.Root, Label: c.Label, Home: c.Home, Access: c.Access}
+		cmd := AddCommand{
+			WorkspaceID: c.ID,
+			Root:        c.Root,
+			Label:       c.Label,
+			Home:        c.Home,
+			Access:      c.Access,
+		}
 		if c.RootIdentity != nil {
 			cmd.RootIdentity = new(c.RootIdentity.value())
 		}
@@ -194,11 +232,39 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 	case "policy":
 		return SetPolicy(state, c.FilePolicy)
 	case "check":
-		return Check(state, CheckCommand{WorkspaceID: c.WorkspaceID, Expected: state.Evidence(state.Folder(c.WorkspaceID)), ExpectedGeneration: *c.ExpectedGeneration, BuildID: c.BuildID, CheckID: c.CheckID, RootIdentity: c.RootIdentity.value(), Success: c.Success, WritableByOthers: c.WritableByOthers, At: c.At})
+		return Check(state, CheckCommand{
+			WorkspaceID:        c.WorkspaceID,
+			Expected:           state.Evidence(state.Folder(c.WorkspaceID)),
+			ExpectedGeneration: *c.ExpectedGeneration,
+			BuildID:            c.BuildID,
+			CheckID:            c.CheckID,
+			RootIdentity:       c.RootIdentity.value(),
+			Success:            c.Success,
+			WritableByOthers:   c.WritableByOthers,
+			At:                 c.At,
+		})
 	case "bind":
-		return Bind(state, BindCommand{WorkspaceID: c.WorkspaceID, ExpectedRevision: c.ExpectedRevision, ExpectedRoot: *c.ExpectedRoot, RootIdentity: c.RootIdentity.value()})
+		return Bind(state, BindCommand{
+			WorkspaceID:      c.WorkspaceID,
+			ExpectedRevision: c.ExpectedRevision,
+			ExpectedRoot:     *c.ExpectedRoot,
+			RootIdentity:     c.RootIdentity.value(),
+		})
 	case "verify":
-		cmd := VerifyCommand{WorkspaceID: c.WorkspaceID, Profile: c.Profile, RuntimeGeneration: c.RuntimeGeneration, BuildID: c.BuildID, Protocol: c.Protocol, CheckID: c.CheckID, CheckedAt: c.CheckedAt, VerifiedAt: c.VerifiedAt, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers, ExpectedGeneration: c.ExpectedGeneration, ExpectedRoot: c.ExpectedRoot}
+		cmd := VerifyCommand{
+			WorkspaceID:        c.WorkspaceID,
+			Profile:            c.Profile,
+			RuntimeGeneration:  c.RuntimeGeneration,
+			BuildID:            c.BuildID,
+			Protocol:           c.Protocol,
+			CheckID:            c.CheckID,
+			CheckedAt:          c.CheckedAt,
+			VerifiedAt:         c.VerifiedAt,
+			RootIdentity:       c.RootIdentity.value(),
+			WritableByOthers:   c.WritableByOthers,
+			ExpectedGeneration: c.ExpectedGeneration,
+			ExpectedRoot:       c.ExpectedRoot,
+		}
 		if c.GitMetadata != nil {
 			var measured *metadataRow
 			if err := json.Unmarshal(c.GitMetadata, &measured); err != nil {
@@ -215,9 +281,18 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 	case "drift":
 		var observations []Observation
 		for _, o := range c.Drifted {
-			observations = append(observations, Observation{WorkspaceID: o.WorkspaceID, Root: o.Root, RootIdentity: o.RootIdentity.value(), AccessCheck: o.Evidence.AccessCheck.value(), Verified: o.Evidence.Verified.value()})
+			observations = append(observations, Observation{
+				WorkspaceID:  o.WorkspaceID,
+				Root:         o.Root,
+				RootIdentity: o.RootIdentity.value(),
+				AccessCheck:  o.Evidence.AccessCheck.value(),
+				Verified:     o.Evidence.Verified.value(),
+			})
 		}
-		return Withdraw(state, observations, ConnectorRuntime{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown})
+		return Withdraw(state, observations, ConnectorRuntime{
+			Runtime:        c.Connector.Runtime,
+			ConnectUnknown: c.Connector.ConnectUnknown,
+		})
 	case "load":
 		return settle(state, state), nil
 	}
@@ -242,7 +317,14 @@ func checkJSON(value *snapshot.AccessCheck) any {
 	if value == nil {
 		return nil
 	}
-	return checkRow{CheckID: value.CheckID, BuildID: value.BuildID, ComputerGeneration: value.ComputerGeneration, VerifiedAt: value.VerifiedAt, RootIdentity: identityRow(value.RootIdentity), WritableByOthers: value.WritableByOthers}
+	return checkRow{
+		CheckID:            value.CheckID,
+		BuildID:            value.BuildID,
+		ComputerGeneration: value.ComputerGeneration,
+		VerifiedAt:         value.VerifiedAt,
+		RootIdentity:       identityRow(value.RootIdentity),
+		WritableByOthers:   value.WritableByOthers,
+	}
 }
 
 // spell writes a delta with the desktop's field names: an absent name is
@@ -255,7 +337,14 @@ func spell(d Delta) map[string]any {
 	put(out, "commands", d.Commands)
 	put(out, "filePolicy", d.FilePolicy)
 	if w := d.Added; w != nil {
-		added := folderRow{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		added := folderRow{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Label:              w.Label,
+			Access:             w.Access,
+			ExcludedPaths:      w.ExcludedPaths,
+			GitHistoryApproved: w.GitHistoryApproved,
+		}
 		if w.RootIdentity != nil {
 			added.RootIdentity = new(identityRow(*w.RootIdentity))
 		}
@@ -385,8 +474,13 @@ func TestEveryRefusalHasARow(t *testing.T) {
 	// TestACheckOfTheSavedCodexIsNoneOfAnother that of a check that is late.
 	// TestClaudeRule covers both Claude refusals in domain/request.
 	seen := map[domain.SettingsRefusal]bool{
-		domain.ErrClaudeFolderRequired: true, domain.ErrClaudeFolderNotApproved: true,
-		domain.ErrFoldersFull: true, domain.ErrCheckOutdated: true, domain.ErrHostIncompatible: true, domain.ErrAuthorityMoved: true}
+		domain.ErrClaudeFolderRequired:    true,
+		domain.ErrClaudeFolderNotApproved: true,
+		domain.ErrFoldersFull:             true,
+		domain.ErrCheckOutdated:           true,
+		domain.ErrHostIncompatible:        true,
+		domain.ErrAuthorityMoved:          true,
+	}
 	for _, r := range rows(t) {
 		seen[r.Refusal] = true
 	}

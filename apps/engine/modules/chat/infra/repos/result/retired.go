@@ -11,7 +11,9 @@ import (
 // qualified Go profile. The active Chat result owner is never opened. It uses
 // the same archive reader and original on-disk claims; no second history store,
 // journal repair, ACK, or authority to resume an old operation is introduced.
-type RetiredArchive struct{ profile Root }
+type RetiredArchive struct {
+	profile Root
+}
 
 // NewRetiredArchive performs no IO; archive availability cannot gate startup.
 // Root identifies the Go profile directory, rather than its active Chat child.

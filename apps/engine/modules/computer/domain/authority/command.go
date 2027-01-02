@@ -5,7 +5,8 @@ package authority
 // over where that matters, and its raw input. The guide binds its steps to
 // the computer generation independently of unrelated settings revisions.
 type Change struct {
-	Kind, Now         string
+	Kind              string
+	Now               string
 	Revision          *uint64
 	Generation        *uint64
 	CommandGeneration *uint64
@@ -24,8 +25,10 @@ type Addition struct {
 // Picked is what the native folder picker answered and what was measured
 // then.
 type Picked struct {
-	Answer, Root, Label string
-	Identity            RootIdentity
+	Answer   string
+	Root     string
+	Label    string
+	Identity RootIdentity
 }
 
 // Verification is the owner's verification of one folder. A Revision
@@ -33,8 +36,10 @@ type Picked struct {
 // Confirms makes it Farol's own check, as
 // in ResumeVerification.
 type Verification struct {
-	WorkspaceID, CheckID, Runtime string
-	Revision                      *uint64
-	Generation                    *uint64
-	Confirms                      *RootIdentity
+	WorkspaceID string
+	CheckID     string
+	Runtime     string
+	Revision    *uint64
+	Generation  *uint64
+	Confirms    *RootIdentity
 }

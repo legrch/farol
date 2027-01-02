@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/pkg/invocation"
@@ -13,10 +13,11 @@ import (
 
 func TestFailuresKeepTheirCertainty(t *testing.T) {
 	for _, c := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
-		{capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS"},
+		{capabilityport.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS"},
 		{domain.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
 		{domain.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
 		{domain.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
@@ -42,8 +43,9 @@ func TestFailuresKeepTheirCertainty(t *testing.T) {
 
 func TestAgentRefusalsAreNamed(t *testing.T) {
 	for _, c := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{domain.ErrFullAccess, "refused", "TASK_FULL_ACCESS_REQUIRED"},
 		{domain.ErrAgentWorkspace, "refused", "TASK_AGENT_WORKSPACE_UNAVAILABLE"},
@@ -78,7 +80,11 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		"CODEX_HOST_SCHEMA_INVALID", "CODEX_HOST_HANDOFF_UNAVAILABLE", "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
 		"CODEX_HOST_MESSAGE_UNAVAILABLE", "CODEX_HOST_INTERRUPT_UNAVAILABLE",
 	} {
-		failure := &domain.CodexFailure{Code: code, Detail: "/private/detail", Version: "9.9.9"}
+		failure := &domain.CodexFailure{
+			Code:    code,
+			Detail:  "/private/detail",
+			Version: "9.9.9",
+		}
 		answers(failure, "unavailable", code)
 		answers(fmt.Errorf("prepare /private/path: %w", failure), "unavailable", code)
 		answers(errors.Join(domain.ErrUnavailable, failure), "unavailable", code)
@@ -90,7 +96,10 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		codex.ProxyProtocolError, codex.ProxyRPCError, codex.ProxyTimeout, codex.RouteUnavailable,
 		codex.RouteRefused, "CODEX_TASK_OBSERVATION_REFUSED", "SETTINGS_UNAVAILABLE", "",
 	} {
-		answers(&domain.CodexFailure{Code: code, Detail: "/private/detail"}, "unknown", "TASK_OUTCOME_UNKNOWN")
+		answers(&domain.CodexFailure{
+			Code:   code,
+			Detail: "/private/detail",
+		}, "unknown", "TASK_OUTCOME_UNKNOWN")
 	}
 	answers((*domain.CodexFailure)(nil), "unknown", "TASK_OUTCOME_UNKNOWN")
 	// The look for a project says itself that nothing was sent.

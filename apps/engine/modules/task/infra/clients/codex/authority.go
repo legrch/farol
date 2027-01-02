@@ -32,9 +32,12 @@ const (
 // ordinary base host digest is not this witness; none of these fields prove an
 // account, serving permission or follow-up capability.
 type HandoffQualification struct {
-	ExecutablePath, ExecutableSHA256, Protocol, SchemaSHA256 string
-	HostGeneration                                           uint64
-	ProjectBoundCreateStatus                                 bool
+	ExecutablePath           string
+	ExecutableSHA256         string
+	Protocol                 string
+	SchemaSHA256             string
+	HostGeneration           uint64
+	ProjectBoundCreateStatus bool
 }
 
 // AuthoritySnapshot is a typed, non-secret current settings projection supplied
@@ -43,16 +46,18 @@ type HandoffQualification struct {
 // to the saved route; verified fields belong to current workspace setup. No
 // browser/request input can issue approval by constructing this value.
 type AuthoritySnapshot struct {
-	State                                        AuthorityState
-	Selection                                    Selection
-	HostGeneration, ComputerGeneration           uint64
-	GrantHostGeneration, GrantComputerGeneration uint64
-	Approved                                     bool
-	Access                                       WorkspaceAccess
-	VerifiedWorkspaceID                          string
-	VerifiedComputerGeneration                   uint64
-	Handoff                                      HandoffQualification
-	Followup                                     FollowupQualification
+	State                      AuthorityState
+	Selection                  Selection
+	HostGeneration             uint64
+	ComputerGeneration         uint64
+	GrantHostGeneration        uint64
+	GrantComputerGeneration    uint64
+	Approved                   bool
+	Access                     WorkspaceAccess
+	VerifiedWorkspaceID        string
+	VerifiedComputerGeneration uint64
+	Handoff                    HandoffQualification
+	Followup                   FollowupQualification
 	// Zero unless the publication carries the proof of the stop.
 	Interrupt InterruptQualification
 	// Zero unless the publication carries the proof of the message ID.

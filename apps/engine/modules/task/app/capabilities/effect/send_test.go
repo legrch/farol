@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -53,7 +53,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 
 // occupied is a lifetime another call never leaves.
 type occupied struct {
-	capability.Profile
+	capabilityport.Profile
 	entered chan struct{}
 }
 
@@ -67,7 +67,7 @@ func (o occupied) Hold(ctx context.Context) (func(), error) {
 // leaves the call itself.
 func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	over, waited, inside := make(chan struct{}), make(chan error, 1), make(chan struct{})
-	ctx := budget.Ending(t.Context(), over)
+	ctx := budgetcap.Ending(t.Context(), over)
 	e := start(t)
 	e.Served.Profile = occupied{e.Served.Profile, inside}
 	go func() {
@@ -125,9 +125,10 @@ func (e *engine) only(root string) {
 }
 
 type retry struct {
-	name          string
-	action        task.Action
-	taskID, other string
+	name   string
+	action task.Action
+	taskID string
+	other  string
 }
 
 // retries of the stored operation: the same request and three others under its ID.
@@ -139,12 +140,17 @@ func retries(action task.Action, inA, inB string) []retry {
 	out := []retry{{name: "identical", action: action, taskID: inA}, {name: "another task", action: action, taskID: inB},
 		{name: "another action", action: another, taskID: inA}}
 	if action != task.Cancel {
-		out = append(out, retry{name: "another message", action: action, taskID: inA, other: "something else"})
+		out = append(out, retry{
+			name:   "another message",
+			action: action,
+			taskID: inA,
+			other:  "something else",
+		})
 	}
 	return out
 }
 
-func (e *engine) retried(by capability.HandoffParty, r retry) (task.Receipt, error) {
+func (e *engine) retried(by capabilityport.HandoffParty, r retry) (task.Receipt, error) {
 	sent := handofffixture.Following(r.action, r.taskID, "second", "once")
 	if r.other != "" {
 		sent.Message = r.other
@@ -193,7 +199,10 @@ func TestAConflictIsNotToldOnceTheAccessIsWithdrawn(t *testing.T) {
 	for _, action := range actions {
 		e, w, _, inB := storedInA(t, action)
 		w.Stale = domain.ErrIdentity
-		if _, err := e.retried(e.connector(), retry{action: action, taskID: inB}); !errors.Is(err, domain.ErrUnknown) {
+		if _, err := e.retried(e.connector(), retry{
+			action: action,
+			taskID: inB,
+		}); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(action, err)
 		}
 	}
@@ -203,7 +212,12 @@ func TestTheOwnersConflictPassesDisclosureToo(t *testing.T) {
 	e := start(t)
 	first := e.Created("op")
 	way := &handofffixture.OwnerWay{E: e.Engine}
-	by := capability.HandoffParty{Caller: handofffixture.Allowed, Project: e.Project, Grants: ownerGrants{way, e.Grant.Selection.Binding()}, OwnWay: true}
+	by := capabilityport.HandoffParty{
+		Caller:  handofffixture.Allowed,
+		Project: e.Project,
+		Grants:  ownerGrants{way, e.Grant.Selection.Binding()},
+		OwnWay:  true,
+	}
 	stop := handofffixture.Stopping(first, "op", "once")
 	if _, err := e.Effects.Stop(context.Background(), by, stop); err != nil {
 		t.Fatal(err)
@@ -224,6 +238,6 @@ type ownerGrants struct {
 	binding task.Binding
 }
 
-func (g ownerGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+func (g ownerGrants) Current(ctx context.Context) (*capabilityport.HandoffGrant, error) {
 	return g.way.Owner(ctx, g.binding)
 }

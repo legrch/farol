@@ -16,18 +16,26 @@ const (
 
 // Host is where the desktop keeps the connector: its private root and what the
 // client is given as HOME and TMPDIR.
-type Host struct{ Root, Home, Temp string }
+type Host struct {
+	Root string
+	Home string
+	Temp string
+}
 
 // Executable is the selected tunnel-client file and the digest it was
 // selected by.
-type Executable struct{ Path, SHA256 string }
+type Executable struct {
+	Path   string
+	SHA256 string
+}
 
 // Health is one passive health read of the running tunnel. A nil
 // Snapshot is a read that gave nothing; ExpectedInstanceID is the instance the
 // first read of this tunnel named. It is never authority.
 type Health struct {
-	RuntimeGeneration, ExpectedInstanceID string
-	Snapshot                              *connection.Sample
+	RuntimeGeneration  string
+	ExpectedInstanceID string
+	Snapshot           *connection.Sample
 }
 
 // Exit is what was observed about the end of the tunnel-client itself.
@@ -43,9 +51,10 @@ type Exit struct {
 // no Stop has settled and a start whose outcome is unknown; Unresolved says
 // that an unknown effect now forbids Configure, Start and Stop.
 type State struct {
-	Running, Unresolved bool
-	RuntimeGeneration   string
-	Exit                *Exit
+	Running           bool
+	Unresolved        bool
+	RuntimeGeneration string
+	Exit              *Exit
 }
 
 // Selection names a file the owner picked. Expected, when set, is the
@@ -64,8 +73,10 @@ type Probed struct {
 // Polling is one read of the running tunnel's own poll counters. A nil
 // number was not reported. It is never authority.
 type Polling struct {
-	RuntimeGeneration                 string
-	Cycles, Errors, LastSuccessMillis *uint64
+	RuntimeGeneration string
+	Cycles            *uint64
+	Errors            *uint64
+	LastSuccessMillis *uint64
 }
 
 // The phases, sources and events of a tunnel's lifecycle reports.
@@ -81,20 +92,23 @@ const (
 // Report is one content-free diagnostic of one tunnel's lifetime. Each
 // source and event is reported once per tunnel. It changes nothing.
 type Report struct {
-	Source, Event, Code string
-	Unknown             bool
-	Phase               string
-	RuntimeGeneration   string
-	ExitCode            *int
-	Signal              string
-	Forced              bool
+	Source            string
+	Event             string
+	Code              string
+	Unknown           bool
+	Phase             string
+	RuntimeGeneration string
+	ExitCode          *int
+	Signal            string
+	Forced            bool
 }
 
 // Snapshot is one state of the tunnel. Of two the higher Revision is the later
 // one, and Stops counts the Stops received before it.
 type Snapshot struct {
 	State
-	Stops, Revision uint64
+	Stops    uint64
+	Revision uint64
 }
 
 // Check is one judged health check. Refused is the code of one that is not

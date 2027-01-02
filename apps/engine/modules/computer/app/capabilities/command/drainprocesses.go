@@ -3,8 +3,8 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -27,7 +27,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 	}
 	fence := func() error {
 		var err error
-		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 			held.State().Frozen = true
 			if held.State().Retired == nil {
 				held.State().Retired = c.retirement()
@@ -39,7 +39,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 	var retired error
 	clients := [...]identity.Client{identity.ChatGPT, identity.ClaudeLocal}
 	var batches [len(clients)]drainBatch
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		if retired = held.State().Retired; retired != nil {
 			return
 		}
@@ -84,7 +84,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 			return fence()
 		}
 	}
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for _, owner := range clients {
 			if !verifyDrain(held, owner) {
 				fenced = true
@@ -106,7 +106,7 @@ type drainBatch struct {
 
 // collectDrain closes this client's admission and takes its work under the
 // ledger gate. Cancellation and waiting both happen after releasing the gate.
-func collectDrain(held repo.LedgerHeld[*Attempt], owner identity.Client) drainBatch {
+func collectDrain(held repoport.LedgerHeld[*Attempt], owner identity.Client) drainBatch {
 	switch owner {
 	case identity.ChatGPT:
 		held.State().DrainingChatGPT = true
@@ -141,7 +141,7 @@ func collectDrain(held repo.LedgerHeld[*Attempt], owner identity.Client) drainBa
 }
 
 // verifyDrain reads the retained evidence under the gate after collection.
-func verifyDrain(held repo.LedgerHeld[*Attempt], owner identity.Client) bool {
+func verifyDrain(held repoport.LedgerHeld[*Attempt], owner identity.Client) bool {
 	for id, p := range held.Attempts() {
 		if !p.Client().Valid() {
 			return false
@@ -170,8 +170,8 @@ func (c *call) retirement() error {
 func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 	for {
 		var wait <-chan struct{}
-		var service capability.Process
-		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+		var service capabilityport.Process
+		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
 			switch {
 			case p.cancelling:
 				wait = p.cancelDone
@@ -193,7 +193,7 @@ func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 			return
 		}
 		out, err := service.Stop(ctx, service.Handle())
-		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
 			p.cancelUnknown = err != nil || !acknowledged(out)
 			p.stopRequested = p.stopRequested || !p.cancelUnknown
 			p.cancelling = false

@@ -35,4 +35,6 @@ func TestAnotherClientIsJudgedByTheSettingsAndTheRunningOne(t *testing.T) {
 }
 
 // noRecords shows no document at all.
-type noRecords struct{ Records }
+type noRecords struct {
+	Records
+}

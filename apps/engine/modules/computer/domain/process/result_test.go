@@ -13,10 +13,55 @@ import (
 func completion() Completion {
 	code := 0
 	return Completion{
-		Scope:  ConnectorScope{Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: "owner", ComputerID: "computer", CallID: "call"},
-		Intent: Intent{OperationID: "operation", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task"}, ParticipantID: "participant", TurnID: "turn"}, Seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/work", Cwd: "/work/sub", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}, Deadline: time.Unix(1, 0)},
-		Observation: Observation{Handle: "handle", Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
-			Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3},
+		Scope: ConnectorScope{
+			Host: connector.Host{
+				Client:              identity.ChatGPT,
+				ProfileID:           "profile",
+				BackendGeneration:   "backend",
+				BuildID:             "build",
+				RuntimeID:           "runtime",
+				LaunchDigest:        strings.Repeat("b", 64),
+				ConnectorGeneration: 1,
+			},
+			OwnerID:    "owner",
+			ComputerID: "computer",
+			CallID:     "call",
+		},
+		Intent: Intent{
+			OperationID: "operation",
+			Binding: authority.Binding{
+				Identity: authority.Identity{
+					OwnerID:   "owner",
+					SessionID: "session",
+					TaskID:    "task",
+				},
+				ParticipantID: "participant",
+				TurnID:        "turn",
+			},
+			Seal: Seal{
+				Digest:      strings.Repeat("a", 64),
+				WorkspaceID: "work",
+				Root:        "/work",
+				Cwd:         "/work/sub",
+				RootIdentity: authority.RootIdentity{
+					Device: "1",
+					Inode:  "2",
+				},
+			},
+			Deadline: time.Unix(1, 0),
+		},
+		Observation: Observation{
+			Handle:            "handle",
+			Root:              RootExited,
+			Waited:            true,
+			ExitCode:          &code,
+			GroupCleanup:      CleanupConfirmed,
+			DescendantCleanup: CleanupConfirmed,
+			OutputDrained:     true,
+			Stdout:            []byte("out"),
+			StdoutNext:        3,
+			StdoutBytes:       3,
+		},
 	}
 }
 
@@ -61,7 +106,14 @@ func TestCompletionCloneIsIndependent(t *testing.T) {
 }
 
 func TestIdentifierIsClosedAndBounded(t *testing.T) {
-	for value, want := range map[string]bool{"a.Z_9:-": true, "": false, "a b": false, "a/b": false, strings.Repeat("a", 160): true, strings.Repeat("a", 161): false} {
+	for value, want := range map[string]bool{
+		"a.Z_9:-":                true,
+		"":                       false,
+		"a b":                    false,
+		"a/b":                    false,
+		strings.Repeat("a", 160): true,
+		strings.Repeat("a", 161): false,
+	} {
 		if Identifier(value) != want {
 			t.Error(value, !want)
 		}

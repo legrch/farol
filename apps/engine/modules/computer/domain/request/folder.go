@@ -6,7 +6,10 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 // it.
 
 func judged(kind string, rule func(settings.State) (settings.Delta, error)) Change {
-	return Change{Kind: kind, Rule: settings.Ruled(rule)}
+	return Change{
+		Kind: kind,
+		Rule: settings.Ruled(rule),
+	}
 }
 
 // Added approves a folder.
@@ -35,7 +38,11 @@ func Verified(command settings.VerifyCommand, revision *uint64) Change {
 // observed evidence is already gone, or closed says that the desktop's admission
 // is closed.
 func Withdrawn(observations []settings.Observation, closed bool) Change {
-	change := Change{Kind: "drift", Rule: settings.Withdrawal(observations), Closed: closed}
+	change := Change{
+		Kind:   "drift",
+		Rule:   settings.Withdrawal(observations),
+		Closed: closed,
+	}
 	unchanged(&change)
 	return change
 }

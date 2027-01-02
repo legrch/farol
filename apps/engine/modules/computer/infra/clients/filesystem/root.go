@@ -5,20 +5,21 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
-func openRoot(d client.Descriptor) (int, error) {
+func openRoot(d clientport.Descriptor) (int, error) {
 	fd, _, err := openedRoot(d)
 	return fd, err
 }
 
 // openedRoot observes the approved ancestor while opening the no-follow chain.
 // The binding is usable only after the caller completes its final root recheck.
-func openedRoot(d client.Descriptor) (int, *client.DirectoryBinding, error) {
+func openedRoot(d clientport.Descriptor) (int, *clientport.DirectoryBinding, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return -1, nil, err
@@ -93,11 +94,23 @@ func openedRoot(d client.Descriptor) (int, *client.DirectoryBinding, error) {
 		unix.Close(fd)
 		return -1, nil, pathRefusal("root", "unsafe_root")
 	}
-	return fd, &client.DirectoryBinding{
-		Root:             "/" + strings.Join(parts, "/"),
-		ApprovedRoot:     workspace.Root{Path: "/" + strings.Join(approved, "/"), Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
-		Physical:         workspace.Root{Path: "/" + strings.Join(parts, "/"), Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)},
-		ApprovedPhysical: workspace.Root{Path: "/" + strings.Join(approved, "/"), Device: strconv.FormatUint(uint64(ancestor.Dev), 10), Inode: strconv.FormatUint(ancestor.Ino, 10)},
+	return fd, &clientport.DirectoryBinding{
+		Root: "/" + strings.Join(parts, "/"),
+		ApprovedRoot: workspace.Root{
+			Path:   "/" + strings.Join(approved, "/"),
+			Device: d.ApprovedRoot.Device,
+			Inode:  d.ApprovedRoot.Inode,
+		},
+		Physical: workspace.Root{
+			Path:   "/" + strings.Join(parts, "/"),
+			Device: strconv.FormatUint(uint64(s.Dev), 10),
+			Inode:  strconv.FormatUint(s.Ino, 10),
+		},
+		ApprovedPhysical: workspace.Root{
+			Path:   "/" + strings.Join(approved, "/"),
+			Device: strconv.FormatUint(uint64(ancestor.Dev), 10),
+			Inode:  strconv.FormatUint(ancestor.Ino, 10),
+		},
 		WritableByOthers: s.Mode&0022 != 0,
 	}, nil
 }
@@ -105,7 +118,7 @@ func openedRoot(d client.Descriptor) (int, *client.DirectoryBinding, error) {
 // recheckBinding reopens the root chain and requires both the effective root
 // and the approved ancestor to be the same live directories this operation
 // opened, so a narrowed operation cannot pass over a replaced ancestor.
-func recheckBinding(d client.Descriptor, opened *client.DirectoryBinding) error {
+func recheckBinding(d clientport.Descriptor, opened *clientport.DirectoryBinding) error {
 	fd, after, err := openedRoot(d)
 	if err != nil {
 		return err
@@ -117,7 +130,7 @@ func recheckBinding(d client.Descriptor, opened *client.DirectoryBinding) error 
 	return nil
 }
 
-func recheckRoot(d client.Descriptor, before unix.Stat_t) error {
+func recheckRoot(d clientport.Descriptor, before unix.Stat_t) error {
 	fd, err := openRoot(d)
 	if err != nil {
 		return err

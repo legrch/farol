@@ -62,7 +62,10 @@ func main() {
 }
 
 func runCLI(args []string, input io.Reader, output io.Writer, p ports) int {
-	r := response{Status: "error", Reason: "INVALID_REQUEST"}
+	r := response{
+		Status: "error",
+		Reason: "INVALID_REQUEST",
+	}
 	code := 2
 	if len(args) == 0 {
 		data, err := io.ReadAll(io.LimitReader(input, maxRequestBytes+1))

@@ -7,7 +7,8 @@ import (
 
 func TestStringsKeepWhatJavaScriptKeeps(t *testing.T) {
 	for in, out := range map[string]string{
-		`"plain"`: `"plain"`, `""`: `""`,
+		`"plain"`:                    `"plain"`,
+		`""`:                         `""`,
 		`"\u0041\/\"\\"`:             `"A/\"\\"`,
 		`"\b\f\n\r\t\u0001\u007f"`:   "\"\\b\\f\\n\\r\\t\\u0001\x7f\"",
 		`"<>&\u2028é"`:               "\"<>&\u2028é\"",
@@ -32,7 +33,14 @@ func TestStringsKeepWhatJavaScriptKeeps(t *testing.T) {
 
 func TestIdentitiesAreStringsAndSafeIntegers(t *testing.T) {
 	for in, out := range map[string]string{
-		"1": "1", "-0": "0", "1.0": "1", "1e3": "1000", "9007199254740991": "9007199254740991", "-7": "-7", `"1"`: `"1"`, `"\u0031"`: `"1"`,
+		"1":                "1",
+		"-0":               "0",
+		"1.0":              "1",
+		"1e3":              "1000",
+		"9007199254740991": "9007199254740991",
+		"-7":               "-7",
+		`"1"`:              `"1"`,
+		`"\u0031"`:         `"1"`,
 	} {
 		if got, ok := identity(json.RawMessage(in)); !ok || got != out {
 			t.Error(in, got, ok)

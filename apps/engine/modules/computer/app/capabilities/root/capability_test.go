@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -19,7 +19,9 @@ import (
 type methods = []string
 
 // gate counts how often it was locked.
-type gate struct{ locked int }
+type gate struct {
+	locked int
+}
 
 func (g *gate) Lock()         { g.locked++ }
 func (g *gate) TryLock() bool { g.locked++; return true }
@@ -33,9 +35,10 @@ func (testClock) Now() time.Time { return time.UnixMilli(1000) }
 
 // journal records what the root asks of it.
 type journal struct {
-	capability.ConnectorJournal
-	withdrawn, read []string
-	err             error
+	capabilityport.ConnectorJournal
+	withdrawn []string
+	read      []string
+	err       error
 }
 
 func (j *journal) WithdrawConnector(_ context.Context, id string) error {
@@ -50,13 +53,15 @@ func (j *journal) WithSnapshot(_ context.Context, id string, inspect func(author
 
 // fixture is a root over fakes. The gates it makes are kept in their order.
 type fixture struct {
-	publications *publication.Capability
+	publications *publicationcap.Capability
 	journal      *journal
 	gates        []*gate
-	writer       write.Writer
+	writer       writecap.Writer
 }
 
-type store struct{ repo.PublicationStore }
+type store struct {
+	repoport.PublicationStore
+}
 
 type codec struct{}
 
@@ -71,16 +76,27 @@ func (timers) Timer(time.Duration) (<-chan time.Time, func() bool) {
 func (timers) Ticker(time.Duration) (<-chan time.Time, func()) { return nil, func() {} }
 
 // publications is a root's publication state with nothing published.
-func publications(t *testing.T) *publication.Capability {
+func publications(t *testing.T) *publicationcap.Capability {
 	t.Helper()
 	none := func() error { return nil }
-	s, err := publication.New(publication.Deps{Effects: &gate{}, Projection: &gate{}, Fence: &gate{}, State: &gate{},
-		Claims: func(publication.Gate, func() bool) (func(string) error, error) {
+	s, err := publicationcap.New(publicationcap.Deps{
+		Effects:    &gate{},
+		Projection: &gate{},
+		Fence:      &gate{},
+		State:      &gate{},
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: store{}, Codec: codec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock: func() clock.Clock { return testClock{} }, Timers: timers{}, NewID: func() (string, error) { return "id", nil },
-		Unavailable: none, PublicationUnknown: none, Native: func() bool { return true }})
+		Store:              store{},
+		Codec:              codec{},
+		Identity:           func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
+		Clock:              func() clock.Clock { return testClock{} },
+		Timers:             timers{},
+		NewID:              func() (string, error) { return "id", nil },
+		Unavailable:        none,
+		PublicationUnknown: none,
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,20 +105,26 @@ func publications(t *testing.T) *publication.Capability {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	return &fixture{publications: publications(t), journal: &journal{}}
+	return &fixture{
+		publications: publications(t),
+		journal:      &journal{},
+	}
 }
 
 func (f *fixture) dependencies() Deps[methods] {
-	return Deps[methods]{Publications: f.publications, Lifetime: context.Background(),
-		Journal: func() capability.ConnectorJournal { return f.journal },
-		Clock:   func() clock.Clock { return testClock{} },
-		Edits:   func() write.Writer { return f.writer },
-		Gate: func() publication.Gate {
+	return Deps[methods]{
+		Publications: f.publications,
+		Lifetime:     context.Background(),
+		Journal:      func() capabilityport.ConnectorJournal { return f.journal },
+		Clock:        func() clock.Clock { return testClock{} },
+		Edits:        func() writecap.Writer { return f.writer },
+		Gate: func() publicationcap.Gate {
 			g := &gate{}
 			f.gates = append(f.gates, g)
 			return g
 		},
-		WithTimeout: context.WithTimeout}
+		WithTimeout: context.WithTimeout,
+	}
 }
 
 func TestNewAsksNothingOfItsDependencies(t *testing.T) {

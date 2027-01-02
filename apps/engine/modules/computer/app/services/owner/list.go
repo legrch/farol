@@ -20,5 +20,8 @@ func (s *Service) List(_ context.Context, _ ListQuery) (*ListResult, error) {
 		return nil, err
 	}
 	shown, more := process.OwnedCommands(all)
-	return &ListResult{Commands: shown, More: more}, nil
+	return &ListResult{
+		Commands: shown,
+		More:     more,
+	}, nil
 }

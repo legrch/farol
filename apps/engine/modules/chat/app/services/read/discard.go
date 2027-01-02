@@ -7,11 +7,15 @@ import (
 )
 
 // DiscardCommand gives one preview up before its Send.
-type DiscardCommand struct{ ID string }
+type DiscardCommand struct {
+	ID string
+}
 
 // DiscardResult says what may follow a known answer.
 type DiscardResult struct {
-	ID, Next, Code string
+	ID   string
+	Next string
+	Code string
 }
 
 // Discard takes the intent back and then forgets the task. A busy slot and a
@@ -20,7 +24,11 @@ type DiscardResult struct {
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
 	held, err := s.parts.Previews.Take()
 	if err == domain.ErrPreviewBusy {
-		return &DiscardResult{ID: cmd.ID, Next: "again", Code: domain.ErrPreviewBusy.Code()}, nil
+		return &DiscardResult{
+			ID:   cmd.ID,
+			Next: "again",
+			Code: domain.ErrPreviewBusy.Code(),
+		}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -28,14 +36,28 @@ func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResu
 	defer func() { s.parts.Previews.Release(held) }()
 	if held != nil && held.ID == cmd.ID {
 		if held.Given {
-			return &DiscardResult{ID: cmd.ID, Next: "blocked", Code: domain.ErrConversationRefused.Code()}, nil
+			return &DiscardResult{
+				ID:   cmd.ID,
+				Next: "blocked",
+				Code: domain.ErrConversationRefused.Code(),
+			}, nil
 		}
 		if err := s.discard(ctx, held); err != nil {
-			return &DiscardResult{ID: cmd.ID, Next: "again", Code: domain.ErrReadReview.Code()}, nil
+			return &DiscardResult{
+				ID:   cmd.ID,
+				Next: "again",
+				Code: domain.ErrReadReview.Code(),
+			}, nil
 		}
 		held = nil
-		return &DiscardResult{ID: cmd.ID, Next: "discarded"}, nil
+		return &DiscardResult{
+			ID:   cmd.ID,
+			Next: "discarded",
+		}, nil
 	}
 	s.forget(ctx, cmd.ID)
-	return &DiscardResult{ID: cmd.ID, Next: "discarded"}, nil
+	return &DiscardResult{
+		ID:   cmd.ID,
+		Next: "discarded",
+	}, nil
 }

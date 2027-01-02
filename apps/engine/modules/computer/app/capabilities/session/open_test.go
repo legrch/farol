@@ -10,9 +10,9 @@ import (
 	"time"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -31,48 +31,80 @@ type openPorts struct {
 	service *Capability[parts]
 	held    bool
 
-	settingsErr, refreshErr, approvalErr error
-	approval                             authority.Approval
+	settingsErr error
+	refreshErr  error
+	approvalErr error
+	approval    authority.Approval
 	// holding is set while WithApproval runs its inspection; withdrawn hands
 	// it no approval.
-	holding, withdrawn             bool
-	ledger                         *ledgerDouble
-	reserveErr                     error
-	unreserved                     bool
-	checkErr                       map[int]error
-	checks                         int
-	identity                       client.ConnectorIdentity
-	composition                    client.ConnectorComposition
-	invalidRoot                    bool
-	idErrAt, ids                   int
-	endpoint                       *connector.Endpoint
-	invalidEndpoint, invalidOpened bool
-	encodeErr, launchErr           error
-	ownerErr, routeErr, startErr   error
-	closeErr                       error // the endpoint's Close
-	startNil                       bool
-	participant                    *participantDouble
-	launch                         capability.ConnectorLaunch
-	routeSlot                      *Slot[parts]
-	startLifetime                  context.Context
-	encoded                        []byte
-	snapshotErr                    error
-	live                           *authority.Participant
-	renewErr                       error
-	renewed                        chan parts
+	holding         bool
+	withdrawn       bool
+	ledger          *ledgerDouble
+	reserveErr      error
+	unreserved      bool
+	checkErr        map[int]error
+	checks          int
+	identity        clientport.ConnectorIdentity
+	composition     clientport.ConnectorComposition
+	invalidRoot     bool
+	idErrAt         int
+	ids             int
+	endpoint        *connector.Endpoint
+	invalidEndpoint bool
+	invalidOpened   bool
+	encodeErr       error
+	launchErr       error
+	ownerErr        error
+	routeErr        error
+	startErr        error
+	closeErr        error // the endpoint's Close
+	startNil        bool
+	participant     *participantDouble
+	launch          capabilityport.ConnectorLaunch
+	routeSlot       *Slot[parts]
+	startLifetime   context.Context
+	encoded         []byte
+	snapshotErr     error
+	live            *authority.Participant
+	renewErr        error
+	renewed         chan parts
 	// onRenew runs inside Renew, after it reported.
 	onRenew func(context.Context)
 }
 
 func newOpenPorts(c *calls, now time.Time) *openPorts {
-	p := &openPorts{calls: c, timers: &fake.Timers{}, checkErr: map[int]error{}, renewed: make(chan parts, 8),
-		identity: client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"},
-		approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
+	p := &openPorts{
+		calls:    c,
+		timers:   &fake.Timers{},
+		checkErr: map[int]error{},
+		renewed:  make(chan parts, 8),
+		identity: clientport.ConnectorIdentity{
+			BuildID:           "build",
+			ProfileID:         "profile",
+			BackendGeneration: "backend",
+			OwnerID:           "owner",
+			ComputerID:        "computer",
+		},
+		approval: authority.Approval{
+			OwnerID:      "owner",
+			ComputerID:   "computer",
+			Generation:   3,
+			FilePolicy:   authority.RootScopedFiles,
 			Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
-			Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
-			Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}
-	p.ledger = &ledgerDouble{p: p, disposition: ledger.SettledLedger}
-	p.participant = &participantDouble{ownerDouble: &ownerDouble{calls: c}, p: p}
+			Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    now.Add(time.Hour),
+		},
+	}
+	p.ledger = &ledgerDouble{
+		p:           p,
+		disposition: ledger.SettledLedger,
+	}
+	p.participant = &participantDouble{
+		ownerDouble: &ownerDouble{calls: c},
+		p:           p,
+	}
 	return p
 }
 
@@ -118,11 +150,11 @@ func (p *openPorts) HoldWithdrawal(ctx context.Context, run func(context.Context
 	return p.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
 }
 
-func (p *openPorts) Identity() client.ConnectorIdentity { return p.identity }
+func (p *openPorts) Identity() clientport.ConnectorIdentity { return p.identity }
 
-func (p *openPorts) Composition() client.ConnectorComposition { return p.composition }
+func (p *openPorts) Composition() clientport.ConnectorComposition { return p.composition }
 
-func (p *openPorts) Ledger() repo.ConnectorLedger {
+func (p *openPorts) Ledger() repoport.ConnectorLedger {
 	if p.ledger == nil {
 		return nil
 	}
@@ -160,12 +192,12 @@ func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(au
 	return inspect(authority.Snapshot{Participant: p.live})
 }
 
-func (p *openPorts) Guard(host connector.Host, publication identity.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
+func (p *openPorts) Guard(host connector.Host, publication identity.Publication, fence uint64) (parts, capabilityport.ConnectorRevocation) {
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
 	return parts{"opened"}, guardDouble{p.calls}
 }
 
-func (p *openPorts) Owner(_ parts, launch capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (p *openPorts) Owner(_ parts, launch capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
 	p.step("owner %s", launch.Participant.ParticipantID)
 	p.launch = launch
 	if p.ownerErr != nil {
@@ -180,17 +212,24 @@ func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.Executio
 	return p.routeErr
 }
 
-func (p *openPorts) Start(lifetime context.Context, a parts, binding identity.Binding) (client.ConnectorTransport, error) {
+func (p *openPorts) Start(lifetime context.Context, a parts, binding identity.Binding) (clientport.ConnectorTransport, error) {
 	p.step("start %s %s", a.name, binding.RuntimeID)
 	p.startLifetime = lifetime
 	if p.startNil {
 		return nil, p.startErr
 	}
-	endpoint := connector.Endpoint{Binding: binding, SocketPath: "/open.sock", Token: "token"}
+	endpoint := connector.Endpoint{
+		Binding:    binding,
+		SocketPath: "/open.sock",
+		Token:      "token",
+	}
 	if p.endpoint != nil {
 		endpoint = *p.endpoint
 	}
-	return &openTransport{p: p, endpoint: endpoint}, p.startErr
+	return &openTransport{
+		p:        p,
+		endpoint: endpoint,
+	}, p.startErr
 }
 
 func (p *openPorts) AttachRenewal(a parts) { p.step("attach renewal %s", a.name) }
@@ -228,10 +267,13 @@ func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, s
 // whether the slot was installed, startup uncertain, before them.
 type participantDouble struct {
 	*ownerDouble
-	p                                               *openPorts
-	publishErr, resumeErr, ceilingErr, reconnectErr error
-	ceiling                                         *connector.ExecutionCeiling
-	onPublish                                       func() // runs at Publish, before its error
+	p            *openPorts
+	publishErr   error
+	resumeErr    error
+	ceilingErr   error
+	reconnectErr error
+	ceiling      *connector.ExecutionCeiling
+	onPublish    func() // runs at Publish, before its error
 }
 
 func (d *participantDouble) written(name string) {
@@ -292,7 +334,7 @@ func (l *ledgerDouble) called() {
 	}
 }
 
-func (l *ledgerDouble) RecoveryDisposition(_ context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
+func (l *ledgerDouble) RecoveryDisposition(_ context.Context, arg repoport.RecoveryDispositionParams) (ledger.Disposition, error) {
 	l.called()
 	closed := l.p.service.closed
 	if arg.Reserved {
@@ -338,12 +380,22 @@ func (l *ledgerDouble) ReleaseRecovery(id identity.Client) {
 }
 
 func (h *harness) openCommand(operation string) connector.OpenCommand {
-	return connector.OpenCommand{OperationID: operation, Publication: identity.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
-		ConnectorGeneration: "7", LaunchDigest: "launch"}
+	return connector.OpenCommand{
+		OperationID: operation,
+		Publication: identity.Publication{
+			Generation: "3",
+			Fence:      "9",
+		},
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "7",
+		LaunchDigest:        "launch",
+	}
 }
 
 // openResult is what one Open answered.
-type openResult struct{ Opened connector.Opened }
+type openResult struct {
+	Opened connector.Opened
+}
 
 func (h *harness) openWith(cmd connector.OpenCommand) (*openResult, error) {
 	opened, err := h.service.Open(context.Background(), cmd)
@@ -419,7 +471,7 @@ func TestOpenBindsTheHostAndPolicyToTheSession(t *testing.T) {
 // and the renewal. The opened report, the launch and the slot are exact.
 func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true}
+	h.ports.composition = clientport.ConnectorComposition{Write: true}
 	cmd := h.openCommand("open")
 	root := "/profile/lifecycle"
 	cmd.LifecycleRoot = &root
@@ -432,19 +484,52 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		"attach renewal opened*", "gate free")
 	binding := h.binding
 	launchFile, launchDigest := "launch.json", "launch-digest"
-	want := connector.Opened{Endpoint: connector.Endpoint{Binding: binding, SocketPath: "/open.sock", Token: "token"}, AdmissionOperationID: "open",
-		LaunchFile: &launchFile, LaunchSHA256: &launchDigest,
-		Execution: identity.Execution{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: "1", ParticipantID: "id-4", TurnID: "id-5", Generation: "1"}}
+	want := connector.Opened{
+		Endpoint: connector.Endpoint{
+			Binding:    binding,
+			SocketPath: "/open.sock",
+			Token:      "token",
+		},
+		AdmissionOperationID: "open",
+		LaunchFile:           &launchFile,
+		LaunchSHA256:         &launchDigest,
+		Execution: identity.Execution{
+			OwnerID:       "owner",
+			SessionID:     "id-1",
+			TaskID:        "id-2",
+			TaskEpoch:     "1",
+			ParticipantID: "id-4",
+			TurnID:        "id-5",
+			Generation:    "1",
+		},
+	}
 	if out.Opened.Endpoint != want.Endpoint || out.Opened.Execution != want.Execution || out.Opened.AdmissionOperationID != "open" ||
 		*out.Opened.LaunchFile != launchFile || *out.Opened.LaunchSHA256 != launchDigest {
 		t.Fatalf("opened %+v", out.Opened)
 	}
 	launch := h.ports.launch
 	policy, ownership := connector.LaunchPolicy(h.ports.approval, true, false)
-	if launch.Host != (connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
-		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1}) ||
+	if launch.Host != (connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		BuildID:             "build",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: 7,
+		LaunchDigest:        "launch",
+	}) ||
+		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{
+		OwnerID:   "owner",
+		SessionID: "id-1",
+		TaskID:    "id-2",
+		TaskEpoch: 1,
+	}) ||
 		launch.Admission.AuthorityID != "id-3" || launch.Admission.ComputerID != "computer" || launch.Admission.ComputerGeneration != 3 ||
-		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{ParticipantID: "id-4", Role: authority.Main, MutationOwnership: ownership}) ||
+		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{
+		ParticipantID:     "id-4",
+		Role:              authority.Main,
+		MutationOwnership: ownership,
+	}) ||
 		ownership != authority.TaskOwnership {
 		t.Fatalf("launch %+v", launch)
 	}
@@ -707,28 +792,51 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 func TestOpenRecoveryRefusalsConsumeExactly(t *testing.T) {
 	root := "/profile/lifecycle"
 	for _, test := range []struct {
-		name                                  string
-		arrange                               func(*harness, *connector.OpenCommand) context.Context
-		consumed, claimed, attempted, release bool
+		name      string
+		arrange   func(*harness, *connector.OpenCommand) context.Context
+		consumed  bool
+		claimed   bool
+		attempted bool
+		release   bool
 	}{
-		{name: "ended context", arrange: func(*harness, *connector.OpenCommand) context.Context {
-			ctx, cancel := context.WithCancel(context.Background())
-			cancel()
-			return ctx
-		}},
-		{name: "invalid lifecycle root", arrange: func(h *harness, cmd *connector.OpenCommand) context.Context {
-			h.ports.invalidRoot = true
-			cmd.LifecycleRoot = &root
-			return context.Background()
-		}, consumed: true},
-		{name: "reservation", arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
-			h.ports.reserveErr = errors.New("unsettled")
-			return context.Background()
-		}, consumed: true, claimed: true, attempted: true},
-		{name: "first ledger recheck", arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
-			h.ports.checkErr[1] = errors.New("unsettled")
-			return context.Background()
-		}, consumed: true, claimed: true, attempted: true, release: true},
+		{
+			name: "ended context",
+			arrange: func(*harness, *connector.OpenCommand) context.Context {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx
+			},
+		},
+		{
+			name: "invalid lifecycle root",
+			arrange: func(h *harness, cmd *connector.OpenCommand) context.Context {
+				h.ports.invalidRoot = true
+				cmd.LifecycleRoot = &root
+				return context.Background()
+			},
+			consumed: true,
+		},
+		{
+			name: "reservation",
+			arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
+				h.ports.reserveErr = errors.New("unsettled")
+				return context.Background()
+			},
+			consumed:  true,
+			claimed:   true,
+			attempted: true,
+		},
+		{
+			name: "first ledger recheck",
+			arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
+				h.ports.checkErr[1] = errors.New("unsettled")
+				return context.Background()
+			},
+			consumed:  true,
+			claimed:   true,
+			attempted: true,
+			release:   true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h := newHarness(t)
@@ -781,7 +889,12 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	if closed := h.service.closed; closed == nil || !closed.consumed {
 		t.Fatal("a recovery Open forgot its origin", closed)
 	}
-	for check, plain := range map[int]bool{1: true, 2: false, 3: false, 4: false} {
+	for check, plain := range map[int]bool{
+		1: true,
+		2: false,
+		3: false,
+		4: false,
+	} {
 		t.Run(fmt.Sprint("check ", check), func(t *testing.T) {
 			h := newHarness(t)
 			h.closeForRecovery()
@@ -877,11 +990,16 @@ func TestOpenWithoutALifecycleRootPublishesNoLaunch(t *testing.T) {
 
 func TestOpenReportsOnlyWithheldWorkspaceCommands(t *testing.T) {
 	for _, tc := range []struct {
-		on, selected bool
-		want         string
+		on       bool
+		selected bool
+		want     string
 	}{{false, false, ""}, {true, true, ""}, {true, false, "executable_integrity"}} {
 		h := newHarness(t)
-		h.ports.composition = client.ConnectorComposition{Write: true, Shell: tc.selected, ShellRefusal: "executable_integrity"}
+		h.ports.composition = clientport.ConnectorComposition{
+			Write:        true,
+			Shell:        tc.selected,
+			ShellRefusal: "executable_integrity",
+		}
 		if tc.on {
 			h.ports.approval.Commands = authority.WorkspaceCommands
 			h.ports.approval.Capabilities = append(h.ports.approval.Capabilities, authority.Shell)
@@ -905,7 +1023,10 @@ func TestOpenReportsOnlyWithheldWorkspaceCommands(t *testing.T) {
 
 func TestOpenFullWithoutFoldersOrRestrictedSelection(t *testing.T) {
 	h := newHarness(t)
-	h.ports.composition = client.ConnectorComposition{Write: true, ShellRefusal: "executable_integrity"}
+	h.ports.composition = clientport.ConnectorComposition{
+		Write:        true,
+		ShellRefusal: "executable_integrity",
+	}
 	a := &h.ports.approval
 	a.Workspaces = nil
 	a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}

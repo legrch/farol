@@ -32,13 +32,15 @@ const (
 )
 
 type Observation struct {
-	ProviderConversationID         string
-	UserTurnID, ReplyID, SegmentID string
-	Binding                        turn.Binding
-	Sequence                       uint64
-	ObservedAtMillis               uint64
-	Kind                           ObservationKind
-	Text                           string
+	ProviderConversationID string
+	UserTurnID             string
+	ReplyID                string
+	SegmentID              string
+	Binding                turn.Binding
+	Sequence               uint64
+	ObservedAtMillis       uint64
+	Kind                   ObservationKind
+	Text                   string
 	// Code is optional; a nonempty value is an ASCII classified identifier.
 	Code string
 }

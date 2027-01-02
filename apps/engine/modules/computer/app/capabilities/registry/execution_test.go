@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // What a call is told when its connection ends under it. When that is, the owner
@@ -42,19 +42,45 @@ func TestCallsAreRecorded(t *testing.T) {
 	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	file := `"workspaceId":"workspace","relativePath":"a.ts"`
 	shell := `{"operationId":"op-1","workspaceId":"workspace","relativeCwd":".","command":" git status","write":false}`
-	place := client.JournalTarget{WorkspaceID: "workspace", RelativePath: ".", Command: "git"}
+	place := clientport.JournalTarget{
+		WorkspaceID:  "workspace",
+		RelativePath: ".",
+		Command:      "git",
+	}
 	for name, test := range map[string]struct {
-		before, tool, arguments string
-		want                    client.LogCall
-		identified, changes     bool
+		before     string
+		tool       string
+		arguments  string
+		want       clientport.LogCall
+		identified bool
+		changes    bool
 	}{
-		"a read":     {"", "computer_workspace_read", `{` + file + `}`, client.LogCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, true, false},
-		"a write":    {"", "computer_workspace_write", `{"operationId":"w",` + file + `,"content":"x","expectedSha256":null}`, client.LogCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, false, true},
-		"no target":  {"", "computer_workspace_catalogue", `{}`, client.LogCall{}, false, false},
-		"a start":    {"", "computer_shell_start", shell, client.LogCall{Target: place, OperationID: "op-1"}, false, true},
-		"an unknown": {"", "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: client.JournalTarget{Unstarted: true}, SubjectID: "op-1"}, false, false},
-		"its look":   {shell, "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: place, SubjectID: "op-1"}, false, false},
-		"its cancel": {shell, "computer_shell_cancel", `{"cancelOperationId":"op-2","operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: place, OperationID: "op-2", SubjectID: "op-1"}, false, true},
+		"a read": {"", "computer_workspace_read", `{` + file + `}`, clientport.LogCall{Target: clientport.JournalTarget{
+			WorkspaceID:  "workspace",
+			RelativePath: "a.ts",
+		}}, true, false},
+		"a write": {"", "computer_workspace_write", `{"operationId":"w",` + file + `,"content":"x","expectedSha256":null}`, clientport.LogCall{Target: clientport.JournalTarget{
+			WorkspaceID:  "workspace",
+			RelativePath: "a.ts",
+		}}, false, true},
+		"no target": {"", "computer_workspace_catalogue", `{}`, clientport.LogCall{}, false, false},
+		"a start": {"", "computer_shell_start", shell, clientport.LogCall{
+			Target:      place,
+			OperationID: "op-1",
+		}, false, true},
+		"an unknown": {"", "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, clientport.LogCall{
+			Target:    clientport.JournalTarget{Unstarted: true},
+			SubjectID: "op-1",
+		}, false, false},
+		"its look": {shell, "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, clientport.LogCall{
+			Target:    place,
+			SubjectID: "op-1",
+		}, false, false},
+		"its cancel": {shell, "computer_shell_cancel", `{"cancelOperationId":"op-2","operationId":"op-1","handle":"HANDLE"}`, clientport.LogCall{
+			Target:      place,
+			OperationID: "op-2",
+			SubjectID:   "op-1",
+		}, false, true},
 	} {
 		s := open(t, r.capabilities, nil)
 		s.gate.fail = func(string) (string, string, bool) { return "unknown", "lost", true }
@@ -101,7 +127,12 @@ func TestLostReplies(t *testing.T) {
 // A label that is no name gives way to the workspace's ID.
 func TestReadOnlyNamesTheWorkspace(t *testing.T) {
 	r := recorded(t, object(read(t, golden+"sessions/read-only.json")))
-	for label, want := range map[string]string{"": "workspace", "Mine": "Mine", "a\nb": "workspace", strings.Repeat("é", 121): "workspace"} {
+	for label, want := range map[string]string{
+		"":                       "workspace",
+		"Mine":                   "Mine",
+		"a\nb":                   "workspace",
+		strings.Repeat("é", 121): "workspace",
+	} {
 		s := r.open(t)
 		s.labels["workspace"] = label
 		raw, err := s.Call(context.Background(), r.calls[0].Text("name"), arguments(r.calls[0]))

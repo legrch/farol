@@ -3,7 +3,7 @@ package turn
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 )
@@ -11,7 +11,7 @@ import (
 var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
 
 // ConfigureRead admits the model question before the read adapter hashes it.
-func ConfigureRead(in *chatv1.ReadSubmit, cmd *read.SubmitCommand) error {
+func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitCommand) error {
 	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return err
@@ -22,7 +22,10 @@ func ConfigureRead(in *chatv1.ReadSubmit, cmd *read.SubmitCommand) error {
 
 // Reject duplicate names before a map can silently overwrite them.
 func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
-	p := selection.TaskPolicy{DefaultHarness: policy.GetDefaultHarness(), Harnesses: make(map[string]selection.TaskHarness)}
+	p := selection.TaskPolicy{
+		DefaultHarness: policy.GetDefaultHarness(),
+		Harnesses:      make(map[string]selection.TaskHarness),
+	}
 	if len(policy.GetHarnesses()) < 1 || len(policy.GetHarnesses()) > 16 || len(sourceProfiles) < 1 || len(sourceProfiles) > 128 {
 		return p, nil, errModelSelectionInvalid
 	}
@@ -30,12 +33,18 @@ func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnMo
 		if _, exists := p.Harnesses[h.GetName()]; exists || len(h.GetModels()) < 1 || len(h.GetModels()) > 64 {
 			return p, nil, errModelSelectionInvalid
 		}
-		mapped := selection.TaskHarness{DefaultModel: h.GetDefaultModel(), Models: make(map[string]selection.TaskModel)}
+		mapped := selection.TaskHarness{
+			DefaultModel: h.GetDefaultModel(),
+			Models:       make(map[string]selection.TaskModel),
+		}
 		for _, m := range h.GetModels() {
 			if _, exists := mapped.Models[m.GetAlias()]; exists {
 				return p, nil, errModelSelectionInvalid
 			}
-			mapped.Models[m.GetAlias()] = selection.TaskModel{Model: m.GetModel(), DefaultEffort: m.DefaultEffort}
+			mapped.Models[m.GetAlias()] = selection.TaskModel{
+				Model:         m.GetModel(),
+				DefaultEffort: m.DefaultEffort,
+			}
 		}
 		p.Harnesses[h.GetName()] = mapped
 	}
@@ -46,9 +55,21 @@ func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnMo
 		}
 		pairs := make([]selection.BrowserEffort, 0, len(profile.GetEfforts()))
 		for _, pair := range profile.GetEfforts() {
-			pairs = append(pairs, selection.BrowserEffort{Requested: pair.GetRequested(), Resolved: pair.GetResolved()})
+			pairs = append(pairs, selection.BrowserEffort{
+				Requested: pair.GetRequested(),
+				Resolved:  pair.GetResolved(),
+			})
 		}
-		profiles = append(profiles, selection.BrowserProfile{ID: profile.GetId(), Executor: profile.GetExecutor(), RuntimeModel: profile.GetRuntimeModel(), ModelID: profile.GetModelId(), DefaultEffort: profile.GetDefaultEffort(), Mode: profile.GetMode(), Efforts: pairs, Required: controls(profile.GetRequired())})
+		profiles = append(profiles, selection.BrowserProfile{
+			ID:            profile.GetId(),
+			Executor:      profile.GetExecutor(),
+			RuntimeModel:  profile.GetRuntimeModel(),
+			ModelID:       profile.GetModelId(),
+			DefaultEffort: profile.GetDefaultEffort(),
+			Mode:          profile.GetMode(),
+			Efforts:       pairs,
+			Required:      controls(profile.GetRequired()),
+		})
 	}
 	return p, profiles, nil
 }

@@ -2,20 +2,31 @@ package selection
 
 import "github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-type Requirements struct{ Text, Image, Tools bool }
-type Preference struct{ Slug, Effort string }
+type Requirements struct {
+	Text  bool
+	Image bool
+	Tools bool
+}
+type Preference struct {
+	Slug   string
+	Effort string
+}
 type Request struct {
-	Slug, Effort string
+	Slug         string
+	Effort       string
 	Preferences  []Preference
 	Requirements Requirements
 }
 
 // Pin is an immutable binding when returned by value. It contains no catalogue slices.
 type Pin struct {
-	Route                                       Route
-	AccountID                                   string
-	Epoch                                       uint64
-	Revision, Model, Effort, CapabilityRevision string
+	Route              Route
+	AccountID          string
+	Epoch              uint64
+	Revision           string
+	Model              string
+	Effort             string
+	CapabilityRevision string
 }
 type Resolved struct {
 	pin          Pin
@@ -91,7 +102,20 @@ func choose(s Snapshot, p Preference, r Requirements) (Resolved, error) {
 		} else if len(e.Efforts) > 0 {
 			return Resolved{}, deny(domain.SelectionUnsupported, "effort must be explicit when no default is advertised")
 		}
-		return Resolved{pin: Pin{Route: s.Scope.Route, AccountID: s.Scope.AccountID, Epoch: s.Epoch, Revision: s.Revision, Model: e.Slug, Effort: effort, CapabilityRevision: e.Capabilities.Revision}, capabilities: e.Capabilities, requirements: r, valid: true}, nil
+		return Resolved{
+			pin: Pin{
+				Route:              s.Scope.Route,
+				AccountID:          s.Scope.AccountID,
+				Epoch:              s.Epoch,
+				Revision:           s.Revision,
+				Model:              e.Slug,
+				Effort:             effort,
+				CapabilityRevision: e.Capabilities.Revision,
+			},
+			capabilities: e.Capabilities,
+			requirements: r,
+			valid:        true,
+		}, nil
 	}
 	return Resolved{}, deny(domain.SelectionUnavailable, "selected model is absent from catalogue")
 }

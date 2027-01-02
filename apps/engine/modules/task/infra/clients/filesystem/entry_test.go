@@ -18,8 +18,11 @@ func TestEntryDoesNotFollowTheName(t *testing.T) {
 	}
 	var files Client
 	for name, want := range map[string]codex.Entry{
-		file: codex.Named, link: codex.Named, root: codex.Other,
-		filepath.Join(root, "missing"): codex.Absent, filepath.Join(file, "under"): codex.Absent,
+		file:                           codex.Named,
+		link:                           codex.Named,
+		root:                           codex.Other,
+		filepath.Join(root, "missing"): codex.Absent,
+		filepath.Join(file, "under"):   codex.Absent,
 	} {
 		if got := files.Entry(name); got != want {
 			t.Error(name, got)

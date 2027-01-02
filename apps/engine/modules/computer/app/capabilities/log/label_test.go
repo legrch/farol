@@ -10,7 +10,11 @@ func TestAnOldAnswerAboutNamesIsNotKept(t *testing.T) {
 	o := newOwner()
 	j, _, _ := opened(t, o)
 	<-o.arrived
-	slow := reply{status: "ok", data: `{"workspaces":[{"id":"w","label":"Old"}]}`, hold: make(chan struct{})}
+	slow := reply{
+		status: "ok",
+		data:   `{"workspaces":[{"id":"w","label":"Old"}]}`,
+		hold:   make(chan struct{}),
+	}
 	o.scripted[methodLabels] = []reply{slow}
 	j.deps.WithTimeout = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 		return context.WithCancel(ctx)

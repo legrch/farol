@@ -16,5 +16,9 @@ var writing = invocation.Call[wire.ComputerConnectorWrite, *computerv1.Connector
 // Write writes a whole file.
 func (s *Server) Write(ctx context.Context, in *computerv1.ConnectorWrite) (*computerv1.ConnectorMutationResponse, error) {
 	return s.mutate(ctx, in.GetExecution(), in.GetCallId(), in.GetWorkspaceId(),
-		mutation.Write{RelativePath: in.GetRelativePath(), Content: in.GetContent(), ExpectedSHA256: in.ExpectedSha256})
+		mutation.Write{
+			RelativePath:   in.GetRelativePath(),
+			Content:        in.GetContent(),
+			ExpectedSHA256: in.ExpectedSha256,
+		})
 }

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -27,7 +27,10 @@ func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.
 		s.with(func(state *lifecycle.State) { stopped = state.Superseded(seen.Stop) })
 		return stopped
 	}
-	lock, err := s.files.Lock(ctx, repo.LockParams{Exclusive: true, Wait: patience})
+	lock, err := s.files.Lock(ctx, repoport.LockParams{
+		Exclusive: true,
+		Wait:      patience,
+	})
 	if err != nil {
 		return lifecycle.Refused(err)
 	}

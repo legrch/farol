@@ -21,9 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // InspectFreshProcesses runs the inspection of a fresh start alone, without the
@@ -47,7 +48,11 @@ func (r *Repo) inspectProcessHistoryStream(ctx context.Context, selection Settle
 func freshHistoryBoundaryFixture(t *testing.T, count int) (SettledSelection, []settledBytes) {
 	t.Helper()
 	_, _, scope, intent := processFixture()
-	selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+	selection := SettledSelection{
+		OwnerID:    scope.OwnerID,
+		ProfileID:  scope.Host.ProfileID,
+		ComputerID: scope.ComputerID,
+	}
 	entries := make([]settledBytes, 0, count)
 	for n := 0; n < count; n++ {
 		intent.OperationID = fmt.Sprintf("retained-boundary-%d", n)
@@ -60,14 +65,21 @@ func freshHistoryBoundaryFixture(t *testing.T, count int) (SettledSelection, []s
 		if err != nil {
 			t.Fatal(err)
 		}
-		entries = append(entries, settledBytes{key: key, raw: raw})
+		entries = append(entries, settledBytes{
+			key: key,
+			raw: raw,
+		})
 	}
 	return selection, entries
 }
 
 func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 	_, _, scope, intent := processFixture()
-	selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+	selection := SettledSelection{
+		OwnerID:    scope.OwnerID,
+		ProfileID:  scope.Host.ProfileID,
+		ComputerID: scope.ComputerID,
+	}
 	entries := make([]settledBytes, 0, 129)
 	for n := 0; n < 129; n++ {
 		intent.OperationID = fmt.Sprintf("retained-read-%d", n)
@@ -80,7 +92,10 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		entries = append(entries, settledBytes{key: key, raw: raw})
+		entries = append(entries, settledBytes{
+			key: key,
+			raw: raw,
+		})
 	}
 	root := settledNativeFixtureForRecords(t, entries)
 	r, err := New(context.Background(), root)
@@ -98,7 +113,7 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 	}
 	intent.OperationID = "independent-new-read"
 	out, err := reservation.Reserve(context.Background(), intent)
-	if err != nil || out == nil || out.Status != repo.Reserved {
+	if err != nil || out == nil || out.Status != repoport.Reserved {
 		t.Fatalf("fresh reservation: %+v %v", out, err)
 	}
 	unknown, err = r.InspectFreshProcesses(context.Background(), selection)
@@ -171,9 +186,15 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries = append(entries, settledBytes{key: parent, raw: raw})
+	entries = append(entries, settledBytes{
+		key: parent,
+		raw: raw,
+	})
 	for _, chunk := range chunks {
-		entries = append(entries, settledBytes{key: chunk.key, raw: chunk.raw})
+		entries = append(entries, settledBytes{
+			key: chunk.key,
+			raw: chunk.raw,
+		})
 	}
 	root := settledNativeFixtureForRecords(t, entries)
 	// The parent and its chunks must lie far apart in the directory's own listing
@@ -249,10 +270,19 @@ var (
 func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settledBytes) {
 	t.Helper()
 	_, _, scope, intent := processFixture()
-	selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+	selection := SettledSelection{
+		OwnerID:    scope.OwnerID,
+		ProfileID:  scope.Host.ProfileID,
+		ComputerID: scope.ComputerID,
+	}
 	_, _, prepared := connectorV3Fixture(t)
 	entries := make([]settledBytes, 0, records+records/3)
-	add := func(key string, raw []byte) { entries = append(entries, settledBytes{key: key, raw: raw}) }
+	add := func(key string, raw []byte) {
+		entries = append(entries, settledBytes{
+			key: key,
+			raw: raw,
+		})
+	}
 	for n := 0; n < records; n++ {
 		switch n % 3 {
 		case 0:
@@ -270,7 +300,12 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 		case 1:
 			b := prepared.Binding()
 			b.Identity.OperationID = fmt.Sprintf("settled-write-%d", n)
-			receipt := mutation.Receipt{Operation: mutation.WriteKind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			receipt := mutation.Receipt{
+				Operation:    mutation.WriteKind,
+				RelativePath: b.RelativePath,
+				Bytes:        12,
+				AfterSHA256:  strings.Repeat("b", 64),
+			}
 			state, err := mutation.Restore(b, mutation.Completed, &receipt, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -324,7 +359,10 @@ func unsettledProcess(t *testing.T, operation string) settledBytes {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return settledBytes{key: key, raw: raw}
+	return settledBytes{
+		key: key,
+		raw: raw,
+	}
 }
 
 // listedKeys returns the names of a store in the order the directory lists
@@ -392,7 +430,11 @@ func TestFreshHistoryNamesEveryUnsettledWrite(t *testing.T) {
 	selection, settled := settledHistoryFixture(t, 9)
 	first, second := unsettledProcess(t, "unsettled-write"), unsettledProcess(t, "unsettled-write-2")
 	began := time.Unix(1_800_000_000, 5_000_000)
-	for name, unsettled := range map[string][]settledBytes{"none": nil, "one": {first}, "two": {first, second}} {
+	for name, unsettled := range map[string][]settledBytes{
+		"none": nil,
+		"one":  {first},
+		"two":  {first, second},
+	} {
 		t.Run(name, func(t *testing.T) {
 			root := settledNativeFixtureForRecords(t, append(slices.Clone(settled), unsettled...))
 			at := func(key string, when time.Time) {
@@ -461,7 +503,11 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := SettledSelection{OwnerID: template.Scope.OwnerID, ProfileID: template.Scope.Host.ProfileID, ComputerID: template.Scope.ComputerID}
+	selection := SettledSelection{
+		OwnerID:    template.Scope.OwnerID,
+		ProfileID:  template.Scope.Host.ProfileID,
+		ComputerID: template.Scope.ComputerID,
+	}
 	var entries []settledBytes
 	var total int64
 	for n := 0; total <= over; n++ {
@@ -471,7 +517,10 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 			t.Fatal(err)
 		}
 		raw := bytes.ReplaceAll(templateRaw, []byte(templateID), []byte(id))
-		entries = append(entries, settledBytes{key: key, raw: raw})
+		entries = append(entries, settledBytes{
+			key: key,
+			raw: raw,
+		})
 		total += int64(len(raw))
 		for _, chunk := range templateChunks {
 			raw := bytes.ReplaceAll(chunk.raw, []byte(templateKey), []byte(key))
@@ -480,8 +529,15 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 				t.Fatal(err)
 			}
 			r := envelope.Record
-			digest := processOutputDigest{Offset: r.Offset, Bytes: uint32(len(r.Data)), SHA256: r.SHA256}
-			entries = append(entries, settledBytes{key: processOutputKey(key, r.Stream, digest), raw: raw})
+			digest := processOutputDigest{
+				Offset: r.Offset,
+				Bytes:  uint32(len(r.Data)),
+				SHA256: r.SHA256,
+			}
+			entries = append(entries, settledBytes{
+				key: processOutputKey(key, r.Stream, digest),
+				raw: raw,
+			})
 			total += int64(len(raw))
 		}
 	}
@@ -526,7 +582,11 @@ func TestNativeProcessRootsBorrowOriginalWriterAndPreserveRecords(t *testing.T) 
 				t.Fatal(err)
 			}
 			key, _ := recordKey(processIdentity(scope, intent.OperationID))
-			selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+			selection := SettledSelection{
+				OwnerID:    scope.OwnerID,
+				ProfileID:  scope.Host.ProfileID,
+				ComputerID: scope.ComputerID,
+			}
 			root := settledNativeFixtureForRecords(t, []settledBytes{{key, raw}})
 			before := settledNativeSnapshot(t, root.Path)
 			r, err := New(context.Background(), root)
@@ -561,10 +621,13 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationAdmitted {
+	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repoport.MutationAdmitted {
 		t.Fatal("first admission", err)
 	}
-	unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
+	unknown, err := prepared.Refuse(mutation.Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "native-workspace",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -592,7 +655,7 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if err != nil || loaded == nil || loaded.Phase() != mutation.OutcomeUnknown || *loaded.Failure() != *unknown.Failure() {
 		t.Fatal("unknown facts lost after reopen", err)
 	}
-	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationExisting || admission.Record.Phase() != mutation.OutcomeUnknown {
+	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repoport.MutationExisting || admission.Record.Phase() != mutation.OutcomeUnknown {
 		t.Fatal("original operation was readmitted", err)
 	}
 	after, err := os.ReadFile(path)
@@ -664,7 +727,11 @@ func TestFreshHistoryFollowsRetainedWrites(t *testing.T) {
 	for _, write := range []bool{false, true} {
 		t.Run(fmt.Sprint("write-", write), func(t *testing.T) {
 			_, _, scope, intent := processFixture()
-			selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+			selection := SettledSelection{
+				OwnerID:    scope.OwnerID,
+				ProfileID:  scope.Host.ProfileID,
+				ComputerID: scope.ComputerID,
+			}
 			intent.OperationID, intent.Seal.Write = "retained-write", write
 			raw, err := encodeProcess(scope, intent)
 			if err != nil {

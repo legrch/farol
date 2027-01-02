@@ -3,7 +3,7 @@ package connector
 import (
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -19,11 +19,23 @@ const launchSchema = "farol-go-connector/1"
 
 // BindingToWire is the wire's form of a binding.
 func BindingToWire(b identity.Binding) wire.ComputerConnectorBinding {
-	return wire.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
+	return wire.ComputerConnectorBinding{
+		BuildId:             b.BuildID,
+		ProfileId:           b.ProfileID,
+		BackendGeneration:   b.BackendGeneration,
+		RuntimeId:           b.RuntimeID,
+		ConnectorGeneration: b.ConnectorGeneration,
+	}
 }
 
 func bindingFromWire(b wire.ComputerConnectorBinding) identity.Binding {
-	return identity.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+	return identity.Binding{
+		BuildID:             b.BuildId,
+		ProfileID:           b.ProfileId,
+		BackendGeneration:   b.BackendGeneration,
+		RuntimeID:           b.RuntimeId,
+		ConnectorGeneration: b.ConnectorGeneration,
+	}
 }
 
 func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
@@ -31,9 +43,18 @@ func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
 	opened := connector.Opened{
 		Endpoint: connector.Endpoint{
 			Binding:    bindingFromWire(o.Endpoint.Binding),
-			SocketPath: o.Endpoint.SocketPath, Token: o.Endpoint.Token,
+			SocketPath: o.Endpoint.SocketPath,
+			Token:      o.Endpoint.Token,
 		},
-		Execution:            identity.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
+		Execution: identity.Execution{
+			OwnerID:       e.OwnerId,
+			SessionID:     e.SessionId,
+			TaskID:        e.TaskId,
+			TaskEpoch:     e.TaskEpoch,
+			ParticipantID: e.ParticipantId,
+			TurnID:        e.TurnId,
+			Generation:    e.Generation,
+		},
 		AdmissionOperationID: o.AdmissionOperationId,
 		Commands:             authority.Commands(o.Commands),
 		ShellRefusal:         pointer(o.ShellRefusal, same),
@@ -44,18 +65,37 @@ func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
 }
 
 func endpointToWire(e connector.Endpoint) wire.ComputerConnectorEndpoint {
-	return wire.ComputerConnectorEndpoint{Binding: BindingToWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
+	return wire.ComputerConnectorEndpoint{
+		Binding:    BindingToWire(e.Binding),
+		SocketPath: e.SocketPath,
+		Token:      e.Token,
+	}
 }
 
 // ExecutionToWire is the wire's form of an execution.
 func ExecutionToWire(e identity.Execution) wire.ComputerConnectorExecution {
-	return wire.ComputerConnectorExecution{OwnerId: e.OwnerID, SessionId: e.SessionID, TaskId: e.TaskID, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantID, TurnId: e.TurnID, Generation: e.Generation}
+	return wire.ComputerConnectorExecution{
+		OwnerId:       e.OwnerID,
+		SessionId:     e.SessionID,
+		TaskId:        e.TaskID,
+		TaskEpoch:     e.TaskEpoch,
+		ParticipantId: e.ParticipantID,
+		TurnId:        e.TurnID,
+		Generation:    e.Generation,
+	}
 }
 
 // OpenedToWire is the wire's form of an opened connector.
 func OpenedToWire(o connector.Opened) wire.ComputerConnectorOpened {
-	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID, Commands: string(o.Commands),
-		ShellRefusal: pointer(o.ShellRefusal, same), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
+	return wire.ComputerConnectorOpened{
+		Endpoint:             endpointToWire(o.Endpoint),
+		Execution:            ExecutionToWire(o.Execution),
+		AdmissionOperationId: o.AdmissionOperationID,
+		Commands:             string(o.Commands),
+		ShellRefusal:         pointer(o.ShellRefusal, same),
+		LaunchFile:           pointer(o.LaunchFile, same),
+		LaunchSha256:         pointer(o.LaunchSHA256, same),
+	}
 }
 
 // pointer maps an optional value, giving the result its own storage so
@@ -74,9 +114,11 @@ func same(v string) string {
 
 // Codec is the host-edge shapes of an Open. LifecycleRoot reports whether a
 // lifecycle root is a valid profile path, a rule composition owns.
-type Codec struct{ LifecycleRoot func(string) bool }
+type Codec struct {
+	LifecycleRoot func(string) bool
+}
 
-var _ client.ConnectorCodec = Codec{}
+var _ clientport.ConnectorCodec = Codec{}
 
 // shaped judges the bytes a peer would receive.
 func shaped(name string, value any) bool {

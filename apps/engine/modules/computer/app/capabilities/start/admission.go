@@ -1,14 +1,14 @@
 package start
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // checkStops checks the owner's holds and reports a released Stop to forget
 // only after a successful start. An empty Outcome lets preparation continue.
-func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.ConnectionAnswer) {
+func (a *attempt) checkStops(intent connector.StartIntent) (bool, capabilityport.ConnectionAnswer) {
 	deps := a.s.deps
 	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Stands(a.kept) {
 		return false, a.end(domain.ErrConnectorAuthority)
@@ -38,10 +38,10 @@ func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.Con
 	if !a.permitted() {
 		return false, a.withdrawn()
 	}
-	return released, capability.ConnectionAnswer{}
+	return released, capabilityport.ConnectionAnswer{}
 }
 
-func (a *attempt) admit(intent connector.StartIntent) capability.ConnectionAnswer {
+func (a *attempt) admit(intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	// The Stops are ordered from admission on: one asked from here on outranks the
 	// preparation. A Stop that nobody confirmed restricts a new start; a repair
@@ -54,16 +54,20 @@ func (a *attempt) admit(intent connector.StartIntent) capability.ConnectionAnswe
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
-		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: s.fence(),
-		Running: deps.Tunnel.State().Running, Repair: intent.Repairs(),
+		OriginalStopClear: true,
+		Unresolved:        s.unresolved(),
+		Withheld:          deps.Records.Withheld(a.kept),
+		Fence:             s.fence(),
+		Running:           deps.Tunnel.State().Running,
+		Repair:            intent.Repairs(),
 	})
 	if refusal != nil {
 		return a.end(domain.ConnectorRefusal(refusal.Error()))
 	}
-	return capability.ConnectionAnswer{}
+	return capabilityport.ConnectionAnswer{}
 }
 
-func (a *attempt) checkLimit(intent connector.StartIntent) capability.ConnectionAnswer {
+func (a *attempt) checkLimit(intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	deps := a.s.deps
 	// Asked before anything is stopped, so that the limit is a certain refusal:
 	// also where a recovery already stopped what it lost, and recorded that.
@@ -73,7 +77,7 @@ func (a *attempt) checkLimit(intent connector.StartIntent) capability.Connection
 		return a.withdrawn()
 	}
 	if reached {
-		limited := answer(connector.RecordRefused, capability.CodeStartLimit)
+		limited := answer(connector.RecordRefused, capabilityport.CodeStartLimit)
 		limited.RetryAt = reopens
 		return limited
 	}
@@ -83,5 +87,5 @@ func (a *attempt) checkLimit(intent connector.StartIntent) capability.Connection
 		a.withdrawSaved()
 		return a.end(domain.ErrConnectorRecovery)
 	}
-	return capability.ConnectionAnswer{}
+	return capabilityport.ConnectionAnswer{}
 }

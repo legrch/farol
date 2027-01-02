@@ -17,7 +17,11 @@ func TestChangeClaudeLeavesTheOriginalBytes(t *testing.T) {
 		t.Fatal("default changed the document", err)
 	}
 	folders := []claude.Folder{{WorkspaceID: docFolder, Access: authority.WriteAccess}}
-	save := ChangeClaude(claude.Grant{Enabled: true, Folders: folders, Commands: authority.WorkspaceCommands})
+	save := ChangeClaude(claude.Grant{
+		Enabled:  true,
+		Folders:  folders,
+		Commands: authority.WorkspaceCommands,
+	})
 	folders[0].Access = authority.ReadAccess
 	next, err := save(before)
 	if err != nil {

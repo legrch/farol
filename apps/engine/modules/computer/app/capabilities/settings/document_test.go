@@ -5,17 +5,19 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // memory is the settings file in memory. moved replaces what the next reads
 // see, as another writer of the file would.
 type memory struct {
-	saved, moved    *document.Object
-	refuses, broken bool
-	writes          int
+	saved   *document.Object
+	moved   *document.Object
+	refuses bool
+	broken  bool
+	writes  int
 }
 
 func (m *memory) Load() (*document.Object, error) {
@@ -28,7 +30,7 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repo.SaveParams) (bool, error) {
+func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
@@ -43,8 +45,8 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Written: document.NotWritten}
+func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence()      {}
@@ -54,8 +56,12 @@ func (m *memory) Room() error { return nil }
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
 // owned is the owner of the document that file holds, before it has read it.
-func owned(file *memory) *settings.Capability {
-	return settings.New(settings.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+func owned(file *memory) *settingscap.Capability {
+	return settingscap.New(settingscap.Deps{
+		Documents: file,
+		History:   file,
+		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+	})
 }
 
 func TestEveryNeighbourShowsTheOwnersDocument(t *testing.T) {

@@ -16,7 +16,10 @@ import (
 // of an earlier run stands.
 func TestAConnectorStartsOnlyAfterTheEnginesOwnRecovery(t *testing.T) {
 	t.Parallel()
-	for name, fenced := range map[string]bool{"without a fence record": false, "over a fence record": true} {
+	for name, fenced := range map[string]bool{
+		"without a fence record": false,
+		"over a fence record":    true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)

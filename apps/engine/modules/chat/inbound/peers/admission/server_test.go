@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
 // currentFixture supplies an injected synchronous owner for contract conformance.
@@ -19,12 +19,12 @@ import (
 type currentFixture struct {
 	mu    sync.Mutex
 	fixed turn.TurnBinding
-	view  *capability.CurrentTurn
+	view  *capabilityport.CurrentTurn
 	err   error
 }
 
 func (f *currentFixture) Binding() turn.TurnBinding { return f.fixed }
-func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*capability.CurrentTurn) error) error {
+func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*capabilityport.CurrentTurn) error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -37,38 +37,62 @@ func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*capability
 	return inspect(&independent)
 }
 
-func reader(t *testing.T) (*currentFixture, *admissionapi.Server) {
+func reader(t *testing.T) (*currentFixture, *admissionpeer.Server) {
 	t.Helper()
-	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
-		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
-		TaskEpoch: 17, ParticipantID: "fixture-participant", TurnID: "fixture-turn",
-		OperationID: "fixture-operation", TurnGeneration: 3}
+	fixed := turn.TurnBinding{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+		OwnerID:           "fixture-owner",
+		SessionID:         "fixture-session",
+		TaskID:            "fixture-task",
+		TaskEpoch:         17,
+		ParticipantID:     "fixture-participant",
+		TurnID:            "fixture-turn",
+		OperationID:       "fixture-operation",
+		TurnGeneration:    3,
+	}
 	q, err := turn.NewQueue(fixed.ProfileID, fixed.BackendGeneration)
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := q.Admit(turn.Identity{ProfileID: fixed.ProfileID, OwnerID: fixed.OwnerID,
-		SessionID: fixed.SessionID, TaskID: fixed.TaskID, TurnID: fixed.TurnID,
-		OperationID: fixed.OperationID, Generation: fixed.TurnGeneration}, strings.Repeat("a", 64))
+	view, err := q.Admit(turn.Identity{
+		ProfileID:   fixed.ProfileID,
+		OwnerID:     fixed.OwnerID,
+		SessionID:   fixed.SessionID,
+		TaskID:      fixed.TaskID,
+		TurnID:      fixed.TurnID,
+		OperationID: fixed.OperationID,
+		Generation:  fixed.TurnGeneration,
+	}, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
 	owner := &currentFixture{fixed: fixed,
-		view: &capability.CurrentTurn{Binding: fixed, Turn: view, Persistence: capability.Committed}}
-	service, err := admission.New(owner)
+		view: &capabilityport.CurrentTurn{
+			Binding:     fixed,
+			Turn:        view,
+			Persistence: capabilityport.Committed,
+		}}
+	service, err := admissioncap.New(owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return owner, admissionapi.New(service)
+	return owner, admissionpeer.New(service)
 }
 
 func TestPublishedBindingIsIndependentUnderTheSameOwnerGate(t *testing.T) {
 	owner, current := reader(t)
-	want := admissionapi.TaskBinding{OwnerID: "fixture-owner", SessionID: "fixture-session",
-		TaskID: "fixture-task", TaskEpoch: 17, ParticipantID: "fixture-participant", TurnID: "fixture-turn"}
+	want := admissionpeer.TaskBinding{
+		OwnerID:       "fixture-owner",
+		SessionID:     "fixture-session",
+		TaskID:        "fixture-task",
+		TaskEpoch:     17,
+		ParticipantID: "fixture-participant",
+		TurnID:        "fixture-turn",
+	}
 	for n := 0; n < 2; n++ {
 		calls := 0
-		err := current.WithCurrent(context.Background(), func(binding *admissionapi.TaskBinding) error {
+		err := current.WithCurrent(context.Background(), func(binding *admissionpeer.TaskBinding) error {
 			calls++
 			if owner.mu.TryLock() {
 				owner.mu.Unlock()
@@ -86,7 +110,7 @@ func TestPublishedBindingIsIndependentUnderTheSameOwnerGate(t *testing.T) {
 	}
 	// The captured route remains fixed when the live owner changes its binding.
 	owner.view.Binding.TaskEpoch++
-	err := current.WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error {
+	err := current.WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error {
 		t.Fatal("rebound task epoch became current for the old route")
 		return nil
 	})
@@ -97,7 +121,7 @@ func TestKnownAbsenceAndConsumerRejectionRemainDistinct(t *testing.T) {
 	owner, current := reader(t)
 	owner.view = nil
 	calls := 0
-	err := current.WithCurrent(context.Background(), func(binding *admissionapi.TaskBinding) error {
+	err := current.WithCurrent(context.Background(), func(binding *admissionpeer.TaskBinding) error {
 		calls++
 		if binding != nil {
 			t.Fatal("absence became a binding")
@@ -108,17 +132,18 @@ func TestKnownAbsenceAndConsumerRejectionRemainDistinct(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 	consumer := errors.New("fixed Computer lease rejection")
-	if err := current.WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error { return consumer }); err != consumer {
+	if err := current.WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error { return consumer }); err != consumer {
 		t.Fatal("consumer policy rejection was replaced", err)
 	}
 }
 
 func TestUnsettledAndUnavailableOwnerErrorsAreClassifiedWithoutInspection(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(*currentFixture)
+		name   string
+		code   string
+		change func(*currentFixture)
 	}{
-		{"pending journal", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Persistence = capability.PendingCommit }},
+		{"pending journal", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Persistence = capabilityport.PendingCommit }},
 		{"unknown effect", "CHAT_ADMISSION_UNSETTLED", func(f *currentFixture) { f.view.Turn.Phase = turn.Unknown }},
 		{"foreign participant", "CHAT_ADMISSION_MISMATCH", func(f *currentFixture) { f.view.Binding.ParticipantID = "foreign" }},
 		{"invalid lifecycle", "CHAT_ADMISSION_INVALID", func(f *currentFixture) { f.view.Turn.Phase = "provider-ready" }},
@@ -127,7 +152,7 @@ func TestUnsettledAndUnavailableOwnerErrorsAreClassifiedWithoutInspection(t *tes
 		t.Run(test.name, func(t *testing.T) {
 			owner, current := reader(t)
 			test.change(owner)
-			err := current.WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error {
+			err := current.WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error {
 				t.Fatal("failed owner exposed current admission")
 				return nil
 			})
@@ -140,36 +165,36 @@ func TestCancelledOrInvalidPublicReaderDoesNotInspect(t *testing.T) {
 	_, current := reader(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	inspect := func(*admissionapi.TaskBinding) error { t.Fatal("invalid inspection"); return nil }
+	inspect := func(*admissionpeer.TaskBinding) error { t.Fatal("invalid inspection"); return nil }
 	requireFailure(t, current.WithCurrent(ctx, inspect), "CHAT_ADMISSION_CANCELLED")
 	requireFailure(t, current.WithCurrent(nil, inspect), "CHAT_ADMISSION_INVALID")
 	requireFailure(t, current.WithCurrent(context.Background(), nil), "CHAT_ADMISSION_INVALID")
-	requireFailure(t, admissionapi.New(nil).WithCurrent(context.Background(), inspect), "CHAT_ADMISSION_INVALID")
-	var absent *admissionapi.Server
+	requireFailure(t, admissionpeer.New(nil).WithCurrent(context.Background(), inspect), "CHAT_ADMISSION_INVALID")
+	var absent *admissionpeer.Server
 	requireFailure(t, absent.WithCurrent(context.Background(), inspect), "CHAT_ADMISSION_INVALID")
 }
 
 func requireFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	if !errors.Is(err, admissionapi.Failure(code)) || err.Error() != code {
+	if !errors.Is(err, admissionpeer.Failure(code)) || err.Error() != code {
 		t.Fatal("unclassified or unsafe failure", err)
 	}
 }
 
 func TestTypedNilServiceIsRefused(t *testing.T) {
-	var missing *admission.Capability
-	err := admissionapi.New(missing).WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error {
+	var missing *admissioncap.Capability
+	err := admissionpeer.New(missing).WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error {
 		t.Fatal("missing service inspected")
 		return nil
 	})
-	if !errors.Is(err, admissionapi.Invalid) {
+	if !errors.Is(err, admissionpeer.Invalid) {
 		t.Fatal(err)
 	}
 }
 
 type brokenGuard int
 
-func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admission.TaskBinding) error) error {
+func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admissioncap.TaskBinding) error) error {
 	for range int(calls) {
 		_ = inspect(nil)
 	}
@@ -181,13 +206,13 @@ func (calls brokenGuard) WithCurrent(_ context.Context, inspect func(*admission.
 func TestAnOwnerThatBreaksTheCallbackFailsClosed(t *testing.T) {
 	for _, calls := range []brokenGuard{0, 2} {
 		actual := 0
-		requireFailure(t, admissionapi.New(calls).WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error { actual++; return nil }), "CHAT_ADMISSION_UNAVAILABLE")
+		requireFailure(t, admissionpeer.New(calls).WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error { actual++; return nil }), "CHAT_ADMISSION_UNAVAILABLE")
 		if actual > 1 {
 			t.Fatalf("consumer called %d times", actual)
 		}
 	}
 	refused := errors.New("consumer refused")
-	if err := admissionapi.New(brokenGuard(1)).WithCurrent(context.Background(), func(*admissionapi.TaskBinding) error { return refused }); err != refused {
+	if err := admissionpeer.New(brokenGuard(1)).WithCurrent(context.Background(), func(*admissionpeer.TaskBinding) error { return refused }); err != refused {
 		t.Fatal("the owner swallowed the refusal", err)
 	}
 }

@@ -16,7 +16,9 @@ const Command = "process-fence"
 
 // Refusal is a start that ended before the command ran. Reason is one of the
 // closed reasons below; it carries no path, argument or system message.
-type Refusal struct{ Reason string }
+type Refusal struct {
+	Reason string
+}
 
 func (r *Refusal) Error() string {
 	return "fence: refused: " + r.Reason

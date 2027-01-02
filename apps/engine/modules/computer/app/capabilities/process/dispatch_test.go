@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -104,7 +104,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			s, _, _, r, p := setup(t)
 			switch mode {
 			case "existing":
-				r.status = repo.Existing
+				r.status = repoport.Existing
 			case "publication-error":
 				r.err = errors.New("publish ACK lost")
 			case "crossed-receipt":
@@ -116,7 +116,10 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			case "filesystem-refused":
 				p.err = &domain.NativeFailure{FilesystemUnsupported: true}
 			case "filesystem-unknown":
-				p.err = &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}
+				p.err = &domain.NativeFailure{
+					Unknown:               true,
+					FilesystemUnsupported: true,
+				}
 			}
 			_, first := s.Dispatch(context.Background())
 			if first == nil {
@@ -148,7 +151,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 func TestRestartObservesExistingReservationOnly(t *testing.T) {
 	s, c, e, r, p := setup(t)
 	start(t, s)
-	r.status = repo.Existing
+	r.status = repoport.Existing
 	restarted, err := opened("operation", connectorScopeDouble(), e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)

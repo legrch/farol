@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -21,10 +21,13 @@ import (
 var filesystemCtx = context.Background()
 
 type filesystemMemory struct {
-	data                             []byte
-	uncertain, failBefore, failAfter bool
-	unreadable                       bool
-	reads, writes                    int
+	data       []byte
+	uncertain  bool
+	failBefore bool
+	failAfter  bool
+	unreadable bool
+	reads      int
+	writes     int
 	// publishing runs once, inside the next publication.
 	publishing func()
 }
@@ -68,33 +71,103 @@ func filesystemFixture(t *testing.T) (*Filesystem, *filesystemMemory) {
 	return j, m
 }
 func filesystemBinding(p task.Provider) task.Binding {
-	return task.Binding{Provider: p, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "selected-model", Effort: "high", ConfigDigest: "config"}
+	return task.Binding{
+		Provider:    p,
+		ProfileID:   "dev",
+		HostID:      "host",
+		ProjectID:   "project",
+		WorkspaceID: "writer",
+		Project: task.Root{
+			Path:               "/fixture/project",
+			Device:             "1",
+			Inode:              "2",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		Writer: task.Root{
+			Path:               "/fixture/writer",
+			Device:             "1",
+			Inode:              "3",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		ModelAlias:   "selected",
+		Model:        "selected-model",
+		Effort:       "high",
+		ConfigDigest: "config",
+	}
 }
 func filesystemCreate(t *testing.T, p task.Provider) (task.Intent, task.Task) {
-	i := task.Intent{OperationID: "create", TaskID: "task", Action: task.Create, Binding: filesystemBinding(p), Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, Digest: strings.Repeat("a", 64)}
-	return i, restored(t, task.Stored{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}})
+	i := task.Intent{
+		OperationID: "create",
+		TaskID:      "task",
+		Action:      task.Create,
+		Binding:     filesystemBinding(p),
+		Parent: task.Parent{
+			ThreadID: "parent",
+			TurnID:   "parent-turn",
+		},
+		Admission: task.AdmissionBinding{
+			OwnerID:       "owner",
+			SessionID:     "authority-session",
+			TaskID:        "task",
+			TaskEpoch:     1,
+			ParticipantID: "participant",
+			TurnID:        "farol-turn",
+		},
+		Digest: strings.Repeat("a", 64),
+	}
+	return i, restored(t, task.Stored{
+		ID:      i.TaskID,
+		Binding: i.Binding,
+		Parent:  i.Parent,
+		Admission: task.ExecutionAdmission{
+			Binding: i.Admission,
+			State:   task.AdmissionActive,
+		},
+		Run: task.Run{Lifecycle: task.Unknown},
+	})
 }
 func filesystemReference(p task.Provider, id string) task.Reference {
 	if p == task.Codex {
-		return task.Reference{ThreadID: "thread", TurnID: id}
+		return task.Reference{
+			ThreadID: "thread",
+			TurnID:   id,
+		}
 	}
-	return task.Reference{SessionID: "session", InvocationID: id}
+	return task.Reference{
+		SessionID:    "session",
+		InvocationID: id,
+	}
 }
 func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(t, p)
-	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
+	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	})
 	if err != nil || !a.Claimed {
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
+	if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+		OperationID: i.OperationID,
+		Lineage:     ref,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Task: next}); err != nil {
+	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: i.OperationID,
+		Receipt: task.Receipt{
+			State:     task.Known,
+			Reference: ref,
+			Lifecycle: task.Running,
+		},
+		Task: next,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -110,7 +183,10 @@ func filesystemComplete(t *testing.T, j *Filesystem) task.Task {
 	if next.Admission().State != task.AdmissionRevoked {
 		next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionClosed })
 	}
-	if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: next}); err != nil {
+	if err := j.Observe(filesystemCtx, repoport.ObserveParams{
+		Snapshot: *before,
+		Task:     next,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -126,7 +202,11 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			j, m := filesystemFixture(t)
 			i, next := filesystemCreate(t, task.Codex)
 			m.failBefore, m.failAfter = !after, after
-			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+				Intent:   i,
+				Revision: 0,
+				Prepared: next,
+			}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			op, err := j.Lookup(filesystemCtx, i.OperationID)
@@ -143,7 +223,11 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			m.failBefore, m.failAfter, m.uncertain = false, false, false
 			other := i
 			other.OperationID = "new-key"
-			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+				Intent:   other,
+				Revision: 0,
+				Prepared: next,
+			}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if m.writes != 1 {
@@ -205,26 +289,38 @@ func TestFilesystemLogicUnknownMarkerMissingAndClose(t *testing.T) {
 	}
 }
 
-type filesystemAuthority struct{ binding task.Binding }
+type filesystemAuthority struct {
+	binding task.Binding
+}
 
 func (a filesystemAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
 func (filesystemAuthority) Recheck(context.Context, task.Binding) error { return nil }
 
-type filesystemProvider struct{ ref task.Reference }
+type filesystemProvider struct {
+	ref task.Reference
+}
 
 func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true}, nil
 }
-func (p filesystemProvider) DispatchObserved(_ context.Context, _ client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
-	return task.Receipt{State: task.Known, Reference: p.ref, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: p.ref,
+		Lifecycle: task.Running,
+	}, nil
 }
-func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{Reference: p.ref, Lifecycle: task.Completed, Result: "final"}, nil
+func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+	return clientport.Observation{
+		Reference: p.ref,
+		Lifecycle: task.Completed,
+		Result:    "final",
+	}, nil
 }
 func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 	j, m := filesystemFixture(t)
@@ -263,8 +359,19 @@ func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 // The journal is held to the identity the profile qualified, not to the path
 // alone.
 func TestSelectedRootCarriesTheQualifiedIdentity(t *testing.T) {
-	got := selectedRoot(profile.Root{Path: "/fixture/task", ProfileID: "profile", Device: 1, Inode: 2, OwnerUID: 3})
-	if got != (FilesystemRoot{ProfileID: "profile", Path: "/fixture/task", Device: 1, Inode: 2}) {
+	got := selectedRoot(profile.Root{
+		Path:      "/fixture/task",
+		ProfileID: "profile",
+		Device:    1,
+		Inode:     2,
+		OwnerUID:  3,
+	})
+	if got != (FilesystemRoot{
+		ProfileID: "profile",
+		Path:      "/fixture/task",
+		Device:    1,
+		Inode:     2,
+	}) {
 		t.Fatal(got)
 	}
 	if j, err := OpenSelected(profile.Root{}); j != nil || err == nil {
@@ -318,7 +425,13 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }

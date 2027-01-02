@@ -3,7 +3,7 @@ package stop
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -29,8 +29,13 @@ func (o *Capability) Advance(
 	switch phase {
 	case journal.StopAcknowledged:
 		if closure == nil || plan != nil || settings != nil || cleanup != nil || o.connector == nil ||
-			o.connector.VerifyOriginalClose(ctx, capability.OriginalClose{ParentID: parentID, OperationID: closure.ClosureOperationID,
-				ReceiptDigest: closure.ClosureDigest, BackendGeneration: closure.BackendGeneration, RuntimeID: closure.RuntimeID}) != nil {
+			o.connector.VerifyOriginalClose(ctx, capabilityport.OriginalClose{
+				ParentID:          parentID,
+				OperationID:       closure.ClosureOperationID,
+				ReceiptDigest:     closure.ClosureDigest,
+				BackendGeneration: closure.BackendGeneration,
+				RuntimeID:         closure.RuntimeID,
+			}) != nil {
 			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		next.Closure = closure
@@ -54,9 +59,13 @@ func (o *Capability) Advance(
 		// connector closure, not a renderer boolean or a current idle status.
 		if closure != nil || plan != nil || settings != nil ||
 			entry.Closure == nil || o.connector == nil ||
-			o.connector.VerifyOriginalClose(ctx, capability.OriginalClose{ParentID: parentID,
-				OperationID: entry.Closure.ClosureOperationID, ReceiptDigest: entry.Closure.ClosureDigest,
-				BackendGeneration: entry.Closure.BackendGeneration, RuntimeID: entry.Closure.RuntimeID}) != nil {
+			o.connector.VerifyOriginalClose(ctx, capabilityport.OriginalClose{
+				ParentID:          parentID,
+				OperationID:       entry.Closure.ClosureOperationID,
+				ReceiptDigest:     entry.Closure.ClosureDigest,
+				BackendGeneration: entry.Closure.BackendGeneration,
+				RuntimeID:         entry.Closure.RuntimeID,
+			}) != nil {
 			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		if phase == journal.StopCleanupAcknowledged {

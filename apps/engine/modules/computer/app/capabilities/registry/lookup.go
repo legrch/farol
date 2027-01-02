@@ -10,7 +10,10 @@ import (
 
 func (a *attempt) diagnostic(ctx context.Context) *document.Object {
 	found := func(pairs ...document.Pair) *document.Object {
-		return a.answer(a.id, false, response.Verdict{Status: "ok", Data: document.New(pairs...)})
+		return a.answer(a.id, false, response.Verdict{
+			Status: "ok",
+			Data:   document.New(pairs...),
+		})
 	}
 	unavailable := found(pair("lookup", "unavailable"))
 	deps := a.registry.deps

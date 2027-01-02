@@ -16,21 +16,38 @@ const testBoot = "12345678-1234-1234-1234-123456789abc"
 
 func fixtureRequest() request {
 	token, _ := lifetimeToken(testBoot, 1_700_000_000, 123456)
-	return request{Action: "signal", PID: 123, UID: 501, Token: token, Signal: "SIGTERM",
-		Executable: "/fixture/Owner's Farol" + electronSuffix,
-		AppPath:    "/fixture/Owner's Farol/" + relativeAppPath, ProfilePath: "/fixture/Library/Application Support/Farol Dev"}
+	return request{
+		Action:      "signal",
+		PID:         123,
+		UID:         501,
+		Token:       token,
+		Signal:      "SIGTERM",
+		Executable:  "/fixture/Owner's Farol" + electronSuffix,
+		AppPath:     "/fixture/Owner's Farol/" + relativeAppPath,
+		ProfilePath: "/fixture/Library/Application Support/Farol Dev",
+	}
 }
 
 func requestJSON(q request) []byte {
-	data, _ := json.Marshal(map[string]any{"action": q.Action, "pid": q.PID,
-		"uid": q.UID, "token": q.Token, "signal": q.Signal,
-		"executable": q.Executable, "appPath": q.AppPath, "profilePath": q.ProfilePath})
+	data, _ := json.Marshal(map[string]any{
+		"action":      q.Action,
+		"pid":         q.PID,
+		"uid":         q.UID,
+		"token":       q.Token,
+		"signal":      q.Signal,
+		"executable":  q.Executable,
+		"appPath":     q.AppPath,
+		"profilePath": q.ProfilePath,
+	})
 	return data
 }
 
 func present(q request) response {
 	i := q.expected()
-	return response{Status: "present", identity: &i}
+	return response{
+		Status:   "present",
+		identity: &i,
+	}
 }
 
 func boolInt(value bool) int {
@@ -69,7 +86,10 @@ func (shortWriter) Write([]byte) (int, error) { return 0, io.ErrShortWrite }
 
 func TestCLI(t *testing.T) {
 	q := fixtureRequest()
-	noCall := ports{supported: true, inspect: func(int) response { t.Fatal("unexpected port call"); return response{} }}
+	noCall := ports{
+		supported: true,
+		inspect:   func(int) response { t.Fatal("unexpected port call"); return response{} },
+	}
 	for _, tc := range []struct {
 		args  []string
 		input io.Reader
@@ -88,7 +108,10 @@ func TestCLI(t *testing.T) {
 		t.Fatal("unsupported OS did not fail closed")
 	}
 	out.Reset()
-	p := ports{supported: true, inspect: func(int) response { return present(q) }}
+	p := ports{
+		supported: true,
+		inspect:   func(int) response { return present(q) },
+	}
 	if runCLI(nil, strings.NewReader(`{"action":"inspect","pid":123}`), &out, p) != 0 {
 		t.Fatal("inspect failed")
 	}
@@ -99,7 +122,10 @@ func TestCLI(t *testing.T) {
 	if runCLI(nil, strings.NewReader(`{"action":"inspect","pid":123}`), shortWriter{}, p) != 1 {
 		t.Fatal("ignored output failure")
 	}
-	for _, r := range []response{{Status: "absent"}, {Status: "unreadable", Reason: "INSPECTION_PERMISSION_DENIED"}, {Status: "sent"}, {Status: "refused"}, {Status: "unknown"}} {
+	for _, r := range []response{{Status: "absent"}, {
+		Status: "unreadable",
+		Reason: "INSPECTION_PERMISSION_DENIED",
+	}, {Status: "sent"}, {Status: "refused"}, {Status: "unknown"}} {
 		raw, _ := json.Marshal(r)
 		if bytes.Contains(raw, []byte("token")) || bytes.Contains(raw, []byte("uid")) {
 			t.Fatalf("leaked identity in non-present output: %s", raw)
@@ -110,8 +136,9 @@ func TestCLI(t *testing.T) {
 func TestNamedWriterExclusion(t *testing.T) {
 	q := fixtureRequest()
 	for _, fixture := range []struct {
-		raw            []byte
-		status, reason string
+		raw    []byte
+		status string
+		reason string
 	}{
 		{procArgs(q.Executable, "Farol Dev", ""), "refused", "COMMAND_MISMATCH"},
 		{procArgs("/other/writer"+electronSuffix, "Farol Dev", ""), "refused", "WRITER_EXECUTABLE_MISMATCH"},

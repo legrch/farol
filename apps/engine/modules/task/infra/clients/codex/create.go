@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Client) Create(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Create(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return refused("CODEX_TASK_UNAVAILABLE"), nil
@@ -61,8 +61,13 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
 	// From a first byte even a malformed/error/lost reply cannot attest no effect.
 	m, err := c.mutationRPC(ctx, "thread/start", map[string]any{
-		"projectId": i.Binding.ProjectID, "cwd": i.Binding.Writer.Path, "ephemeral": false, "model": i.Binding.Model,
-		"sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy, "allowProviderModelFallback": false,
+		"projectId":                  i.Binding.ProjectID,
+		"cwd":                        i.Binding.Writer.Path,
+		"ephemeral":                  false,
+		"model":                      i.Binding.Model,
+		"sandbox":                    c.selection.Sandbox,
+		"approvalPolicy":             c.selection.ApprovalPolicy,
+		"allowProviderModelFallback": false,
 	}, i, qualified)
 	if err != nil {
 		return c.unanswered(err, i, ref)
@@ -94,7 +99,11 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if err := c.current(ctx, qualified.epoch); err != nil {
 		return uncertain()
 	}
-	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: ref,
+		Lifecycle: task.Running,
+	}, nil
 }
 
 // checkedThread verifies the project and execution settings returned by start and resume.

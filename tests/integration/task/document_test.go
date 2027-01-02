@@ -16,22 +16,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	computersettingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	tasksettingspeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -88,7 +88,7 @@ func checkedDocument(t *testing.T) *document.Object {
 
 // writtenRoot is a private directory and a composed ingress of the computer the
 // documents name, over a real access Store.
-func writtenRoot(t *testing.T) (*ComputerIngress, *access.Repo, func(string) string, *chatComputerFixture) {
+func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Repo, func(string) string, *chatComputerFixture) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -101,29 +101,49 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *access.Repo, func(string) str
 		}
 		return path
 	}
-	store, err := access.Create(directory("computer"), access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", ComputerID: writtenComputer}, access.Clock{})
+	store, err := accessrepo.Create(directory("computer"), accessrepo.Binding{
+		ProfileID:  "profile",
+		OwnerID:    "owner-desktop",
+		ComputerID: writtenComputer,
+	}, accessrepo.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	chat := newChatComputerFixture(t)
-	ingress := withClaims(&ComputerIngress{store: store, native: &computerWorkspaceFixture{}, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner-desktop", computerID: writtenComputer, taskCurrentSource: container.TaskCurrentSource()})
+	ingress := withClaims(&ComputerIngress{
+		store:  store,
+		native: &computerWorkspaceFixture{},
+		peer: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+		ownerID:           "owner-desktop",
+		computerID:        writtenComputer,
+		taskCurrentSource: container.TaskCurrentSource(),
+	})
 	ingress.attachChat(t, chat.service)
 	return ingress, store, directory, chat
 }
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = reservation.New(reservation.Deps{Starts: idleConnector{}})
+var unconnected = reservationcap.New(reservationcap.Deps{Starts: idleConnector{}})
 
-type idleConnector struct{ capability.AuthorityStarts }
+type idleConnector struct {
+	capabilityport.AuthorityStarts
+}
 
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
-func taskReaders() settingspeer.Client {
-	rules := policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
-	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, rules, settingsclient.JSONComparator{}))
-	return settingspeer.New(current)
+func taskReaders() computersettingspeer.Client {
+	rules := policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
+	current := tasksettingspeer.New(settingssvc.New(settingsclient.JSONDecoder{}, rules, settingsclient.JSONComparator{}))
+	return computersettingspeer.New(current)
 }
 
 // A narrowing is written and never read back. Until the file is read again no
@@ -139,11 +159,23 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := &unreadable{Repo: opened}
-	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := files.Save(repoport.SaveParams{
+		Document: checkedDocument(t),
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	tasks := taskReaders()
-	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{
+		BuildID:     readBuildID,
+		Documents:   files,
+		History:     store,
+		Tasks:       tasks,
+		NewID:       func() string { return writtenComputer },
+		Delivery:    true,
+		WithTimeout: context.WithTimeout,
+		Publication: unconnected.HoldPublication,
+	})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -157,7 +189,10 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	operations := 0
 	publish := func() (status string) {
 		operations++
-		out, err := methods["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: fmt.Sprintf("publish-%d", operations), Body: json.RawMessage(`{}`)})
+		out, err := methods["computer.settings.document.publish"].Handle(ctx, envelope.Request{
+			OperationID: fmt.Sprintf("publish-%d", operations),
+			Body:        json.RawMessage(`{}`),
+		})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -170,7 +205,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	window := func() wire.SettingsDocumentState { return shownState(t, methods) }
 	excluded := func() []string {
 		var paths []string
-		if err := store.WithOwnerApproval(ctx, func(_ access.Status, approval *authority.Approval) error {
+		if err := store.WithOwnerApproval(ctx, func(_ accessrepo.Status, approval *authority.Approval) error {
 			for _, e := range approval.ExcludedPaths {
 				paths = append(paths, e.Path)
 			}
@@ -184,7 +219,13 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	read := func(receipt wire.ComputerAuthorityPublication) error {
 		reads++
 		id := fmt.Sprint(reads)
-		_, err := ingress.Admit(ctx, "read-"+id, readIntentAdmission{Publication: receipt, SessionId: "session-" + id, TaskId: "task-" + id, TurnId: "turn-" + id, WorkspaceIds: []string{writtenFolder}})
+		_, err := ingress.Admit(ctx, "read-"+id, readIntentAdmission{
+			Publication:  receipt,
+			SessionId:    "session-" + id,
+			TaskId:       "task-" + id,
+			TurnId:       "turn-" + id,
+			WorkspaceIds: []string{writtenFolder},
+		})
 		return err
 	}
 	if publish() != "done" {
@@ -198,8 +239,11 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrowing, err := request.Owned(authority.Change{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
-		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)}, "")
+	narrowing, err := request.Owned(authority.Change{
+		Kind:  "exclude",
+		Now:   "2026-10-04T09:00:00.000Z",
+		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`),
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,11 +301,23 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := files.Save(repoport.SaveParams{
+		Document: checkedDocument(t),
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	tasks := taskReaders()
-	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{
+		BuildID:     readBuildID,
+		Documents:   files,
+		History:     store,
+		Tasks:       tasks,
+		NewID:       func() string { return writtenComputer },
+		Delivery:    true,
+		WithTimeout: context.WithTimeout,
+		Publication: unconnected.HoldPublication,
+	})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -271,7 +327,10 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	}
 	methods := settingsMethods(t, writer, invocation.Claims())
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
-		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
+		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{
+			OperationID: operation,
+			Body:        body,
+		})
 		var answer wire.SettingsDocumentAnswer
 		if err != nil || out == nil || out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil {
 			t.Error(method, out, err)
@@ -298,8 +357,14 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
+	host := connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: 1,
+	}
+	guard := publicationcap.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
 		return current
@@ -309,7 +374,13 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal("served before the removal", err)
 	}
 	admit := func(turn string, receipt wire.ComputerAuthorityPublication) error {
-		_, err := ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{writtenFolder}})
+		_, err := ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{
+			Publication:  receipt,
+			SessionId:    "session-" + turn,
+			TaskId:       "task-" + turn,
+			TurnId:       turn,
+			WorkspaceIds: []string{writtenFolder},
+		})
 		return err
 	}
 
@@ -320,7 +391,11 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	removal, err := request.Owned(authority.Change{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)}, "")
+	removal, err := request.Owned(authority.Change{
+		Kind:  "remove",
+		Now:   "2026-10-04T09:00:00.000Z",
+		Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`),
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

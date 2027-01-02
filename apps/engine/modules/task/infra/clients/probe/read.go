@@ -23,10 +23,14 @@ const maximumSchema = 4 << 20
 // stamp is a file as it was read: a write, a rename or a change of its rights
 // moves one of these.
 type stamp struct {
-	device, inode, links uint64
-	size                 int64
-	mode, owner          uint32
-	modified, changed    unix.Timespec
+	device   uint64
+	inode    uint64
+	links    uint64
+	size     int64
+	mode     uint32
+	owner    uint32
+	modified unix.Timespec
+	changed  unix.Timespec
 }
 
 func stampOf(s unix.Stat_t) stamp {
@@ -35,8 +39,9 @@ func stampOf(s unix.Stat_t) stamp {
 
 // pinned is the executable a name leads to and the digest of its bytes.
 type pinned struct {
-	path, sha256 string
-	stamp        stamp
+	path   string
+	sha256 string
+	stamp  stamp
 }
 
 // stands reports that the canonical name still leads to the file that was read,
@@ -78,7 +83,11 @@ func pin(ctx context.Context, name string) (pinned, error) {
 	if unix.Lstat(canonical, &after) != nil || stampOf(after) != stampOf(opened) {
 		return pinned{}, unsafe
 	}
-	return pinned{path: canonical, sha256: digest, stamp: stampOf(opened)}, nil
+	return pinned{
+		path:   canonical,
+		sha256: digest,
+		stamp:  stampOf(opened),
+	}, nil
 }
 
 var errUnmeasured = errors.New("executable was not measured")
@@ -88,8 +97,13 @@ func measure(ctx context.Context, f *os.File) (opened unix.Stat_t, digest string
 	if unix.Fstat(int(f.Fd()), &opened) != nil {
 		return opened, "", errUnmeasured
 	}
-	if codex.Admit(codex.Facts{Regular: opened.Mode&unix.S_IFMT == unix.S_IFREG, Owner: opened.Uid, Effective: uint32(os.Geteuid()),
-		Permissions: uint32(opened.Mode) & 0o777, Size: opened.Size}) != "" || opened.Mode&0o111 == 0 {
+	if codex.Admit(codex.Facts{
+		Regular:     opened.Mode&unix.S_IFMT == unix.S_IFREG,
+		Owner:       opened.Uid,
+		Effective:   uint32(os.Geteuid()),
+		Permissions: uint32(opened.Mode) & 0o777,
+		Size:        opened.Size,
+	}) != "" || opened.Mode&0o111 == 0 {
 		return opened, "", errUnmeasured
 	}
 	sum, buffer, read := sha256.New(), make([]byte, 1<<20), int64(0)
@@ -148,6 +162,9 @@ func within(root string) source {
 		if json.Unmarshal(raw, &value) != nil || record(value) == nil {
 			return file{}, refuse(codex.SchemaInvalid)
 		}
-		return file{bytes: raw, value: record(value)}, nil
+		return file{
+			bytes: raw,
+			value: record(value),
+		}, nil
 	}
 }

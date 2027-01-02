@@ -9,12 +9,15 @@ import (
 
 // EditCommand is one edit of the owner's: a new label or a new pin.
 type EditCommand struct {
-	ID, TurnID string
-	Label      *string
-	Pinned     *bool
+	ID     string
+	TurnID string
+	Label  *string
+	Pinned *bool
 }
 
-type EditResult struct{ Change }
+type EditResult struct {
+	Change
+}
 
 // Edit renames or pins a task. A pin can reorder the tasks, which only a read of
 // the whole state shows.

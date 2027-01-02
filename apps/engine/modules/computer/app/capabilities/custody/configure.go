@@ -5,20 +5,20 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-var _ capability.ConnectionKeys = (*Capability)(nil)
+var _ capabilityport.ConnectionKeys = (*Capability)(nil)
 
 // Configure makes the key change of saving and connecting, whose caller holds
 // the reservation and the slot: the change asks for neither. Once the fence is
 // begun it runs to its end whatever becomes of the caller.
-func (c *Capability) Configure(ctx context.Context, change capability.KeyChange) capability.KeyAnswer {
+func (c *Capability) Configure(ctx context.Context, change capabilityport.KeyChange) capabilityport.KeyAnswer {
 	ctx = context.WithoutCancel(ctx)
 	// Input is refused before anything is asked, as the desktop parses it first.
 	if !connector.ValidTunnelID(change.TunnelID) || change.Key != nil && !change.Key.Valid() {
@@ -32,7 +32,7 @@ func (c *Capability) Configure(ctx context.Context, change capability.KeyChange)
 // configure is the change both callers make, under the reservation and the gate.
 // binding is nil where the caller bound none, and named says that the request
 // says which recovery it settles, or that it settles none.
-func (c *Capability) configure(ctx context.Context, binding *connector.KeyBinding, named bool, recovery *connector.KeyRecovery, tunnelID string, key *connector.Secret) capability.KeyAnswer {
+func (c *Capability) configure(ctx context.Context, binding *connector.KeyBinding, named bool, recovery *connector.KeyRecovery, tunnelID string, key *connector.Secret) capabilityport.KeyAnswer {
 	held, left := c.owned(ctx), (*retained)(nil)
 	// Only a key that names the fence may take over one nobody retained.
 	if held == nil && key != nil && named && recovery != nil {
@@ -85,7 +85,10 @@ func (c *Capability) configure(ctx context.Context, binding *connector.KeyBindin
 			if released.Document == nil {
 				return c.unknown(ctx, codeCredential)
 			}
-			binding = &connector.KeyBinding{ComputerID: binding.ComputerID, Revision: released.Document.Count("revision")}
+			binding = &connector.KeyBinding{
+				ComputerID: binding.ComputerID,
+				Revision:   released.Document.Count("revision"),
+			}
 		}
 	}
 	if key == nil {
@@ -100,7 +103,7 @@ func (c *Capability) absent(ctx context.Context, state connector.Process) bool {
 }
 
 // retunnel saves the tunnel beside the key that is already there.
-func (c *Capability) retunnel(ctx context.Context, tunnelID string) capability.KeyAnswer {
+func (c *Capability) retunnel(ctx context.Context, tunnelID string) capabilityport.KeyAnswer {
 	stored, err := c.deps.Keys.Stored()
 	if err != nil {
 		return c.refused(ctx, codeStore)
@@ -121,7 +124,7 @@ func (c *Capability) retunnel(ctx context.Context, tunnelID string) capability.K
 // fence before the file can be replaced: a failure that the file's own bytes do
 // not settle is an uncertain effect, not a known refusal or permission to submit
 // the key again.
-func (c *Capability) replace(ctx context.Context, tunnelID string, key connector.Secret, binding *connector.KeyBinding) capability.KeyAnswer {
+func (c *Capability) replace(ctx context.Context, tunnelID string, key connector.Secret, binding *connector.KeyBinding) capabilityport.KeyAnswer {
 	before := c.deps.Records.Current(ctx)
 	begun := c.deps.Records.Record(ctx, request.KeyBegun(binding))
 	if begun.Status != connector.RecordDone {
@@ -139,7 +142,7 @@ func (c *Capability) replace(ctx context.Context, tunnelID string, key connector
 	}
 	generation, revision := begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
 	switch err := c.deps.Keys.Store(key); {
-	case errors.Is(err, repo.CredentialKept):
+	case errors.Is(err, repoport.CredentialKept):
 		// Only a failure over which the file provably holds the old key leaves
 		// that key in place.
 		if released := c.release(ctx, generation, revision); released.Status != connector.RecordDone {
@@ -149,11 +152,17 @@ func (c *Capability) replace(ctx context.Context, tunnelID string, key connector
 	case err != nil:
 		return c.unknown(ctx, codeCredential)
 	}
-	return c.settle(ctx, retained{generation: generation, revision: revision, complete: true, digest: key.Digest(), tunnelID: tunnelID})
+	return c.settle(ctx, retained{
+		generation: generation,
+		revision:   revision,
+		complete:   true,
+		digest:     key.Digest(),
+		tunnelID:   tunnelID,
+	})
 }
 
 // settle completes the fence over a stored key, which is retained until then.
-func (c *Capability) settle(ctx context.Context, stored retained) capability.KeyAnswer {
+func (c *Capability) settle(ctx context.Context, stored retained) capabilityport.KeyAnswer {
 	c.retain(&stored)
 	completed := c.deps.Records.Record(ctx, request.KeyCompleted(stored.tunnelID, stored.generation, stored.revision))
 	if completed.Status == connector.RecordDone || completed.SourceChanged {

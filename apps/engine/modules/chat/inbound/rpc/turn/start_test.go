@@ -17,16 +17,16 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	consentcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
+	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -35,9 +35,28 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	ctx := context.Background()
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "ordinary-start")
-	wantSelection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: strings.Repeat("c", 64), ModelId: "controlled-model", Effort: "low", Mode: "standard"}
-	wantResolution := wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: wantSelection, ConfigSHA256: "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e", TranslationId: "configured"}
-	if started.Selection != wantSelection || started.Resolution != wantResolution || started.Required != (wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}) {
+	wantSelection := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: strings.Repeat("c", 64),
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
+	wantResolution := wire.BrowserResolution{
+		RequestedAlias:    "chatgpt",
+		RequestedExecutor: "browser",
+		RequestedEffort:   "low",
+		RequestedMode:     "standard",
+		Resolved:          wantSelection,
+		ConfigSHA256:      "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e",
+		TranslationId:     "configured",
+	}
+	if started.Selection != wantSelection || started.Resolution != wantResolution || started.Required != (wire.BrowserRequiredControls{
+		Model:  true,
+		Effort: true,
+		Mode:   true,
+	}) {
 		t.Fatal("start did not capture existing Go resolution and approved principal", started)
 	}
 	b := started.Handle.Binding
@@ -144,7 +163,10 @@ func TestChatStartResolvesConfiguredAliasAndEffortTranslation(t *testing.T) {
 	in.Policy.Harnesses[0].DefaultModel = alias
 	in.Policy.Harnesses[0].Models[0].Alias = alias
 	in.Requested.Model, in.Requested.Effort = &alias, &effort
-	in.Profiles[0].Efforts = append(in.Profiles[0].Efforts, wire.ChatModelEffort{Requested: effort, Resolved: "low"})
+	in.Profiles[0].Efforts = append(in.Profiles[0].Efforts, wire.ChatModelEffort{
+		Requested: effort,
+		Resolved:  "low",
+	})
 	out, err := f.start(context.Background(), "translated-start", in)
 	// Independent canonical bytes for this explicit injected policy fixture.
 	digest := sha256.Sum256([]byte(`["farol-task-policy/1","browser",[["browser","ordinary",[["ordinary","controlled-model","low"]]]]]`))
@@ -419,7 +441,10 @@ func TestChatStartCancellationPointsKeepTheirOrderAndClassification(t *testing.T
 			t.Fatal("start never completed")
 		}
 		f := newChatStartFixture(t)
-		out, err := f.callContext(&countdownContext{Context: context.Background(), left: n}, t, "chat.conversation.start", "sweep", chatStartInput())
+		out, err := f.callContext(&countdownContext{
+			Context: context.Background(),
+			left:    n,
+		}, t, "chat.conversation.start", "sweep", chatStartInput())
 		if err == nil && out != nil && out.Status == "ok" {
 			break
 		}
@@ -555,8 +580,8 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 }
 
 type unansweredStart struct {
-	capability.ModelResolver
-	capability.AccountOwners
+	capabilityport.ModelResolver
+	capabilityport.AccountOwners
 	step string
 }
 
@@ -566,15 +591,18 @@ func (u unansweredStart) Resolve(policy selection.TaskPolicy, request selection.
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (capability.AccountOwner, error) {
+func (u unansweredStart) Open(scope account.Scope, clock clientport.AccountClock) (capabilityport.AccountOwner, error) {
 	return nil, nil
 }
 
 // Nothing was admitted, so the desktop must not be told the outcome is unknown.
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
-		ports := unansweredStart{ModelResolver: selectioncap.New(), step: step}
-		f := newChatStartFixture(t, func(d *turn.Deps) { d.Resolver, d.Owners = ports, ports })
+		ports := unansweredStart{
+			ModelResolver: selectioncap.New(),
+			step:          step,
+		}
+		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
@@ -588,18 +616,20 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 // otherConsent is a start whose capture is not the one the adapter's consent
 // makes.
 type otherConsent struct {
-	turn.Consent
-	captured capability.CapturedModel
+	turncap.Consent
+	captured capabilityport.CapturedModel
 }
 
-func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (o otherConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	return o.captured, nil
 }
 
 // nilConsent answers the typed nil of the consent's own capture.
-type nilConsent struct{ turn.Consent }
+type nilConsent struct {
+	turncap.Consent
+}
 
-func (n nilConsent) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (n nilConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	captured, err := n.Consent.Capture(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -608,11 +638,11 @@ func (n nilConsent) Capture(ctx context.Context, cmd capability.CaptureModelComm
 }
 
 func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
-	for name, other := range map[string]func(turn.Consent) turn.Consent{
-		"foreign":   func(c turn.Consent) turn.Consent { return otherConsent{c, "another capability"} },
-		"typed nil": func(c turn.Consent) turn.Consent { return nilConsent{c} },
+	for name, other := range map[string]func(turncap.Consent) turncap.Consent{
+		"foreign":   func(c turncap.Consent) turncap.Consent { return otherConsent{c, "another capability"} },
+		"typed nil": func(c turncap.Consent) turncap.Consent { return nilConsent{c} },
 	} {
-		f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = other(d.Consent) })
+		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = other(d.Consent) })
 		out, err := f.start(context.Background(), "other-capture", chatStartInput())
 		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
@@ -622,14 +652,16 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 
 // silentConsent answers a binding with neither a guard nor an error, which the
 // consent capability never does.
-type silentConsent struct{ turn.Consent }
+type silentConsent struct {
+	turncap.Consent
+}
 
-func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGuard, error) {
+func (silentConsent) Bind(capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
 	return nil, nil
 }
 
 func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = silentConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = silentConsent{d.Consent} })
 	out, err := f.start(context.Background(), "silent-binder", chatStartInput())
 	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal("a conversation was admitted without a guard", out, err, len(f.records.entries))
@@ -637,14 +669,16 @@ func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
 }
 
 // speechlessConsent makes no capture.
-type speechlessConsent struct{ turn.Consent }
+type speechlessConsent struct {
+	turncap.Consent
+}
 
-func (speechlessConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (speechlessConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	return nil, errors.New("chat_model_capture_invalid")
 }
 
 func TestChatStartWithoutACaptureIsRefusedBeforeAdmission(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = speechlessConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = speechlessConsent{d.Consent} })
 	out, err := f.call(t, "chat.conversation.start", "no-consent", chatStartInput())
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)
@@ -677,7 +711,10 @@ func TestChatStartCapacityRefusalLeavesNoState(t *testing.T) {
 // A lost journal outcome is not a refusal: a turn that may exist stays
 // reachable, and one that was never registered is not.
 func TestChatStartUnknownAdmissionKeepsItsRegisteredHandle(t *testing.T) {
-	for lost, registered := range map[string]int{"admit": 0, "enqueue": 1} {
+	for lost, registered := range map[string]int{
+		"admit":   0,
+		"enqueue": 1,
+	} {
 		t.Run(lost, func(t *testing.T) {
 			f := newChatStartFixture(t)
 			f.records.fail = lost
@@ -776,7 +813,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	principal, chat := &heldGate{}, &waitingGate{}
-	f := newChatStartFixtureGate(t, ctx, chat, func(d *turn.Deps) {
+	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Deps) {
 		d.Owners = approvalcap.Owners{Gate: func() owner.Gate { return principal }}
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
@@ -807,21 +844,24 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture selection.Capture, approved account.Approval, observed approval.AccountObservation, now uint64) (client.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture selection.Capture, approved account.Approval, observed approval.AccountObservation, now uint64) (clientport.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
 	}
-	return model.Client{}.Correlate(capture, approved, observed, now)
+	return modelclient.Client{}.Correlate(capture, approved, observed, now)
 }
 
 // The start hands the captured model to the guard, and a follow-up turn keeps
 // that guard.
 func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
-	for running, sends := range map[string]int{"first": 0, "follow": 1} {
+	for running, sends := range map[string]int{
+		"first":  0,
+		"follow": 1,
+	} {
 		t.Run(running, func(t *testing.T) {
 			models := &refusingModels{}
-			f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = consent.New(models) })
+			f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = consentcap.New(models) })
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
 			if running == "follow" {
@@ -908,15 +948,60 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 // own resolution says it resolved.
 func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
 	capture := selection.Capture{
-		Selection:  selection.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
-		Resolution: selection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
-		Required:   selection.RequiredControls{Model: true, Mode: true},
+		Selection: selection.Selection{
+			Provider:         "provider",
+			Alias:            "alias",
+			AccountID:        "account",
+			ModelID:          "model",
+			Effort:           "effort",
+			Mode:             "mode",
+			ToolsEnabled:     true,
+			ConnectorID:      "connector",
+			ConnectorGrantID: "grant",
+		},
+		Resolution: selection.ModelResolution{
+			RequestedAlias:    "requested-alias",
+			RequestedExecutor: "executor",
+			RequestedEffort:   "requested-effort",
+			RequestedMode:     "requested-mode",
+			ConfigSHA256:      "config",
+			TranslationID:     "translation",
+		},
+		Required: selection.RequiredControls{
+			Model: true,
+			Mode:  true,
+		},
 	}
 	running := &chatv1.TurnHandle{HandleId: "handle"}
-	want := &chatv1.TurnSelection{Provider: "provider", Alias: "alias", AccountId: "account", ModelId: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorId: "connector", ConnectorGrantId: "grant"}
+	want := &chatv1.TurnSelection{
+		Provider:         "provider",
+		Alias:            "alias",
+		AccountId:        "account",
+		ModelId:          "model",
+		Effort:           "effort",
+		Mode:             "mode",
+		ToolsEnabled:     true,
+		ConnectorId:      "connector",
+		ConnectorGrantId: "grant",
+	}
 	got := Started(running, capture)
-	if !proto.Equal(got, &chatv1.TurnStarted{Handle: running, Selection: want, Required: &chatv1.TurnControls{Model: true, Mode: true},
-		Resolution: &chatv1.TurnResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", Resolved: want, ConfigSha256: "config", TranslationId: "translation"}}) {
+	if !proto.Equal(got, &chatv1.TurnStarted{
+		Handle:    running,
+		Selection: want,
+		Required: &chatv1.TurnControls{
+			Model: true,
+			Mode:  true,
+		},
+		Resolution: &chatv1.TurnResolution{
+			RequestedAlias:    "requested-alias",
+			RequestedExecutor: "executor",
+			RequestedEffort:   "requested-effort",
+			RequestedMode:     "requested-mode",
+			Resolved:          want,
+			ConfigSha256:      "config",
+			TranslationId:     "translation",
+		},
+	}) {
 		t.Fatal(got)
 	}
 }

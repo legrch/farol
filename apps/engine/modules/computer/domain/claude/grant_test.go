@@ -50,7 +50,11 @@ func TestGrantValid(t *testing.T) {
 }
 
 func TestSameIgnoresOnlyGeneration(t *testing.T) {
-	g := Grant{Generation: 1, Folders: []Folder{{firstID, authority.ReadAccess}}, Commands: authority.NoCommands}
+	g := Grant{
+		Generation: 1,
+		Folders:    []Folder{{firstID, authority.ReadAccess}},
+		Commands:   authority.NoCommands,
+	}
 	next := g
 	next.Folders = slices.Clone(g.Folders)
 	next.Generation++

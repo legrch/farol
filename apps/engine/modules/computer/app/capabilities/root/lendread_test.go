@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 )
 
 func TestLendReadAdmitsOnTheRouteOfTheSlot(t *testing.T) {
 	refusal := errors.New("refused")
-	parts := &Parts[methods]{Route: &execution.Capability{BeforeAdmission: func(context.Context) error { return refusal }}}
+	parts := &Parts[methods]{Route: &executioncap.Capability{BeforeAdmission: func(context.Context) error { return refusal }}}
 	if _, held, err := parts.LendRead(context.Background()); held != nil || err != refusal {
 		t.Fatal(err)
 	}

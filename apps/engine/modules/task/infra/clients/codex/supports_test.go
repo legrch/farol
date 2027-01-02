@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -25,7 +25,7 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 		follow := followupDispatch(c.selection, "continue")
 		message := followupDispatch(c.selection, "steer")
 		message.Intent.Action = task.Message
-		for _, request := range []client.Dispatch{create, follow, message} {
+		for _, request := range []clientport.Dispatch{create, follow, message} {
 			r, _ := c.Dispatch(ctx, request, func(task.Reference) error { t.Fatal("unexpected progress"); return nil })
 			if r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || f.launches.Load() != 0 || f.checks.Load() != 0 {
 				t.Fatal(sandbox, request.Intent.Action, r, f.launches.Load(), f.checks.Load())
@@ -35,7 +35,10 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 }
 
 func TestSupportsNamesEachFailedCheck(t *testing.T) {
-	for _, tc := range []struct{ stage, code string }{
+	for _, tc := range []struct {
+		stage string
+		code  string
+	}{
 		{"identity", "CODEX_SELECTION_CHANGED"},
 		{"connection", "CODEX_CONNECTION_UNAVAILABLE"},
 		{"model/list", "CODEX_MODELS_UNREADABLE"},

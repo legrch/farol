@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // settle stores progress and the verdict under the lifetime's turnstile.
 // A read can reconnect. A failed journal write must never be repeated.
-func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (*repo.Snapshot, bool, error) {
+func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGrant, before *repoport.Snapshot) (*repoport.Snapshot, bool, error) {
 	op, err := c.Operation(ctx, grant, before.Pending)
 	if err != nil {
 		return nil, false, err
@@ -26,9 +26,15 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 	}
 	var storeErr error
 	var running bool
-	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: op.Intent.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
+	err = c.d.Lifetime.Read(ctx, capabilityport.HandoffScope{
+		Grant: grant,
+		Turn:  op.Intent.Admission.Current(),
+	}, func(ctx context.Context, turn capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
 		record := func(at task.Reference) error {
-			storeErr = route.Progress(context.WithoutCancel(ctx), repo.ProgressParams{OperationID: op.Intent.OperationID, Lineage: at})
+			storeErr = route.Progress(context.WithoutCancel(ctx), repoport.ProgressParams{
+				OperationID: op.Intent.OperationID,
+				Lineage:     at,
+			})
 			if storeErr == nil {
 				op.Lineage = at
 			}
@@ -46,7 +52,11 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 		if err != nil {
 			return err
 		}
-		storeErr = route.Finish(context.WithoutCancel(ctx), repo.FinishParams{OperationID: op.Intent.OperationID, Receipt: receipt, Task: next})
+		storeErr = route.Finish(context.WithoutCancel(ctx), repoport.FinishParams{
+			OperationID: op.Intent.OperationID,
+			Receipt:     receipt,
+			Task:        next,
+		})
 		return nil
 	})
 	if storeErr != nil {
@@ -61,11 +71,16 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 
 // learn reads what became of a lost answer. Running says that a message or a stop
 // stays unknown because its turn was just seen to run.
-func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.OperationRecord, record func(task.Reference) error) (receipt task.Receipt, running bool, err error) {
+func learn(ctx context.Context, turn capabilityport.HandoffTurn, binding task.Binding, op *repoport.OperationRecord, record func(task.Reference) error) (receipt task.Receipt, running bool, err error) {
 	unknown := task.Receipt{State: task.Uncertain}
 	i, at := op.Intent, op.Lineage
 	if i.Action == task.Message || i.Action == task.Cancel {
-		taken := task.Receipt{State: task.Known, Reference: i.Expected, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}
+		taken := task.Receipt{
+			State:           task.Known,
+			Reference:       i.Expected,
+			Lifecycle:       task.Running,
+			CancelRequested: i.Action == task.Cancel,
+		}
 		if at == i.Expected {
 			return taken, false, nil // Recorded only once Codex had taken it.
 		}
@@ -98,7 +113,10 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			return taken, false, nil
 		}
 		// Codex may have taken a stop too, and the turn have ended before it acted.
-		return task.Receipt{State: task.Rejected, Code: task.NeverKnown}, false, nil
+		return task.Receipt{
+			State: task.Rejected,
+			Code:  task.NeverKnown,
+		}, false, nil
 	}
 	if !at.Complete(task.Codex) {
 		if i.Action == task.Continue {
@@ -122,5 +140,10 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 	if err != nil {
 		return unknown, false, err
 	}
-	return task.Receipt{State: task.Known, Reference: at, Lifecycle: seen.Lifecycle, Result: seen.Result}, false, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: at,
+		Lifecycle: seen.Lifecycle,
+		Result:    seen.Result,
+	}, false, nil
 }

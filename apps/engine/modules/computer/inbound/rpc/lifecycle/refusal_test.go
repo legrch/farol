@@ -13,8 +13,9 @@ import (
 func TestARefusalKeepsItsStatusAndCode(t *testing.T) {
 	disk := errors.New("disk")
 	for _, row := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{domain.ErrLifecycleUnjoined, "refused", "COMPUTER_MCP_MEMBER_UNJOINED"},
 		{domain.ErrLifecycleStopping, "refused", "COMPUTER_MCP_STOPPING"},

@@ -7,17 +7,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func drained(t *testing.T, s *Capability, ctx context.Context) capability.ConnectionAnswer {
+func drained(t *testing.T, s *Capability, ctx context.Context) capabilityport.ConnectionAnswer {
 	t.Helper()
 	return s.Drain(ctx)
 }
 
 // heeding is a lifecycle which a cancelled caller does not reach.
-type heeding struct{ *world }
+type heeding struct {
+	*world
+}
 
 func (h heeding) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	if err := ctx.Err(); err != nil {
@@ -47,7 +49,7 @@ func TestADrainIsTheConfirmedStopUnderTheCallersHolds(t *testing.T) {
 func TestAnAttemptOnItsWayToRefusalDoesNotRefuseTheDrain(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.running, w.reserved = true, true
-	var outcome capability.ConnectionAnswer
+	var outcome capabilityport.ConnectionAnswer
 	w.hooks["hold"] = func() {
 		w.claimed = true
 		outcome = drained(t, s, context.Background())
@@ -125,7 +127,7 @@ func TestTheResumeIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatalf("%+v", state)
 	}
 	w.claimed = true
-	if answer := s.Start(ctx, capability.ConnectionStart{}); answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" {
+	if answer := s.Start(ctx, capabilityport.ConnectionStart{}); answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" {
 		t.Fatal(answer)
 	}
 	w.claimed = false

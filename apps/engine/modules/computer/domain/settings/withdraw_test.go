@@ -22,7 +22,11 @@ func TestWithdrawNeverDropsAnUnknownConnectorState(t *testing.T) {
 			t.Error(connector, d, err)
 		}
 	}
-	for runtime, drops := range map[Runtime]bool{NoRuntime: false, RuntimeReady: true, RuntimeUnreachable: true} {
+	for runtime, drops := range map[Runtime]bool{
+		NoRuntime:          false,
+		RuntimeReady:       true,
+		RuntimeUnreachable: true,
+	} {
 		d, err := Withdraw(state, observed, ConnectorRuntime{Runtime: runtime})
 		if err != nil || d.DropRuntime != drops || d.Revision == nil {
 			t.Error(runtime, d, err)

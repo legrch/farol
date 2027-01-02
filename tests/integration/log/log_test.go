@@ -19,7 +19,7 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 )
@@ -78,16 +78,26 @@ func cases(t *testing.T) []recorded {
 func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repo) {
 	t.Helper()
 	repository := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
-	return auditcap.New(auditcap.Deps{Repository: repository, Clock: now, Limits: audit.Kept,
-		Generation: "generation", Gate: &sync.Mutex{}}), repository
+	return auditcap.New(auditcap.Deps{
+		Repository: repository,
+		Clock:      now,
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	}), repository
 }
 
 // same compares what the log holds with the recorded rows.
 func same(t *testing.T, repository *auditrepo.Repo, want []row) {
 	t.Helper()
 	var written []row
-	for _, entry := range repository.Read(repo.ReadParams{Labels: nil}).Entries {
-		found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
+	for _, entry := range repository.Read(repoport.ReadParams{Labels: nil}).Entries {
+		found := row{
+			Source:  entry.Source,
+			Kind:    entry.Kind,
+			Outcome: entry.Outcome,
+			Code:    entry.Code,
+		}
 		if entry.Lifecycle != nil {
 			found.Phase = &entry.Lifecycle.Phase
 		}
@@ -140,7 +150,7 @@ type counted struct {
 	reads int
 }
 
-func (c *counted) Read(p repo.ReadParams) audit.Read {
+func (c *counted) Read(p repoport.ReadParams) audit.Read {
 	c.reads++
 	return c.Repo.Read(p)
 }
@@ -153,8 +163,13 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	tell := clock(func() time.Time { return now })
 	directory := filepath.Join(t.TempDir(), "operations")
 	store := &counted{Repo: auditrepo.New(directory, audit.Kept, tell)}
-	log := auditcap.New(auditcap.Deps{Repository: store, Clock: tell, Limits: audit.Kept,
-		Generation: "generation", Gate: &sync.Mutex{}})
+	log := auditcap.New(auditcap.Deps{
+		Repository: store,
+		Clock:      tell,
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 	other := auditrepo.New(directory, audit.Kept, tell)
 	ctx := context.Background()
 	must := func(failures ...error) {
@@ -164,8 +179,14 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		}
 	}
 	appended := func() {
-		event, err := json.Marshal(map[string]any{"at": now.UnixMilli(), "source": "You", "kind": "general.update",
-			"target": map[string]any{}, "durationMs": 1, "stated": map[string]any{"outcome": "done", "code": nil}})
+		event, err := json.Marshal(map[string]any{
+			"at":         now.UnixMilli(),
+			"source":     "You",
+			"kind":       "general.update",
+			"target":     map[string]any{},
+			"durationMs": 1,
+			"stated":     map[string]any{"outcome": "done", "code": nil},
+		})
 		must(err)
 		entries, _, err := log.Append(ctx, "", []audit.Item{{Event: event}}, nil, nil)
 		must(err)
@@ -211,13 +232,16 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	step("an empty log", true, func() {})
 	step("an append", true, appended)
 	step("another writer's append", true, func() {
-		entry := other.Read(repo.ReadParams{Labels: nil}).Entries[0]
+		entry := other.Read(repoport.ReadParams{Labels: nil}).Entries[0]
 		entry.ID, entry.At = other.NewID(), now.UnixMilli()
 		must(other.Append([]audit.Entry{entry}))
 	})
 	for _, dropped := range []int64{1, 2} {
 		step("another writer's counts", true, func() {
-			must(other.SaveCounters(repo.SaveCountersParams{Writer: other.Writer(), Counters: audit.Counters{DroppedEntries: dropped}}))
+			must(other.SaveCounters(repoport.SaveCountersParams{
+				Writer:   other.Writer(),
+				Counters: audit.Counters{DroppedEntries: dropped},
+			}))
 		})
 	}
 	step("a segment opened up", false, func() { must(os.Chmod(segment(1), 0o644)) })

@@ -9,7 +9,10 @@ import (
 
 func TestReadPreservesStoredTextAsUnconfirmedOnly(t *testing.T) {
 	s, _, store := fixture(t)
-	query := ReadQuery{Key: store.reply.Summary.Key, Digest: store.reply.Summary.Digest}
+	query := ReadQuery{
+		Key:    store.reply.Summary.Key,
+		Digest: store.reply.Summary.Digest,
+	}
 	reply, err := s.Read(context.Background(), query)
 	if err != nil || reply.Observation != Observation || reply.Text != "stored" || reply.Summary.RecordedOutcome != "completed" {
 		t.Fatal("missing stored data", reply, err)
@@ -29,7 +32,10 @@ func TestReadRefusesChangedDataAndWithdrawnOriginalLease(t *testing.T) {
 			s, a, store := fixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			query := ReadQuery{Key: store.reply.Summary.Key, Digest: store.reply.Summary.Digest}
+			query := ReadQuery{
+				Key:    store.reply.Summary.Key,
+				Digest: store.reply.Summary.Digest,
+			}
 			switch kind {
 			case "withdraw":
 				store.afterIO = func() { a.closed = true }

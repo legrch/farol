@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -15,8 +15,8 @@ import (
 // here, and what it concluded is kept for as long as the engine runs. One that
 // its caller's end cut off concludes nothing and may be run again. loaded says
 // that the registry was really read.
-func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (capability.ContextRecovery, error) {
-	var none capability.ContextRecovery
+func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (capabilityport.ContextRecovery, error) {
+	var none capabilityport.ContextRecovery
 	if c == nil {
 		return none, errNoStore
 	}
@@ -28,7 +28,7 @@ func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (
 	if err := ctx.Err(); err != nil {
 		return none, err
 	}
-	unchanged := capability.ContextRecovery{Shown: map[string]conversation.ContextSummary{}}
+	unchanged := capabilityport.ContextRecovery{Shown: map[string]conversation.ContextSummary{}}
 	if c.attempted {
 		return unchanged, nil
 	}
@@ -47,7 +47,10 @@ func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (
 		return none, err
 	}
 	c.conclude(fence)
-	return capability.ContextRecovery{Restored: true, Shown: shows}, nil
+	return capabilityport.ContextRecovery{
+		Restored: true,
+		Shown:    shows,
+	}, nil
 }
 
 func (c *Capability) conclude(fence session.Fence) {
@@ -62,13 +65,21 @@ func (c *Capability) conclude(fence session.Fence) {
 // end leaves the rest to the next start, and nothing is recorded. What it shows
 // names every task with something to show; a task without one shows none.
 func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (map[string]conversation.ContextSummary, session.Fence, error) {
-	live := session.Inventory{Loaded: loaded, Tasks: tasks}
+	live := session.Inventory{
+		Loaded: loaded,
+		Tasks:  tasks,
+	}
 	c.settleAll(ctx, live, session.StoredBinding)
 	shows := make(map[string]conversation.ContextSummary, len(tasks))
 	for _, task := range tasks {
 		if view, found := shown(ctx, c.deps.Store, session.StoredBinding(task)); found {
-			shows[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: uint64(view.Epoch),
-				Phase: view.Phase, Source: view.Source, Code: view.Code}
+			shows[task] = conversation.ContextSummary{
+				Presence: conversation.Reported,
+				Epoch:    uint64(view.Epoch),
+				Phase:    view.Phase,
+				Source:   view.Source,
+				Code:     view.Code,
+			}
 		}
 	}
 	// A sweep that fails leaves its directories for the next start.
@@ -107,7 +118,7 @@ func (c *Capability) settleAll(ctx context.Context, live session.Inventory, bind
 
 // shown reads what one task shows. A store that cannot be read is shown as
 // blocked, never as nothing; a task without a stored session shows none.
-func shown(ctx context.Context, store repo.ContextStore, binding session.Binding) (session.View, bool) {
+func shown(ctx context.Context, store repoport.ContextStore, binding session.Binding) (session.View, bool) {
 	current, found, err := store.Load(ctx, binding)
 	if err != nil {
 		return session.Unreadable(err.Error()), true
@@ -121,7 +132,11 @@ func shown(ctx context.Context, store repo.ContextStore, binding session.Binding
 // recorded keeps what a start concluded, after the fence follows it. A record
 // that cannot be written decides nothing.
 func (c *Capability) recorded(ctx context.Context, fence session.Fence) {
-	recovery := repo.Recovery{At: c.deps.Clock.Now(), Status: string(fence.Status), Code: fence.Code}
+	recovery := repoport.Recovery{
+		At:     c.deps.Clock.Now(),
+		Status: string(fence.Status),
+		Code:   fence.Code,
+	}
 	switch {
 	case fence.Status == session.FenceReconciled:
 		recovery.Unresolved = &fence.Unresolved

@@ -6,16 +6,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 // ReadQuery names one earlier result by its original key.
-type ReadQuery struct{ BackendGeneration, OperationID string }
+type ReadQuery struct {
+	BackendGeneration string
+	OperationID       string
+}
 
-type ReadResult struct{ Result conversation.Result }
+type ReadResult struct {
+	Result conversation.Result
+}
 
 func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	key := handoff.HistoryKey(q)
@@ -29,9 +34,13 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if r.deps.Origin == nil || key.BackendGeneration == scope.BackendGeneration {
 		return nil, domain.ErrHandoffRefused
 	}
-	var match *repo.HistoryMatch
-	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
-		match, err = history.HistoryFind(ctx, repo.HistoryFindParams{Anchor: r.deps.Origin.Anchor(), OwnerID: scope.OwnerID, Key: key})
+	var match *repoport.HistoryMatch
+	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistoryStore) (err error) {
+		match, err = history.HistoryFind(ctx, repoport.HistoryFindParams{
+			Anchor:  r.deps.Origin.Anchor(),
+			OwnerID: scope.OwnerID,
+			Key:     key,
+		})
 		return err
 	})
 	if err != nil {
@@ -52,7 +61,22 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 		return nil, err
 	}
 	c := retained.Conversation
-	out := &conversation.Result{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
+	out := &conversation.Result{
+		Binding:                retained.Binding,
+		ResultID:               retained.Result.ID,
+		ProviderConversationID: c.ProviderConversationID,
+		ProviderUserTurnID:     c.ProviderUserTurnID,
+		ProviderReplyID:        c.ProviderReplyID,
+		Requested:              c.Requested,
+		Observed:               c.Observed,
+		Evidence:               c.Evidence,
+		Text:                   string(retained.Payload),
+		Phase:                  string(v.Turn.Snapshot.Phase),
+		Outcome:                string(retained.Result.Outcome),
+		Code:                   retained.Result.Code,
+		Complete:               true,
+		Acknowledged:           true,
+	}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
@@ -61,8 +85,12 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 
 // readRetained checks the stored result of a match. The caller has validated the
 // match and current lease after selection.
-func (r *Service) readRetained(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope, v repo.HistoryMatch) (*repo.RetainRequest, error) {
-	read := repo.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
+func (r *Service) readRetained(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope, v repoport.HistoryMatch) (*repoport.RetainRequest, error) {
+	read := repoport.ResultRead{
+		Binding:     v.Turn.Binding,
+		Result:      v.Turn.Snapshot.Result,
+		Publication: v.Turn.ResultPublication,
+	}
 	retained, err := r.deps.Results.Read(ctx, read)
 	if err != nil {
 		return nil, err

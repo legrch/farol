@@ -42,7 +42,10 @@ func parseDiagnostic(raw json.RawMessage) (Diagnostic, bool) {
 	}
 	stage, ok := text(in["stage"])
 	reason, known := text(in["reason"])
-	return Diagnostic{Stage: stage, Reason: reason}, ok && known && authority.SafeWorkspaceReadDiagnostic(stage, reason)
+	return Diagnostic{
+		Stage:  stage,
+		Reason: reason,
+	}, ok && known && authority.SafeWorkspaceReadDiagnostic(stage, reason)
 }
 
 func parseLifecycle(raw json.RawMessage) (Lifecycle, bool) {
@@ -52,7 +55,10 @@ func parseLifecycle(raw json.RawMessage) (Lifecycle, bool) {
 	}
 	id, idOK := matching(in["id"], uuidPattern)
 	phase, phaseOK := one(in["phase"], "started", "observed")
-	return Lifecycle{ID: id, Phase: phase}, idOK && phaseOK
+	return Lifecycle{
+		ID:    id,
+		Phase: phase,
+	}, idOK && phaseOK
 }
 
 func short(raw json.RawMessage) (string, bool) {
@@ -97,7 +103,10 @@ func parseExit(raw json.RawMessage) (Exit, bool) {
 		low, high = 1, 128
 	}
 	value, within := integer(in["value"], low, high)
-	return Exit{Kind: kind, Value: value}, known && within
+	return Exit{
+		Kind:  kind,
+		Value: value,
+	}, known && within
 }
 
 func cleanup(raw json.RawMessage) (string, bool) {

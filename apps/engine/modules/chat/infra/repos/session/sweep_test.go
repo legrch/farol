@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -19,9 +19,16 @@ func swept(t *testing.T) (*Repo, map[string]session.Binding) {
 	bound := map[string]session.Binding{}
 	for _, task := range []string{"live", "closed", "foreign", "held"} {
 		bound[task] = otherBinding(task)
-		check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(bound[task]), Grant: nil}))
+		check(t, s.Save(ctx, repoport.ContextSaveParams{
+			Next:  session.New(bound[task]),
+			Grant: nil,
+		}))
 	}
-	got, err := s.Admit(ctx, session.Admission{Binding: bound["held"], SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     bound["held"],
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatal(got)
@@ -55,7 +62,10 @@ func TestSweepsOnlyTheExactContextOfAClosedTask(t *testing.T) {
 		}
 		return out
 	}
-	live := Inventory{Loaded: true, Tasks: []string{"live"}}
+	live := Inventory{
+		Loaded: true,
+		Tasks:  []string{"live"},
+	}
 	got, err := s.Sweep(ctx, live, product)
 	check(t, err)
 	if !slices.Equal(got.Deleted, []string{"closed"}) || !slices.Equal(got.Failed, []string{"held"}) || got.Unreadable != 1 {

@@ -28,9 +28,12 @@ const OpenFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CL
 // root, retaining this qualification and checking the module opens.
 // No owner, participant, approval, journal state or publication fence is inferred.
 type Root struct {
-	Path, ProfileID string
-	Device, Inode   uint64
-	OwnerUID, Mode  uint32
+	Path      string
+	ProfileID string
+	Device    uint64
+	Inode     uint64
+	OwnerUID  uint32
+	Mode      uint32
 }
 
 // OS is the descriptor-relative operating-system boundary. Production selects
@@ -51,27 +54,33 @@ type OS interface {
 // access to that owner; returned metadata copies do not extend its lifetime.
 // The composition root retains it until the native consumers close, and owns
 // activation/proof.
-type Qualified struct{ owner *owner }
+type Qualified struct {
+	owner *owner
+}
 
 // Directory is one pinned descriptor of a retained chain. Parent is an index
 // into that chain, or -1 for the filesystem root.
 type Directory struct {
-	FD, Parent int
-	Name, Path string
-	Meta       Metadata
-	Private    bool
+	FD      int
+	Parent  int
+	Name    string
+	Path    string
+	Meta    Metadata
+	Private bool
 }
 
 type owner struct {
-	mu                   sync.Mutex
-	os                   OS
-	binding              Binding
-	uid                  uint32
-	directories          []Directory
-	computer, chat, task int
-	closed               bool
-	failure              error
-	closeErr             error
+	mu          sync.Mutex
+	os          OS
+	binding     Binding
+	uid         uint32
+	directories []Directory
+	computer    int
+	chat        int
+	task        int
+	closed      bool
+	failure     error
+	closeErr    error
 }
 
 // Qualify never derives HOME. This seam needs only the explicit profile
@@ -88,7 +97,14 @@ func qualify(binding Binding, native OS) (*Qualified, error) {
 	if !ValidBinding(binding) || native == nil {
 		return nil, Fail(Invalid)
 	}
-	held := &owner{os: native, binding: binding, uid: native.Uid(), computer: -1, chat: -1, task: -1}
+	held := &owner{
+		os:       native,
+		binding:  binding,
+		uid:      native.Uid(),
+		computer: -1,
+		chat:     -1,
+		task:     -1,
+	}
 	qualified := &Qualified{owner: held}
 	fail := func(err error) (*Qualified, error) {
 		if closed := qualified.Close(); closed != nil {
@@ -103,7 +119,11 @@ func qualify(binding Binding, native OS) (*Qualified, error) {
 	if fd < 0 {
 		return fail(Fail(Refused))
 	}
-	held.directories = append(held.directories, Directory{FD: fd, Parent: -1, Path: "/"})
+	held.directories = append(held.directories, Directory{
+		FD:     fd,
+		Parent: -1,
+		Path:   "/",
+	})
 	meta, err := native.Stat(fd)
 	if err != nil {
 		return fail(err)
@@ -168,7 +188,13 @@ func (s *owner) appendDirectory(parent int, name string, private bool) error {
 		return Fail(Refused)
 	}
 	index := len(s.directories)
-	s.directories = append(s.directories, Directory{FD: fd, Parent: parent, Name: name, Path: filepath.Join(p.Path, name), Private: private})
+	s.directories = append(s.directories, Directory{
+		FD:      fd,
+		Parent:  parent,
+		Name:    name,
+		Path:    filepath.Join(p.Path, name),
+		Private: private,
+	})
 	opened, err := s.os.Stat(fd)
 	if err != nil {
 		return err
@@ -231,7 +257,14 @@ func (s *owner) check() error {
 
 func (s *owner) root(index int) Root {
 	d := s.directories[index]
-	return Root{Path: d.Path, ProfileID: s.binding.ProfileID, Device: d.Meta.Device, Inode: d.Meta.Inode, OwnerUID: d.Meta.UID, Mode: d.Meta.Mode & 07777}
+	return Root{
+		Path:      d.Path,
+		ProfileID: s.binding.ProfileID,
+		Device:    d.Meta.Device,
+		Inode:     d.Meta.Inode,
+		OwnerUID:  d.Meta.UID,
+		Mode:      d.Meta.Mode & 07777,
+	}
 }
 
 // Roots rechecks exact named-entry/descriptor/parent/physical-path continuity.

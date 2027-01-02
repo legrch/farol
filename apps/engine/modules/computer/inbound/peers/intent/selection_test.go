@@ -9,10 +9,13 @@ import (
 
 func TestTheCallersOwnModelIsCaptured(t *testing.T) {
 	account := ""
-	out, err := New(&recorded{}).Resolve(ctx, ResolveRequest{Receipt: receipt, Select: func(asked string) (*Capture, error) {
-		account = asked
-		return &capture, nil
-	}})
+	out, err := New(&recorded{}).Resolve(ctx, ResolveRequest{
+		Receipt: receipt,
+		Select: func(asked string) (*Capture, error) {
+			account = asked
+			return &capture, nil
+		},
+	})
 	if err != nil || out.Capture != capture || account != "key" {
 		t.Fatal(out, err, account)
 	}
@@ -22,7 +25,10 @@ func TestTheCallersOwnModelIsCaptured(t *testing.T) {
 }
 
 func TestAModelThatWasNotFoundIsARefusal(t *testing.T) {
-	out, err := New(&recorded{}).Resolve(ctx, ResolveRequest{Receipt: receipt, Select: func(string) (*Capture, error) { return nil, errors.New("CHAT_MODEL_MISSING") }})
+	out, err := New(&recorded{}).Resolve(ctx, ResolveRequest{
+		Receipt: receipt,
+		Select:  func(string) (*Capture, error) { return nil, errors.New("CHAT_MODEL_MISSING") },
+	})
 	if out != nil || failure.Of(err) != failure.Refused || err.Error() != "CHAT_MODEL_MISSING" {
 		t.Fatal(out, err)
 	}

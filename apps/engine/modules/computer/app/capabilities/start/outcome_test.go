@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -37,7 +37,7 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 // further and waits for no client, and no later one begins an effect.
 func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	abandon := func(s *Capability) {
-		s.Signal(context.Background(), capability.ConnectionAbandoned)
+		s.Signal(context.Background(), capabilityport.ConnectionAbandoned)
 	}
 	w, s := newWorld(t, "stopped")
 	w.hooks["doctor"] = func() { abandon(s) }
@@ -83,7 +83,9 @@ func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
 // records nothing.
 func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 	for step, never := range map[string]string{
-		"resources": "configure", "writing": "profile-write", "diagnosing": "doctor",
+		"resources":  "configure",
+		"writing":    "profile-write",
+		"diagnosing": "doctor",
 	} {
 		w, s := newWorld(t, "stopped")
 		if step == "resources" {

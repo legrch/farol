@@ -7,16 +7,17 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
-func (w *Client) List(ctx context.Context, request client.ListRequest) (*client.ListResponse, error) {
+func (w *Client) List(ctx context.Context, request clientport.ListRequest) (*clientport.ListResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -65,7 +66,11 @@ func (w *Client) List(ctx context.Context, request client.ListRequest) (*client.
 	if len(parts) != 0 {
 		binding.RelativePath = strings.Join(parts, "/")
 	}
-	result := &client.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
+	result := &clientport.ListResponse{
+		Entries:   make([]string, 0),
+		Truncated: overflow,
+		Binding:   binding,
+	}
 	for _, name := range names {
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
 			result.Unshown.Unnamed++
@@ -116,7 +121,9 @@ func (w *Client) List(ctx context.Context, request client.ListRequest) (*client.
 	return result, nil
 }
 
-type nameReader interface{ Readdirnames(int) ([]string, error) }
+type nameReader interface {
+	Readdirnames(int) ([]string, error)
+}
 
 func boundedNames(ctx context.Context, reader nameReader) ([]string, bool, error) {
 	names := make([]string, 0)

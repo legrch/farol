@@ -24,7 +24,12 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 		v.Scope.OwnerID, v.ApprovalID, v.Revision, v.PrincipalKey = "changed", "changed", 0, "changed"
 		return nil
 	})
-	if err != nil || projection != (account.Approval{Scope: testScope, ApprovalID: "selected", Revision: 1, PrincipalKey: observation().PrincipalKey}) {
+	if err != nil || projection != (account.Approval{
+		Scope:        testScope,
+		ApprovalID:   "selected",
+		Revision:     1,
+		PrincipalKey: observation().PrincipalKey,
+	}) {
 		t.Fatal(projection, err)
 	}
 	accepted(t, g, "selected")
@@ -32,13 +37,19 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 	refused(t, &grant{}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalInvalid)
 	// Reconstruction with knowledge of every DTO field and even the owner cannot
 	// substitute for the exact privately retained mint. No unsafe/reflection used.
-	refused(t, &grant{owner: s, approval: projection}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
+	refused(t, &grant{
+		owner:    s,
+		approval: projection,
+	}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
 	copy := *g
 	refused(t, &copy, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
 	other, _, _ := fixture(t)
 	foreign := approve(t, other, "foreign", 0)
 	refused(t, foreign, context.Background(), testScope, "selected", observation(), domain.ErrApprovalMismatch)
-	refused(t, &grant{owner: other, approval: projection}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
+	refused(t, &grant{
+		owner:    other,
+		approval: projection,
+	}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
 	if err := g.WithCurrent(context.Background(), testScope, "selected", observation(), nil); err != domain.ErrApprovalInvalid {
 		t.Fatal(err)
 	}

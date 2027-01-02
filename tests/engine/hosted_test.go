@@ -50,7 +50,12 @@ func (fx *fixture) host(t *testing.T, state string, more ...string) *host {
 	t.Helper()
 	command := fx.hosting(state)
 	command.Args = append(command.Args, more...)
-	h := &host{command: command, state: state, lines: make(chan string, 16), exited: make(chan struct{})}
+	h := &host{
+		command: command,
+		state:   state,
+		lines:   make(chan string, 16),
+		exited:  make(chan struct{}),
+	}
 	h.command.Stderr = &h.stderr
 	receive, send, err := os.Pipe()
 	must(t, err)
@@ -85,8 +90,10 @@ func (h *host) serving(t *testing.T) string {
 	select {
 	case line, open := <-h.lines:
 		var said struct {
-			Schema                     int
-			Status, ProfileID, BuildID string
+			Schema    int
+			Status    string
+			ProfileID string
+			BuildID   string
 		}
 		if !open {
 			<-h.exited
@@ -200,7 +207,12 @@ func TestHostWithABlockedReaderEndsAtTheFirstSignal(t *testing.T) {
 	if !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal(err)
 	}
-	h := &host{command: fx.hosting(state), state: state, lines: make(chan string), exited: make(chan struct{})}
+	h := &host{
+		command: fx.hosting(state),
+		state:   state,
+		lines:   make(chan string),
+		exited:  make(chan struct{}),
+	}
 	close(h.lines)
 	h.command.Stdout, h.command.Stderr = send, &h.stderr
 	must(t, h.command.Start())
@@ -297,7 +309,10 @@ func TestHostAndDesktopTakeTurns(t *testing.T) {
 		fx.before = dirty // a fresh session, as the desktop starts one
 		e := fx.start(t)
 		closing := true
-		e.ok("operation.log.flush", wire.OperationLogFlushRequest{Writer: "desktop", Closing: &closing}, "")
+		e.ok("operation.log.flush", wire.OperationLogFlushRequest{
+			Writer:  "desktop",
+			Closing: &closing,
+		}, "")
 		if closed := data[wire.CoreFreshClosed](t, "CoreFreshClosed", e.ok("core.fresh.close", wire.Empty{}, "close-desktop")); !closed.Drained {
 			t.Fatal("not drained")
 		}
@@ -448,7 +463,10 @@ func TestHostServesTheToolsOfTheSavedConnector(t *testing.T) {
 		t.Fatal("the client ran", len(ran), "times")
 	}
 	model := fx.model(t, nil)
-	if text, refused := model.tool(2, "computer_workspace_read", map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}); refused || !strings.Contains(text, "engine notes") {
+	if text, refused := model.tool(2, "computer_workspace_read", map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "notes.md",
+	}); refused || !strings.Contains(text, "engine notes") {
 		t.Fatal(text, refused)
 	}
 	h.stop(t)

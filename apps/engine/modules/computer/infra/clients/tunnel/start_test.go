@@ -21,14 +21,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func expect(t *testing.T, result *client.TunnelStarted, err error, outcome client.TunnelOutcome, code string) {
+func expect(t *testing.T, result *clientport.TunnelStarted, err error, outcome clientport.TunnelOutcome, code string) {
 	t.Helper()
 	must(t, err)
 	if result == nil || result.Outcome != outcome || result.Code != code || len(result.RuntimeGeneration) != 64 ||
-		(result.HealthURL == "") != (outcome != client.TunnelReady) {
+		(result.HealthURL == "") != (outcome != clientport.TunnelReady) {
 		t.Fatalf("start: %+v", result)
 	}
 }
@@ -38,7 +38,7 @@ func TestStartRunsTheClientInTheAnchorGroupAndBecomesReady(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			h := newHarness(t, mode)
 			result, err := h.run()
-			expect(t, result, err, client.TunnelReady, "")
+			expect(t, result, err, clientport.TunnelReady, "")
 			if result.HealthURL+"\n" != h.read("endpoint") {
 				t.Fatalf("endpoint %q", result.HealthURL)
 			}
@@ -160,7 +160,7 @@ func TestStartWaitsForTheClientOfAKilledBackend(t *testing.T) {
 		t.Fatal("the lock is not held by the client that is left")
 	}
 	waiting := h.waiting()
-	var result *client.TunnelStarted
+	var result *clientport.TunnelStarted
 	var err error
 	started := later(func() error {
 		result, err = h.run()
@@ -175,7 +175,7 @@ func TestStartWaitsForTheClientOfAKilledBackend(t *testing.T) {
 		t.Fatal("a second client beside the first")
 	}
 	h.write("release", "")
-	expect(t, result, within(t, "start", started), client.TunnelReady, "")
+	expect(t, result, within(t, "start", started), clientport.TunnelReady, "")
 	if !eventually(func() bool { return gone(left) }) || h.spawned() != 1 {
 		t.Fatalf("first client remains, %d spawns", h.spawned())
 	}
@@ -275,19 +275,19 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 // What the client runs from is checked after the wait, right before the spawn,
 // and a start that hands the lock to no client lets it go.
 func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
-	for name, change := range map[string]func(*harness) func(*client.TunnelStarted, error){
-		"a replaced executable": func(h *harness) func(*client.TunnelStarted, error) {
+	for name, change := range map[string]func(*harness) func(*clientport.TunnelStarted, error){
+		"a replaced executable": func(h *harness) func(*clientport.TunnelStarted, error) {
 			must(h.t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
-			return func(result *client.TunnelStarted, err error) {
+			return func(result *clientport.TunnelStarted, err error) {
 				if result != nil || !errors.Is(err, errSelectionStale) {
 					h.t.Fatalf("start: %+v %v", result, err)
 				}
 			}
 		},
-		"changed resources": func(h *harness) func(*client.TunnelStarted, error) {
+		"changed resources": func(h *harness) func(*clientport.TunnelStarted, error) {
 			h.changed.Store(true)
-			return func(result *client.TunnelStarted, err error) {
-				expect(h.t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+			return func(result *clientport.TunnelStarted, err error) {
+				expect(h.t, result, err, clientport.TunnelUnreachable, clientport.TunnelStartFailed)
 			}
 		},
 	} {
@@ -304,7 +304,7 @@ func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
 				return nil
 			}
 			waiting := h.waiting()
-			var result *client.TunnelStarted
+			var result *clientport.TunnelStarted
 			started := later(func() error {
 				result, err = h.run()
 				return nil
@@ -337,7 +337,7 @@ func TestStartReportsAnEarlyExitAfterEndingTheGroup(t *testing.T) {
 	h := newHarness(t, "exit")
 	h.supervisor.config.Readiness = 30 * time.Second
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelExitedEarly)
 	if !gone(-h.group()) || h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("group or state remains: %+v", h.supervisor.State())
 	}
@@ -349,7 +349,7 @@ func TestStartEndsTheGroupWhenNoHealthIsPublished(t *testing.T) {
 	h := newHarness(t, "silent")
 	h.supervisor.config.Readiness = 200 * time.Millisecond
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelReadinessTimeout)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelReadinessTimeout)
 	if !gone(-h.group()) || h.supervisor.State().Running {
 		t.Fatal("group remains")
 	}
@@ -368,7 +368,7 @@ func TestStartLeavesAPublishedUnreadyTunnelRunning(t *testing.T) {
 		return time.Now()
 	}
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnknown, client.TunnelReadinessTimeout)
+	expect(t, result, err, clientport.TunnelUnknown, clientport.TunnelReadinessTimeout)
 	if gone(-h.group()) || !h.supervisor.State().Running || h.probed.Load() == 0 {
 		t.Fatalf("state: %+v", h.supervisor.State())
 	}
@@ -386,7 +386,7 @@ func TestStartLeavesAPublishedUnreadyTunnelRunning(t *testing.T) {
 func TestStartEndsTheGroupOnAnUnsafeHealthFile(t *testing.T) {
 	h := newHarness(t, "unsafe")
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelStartFailed)
 	if !gone(-h.group()) || h.supervisor.State().Running {
 		t.Fatal("group remains")
 	}
@@ -399,7 +399,7 @@ func TestStartReportsAnUnrunnableClientAsUnreachable(t *testing.T) {
 	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/nonexistent\n"), 0o700))
 	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelUnobserved)
 	if !gone(-h.group()) || h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("group or state remains: %+v", h.supervisor.State())
 	}
@@ -408,7 +408,10 @@ func TestStartReportsAnUnrunnableClientAsUnreachable(t *testing.T) {
 // An anchor lost before readiness: only the proof that its group ended makes
 // the start unreachable and releases the run.
 func TestStartAfterALostAnchorFollowsTheProofOfTheGroupsEnd(t *testing.T) {
-	for name, proven := range map[string]bool{"gone": true, "inconclusive": false} {
+	for name, proven := range map[string]bool{
+		"gone":         true,
+		"inconclusive": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, "silent")
 			h.supervisor.config.Readiness = 30 * time.Second
@@ -421,7 +424,7 @@ func TestStartAfterALostAnchorFollowsTheProofOfTheGroupsEnd(t *testing.T) {
 				}
 				return syscall.Kill(pid, signal)
 			}
-			var result *client.TunnelStarted
+			var result *clientport.TunnelStarted
 			var err error
 			finished := make(chan struct{})
 			go func() {
@@ -434,13 +437,13 @@ func TestStartAfterALostAnchorFollowsTheProofOfTheGroupsEnd(t *testing.T) {
 			h.write("lose-anchor", "")
 			<-finished
 			if proven {
-				expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
+				expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelUnobserved)
 				if h.supervisor.State() != (tunnel.State{}) {
 					t.Fatalf("state: %+v", h.supervisor.State())
 				}
 				return
 			}
-			expect(t, result, err, client.TunnelUnknown, client.TunnelUnobserved)
+			expect(t, result, err, clientport.TunnelUnknown, clientport.TunnelUnobserved)
 			if state := h.supervisor.State(); !state.Running || state.Exit == nil || state.Exit.Exited {
 				t.Fatalf("an unproven end released the tunnel: %+v", state)
 			}
@@ -464,7 +467,7 @@ func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
 		return syscall.Kill(pid, signal)
 	}
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnknown, client.TunnelStartFailed)
+	expect(t, result, err, clientport.TunnelUnknown, clientport.TunnelStartFailed)
 	if !h.supervisor.State().Running {
 		t.Fatal("an unproven end released the tunnel")
 	}
@@ -499,7 +502,7 @@ func TestAStartEndedByAStopIsUnknownOnlyWithoutItsProof(t *testing.T) {
 		}
 		h.start.Check = func(context.Context) error {
 			if asked.Load() {
-				return client.ErrStopAsked
+				return clientport.ErrStopAsked
 			}
 			return nil
 		}
@@ -519,7 +522,7 @@ func TestAStartEndedByAStopIsUnknownOnlyWithoutItsProof(t *testing.T) {
 		}
 		result, err := h.run()
 		if proven {
-			expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+			expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelExitedEarly)
 			must(t, <-stopped)
 			continue
 		}
@@ -541,7 +544,7 @@ func TestStartNeverRepeatsAfterAnUnknownSpawn(t *testing.T) {
 		return nil, errors.New("the acknowledgement was lost")
 	}
 	first, err := h.run()
-	expect(t, first, err, client.TunnelUnknown, client.TunnelStartFailed)
+	expect(t, first, err, clientport.TunnelUnknown, clientport.TunnelStartFailed)
 	h.supervisor.system.spawn = real
 	// The original identity, even for another and even for an invalid input.
 	h.start.ConnectorGeneration = 0
@@ -563,7 +566,7 @@ func TestStartReportsAKnownSpawnFailureAsUnreachable(t *testing.T) {
 	h := newHarness(t, "ready")
 	h.supervisor.config.Anchor = []string{filepath.Join(h.root, "no-such-anchor")}
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelStartFailed)
 	if h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("state: %+v", h.supervisor.State())
 	}
@@ -623,7 +626,7 @@ func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 	h := newHarness(t, "ready")
 	h.start.Recheck = func(context.Context) error { return errors.New("changed") }
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelStartFailed)
 
 	// A read that the start's own withdrawal ended is that withdrawal.
 	withdrew := false
@@ -646,7 +649,7 @@ func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 		return nil
 	}
 	result, err = h.run()
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelStartFailed)
 	if h.spawned() != 0 {
 		t.Fatal("spawned after withdrawal")
 	}
@@ -656,7 +659,10 @@ func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 // answer that arrives after it is a timeout: never a ready tunnel, and not the
 // caller's withdrawal. The clock stands still until the request has used it up.
 func TestStartNeverTakesAReadinessAnswerAfterItsBudget(t *testing.T) {
-	for name, late := range map[string]bool{"success": true, "failure": false} {
+	for name, late := range map[string]bool{
+		"success": true,
+		"failure": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, "ready")
 			h.supervisor.config.Readiness = 100 * time.Millisecond
@@ -675,7 +681,7 @@ func TestStartNeverTakesAReadinessAnswerAfterItsBudget(t *testing.T) {
 				return late
 			}
 			result, err := h.run()
-			expect(t, result, err, client.TunnelUnknown, client.TunnelReadinessTimeout)
+			expect(t, result, err, clientport.TunnelUnknown, clientport.TunnelReadinessTimeout)
 			if allowed > 3*time.Second {
 				t.Fatalf("the request was not bounded by the budget: %v", allowed)
 			}
@@ -710,7 +716,7 @@ func TestStartInterruptedWhileWaitingLeavesTheTunnelForStop(t *testing.T) {
 func TestStartIsSupersededByStop(t *testing.T) {
 	h := newHarness(t, "silent")
 	finished := make(chan struct{})
-	var result *client.TunnelStarted
+	var result *clientport.TunnelStarted
 	var err error
 	go func() {
 		defer close(finished)
@@ -721,12 +727,18 @@ func TestStartIsSupersededByStop(t *testing.T) {
 	}
 	must(t, h.supervisor.Stop())
 	<-finished
-	expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+	expect(t, result, err, clientport.TunnelUnreachable, clientport.TunnelExitedEarly)
 }
 
 func TestDeriveGenerationSeparatesItsParts(t *testing.T) {
-	start := client.TunnelStart{ConnectorGeneration: 1, ComputerGeneration: 23}
-	other := client.TunnelStart{ConnectorGeneration: 12, ComputerGeneration: 3}
+	start := clientport.TunnelStart{
+		ConnectorGeneration: 1,
+		ComputerGeneration:  23,
+	}
+	other := clientport.TunnelStart{
+		ConnectorGeneration: 12,
+		ComputerGeneration:  3,
+	}
 	if deriveGeneration("n", start) == deriveGeneration("n", other) {
 		t.Fatal("parts run together")
 	}

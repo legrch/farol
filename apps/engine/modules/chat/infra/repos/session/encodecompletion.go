@@ -21,9 +21,18 @@ type Completion struct {
 
 func EncodeCompletion(completion Completion) ([]byte, error) {
 	return line(completionCode, completionKind,
-		codec.Member{Name: "admission", Value: admissionValue(completion.Admission)},
-		codec.Member{Name: "checkpointId", Value: completion.CheckpointID},
-		codec.Member{Name: "checkpointSHA256", Value: completion.CheckpointSHA256})
+		codec.Member{
+			Name:  "admission",
+			Value: admissionValue(completion.Admission),
+		},
+		codec.Member{
+			Name:  "checkpointId",
+			Value: completion.CheckpointID,
+		},
+		codec.Member{
+			Name:  "checkpointSHA256",
+			Value: completion.CheckpointSHA256,
+		})
 }
 
 // DecodeCompletion does not compare the admission with the admission records;

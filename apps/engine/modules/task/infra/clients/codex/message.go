@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -25,14 +25,18 @@ type steerWitness struct {
 // Message steers one exact active vendor turn through the existing Task owner.
 // The trusted handoff schema selection covers turn/steer and its expectedTurnId
 // precondition; unlike Continue, it needs no descending-history schema witness.
-func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (c *Client) Message(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if !c.selection.FullShell || c.selection.StopOnly {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
 	i := d.Intent
 	params := map[string]any{
-		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
-		"input": []any{map[string]any{"type": "text", "text": d.Message}},
+		"threadId":       i.Expected.ThreadID,
+		"expectedTurnId": i.Expected.TurnID,
+		"input": []any{map[string]any{
+			"type": "text",
+			"text": d.Message,
+		}},
 	}
 	// Named as a start is, so that Steered can tell a message whose reply was lost.
 	if c.message.valid(c.selection) {
@@ -57,7 +61,7 @@ type turnControl struct {
 // control sends one mutation at the exact active turn of an admitted intent:
 // one write, no retry, and unknown once anything may have been sent. The
 // receipt says only that the vendor acknowledged it, never that the turn ended.
-func (c *Client) control(parent context.Context, d client.Dispatch, progress func(task.Reference) error, t turnControl) (task.Receipt, error) {
+func (c *Client) control(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error, t turnControl) (task.Receipt, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return refused("CODEX_TASK_UNAVAILABLE"), nil
@@ -154,7 +158,11 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	// Running describes this nonterminal control acknowledgement only. A turn
 	// may already have completed after accepting the control; only Observe and
 	// the original execution-event owner can provide that terminal evidence.
-	return task.Receipt{State: task.Known, Reference: i.Expected, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: i.Expected,
+		Lifecycle: task.Running,
+	}, nil
 }
 
 func (c *Client) steerCurrent(ref task.Reference) error {
@@ -173,7 +181,12 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 	ids := map[string]bool{}
 	active := ""
 	for page := 0; page < maxPages; page++ {
-		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"})
+		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{
+			"threadId":  ref.ThreadID,
+			"cursor":    cursor,
+			"limit":     pageSize,
+			"itemsView": "notLoaded",
+		})
 		if err != nil {
 			return false
 		}
@@ -222,7 +235,12 @@ func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 	ordered := c.followup.valid(c.selection)
 	var cursor any
 	for range maxPages {
-		params := map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"}
+		params := map[string]any{
+			"threadId":  ref.ThreadID,
+			"cursor":    cursor,
+			"limit":     pageSize,
+			"itemsView": "notLoaded",
+		}
 		if ordered {
 			params["sortDirection"] = "desc"
 		}

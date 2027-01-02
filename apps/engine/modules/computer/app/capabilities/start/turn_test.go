@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -24,16 +24,18 @@ func TestWithdrawWithNothingUnderWayIsSettled(t *testing.T) {
 // A Stop may come before the reservation or the slot is taken. The attempt it
 // finds there is cancelled, and Settled closes only after it ended.
 func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
-	start := func(intent connector.StartIntent) func(*testing.T, *Capability, transport) capability.ConnectionAnswer {
-		return func(t *testing.T, s *Capability, _ transport) capability.ConnectionAnswer { return run(t, s, intent) }
+	start := func(intent connector.StartIntent) func(*testing.T, *Capability, transport) capabilityport.ConnectionAnswer {
+		return func(t *testing.T, s *Capability, _ transport) capabilityport.ConnectionAnswer {
+			return run(t, s, intent)
+		}
 	}
-	recover := func(t *testing.T, s *Capability, original transport) capability.ConnectionAnswer {
+	recover := func(t *testing.T, s *Capability, original transport) capabilityport.ConnectionAnswer {
 		return recovery(t, s, original).ConnectionAnswer
 	}
 	for name, c := range map[string]struct {
 		during string
 		held   bool
-		run    func(*testing.T, *Capability, transport) capability.ConnectionAnswer
+		run    func(*testing.T, *Capability, transport) capabilityport.ConnectionAnswer
 	}{
 		"a start at its reservation":    {"hold", false, start(connector.RepairByOwner)},
 		"a start at its slot":           {"claim", false, start(connector.RepairByOwner)},
@@ -193,7 +195,9 @@ func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
 
 func TestHaltProbesOnlyAKnownHostWithAResolvedTunnel(t *testing.T) {
 	for _, test := range []struct {
-		known, unresolved, probed bool
+		known      bool
+		unresolved bool
+		probed     bool
 	}{
 		{false, false, false},
 		{true, true, false},
@@ -227,7 +231,7 @@ func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
 	for _, step := range []string{"wait-stop", "tunnel-stop"} {
 		w, s := connected(t)
 		w.answers[step] = "fail"
-		unconfirmedStop(t, step, stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}))
+		unconfirmedStop(t, step, stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true}))
 		if len(w.orders) != 1 || w.orders[0].ClientGone {
 			t.Fatal(step, w.orders)
 		}

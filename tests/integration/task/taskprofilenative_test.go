@@ -23,18 +23,19 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // Do not reuse role.First and role.Start: they open unrelated native owners, and
@@ -54,14 +55,16 @@ type taskProfileNativeFixture struct {
 }
 
 type taskProfileNativeOwner struct {
-	profile        capability.Profile
+	profile        capabilityport.Profile
 	closeAttempted bool
 }
 
 type taskProfileNativeEntry struct {
-	device, inode uint64
-	uid, mode     uint32
-	data          string
+	device uint64
+	inode  uint64
+	uid    uint32
+	mode   uint32
+	data   string
 }
 
 func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
@@ -91,7 +94,10 @@ func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &taskProfileNativeFixture{root: root, ancestors: ancestors}
+	f := &taskProfileNativeFixture{
+		root:      root,
+		ancestors: ancestors,
+	}
 	t.Logf("Fresh owned Task profile root: %s", root)
 	t.Cleanup(func() { f.cleanup(t) })
 	f.checkPaths(t)
@@ -104,7 +110,12 @@ func newTaskProfileNativeFixture(t *testing.T) *taskProfileNativeFixture {
 	if err := unix.Lstat(root, &st); err != nil {
 		t.Fatal(err)
 	}
-	f.binding = profile.Binding{ProfileID: "profile", Root: root, Device: uint64(st.Dev), Inode: st.Ino}
+	f.binding = profile.Binding{
+		ProfileID: "profile",
+		Root:      root,
+		Device:    uint64(st.Dev),
+		Inode:     st.Ino,
+	}
 	f.qualified, err = profile.Qualify(f.binding) // Production Darwin qualification.
 	if err != nil || f.qualified == nil {
 		t.Fatalf("actual profile qualification: %v", err)
@@ -135,8 +146,8 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
-	clients := codex.NewNative().Clients
-	clients.New = func(codex.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codex.Client, error) {
+	clients := codexclient.NewNative().Clients
+	clients.New = func(codexclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.built = true
 		return nil, domain.ErrUnavailable
 	}
@@ -180,7 +191,12 @@ func taskProfileNativeObserve(t *testing.T, root string, taskChildren ...string)
 		if st.Mode&(unix.S_IFMT|07777) != unix.S_IFDIR|0700 || st.Uid != uint32(os.Geteuid()) {
 			t.Fatal("native directory identity/mode refused; retain root")
 		}
-		out[name] = taskProfileNativeEntry{device: uint64(st.Dev), inode: st.Ino, uid: st.Uid, mode: uint32(st.Mode)}
+		out[name] = taskProfileNativeEntry{
+			device: uint64(st.Dev),
+			inode:  st.Ino,
+			uid:    st.Uid,
+			mode:   uint32(st.Mode),
+		}
 		entries, err := os.ReadDir(path)
 		if err != nil {
 			t.Fatal("native namespace observation failed; retain root", err)
@@ -213,7 +229,13 @@ func taskProfileNativeObserve(t *testing.T, root string, taskChildren ...string)
 			if err != nil || int64(len(data)) != st.Size {
 				t.Fatal("journal byte observation failed; retain root", err)
 			}
-			out[key] = taskProfileNativeEntry{device: uint64(st.Dev), inode: st.Ino, uid: st.Uid, mode: uint32(st.Mode), data: string(data)}
+			out[key] = taskProfileNativeEntry{
+				device: uint64(st.Dev),
+				inode:  st.Ino,
+				uid:    st.Uid,
+				mode:   uint32(st.Mode),
+				data:   string(data),
+			}
 		}
 	}
 	return out
@@ -302,7 +324,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 				t.Fatal("opening changed fixed directory identity")
 			}
 		}
-		profiled, ok := owned.profile.Journal().(*admission.Profile)
+		profiled, ok := owned.profile.Journal().(*admissioncap.Profile)
 		if !ok || profiled.Retire == nil {
 			t.Fatal("original native journal composition missing")
 		}
@@ -328,10 +350,14 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained available after Close", err)
 		}
-		if admitted, err := held.Admit(ctx, repo.AdmitParams{Intent: task.Intent{}, Revision: 0, Prepared: task.Task{}}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
+		if admitted, err := held.Admit(ctx, repoport.AdmitParams{
+			Intent:   task.Intent{},
+			Revision: 0,
+			Prepared: task.Task{},
+		}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
-		if err := held.Observe(ctx, repo.ObserveParams{}); !errors.Is(err, domain.ErrUnavailable) {
+		if err := held.Observe(ctx, repoport.ObserveParams{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted an observation", err)
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {

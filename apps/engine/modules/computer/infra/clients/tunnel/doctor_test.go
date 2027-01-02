@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestDoctorChecksTheProfile(t *testing.T) {
 	h := newHarness(t, "ready")
-	doctor := client.TunnelDoctor{Executable: h.start.Executable}
+	doctor := clientport.TunnelDoctor{Executable: h.start.Executable}
 	must(t, h.supervisor.Doctor(context.Background(), doctor))
 	if got := h.arguments(); !slices.Equal(got, doctorArguments(profileRoot(h.root))) {
 		t.Fatalf("arguments %q", got)

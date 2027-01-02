@@ -13,11 +13,16 @@ type searchGate struct {
 	places chan struct{}
 	// lease is how long the lease a search runs under lasts at most, and least
 	// what must be left of it when a place is taken.
-	lease, least time.Duration
+	lease time.Duration
+	least time.Duration
 }
 
 func newSearchGate() *searchGate {
-	return &searchGate{places: make(chan struct{}, searchPlaces), lease: authority.OrdinaryExecutionLifetime, least: searchLeast}
+	return &searchGate{
+		places: make(chan struct{}, searchPlaces),
+		lease:  authority.OrdinaryExecutionLifetime,
+		least:  searchLeast,
+	}
 }
 
 // enter takes a place and returns what gives it up, with the end of the lease,

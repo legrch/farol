@@ -12,9 +12,12 @@ import (
 )
 
 type searchIgnoreRule struct {
-	base, pattern                    string
-	expression                       *regexp.Regexp
-	negated, directoryOnly, anchored bool
+	base          string
+	pattern       string
+	expression    *regexp.Regexp
+	negated       bool
+	directoryOnly bool
+	anchored      bool
 }
 
 func (s *searchScan) ancestorRules(parts []string) ([]searchIgnoreRule, error) {

@@ -31,11 +31,14 @@ func TestOwnRefreshAnswersLikeTheDesktop(t *testing.T) {
 	}
 	var table struct {
 		Cases []struct {
-			Name, Op string
-			Own      bool
-			Input    struct {
-				Before, After        json.RawMessage
-				WorkspaceID, BuildID string
+			Name  string
+			Op    string
+			Own   bool
+			Input struct {
+				Before      json.RawMessage
+				After       json.RawMessage
+				WorkspaceID string
+				BuildID     string
 			}
 		}
 	}
@@ -107,13 +110,18 @@ func TestReverifiedChoosesABoundFolder(t *testing.T) {
 			out.AccessCheck = &snapshot.AccessCheck{}
 		}
 		if bound {
-			out.RootIdentity = &authority.RootIdentity{Device: "1", Inode: "2"}
+			out.RootIdentity = &authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			}
 		}
 		return out
 	}
 	for _, row := range []struct {
-		name, written, want string
-		folders             []snapshot.Workspace
+		name    string
+		written string
+		want    string
+		folders []snapshot.Workspace
 	}{
 		{"none", "", "", nil},
 		{"an unbound folder is never chosen", "a", "", []snapshot.Workspace{folder("a", "write", true, false)}},

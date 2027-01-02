@@ -28,4 +28,7 @@ type EditInput struct {
 }
 
 // EditObservation names the original edit whose outcome is read.
-type EditObservation struct{ WorkspaceID, RelativePath string }
+type EditObservation struct {
+	WorkspaceID  string
+	RelativePath string
+}

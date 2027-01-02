@@ -71,20 +71,32 @@ func (e *engine) idle(client tunnel, runs int) {
 // process that one starts holds, until it runs its program, a copy of the
 // answers' end, and an answer written meanwhile would find a reader.
 func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
-	for name, crashed := range map[string]bool{"closed": false, "crashed": true} {
+	for name, crashed := range map[string]bool{
+		"closed":  false,
+		"crashed": true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			fx, e, client := serving(t)
 			address := fx.runs(t)[0]
 			c := e.joins()
 			e.ok("task.registry.open", wire.Empty{}, "open-tasks")
 			state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", e.ok("computer.settings.document.next",
-				wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
+				wire.SettingsDocumentNext{
+					After:          "0",
+					DeadlineMillis: soon(time.Second),
+				}, ""))
 			seen := e.connection()
 
 			yes := true
 			e.start("chat.browser.next", wire.BrowserNext{DeadlineMillis: soon(14 * time.Second)}, "")
-			e.start("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
-			e.start("computer.settings.document.next", wire.SettingsDocumentNext{After: state.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
+			e.start("computer.connector.observe", wire.ComputerConnectorObserve{
+				After:          seen.Sequence,
+				DeadlineMillis: soon(14 * time.Second),
+			}, "")
+			e.start("computer.settings.document.next", wire.SettingsDocumentNext{
+				After:          state.Sequence,
+				DeadlineMillis: soon(14 * time.Second),
+			}, "")
 			e.start("computer.tunnel.observe", wire.ComputerTunnelObserve{Next: &yes}, "")
 			c.start("computer.member.observe", wire.Empty{}, "")
 			e.ok("core.status", wire.Empty{}, "")
@@ -105,8 +117,9 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 	t.Parallel()
 	for name, moment := range map[string]struct {
-		file, holds string
-		runs        int
+		file  string
+		holds string
+		runs  int
 	}{
 		"before the client reports":         {file: holdName, runs: 1},
 		"reported and not ready":            {file: unreadyName, runs: 1},
@@ -168,8 +181,9 @@ func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 func TestAPipeClosedDuringTheLaunchsOwnStartDoesNotWaitForTheClient(t *testing.T) {
 	t.Parallel()
 	for name, moment := range map[string]struct {
-		file, holds string
-		runs        int
+		file  string
+		holds string
+		runs  int
 	}{
 		"before the client reports":         {file: holdName, runs: 2},
 		"while the client checks a profile": {file: commandName, holds: "doctor", runs: 1},
@@ -189,8 +203,15 @@ func TestAPipeClosedDuringTheLaunchsOwnStartDoesNotWaitForTheClient(t *testing.T
 			next.publish("publish-next")
 			next.push(client, false)
 			held := fx.write(t, filepath.Join("home", moment.file), moment.holds)
-			next.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
-				Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, MayStart: true}}, "launch")
+			next.start("computer.resume.signal", wire.ComputerResumeSignal{
+				Kind: "launch",
+				Launch: &wire.ComputerResumeLaunch{
+					Environment:      "installed",
+					BuildEnvironment: "installed",
+					PreviousRunClean: true,
+					MayStart:         true,
+				},
+			}, "launch")
 			address := ""
 			if moment.holds != "" {
 				// The first run's connect asked the same command once.
@@ -263,7 +284,10 @@ func TestAPipeClosedDuringAStopFinishesIt(t *testing.T) {
 	e.connects("connect")
 	address := fx.runs(t)[0]
 	deadline := soon(8 * time.Second)
-	e.start("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &deadline}, "stop")
+	e.start("computer.connector.stop", wire.ComputerConnectorStop{
+		Kind:           "owner",
+		DeadlineMillis: &deadline,
+	}, "stop")
 	if took := e.goes(false, leavingBound); took < grace {
 		t.Errorf("the client was not given its grace: %s", took)
 	}
@@ -281,7 +305,10 @@ func TestAPipeClosedDuringAStopFinishesIt(t *testing.T) {
 func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 	t.Parallel()
 	const patience = 5 * time.Second
-	for name, leaves := range map[string]bool{"that leaves": true, "that stays": false} {
+	for name, leaves := range map[string]bool{
+		"that leaves": true,
+		"that stays":  false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx, e, client := serving(t)

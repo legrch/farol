@@ -9,9 +9,10 @@ import (
 func TestOpenJournalSelectsOneWayForTheStart(t *testing.T) {
 	lost := errors.New("opening refused")
 	for name, c := range map[string]struct {
-		fresh           bool
-		lifetime        string
-		strict, handoff int
+		fresh    bool
+		lifetime string
+		strict   int
+		handoff  int
 	}{
 		"handoff":       {lifetime: "host-1", handoff: 1},
 		"fresh":         {fresh: true, lifetime: "host-1", strict: 1},
@@ -32,9 +33,10 @@ func TestOpenJournalSelectsOneWayForTheStart(t *testing.T) {
 
 func TestComposeHistorySelectsTheReaderAndStopsAtTheFirstFailure(t *testing.T) {
 	for name, c := range map[string]struct {
-		retiring, fresh bool
-		mode            StoreMode
-		steps           []string
+		retiring bool
+		fresh    bool
+		mode     StoreMode
+		steps    []string
 	}{
 		"no-history":      {mode: StoreCreate},
 		"no-history-open": {mode: StoreOpen},
@@ -54,8 +56,15 @@ func TestComposeHistorySelectsTheReaderAndStopsAtTheFirstFailure(t *testing.T) {
 					return nil
 				}
 			}
-			err := SelectHistory(HistorySelection{Retiring: c.retiring, Fresh: c.fresh, StoreMode: c.mode,
-				Authority: step("authority"), Empty: step("empty"), Recorded: step("recorded"), Archive: step("archive")})
+			err := SelectHistory(HistorySelection{
+				Retiring:  c.retiring,
+				Fresh:     c.fresh,
+				StoreMode: c.mode,
+				Authority: step("authority"),
+				Empty:     step("empty"),
+				Recorded:  step("recorded"),
+				Archive:   step("archive"),
+			})
 			want, wantErr := c.steps, error(nil)
 			if failed > 0 {
 				want, wantErr = c.steps[:failed], lost

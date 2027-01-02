@@ -18,7 +18,10 @@ func TestNativeFailureNeverTurnsAnUnprovedEffectIntoARefusal(t *testing.T) {
 		"":                              "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
 		"SOMETHING_FROM_A_LATER_HELPER": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
 	} {
-		if got := NativeFailure(in); got != (Failure{Code: want, Source: "native-workspace"}) {
+		if got := NativeFailure(in); got != (Failure{
+			Code:   want,
+			Source: "native-workspace",
+		}) {
 			t.Errorf("%q mapped to %+v, want %s", in, got, want)
 		}
 	}

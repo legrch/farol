@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // Retire joins and freezes every owner of this run, in the one order retirement
 // and a fresh-session close share, and returns Chat's clean retirement. The first
 // failed step ends it.
-func (c *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
+func (c *Capability) Retire(ctx context.Context) (repoport.CleanRetirement, error) {
 	d := c.deps
 	if err := c.closeOwnWork(); err != nil {
 		return nil, err

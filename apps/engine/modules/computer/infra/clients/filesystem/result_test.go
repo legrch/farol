@@ -8,7 +8,11 @@ import (
 )
 
 func TestResultPureMatchBytesAreASCIIEscaped(t *testing.T) {
-	match := workspace.Match{Path: "🌊.md", Line: 1, Text: "🌊"}
+	match := workspace.Match{
+		Path: "🌊.md",
+		Line: 1,
+		Text: "🌊",
+	}
 	ascii := searchMatchBytes(match)
 	match.Path = "a.md"
 	match.Text = "a"

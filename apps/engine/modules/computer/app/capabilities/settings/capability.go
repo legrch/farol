@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -55,7 +55,10 @@ const (
 	codeUnconfirmedHeldHere = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
 )
 
-var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
+var heldHere = map[Status]string{
+	Refused: codeNotSavedHeldHere,
+	Unknown: codeUnconfirmedHeldHere,
+}
 
 var (
 	errFenced     = errors.New("TASK_SETTINGS_SOURCE_CHANGED")
@@ -89,19 +92,19 @@ type Outcome struct {
 
 // Deps are the owners around the document.
 type Deps struct {
-	Documents repo.Documents
+	Documents repoport.Documents
 	// Held is the mark of what the owner took away and is not known as saved. It
 	// may be absent: then only this owner withholds that, and says so.
-	Held repo.HeldMark
+	Held repoport.HeldMark
 	// Timers bound the waiting for that mark.
-	Timers client.Timers
+	Timers clientport.Timers
 	// History is asked before a first document is saved over none.
-	History repo.DocumentHistory
+	History repoport.DocumentHistory
 	// Stops is asked whether a pending original Stop refuses every serving call
 	// now, so that none is tried. It may be absent.
-	Stops  repo.StopRestriction
-	Tasks  peer.DocumentTasks
-	Leases peer.DocumentLeases
+	Stops  repoport.StopRestriction
+	Tasks  peerport.DocumentTasks
+	Leases peerport.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
@@ -131,12 +134,12 @@ type Deps struct {
 	BuildID string
 	// Codex checks the chosen Codex, by itself once in this engine, and each that a
 	// command of the owner names. Without it none is checked.
-	Codex peer.CodexProbe
+	Codex peerport.CodexProbe
 	// CodexFiles looks at where a path leads after such a command. Without it nobody
 	// can say that the saved Codex is gone.
-	CodexFiles client.CodexFiles
+	CodexFiles clientport.CodexFiles
 	// Refusals is told which schema proof refused in a check. It may be absent.
-	Refusals capability.OperationsLog
+	Refusals capabilityport.OperationsLog
 }
 
 // Capability is the one writer of the settings document.
@@ -173,7 +176,7 @@ type Capability struct {
 	// probing is the check that measures it without being asked.
 	probing probing
 	// leases are the holds of admitted edits. A hold ends without a turn.
-	leases map[string]peer.DocumentLease
+	leases map[string]peerport.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not
 	// tried while heldBack, as the file would give back what a write was to take
 	// away, nor before retry. One Restore of it at a time runs beside a caller
@@ -189,7 +192,7 @@ type Capability struct {
 	unmarked bool
 	remark   time.Time
 	// The rest is read and written inside a turn.
-	authority peer.DocumentAuthority
+	authority peerport.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
 	// asked are the reductions that are not known as saved: what is published
@@ -197,9 +200,10 @@ type Capability struct {
 	asked settings.Holds
 	// announced is the owner's reduction under way. recalled says the mark was
 	// read, onDisk what it was last given to say, and recorded that it does.
-	announced          *settings.Reduction
-	recalled, recorded bool
-	onDisk             settings.HeldAccess
+	announced *settings.Reduction
+	recalled  bool
+	recorded  bool
+	onDisk    settings.HeldAccess
 	// marking is the call to the mark that is under way, or not yet taken in.
 	marking *marking
 	// inherited says that asked holds a change of the engine before this one, or
@@ -216,11 +220,20 @@ type Capability struct {
 }
 
 // cut is the one withdrawal a fence makes, with its answer.
-type cut struct{ err error }
+type cut struct {
+	err error
+}
 
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, turn: gate.New(), mu: gate.New(), fault: codeReadFailed,
-		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
-		leases: map[string]peer.DocumentLease{}}
+	return &Capability{
+		deps:     deps,
+		turn:     gate.New(),
+		mu:       gate.New(),
+		fault:    codeReadFailed,
+		sequence: 1,
+		changed:  make(chan struct{}),
+		served:   settings.Served{Kind: settings.ServedNone},
+		leases:   map[string]peerport.DocumentLease{},
+	}
 }

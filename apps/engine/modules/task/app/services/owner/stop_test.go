@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -29,7 +29,12 @@ func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
 				t.Fatal(restarted, out, err)
 			}
 		}
-		if _, err := o.Stop(context.Background(), StopCommand{DeadlineMillis: deadline(), OperationID: "other", TaskID: id, DispatchID: "stale"}); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
+		if _, err := o.Stop(context.Background(), StopCommand{
+			DeadlineMillis: deadline(),
+			OperationID:    "other",
+			TaskID:         id,
+			DispatchID:     "stale",
+		}); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 			t.Fatal("stale dispatch", err)
 		}
 		e.Codex.End("op", task.Interrupted, "")
@@ -59,7 +64,12 @@ func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
 				t.Fatal(refusal, out, err, e.Codex.Sent())
 			}
 		}
-		if out, err := o.Stop(context.Background(), StopCommand{DeadlineMillis: deadline(), OperationID: "other", TaskID: id, DispatchID: "stale"}); out != nil || !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
+		if out, err := o.Stop(context.Background(), StopCommand{
+			DeadlineMillis: deadline(),
+			OperationID:    "other",
+			TaskID:         id,
+			DispatchID:     "stale",
+		}); out != nil || !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 			t.Fatal(refusal, "stale dispatch", out, err)
 		}
 	}
@@ -67,11 +77,11 @@ func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
 
 // contested lets another call take the operation between the first claim and the next.
 type contested struct {
-	capability.Profile
+	capabilityport.Profile
 	claims int
 }
 
-func (c *contested) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {
+func (c *contested) Claim(operationID string, caller capabilityport.HandoffCaller) (func(), error) {
 	if c.claims++; c.claims == 2 {
 		if _, err := c.Profile.Claim(operationID, caller); err != nil {
 			return nil, err
@@ -90,7 +100,7 @@ func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
 	e.Served.Profile = lifetime
 	o := e.owner((&handofffixture.OwnerWay{E: e.Engine}).StopsOnly())
 	out, err := o.Stop(context.Background(), pressing(id, "stop"))
-	if out != nil || !errors.Is(err, capability.ErrHandoffHeld) || lifetime.claims != 2 || e.Codex.Sent() != 1 {
+	if out != nil || !errors.Is(err, capabilityport.ErrHandoffHeld) || lifetime.claims != 2 || e.Codex.Sent() != 1 {
 		t.Fatal(out, err, lifetime.claims)
 	}
 }
@@ -108,7 +118,10 @@ func TestTheOwnersStopTakesTheLiveRouteWhileItPasses(t *testing.T) {
 func TestAnOwnersStopWithoutAWayStoresNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine, Gone: true})
+	o := e.switchedOff().owner(&handofffixture.OwnerWay{
+		E:    e.Engine,
+		Gone: true,
+	})
 	stored := e.Bytes()
 	out, err := o.Stop(context.Background(), pressing(id, "stop"))
 	if out != nil || !errors.Is(err, domain.ErrUnavailable) || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
@@ -146,7 +159,11 @@ func TestAnOwnersStopKeepsTheProofsOfTheService(t *testing.T) {
 		command StopCommand
 		want    error
 	}{
-		"no operation":    {StopCommand{DeadlineMillis: deadline(), TaskID: id, DispatchID: "op"}, domain.ErrInvalid},
+		"no operation": {StopCommand{
+			DeadlineMillis: deadline(),
+			TaskID:         id,
+			DispatchID:     "op",
+		}, domain.ErrInvalid},
 		"no such task":    {pressing("t-000000000000000000000000", "stop"), domain.ErrNotFound},
 		"another's press": {pressing(id, "op"), domain.ErrConflict},
 	} {
@@ -167,7 +184,10 @@ func reachedAfterRestart(t *testing.T) (*engine, string, *handofffixture.OwnerWa
 	e := start(t)
 	id := e.created("op")
 	e = e.restart()
-	way := (&handofffixture.OwnerWay{E: e.Engine, Reachable: true}).StopsOnly()
+	way := (&handofffixture.OwnerWay{
+		E:         e.Engine,
+		Reachable: true,
+	}).StopsOnly()
 	way.Gone = true
 	e.switchedOff()
 	return e, id, way
@@ -233,7 +253,10 @@ func TestAnOwnersStopLooksForCodexOutsideTheTurnstile(t *testing.T) {
 	lifetime := &counted{Profile: e.Served.Profile}
 	e.Served.Profile = lifetime
 	held := []int{}
-	o := e.owner(&watched{OwnerWay: way, ask: func() { held = append(held, lifetime.inside) }})
+	o := e.owner(&watched{
+		OwnerWay: way,
+		ask:      func() { held = append(held, lifetime.inside) },
+	})
 	if _, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || len(held) == 0 || held[0] != 0 || lifetime.taken == 0 {
 		t.Fatal(held, err, lifetime.taken)
 	}
@@ -241,8 +264,9 @@ func TestAnOwnersStopLooksForCodexOutsideTheTurnstile(t *testing.T) {
 
 // counted is a lifetime that says whether a call is inside its turnstile.
 type counted struct {
-	capability.Profile
-	inside, taken int
+	capabilityport.Profile
+	inside int
+	taken  int
 }
 
 func (c *counted) Hold(ctx context.Context) (func(), error) {
@@ -261,7 +285,7 @@ type watched struct {
 	ask func()
 }
 
-func (w *watched) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (w *watched) Stopping(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	w.ask()
 	return w.OwnerWay.Stopping(ctx, binding)
 }
@@ -275,7 +299,7 @@ type lapsing struct {
 	stale bool
 }
 
-func (w *lapsing) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (w *lapsing) Stopping(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	w.asked = append(w.asked, *w.held)
 	if w.stale {
 		return nil, domain.ErrUnavailable
@@ -315,7 +339,10 @@ func (a admitting) Hold(ctx context.Context) (func(), error) {
 func TestAnOwnersStopWhoseGrantWentStaleLooksForNothingBehindTheTurnstile(t *testing.T) {
 	e, id, way := reachedAfterRestart(t)
 	lifetime := &counted{Profile: e.Served.Profile}
-	stale := &lapsing{OwnerWay: way, held: &lifetime.inside}
+	stale := &lapsing{
+		OwnerWay: way,
+		held:     &lifetime.inside,
+	}
 	e.Served.Profile = admitting{lifetime, func() { stale.stale = len(stale.asked) > 0 }}
 	stored := e.Bytes()
 	out, err := e.owner(stale).Stop(context.Background(), pressing(id, "press"))

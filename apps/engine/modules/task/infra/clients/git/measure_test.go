@@ -13,7 +13,11 @@ import (
 func TestFoldersMeasureOnlyPhysicalDirectories(t *testing.T) {
 	f := newFixture(t, true)
 	got, err := Client{}.Measure(f.root.Path)
-	if err != nil || got != (task.Root{Path: f.root.Path, Device: f.root.Device, Inode: f.root.Inode}) {
+	if err != nil || got != (task.Root{
+		Path:   f.root.Path,
+		Device: f.root.Device,
+		Inode:  f.root.Inode,
+	}) {
 		t.Fatal(got, err)
 	}
 	parent := filepath.Dir(f.root.Path)

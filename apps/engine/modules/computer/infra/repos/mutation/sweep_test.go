@@ -14,10 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"golang.org/x/sys/unix"
 )
 
 const leftoverSuffix = ".tmp-0011223344556677"
@@ -52,7 +53,12 @@ func installedStore(t *testing.T, names ...string) Root {
 	if err := unix.Lstat(path, &found); err != nil {
 		t.Fatal(err)
 	}
-	return Root{Path: path, Device: uint64(found.Dev), Inode: found.Ino, OwnerUID: found.Uid}
+	return Root{
+		Path:     path,
+		Device:   uint64(found.Dev),
+		Inode:    found.Ino,
+		OwnerUID: found.Uid,
+	}
 }
 
 func killed(t *testing.T) *killedStore {
@@ -68,7 +74,17 @@ func killed(t *testing.T) *killedStore {
 		t.Fatal(err)
 	}
 	id := prepared.Binding().Identity
-	return &killedStore{root: root, selection: SettledSelection{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, prepared: prepared, key: key, raw: raw}
+	return &killedStore{
+		root: root,
+		selection: SettledSelection{
+			OwnerID:    id.OwnerID,
+			ProfileID:  id.ProfileID,
+			ComputerID: id.ComputerID,
+		},
+		prepared: prepared,
+		key:      key,
+		raw:      raw,
+	}
 }
 
 func (s *killedStore) journal(name string) string {
@@ -173,7 +189,12 @@ func gone(t *testing.T, path string) {
 func TestFreshStartMovesAnUnpublishedStageAside(t *testing.T) {
 	s := killed(t)
 	s.publish(t)
-	receipt := mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+	receipt := mutation.Receipt{
+		Operation:    mutation.WriteKind,
+		RelativePath: "file.md",
+		Bytes:        12,
+		AfterSHA256:  strings.Repeat("b", 64),
+	}
 	completed, err := mutation.Restore(s.prepared.Binding(), mutation.Completed, &receipt, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +244,10 @@ func TestFreshStartDropsTheSecondNameOfAPublishedRecord(t *testing.T) {
 // A kill before the first publication leaves no record at all. The half-written
 // bytes are kept, never published; the operation never ran.
 func TestFreshStartMovesAStageOfNoRecordAside(t *testing.T) {
-	for name, content := range map[string]string{"empty": "", "half": `{"schemaVersion":3,`} {
+	for name, content := range map[string]string{
+		"empty": "",
+		"half":  `{"schemaVersion":3,`,
+	} {
 		t.Run(name, func(t *testing.T) {
 			s := killed(t)
 			write(t, s.journal(s.stage()), []byte(content), 0600)
@@ -480,7 +504,15 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 					t.Fatal(len(chunks), err)
 				}
 				root := installedStore(t, "state", "go-core", "computer")
-				s := &killedStore{root: root, selection: SettledSelection{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, key: key}
+				s := &killedStore{
+					root: root,
+					selection: SettledSelection{
+						OwnerID:    id.OwnerID,
+						ProfileID:  id.ProfileID,
+						ComputerID: id.ComputerID,
+					},
+					key: key,
+				}
 				publish := func(name string, raw []byte) { write(t, s.journal(name), raw, 0600) }
 				publish(key, reserved)
 				publish(chunks[0].key, chunks[0].raw)
@@ -500,7 +532,10 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 				if unknown, err := r.InspectFreshProcesses(context.Background(), s.selection); err != nil || unknown != writes {
 					t.Fatalf("the earlier command reads %t %v", unknown, err)
 				}
-				if result, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT}); err != nil || result != nil {
+				if result, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+					Identity: id,
+					Client:   identity.ChatGPT,
+				}); err != nil || result != nil {
 					t.Fatalf("an unsaved result was read: %v %v", result, err)
 				}
 			})

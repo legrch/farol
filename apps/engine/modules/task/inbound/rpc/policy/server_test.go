@@ -19,8 +19,15 @@ import (
 // composeService builds the real decoder, digester and service exactly as boot does.
 func composeService() *policysvc.Service {
 	decoder := policyclient.JSONDecoder{}
-	rules := policycap.New(policycap.Deps{Decoder: decoder, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
-	return policysvc.New(policysvc.Deps{Policy: rules, Catalogue: decoder})
+	rules := policycap.New(policycap.Deps{
+		Decoder:   decoder,
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
+	return policysvc.New(policysvc.Deps{
+		Policy:    rules,
+		Catalogue: decoder,
+	})
 }
 
 // served are the methods over owner, opened as boot does.
@@ -82,7 +89,10 @@ var bodies = map[string][2]string{
 
 func unavailable(t *testing.T, ctx context.Context, methods map[string]envelope.Method, name string) {
 	t.Helper()
-	out, err := methods[name].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte(bodies[name][0])})
+	out, err := methods[name].Handle(ctx, envelope.Request{
+		RequestID: "request",
+		Body:      []byte(bodies[name][0]),
+	})
 	if err != nil || out == nil || out.Status != "unavailable" || out.Code != bodies[name][1] || out.Data != nil {
 		t.Fatal(name, out, err)
 	}

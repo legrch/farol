@@ -8,18 +8,19 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/netgex/rpc"
+
+	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // History is the consumer-owned view of the retained-result reader, which checks
 // the current read authority and the exact ancestor at every call.
 type History interface {
-	List(context.Context, history.ListQuery) (*history.ListResult, error)
-	Read(context.Context, history.ReadQuery) (*history.ReadResult, error)
+	List(context.Context, historysvc.ListQuery) (*historysvc.ListResult, error)
+	Read(context.Context, historysvc.ReadQuery) (*historysvc.ReadResult, error)
 }
 
 // Server holds the reader of the retained history.

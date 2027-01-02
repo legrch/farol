@@ -3,19 +3,22 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Join admits one process that serves a prepared contract, before it serves
 // anything. It holds the shared lifetime until it leaves or dies.
-func (s *Capability) Join(ctx context.Context, digest string) (capability.LaunchMember, error) {
+func (s *Capability) Join(ctx context.Context, digest string) (capabilityport.LaunchMember, error) {
 	if !lifecycle.Digest(digest) {
 		return nil, domain.ErrLifecycleDigest
 	}
-	lock, err := s.files.Lock(ctx, repo.LockParams{Exclusive: false, Wait: 0})
+	lock, err := s.files.Lock(ctx, repoport.LockParams{
+		Exclusive: false,
+		Wait:      0,
+	})
 	if err != nil {
 		return nil, lifecycle.Refused(err)
 	}
@@ -23,7 +26,11 @@ func (s *Capability) Join(ctx context.Context, digest string) (capability.Launch
 	if err != nil {
 		return nil, released(outcome(err, wrote), lock)
 	}
-	return &member{turn: make(chan struct{}, 1), marker: marker, lock: lock}, nil
+	return &member{
+		turn:   make(chan struct{}, 1),
+		marker: marker,
+		lock:   lock,
+	}, nil
 }
 
 func (s *Capability) join(digest string) (string, bool, error) {

@@ -25,7 +25,10 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*policy.Policy, error) {
 	if !ok {
 		return nil, errInvalid
 	}
-	p := &policy.Policy{DefaultHarness: name, Harnesses: make(map[string]policy.Harness, len(harnesses))}
+	p := &policy.Policy{
+		DefaultHarness: name,
+		Harnesses:      make(map[string]policy.Harness, len(harnesses)),
+	}
 	for name, value := range harnesses {
 		h, ok := object(value, "defaultModel", "models")
 		if !ok {
@@ -39,7 +42,10 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*policy.Policy, error) {
 		if !ok {
 			return nil, errInvalid
 		}
-		harness := policy.Harness{DefaultModel: def, Models: make(map[string]policy.Model, len(models))}
+		harness := policy.Harness{
+			DefaultModel: def,
+			Models:       make(map[string]policy.Model, len(models)),
+		}
 		for alias, value := range models {
 			m, ok := object(value, "model", "defaultEffort")
 			if !ok {
@@ -53,7 +59,10 @@ func (JSONDecoder) DecodePolicy(raw []byte) (*policy.Policy, error) {
 			if !ok {
 				return nil, errInvalid
 			}
-			harness.Models[alias] = policy.Model{Model: model, DefaultEffort: effort}
+			harness.Models[alias] = policy.Model{
+				Model:         model,
+				DefaultEffort: effort,
+			}
 		}
 		p.Harnesses[name] = harness
 	}

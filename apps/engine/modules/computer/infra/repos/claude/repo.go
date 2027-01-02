@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -27,13 +28,16 @@ type Repo struct {
 	sync      func(int) error
 }
 
-var _ repo.ClaudeLaunch = (*Repo)(nil)
+var _ repoport.ClaudeLaunch = (*Repo)(nil)
 
 func New(stateDirectory string) (*Repo, error) {
 	if !filepath.IsAbs(stateDirectory) || strings.ContainsRune(stateDirectory, 0) {
 		return nil, domain.ErrLifecycleRoot
 	}
-	return &Repo{directory: filepath.Join(stateDirectory, "secure-mcp-claude"), sync: unix.Fsync}, nil
+	return &Repo{
+		directory: filepath.Join(stateDirectory, "secure-mcp-claude"),
+		sync:      unix.Fsync,
+	}, nil
 }
 
 func (r *Repo) private(dir *durable.Dir) bool {

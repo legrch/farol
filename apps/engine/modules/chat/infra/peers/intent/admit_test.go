@@ -6,24 +6,40 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
-func (r *recorded) Admit(_ context.Context, in intent.AdmitRequest) (*intent.AdmitResponse, error) {
+func (r *recorded) Admit(_ context.Context, in intentpeer.AdmitRequest) (*intentpeer.AdmitResponse, error) {
 	r.said = in
-	return &intent.AdmitResponse{Receipt: intent.Receipt(receipt)}, r.err
+	return &intentpeer.AdmitResponse{Receipt: intentpeer.Receipt(receipt)}, r.err
 }
 
 func TestAdmitKeepsTheWholeRequestAndError(t *testing.T) {
 	owner := &recorded{}
 	p := New(owner, nil, nil)
 
-	want := intent.AdmitRequest{OperationID: "a", Publication: intent.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"}
+	want := intentpeer.AdmitRequest{
+		OperationID: "a",
+		Publication: intentpeer.Publication{Fence: "7"},
+		SessionID:   "s",
+		TaskID:      "t",
+		TurnID:      "u",
+		WorkspaceID: "w",
+		Digest:      "d",
+	}
 
 	call := func() error {
-		got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: read.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
+		got, err := p.Admit(ctx, peerport.ReadAdmission{
+			OperationID: "a",
+			Publication: read.Publication{Fence: "7"},
+			SessionID:   "s",
+			TaskID:      "t",
+			TurnID:      "u",
+			Workspace:   "w",
+			Digest:      "d",
+		})
 		if err == nil && got != receipt {
 			return errors.New("crossed receipt")
 		}

@@ -3,8 +3,8 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -16,13 +16,13 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 	if !c.ready() {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
-	var service capability.Process
+	var service capabilityport.Process
 	for {
 		var err error
 		var done <-chan struct{}
 		waiting := false
 		// One transition waits for input and cancellation and claims capture.
-		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 			current, _ := held.Attempt(operation)
 			switch {
 			case original != nil && current == original && original.inputDone != nil:
@@ -55,7 +55,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 		}
 	}
 	result, err := service.Capture(ctx)
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		switch {
 		case err != nil:
@@ -75,7 +75,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
 	digest, err := c.d.Journal.PublishProcessTerminal(ctx, result.Clone())
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
 		original.capturing = false
 		current, _ := held.Attempt(operation)
@@ -83,11 +83,17 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil || !original.execution.Acknowledge(digest) {
 			err = uncertain()
 			if current == original {
-				held.Fail(repo.FailParams{ID: operation, Err: err})
+				held.Fail(repoport.FailParams{
+					ID:  operation,
+					Err: err,
+				})
 			}
 			return
 		}
-		held.Settle(repo.SettleParams{ID: operation, Settled: !original.inputUnknown && result.Observation.GroupCleanup == process.CleanupConfirmed})
+		held.Settle(repoport.SettleParams{
+			ID:      operation,
+			Settled: !original.inputUnknown && result.Observation.GroupCleanup == process.CleanupConfirmed,
+		})
 	})
 	if err != nil {
 		return err
@@ -101,14 +107,17 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 // another Wait. The backend lifetime survives a request timeout and connector
 // replacement. No external READ, authority renewal, polling or automatic
 // cancellation occurs.
-func (c *call) collect(p *Attempt, service capability.Process, operation string) {
+func (c *call) collect(p *Attempt, service capabilityport.Process, operation string) {
 	var err error
-	defer c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	defer c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		if err != nil && (current != p || held.Entry(operation).Phase != ledger.Settled) {
 			p.collectionErr = uncertain()
 			if current == p {
-				held.Fail(repo.FailParams{ID: operation, Err: p.collectionErr})
+				held.Fail(repoport.FailParams{
+					ID:  operation,
+					Err: p.collectionErr,
+				})
 			}
 		}
 		close(p.collectionDone)

@@ -7,10 +7,10 @@ import (
 	"strconv"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
 // State is one root as its public operations show it and move it.
@@ -58,17 +58,22 @@ func (s State) Cross() { _ = s.root.Commit(0, false, nil) }
 // answers the revision after the one written, so the Store under it stays as
 // the suite left it.
 type acknowledging struct {
-	access.Held
-	revision, generation uint64
+	accessrepo.Held
+	revision   uint64
+	generation uint64
 }
 
-func (s *acknowledging) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+func (s *acknowledging) UpdateApproval(_ context.Context, p repoport.ApprovalParams) error {
 	s.revision, s.generation = p.Revision+1, p.Approval.Generation
 	return nil
 }
 
-func (s *acknowledging) Status(context.Context) (access.Status, error) {
-	return access.Status{Revision: s.revision, Generation: s.generation, ApprovalPresent: true}, nil
+func (s *acknowledging) Status(context.Context) (accessrepo.Status, error) {
+	return accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      s.generation,
+		ApprovalPresent: true,
+	}, nil
 }
 
 // Publish publishes at a fresh fence of root the approval and the selection of
@@ -76,7 +81,7 @@ func (s *acknowledging) Status(context.Context) (access.Status, error) {
 // record's receipt names, as production publishes it. store is the Store the
 // root asks; it is replaced for this one call, so nothing else may ask it
 // meanwhile. The answer is the acknowledged receipt.
-func (s State) Publish(store *access.Held, record publication.Known) (identity.Publication, error) {
+func (s State) Publish(store *accessrepo.Held, record publication.Known) (identity.Publication, error) {
 	written, err := strconv.ParseUint(record.Publication.StoreRevision, 10, 64)
 	if err != nil {
 		return identity.Publication{}, err
@@ -89,7 +94,13 @@ func (s State) Publish(store *access.Held, record publication.Known) (identity.P
 	*store = &acknowledging{Held: saved}
 	defer func() { *store = saved }()
 	return s.root.Publish(context.Background(), record.Publication.PublishOperationID, func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: record.Approval, Task: record.Task, Fence: strconv.FormatUint(fence, 10),
-			ExpectedRevision: strconv.FormatUint(written-1, 10), SettingsRevision: record.Publication.SettingsRevision, Renewable: record.Renewable}, nil
+		return &publication.Prepared{
+			Approval:         record.Approval,
+			Task:             record.Task,
+			Fence:            strconv.FormatUint(fence, 10),
+			ExpectedRevision: strconv.FormatUint(written-1, 10),
+			SettingsRevision: record.Publication.SettingsRevision,
+			Renewable:        record.Renewable,
+		}, nil
 	})
 }

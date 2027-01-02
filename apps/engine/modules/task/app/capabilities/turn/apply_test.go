@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -18,7 +18,12 @@ func TestOnlyACancelCarriesNoMessage(t *testing.T) {
 		{"", task.Cancel, true}, {"next", task.Cancel, false}, {"next", task.Message, true}, {"", task.Message, false},
 		{strings.Repeat("a", 32769), task.Create, false},
 	} {
-		if validRequest(capability.HandoffEffect{OperationID: "op", TaskID: "task-1", Message: c.message, Action: c.action}) != c.valid {
+		if validRequest(capabilityport.HandoffEffect{
+			OperationID: "op",
+			TaskID:      "task-1",
+			Message:     c.message,
+			Action:      c.action,
+		}) != c.valid {
 			t.Fatal(c.action, len(c.message))
 		}
 	}

@@ -14,16 +14,16 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	editcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -31,7 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -44,10 +44,10 @@ type taskSelection = publicationpeer.Selection
 
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
-	Edits() *edit.Capability
-	EditWriter(mutationcap.RootID) write.Writer
-	CommandWriter() command.Writer
-	Delivery(repo.DeliveryStore) (*delivery.Capability, error)
+	Edits() *editcap.Capability
+	EditWriter(mutationcap.RootID) writecap.Writer
+	CommandWriter() commandcap.Writer
+	Delivery(repoport.DeliveryStore) (*deliverycap.Capability, error)
 	Retire() error
 }
 
@@ -56,16 +56,16 @@ type writeOwner interface {
 // owner's own.
 type SettingsMutationIngress struct {
 	writeOwner
-	*ledgercap.Capability[*write.Attempt, *command.Attempt]
+	*ledgercap.Capability[*writecap.Attempt, *commandcap.Attempt]
 	computer     *ComputerIngress
 	held         *mutationcap.Deps
-	dependencies *capability.MutationOwners
+	dependencies *capabilityport.MutationOwners
 }
 
 // owned is the owner under the view, the nil one for no view.
 func (s *SettingsMutationIngress) owned() writeOwner {
 	if s == nil {
-		absent, _ := container.SettingsMutations(access.Root{}, nil, nil, capability.MutationOwners{})
+		absent, _ := container.SettingsMutations(accessrepo.Root{}, nil, nil, capabilityport.MutationOwners{})
 		return absent
 	}
 	return s.writeOwner
@@ -75,16 +75,26 @@ func (s *SettingsMutationIngress) owned() writeOwner {
 func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*mutation.Outcome, error) {
 	edits := make([]mutation.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
-		edits[i] = mutation.TextEdit{OldText: v.OldText, NewText: v.NewText}
+		edits[i] = mutation.TextEdit{
+			OldText: v.OldText,
+			NewText: v.NewText,
+		}
 	}
-	return s.owned().Edits().Execute(ctx, mutation.SettingsSelection{OperationID: operation}, capability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
-		Operation: mutation.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+	return s.owned().Edits().Execute(ctx, mutation.SettingsSelection{OperationID: operation}, capabilityport.EditInput{
+		WorkspaceID: in.WorkspaceId,
+		Authority:   mapping.PublicationFromWire(in.Publication),
+		Operation: mutation.Edit{
+			RelativePath:   in.RelativePath,
+			ExpectedSHA256: in.ExpectedSHA256,
+			Edits:          edits,
+		},
+	})
 }
 
 // settingsReading names one original edit as its delivery reads it.
 type settingsReading struct {
 	mutation.SettingsSelection
-	capability.EditObservation
+	capabilityport.EditObservation
 }
 
 func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*mutation.Outcome, error) {
@@ -93,7 +103,7 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore) (*delivery.Capability, error) {
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repoport.DeliveryStore) (*deliverycap.Capability, error) {
 	return mutations.owned().Delivery(store)
 }
 
@@ -110,12 +120,27 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	if err != nil {
 		t.Fatal(err)
 	}
-	return joined, store, journal, native, wire.ComputerSettingsEditRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+	return joined, store, journal, native, wire.ComputerSettingsEditRequest{
+		Publication:    list.Publication,
+		WorkspaceId:    "work",
+		RelativePath:   "note.md",
+		ExpectedSHA256: strings.Repeat("b", 64),
+		Edits: []wire.ComputerTextEdit{{
+			OldText: "old",
+			NewText: "new",
+		}},
+	}
 }
 
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) settingsReading {
 	generation, _ := strconv.ParseUint(in.Publication.Generation, 10, 64)
-	return settingsReading{mutation.SettingsSelection{OperationID: operation, ComputerGeneration: generation}, capability.EditObservation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
+	return settingsReading{mutation.SettingsSelection{
+		OperationID:        operation,
+		ComputerGeneration: generation,
+	}, capabilityport.EditObservation{
+		WorkspaceID:  in.WorkspaceId,
+		RelativePath: in.RelativePath,
+	}}
 }
 
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
@@ -271,11 +296,12 @@ func TestSettingsMutationUnknownPublicationAndPendingNeverReplay(t *testing.T) {
 }
 
 type settingsHeldMutation struct {
-	entered, release chan struct{}
-	effects          int
+	entered chan struct{}
+	release chan struct{}
+	effects int
 }
 
-func (n *settingsHeldMutation) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (n *settingsHeldMutation) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	close(n.entered)
 	select {
 	case <-ctx.Done():
@@ -294,7 +320,10 @@ func (n *settingsHeldMutation) Mutate(ctx context.Context, r client.MutationRequ
 func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	root, _, j, _, in := deliveryFixture(t)
 	s := root.mutations
-	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
+	held := &settingsHeldMutation{
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	release := sync.OnceFunc(func() { close(held.release) })
 	defer release()
 	s.dependencies.Native = held
@@ -413,7 +442,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.typed = typedCalls()
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claim.Capability { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
 	if err != nil {
 		panic(err)
 	}
@@ -448,8 +477,12 @@ func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, app
 	if known := s.known(); known != nil {
 		selected = known.Task
 	}
-	out, err := s.rootState().Publish(&s.store, publication.Known{Publication: mapping.PublicationFromWire(receipt),
-		Approval: approval, Task: selected, Renewable: renewable})
+	out, err := s.rootState().Publish(&s.store, publication.Known{
+		Publication: mapping.PublicationFromWire(receipt),
+		Approval:    approval,
+		Task:        selected,
+		Renewable:   renewable,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -484,13 +517,17 @@ func (s *ComputerIngress) renewable(approval authority.Approval, renewable bool)
 func withLedger(s *SettingsMutationIngress) *SettingsMutationIngress {
 	// A literal owner is composed as any other, then loses its root, identity
 	// and write owners: its ledger keeps only the claim set.
-	root := withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile"}, ownerID: "owner", computerID: "computer"})
+	root := withClaims(&ComputerIngress{
+		peer:       wire.Context{ProfileId: "profile"},
+		ownerID:    "owner",
+		computerID: "computer",
+	})
 	complete, _, _ := chatMutationDependencies()
 	owner, err := settingsMutations(root, complete)
 	if err != nil {
 		panic(err)
 	}
-	*owner.held = mutationcap.Deps{Fallback: access.Clock{}}
+	*owner.held = mutationcap.Deps{Fallback: accessrepo.Clock{}}
 	owner.computer = nil
 	*s = *owner
 	return s
@@ -498,12 +535,12 @@ func withLedger(s *SettingsMutationIngress) *SettingsMutationIngress {
 
 // heldLedger runs fn once with the ledger Gate held, through a view of the
 // ledger's own.
-func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*command.Attempt])) {
+func heldLedger(s *SettingsMutationIngress, fn func(repoport.LedgerHeld[*commandcap.Attempt])) {
 	commandsLedger(s).With(fn)
 }
 
 func editLedgerState(s *SettingsMutationIngress, change func(*ledger.State)) {
-	heldLedger(s, func(held repo.LedgerHeld[*command.Attempt]) { change(held.State()) })
+	heldLedger(s, func(held repoport.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
 }
 
 // ledgerState is a copy of the ledger's admission state.
@@ -520,7 +557,7 @@ func ledgerFree(s *SettingsMutationIngress) bool {
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
-		heldLedger(s, func(repo.LedgerHeld[*command.Attempt]) {})
+		heldLedger(s, func(repoport.LedgerHeld[*commandcap.Attempt]) {})
 	}()
 	select {
 	case <-read:
@@ -531,7 +568,7 @@ func ledgerFree(s *SettingsMutationIngress) bool {
 }
 
 func ledgerSize(s *SettingsMutationIngress) (size int) {
-	heldLedger(s, func(held repo.LedgerHeld[*command.Attempt]) { size = held.Len() })
+	heldLedger(s, func(held repoport.LedgerHeld[*commandcap.Attempt]) { size = held.Len() })
 	return size
 }
 
@@ -539,23 +576,28 @@ func ledgerSize(s *SettingsMutationIngress) (size int) {
 // identity of a Settings edit, the error it keeps and its attempt of either
 // kind. Facts is a command's attempt as the ledger's rules read it.
 type ledgerOperation struct {
-	Pending, Settled bool
-	Edit             *ledger.Edit
-	Failure          error
-	Mutation         *write.Attempt
-	Process          *command.Attempt
-	Facts            ledger.Process
+	Pending  bool
+	Settled  bool
+	Edit     *ledger.Edit
+	Failure  error
+	Mutation *writecap.Attempt
+	Process  *commandcap.Attempt
+	Facts    ledger.Process
 }
 
 // readOperation reads the record of operation in memory while the ledger gate
 // is held.
-func readOperation(held repo.LedgerHeld[*command.Attempt], operation string) (ledgerOperation, bool) {
+func readOperation(held repoport.LedgerHeld[*commandcap.Attempt], operation string) (ledgerOperation, bool) {
 	entry := held.Entry(operation)
 	if entry.Missing || entry.Rested {
 		return ledgerOperation{}, false
 	}
-	out := ledgerOperation{Pending: entry.Phase == ledger.Pending, Settled: entry.Phase == ledger.Settled,
-		Edit: entry.Edit, Failure: held.Failure(operation)}
+	out := ledgerOperation{
+		Pending: entry.Phase == ledger.Pending,
+		Settled: entry.Phase == ledger.Settled,
+		Edit:    entry.Edit,
+		Failure: held.Failure(operation),
+	}
 	out.Process, _ = held.Attempt(operation)
 	if entry.Process != nil {
 		out.Facts = *entry.Process
@@ -564,8 +606,8 @@ func readOperation(held repo.LedgerHeld[*command.Attempt], operation string) (le
 }
 
 func ledgerRecord(s *SettingsMutationIngress, operation string) (record ledgerOperation, ok bool) {
-	heldLedger(s, func(held repo.LedgerHeld[*command.Attempt]) { record, ok = readOperation(held, operation) })
-	writesLedger(s).With(func(held repo.LedgerHeld[*write.Attempt]) { record.Mutation, _ = held.Attempt(operation) })
+	heldLedger(s, func(held repoport.LedgerHeld[*commandcap.Attempt]) { record, ok = readOperation(held, operation) })
+	writesLedger(s).With(func(held repoport.LedgerHeld[*writecap.Attempt]) { record.Mutation, _ = held.Attempt(operation) })
 	return record, ok
 }
 
@@ -588,8 +630,14 @@ var settled = ledger.Outcome{Settled: true}
 
 // pendEdit admits a Settings edit of operation, which is pending until its
 // admission finishes.
-func pendEdit(s *SettingsMutationIngress, operation string) repo.SettingsAdmission {
-	refusal, admission, err := s.AdmitEdit(context.Background(), repo.EditParams{Operation: operation, Edit: ledger.Edit{Workspace: "work", Path: "note.md"}})
+func pendEdit(s *SettingsMutationIngress, operation string) repoport.SettingsAdmission {
+	refusal, admission, err := s.AdmitEdit(context.Background(), repoport.EditParams{
+		Operation: operation,
+		Edit: ledger.Edit{
+			Workspace: "work",
+			Path:      "note.md",
+		},
+	})
 	if err != nil || refusal != ledger.Admitted {
 		panic(fmt.Sprint("edit not admitted: ", operation, refusal, err))
 	}
@@ -598,27 +646,38 @@ func pendEdit(s *SettingsMutationIngress, operation string) repo.SettingsAdmissi
 
 // endEdit admits a Settings edit of operation and ends it with outcome.
 func endEdit(s *SettingsMutationIngress, operation string, outcome ledger.Outcome) {
-	pendEdit(s, operation).Finish(context.Background(), repo.SettingsFinishParams{Outcome: outcome, Observer: nil})
+	pendEdit(s, operation).Finish(context.Background(), repoport.SettingsFinishParams{
+		Outcome:  outcome,
+		Observer: nil,
+	})
 }
 
 // admitAttempt admits attempt under operation through the view of its kind,
 // which leaves it pending. A record of the operation which is there already
 // stays.
-func admitAttempt[A comparable](view repo.Ledger[A], operation string, attempt A) {
-	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[A]{OperationID: operation, Attempt: attempt,
-		Decide: func(repo.LedgerHeld[A]) ledger.Refusal { return ledger.Admitted }})
+func admitAttempt[A comparable](view repoport.Ledger[A], operation string, attempt A) {
+	refusal, err := view.Admit(context.Background(), repoport.LedgerAdmission[A]{
+		OperationID: operation,
+		Attempt:     attempt,
+		Decide:      func(repoport.LedgerHeld[A]) ledger.Refusal { return ledger.Admitted },
+	})
 	if err != nil || refusal != ledger.Admitted && refusal != ledger.Exists {
 		panic(fmt.Sprint("attempt not admitted: ", operation, refusal, err))
 	}
 }
 
 // endAttempt admits attempt under operation and ends it with outcome.
-func endAttempt[A comparable](view repo.Ledger[A], operation string, attempt A, outcome ledger.Outcome) {
+func endAttempt[A comparable](view repoport.Ledger[A], operation string, attempt A, outcome ledger.Outcome) {
 	admitAttempt(view, operation, attempt)
-	view.With(func(held repo.LedgerHeld[A]) { held.Finish(repo.LedgerFinishParams{ID: operation, Outcome: outcome}) })
+	view.With(func(held repoport.LedgerHeld[A]) {
+		held.Finish(repoport.LedgerFinishParams{
+			ID:      operation,
+			Outcome: outcome,
+		})
+	})
 }
 
-func commandsLedger(s *SettingsMutationIngress) repo.Ledger[*command.Attempt] {
+func commandsLedger(s *SettingsMutationIngress) repoport.Ledger[*commandcap.Attempt] {
 	view, err := s.Processes()
 	if err != nil {
 		panic(err)
@@ -626,7 +685,7 @@ func commandsLedger(s *SettingsMutationIngress) repo.Ledger[*command.Attempt] {
 	return view
 }
 
-func writesLedger(s *SettingsMutationIngress) repo.Ledger[*write.Attempt] {
+func writesLedger(s *SettingsMutationIngress) repoport.Ledger[*writecap.Attempt] {
 	view, err := s.Mutations()
 	if err != nil {
 		panic(err)
@@ -666,7 +725,7 @@ func (l *claimLog) all() []string {
 // refusal, which an ID claimed before gets. A fresh ID is spent by the
 // question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	_, err := root.operations.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
+	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	if err != nil && root.revoked() {
 		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
 	}
@@ -735,11 +794,18 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
-	change := ledger.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: 3}
+	change := ledger.Edit{
+		Workspace:  in.WorkspaceId,
+		Path:       in.RelativePath,
+		Generation: 3,
+	}
 	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Edit == nil || *record.Edit != change {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
 	}
-	if kept, readErr := s.ReadEdit(context.Background(), repo.EditParams{Operation: "preclaimed", Edit: change}); readErr != nil || kept.Observer != nil {
+	if kept, readErr := s.ReadEdit(context.Background(), repoport.EditParams{
+		Operation: "preclaimed",
+		Edit:      change,
+	}); readErr != nil || kept.Observer != nil {
 		t.Fatalf("preclaimed edit kept an observer %#v %v", kept, readErr)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
@@ -783,10 +849,16 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 // edit count before it, the encoded size and the generation after it. None
 // records or claims.
 func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
-	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
+	large := wire.ComputerTextEdit{
+		OldText: "old",
+		NewText: strings.Repeat("n", 200*1024),
+	}
 	many := make([]wire.ComputerTextEdit, 129)
 	for i := range many {
-		many[i] = wire.ComputerTextEdit{OldText: "old", NewText: "new"}
+		many[i] = wire.ComputerTextEdit{
+			OldText: "old",
+			NewText: "new",
+		}
 	}
 	for _, test := range []struct {
 		name    string
@@ -824,10 +896,24 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 // admitted and one byte more is refused.
 func TestSettingsMutationCountsTheBytesOfTheWireRequest(t *testing.T) {
 	const most = 512 * 1024
-	for name, text := range map[string]string{"plain": "n", "markup": "<a href=\"x\">&\\</a>", "control": "\t\r\n\x01\u2028\u2029", "wide": "яяя日本🙂"} {
+	for name, text := range map[string]string{
+		"plain":   "n",
+		"markup":  "<a href=\"x\">&\\</a>",
+		"control": "\t\r\n\x01\u2028\u2029",
+		"wide":    "яяя日本🙂",
+	} {
 		for _, over := range []int{0, 1} {
 			s, _, _, _, in := settingsEditFixture(t)
-			in.RelativePath, in.Edits = text+".md", []wire.ComputerTextEdit{{OldText: "old", NewText: text}, {OldText: text, NewText: strings.Repeat("p", 256*1024)}, {OldText: "old", NewText: ""}}
+			in.RelativePath, in.Edits = text+".md", []wire.ComputerTextEdit{{
+				OldText: "old",
+				NewText: text,
+			}, {
+				OldText: text,
+				NewText: strings.Repeat("p", 256*1024),
+			}, {
+				OldText: "old",
+				NewText: "",
+			}}
 			if name == "control" || name == "markup" {
 				in.RelativePath = "<я>.md"
 			}
@@ -872,7 +958,14 @@ func TestSettingsMutationUndurableObservationDoesNotSettle(t *testing.T) {
 func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	complete, _, _ := chatMutationDependencies()
 	identified := func() *ComputerIngress {
-		return withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
+		return withClaims(&ComputerIngress{
+			peer: wire.Context{
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+			},
+			ownerID:    "owner",
+			computerID: "computer",
+		})
 	}
 	for name, change := range map[string]func(**ComputerIngress, *computerMutationDependencies){
 		"root":       func(s **ComputerIngress, _ *computerMutationDependencies) { *s = nil },
@@ -914,7 +1007,10 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, checkErr := s.CheckEdit(context.Background())
-		_, readErr := s.RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false})
+		_, readErr := s.RecoveryDisposition(context.Background(), repoport.RecoveryDispositionParams{
+			Client:   identity.ChatGPT,
+			Reserved: false,
+		})
 		done <- errors.Join(checkErr, readErr, s.freezeForRetirement())
 	}()
 	select {

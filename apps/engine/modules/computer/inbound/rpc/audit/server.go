@@ -8,12 +8,13 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	"github.com/legrch/netgex/rpc"
+
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Log is the operations log in the lifetime of one backend.
@@ -27,7 +28,7 @@ type Log interface {
 	Lookup(ctx context.Context, query audit.LookupQuery, authorize func(context.Context) string) (status, stage, reason string, err error)
 }
 
-var _ Log = (*operations.Capability)(nil)
+var _ Log = (*operationscap.Capability)(nil)
 
 // Server serves the log to one kind of peer.
 type Server struct {
@@ -39,7 +40,10 @@ type Server struct {
 
 // New returns the server over log, for the desktop or for an attached process.
 func New(log Log, desktop bool) *Server {
-	return &Server{log: log, desktop: desktop}
+	return &Server{
+		log:     log,
+		desktop: desktop,
+	}
 }
 
 // Register puts the methods on server. That publishes none: Open

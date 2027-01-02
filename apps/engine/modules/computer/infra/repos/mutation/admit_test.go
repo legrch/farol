@@ -7,12 +7,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 	r, m, s := fixture()
-	statuses := make(chan repo.MutationAdmissionStatus, 24)
+	statuses := make(chan repoport.MutationAdmissionStatus, 24)
 	errs := make(chan error, 24)
 	var wg sync.WaitGroup
 	for range 24 {
@@ -28,9 +28,9 @@ func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 		}
 	}
 	for status := range statuses {
-		if status == repo.MutationAdmitted {
+		if status == repoport.MutationAdmitted {
 			fresh++
-		} else if status != repo.MutationExisting {
+		} else if status != repoport.MutationExisting {
 			t.Fatal(status)
 		}
 	}
@@ -41,7 +41,10 @@ func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 
 func TestUncertainAdmitFencesBeforeAndAfterVisibility(t *testing.T) {
 	for _, visible := range []bool{false, true} {
-		t.Run(map[bool]string{false: "before", true: "after"}[visible], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "before",
+			true:  "after",
+		}[visible], func(t *testing.T) {
 			r, m, s := fixture()
 			m.createErr = errors.New("lost ack")
 			m.visibleBeforeError = visible
@@ -70,7 +73,7 @@ func TestRacingCreateAlwaysReturnsExistingOrUnknown(t *testing.T) {
 		m.visibleBeforeError = visible
 		a, err := r.Admit(context.Background(), s)
 		if visible {
-			if err != nil || a.Status != repo.MutationExisting || a.Record == nil {
+			if err != nil || a.Status != repoport.MutationExisting || a.Record == nil {
 				t.Fatal("race became fresh permit")
 			}
 		} else {

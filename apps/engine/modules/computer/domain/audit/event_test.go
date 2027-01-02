@@ -8,7 +8,8 @@ import (
 
 type finish struct {
 	Metadata struct {
-		Source, Kind      string
+		Source            string
+		Kind              string
 		RequestID         *string
 		ReadDiagnostic    json.RawMessage
 		DiagnosticBinding *string
@@ -27,8 +28,14 @@ func eventOf(t *testing.T, recorded finish, row Entry, observed bool) []byte {
 	t.Helper()
 	target := row.Target
 	target.Workspace, target.WorkspaceIdentity = nil, nil
-	event := map[string]any{"at": row.At, "durationMs": *row.DurationMs, "source": row.Source, "kind": row.Kind, "target": target,
-		"stated": map[string]any{"outcome": "pending", "code": nil}}
+	event := map[string]any{
+		"at":         row.At,
+		"durationMs": *row.DurationMs,
+		"source":     row.Source,
+		"kind":       row.Kind,
+		"target":     target,
+		"stated":     map[string]any{"outcome": "pending", "code": nil},
+	}
 	if row.Lifecycle != nil {
 		event["lifecycle"] = row.Lifecycle
 	}
@@ -148,15 +155,30 @@ func TestAnEventSaysOneThingInAClosedShape(t *testing.T) {
 
 func TestARowOfTheEnginesOwnIsItsEvent(t *testing.T) {
 	at := time.UnixMilli(1_790_000_000_000)
-	lifecycle := &Lifecycle{ID: "l", Phase: "started"}
+	lifecycle := &Lifecycle{
+		ID:    "l",
+		Phase: "started",
+	}
 	for name, c := range map[string]struct {
 		own      Own
 		duration int64
 		code     string
 	}{
-		"rounded":    {Own{Source: "You", Kind: "connection.start", Outcome: OutcomePending, Took: 1500 * time.Microsecond, Lifecycle: lifecycle}, 2, ""},
-		"never less": {Own{Outcome: "done", Took: -time.Second}, 0, ""},
-		"a code":     {Own{Outcome: "refused", Code: "C"}, 0, "C"},
+		"rounded": {Own{
+			Source:    "You",
+			Kind:      "connection.start",
+			Outcome:   OutcomePending,
+			Took:      1500 * time.Microsecond,
+			Lifecycle: lifecycle,
+		}, 2, ""},
+		"never less": {Own{
+			Outcome: "done",
+			Took:    -time.Second,
+		}, 0, ""},
+		"a code": {Own{
+			Outcome: "refused",
+			Code:    "C",
+		}, 0, "C"},
 	} {
 		got := c.own.Event(at)
 		code := ""
@@ -172,7 +194,11 @@ func TestARowOfTheEnginesOwnIsItsEvent(t *testing.T) {
 
 func TestARefusedProofIsOneRowOfCodex(t *testing.T) {
 	at := time.UnixMilli(1_792_670_400_000)
-	for _, row := range []struct{ proof, code, outcome string }{
+	for _, row := range []struct {
+		proof   string
+		code    string
+		outcome string
+	}{
 		{"base", "CODEX_HOST_COMPACTION_UNAVAILABLE", "refused"},
 		{"handoff", "CODEX_HOST_TASK_SOURCE_UNCONFIRMED", "unknown"},
 		{"followup", "CODEX_HOST_FOLLOWUP_UNAVAILABLE", "refused"},

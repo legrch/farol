@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -43,16 +43,18 @@ type HandoffParty struct {
 type HandoffGrant struct {
 	ComputerGeneration uint64
 	Origin             codex.ProfileOrigin
-	Selection          client.ProfileSelection
+	Selection          clientport.ProfileSelection
 	// Authority rechecks exactly this read against the live publication.
-	Authority peer.Authority
+	Authority peerport.Authority
 	// RecheckJournal proves visibility only. It cannot authorize provider access.
-	RecheckJournal          func(context.Context, task.Binding) error
-	Sandbox, ApprovalPolicy string
-	ExpiresAt               time.Time
+	RecheckJournal func(context.Context, task.Binding) error
+	Sandbox        string
+	ApprovalPolicy string
+	ExpiresAt      time.Time
 	// See and Control are separate rights. A route that names no right gives
 	// neither.
-	See, Control bool
+	See     bool
+	Control bool
 	// Stored is a grant that reads stored work and executes nothing: the folder of
 	// it need only be one that may be read.
 	Stored bool
@@ -79,11 +81,14 @@ type AgentGrants interface {
 // Selection belongs to a create. Expected and Replaces belong to a cancel; Replaces
 // is the pending operation whose place it takes, if there is one.
 type HandoffEffect struct {
-	Action                                   task.Action
-	OperationID, TaskID, DispatchID, Message string
-	Selection                                task.Selection
-	Expected                                 task.Reference
-	Replaces                                 string
+	Action      task.Action
+	OperationID string
+	TaskID      string
+	DispatchID  string
+	Message     string
+	Selection   task.Selection
+	Expected    task.Reference
+	Replaces    string
 }
 
 // HandoffTurn is one turn of a task over one client.
@@ -92,7 +97,7 @@ type HandoffTurn interface {
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
 	// Observe reads one exact turn. It, NewTurn and Steered leave their call the
 	// time to settle and to answer.
-	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
 	// Lifecycle reads where one exact turn stands and nothing it holds. It is
 	// what a lost message or stop is judged by before the turn is searched.
 	Lifecycle(context.Context, task.Binding, task.Reference) (task.Lifecycle, error)
@@ -111,7 +116,7 @@ type HandoffTurn interface {
 // HandoffTurns composes a turn. Over an effect client the turn owns the
 // route's admission; over the observing client it only reads and replays.
 type HandoffTurns interface {
-	Build(route SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+	Build(route SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (HandoffTurn, error)
 }
 
 // HandoffScope is the turn a call is about, under the grant it was read with.

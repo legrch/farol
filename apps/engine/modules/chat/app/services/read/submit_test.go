@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -12,7 +12,10 @@ import (
 func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	w := approved(t)
 	out, err := w.submit(true)
-	if err != nil || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: running, Capture: capture}) {
+	if err != nil || out.Code != "" || out.Dropped || *out.Started != (Started{
+		Turn:    running,
+		Capture: capture,
+	}) {
 		t.Fatal(out, err)
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")
@@ -20,7 +23,11 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	if out, err := w.submit(true); out != nil || err != domain.ErrConversationUnconfirmed {
 		t.Fatal(out, err)
 	}
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "blocked", Code: domain.ErrConversationRefused.Code()}) {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		ID:   id,
+		Next: "blocked",
+		Code: domain.ErrConversationRefused.Code(),
+	}) {
 		t.Fatal(err)
 	}
 	if err := w.approve(); err != domain.ErrAccountUnconfirmed {
@@ -51,15 +58,23 @@ func TestAPreviewThatMayNotBeSentStartsNothing(t *testing.T) {
 		dropped bool
 		said    []string
 	}{
-		"stays":              {func(w *world) { w.over = task.Verdict{Code: "SETTINGS_UNAVAILABLE"} }, true, "SETTINGS_UNAVAILABLE", false, []string{"judge"}},
-		"is over":            {func(w *world) { w.over = task.Verdict{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Drop: true} }, true, "CHATGPT_TASK_PREVIEW_EXPIRED", true, []string{"judge", "withdraw", "forget"}},
+		"stays": {func(w *world) { w.over = task.Verdict{Code: "SETTINGS_UNAVAILABLE"} }, true, "SETTINGS_UNAVAILABLE", false, []string{"judge"}},
+		"is over": {func(w *world) {
+			w.over = task.Verdict{
+				Code: "CHATGPT_TASK_PREVIEW_EXPIRED",
+				Drop: true,
+			}
+		}, true, "CHATGPT_TASK_PREVIEW_EXPIRED", true, []string{"judge", "withdraw", "forget"}},
 		"other conversation": {func(*world) {}, false, "CHATGPT_TASK_PREVIEW_EXPIRED", true, []string{"judge", "withdraw", "forget"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := approved(t)
 			row.set(w)
 			out, err := w.submit(row.saved)
-			if err != nil || *out != (SubmitResult{Code: row.code, Dropped: row.dropped}) {
+			if err != nil || *out != (SubmitResult{
+				Code:    row.code,
+				Dropped: row.dropped,
+			}) {
 				t.Fatal(out, err)
 			}
 			w.heard(row.said...)
@@ -157,7 +172,10 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 				}
 				w.fail, w.busy, w.wrong, w.said = map[string]error{}, false, false, nil
 				if next == "discard" {
-					want := DiscardResult{ID: id, Next: "discarded"}
+					want := DiscardResult{
+						ID:   id,
+						Next: "discarded",
+					}
 					if row.discarded != nil {
 						want.Next, want.Code = "blocked", row.discarded.Error()
 					}
@@ -183,7 +201,7 @@ func TestAnotherPreviewIsNotSent(t *testing.T) {
 // The turn has ended without a message: that is known, and told as not sent.
 func TestASendThatWasNotHandedOutIsNotUnknown(t *testing.T) {
 	w := approved(t)
-	w.fail["send"] = client.ErrNotHandedOut
+	w.fail["send"] = clientport.ErrNotHandedOut
 	if out, err := w.submit(true); err != nil || out.Started == nil {
 		t.Fatal(out, err)
 	}

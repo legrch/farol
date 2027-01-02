@@ -11,29 +11,30 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/netgex/rpc"
+
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Owner is the consumer-owned view of the read-only task's owner.
 type Owner interface {
-	Prepare(context.Context, read.PrepareCommand) (*read.PrepareResult, error)
-	Approve(context.Context, read.ApproveCommand) (*read.ApproveResult, error)
-	Discard(context.Context, read.DiscardCommand) (*read.DiscardResult, error)
-	For(func(selection.Capture) bool) read.Submitter
+	Prepare(context.Context, readsvc.PrepareCommand) (*readsvc.PrepareResult, error)
+	Approve(context.Context, readsvc.ApproveCommand) (*readsvc.ApproveResult, error)
+	Discard(context.Context, readsvc.DiscardCommand) (*readsvc.DiscardResult, error)
+	For(func(selection.Capture) bool) readsvc.Submitter
 }
 
 // Mapping is how the adapters beside this one spell what they own. Composition
 // supplies it.
 type Mapping struct {
-	Prepare   func(*chatv1.TaskFacts, *read.PrepareCommand)
-	Submit    func(*chatv1.TaskFacts, *read.SubmitCommand)
-	Configure func(*chatv1.ReadSubmit, *read.SubmitCommand) error
+	Prepare   func(*chatv1.TaskFacts, *readsvc.PrepareCommand)
+	Submit    func(*chatv1.TaskFacts, *readsvc.SubmitCommand)
+	Configure func(*chatv1.ReadSubmit, *readsvc.SubmitCommand) error
 	// Started is a turn and the model it was made for, as a start answers them.
 	Started func(*chatv1.TurnHandle, selection.Capture) *chatv1.TurnStarted
 }

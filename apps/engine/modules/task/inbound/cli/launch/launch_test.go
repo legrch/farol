@@ -16,21 +16,28 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 	if err := temp.Set("/app/tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{HostID: "codex", TrustedTemp: "/app/tmp"}) {
+	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{
+		HostID:      "codex",
+		TrustedTemp: "/app/tmp",
+	}) {
 		t.Fatal("exact pair", selected, err)
 	}
 	twice := host
 	_ = twice.Set("codex")
 	for name, c := range map[string]struct {
-		host, temp Flag
-		native     bool
+		host   Flag
+		temp   Flag
+		native bool
 	}{
 		"nonnative":      {host, temp, false},
 		"host-only":      {host, Flag{}, true},
 		"temp-only":      {Flag{}, temp, true},
 		"duplicate-host": {twice, temp, true},
-		"duplicate-temp": {host, Flag{Value: "/app/tmp", Count: 2}, true},
-		"empty-pair":     {Flag{Count: 1}, Flag{Count: 1}, true},
+		"duplicate-temp": {host, Flag{
+			Value: "/app/tmp",
+			Count: 2,
+		}, true},
+		"empty-pair": {Flag{Count: 1}, Flag{Count: 1}, true},
 	} {
 		if selected, err := Decode(c.host, c.temp, c.native); selected != nil || err == nil || err.Error() != "CODEX_READ_LAUNCH_INVALID" {
 			t.Fatal(name, selected, err)
@@ -40,12 +47,24 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 
 func TestDecodeRefusesOtherHostsAndUncanonicalParents(t *testing.T) {
 	for _, host := range []string{"", "other", "Codex", "codex/other"} {
-		if selected, err := Decode(Flag{Value: host, Count: 1}, Flag{Value: "/app/tmp", Count: 1}, true); err == nil || selected != nil {
+		if selected, err := Decode(Flag{
+			Value: host,
+			Count: 1,
+		}, Flag{
+			Value: "/app/tmp",
+			Count: 1,
+		}, true); err == nil || selected != nil {
 			t.Fatal("invalid host accepted", host)
 		}
 	}
 	for _, path := range []string{"", "/", "relative", "/app/../tmp", "/app/tmp/", "/app//tmp", "/app/\x00tmp", "/app/\ntmp", "/app/\x7ftmp", "/" + strings.Repeat("x", 256), "/" + strings.Repeat("a/", 2048) + "z", "/app/\xff"} {
-		if selected, err := Decode(Flag{Value: "codex", Count: 1}, Flag{Value: path, Count: 1}, true); err == nil || selected != nil {
+		if selected, err := Decode(Flag{
+			Value: "codex",
+			Count: 1,
+		}, Flag{
+			Value: path,
+			Count: 1,
+		}, true); err == nil || selected != nil {
 			t.Fatal("invalid canonical parent accepted")
 		}
 	}
@@ -58,7 +77,10 @@ func TestReadComposesOnlyASelection(t *testing.T) {
 	if composed != nil {
 		t.Fatal("an absent selection composed a read", composed)
 	}
-	selected := Read{HostID: "codex", TrustedTemp: "/private/temp"}
+	selected := Read{
+		HostID:      "codex",
+		TrustedTemp: "/private/temp",
+	}
 	selected.Compose(compose)
 	if len(composed) != 1 || composed[0] != selected {
 		t.Fatal("selection lost", composed)

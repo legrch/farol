@@ -37,7 +37,14 @@ func statRoot(t *testing.T, path string) profile.Root {
 	if err := unix.Lstat(path, &s); err != nil {
 		t.Fatal(err)
 	}
-	return profile.Root{Path: path, ProfileID: "p1", Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid, Mode: 0700}
+	return profile.Root{
+		Path:      path,
+		ProfileID: "p1",
+		Device:    uint64(s.Dev),
+		Inode:     uint64(s.Ino),
+		OwnerUID:  s.Uid,
+		Mode:      0700,
+	}
 }
 
 func writePrivate(t *testing.T, path, content string) {
@@ -53,7 +60,12 @@ func writePrivate(t *testing.T, path, content string) {
 func bindingOf(t *testing.T, path string) profile.Binding {
 	t.Helper()
 	r := statRoot(t, path)
-	return profile.Binding{ProfileID: "p1", Root: r.Path, Device: r.Device, Inode: r.Inode}
+	return profile.Binding{
+		ProfileID: "p1",
+		Root:      r.Path,
+		Device:    r.Device,
+		Inode:     r.Inode,
+	}
 }
 
 func TestParentAndRefusePendingRequireThePrivateRoot(t *testing.T) {

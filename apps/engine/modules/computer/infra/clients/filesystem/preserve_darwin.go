@@ -65,7 +65,11 @@ func inspectPlatform(fd int, s *unix.Stat_t) (platformMetadata, error) {
 	if err != nil || deniesDelete(list) {
 		return platformMetadata{}, notKept()
 	}
-	return platformMetadata{flags: s.Flags, created: s.Btim, list: list}, nil
+	return platformMetadata{
+		flags:   s.Flags,
+		created: s.Btim,
+		list:    list,
+	}, nil
 }
 
 // An access list names users and groups by identifier, never the owning group.
@@ -155,7 +159,10 @@ func sameList(a, b []byte) bool {
 var errAccessList = errors.New("access list")
 
 func readAccessList(fd int) ([]byte, error) {
-	request := unix.Attrlist{Bitmapcount: unix.ATTR_BIT_MAP_COUNT, Commonattr: unix.ATTR_CMN_EXTENDED_SECURITY}
+	request := unix.Attrlist{
+		Bitmapcount: unix.ATTR_BIT_MAP_COUNT,
+		Commonattr:  unix.ATTR_CMN_EXTENDED_SECURITY,
+	}
 	// The total length, the reference to the value and the value.
 	buffer := make([]byte, 4+8+filesecHeader+filesecEntries*filesecEntry)
 	_, _, errno := unix.Syscall6(unix.SYS_FGETATTRLIST, uintptr(fd), uintptr(unsafe.Pointer(&request)),
@@ -194,7 +201,10 @@ func readAccessList(fd int) ([]byte, error) {
 }
 
 func setAttribute(fd int, common uint32, value []byte) error {
-	request := unix.Attrlist{Bitmapcount: unix.ATTR_BIT_MAP_COUNT, Commonattr: common}
+	request := unix.Attrlist{
+		Bitmapcount: unix.ATTR_BIT_MAP_COUNT,
+		Commonattr:  common,
+	}
 	_, _, errno := unix.Syscall6(unix.SYS_FSETATTRLIST, uintptr(fd), uintptr(unsafe.Pointer(&request)),
 		uintptr(unsafe.Pointer(&value[0])), uintptr(len(value)), 0, 0)
 	if errno != 0 {

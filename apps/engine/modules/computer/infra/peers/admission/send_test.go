@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
 
 func TestChatSendNeverInspectsWithoutALiveDispatch(t *testing.T) {
@@ -15,7 +15,7 @@ func TestChatSendNeverInspectsWithoutALiveDispatch(t *testing.T) {
 	}
 	// A contract without a dispatch owner refuses with Chat's own failure; the
 	// adapter must answer in the Computer vocabulary.
-	peer, err := NewChatSend(&conversation.SendCurrent{})
+	peer, err := NewChatSend(&conversationpeer.SendCurrent{})
 	if err != nil {
 		t.Fatal(err)
 	}

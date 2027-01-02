@@ -3,14 +3,14 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func (c *Capability) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {
 	c.d.Gate.Lock()
 	record := c.tasks[scope.TaskID]
-	var route capability.SelectedJournal
+	var route capabilityport.SelectedJournal
 	if record != nil {
 		route = record.turns[scope].route
 	}

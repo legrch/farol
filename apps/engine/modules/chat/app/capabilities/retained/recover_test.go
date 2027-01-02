@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-func recovered(t *testing.T, d *disk) (*Capability, capability.SavedRecovery) {
+func recovered(t *testing.T, d *disk) (*Capability, capabilityport.SavedRecovery) {
 	t.Helper()
 	service := started(t, d)
 	got, err := service.Recover(context.Background(), "")
@@ -23,14 +23,20 @@ func recovered(t *testing.T, d *disk) (*Capability, capability.SavedRecovery) {
 }
 
 func TestRecoverShowsWhatIsStored(t *testing.T) {
-	unresolved := &conversation.Record{State: conversation.RecordUnresolved, OperationID: action}
+	unresolved := &conversation.Record{
+		State:       conversation.RecordUnresolved,
+		OperationID: action,
+	}
 	for _, row := range []struct {
 		record *conversation.Record
-		want   capability.SavedRecovery
+		want   capabilityport.SavedRecovery
 	}{
-		{nil, capability.SavedRecovery{Known: told("new")}},
-		{stored(), capability.SavedRecovery{Known: told("retained"), Address: address}},
-		{unresolved, capability.SavedRecovery{Known: told("review_required")}},
+		{nil, capabilityport.SavedRecovery{Known: told("new")}},
+		{stored(), capabilityport.SavedRecovery{
+			Known:   told("retained"),
+			Address: address,
+		}},
+		{unresolved, capabilityport.SavedRecovery{Known: told("review_required")}},
 	} {
 		d := written(row.record)
 		if _, got := recovered(t, d); got != row.want || d.saves != 0 {
@@ -48,8 +54,8 @@ func TestRecoverSetsAsideWhatItCouldNeverUse(t *testing.T) {
 		return func(d *disk) { d.record.Address = address }
 	}
 	for name, spoil := range map[string]func(*disk){
-		"damaged":         func(d *disk) { d.failure = repo.ErrSavedConversationCorrupt },
-		"not private":     func(d *disk) { d.failure = repo.ErrSavedConversationUnsafe },
+		"damaged":         func(d *disk) { d.failure = repoport.ErrSavedConversationCorrupt },
+		"not private":     func(d *disk) { d.failure = repoport.ErrSavedConversationUnsafe },
 		"another script":  other("https://чатгпт.com/c/12345678"),
 		"another host":    other("https://chatgpt.com.xn--p1ai/c/12345678"),
 		"another service": other("https://example.com/elsewhere"),
@@ -58,7 +64,10 @@ func TestRecoverSetsAsideWhatItCouldNeverUse(t *testing.T) {
 		d := written(record)
 		spoil(d)
 		service, got := recovered(t, d)
-		if got != (capability.SavedRecovery{Known: told("new"), SetAside: true}) || d.asides != 1 || d.saves != 0 || d.kept != record {
+		if got != (capabilityport.SavedRecovery{
+			Known:    told("new"),
+			SetAside: true,
+		}) || d.asides != 1 || d.saves != 0 || d.kept != record {
 			t.Error(name, got, d.asides, d.saves, d.kept)
 		}
 		// Asked again, once it is shown, the run keeps that it was.
@@ -67,7 +76,7 @@ func TestRecoverSetsAsideWhatItCouldNeverUse(t *testing.T) {
 				t.Error(name, again, err, d.asides, d.tellings)
 			}
 		}
-		if _, next := recovered(t, d); next != (capability.SavedRecovery{Known: told("new")}) || d.asides != 1 {
+		if _, next := recovered(t, d); next != (capabilityport.SavedRecovery{Known: told("new")}) || d.asides != 1 {
 			t.Error(name, "the next run", next, d.asides)
 		}
 	}
@@ -80,15 +89,19 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 	d := written(stored())
 	d.untold = true
 	service, got := recovered(t, d)
-	if got != (capability.SavedRecovery{Known: told("retained"), Address: address, SetAside: true}) || d.asides != 0 || d.tellings != 0 {
+	if got != (capabilityport.SavedRecovery{
+		Known:    told("retained"),
+		Address:  address,
+		SetAside: true,
+	}) || d.asides != 0 || d.tellings != 0 {
 		t.Fatal(got, d.asides, d.tellings)
 	}
 	// What could not be kept as told is kept at the next asking.
-	d.answer = repo.SavedConversationRefused
+	d.answer = repoport.SavedConversationRefused
 	if again, err := service.Recover(ctx, ""); err != nil || *again != got || !d.untold {
 		t.Fatal(again, err, d.untold)
 	}
-	d.answer = repo.SavedConversationWritten
+	d.answer = repoport.SavedConversationWritten
 	if _, err := service.Recover(ctx, ""); err != nil || d.untold || d.tellings != 2 {
 		t.Fatal(err, d.untold, d.tellings)
 	}
@@ -96,7 +109,7 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 	d = written(stored())
 	d.untold = true
 	service, _ = recovered(t, d)
-	d.answer = repo.SavedConversationUnproven
+	d.answer = repoport.SavedConversationUnproven
 	for range 2 {
 		if _, err := service.Recover(ctx, ""); err != nil || d.tellings != 1 {
 			t.Fatal("repeated an unproven acknowledgment", err, d.tellings)
@@ -104,7 +117,10 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 	}
 	d = written(stored())
 	d.unlisted = errors.New("input/output error")
-	if _, got := recovered(t, d); got != (capability.SavedRecovery{Known: told("retained"), Address: address}) {
+	if _, got := recovered(t, d); got != (capabilityport.SavedRecovery{
+		Known:   told("retained"),
+		Address: address,
+	}) {
 		t.Error("a listing that failed closed the start", got)
 	}
 }
@@ -115,7 +131,7 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 func TestRecoverThatFailsAfterSettingAside(t *testing.T) {
 	ctx := context.Background()
 	d := written(stored())
-	d.failure = repo.ErrSavedConversationCorrupt
+	d.failure = repoport.ErrSavedConversationCorrupt
 	d.shared.unread = errors.New("input/output error")
 	service := started(t, d)
 	if got, err := service.Recover(ctx, ""); got != nil || !errors.Is(err, ErrUnavailable) || d.asides != 1 {
@@ -134,10 +150,13 @@ func TestRecoverThatFailsAfterSettingAside(t *testing.T) {
 // review.
 func TestRecoverKeepsForReviewWhatASetAsideRecordHid(t *testing.T) {
 	d := written(stored())
-	d.failure = repo.ErrSavedConversationCorrupt
+	d.failure = repoport.ErrSavedConversationCorrupt
 	d.shared = shared(operation.Intended, "")
 	_, got := recovered(t, d)
-	if got != (capability.SavedRecovery{Known: told("review_required"), SetAside: true}) ||
+	if got != (capabilityport.SavedRecovery{
+		Known:    told("review_required"),
+		SetAside: true,
+	}) ||
 		d.record == nil || d.record.State != conversation.RecordUnresolved || d.record.OperationID != action {
 		t.Error(got, d.record)
 	}
@@ -149,14 +168,14 @@ func TestRecoverWhereNothingIsSetAside(t *testing.T) {
 	ctx := context.Background()
 	for name, row := range map[string]struct {
 		failure error
-		answer  repo.SavedConversationWrite
+		answer  repoport.SavedConversationWrite
 		want    error
 		asides  int
 	}{
-		"the disk":           {errors.New("input/output error"), repo.SavedConversationWritten, ErrUnavailable, 0},
-		"damaged, stays":     {repo.ErrSavedConversationCorrupt, repo.SavedConversationRefused, errCorrupt, 1},
-		"not private, stays": {repo.ErrSavedConversationUnsafe, repo.SavedConversationRefused, errUnsafe, 1},
-		"not proven":         {repo.ErrSavedConversationCorrupt, repo.SavedConversationUnproven, errUnconfirmed, 1},
+		"the disk":           {errors.New("input/output error"), repoport.SavedConversationWritten, ErrUnavailable, 0},
+		"damaged, stays":     {repoport.ErrSavedConversationCorrupt, repoport.SavedConversationRefused, errCorrupt, 1},
+		"not private, stays": {repoport.ErrSavedConversationUnsafe, repoport.SavedConversationRefused, errUnsafe, 1},
+		"not proven":         {repoport.ErrSavedConversationCorrupt, repoport.SavedConversationUnproven, errUnconfirmed, 1},
 	} {
 		d := written(stored())
 		d.failure, d.answer = row.failure, row.answer
@@ -165,7 +184,7 @@ func TestRecoverWhereNothingIsSetAside(t *testing.T) {
 		if got != nil || !errors.Is(err, row.want) || d.asides != row.asides || d.saves != 0 {
 			t.Error(name, got, err, d.asides, d.saves)
 		}
-		if after, err := service.Recover(ctx, ""); err != nil || *after != (capability.SavedRecovery{Known: told("unavailable")}) {
+		if after, err := service.Recover(ctx, ""); err != nil || *after != (capabilityport.SavedRecovery{Known: told("unavailable")}) {
 			t.Error(name, after, err)
 		}
 		if removed, err := service.Remove(ctx); removed != nil || !errors.Is(err, ErrUnavailable) || d.saves != 0 {
@@ -189,11 +208,18 @@ func TestRecoverOpensTheFixtureOnlyWithItsOrigin(t *testing.T) {
 const earlier = "1a2b3c4d-5e6f-4a1b-8c2d-9e0f1a2b3c4d"
 
 func shared(phase operation.Phase, state operation.State) ledger {
-	held := operation.Record{ID: action, Kind: operation.Readonly, Phase: phase}
+	held := operation.Record{
+		ID:    action,
+		Kind:  operation.Readonly,
+		Phase: phase,
+	}
 	if state != "" {
 		held.Result, held.HasResult = operation.Result{State: state}, true
 	}
-	return ledger{held: held, found: phase != ""}
+	return ledger{
+		held:  held,
+		found: phase != "",
+	}
 }
 
 // Every record beside every shared operation. The record is saved unresolved
@@ -202,7 +228,11 @@ func shared(phase operation.Phase, state operation.State) ledger {
 // writes no more.
 func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 	of := func(state conversation.RecordKind, id string) *conversation.Record {
-		record := &conversation.Record{State: state, OperationID: id, UpdatedAt: "2026-12-22T10:00:00.000Z"}
+		record := &conversation.Record{
+			State:       state,
+			OperationID: id,
+			UpdatedAt:   "2026-12-22T10:00:00.000Z",
+		}
 		if state == conversation.RecordRetained {
 			record.Address = address
 		}
@@ -242,8 +272,12 @@ func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 				}
 				continue
 			}
-			if got != (capability.SavedRecovery{Known: told("review_required")}) || d.saves != 1 ||
-				*d.record != (conversation.Record{State: conversation.RecordUnresolved, OperationID: action, UpdatedAt: "2026-12-23T10:00:00.000Z"}) {
+			if got != (capabilityport.SavedRecovery{Known: told("review_required")}) || d.saves != 1 ||
+				*d.record != (conversation.Record{
+					State:       conversation.RecordUnresolved,
+					OperationID: action,
+					UpdatedAt:   "2026-12-23T10:00:00.000Z",
+				}) {
 				t.Error(kept, held, got, d.saves, d.record)
 			}
 			// The same run and the next one write no more.
@@ -266,8 +300,8 @@ func TestRecoverWhenTheMissedOperationCannotBeKept(t *testing.T) {
 		saves   int
 	}{
 		"ledger unread": {func(d *disk) { d.shared.unread = errors.New("corrupt") }, ErrUnavailable, 0},
-		"refused":       {func(d *disk) { d.answer = repo.SavedConversationRefused }, ErrUnavailable, 1},
-		"unproven":      {func(d *disk) { d.answer = repo.SavedConversationUnproven }, errUnconfirmed, 1},
+		"refused":       {func(d *disk) { d.answer = repoport.SavedConversationRefused }, ErrUnavailable, 1},
+		"unproven":      {func(d *disk) { d.answer = repoport.SavedConversationUnproven }, errUnconfirmed, 1},
 	} {
 		d := written(stored())
 		d.shared = shared(operation.Intended, "")
@@ -279,7 +313,7 @@ func TestRecoverWhenTheMissedOperationCannotBeKept(t *testing.T) {
 			t.Error(name, got, err, d.saves)
 		}
 		after, err := service.Recover(ctx, "")
-		if err != nil || *after != (capability.SavedRecovery{Known: told("unavailable")}) || d.saves != row.saves {
+		if err != nil || *after != (capabilityport.SavedRecovery{Known: told("unavailable")}) || d.saves != row.saves {
 			t.Error(name, after, err)
 		}
 	}
@@ -290,15 +324,16 @@ func TestRecoverWhenTheMissedOperationCannotBeKept(t *testing.T) {
 // and the run neither reads it again nor writes over it.
 func TestAnUnreadRecordIsNotAbsent(t *testing.T) {
 	for _, row := range []struct {
-		cause, want error
-		code        string
+		cause error
+		want  error
+		code  string
 	}{
-		{repo.ErrSavedConversationCorrupt, errCorrupt, "CHATGPT_CONVERSATION_STATE_CORRUPT"},
-		{repo.ErrSavedConversationUnsafe, errUnsafe, "CHATGPT_CONVERSATION_STATE_UNSAFE"},
+		{repoport.ErrSavedConversationCorrupt, errCorrupt, "CHATGPT_CONVERSATION_STATE_CORRUPT"},
+		{repoport.ErrSavedConversationUnsafe, errUnsafe, "CHATGPT_CONVERSATION_STATE_UNSAFE"},
 		{errors.New("disk"), ErrUnavailable, "CHATGPT_CONVERSATION_STATE_FAILED"},
 	} {
 		d := written(stored())
-		d.failure, d.answer = row.cause, repo.SavedConversationRefused
+		d.failure, d.answer = row.cause, repoport.SavedConversationRefused
 		service := started(t, d)
 		ctx := context.Background()
 		_, err := service.Recover(ctx, "")
@@ -307,7 +342,7 @@ func TestAnUnreadRecordIsNotAbsent(t *testing.T) {
 		}
 		d.failure = nil
 		again, err := service.Recover(ctx, "")
-		if err != nil || *again != (capability.SavedRecovery{Known: told("unavailable")}) || d.loads != 1 {
+		if err != nil || *again != (capabilityport.SavedRecovery{Known: told("unavailable")}) || d.loads != 1 {
 			t.Error(row.cause, again, err, d.loads)
 		}
 		kept, err := retain(service, finished("completed", address))

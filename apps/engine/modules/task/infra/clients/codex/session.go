@@ -9,12 +9,15 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/process"
 )
 
 // The process of one connection: its proxy, its pipes and their end.
 
-type pipes struct{ in, out *os.File }
+type pipes struct {
+	in  *os.File
+	out *os.File
+}
 
 func (p *pipes) Read(b []byte) (int, error) {
 	return p.out.Read(b)
@@ -48,14 +51,17 @@ func (c *connection) start() error {
 	// What it complains of goes nowhere: it may name the owner's work.
 	c.command.Stdin, c.command.Stdout = input, output
 	c.command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	c.stream = &pipes{in: write, out: read}
+	c.stream = &pipes{
+		in:  write,
+		out: read,
+	}
 	if err := c.command.Start(); err != nil {
 		_ = c.stream.Close()
 		return err
 	}
 	c.ws = newWebsocket(c.stream)
 	go func() {
-		process.Ends(c.command.Process.Pid)
+		processclient.Ends(c.command.Process.Pid)
 		close(c.ended)
 	}()
 	return nil
@@ -79,16 +85,16 @@ func (c *connection) ends() bool {
 	group, bounds := c.command.Process.Pid, c.owner.bounds
 	// A proxy whose pipes are closed leaves by itself. What it started may not,
 	// so the group is signalled either way.
-	process.Closes(c.ended, bounds.exited)
+	processclient.Closes(c.ended, bounds.exited)
 	_ = syscall.Kill(-group, syscall.SIGTERM)
-	process.Closes(c.ended, bounds.ended)
+	processclient.Closes(c.ended, bounds.ended)
 	_ = syscall.Kill(-group, syscall.SIGKILL)
 	// The leader is not reaped until its group was signalled, so that the number
 	// is nobody else's.
-	if !process.Closes(c.ended, bounds.killed) {
+	if !processclient.Closes(c.ended, bounds.killed) {
 		go func() { _ = c.command.Wait() }()
 		return false
 	}
 	_ = c.command.Wait()
-	return c.command.ProcessState != nil && process.Emptied(group, bounds.killed)
+	return c.command.ProcessState != nil && processclient.Emptied(group, bounds.killed)
 }

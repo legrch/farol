@@ -24,7 +24,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Fixed bytes, shell builtins only: no descendants, external sleep or network.
@@ -63,7 +63,11 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &nativeProxyFixture{ctx: ctx, root: root, boundary: NativeBoundary()}
+	f := &nativeProxyFixture{
+		ctx:      ctx,
+		root:     root,
+		boundary: NativeBoundary(),
+	}
 	t.Logf("fresh synthetic proxy root: %s", root)
 	t.Cleanup(func() { f.cleanup(t) })
 	f.rootInfo, err = os.Lstat(root)
@@ -88,11 +92,16 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, stat, err := filesystem.Metadata(repo)
+	_, stat, err := filesystemclient.Metadata(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Binding.Project = task.Root{Path: repo, Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10), GitCommonDirectory: filepath.Join(repo, ".git")}
+	s.Binding.Project = task.Root{
+		Path:               repo,
+		Device:             strconv.FormatUint(uint64(stat.Dev), 10),
+		Inode:              strconv.FormatUint(stat.Ino, 10),
+		GitCommonDirectory: filepath.Join(repo, ".git"),
+	}
 	s.Binding.Writer = s.Binding.Project
 	if err := os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage), 0700); err != nil {
 		t.Fatal(err)
@@ -102,7 +111,7 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	f.listen(t)
 	f.record("synthetic selection=%+v", s)
 	for _, path := range []string{root, repo, s.ScratchRoot, s.SocketPath, s.ExecutablePath} {
-		_, stat, err := filesystem.Metadata(path)
+		_, stat, err := filesystemclient.Metadata(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +133,10 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 
 func (f *nativeProxyFixture) listen(t *testing.T) {
 	t.Helper()
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: f.selection.SocketPath, Net: "unix"})
+	l, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: f.selection.SocketPath,
+		Net:  "unix",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,11 +272,14 @@ func (f *nativeProxyFixture) cleanup(t *testing.T) {
 // SAME real nativeProcess, with no substituted result, context or executor.
 type nativeProxyCounted struct {
 	*nativeProcess
-	fixture                      *nativeProxyFixture
-	closes, waits, reads, writes atomic.Int32
-	waitRemaining                atomic.Int64
-	waitDeadline                 atomic.Int64
-	waitHasDeadline              atomic.Bool
+	fixture         *nativeProxyFixture
+	closes          atomic.Int32
+	waits           atomic.Int32
+	reads           atomic.Int32
+	writes          atomic.Int32
+	waitRemaining   atomic.Int64
+	waitDeadline    atomic.Int64
+	waitHasDeadline atomic.Bool
 }
 
 func (p *nativeProxyCounted) Read(b []byte) (int, error) {
@@ -306,11 +321,12 @@ func (p *nativeProxyCounted) Wait(ctx context.Context) error {
 
 type nativeProxyRegistration struct {
 	Boundary
-	fixture           *nativeProxyFixture
-	started, released chan struct{}
-	once              sync.Once
-	launches          atomic.Int32
-	process           *nativeProxyCounted // Published by started; never replaced.
+	fixture  *nativeProxyFixture
+	started  chan struct{}
+	released chan struct{}
+	once     sync.Once
+	launches atomic.Int32
+	process  *nativeProxyCounted // Published by started; never replaced.
 }
 
 func (b *nativeProxyRegistration) Launch(ctx context.Context, s Selection) (Process, error) {
@@ -321,7 +337,10 @@ func (b *nativeProxyRegistration) Launch(ctx context.Context, s Selection) (Proc
 	}
 	p, err := b.fixture.launch(ctx, s)
 	if native, ok := p.(*nativeProcess); ok {
-		b.process = &nativeProxyCounted{nativeProcess: native, fixture: b.fixture}
+		b.process = &nativeProxyCounted{
+			nativeProcess: native,
+			fixture:       b.fixture,
+		}
 	}
 	close(b.started)
 	if err != nil || b.process == nil {
@@ -338,9 +357,19 @@ func (b *nativeProxyRegistration) release() { b.once.Do(func() { close(b.release
 
 func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool) {
 	f := newNativeProxyFixture(t, ctx)
-	b := &nativeProxyRegistration{Boundary: f.boundary, fixture: f, started: make(chan struct{}), released: make(chan struct{})}
+	b := &nativeProxyRegistration{
+		Boundary: f.boundary,
+		fixture:  f,
+		started:  make(chan struct{}),
+		released: make(chan struct{}),
+	}
 	t.Cleanup(b.release)
-	c, err := New(Options{Selection: f.selection, Boundary: b, Now: func() time.Time { return f.selection.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }})
+	c, err := New(Options{
+		Selection: f.selection,
+		Boundary:  b,
+		Now:       func() time.Time { return f.selection.GrantedAt.Add(time.Minute) },
+		Recheck:   func(context.Context, task.Binding) error { return nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +378,10 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 		disclosed bool
 	}, 1)
 	go func() {
-		out, err := c.Observe(ctx, f.selection.Binding, task.Reference{ThreadID: "synthetic-thread", TurnID: "synthetic-turn"})
+		out, err := c.Observe(ctx, f.selection.Binding, task.Reference{
+			ThreadID: "synthetic-thread",
+			TurnID:   "synthetic-turn",
+		})
 		read <- struct {
 			err       error
 			disclosed bool
@@ -418,7 +450,10 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 		if (!expired && err != nil) || (expired && !errors.Is(err, domain.ErrUnknown)) {
 			t.Fatal("retained original Close result changed", err)
 		}
-		if _, err := c.Observe(ctx, f.selection.Binding, task.Reference{ThreadID: "synthetic-thread", TurnID: "synthetic-turn"}); err == nil {
+		if _, err := c.Observe(ctx, f.selection.Binding, task.Reference{
+			ThreadID: "synthetic-thread",
+			TurnID:   "synthetic-turn",
+		}); err == nil {
 			t.Fatal("closed original admitted another read")
 		}
 	}
@@ -540,22 +575,30 @@ func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
 	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, stat, err := filesystem.Metadata(repo)
+	_, stat, err := filesystemclient.Metadata(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Binding.Project = task.Root{Path: repo, Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10), GitCommonDirectory: filepath.Join(repo, ".git")}
+	s.Binding.Project = task.Root{
+		Path:               repo,
+		Device:             strconv.FormatUint(uint64(stat.Dev), 10),
+		Inode:              strconv.FormatUint(stat.Ino, 10),
+		GitCommonDirectory: filepath.Join(repo, ".git"),
+	}
 	s.Binding.Writer = s.Binding.Project
 	if err := os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage), 0700); err != nil {
 		t.Fatal(err)
 	}
 	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(nativeProxyFixtureImage)))
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: s.SocketPath, Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: s.SocketPath,
+		Net:  "unix",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	_, stat, err = filesystem.Metadata(s.ScratchRoot)
+	_, stat, err = filesystemclient.Metadata(s.ScratchRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -566,8 +609,9 @@ func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
 // Err runs a step at one exact consultation of the context.
 type steppingContext struct {
 	context.Context
-	calls, at int
-	step      func()
+	calls int
+	at    int
+	step  func()
 }
 
 func (c *steppingContext) Err() error {
@@ -580,7 +624,10 @@ func (c *steppingContext) Err() error {
 
 func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
 	for _, exited := range []bool{true, false} {
-		p := &nativeProcess{done: make(chan struct{}), exited: exited}
+		p := &nativeProcess{
+			done:   make(chan struct{}),
+			exited: exited,
+		}
 		close(p.done)
 		if err := p.Wait(context.Background()); errors.Is(err, domain.ErrUnknown) == exited {
 			t.Fatal("collector end was read as", err, "with exit", exited)
@@ -605,7 +652,13 @@ func TestNativeProcessCloseOfAChildThatHasJustEnded(t *testing.T) {
 		if err := cmd.Wait(); err != nil {
 			t.Fatal(err)
 		}
-		p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
+		p := &nativeProcess{
+			cmd:    cmd,
+			stdin:  stdin,
+			stdout: stdout,
+			stderr: stderr,
+			done:   make(chan struct{}),
+		}
 		if err := p.Close(); err != nil {
 			t.Fatal("a child that had ended was read as a refused signal", err)
 		}

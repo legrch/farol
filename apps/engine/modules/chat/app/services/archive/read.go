@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 type ReadQuery struct {
@@ -26,7 +26,12 @@ func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	reply, err := s.deps.Store.ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, Key: q.Key, Digest: q.Digest})
+	reply, err := s.deps.Store.ReadStoredReply(ctx, repoport.ArchiveReadSelection{
+		ProfileID: scope.ProfileID,
+		OwnerID:   scope.OwnerID,
+		Key:       q.Key,
+		Digest:    q.Digest,
+	})
 	if err != nil {
 		return nil, Unavailable
 	}
@@ -36,7 +41,11 @@ func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if reply == nil || !validSummary(reply.Summary) || reply.Summary.ProfileID != scope.ProfileID || reply.Summary.OwnerID != scope.OwnerID || reply.Summary.Key != q.Key || reply.Summary.Digest != q.Digest || !utf8.ValidString(reply.Text) || len(reply.Text) != reply.Summary.Bytes {
 		return nil, Refused
 	}
-	out := &ReadResult{Observation: Observation, Summary: summarize(reply.Summary), Text: reply.Text}
+	out := &ReadResult{
+		Observation: Observation,
+		Summary:     summarize(reply.Summary),
+		Text:        reply.Text,
+	}
 	if recheck(ctx, lease, scope) != nil {
 		return nil, Refused
 	}

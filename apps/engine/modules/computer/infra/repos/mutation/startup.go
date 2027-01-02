@@ -17,7 +17,10 @@ func (r *Repo) qualifyHistoryLocked(ctx context.Context, selection SettledSelect
 	if err != nil {
 		return false, err
 	}
-	observation := &nativeSettledObservation{d: borrowed, ctx: ctx}
+	observation := &nativeSettledObservation{
+		d:   borrowed,
+		ctx: ctx,
+	}
 	// Names are checked before the selection, as the hold-everything inspection
 	// did: a stage file refuses as not settled even for an invalid selection.
 	if !named {

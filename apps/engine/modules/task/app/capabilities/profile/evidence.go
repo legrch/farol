@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -15,7 +15,7 @@ import (
 // One such read runs at a time, since each has its own Codex connection, and
 // another is given up at once. A client that does not close keeps the place for
 // the rest of the lifetime, so that such clients do not add up.
-func (c *Capability) Evidence(ctx context.Context, in capability.HandoffScope, at task.Reference) (task.TurnEvidence, error) {
+func (c *Capability) Evidence(ctx context.Context, in capabilityport.HandoffScope, at task.Reference) (task.TurnEvidence, error) {
 	if err := c.seal(ctx, &in); err != nil {
 		return task.TurnEvidence{}, err
 	}
@@ -32,7 +32,10 @@ func (c *Capability) Evidence(ctx context.Context, in capability.HandoffScope, a
 	}()
 	// What is opened here is closed also when the call is gone.
 	lasting := context.WithoutCancel(ctx)
-	selected := &bound{scope: in.Turn, grant: in.Grant}
+	selected := &bound{
+		scope: in.Turn,
+		grant: in.Grant,
+	}
 	c.d.Gate.Lock()
 	if c.d.Closed.Load() {
 		c.d.Gate.Unlock()

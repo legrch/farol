@@ -48,10 +48,18 @@ func (s *holder) scanFrom(ctx context.Context, read func(context.Context, int) (
 		}
 		d := sha256.Sum256(raw)
 		copy := handoff.CopyRecord(r)
-		head = &handoff.Head{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+		head = &handoff.Head{
+			Record:               &copy,
+			Digest:               d,
+			EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0,
+		}
 		// Replay checks need only these immutable identity projections. Do not
 		// retain every full retirement payload across the bounded chain scan.
-		history = append(history, handoff.Record{Stage: r.Stage, Publication: r.Publication, Consumption: r.Consumption})
+		history = append(history, handoff.Record{
+			Stage:       r.Stage,
+			Publication: r.Publication,
+			Consumption: r.Consumption,
+		})
 	}
 	return nil, 0, nil, s.uncertain()
 }

@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 )
 
 type answer struct {
-	result agent.Prepared
+	result agentcap.Prepared
 	err    error
 }
 
@@ -28,7 +28,7 @@ func (w waiter) Done() <-chan struct{} {
 }
 
 // ask prepares in the background and returns once the caller waits.
-func ask(t *testing.T, ctx context.Context, agents *agent.Capability) <-chan answer {
+func ask(t *testing.T, ctx context.Context, agents *agentcap.Capability) <-chan answer {
 	t.Helper()
 	caller := waiter{ctx, make(chan struct{})}
 	answered := make(chan answer, 1)
@@ -99,7 +99,7 @@ func TestACallerUnderOtherFactsDoesNotTakeTheAnswer(t *testing.T) {
 	if got := await(t, first); got.err != nil {
 		t.Fatal(got.err)
 	}
-	if got := await(t, second); !errors.Is(got.err, domain.ErrUnavailable) || got.result != (agent.Prepared{}) {
+	if got := await(t, second); !errors.Is(got.err, domain.ErrUnavailable) || got.result != (agentcap.Prepared{}) {
 		t.Fatal(got)
 	}
 }
@@ -127,7 +127,7 @@ func TestTheEndOfTheLifetimeCutsAPreparation(t *testing.T) {
 	w := newWorld()
 	entered, _ := w.held()
 	lifetime, end := context.WithCancel(context.Background())
-	agents := agent.New(lifetime, w.dependencies())
+	agents := agentcap.New(lifetime, w.dependencies())
 	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	end()

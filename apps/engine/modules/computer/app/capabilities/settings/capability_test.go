@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
@@ -23,7 +23,9 @@ import (
 
 // commanding asks the owner what the owner of the authority asks of it for one
 // command.
-type commanding struct{ *Capability }
+type commanding struct {
+	*Capability
+}
 
 func (c commanding) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
 	owned, err := request.Owned(change, c.deps.BuildID)
@@ -43,7 +45,7 @@ func (c commanding) Announced(change authority.Change) func(context.Context) fun
 
 // byHisCommand is the context of the owner's own write.
 func byHisCommand(ctx context.Context) context.Context {
-	return context.WithValue(ctx, capability.ByOwner{}, true)
+	return context.WithValue(ctx, capabilityport.ByOwner{}, true)
 }
 
 // The owner of the authority has a change of the document made once, and is told
@@ -52,7 +54,11 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	s, w := open(t, verified(t))
 	changes := commanding{s}
 	revision := uint64(1)
-	apply, err := changes.Applied(authority.Change{Kind: "rename", Revision: &revision, Input: []byte(`{"name":"Desk"}`)})
+	apply, err := changes.Applied(authority.Change{
+		Kind:     "rename",
+		Revision: &revision,
+		Input:    []byte(`{"name":"Desk"}`),
+	})
 	if err != nil || w.order() != "" {
 		t.Fatal("asked before it was admitted", err)
 	}
@@ -64,7 +70,10 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	if got, err = apply(t.Context()); err != nil || got.Status != connector.RecordRefused || got.Code == "" {
 		t.Fatal(got, err)
 	}
-	apply, err = changes.Applied(authority.Change{Kind: "rename", Input: []byte(`{"name":"Other"}`)})
+	apply, err = changes.Applied(authority.Change{
+		Kind:  "rename",
+		Input: []byte(`{"name":"Other"}`),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,9 +93,16 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 
 func TestWithdrawalSurvivesRestart(t *testing.T) {
 	before := verified(t).With("computer.commands", "none")
-	choice := access.Request{WorkspaceID: folderID, FolderIDs: []string{folderID}, BuildID: "build", Credential: "missing",
-		Generation: before.Count("computer.generation"), ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
-		PreviousCommands: before.Text("computer.commands"), CommandGeneration: new(before.Count("computer.commandGeneration"))}
+	choice := access.Request{
+		WorkspaceID:         folderID,
+		FolderIDs:           []string{folderID},
+		BuildID:             "build",
+		Credential:          "missing",
+		Generation:          before.Count("computer.generation"),
+		ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
+		PreviousCommands:    before.Text("computer.commands"),
+		CommandGeneration:   new(before.Count("computer.commandGeneration")),
+	}
 	for _, level := range []string{"full", "workspace"} {
 		choice.Commands = level
 		if _, state := access.New(choice, "build", before, false); state != "" {
@@ -94,7 +110,11 @@ func TestWithdrawalSurvivesRestart(t *testing.T) {
 		}
 	}
 	s, w := open(t, before)
-	off := authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"none"}`)}
+	off := authority.Change{
+		Kind:       "commands",
+		ReduceOnly: true,
+		Input:      []byte(`{"commands":"none"}`),
+	}
 	apply, err := (commanding{s}).Applied(off)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +129,12 @@ func TestWithdrawalSurvivesRestart(t *testing.T) {
 			t.Fatal(level, state)
 		}
 		// A step already dispatched by the old guide meets the same refusal inside the writer.
-		old := authority.Change{Kind: "commands", CommandGeneration: choice.CommandGeneration, Generation: &choice.Generation, Input: []byte(`{"commands":"` + level + `"}`)}
+		old := authority.Change{
+			Kind:              "commands",
+			CommandGeneration: choice.CommandGeneration,
+			Generation:        &choice.Generation,
+			Input:             []byte(`{"commands":"` + level + `"}`),
+		}
 		grant, err := (commanding{restarted}).Applied(old)
 		if err != nil {
 			t.Fatal(err)
@@ -139,8 +164,13 @@ func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 		before = before.With("computer.workspaces", []any{first, second})
 		s, w := open(t, before)
 		changes := commanding{s}
-		apply, err := changes.Applied(authority.Change{Kind: "commands", Input: []byte(`{"commands":"full"}`),
-			CommandGeneration: new(uint64(0)), Generation: new(before.Count("computer.generation")), Revision: new(before.Count("revision"))})
+		apply, err := changes.Applied(authority.Change{
+			Kind:              "commands",
+			Input:             []byte(`{"commands":"full"}`),
+			CommandGeneration: new(uint64(0)),
+			Generation:        new(before.Count("computer.generation")),
+			Revision:          new(before.Count("revision")),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -187,7 +217,10 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 				t.Fatal(err)
 			}
 			if widen {
-				remove, err := changes.Applied(authority.Change{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":[]}`)})
+				remove, err := changes.Applied(authority.Change{
+					Kind:  "exclude",
+					Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":[]}`),
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -195,7 +228,10 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 					t.Fatal(got, err)
 				}
 			} else {
-				visit := s.Ask(ctx, request.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)})
+				visit := s.Ask(ctx, request.Asked{
+					Kind:  "visitStep",
+					Input: []byte(`{"step":"verify"}`),
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -209,7 +245,11 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 			w.order()
 			w.mark.asked = nil
 			if widen {
-				stale := authority.Change{Kind: "exclude", Generation: &generation, Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`)}
+				stale := authority.Change{
+					Kind:       "exclude",
+					Generation: &generation,
+					Input:      []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`),
+				}
 				changes.Announced(stale)(ctx)
 				if s.announced != nil || len(w.mark.asked) != 0 {
 					t.Fatal("announced over a different approval", w.mark.asked)
@@ -239,15 +279,21 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 // A change that is announced and then not made is taken back, and one that takes
 // something away and may have been made stays held.
 func TestAnAnnouncedChangeIsTakenBack(t *testing.T) {
-	narrowing := authority.Change{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`)}
+	narrowing := authority.Change{
+		Kind:  "exclude",
+		Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["/a/b"]}`),
+	}
 	for name, row := range map[string]struct {
 		change  authority.Change
 		refused bool
 		marked  bool
 	}{
-		"refused":      {narrowing, true, false},
-		"unknown":      {narrowing, false, true},
-		"not a change": {authority.Change{Kind: "rename", Input: []byte(`{"name":""}`)}, false, false},
+		"refused": {narrowing, true, false},
+		"unknown": {narrowing, false, true},
+		"not a change": {authority.Change{
+			Kind:  "rename",
+			Input: []byte(`{"name":""}`),
+		}, false, false},
 	} {
 		s, w := open(t, verified(t))
 		ctx := byHisCommand(t.Context())
@@ -271,22 +317,25 @@ type memory struct {
 
 func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
 
-func (m *memory) Save(p repo.SaveParams) (bool, error) {
+func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	m.saved = p.Document
 	return true, nil
 }
 
-func (m *memory) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (m *memory) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil && ask() != nil {
-			return repo.DocumentWrite{Written: document.NotWritten}
+			return repoport.DocumentWrite{Written: document.NotWritten}
 		}
 	}
 	m.saved = p.Next
 	if m.lose {
-		return repo.DocumentWrite{Written: document.Unknown}
+		return repoport.DocumentWrite{Written: document.Unknown}
 	}
-	return repo.DocumentWrite{Written: document.Committed, Document: p.Next}
+	return repoport.DocumentWrite{
+		Written:  document.Committed,
+		Document: p.Next,
+	}
 }
 
 func (m *memory) Fence()      {}
@@ -300,7 +349,12 @@ func ready(t *testing.T) *document.Object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []struct{ Name, Text string } }
+	var table struct {
+		Cases []struct {
+			Name string
+			Text string
+		}
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -334,8 +388,14 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		"lost":        {current: true, lose: true, status: connector.RecordUnknown},
 	} {
 		ctx := context.Background()
-		file := &memory{saved: ready(t), lose: row.lose}
-		owner := New(Deps{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+		file := &memory{
+			saved: ready(t),
+			lose:  row.lose,
+		}
+		owner := New(Deps{
+			Documents: file,
+			NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+		})
 		out := owner
 		if out.Current(ctx) != nil {
 			t.Fatal("nothing is shown before the owner read the file")
@@ -343,12 +403,15 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		owner.Initialize(ctx, false)
 		before := out.Current(ctx)
 		var intent journal.StopSettingsPlan
-		recorded, receipt := out.Stop(ctx, capability.StoppedPublication{
-			Selection: settings.Selection{EffectID: "effect", ExpectedRevision: before.Count("revision"),
+		recorded, receipt := out.Stop(ctx, capabilityport.StoppedPublication{
+			Selection: settings.Selection{
+				EffectID:            "effect",
+				ExpectedRevision:    before.Count("revision"),
 				ExpectedDigest:      settings.DocumentDigest(before),
 				ComputerGeneration:  before.Count("computer.generation"),
 				ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
-				ConsentDigest:       settings.ConsentDigest(before)},
+				ConsentDigest:       settings.ConsentDigest(before),
+			},
 			At:      time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
 			Admit:   func(_ context.Context, plan journal.StopSettingsPlan) error { intent = plan; return nil },
 			Current: func() bool { return row.current },
@@ -376,13 +439,20 @@ func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
 		s, w := open(t, verified(t).With("computer.commands", "full").Without("computer.filePolicy"))
 		ctx := asOwner(t.Context())
 		changes := commanding{s}
-		withdraw := authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"workspace"}`)}
+		withdraw := authority.Change{
+			Kind:       "commands",
+			ReduceOnly: true,
+			Input:      []byte(`{"commands":"workspace"}`),
+		}
 		apply, err := changes.Applied(withdraw)
 		if err != nil {
 			t.Fatal(err)
 		}
 		w.submit = errPort
-		setPolicy, err := changes.Applied(authority.Change{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)})
+		setPolicy, err := changes.Applied(authority.Change{
+			Kind:  "policy",
+			Input: []byte(`{"filePolicy":"approved-roots-v1"}`),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -395,7 +465,11 @@ func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
 		}
 		w.submit = nil
 		if intervenes {
-			lower, err := changes.Applied(authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"none"}`)})
+			lower, err := changes.Applied(authority.Change{
+				Kind:       "commands",
+				ReduceOnly: true,
+				Input:      []byte(`{"commands":"none"}`),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

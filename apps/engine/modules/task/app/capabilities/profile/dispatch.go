@@ -3,12 +3,12 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Capability) Dispatch(ctx context.Context, in capability.HandoffScope, effect capability.HandoffEffect) (task.Receipt, error) {
+func (c *Capability) Dispatch(ctx context.Context, in capabilityport.HandoffScope, effect capabilityport.HandoffEffect) (task.Receipt, error) {
 	if err := c.seal(ctx, &in); err != nil {
 		return task.Receipt{}, err
 	}

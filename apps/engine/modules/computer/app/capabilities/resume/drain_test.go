@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -21,7 +21,7 @@ func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 }
 
 func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
-	for name, answer := range map[string]capability.ConnectionAnswer{
+	for name, answer := range map[string]capabilityport.ConnectionAnswer{
 		"unknown":                 {Status: connector.RecordUnknown},
 		"done and not successful": {Status: connector.RecordDone, Code: "CONNECTOR_STOP_UNCONFIRMED"},
 		"no class":                {},
@@ -29,7 +29,7 @@ func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
-			w.stop = func() capability.ConnectionAnswer { return answer }
+			w.stop = func() capabilityport.ConnectionAnswer { return answer }
 			if got := w.launch(); got != checkFailed || w.view() != connector.StopUnconfirmed {
 				t.Fatal(got, w.view())
 			}
@@ -49,9 +49,12 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	pending := true
-	w.stop = func() capability.ConnectionAnswer {
+	w.stop = func() capabilityport.ConnectionAnswer {
 		if pending {
-			return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+			return capabilityport.ConnectionAnswer{
+				Status: connector.RecordRefused,
+				Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+			}
 		}
 		return stopped
 	}
@@ -110,7 +113,7 @@ func TestTheQuietStandsOverTheStopAndItsRecord(t *testing.T) {
 		defer w.mu.Unlock()
 		seen = append(seen, w.standing)
 	}
-	w.stop = func() capability.ConnectionAnswer { stands(); return stopped }
+	w.stop = func() capabilityport.ConnectionAnswer { stands(); return stopped }
 	w.drained = stands
 	w.launch()
 	if !slices.Equal(seen, []int{1, 1}) || w.standing != 0 {
@@ -152,7 +155,10 @@ func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
 		"a task":            {false, func(w *world) { w.set(func() { w.facts.Task = true }) }},
 		"a pending edit": {false, func(w *world) {
 			w.write(func(d *document.Object) *document.Object {
-				return revised(d).With("computer.pendingEdit", document.New(document.Pair{Key: "workspaceId", Value: "written"}))
+				return revised(d).With("computer.pendingEdit", document.New(document.Pair{
+					Key:   "workspaceId",
+					Value: "written",
+				}))
 			})
 		}},
 		"a write of the settings": {false, func(w *world) { w.write(revised) }},
@@ -164,7 +170,10 @@ func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
 		}},
 	} {
 		for _, at := range []string{"authority", "slot"} {
-			for before, inode := range map[string]string{"the check": "98", "the withdrawal": "99"} {
+			for before, inode := range map[string]string{
+				"the check":      "98",
+				"the withdrawal": "99",
+			} {
 				t.Run(name+" at the "+at+" before "+before, func(t *testing.T) {
 					w := compose(t, marked(ready()))
 					// A start is told on a connector that was not running.
@@ -261,8 +270,9 @@ func TestAHoldThatIsRefusedStopsNothing(t *testing.T) {
 }
 
 type lost struct {
-	w             *world
-	name, refused string
+	w       *world
+	name    string
+	refused string
 }
 
 func (l lost) Held(context.Context) bool                { return false }
@@ -287,7 +297,7 @@ func TestQuitDuringTheDrainSendsNoCheck(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
 			closed := make(chan struct{})
-			w.stop = func() capability.ConnectionAnswer {
+			w.stop = func() capabilityport.ConnectionAnswer {
 				if name == "Quit" {
 					w.set(func() { w.facts.Closed = true })
 					close(closed)

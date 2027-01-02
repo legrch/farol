@@ -12,7 +12,15 @@ import (
 )
 
 func TestOffsetIsCanonicalAndBounded(t *testing.T) {
-	for value, want := range map[string]bool{"0": true, "4194304": true, "4194305": true, "9007199254740992": false, "01": false, "-1": false, "": false} {
+	for value, want := range map[string]bool{
+		"0":                true,
+		"4194304":          true,
+		"4194305":          true,
+		"9007199254740992": false,
+		"01":               false,
+		"-1":               false,
+		"":                 false,
+	} {
 		if _, ok := offset(value); ok != want {
 			t.Fatal(value)
 		}
@@ -20,9 +28,26 @@ func TestOffsetIsCanonicalAndBounded(t *testing.T) {
 }
 
 func window() (*computerv1.ConnectorProcessRead, *process.Reading) {
-	return &computerv1.ConnectorProcessRead{CallId: "call", OperationId: "operation", Handle: "h", StdoutOffset: "0", StderrOffset: "0"},
-		&process.Reading{State: process.Running, Observation: process.Observation{Handle: "h", Root: process.RootRunning, Supervisor: process.SupervisorRunning,
-			GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending, Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3}}
+	return &computerv1.ConnectorProcessRead{
+			CallId:       "call",
+			OperationId:  "operation",
+			Handle:       "h",
+			StdoutOffset: "0",
+			StderrOffset: "0",
+		},
+		&process.Reading{
+			State: process.Running,
+			Observation: process.Observation{
+				Handle:            "h",
+				Root:              process.RootRunning,
+				Supervisor:        process.SupervisorRunning,
+				GroupCleanup:      process.CleanupPending,
+				DescendantCleanup: process.CleanupPending,
+				Stdout:            []byte("out"),
+				StdoutNext:        3,
+				StdoutBytes:       3,
+			},
+		}
 }
 
 // Each case starts from a running window that ProcessResult accepts and
@@ -73,11 +98,23 @@ func TestEveryAnswerKeepsItsSpelling(t *testing.T) {
 	}
 	const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"2"},`
 	held := executionMessage(slotStub{}.Execution())
-	started := &computerv1.ConnectorProcessStarted{Execution: held, CallId: "call", OperationId: "operation", Handle: "h"}
+	started := &computerv1.ConnectorProcessStarted{
+		Execution:   held,
+		CallId:      "call",
+		OperationId: "operation",
+		Handle:      "h",
+	}
 	if got := spelled(started); got != `{`+execution+`"callId":"call","operationId":"operation","handle":"h"}` {
 		t.Fatal(got)
 	}
-	cancelled := &computerv1.ConnectorProcessCancelled{Execution: held, CallId: "call", OperationId: "operation", Handle: "h", CancelOperationId: "cancel", Status: "requested"}
+	cancelled := &computerv1.ConnectorProcessCancelled{
+		Execution:         held,
+		CallId:            "call",
+		OperationId:       "operation",
+		Handle:            "h",
+		CancelOperationId: "cancel",
+		Status:            "requested",
+	}
 	if got := spelled(cancelled); got != `{`+execution+`"callId":"call","operationId":"operation","handle":"h","cancelOperationId":"cancel","status":"requested"}` {
 		t.Fatal(got)
 	}

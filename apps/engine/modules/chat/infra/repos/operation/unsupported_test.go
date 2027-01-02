@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 func TestOtherSystemsHaveNoLedger(t *testing.T) {
@@ -15,7 +15,7 @@ func TestOtherSystemsHaveNoLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := r.Load(context.Background()); found || !errors.Is(err, repo.ErrOperationUnreadable) {
+	if _, found, err := r.Load(context.Background()); found || !errors.Is(err, repoport.ErrOperationUnreadable) {
 		t.Fatal(found, err)
 	}
 }

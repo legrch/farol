@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -46,15 +46,34 @@ type approvedRootRecord struct {
 
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Client) BindReadDiagnostic(_ client.ReadRequest, v client.ReadDiagnosticSnapshot) (string, error) {
+func (w *Client) BindReadDiagnostic(_ clientport.ReadRequest, v clientport.ReadDiagnosticSnapshot) (string, error) {
 	i, d := v.Identity, v.Descriptor
 	raw, err := json.Marshal(diagnosticRecord{
-		WorkspaceID: v.WorkspaceID, RelativePath: v.RelativePath, AuthorityID: v.AuthorityID, ComputerID: v.ComputerID,
-		Identity:      identityRecord{OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch},
-		ParticipantID: v.ParticipantID, ComputerGeneration: v.ComputerGeneration, Mode: v.Mode,
-		Descriptor: descriptorRecord{FilePolicy: d.FilePolicy, WorkspaceID: d.WorkspaceID, Root: d.Root,
-			ApprovedRoot: approvedRootRecord{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
-			DeniedPaths:  d.DeniedPaths, ExactFilePaths: d.ExactFilePaths},
+		WorkspaceID:  v.WorkspaceID,
+		RelativePath: v.RelativePath,
+		AuthorityID:  v.AuthorityID,
+		ComputerID:   v.ComputerID,
+		Identity: identityRecord{
+			OwnerID:   i.OwnerID,
+			SessionID: i.SessionID,
+			TaskID:    i.TaskID,
+			TaskEpoch: i.TaskEpoch,
+		},
+		ParticipantID:      v.ParticipantID,
+		ComputerGeneration: v.ComputerGeneration,
+		Mode:               v.Mode,
+		Descriptor: descriptorRecord{
+			FilePolicy:  d.FilePolicy,
+			WorkspaceID: d.WorkspaceID,
+			Root:        d.Root,
+			ApprovedRoot: approvedRootRecord{
+				Path:   d.ApprovedRoot.Path,
+				Device: d.ApprovedRoot.Device,
+				Inode:  d.ApprovedRoot.Inode,
+			},
+			DeniedPaths:    d.DeniedPaths,
+			ExactFilePaths: d.ExactFilePaths,
+		},
 	})
 	if err != nil {
 		return "", err

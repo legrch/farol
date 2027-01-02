@@ -18,7 +18,9 @@ type reduction struct {
 // Holds are the reductions that are not known as saved, with who made each. The
 // zero value holds nothing, and every method that changes them answers a new
 // value.
-type Holds struct{ reductions []reduction }
+type Holds struct {
+	reductions []reduction
+}
 
 // Taken is what candidate takes away from before, which the caller knows to be
 // something.
@@ -62,7 +64,10 @@ func (h Holds) Rebased(before, next *document.Object) Holds {
 		if asked.Lowered == nil || asked.Before != nil {
 			continue
 		}
-		if lowered, err := (Reduction{Before: before, Lowered: asked.Lowered}).Over(next); err == nil {
+		if lowered, err := (Reduction{
+			Before:  before,
+			Lowered: asked.Lowered,
+		}).Over(next); err == nil {
 			out[i].Lowered = lowered
 		}
 	}
@@ -100,7 +105,10 @@ func (h Holds) Covered(saved *document.Object) bool {
 }
 
 // AccessStays names the single folder whose access is still in the file.
-type AccessStays struct{ Allowed, Folder string }
+type AccessStays struct {
+	Allowed string
+	Folder  string
+}
 
 // Same reports that both name the same, or that neither names anything.
 func (a *AccessStays) Same(b *AccessStays) bool {
@@ -133,9 +141,15 @@ func (h Holds) Stays(saved *document.Object) *AccessStays {
 func Lowers(before *document.Object, change Change, floor uint64) *Reduction {
 	// Whether the connector stops is not known yet, and is no part of what the
 	// change takes away.
-	candidate, err := Publication(before, change, Write{Floor: floor, Unstopped: true})
+	candidate, err := Publication(before, change, Write{
+		Floor:     floor,
+		Unstopped: true,
+	})
 	if err != nil || !TakenByChoice(before, candidate) {
 		return nil
 	}
-	return &Reduction{Before: before, Lowered: candidate}
+	return &Reduction{
+		Before:  before,
+		Lowered: candidate,
+	}
 }

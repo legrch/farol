@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/confinement"
+	confinementclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/confinement"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/farol/pkg/profile"
@@ -24,7 +24,11 @@ func Host(packaged *Config, launch Launch) *Config {
 	if packaged != nil || !fence.Supported || !launch.SettingsMutations || launch.ChildLaunchID == "" {
 		return packaged
 	}
-	return &Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, fenced: true}
+	return &Config{
+		RuntimeID: launch.ChildLaunchID,
+		Home:      launch.Home,
+		fenced:    true,
+	}
 }
 
 // newFenced measures the host and returns its Factory. Whether the running
@@ -44,16 +48,37 @@ func newFenced(ctx context.Context, config Config, now clock.Clock, state worksp
 func fencedFactory(ctx context.Context, config Config, now clock.Clock, state workspace.Root, valid func(string) bool, system fence.System) *Client {
 	engine := processclient.ExecutablePin(system.Engine)
 	// The engine is its own backend, supervisor and mechanism here.
-	config.Support = processclient.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}
+	config.Support = processclient.RootScopedPlatformSupport{
+		Backend:   engine,
+		Mechanism: engine,
+	}
 	for _, tool := range system.Tools {
 		config.Support.Executables = append(config.Support.Executables, processclient.ExecutablePin(tool))
 	}
-	f := &Client{config: config, lifetime: ctx, clock: now, valid: valid, scratch: newHostScratch, rootIdentity: processclient.LiveRootIdentity,
-		protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
-	fenced := confinement.Config{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: now}
+	f := &Client{
+		config:       config,
+		lifetime:     ctx,
+		clock:        now,
+		valid:        valid,
+		scratch:      newHostScratch,
+		rootIdentity: processclient.LiveRootIdentity,
+		protectedState: &processclient.ProtectedBundle{
+			Path: state.Path,
+			Identity: authority.RootIdentity{
+				Device: state.Device,
+				Inode:  state.Inode,
+			},
+		},
+	}
+	fenced := confinementclient.Config{
+		RuntimeID: config.RuntimeID,
+		System:    system,
+		Lifetime:  ctx,
+		Clock:     now,
+	}
 	fenced.System.Tools = slices.Clone(system.Tools)
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
-		return confinement.New(ctx, fenced, command, policy, invocation)
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (clientport.Prepared, error) {
+		return confinementclient.New(ctx, fenced, command, policy, invocation)
 	}
 	return f
 }

@@ -9,7 +9,8 @@ import (
 )
 
 var polling = invocation.Call[wire.ComputerConnectorPollingRequest, *computerv1.ConnectorPollingState]{
-	Response: "ComputerConnectorPollingState", Ended: ended[wire.ComputerConnectorPollingRequest],
+	Response: "ComputerConnectorPollingState",
+	Ended:    ended[wire.ComputerConnectorPollingRequest],
 }
 
 // Polling judges the client's own poll counters. The desktop's pipe alone has it:
@@ -21,6 +22,12 @@ func (s *Server) Polling(ctx context.Context, in *computerv1.ConnectorPollingReq
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorPollingState{Binding: in.GetBinding(), State: observed.State, ObservedAtMillis: observed.ObservedAtMillis,
-		Cycles: observed.Cycles, Errors: observed.Errors, AgeSeconds: observed.AgeSeconds}, nil
+	return &computerv1.ConnectorPollingState{
+		Binding:          in.GetBinding(),
+		State:            observed.State,
+		ObservedAtMillis: observed.ObservedAtMillis,
+		Cycles:           observed.Cycles,
+		Errors:           observed.Errors,
+		AgeSeconds:       observed.AgeSeconds,
+	}, nil
 }

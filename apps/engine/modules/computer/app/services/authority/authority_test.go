@@ -6,14 +6,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // world is the desktop as a hold asks it, beside the real slot.
 type world struct {
-	capability.Admissions
+	capabilityport.Admissions
 	closed bool
 }
 
@@ -22,6 +22,10 @@ func (w *world) Facts() host.Facts { return host.Facts{Closed: w.closed} }
 func open(t *testing.T) (*Service, *world) {
 	t.Helper()
 	w, ids := &world{}, 0
-	return New(Deps{Desktop: w, Slot: slot.New(&sync.Mutex{}), AfterFunc: context.AfterFunc,
-		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) }}), w
+	return New(Deps{
+		Desktop:   w,
+		Slot:      slotcap.New(&sync.Mutex{}),
+		AfterFunc: context.AfterFunc,
+		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+	}), w
 }

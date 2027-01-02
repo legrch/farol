@@ -13,27 +13,59 @@ import (
 
 // PublicationFromWire is the domain's form of a publication.
 func PublicationFromWire(p wire.ComputerAuthorityPublication) identity.Publication {
-	return identity.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
+	return identity.Publication{
+		Fence:              p.Fence,
+		StoreRevision:      p.StoreRevision,
+		SettingsRevision:   p.SettingsRevision,
+		Generation:         p.Generation,
+		ApprovalDigest:     p.ApprovalDigest,
+		PublishOperationID: p.PublishOperationId,
+	}
 }
 
 // PublicationToWire is the wire's form of a publication.
 func PublicationToWire(p identity.Publication) wire.ComputerAuthorityPublication {
-	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
+	return wire.ComputerAuthorityPublication{
+		Fence:              p.Fence,
+		StoreRevision:      p.StoreRevision,
+		SettingsRevision:   p.SettingsRevision,
+		Generation:         p.Generation,
+		ApprovalDigest:     p.ApprovalDigest,
+		PublishOperationId: p.PublishOperationID,
+	}
 }
 
 // BindingFromWire is the domain's form of a binding.
 func BindingFromWire(b wire.ComputerConnectorBinding) identity.Binding {
-	return identity.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+	return identity.Binding{
+		BuildID:             b.BuildId,
+		ProfileID:           b.ProfileId,
+		BackendGeneration:   b.BackendGeneration,
+		RuntimeID:           b.RuntimeId,
+		ConnectorGeneration: b.ConnectorGeneration,
+	}
 }
 
 // EndpointFromWire is the domain's form of an endpoint.
 func EndpointFromWire(e wire.ComputerConnectorEndpoint) connector.Endpoint {
-	return connector.Endpoint{Binding: BindingFromWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
+	return connector.Endpoint{
+		Binding:    BindingFromWire(e.Binding),
+		SocketPath: e.SocketPath,
+		Token:      e.Token,
+	}
 }
 
 // ExecutionFromWire is the domain's form of an execution.
 func ExecutionFromWire(e wire.ComputerConnectorExecution) identity.Execution {
-	return identity.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation}
+	return identity.Execution{
+		OwnerID:       e.OwnerId,
+		SessionID:     e.SessionId,
+		TaskID:        e.TaskId,
+		TaskEpoch:     e.TaskEpoch,
+		ParticipantID: e.ParticipantId,
+		TurnID:        e.TurnId,
+		Generation:    e.Generation,
+	}
 }
 
 // OpenedFromWire is the domain's form of an opened connector. An optional value

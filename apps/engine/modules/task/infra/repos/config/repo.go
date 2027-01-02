@@ -7,11 +7,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 const created = ".farol-created"
@@ -22,11 +23,13 @@ const maxBytes = 4 << 20
 var backups = []string{".farol-backup", ".farol-selection-backup"}
 
 type Repo struct {
-	path                    string
-	profile                 *binding
-	dir                     *os.File
-	missing, absentAtLaunch bool
-	exchange, move          func(int, string, int, string) error
+	path           string
+	profile        *binding
+	dir            *os.File
+	missing        bool
+	absentAtLaunch bool
+	exchange       func(int, string, int, string) error
+	move           func(int, string, int, string) error
 	// sync waits for the disk to hold the names of a directory.
 	sync func(*os.File) error
 	// unsynced says that a change stands whose names the disk may not hold.
@@ -43,9 +46,9 @@ func (f *Repo) persist() error {
 	return nil
 }
 
-func (f *Repo) Read() (repo.ConfigFile, error) {
+func (f *Repo) Read() (repoport.ConfigFile, error) {
 	if err := f.pin(); err != nil || f.missing {
-		return repo.ConfigFile{}, err
+		return repoport.ConfigFile{}, err
 	}
 	current, _, err := read(int(f.dir.Fd()), filepath.Base(f.path))
 	if err == nil {
@@ -54,8 +57,8 @@ func (f *Repo) Read() (repo.ConfigFile, error) {
 	return current, err
 }
 
-func read(dir int, name string) (repo.ConfigFile, os.FileMode, error) {
-	var empty repo.ConfigFile
+func read(dir int, name string) (repoport.ConfigFile, os.FileMode, error) {
+	var empty repoport.ConfigFile
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
 		return empty, 0, nil
@@ -86,14 +89,17 @@ func read(dir int, name string) (repo.ConfigFile, os.FileMode, error) {
 	return snapshot(info, string(data)), os.FileMode(info.Mode).Perm(), nil
 }
 
-func snapshot(info unix.Stat_t, text string) repo.ConfigFile {
+func snapshot(info unix.Stat_t, text string) repoport.ConfigFile {
 	// A rename changes ctime. Compare the displaced inode, contents and
 	// metadata that survive a rename, including the original permissions.
 	version := fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d:%d", info.Dev, info.Ino, info.Size, info.Mtim.Nano(), info.Mode, info.Uid, info.Gid, info.Nlink)
-	return repo.ConfigFile{Text: text, Version: version}
+	return repoport.ConfigFile{
+		Text:    text,
+		Version: version,
+	}
 }
 
-func (f *Repo) Save(p repo.SaveParams) error {
+func (f *Repo) Save(p repoport.SaveParams) error {
 	if f.dir == nil || p.Before.Version == "" {
 		return domain.ErrConfigChanged
 	}

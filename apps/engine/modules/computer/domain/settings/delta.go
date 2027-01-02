@@ -25,7 +25,9 @@ type Delta struct {
 }
 
 // Next is the new value of a field that may be empty. A nil Value clears it.
-type Next[T any] struct{ Value *T }
+type Next[T any] struct {
+	Value *T
+}
 
 // Folder holds the changed fields of one saved folder.
 type Folder struct {
@@ -176,7 +178,14 @@ func Spell(d Delta) map[string]any {
 	emit(out, "commands", d.Commands)
 	emit(out, "filePolicy", d.FilePolicy)
 	if w := d.Added; w != nil {
-		added := folderDelta{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		added := folderDelta{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Label:              w.Label,
+			Access:             w.Access,
+			ExcludedPaths:      w.ExcludedPaths,
+			GitHistoryApproved: w.GitHistoryApproved,
+		}
 		if w.RootIdentity != nil {
 			added.RootIdentity = new(rootIdentity(*w.RootIdentity))
 		}
@@ -203,8 +212,14 @@ func Spell(d Delta) map[string]any {
 		if f.AccessCheck != nil {
 			changed["accessCheck"] = nil
 			if c := f.AccessCheck.Value; c != nil {
-				changed["accessCheck"] = check{CheckID: c.CheckID, BuildID: c.BuildID, ComputerGeneration: c.ComputerGeneration,
-					VerifiedAt: c.VerifiedAt, RootIdentity: rootIdentity(c.RootIdentity), WritableByOthers: c.WritableByOthers}
+				changed["accessCheck"] = check{
+					CheckID:            c.CheckID,
+					BuildID:            c.BuildID,
+					ComputerGeneration: c.ComputerGeneration,
+					VerifiedAt:         c.VerifiedAt,
+					RootIdentity:       rootIdentity(c.RootIdentity),
+					WritableByOthers:   c.WritableByOthers,
+				}
 			}
 		}
 		folders = append(folders, changed)

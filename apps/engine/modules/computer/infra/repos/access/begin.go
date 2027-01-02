@@ -14,7 +14,10 @@ import (
 // with the content of that witness. prefix begins the private names its writes
 // make their files under.
 type witnessed struct {
-	name, witness, payload, prefix string
+	name    string
+	witness string
+	payload string
+	prefix  string
 }
 
 var stopJournal = witnessed{stopLedgerName, stopWitnessName, stopWitnessPayload, ".computer-stop-prerequisite-"}
@@ -63,12 +66,18 @@ func (d *disk) mark(w witnessed) error {
 		// The private name is gone: the rename took effect, whatever it
 		// reported, and the witness may stand.
 		if errors.Is(removed, unix.ENOENT) {
-			return &CommitFailure{Unknown: true, cause: err}
+			return &CommitFailure{
+				Unknown: true,
+				cause:   err,
+			}
 		}
 		return refuse(err, removed)
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }
@@ -97,15 +106,24 @@ func (d *disk) begin(w witnessed, raw []byte) error {
 			return err
 		}
 		if removed := unix.Unlinkat(d.dir, w.first(), 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
-			return &CommitFailure{Unknown: true, cause: errors.Join(err, removed)}
+			return &CommitFailure{
+				Unknown: true,
+				cause:   errors.Join(err, removed),
+			}
 		}
 		return err
 	}
 	if err := descriptor.RenameNew(d.dir, w.first(), w.name); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err := d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return nil
 }
@@ -137,7 +155,10 @@ func (d *disk) finish(w witnessed, maximum int64, holds func([]byte) bool) (err 
 		return refuse(err)
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	return d.check()
 }

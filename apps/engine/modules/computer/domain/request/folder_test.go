@@ -9,10 +9,11 @@ import (
 func TestEveryChangeOfTheFoldersNamesItsRule(t *testing.T) {
 	revision := uint64(3)
 	for _, row := range []struct {
-		change       Change
-		kind         string
-		skip, closed bool
-		revision     *uint64
+		change   Change
+		kind     string
+		skip     bool
+		closed   bool
+		revision *uint64
 	}{
 		{Added(settings.AddCommand{}), "add", false, false, nil},
 		{Checked(settings.CheckCommand{}), "check", false, false, nil},

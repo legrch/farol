@@ -30,7 +30,12 @@ func authorizeOwner(a Approval, workspaceID, path string, now time.Time, capabil
 	if !OwnerIdentifier(workspaceID, 120) || !ownerPath(path, true) {
 		return fail("COMPUTER_PATH_INVALID", ComputerApprovalSource)
 	}
-	return authorizePolicy(approvalPolicy(a), Action{Operation: Operation{Kind: capability, WorkspaceID: workspaceID, Path: path, Write: capability == Write}}, now, string(ComputerApprovalSource))
+	return authorizePolicy(approvalPolicy(a), Action{Operation: Operation{
+		Kind:        capability,
+		WorkspaceID: workspaceID,
+		Path:        path,
+		Write:       capability == Write,
+	}}, now, string(ComputerApprovalSource))
 }
 
 // The most folders one approval holds, and excluded paths in all of them.

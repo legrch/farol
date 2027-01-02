@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -50,7 +50,7 @@ const (
 // caller writes its own request in its turn.
 type session struct {
 	conn         net.Conn
-	timers       client.Timers
+	timers       clientport.Timers
 	binding      wire.ComputerConnectorBinding
 	nonce        string
 	capabilities []string
@@ -69,7 +69,8 @@ type session struct {
 	// ended is why the connection is over, nil while it serves.
 	ended error
 	// leaving refuses every new call; left says that the leave was sent.
-	leaving, left bool
+	leaving bool
+	left    bool
 	// unresolved says that an effect of this connection has no known outcome.
 	unresolved bool
 
@@ -99,7 +100,13 @@ type pending struct {
 }
 
 func newPending(method, operationID string) *pending {
-	return &pending{method: method, operationID: operationID, reply: make(chan reply, 1), heard: make(chan struct{}, 1), settled: make(chan struct{})}
+	return &pending{
+		method:      method,
+		operationID: operationID,
+		reply:       make(chan reply, 1),
+		heard:       make(chan struct{}, 1),
+		settled:     make(chan struct{}),
+	}
 }
 
 // settle gives the one reply of a request that has left the pending ones.
@@ -118,7 +125,7 @@ func (p *pending) leased() bool {
 }
 
 type reply struct {
-	answer client.MemberAnswer
+	answer clientport.MemberAnswer
 	err    error
 }
 
@@ -160,18 +167,18 @@ func (s *session) Observe(ctx context.Context, asked func()) (bool, error) {
 	return state.Stopping, nil
 }
 
-func (s *session) Call(ctx context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+func (s *session) Call(ctx context.Context, call clientport.MemberCall) (clientport.MemberAnswer, error) {
 	// The membership has its own methods, and core those of the connection.
 	if strings.HasPrefix(call.Method, "computer.member.") || strings.HasPrefix(call.Method, "core.") ||
 		!wire.KnownMethod(call.Method) || wire.RequiresOperationID(call.Method) != (call.OperationID != "") ||
 		ipc.ValidateJSON(call.Body) != nil {
-		return client.MemberAnswer{}, failure.New(failure.Refused, codeRequest)
+		return clientport.MemberAnswer{}, failure.New(failure.Refused, codeRequest)
 	}
 	entry := newPending(call.Method, call.OperationID)
 	entry.arrived, entry.withdrawn = call.Arrived, call.Withdrawn
 	entry.after, entry.placed = call.After, call.Placed
 	if err := s.send(ctx, entry, call.Body); err != nil {
-		return client.MemberAnswer{}, err
+		return clientport.MemberAnswer{}, err
 	}
 	return s.await(ctx, entry)
 }
@@ -246,7 +253,7 @@ func (s *session) accepted(ctx context.Context, method string, body []byte) ([]b
 	return said(s.exchange(ctx, method, "", body))
 }
 
-func said(answer client.MemberAnswer, err error) ([]byte, error) {
+func said(answer clientport.MemberAnswer, err error) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -275,16 +282,16 @@ func shown(code string) string {
 }
 
 // exchange sends one request and waits for its answer.
-func (s *session) exchange(ctx context.Context, method, operationID string, body []byte) (client.MemberAnswer, error) {
+func (s *session) exchange(ctx context.Context, method, operationID string, body []byte) (clientport.MemberAnswer, error) {
 	entry := newPending(method, operationID)
 	if err := s.send(ctx, entry, body); err != nil {
-		return client.MemberAnswer{}, err
+		return clientport.MemberAnswer{}, err
 	}
 	return s.await(ctx, entry)
 }
 
 // await gives the answer of a request that was sent.
-func (s *session) await(ctx context.Context, entry *pending) (client.MemberAnswer, error) {
+func (s *session) await(ctx context.Context, entry *pending) (clientport.MemberAnswer, error) {
 	select {
 	case got := <-entry.reply:
 		return got.answer, got.err
@@ -297,7 +304,7 @@ func (s *session) await(ctx context.Context, entry *pending) (client.MemberAnswe
 	default:
 	}
 	s.doubt(entry)
-	return client.MemberAnswer{}, failure.Wrap(failure.Unknown, codeCancelled, ctx.Err())
+	return clientport.MemberAnswer{}, failure.Wrap(failure.Unknown, codeCancelled, ctx.Err())
 }
 
 // expire ends the connection when the engine does not answer a request in time.

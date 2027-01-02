@@ -3,8 +3,8 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -17,13 +17,18 @@ import (
 // workspace/root/physical identity/cwd stay fixed. Current
 // session/task/epoch/participant/turn and host/build/generations may differ
 // only under the existing current READ owner's coherent authority.
-func (c *Capability) Retained(result process.Completion, state process.State, current capability.ProcessReader, workspace client.ObservationWorkspace) (capability.RetainedProcess, error) {
+func (c *Capability) Retained(result process.Completion, state process.State, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace) (capabilityport.RetainedProcess, error) {
 	result = result.Clone()
 	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, current, workspace, c.d.Clock())
 	if err != nil {
 		return nil, err
 	}
-	return &retained{result: result, state: state, current: guard, workspace: workspace}, nil
+	return &retained{
+		result:    result,
+		state:     state,
+		current:   guard,
+		workspace: workspace,
+	}, nil
 }
 
 // retained reads one immutable, complete bounded execution VALUE. It has
@@ -33,7 +38,7 @@ type retained struct {
 	result    process.Completion
 	state     process.State
 	current   observationGuard
-	workspace client.ObservationWorkspace
+	workspace clientport.ObservationWorkspace
 }
 
 // Read returns only the existing bounded windows and completion metadata of a
@@ -83,7 +88,10 @@ func (o *retained) Answer(ctx context.Context, window process.Window, stdout, st
 			code := *out.ExitCode
 			out.ExitCode = &code
 		}
-		response = &process.Reading{State: o.state, Observation: out}
+		response = &process.Reading{
+			State:       o.state,
+			Observation: out,
+		}
 		return nil
 	})
 	if err != nil {

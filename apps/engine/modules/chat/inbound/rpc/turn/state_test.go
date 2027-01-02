@@ -26,8 +26,10 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 		t.Fatal("expected a completed result awaiting delivery", err)
 	}
 	want := wire.ChatState{
-		Handle: owned.wire(t), ConversationId: result.ProviderConversationID,
-		Phase: "result-ready", HasResult: true,
+		Handle:         owned.wire(t),
+		ConversationId: result.ProviderConversationID,
+		Phase:          "result-ready",
+		HasResult:      true,
 	}
 	check := func() {
 		t.Helper()

@@ -6,11 +6,12 @@ import (
 	"errors"
 	"io/fs"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // directoryHandle gives the held directory the errors of this store.
@@ -23,7 +24,7 @@ type directoryHandle struct {
 func openFolder(path string) (folder, error) {
 	err := durable.Private(path)
 	if errors.Is(err, durable.ErrForeign) {
-		return nil, repo.ErrRegistryUnsafe
+		return nil, repoport.ErrRegistryUnsafe
 	}
 	if err != nil {
 		return nil, unreadable(err)
@@ -36,7 +37,7 @@ func openFolder(path string) (folder, error) {
 }
 
 func unreadable(cause error) error {
-	return errors.Join(repo.ErrRegistryUnreadable, cause)
+	return errors.Join(repoport.ErrRegistryUnreadable, cause)
 }
 
 // lock is a kernel lock on the open directory itself. Closing it, or the end of
@@ -57,7 +58,7 @@ func (d directoryHandle) lock() (bool, error) {
 func (d directoryHandle) named() error {
 	err := d.held.Named()
 	if errors.Is(err, durable.ErrMoved) {
-		return repo.ErrRegistryUnsafe
+		return repoport.ErrRegistryUnsafe
 	}
 	if err != nil {
 		return unreadable(err)
@@ -78,8 +79,11 @@ func (d directoryHandle) stat(name string) (entry, error) {
 
 func describe(info unix.Stat_t) entry {
 	return entry{
-		device: uint64(info.Dev), inode: uint64(info.Ino), size: info.Size, modified: info.Mtim.Nano(),
-		private: descriptor.Plain(info),
+		device:   uint64(info.Dev),
+		inode:    uint64(info.Ino),
+		size:     info.Size,
+		modified: info.Mtim.Nano(),
+		private:  descriptor.Plain(info),
 	}
 }
 
@@ -90,7 +94,7 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 	case errors.Is(err, unix.ENOENT):
 		return nil, fs.ErrNotExist
 	case errors.Is(err, unix.ELOOP):
-		return nil, repo.ErrRegistryUnsafe
+		return nil, repoport.ErrRegistryUnsafe
 	case err != nil:
 		return nil, unreadable(err)
 	}
@@ -100,11 +104,11 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 		return nil, unreadable(err)
 	}
 	if !describe(info).private {
-		return nil, repo.ErrRegistryUnsafe
+		return nil, repoport.ErrRegistryUnsafe
 	}
 	data, err := limit.Read(opened, maxBytes)
 	if errors.Is(err, limit.ErrTooLarge) {
-		return nil, repo.ErrRegistryCorrupt
+		return nil, repoport.ErrRegistryCorrupt
 	}
 	if err != nil {
 		return nil, unreadable(err)

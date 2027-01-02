@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -12,19 +12,26 @@ import (
 
 var reading = invocation.Call[wire.ChatArchiveReadRequest, *chatv1.ArchiveReply]{
 	Response: "ChatArchiveReply",
-	Ended:    func(*wire.ChatArchiveReadRequest) error { return archive.Unavailable },
+	Ended:    func(*wire.ChatArchiveReadRequest) error { return archivesvc.Unavailable },
 }
 
 func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chatv1.ArchiveReply, error) {
 	digest, ok := decodeDigest(in.GetDigest())
 	if !ok {
-		return nil, archive.Invalid
+		return nil, archivesvc.Invalid
 	}
-	reply, err := s.archive.Read(ctx, archive.ReadQuery{Key: in.GetKey(), Digest: digest})
+	reply, err := s.archive.Read(ctx, archivesvc.ReadQuery{
+		Key:    in.GetKey(),
+		Digest: digest,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.ArchiveReply{Observation: reply.Observation, Summary: summary(reply.Summary), Text: reply.Text}, nil
+	return &chatv1.ArchiveReply{
+		Observation: reply.Observation,
+		Summary:     summary(reply.Summary),
+		Text:        reply.Text,
+	}, nil
 }
 
 // decodeDigest accepts only the canonical lowercase hex of exactly 32 bytes.

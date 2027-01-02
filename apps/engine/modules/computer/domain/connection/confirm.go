@@ -19,7 +19,12 @@ type Call struct {
 
 func identified(c connector.Connector) Call {
 	app, chosen := c.SelectedApp()
-	return Call{tunnel: *c.TunnelID, generation: c.Generation, app: app, chosen: chosen}
+	return Call{
+		tunnel:     *c.TunnelID,
+		generation: c.Generation,
+		app:        app,
+		chosen:     chosen,
+	}
 }
 
 // Capture returns nil when this socket has nothing to confirm.

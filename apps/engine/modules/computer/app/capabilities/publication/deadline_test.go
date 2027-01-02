@@ -94,7 +94,10 @@ func (b bounds) Deadline() (time.Time, bool) { return b.until, true }
 func TestBoundReportsTheEarlierDeadline(t *testing.T) {
 	h := newHarness(t)
 	h.now = renewalNow
-	for name, tc := range map[string]struct{ parent, want time.Time }{
+	for name, tc := range map[string]struct {
+		parent time.Time
+		want   time.Time
+	}{
 		"parent first": {renewalNow.Add(time.Second), renewalNow.Add(time.Second)},
 		"bound first":  {renewalNow.Add(time.Hour), renewalNow.Add(time.Minute)},
 	} {

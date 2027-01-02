@@ -11,9 +11,16 @@ func (s *Capability) State() connector.Process {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := connector.Process{
-			Running: tunnel.Running, Ended: tunnel.Exit != nil, Unresolved: s.unresolved(), Unrecorded: s.unrecorded(), Starting: s.starting(), Recovering: s.recovering(),
-			Runtime: tunnel.RuntimeGeneration, Session: session, KeepsStopping: s.keepsStopping(),
-			Restarts: s.restarts(),
+			Running:       tunnel.Running,
+			Ended:         tunnel.Exit != nil,
+			Unresolved:    s.unresolved(),
+			Unrecorded:    s.unrecorded(),
+			Starting:      s.starting(),
+			Recovering:    s.recovering(),
+			Runtime:       tunnel.RuntimeGeneration,
+			Session:       session,
+			KeepsStopping: s.keepsStopping(),
+			Restarts:      s.restarts(),
 		}
 		after := s.deps.Session.Last()
 		if after == session {

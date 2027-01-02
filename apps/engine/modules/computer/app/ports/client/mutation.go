@@ -10,10 +10,12 @@ import (
 
 // FilePolicy has the same trusted snapshot contract as Descriptor.FilePolicy.
 type MutationDescriptor struct {
-	FilePolicy                    authority.FilePolicy
-	WorkspaceID, Root             string
-	ApprovedRoot                  workspace.Root
-	DeniedPaths, WriteDeniedPaths []string
+	FilePolicy       authority.FilePolicy
+	WorkspaceID      string
+	Root             string
+	ApprovedRoot     workspace.Root
+	DeniedPaths      []string
+	WriteDeniedPaths []string
 }
 
 type MutationRequest struct {

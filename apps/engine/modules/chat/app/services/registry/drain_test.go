@@ -20,15 +20,26 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
 		"rename": func() error {
-			_, err := w.s.Edit(background, EditCommand{ID: id, TurnID: w.turnOf(id), Label: &label})
+			_, err := w.s.Edit(background, EditCommand{
+				ID:     id,
+				TurnID: w.turnOf(id),
+				Label:  &label,
+			})
 			return err
 		},
 		"pin": func() error {
-			_, err := w.s.Edit(background, EditCommand{ID: id, TurnID: w.turnOf(id), Pinned: &on})
+			_, err := w.s.Edit(background, EditCommand{
+				ID:     id,
+				TurnID: w.turnOf(id),
+				Pinned: &on,
+			})
 			return err
 		},
 		"close": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: quiet, TurnID: w.turnOf(quiet)})
+			_, err := w.s.Remove(background, RemoveCommand{
+				ID:     quiet,
+				TurnID: w.turnOf(quiet),
+			})
 			return err
 		},
 	} {
@@ -43,7 +54,11 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	}
 	w.lifecycle(id, conversation.Unknown)
 	seen := conversation.ActivityUnknown
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: quiet, TurnID: w.turnOf(quiet), Activity: &seen}))
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{
+		ID:       quiet,
+		TurnID:   w.turnOf(quiet),
+		Activity: &seen,
+	}))
 	// It is not reversible: opening again only answers the state.
 	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	_, err := w.s.Admit(background, AdmitCommand{})

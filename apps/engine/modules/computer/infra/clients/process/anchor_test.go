@@ -73,11 +73,14 @@ func brokenWatchdog(fault, journal string) int {
 		}
 		return send()
 	}
-	effects := watchdogEffects{grace: 500 * time.Millisecond, wall: func() time.Time {
-		raw, _ := os.ReadFile(journal + ".clock")
-		change, _ := time.ParseDuration(string(raw))
-		return time.Now().Round(0).Add(change)
-	}}
+	effects := watchdogEffects{
+		grace: 500 * time.Millisecond,
+		wall: func() time.Time {
+			raw, _ := os.ReadFile(journal + ".clock")
+			change, _ := time.ParseDuration(string(raw))
+			return time.Now().Round(0).Add(change)
+		},
+	}
 	if fault == longGrace {
 		effects.grace = time.Hour
 	}
@@ -139,7 +142,11 @@ func startAnchorHelper(directory string, extra []*os.File, arguments ...string) 
 		connection.Close()
 		return nil, err
 	}
-	return &anchorHelper{command: command, channel: connection.(*net.UnixConn), reader: bufio.NewReaderSize(connection, watchdogFrameLimit)}, nil
+	return &anchorHelper{
+		command: command,
+		channel: connection.(*net.UnixConn),
+		reader:  bufio.NewReaderSize(connection, watchdogFrameLimit),
+	}, nil
 }
 
 func (h *anchorHelper) send(message any) error {
@@ -152,7 +159,10 @@ func (h *anchorHelper) send(message any) error {
 }
 
 func (h *anchorHelper) order(kind string) error {
-	return h.send(watchdogControl{Type: kind, ID: anchorID})
+	return h.send(watchdogControl{
+		Type: kind,
+		ID:   anchorID,
+	})
 }
 
 // next is the next message, io.EOF at a clean end of the channel.
@@ -189,17 +199,24 @@ func (h *anchorHelper) until(kind string) error {
 type anchorRun struct {
 	*testing.T
 	*anchorHelper
-	directory, journal string
-	stdout, stderr     []byte
-	kinds              []string // All but the output, in their order.
-	last               map[string]map[string]any
+	directory string
+	journal   string
+	stdout    []byte
+	stderr    []byte
+	kinds     []string // All but the output, in their order.
+	last      map[string]map[string]any
 }
 
 func newAnchorRun(t *testing.T, fault string, extra ...*os.File) *anchorRun {
 	t.Helper()
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	r := &anchorRun{T: t, directory: directory, journal: filepath.Join(directory, "signals"), last: map[string]map[string]any{}}
+	r := &anchorRun{
+		T:         t,
+		directory: directory,
+		journal:   filepath.Join(directory, "signals"),
+		last:      map[string]map[string]any{},
+	}
 	var arguments []string
 	if fault != "" {
 		arguments = []string{fault, r.journal}
@@ -225,8 +242,16 @@ func must(t *testing.T, err error) {
 }
 
 func anchorPrepare(directory string, lifetime time.Duration, stdin []byte, executable string, arguments ...string) watchdogPrepare {
-	return watchdogPrepare{Type: "prepare", ID: anchorID, Executable: executable, Args: append([]string{}, arguments...), Cwd: directory,
-		Environment: map[string]string{"PATH": "/usr/bin:/bin"}, Stdin: base64.StdEncoding.EncodeToString(stdin), Deadline: time.Now().Add(lifetime).UnixMilli()}
+	return watchdogPrepare{
+		Type:        "prepare",
+		ID:          anchorID,
+		Executable:  executable,
+		Args:        append([]string{}, arguments...),
+		Cwd:         directory,
+		Environment: map[string]string{"PATH": "/usr/bin:/bin"},
+		Stdin:       base64.StdEncoding.EncodeToString(stdin),
+		Deadline:    time.Now().Add(lifetime).UnixMilli(),
+	}
 }
 
 // launch brings one command up to its ready message.
@@ -376,7 +401,10 @@ func TestWatchdogRunsOnlyAsLeaderWithAChannel(t *testing.T) {
 	must(t, err)
 	defer read.Close()
 	defer write.Close()
-	for name, files := range map[string][]*os.File{"nothing": nil, "a pipe": {read}} {
+	for name, files := range map[string][]*os.File{
+		"nothing": nil,
+		"a pipe":  {read},
+	} {
 		command := exec.Command(self, WatchdogCommand)
 		command.ExtraFiles, command.SysProcAttr = files, &syscall.SysProcAttr{Setpgid: true}
 		if err := command.Run(); command.ProcessState == nil || command.ProcessState.ExitCode() != watchdogMisplaced {
@@ -411,7 +439,11 @@ for n in 3 4 5 6 7 8 9; do (: <&$n) 2>/dev/null && echo "descriptor $n"; done
 ps -o pgid= -p $$ | tr -d ' '
 /usr/bin/env | grep -v -e ^_ -e ^PWD= -e ^SHLVL= -e ^OLDPWD= | sort
 exit 7`, "sh", "an argument λ")
-	prepare.Environment = map[string]string{"PATH": "/usr/bin:/bin", "SELECTED": "a=b c", "EMPTY": ""}
+	prepare.Environment = map[string]string{
+		"PATH":     "/usr/bin:/bin",
+		"SELECTED": "a=b c",
+		"EMPTY":    "",
+	}
 	must(t, r.send(prepare))
 	r.expect("prepared")
 	must(t, r.order("start"))
@@ -478,7 +510,10 @@ func TestWatchdogStartsNothingBeforeItsStart(t *testing.T) {
 		"start is cut off": func(r *anchorRun) { r.cut(`{"type":"start","id":"` + anchorID + `"}`) },
 		"repeated prepare": func(r *anchorRun) { must(r.T, r.send(anchorPrepare(r.directory, time.Minute, nil, "/bin/sh"))) },
 		"another id": func(r *anchorRun) {
-			must(r.T, r.send(watchdogControl{Type: "start", ID: strings.Repeat("b", 64)}))
+			must(r.T, r.send(watchdogControl{
+				Type: "start",
+				ID:   strings.Repeat("b", 64),
+			}))
 		},
 		"another order": func(r *anchorRun) { must(r.T, r.order("signal")) },
 		"no order":      func(r *anchorRun) { r.cut("PRIVATE_TEXT\n") },
@@ -654,9 +689,12 @@ func TestWatchdogDeadlineBoundsTheCommandAndTheDrain(t *testing.T) {
 
 func TestWatchdogNeverSignalsAgainAfterARefusal(t *testing.T) {
 	for _, test := range []struct {
-		name, fault, script string
-		act                 func(*anchorRun)
-		told, signals       []string
+		name    string
+		fault   string
+		script  string
+		act     func(*anchorRun)
+		told    []string
+		signals []string
 	}{
 		{"root", refuseRoot, "echo up; sleep 600", func(r *anchorRun) { must(r.T, r.order("stop")) },
 			[]string{"stop-requested", "signal-refused"}, []string{"root"}},

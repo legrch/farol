@@ -102,7 +102,11 @@ type OriginalStops interface {
 }
 
 // ConfirmedStop names a stop the lifecycle confirmed in this lifetime.
-type ConfirmedStop struct{ LifecycleID, StopRevision, PreparationRevision string }
+type ConfirmedStop struct {
+	LifecycleID         string
+	StopRevision        string
+	PreparationRevision string
+}
 
 // ExecutionLifecycle is the owner of the processes that execute Computer
 // calls, as a change of the authority asks about it: the owner of the
@@ -120,8 +124,11 @@ type ExecutionLifecycle interface {
 type Closure struct {
 	// Closed is false where the close answered that it did not close; the rest
 	// then says nothing of a stopped connector.
-	Closed                                            bool
-	OperationID, Digest, BackendGeneration, RuntimeID string
+	Closed            bool
+	OperationID       string
+	Digest            string
+	BackendGeneration string
+	RuntimeID         string
 }
 
 // OriginalHalt is one stop of the connector under an original stop. Admit

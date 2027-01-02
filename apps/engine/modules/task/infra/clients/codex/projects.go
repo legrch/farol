@@ -18,7 +18,10 @@ func (c *connection) Projects(ctx context.Context) ([]codex.Project, error) {
 	for range maxPages {
 		var page map[string]json.RawMessage
 		if err := c.within(ctx, func() (err error) {
-			page, err = c.ask("project/list", map[string]any{"cursor": cursor, "limit": pageSize})
+			page, err = c.ask("project/list", map[string]any{
+				"cursor": cursor,
+				"limit":  pageSize,
+			})
 			return err
 		}); err != nil {
 			return nil, err

@@ -15,13 +15,14 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // The bounds the desktop read its records under.
@@ -58,12 +59,12 @@ type Repo struct {
 	user func() int
 }
 
-var _ capability.FolderJournal = Repo{}
+var _ capabilityport.FolderJournal = Repo{}
 
 // Read answers the record of one edit, nil where there is none: the desktop
 // wrote a record before it ran an edit, so no record means the edit was never
 // admitted. Whatever cannot be read safely is an error.
-func (j Repo) Read(ctx context.Context, held delivery.Pending) (*capability.FolderRecorded, error) {
+func (j Repo) Read(ctx context.Context, held delivery.Pending) (*capabilityport.FolderRecorded, error) {
 	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !folder.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
 		return nil, unreadable
 	}
@@ -265,7 +266,7 @@ var (
 
 // decode reads one record as strictly as the desktop did and checks that it is
 // of this edit.
-func decode(raw []byte, held delivery.Pending) (*capability.FolderRecorded, error) {
+func decode(raw []byte, held delivery.Pending) (*capabilityport.FolderRecorded, error) {
 	envelope, ok := object(raw, "schemaVersion", "kind", "record")
 	if !ok {
 		return nil, unreadable
@@ -280,8 +281,13 @@ func decode(raw []byte, held delivery.Pending) (*capability.FolderRecorded, erro
 	if !ok {
 		return nil, unreadable
 	}
-	for member, admitted := range map[string]string{"operationId": held.OperationID, "ownerId": admittedOwner,
-		"sessionId": admittedSession, "taskId": admittedTask, "participantId": admittedParticipant} {
+	for member, admitted := range map[string]string{
+		"operationId":   held.OperationID,
+		"ownerId":       admittedOwner,
+		"sessionId":     admittedSession,
+		"taskId":        admittedTask,
+		"participantId": admittedParticipant,
+	} {
 		if found, ok := text(identity[member]); !ok || found != admitted {
 			return nil, unreadable
 		}
@@ -293,7 +299,7 @@ func decode(raw []byte, held delivery.Pending) (*capability.FolderRecorded, erro
 		return nil, unreadable
 	}
 	phase, _ := text(record["phase"])
-	found := &capability.FolderRecorded{Phase: phase}
+	found := &capabilityport.FolderRecorded{Phase: phase}
 	switch phase {
 	case "prepared":
 		if string(record["outcome"]) != "null" {
@@ -350,6 +356,12 @@ func receipt(raw json.RawMessage) (*mutation.Receipt, bool) {
 	if !kinded || !operated || !placed || !sized || !replaced || !digested {
 		return nil, false
 	}
-	return &mutation.Receipt{RelativePath: relative, Operation: mutation.Kind(operation), Bytes: size, Replacements: uint32(replacements),
-		BeforeSHA256: before, AfterSHA256: after}, true
+	return &mutation.Receipt{
+		RelativePath: relative,
+		Operation:    mutation.Kind(operation),
+		Bytes:        size,
+		Replacements: uint32(replacements),
+		BeforeSHA256: before,
+		AfterSHA256:  after,
+	}, true
 }

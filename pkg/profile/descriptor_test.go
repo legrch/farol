@@ -33,7 +33,12 @@ func realProfile(t *testing.T) Binding {
 	if err := unix.Stat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	return Binding{ProfileID: "Selected/profile:One", Root: root, Device: uint64(stat.Dev), Inode: stat.Ino}
+	return Binding{
+		ProfileID: "Selected/profile:One",
+		Root:      root,
+		Device:    uint64(stat.Dev),
+		Inode:     stat.Ino,
+	}
 }
 
 func qualifyReal(t *testing.T, binding Binding) *Qualified {

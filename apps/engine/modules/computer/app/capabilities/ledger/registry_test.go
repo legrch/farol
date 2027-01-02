@@ -6,23 +6,25 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 var (
-	_ repo.ConnectorLedger = (*Capability[*fileAttempt, *processAttempt])(nil)
-	_ repo.SettingsLedger  = (*Capability[*fileAttempt, *processAttempt])(nil)
+	_ repoport.ConnectorLedger = (*Capability[*fileAttempt, *processAttempt])(nil)
+	_ repoport.SettingsLedger  = (*Capability[*fileAttempt, *processAttempt])(nil)
 )
 
 // fileAttempt stands in for a mutation attempt.
 type fileAttempt struct {
-	workspace, path string
-	generation      uint64
-	unran, earlier  bool
+	workspace  string
+	path       string
+	generation uint64
+	unran      bool
+	earlier    bool
 }
 
 func (a *fileAttempt) Unran() bool   { return a.unran }
@@ -46,7 +48,7 @@ func (a *processAttempt) Earlier() bool           { return a.earlier }
 
 type retainedObserver struct{}
 
-func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*mutation.Outcome, error) {
+func (*retainedObserver) Observe(context.Context, repoport.SettingsObservation) (*mutation.Outcome, error) {
 	return &mutation.Outcome{}, nil
 }
 
@@ -69,7 +71,11 @@ func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
 	t.Helper()
 	h := newHarness(t)
 	viewed := &[]string{}
-	out, err := New[*fileAttempt, *processAttempt](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()},
+	out, err := New[*fileAttempt, *processAttempt](Deps{
+		Gate:   h.gate,
+		Claims: h.claims,
+		Ready:  h.probe.port(),
+	},
 		func(id string) error {
 			if h.gate.held.Load() {
 				t.Error("view claimed under the ledger gate")
@@ -83,7 +89,11 @@ func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
 	return h, out, viewed
 }
 
-var settingsEdit = ledger.Edit{Workspace: "work", Path: "note.md", Generation: 3}
+var settingsEdit = ledger.Edit{
+	Workspace:  "work",
+	Path:       "note.md",
+	Generation: 3,
+}
 
 func admitting(state ledger.State) ledger.Refusal {
 	if state.Frozen {
@@ -102,19 +112,33 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
-	attempt := &fileAttempt{workspace: "work", path: "a", generation: 3}
-	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: attempt, Decide: decide}); refusal != ledger.Admitted || err != nil {
+	decide := func(h repoport.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
+	attempt := &fileAttempt{
+		workspace:  "work",
+		path:       "a",
+		generation: 3,
+	}
+	if refusal, err := mutations.Admit(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
+		OperationID: "mutation",
+		Attempt:     attempt,
+		Decide:      decide,
+	}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	process := &processAttempt{generation: 4}
-	if refusal, err := processes.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: "process", Attempt: process,
-		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Admitted || err != nil {
+	if refusal, err := processes.Admit(context.Background(), repoport.LedgerAdmission[*processAttempt]{
+		OperationID: "process",
+		Attempt:     process,
+		Decide:      func(repoport.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted },
+	}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	// One map: every view sees every ID, and none replaces another's record.
-	if refusal, err := processes.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: "mutation", Attempt: process,
-		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Exists || err != nil {
+	if refusal, err := processes.Admit(context.Background(), repoport.LedgerAdmission[*processAttempt]{
+		OperationID: "mutation",
+		Attempt:     process,
+		Decide:      func(repoport.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted },
+	}); refusal != ledger.Exists || err != nil {
 		t.Fatal("a second view replaced a record", refusal, err)
 	}
 	if len(*viewed) != 2 {
@@ -134,21 +158,36 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if refusal, err := records.CheckEdit(ctx); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
+	refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	})
 	if refusal != ledger.Admitted || err != nil || admission == nil {
 		t.Fatal(refusal, admission, err)
 	}
 	// The edit claims in the ledger's own claim set, not through the views.
-	if _, err := h.claims.Claim(ctx, claim.ClaimCommand{OperationID: "edit"}); err == nil || len(*viewed) != 0 {
+	if _, err := h.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: "edit"}); err == nil || len(*viewed) != 0 {
 		t.Fatal("edit did not claim in the claim set", *viewed)
 	}
-	if record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); err != nil || !record.Found || record.Read != ledger.SettingsPending {
+	if record, err := records.ReadEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	}); err != nil || !record.Found || record.Read != ledger.SettingsPending {
 		t.Fatal("pending edit", record, err)
 	}
 	observer, failure := &retainedObserver{}, errors.New("kept")
-	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: failure}, Observer: observer})
-	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Settled: true}, Observer: nil})
-	record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
+	admission.Finish(ctx, repoport.SettingsFinishParams{
+		Outcome:  ledger.Outcome{Failure: failure},
+		Observer: observer,
+	})
+	admission.Finish(ctx, repoport.SettingsFinishParams{
+		Outcome:  ledger.Outcome{Settled: true},
+		Observer: nil,
+	})
+	record, err := records.ReadEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	})
 	if err != nil || record.Read != ledger.SettingsReadable || record.Observer != observer || record.Failure != failure {
 		t.Fatal("finished edit", record, err)
 	}
@@ -157,16 +196,28 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	}
 	other := settingsEdit
 	other.Path = "other"
-	if record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: other}); err != nil || record.Read != ledger.SettingsCrossed || record.Observer != nil || record.Failure != nil {
+	if record, err := records.ReadEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      other,
+	}); err != nil || record.Read != ledger.SettingsCrossed || record.Observer != nil || record.Failure != nil {
 		t.Fatal("crossed identity disclosed the record", record, err)
 	}
-	if err := records.SettleEdit(ctx, repo.EditParams{Operation: "edit", Edit: other}); err != nil || recordOf(records, "edit").Settled {
+	if err := records.SettleEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      other,
+	}); err != nil || recordOf(records, "edit").Settled {
 		t.Fatal("another identity settled the edit", err)
 	}
-	if err := records.SettleEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); err != nil || !recordOf(records, "edit").Settled {
+	if err := records.SettleEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	}); err != nil || !recordOf(records, "edit").Settled {
 		t.Fatal("exact identity did not settle", err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); refusal == ledger.Admitted || admission != nil || err != nil {
+	if refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	}); refusal == ledger.Admitted || admission != nil || err != nil {
 		t.Fatal("consumed ID admitted again", refusal, err)
 	}
 }
@@ -174,10 +225,13 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 	h, records, _ := newRecords(t)
 	ctx := context.Background()
-	if _, err := h.claims.Claim(ctx, claim.ClaimCommand{OperationID: "edit"}); err != nil {
+	if _, err := h.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: "edit"}); err != nil {
 		t.Fatal(err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
+	refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+		Operation: "edit",
+		Edit:      settingsEdit,
+	})
 	if err == nil || admission != nil || refusal == ledger.Admitted {
 		t.Fatal("refused claim admitted", refusal, admission, err)
 	}
@@ -190,7 +244,10 @@ func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	_, records, _ := newRecords(t)
 	ctx := context.Background()
-	if d, err := records.RecoveryDisposition(ctx, repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false}); err != nil || d != ledger.SettledLedger {
+	if d, err := records.RecoveryDisposition(ctx, repoport.RecoveryDispositionParams{
+		Client:   identity.ChatGPT,
+		Reserved: false,
+	}); err != nil || d != ledger.SettledLedger {
 		t.Fatal(d, err)
 	}
 	if reserved, err := records.ReserveRecovery(ctx, identity.ChatGPT); err != nil || !reserved {
@@ -209,24 +266,35 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	if out, err := records.Freeze(ctx, FreezeCommand{Unknown: unknown}); err != nil || out.Retired != unknown {
 		t.Fatal(out, err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "late", Edit: settingsEdit}); refusal == ledger.Admitted || admission != nil || err != nil {
+	if refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+		Operation: "late",
+		Edit:      settingsEdit,
+	}); refusal == ledger.Admitted || admission != nil || err != nil {
 		t.Fatal("frozen ledger admitted", refusal, err)
 	}
 }
 
 // mutate admits one connector mutation as its service does and ends it.
-func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fileAttempt, outcome ledger.Outcome) ledger.Refusal {
+func mutate(t *testing.T, view repoport.Ledger[*fileAttempt], id string, attempt *fileAttempt, outcome ledger.Outcome) ledger.Refusal {
 	t.Helper()
-	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: id, Attempt: attempt,
-		Decide: func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal {
+	refusal, err := view.Admit(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
+		OperationID: id,
+		Attempt:     attempt,
+		Decide: func(h repoport.LedgerHeld[*fileAttempt]) ledger.Refusal {
 			_, exists := h.Attempt(id)
 			return ledger.AdmitConnectorMutation(*h.State(), attempt.Client(), exists, h.Len())
-		}})
+		},
+	})
 	if err != nil {
 		t.Fatal(id, err)
 	}
 	if refusal == ledger.Admitted {
-		view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish(repo.LedgerFinishParams{ID: id, Outcome: outcome}) })
+		view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
+			h.Finish(repoport.LedgerFinishParams{
+				ID:      id,
+				Outcome: outcome,
+			})
+		})
 	}
 	return refusal
 }
@@ -242,14 +310,20 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 	refused := errors.New("refused before the engine")
 	// The oldest may not go: its outcome is unknown.
 	mutate(t, view, "unknown", &fileAttempt{}, ledger.Outcome{})
-	mutate(t, view, "refused", &fileAttempt{unran: true}, ledger.Outcome{Failure: refused, Settled: true})
-	mutate(t, view, "ran", &fileAttempt{}, ledger.Outcome{Failure: refused, Settled: true})
+	mutate(t, view, "refused", &fileAttempt{unran: true}, ledger.Outcome{
+		Failure: refused,
+		Settled: true,
+	})
+	mutate(t, view, "ran", &fileAttempt{}, ledger.Outcome{
+		Failure: refused,
+		Settled: true,
+	})
 	for n := 3; n < ledger.Capacity+2; n++ {
 		if got := mutate(t, view, strconv.Itoa(n), &fileAttempt{}, done); got != ledger.Admitted {
 			t.Fatal("record", n, got)
 		}
 	}
-	view.With(func(h repo.LedgerHeld[*fileAttempt]) {
+	view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
 		if h.Len() != ledger.Capacity {
 			t.Error("resident", h.Len())
 		}
@@ -274,11 +348,19 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 		}
 	}
 	// A rested record is no Settings edit, and owes retirement nothing.
-	read, err := records.ReadEdit(context.Background(), repo.EditParams{Operation: "ran", Edit: settingsEdit})
+	read, err := records.ReadEdit(context.Background(), repoport.EditParams{
+		Operation: "ran",
+		Edit:      settingsEdit,
+	})
 	if err != nil || !read.Found || read.Read != ledger.SettingsCrossed {
 		t.Fatal("rested record read as", read, err)
 	}
-	view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish(repo.LedgerFinishParams{ID: "unknown", Outcome: done}) })
+	view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
+		h.Finish(repoport.LedgerFinishParams{
+			ID:      "unknown",
+			Outcome: done,
+		})
+	})
 	if out, err := records.Freeze(context.Background(), FreezeCommand{Unknown: errors.New("unknown")}); err != nil || out.Retired != nil {
 		t.Fatal("retirement", out, err)
 	}
@@ -302,8 +384,15 @@ func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 // What stays of a rested record holds no target and no attempt, so that a long
 // lifetime keeps the mark and the one failure alone.
 func TestARestedRecordKeepsNoTarget(t *testing.T) {
-	record := &row[*fileAttempt, *processAttempt]{Client: identity.ClaudeLocal, Workspace: "work", Path: "a/long/path", Generation: 3,
-		Settled: true, ConnectorScope: true, Mutation: &fileAttempt{}}
+	record := &row[*fileAttempt, *processAttempt]{
+		Client:         identity.ClaudeLocal,
+		Workspace:      "work",
+		Path:           "a/long/path",
+		Generation:     3,
+		Settled:        true,
+		ConnectorScope: true,
+		Mutation:       &fileAttempt{},
+	}
 	kept, ok := record.Rest()
 	if !ok || !kept.Rested || kept.Entry().Client != identity.ClaudeLocal || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
 		t.Fatal(kept, ok)
@@ -317,14 +406,21 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 	unstarted := ledger.Process{}
 	type fields = row[*fileAttempt, *processAttempt]
 	for name, test := range map[string]struct {
-		record        fields
-		earlier, kept bool
+		record  fields
+		earlier bool
+		kept    bool
 	}{
-		"mutation that never ran":    {fields{Mutation: &fileAttempt{unran: true}}, false, true},
-		"mutation that ran":          {fields{Mutation: &fileAttempt{}}, false, false},
-		"mutation the journal held":  {fields{Mutation: &fileAttempt{unran: true, earlier: true}}, true, false},
+		"mutation that never ran": {fields{Mutation: &fileAttempt{unran: true}}, false, true},
+		"mutation that ran":       {fields{Mutation: &fileAttempt{}}, false, false},
+		"mutation the journal held": {fields{Mutation: &fileAttempt{
+			unran:   true,
+			earlier: true,
+		}}, true, false},
 		"command that never started": {fields{Process: &processAttempt{facts: unstarted}}, false, false},
-		"command the journal held":   {fields{Process: &processAttempt{facts: unstarted, earlier: true}}, true, false},
+		"command the journal held": {fields{Process: &processAttempt{
+			facts:   unstarted,
+			earlier: true,
+		}}, true, false},
 		"record without its attempt": {fields{}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -359,7 +455,10 @@ func TestForeignOperationKeepsItsIDDuringRecovery(t *testing.T) {
 	if got := mutate(t, view, "fresh", &fileAttempt{}, done); got != ledger.Admitted || len(*claims) != 2 {
 		t.Fatal("foreign reservation blocked a fresh write", got, *claims)
 	}
-	if d, err := records.RecoveryDisposition(t.Context(), repo.RecoveryDispositionParams{Client: identity.ClaudeLocal, Reserved: true}); err != nil || d != ledger.SettledLedger {
+	if d, err := records.RecoveryDisposition(t.Context(), repoport.RecoveryDispositionParams{
+		Client:   identity.ClaudeLocal,
+		Reserved: true,
+	}); err != nil || d != ledger.SettledLedger {
 		t.Fatal("foreign write disturbed the holder", d, err)
 	}
 }

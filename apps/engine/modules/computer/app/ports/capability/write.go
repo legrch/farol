@@ -27,8 +27,10 @@ type Writes interface {
 
 // WriteAttempt is what one edit is admitted with.
 type WriteAttempt struct {
-	Client                       identity.Client
-	OperationID, Workspace, Path string
+	Client      identity.Client
+	OperationID string
+	Workspace   string
+	Path        string
 	// Generation is the Computer generation the edit is admitted under.
 	Generation uint64
 }

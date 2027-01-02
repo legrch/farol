@@ -36,7 +36,10 @@ func (r Registry) Pin(id string, pinned bool) (Registry, error) {
 	entries := slices.Clone(r.entries)
 	entries[i].task.Pinned = pinned
 	slices.SortStableFunc(entries, func(a, b entry) int { return rank(a) - rank(b) })
-	return r.advance(Registry{revision: r.revision + 1, entries: entries})
+	return r.advance(Registry{
+		revision: r.revision + 1,
+		entries:  entries,
+	})
 }
 
 func rank(e entry) int {

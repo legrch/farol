@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -106,7 +106,10 @@ func (r *Repo) readFile(name, fingerprint string, labels []audit.Label) (segment
 		if !ok {
 			return damaged, true
 		}
-		return segmentRead{before: -1, Read: audit.Read{Counters: counters}}, true
+		return segmentRead{
+			before: -1,
+			Read:   audit.Read{Counters: counters},
+		}, true
 	}
 	read := r.segmentEntries(file, info, data, labels)
 	// A read that saw damage at the tail is read again: it may have been an
@@ -158,7 +161,7 @@ func (r *Repo) Mark(exclude ...string) (string, bool) {
 }
 
 // Read is the directory as it is now, without pruning it.
-func (r *Repo) Read(p repo.ReadParams) audit.Read {
+func (r *Repo) Read(p repoport.ReadParams) audit.Read {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out audit.Read

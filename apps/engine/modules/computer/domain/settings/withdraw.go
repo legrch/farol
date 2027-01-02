@@ -11,10 +11,11 @@ const drifted = "Farol withdrew a folder check because that folder no longer mat
 // Observation is a folder found not to match its saved binding, with the saved
 // root, identity and evidence the finding was made against.
 type Observation struct {
-	WorkspaceID, Root string
-	RootIdentity      authority.RootIdentity
-	AccessCheck       *snapshot.AccessCheck
-	Verified          *snapshot.Verification
+	WorkspaceID  string
+	Root         string
+	RootIdentity authority.RootIdentity
+	AccessCheck  *snapshot.AccessCheck
+	Verified     *snapshot.Verification
 }
 
 // Evidence captures the binding and both checks a withdrawal may clear.
@@ -23,8 +24,13 @@ func (s State) Evidence(w *snapshot.Workspace) *Observation {
 	if w == nil || w.RootIdentity == nil {
 		return nil
 	}
-	return &Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
-		AccessCheck: w.AccessCheck, Verified: s.Step.Verified}
+	return &Observation{
+		WorkspaceID:  w.WorkspaceID,
+		Root:         w.Root,
+		RootIdentity: *w.RootIdentity,
+		AccessCheck:  w.AccessCheck,
+		Verified:     s.Step.Verified,
+	}
 }
 
 func (o *Observation) matches(w *snapshot.Workspace) bool {

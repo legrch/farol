@@ -3,12 +3,14 @@ package history
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
-type lease struct{ owner *state }
+type lease struct {
+	owner *state
+}
 
-func (l *lease) WithCurrent(ctx context.Context, inspect func(capability.HistoryReadScope) error) error {
+func (l *lease) WithCurrent(ctx context.Context, inspect func(capabilityport.HistoryReadScope) error) error {
 	if l == nil || l.owner == nil || inspect == nil {
 		return errAuthorityInvalid
 	}
@@ -24,4 +26,4 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(capability.History
 	return a.current(ctx)
 }
 
-var _ capability.HistoryReadLease = (*lease)(nil)
+var _ capabilityport.HistoryReadLease = (*lease)(nil)

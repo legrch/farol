@@ -55,7 +55,11 @@ var steps = map[string]string{
 // the trace.
 func NewProbe(t *testing.T, root string) *Probe {
 	t.Helper()
-	p := &Probe{Context: context.Background(), root: root, seen: map[string]bool{}}
+	p := &Probe{
+		Context: context.Background(),
+		root:    root,
+		seen:    map[string]bool{},
+	}
 	p.Ignore(t)
 	return p
 }

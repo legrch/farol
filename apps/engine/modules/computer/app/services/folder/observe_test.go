@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -23,9 +23,12 @@ func TestOnlyThePendingEditIsAsked(t *testing.T) {
 
 func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 	ctx := context.Background()
-	written := &mutation.Receipt{RelativePath: "notes/a.txt", Operation: "edit"}
+	written := &mutation.Receipt{
+		RelativePath: "notes/a.txt",
+		Operation:    "edit",
+	}
 	for name, one := range map[string]struct {
-		record *capability.FolderRecorded
+		record *capabilityport.FolderRecorded
 		failed error
 		status connector.RecordStatus
 		code   string
@@ -33,13 +36,19 @@ func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 	}{
 		"never admitted": {nil, nil, connector.RecordDone, folder.CodeNotAdmitted, 0},
 		"unreadable":     {nil, errors.New("SYNTHETIC_IO"), connector.RecordUnknown, folder.CodeMutationUnknown, 0},
-		"completed":      {&capability.FolderRecorded{Phase: "completed", Written: written}, nil, connector.RecordDone, "", 0},
-		"failed": {&capability.FolderRecorded{Phase: "failed", Failure: "AUTHORITY_PATH_DENIED"}, nil,
+		"completed": {&capabilityport.FolderRecorded{
+			Phase:   "completed",
+			Written: written,
+		}, nil, connector.RecordDone, "", 0},
+		"failed": {&capabilityport.FolderRecorded{
+			Phase:   "failed",
+			Failure: "AUTHORITY_PATH_DENIED",
+		}, nil,
 			connector.RecordDone, folder.CodeWriteApproval, 0},
-		"prepared":                  {&capability.FolderRecorded{Phase: "prepared"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 1},
-		"unknown":                   {&capability.FolderRecorded{Phase: "outcome_unknown"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 1},
-		"a phase nobody wrote":      {&capability.FolderRecorded{Phase: "queued"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 0},
-		"completed with no receipt": {&capability.FolderRecorded{Phase: "completed"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 0},
+		"prepared":                  {&capabilityport.FolderRecorded{Phase: "prepared"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 1},
+		"unknown":                   {&capabilityport.FolderRecorded{Phase: "outcome_unknown"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 1},
+		"a phase nobody wrote":      {&capabilityport.FolderRecorded{Phase: "queued"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 0},
+		"completed with no receipt": {&capabilityport.FolderRecorded{Phase: "completed"}, nil, connector.RecordUnknown, folder.CodeMutationUnknown, 0},
 	} {
 		w, s := opened(t, "legacy")
 		w.journal, w.unreadable = one.record, one.failed
@@ -78,7 +87,7 @@ func TestAnEndedRequestReadsNoJournal(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	w, s := opened(t, "legacy")
-	w.journal = &capability.FolderRecorded{Phase: "prepared"}
+	w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
 	seen := must[*ObserveResult](t)(s.Observe(ended, ObserveCommand{OperationID: pendedA}))
 	checkOffer(t, ended, s, pendedA, seen.Offered, false)
 	expect(t, seen.Outcome, connector.RecordRefused, folder.CodeResultPending)
@@ -94,7 +103,7 @@ const marked = "setup.computer.outcomeUnknown"
 func TestAnUnknownHistoricalOutcomeWaitsForItsMark(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "legacy")
-	w.journal = &capability.FolderRecorded{Phase: "outcome_unknown"}
+	w.journal = &capabilityport.FolderRecorded{Phase: "outcome_unknown"}
 	observe := func(want string) connector.Outcome {
 		result := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
 		if result.Offered != want {
@@ -106,7 +115,10 @@ func TestAnUnknownHistoricalOutcomeWaitsForItsMark(t *testing.T) {
 		return must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome
 	}
 	expect(t, acknowledge(), connector.RecordRefused, folder.CodeResultPending)
-	w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordRefused, Code: folder.CodeWriteFailed}
+	w.recorded["uncertain"] = connector.Recorded{
+		Status: connector.RecordRefused,
+		Code:   folder.CodeWriteFailed,
+	}
 	expect(t, observe(""), connector.RecordRefused, folder.CodeResultPending)
 	expect(t, acknowledge(), connector.RecordRefused, folder.CodeResultPending)
 	if w.doc.Flag(marked) || w.doc.At("computer.pendingEdit") == nil || w.called("clear") != 0 {
@@ -129,17 +141,21 @@ func TestAnUnknownHistoricalOutcomeWaitsForItsMark(t *testing.T) {
 func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 	ctx := context.Background()
 	for name, row := range map[string]struct {
-		landed, hidden bool
-		status         connector.RecordStatus
-		code           string
+		landed bool
+		hidden bool
+		status connector.RecordStatus
+		code   string
 	}{
 		"written":             {true, false, connector.RecordUnknown, folder.CodeMutationUnknown},
 		"not written":         {false, false, connector.RecordRefused, folder.CodeResultPending},
 		"a document not read": {false, true, connector.RecordUnknown, folder.CodeResultPending},
 	} {
 		w, s := opened(t, "legacy")
-		w.journal = &capability.FolderRecorded{Phase: "prepared"}
-		w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordUnknown, Code: folder.CodeWriteFailed}
+		w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
+		w.recorded["uncertain"] = connector.Recorded{
+			Status: connector.RecordUnknown,
+			Code:   folder.CodeWriteFailed,
+		}
 		w.landed = map[string]bool{"uncertain": row.landed}
 		if row.hidden {
 			w.hides = "uncertain"
@@ -147,7 +163,10 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 		seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
 		checkOffer(t, ctx, s, pendedA, seen.Offered, row.landed)
 		got := seen.Outcome
-		if got != (connector.Outcome{Status: row.status, Code: row.code}) || w.called("uncertain") != 1 {
+		if got != (connector.Outcome{
+			Status: row.status,
+			Code:   row.code,
+		}) || w.called("uncertain") != 1 {
 			t.Error(name, got, w.calls)
 		}
 	}
@@ -158,7 +177,7 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 func TestARemovedFolderNeedsNoMark(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "legacy")
-	w.journal = &capability.FolderRecorded{Phase: "prepared"}
+	w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
 	removed, err := settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Remove(s, folderA) })(w.doc)
 	if err != nil {
 		t.Fatal(err)

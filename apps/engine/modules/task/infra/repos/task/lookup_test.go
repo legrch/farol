@@ -3,7 +3,7 @@ package task
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -11,8 +11,16 @@ func TestFilesystemLogicReplayAfterLostACKIsOnlyRetainedRead(t *testing.T) {
 	j, m := filesystemFixture(t)
 	i, next := filesystemCreate(t, task.Codex)
 	m.failAfter = true
-	_, _ = j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
-	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
+	_, _ = j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	})
+	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	})
 	if err != nil || a.Claimed || a.Operation.Settled || a.Snapshot.Pending != "create" {
 		t.Fatalf("read receipt: %+v %v", a, err)
 	}

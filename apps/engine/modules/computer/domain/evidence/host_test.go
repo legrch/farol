@@ -14,8 +14,12 @@ func TestOnlyWhatWasFoundIsReported(t *testing.T) {
 	}
 	exit := int32(2)
 	got := string(document.Compact(document.New(Facts{
-		Tunnel: &Tunnel{WasRunning: new(true), Unresolved: true, ExitCode: &exit},
-		Ends:   []End{{At: "a", Source: "go-backend", Phase: "active", Event: "failure", Code: "c", State: "observed"}},
+		Tunnel: &Tunnel{
+			WasRunning: new(true),
+			Unresolved: true,
+			ExitCode:   &exit,
+		},
+		Ends: []End{{At: "a", Source: "go-backend", Phase: "active", Event: "failure", Code: "c", State: "observed"}},
 	}.found()...)))
 
 	want := `{"tunnel":{"current":false,"wasRunning":true,"unresolved":true,"exitCode":2},` +

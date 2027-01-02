@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -31,7 +31,10 @@ import (
 func healthStoppedQuery(t *testing.T, s *computerConnector) wire.ComputerConnectorHealthRequest {
 	t.Helper()
 	binding := connectorEndpointOf(t, s).current(t).Endpoint.Binding
-	return wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: binding.RuntimeId}
+	return wire.ComputerConnectorHealthRequest{
+		Binding:            binding,
+		ExpectedInstanceId: binding.RuntimeId,
+	}
 }
 
 func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) (wire.ComputerConnectorOpen, string) {
@@ -50,7 +53,10 @@ func sameAttempt(s *SettingsMutationIngress, operation string, record ledgerOper
 // owner_stop Close leaves an origin that answers owner-stopped health.
 func closeRecoveryFixtureFor(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen, reason *string) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
-	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding, Reason: reason})
+	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{
+		Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding,
+		Reason:  reason,
+	})
 	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || envelope.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
@@ -91,7 +97,10 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 		access.publications != 1 || ledgerState(s.mutations()).Reserved != "" {
 		t.Fatal("exact settled recovery failed", out)
 	}
-	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	if err != nil || observed == nil || observed.Origin != first.Origin || observed.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 ||
 		!sameAttempt(s.mutations(), "original", record) || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("recovery replaced or replayed original result", observed, err)
@@ -124,7 +133,10 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 	}
 	in.RecoveryFrom = nil
 	connectorOpen(t, s, "manual", in)
-	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	if err != nil || out == nil || out.Publication != "memory_only" || !sameAttempt(s.mutations(), "original", record) || ledgerSettled(s.mutations(), "original") || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}
@@ -132,7 +144,11 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 
 func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing.T) {
 	s, journal, child, in := processWireFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	started := processWireStarted(t, s)
 	originalSlot := connectorSlotHandle(t, s)
@@ -219,11 +235,11 @@ func holdCapture(t *testing.T) func(*computerConnector, *processWireNative, *con
 // repairableRecords is the ledger of a recovery which, once repaired, answers
 // as a settled one and takes every reservation.
 type repairableRecords struct {
-	write.Records
+	writecap.Records
 	repaired bool
 }
 
-func (r *repairableRecords) RecoveryDisposition(ctx context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
+func (r *repairableRecords) RecoveryDisposition(ctx context.Context, arg repoport.RecoveryDispositionParams) (ledger.Disposition, error) {
 	if r.repaired {
 		return ledger.SettledLedger, nil
 	}
@@ -245,7 +261,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			// writer, which here can later answer as a settled ledger.
 			blocked := &repairableRecords{Records: s.mutations().Capability}
 			s.root.records = blocked
-			var attempt *command.Attempt
+			var attempt *commandcap.Attempt
 			want := "pending_operation"
 			switch mode {
 			case "pending":
@@ -277,7 +293,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 				attempt = lostPublicationAttempt(t)
 				want = "operation_unknown"
 			case "collector-missing":
-				attempt = new(command.Attempt)
+				attempt = new(commandcap.Attempt)
 				want = "operation_unknown"
 			case "frozen":
 				want = "unavailable"
@@ -420,7 +436,16 @@ func TestConnectorRecoveryRechecksLedgerAfterClose(t *testing.T) {
 }
 
 func recoverySettingsEdit(in wire.ComputerConnectorOpen) wire.ComputerSettingsEditRequest {
-	return wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+	return wire.ComputerSettingsEditRequest{
+		Publication:    in.Publication,
+		WorkspaceId:    "work",
+		RelativePath:   "note.md",
+		ExpectedSHA256: strings.Repeat("b", 64),
+		Edits: []wire.ComputerTextEdit{{
+			OldText: "old",
+			NewText: "new",
+		}},
+	}
 }
 
 func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
@@ -522,7 +547,10 @@ func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
 
 func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 	for _, unknownCancel := range []bool{false, true} {
-		t.Run(map[bool]string{false: "running", true: "cancel-unknown"}[unknownCancel], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "running",
+			true:  "cancel-unknown",
+		}[unknownCancel], func(t *testing.T) {
 			s, journal, child, in := processWireFixture(t)
 			started := processWireStarted(t, s)
 			if unknownCancel {
@@ -540,7 +568,10 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			if disposition != want {
 				t.Fatal("actual original process disposition", disposition)
 			}
-			if out, err := s.Open(context.Background(), "automatic", in); out != nil || err == nil || !sameAttempt(s.mutations(), started.OperationId, record) || child.spawns != 1 || journal.reserves != 1 || child.cancels != map[bool]int{false: 0, true: 1}[unknownCancel] {
+			if out, err := s.Open(context.Background(), "automatic", in); out != nil || err == nil || !sameAttempt(s.mutations(), started.OperationId, record) || child.spawns != 1 || journal.reserves != 1 || child.cancels != map[bool]int{
+				false: 0,
+				true:  1,
+			}[unknownCancel] {
 				t.Fatal("blocked recovery changed original child/control")
 			}
 			in.RecoveryFrom = nil
@@ -561,38 +592,67 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 // the reservation. The probe log pins the owner approval reads made.
 func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) {
 	for _, test := range []struct {
-		name                       string
-		setup                      func(s *computerConnector, p *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context
-		consumed, retired, claimed bool
-		log                        []string
+		name     string
+		setup    func(s *computerConnector, p *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context
+		consumed bool
+		retired  bool
+		claimed  bool
+		log      []string
 	}{
-		{name: "ended context", setup: func(*computerConnector, *connectorOpenProbe, *wire.ComputerConnectorOpen) context.Context {
-			ctx, cancel := context.WithCancel(context.Background())
-			cancel()
-			return ctx
-		}},
-		{name: "origin mismatch", setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			in.RecoveryFrom.RuntimeId = "foreign"
-			return context.Background()
-		}, consumed: true, retired: true},
-		{name: "request guard", setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
-			root := "private/tmp/lifecycle"
-			in.LifecycleRoot = &root
-			return context.Background()
-		}, consumed: true, retired: true},
-		{name: "reservation", setup: func(s *computerConnector, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			connectorPendLedger(s)
-			return context.Background()
-		}, consumed: true, retired: true, claimed: true, log: []string{"approval", "approval", "approval"}},
-		{name: "first ledger recheck", setup: func(s *computerConnector, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			p.onApproval = func() {
-				if connectorRecoveryReserved(s) {
-					p.onApproval = nil
-					connectorPendLedger(s)
+		{
+			name: "ended context",
+			setup: func(*computerConnector, *connectorOpenProbe, *wire.ComputerConnectorOpen) context.Context {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx
+			},
+		},
+		{
+			name: "origin mismatch",
+			setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
+				in.RecoveryFrom.RuntimeId = "foreign"
+				return context.Background()
+			},
+			consumed: true,
+			retired:  true,
+		},
+		{
+			name: "request guard",
+			setup: func(_ *computerConnector, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
+				root := "private/tmp/lifecycle"
+				in.LifecycleRoot = &root
+				return context.Background()
+			},
+			consumed: true,
+			retired:  true,
+		},
+		{
+			name: "reservation",
+			setup: func(s *computerConnector, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
+				connectorPendLedger(s)
+				return context.Background()
+			},
+			consumed: true,
+			retired:  true,
+			claimed:  true,
+			log:      []string{"approval", "approval", "approval"},
+		},
+		{
+			name: "first ledger recheck",
+			setup: func(s *computerConnector, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
+				p.onApproval = func() {
+					if connectorRecoveryReserved(s) {
+						p.onApproval = nil
+						connectorPendLedger(s)
+					}
 				}
-			}
-			return context.Background()
-		}, consumed: true, retired: true, claimed: true, log: []string{"approval", "approval", "approval", "approval"}},
+				return context.Background()
+			},
+			consumed: true,
+			retired:  true,
+			claimed:  true,
+			log:      []string{"approval", "approval", "approval", "approval"},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
@@ -624,11 +684,17 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, answered)
 			}
 			// The raced edit ends as known, so that the ledger blocks nothing.
-			heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
-				held.Finish(repo.LedgerFinishParams{ID: "raced-pending", Outcome: settled})
+			heldLedger(s.mutations(), func(held repoport.LedgerHeld[*commandcap.Attempt]) {
+				held.Finish(repoport.LedgerFinishParams{
+					ID:      "raced-pending",
+					Outcome: settled,
+				})
 			})
 			out, err = s.Open(context.Background(), "recovery-retry", retry)
-			if test.consumed != (err != nil) || access.publications != map[bool]int{false: 2, true: 1}[test.consumed] {
+			if test.consumed != (err != nil) || access.publications != map[bool]int{
+				false: 2,
+				true:  1,
+			}[test.consumed] {
 				t.Fatal("the origin's one recovery attempt was not kept exactly", out, err)
 			}
 		})
@@ -694,7 +760,11 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 			t.Fatal("an invalid Open changed connector state", operation, got, access.publications)
 		}
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: "invalid-open",
+		Body:        body,
+	})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 		t.Fatal("handler outcome", out, err)
 	}
@@ -797,7 +867,10 @@ func TestConnectorRecoveryReservedAfterSettingsEarlyCheckRefusesEdit(t *testing.
 		journal.admits != 0 || native.calls != 0 || !ledgerRecoveryReserved(s.mutations()) {
 		t.Fatal("refused edit recorded, claimed, reached an effect or released the reservation")
 	}
-	if disposition, err := s.mutations().RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: true}); err != nil || disposition != ledger.SettledLedger {
+	if disposition, err := s.mutations().RecoveryDisposition(context.Background(), repoport.RecoveryDispositionParams{
+		Client:   identity.ChatGPT,
+		Reserved: true,
+	}); err != nil || disposition != ledger.SettledLedger {
 		t.Fatal("refused edit unsettled the reserved ledger", disposition, err)
 	}
 	s.mutations().ReleaseRecovery(identity.ChatGPT)
@@ -861,16 +934,27 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 // releases its reservation.
 func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T) {
 	type expect struct {
-		recorded, settled, effect bool
-		reserve                   bool // recovery can reserve the ledger afterwards
+		recorded bool
+		settled  bool
+		effect   bool
+		reserve  bool // recovery can reserve the ledger afterwards
 	}
 	for _, test := range []struct {
 		name string
 		want expect
 	}{
 		{"before admission", expect{reserve: true}},
-		{"after claim", expect{recorded: true, settled: false, reserve: false}},
-		{"during effect", expect{recorded: true, settled: false, effect: true, reserve: false}},
+		{"after claim", expect{
+			recorded: true,
+			settled:  false,
+			reserve:  false,
+		}},
+		{"during effect", expect{
+			recorded: true,
+			settled:  false,
+			effect:   true,
+			reserve:  false,
+		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, _, journal, native, in := connectorMutationFixture(t)
@@ -973,7 +1057,10 @@ func recoveryWaitsForLedger(step string) bool {
 
 // recoveryStep names, for each step of a recovery, the session's method and the
 // ledger's beneath it.
-var recoveryStep = map[string]struct{ session, written string }{
+var recoveryStep = map[string]struct {
+	session string
+	written string
+}{
 	"ReserveRecovery":  {"reserveRecovery", "reserveRecovery"},
 	"CheckRecovery":    {"recheckRecovery", "recoveryDisposition"},
 	"CloseDisposition": {"Close", "recoveryDisposition"},
@@ -1002,7 +1089,11 @@ func recoveryStackWaitsForLedger(stack, step string) bool {
 }
 
 func TestRecoveryWaitsForLedger(t *testing.T) {
-	for _, tc := range []struct{ step, session, written string }{
+	for _, tc := range []struct {
+		step    string
+		session string
+		written string
+	}{
 		{"ReserveRecovery", "reserveRecovery", "reserveRecovery"},
 		{"CheckRecovery", "recheckRecovery", "recoveryDisposition"},
 		{"CloseDisposition", "Close", "recoveryDisposition"},
@@ -1013,8 +1104,9 @@ func TestRecoveryWaitsForLedger(t *testing.T) {
 			written := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...])." + tc.written + "(\n"
 			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...]).releaseRecovery(\n"
 			for _, test := range []struct {
-				name, stack string
-				want        bool
+				name  string
+				stack string
+				want  bool
 			}{
 				{"earlier mutex", blocked + session, false},
 				{"wrong ledger method", blocked + wrong + session, false},
@@ -1050,7 +1142,7 @@ func TestConnectorRecoveryReleasesAuthorityHoldsBeforeTheLedger(t *testing.T) {
 				entered, proceed, left := make(chan struct{}), make(chan struct{}), make(chan struct{})
 				go func() {
 					defer close(left)
-					heldLedger(written, func(repo.LedgerHeld[*command.Attempt]) { close(entered); <-proceed })
+					heldLedger(written, func(repoport.LedgerHeld[*commandcap.Attempt]) { close(entered); <-proceed })
 				}()
 				<-entered
 				release = sync.OnceFunc(func() { close(proceed); <-left })

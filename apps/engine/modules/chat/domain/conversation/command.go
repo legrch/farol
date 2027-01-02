@@ -24,14 +24,18 @@ type Command struct {
 	// Closed says that the desktop takes no new work, Demo that it shows
 	// fixtures, and Pending that another task mutation of the desktop has not
 	// ended.
-	Closed, Demo, Pending bool
+	Closed  bool
+	Demo    bool
+	Pending bool
 	// Writable says that the desktop holds the stored tasks and can change them.
 	Writable bool
 	// Busy says of a close that the task's page is in use or already closing.
 	Busy bool
 	// Ready says that the ChatGPT connection is verified, Page that the desktop
 	// has its page route, and Route that the task has a page of its own.
-	Ready, Page, Route bool
+	Ready bool
+	Page  bool
+	Route bool
 }
 
 // Step is one thing the desktop does, in the order it is named.

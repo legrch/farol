@@ -27,18 +27,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	inspectionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
 // Launch is the trusted launch a runtime is composed from.
-type Launch = computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
+type Launch = computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config]
 
 const (
 	// Generation, Host and Child name the first run over a profile.
@@ -101,8 +101,20 @@ func First(t *testing.T) Launch {
 	}
 	var stat syscall.Stat_t
 	must(t, syscall.Lstat(root, &stat))
-	return Launch{Profile: profile.Binding{ProfileID: profileID, Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
-		OwnerID: "owner-desktop", ComputerID: computerID, Home: root, StoreMode: "create", HostLifetimeID: Host, ChildLaunchID: Child}
+	return Launch{
+		Profile: profile.Binding{
+			ProfileID: profileID,
+			Root:      root,
+			Device:    uint64(stat.Dev),
+			Inode:     stat.Ino,
+		},
+		OwnerID:        "owner-desktop",
+		ComputerID:     computerID,
+		Home:           root,
+		StoreMode:      "create",
+		HostLifetimeID: Host,
+		ChildLaunchID:  Child,
+	}
 }
 
 // Mutable is launch over a profile qualified for mutation storage.
@@ -134,7 +146,7 @@ func Next(launch Launch, number string) Launch {
 type Runtime struct {
 	launch     Launch
 	generation string
-	owner      computerlaunch.Application[map[string]envelope.Method]
+	owner      computerlaunchcli.Application[map[string]envelope.Method]
 	methods    map[string]envelope.Method
 }
 
@@ -149,7 +161,12 @@ func Open(ctx context.Context, launch Launch, generation string) (*Runtime, erro
 	if err != nil {
 		return nil, errors.Join(err, owner.Close())
 	}
-	return &Runtime{launch: launch, generation: generation, owner: owner, methods: methods}, nil
+	return &Runtime{
+		launch:     launch,
+		generation: generation,
+		owner:      owner,
+		methods:    methods,
+	}, nil
 }
 
 // Start is Open for a launch that must be admitted. The runtime is closed at the
@@ -197,7 +214,10 @@ func (r *Runtime) Ask(ctx context.Context, method, operation string, body any) (
 	if err != nil {
 		return nil, err
 	}
-	return served.Handle(ctx, envelope.Request{OperationID: operation, Body: raw})
+	return served.Handle(ctx, envelope.Request{
+		OperationID: operation,
+		Body:        raw,
+	})
 }
 
 // Call is Ask for a request that must be answered, whatever the answer.
@@ -229,7 +249,10 @@ func (r *Runtime) Prepare(t *testing.T, handoff string) *envelope.Outcome {
 // Acknowledge confirms the receipt that the host was given for this handoff.
 func (r *Runtime) Acknowledge(t *testing.T, handoff, receipt string) *envelope.Outcome {
 	t.Helper()
-	return r.Call(t, "core.retirement.ack", "ack-"+handoff, wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: receipt})
+	return r.Call(t, "core.retirement.ack", "ack-"+handoff, wire.CoreRetirementACK{
+		HandoffId:     handoff,
+		ReceiptDigest: receipt,
+	})
 }
 
 // Retire is the desktop's graceful Quit up to the end of the process: the
@@ -246,18 +269,37 @@ func (r *Runtime) Retire(t *testing.T, handoff string) wire.CoreTerminalObservat
 		t.Fatal("ACK replay")
 	}
 	must(t, r.Close())
-	return wire.CoreTerminalObservation{HandoffId: known.HandoffId, ReceiptDigest: known.ReceiptDigest, AckDigest: known.AckDigest,
-		BackendGeneration: r.generation, HostLifetimeId: r.launch.HostLifetimeID, ChildLaunchId: r.launch.ChildLaunchID, ExitCode: "0"}
+	return wire.CoreTerminalObservation{
+		HandoffId:         known.HandoffId,
+		ReceiptDigest:     known.ReceiptDigest,
+		AckDigest:         known.AckDigest,
+		BackendGeneration: r.generation,
+		HostLifetimeId:    r.launch.HostLifetimeID,
+		ChildLaunchId:     r.launch.ChildLaunchID,
+		ExitCode:          "0",
+	}
 }
 
 // Record writes the observed exit into the closed profile, as the command
 // record-native-terminal does; reply is what the host does with the answer.
 func Record(ctx context.Context, launch Launch, observed wire.CoreTerminalObservation, reply func(wire.CoreRetirementAcknowledged) error) error {
-	_, err := container.ChatInspection(boot.BuildID).Record(ctx, inspection.RecordTerminalCommand{Profile: recovery.RecoveryProfile(launch.Profile),
-		Observation: recovery.TerminalObservation{HandoffID: observed.HandoffId, ReceiptDigest: observed.ReceiptDigest, AckDigest: observed.AckDigest,
-			BackendGeneration: observed.BackendGeneration, HostLifetimeID: observed.HostLifetimeId, ChildLaunchID: observed.ChildLaunchId,
-			ExitCode: observed.ExitCode, Signal: observed.Signal, Forced: observed.Forced}}, func(a recovery.Acknowledgement) error {
-		return reply(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+	_, err := container.ChatInspection(boot.BuildID).Record(ctx, inspectionsvc.RecordTerminalCommand{Profile: recovery.RecoveryProfile(launch.Profile),
+		Observation: recovery.TerminalObservation{
+			HandoffID:         observed.HandoffId,
+			ReceiptDigest:     observed.ReceiptDigest,
+			AckDigest:         observed.AckDigest,
+			BackendGeneration: observed.BackendGeneration,
+			HostLifetimeID:    observed.HostLifetimeId,
+			ChildLaunchID:     observed.ChildLaunchId,
+			ExitCode:          observed.ExitCode,
+			Signal:            observed.Signal,
+			Forced:            observed.Forced,
+		}}, func(a recovery.Acknowledgement) error {
+		return reply(wire.CoreRetirementAcknowledged{
+			HandoffId:     a.HandoffID,
+			ReceiptDigest: a.ReceiptDigest,
+			AckDigest:     a.AckDigest,
+		})
 	})
 	return err
 }

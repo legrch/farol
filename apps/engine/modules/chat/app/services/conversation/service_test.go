@@ -5,14 +5,17 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 var (
 	background = context.Background()
-	stored     = conversation.Known{State: "retained", Continuity: "retained"}
-	refused    = errors.New("refused")
+	stored     = conversation.Known{
+		State:      "retained",
+		Continuity: "retained",
+	}
+	refused = errors.New("refused")
 )
 
 // record is the saved conversation as a test sets its answers: it keeps what it
@@ -31,20 +34,27 @@ func over(t *testing.T, held *record) *Service {
 	return s
 }
 
-func (r *record) Recover(_ context.Context, fixtureOrigin string) (*capability.SavedRecovery, error) {
+func (r *record) Recover(_ context.Context, fixtureOrigin string) (*capabilityport.SavedRecovery, error) {
 	r.asked = []any{fixtureOrigin}
 	if r.err != nil {
 		return nil, r.err
 	}
-	return &capability.SavedRecovery{Known: stored, Address: "address", SetAside: true}, nil
+	return &capabilityport.SavedRecovery{
+		Known:    stored,
+		Address:  "address",
+		SetAside: true,
+	}, nil
 }
 
-func (r *record) Remove(context.Context) (*capability.SavedRemoval, error) {
+func (r *record) Remove(context.Context) (*capabilityport.SavedRemoval, error) {
 	r.asked = []any{}
 	if r.err != nil {
 		return nil, r.err
 	}
-	return &capability.SavedRemoval{Known: stored, Dismissed: "id"}, nil
+	return &capabilityport.SavedRemoval{
+		Known:     stored,
+		Dismissed: "id",
+	}, nil
 }
 
 func TestTheSavedConversationIsRequired(t *testing.T) {

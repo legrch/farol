@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Close ends every wait and check, closes what Farol does by itself and joins
@@ -15,7 +15,7 @@ func (s *Capability) Close(ctx context.Context) error {
 	s.mu.Unlock()
 	s.cancel()
 	s.move()
-	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionClosed)
+	s.deps.Starts.Signal(context.WithoutCancel(ctx), capabilityport.ConnectionClosed)
 	err := s.deps.Resume.Close(ctx)
 	select {
 	case <-s.ended:

@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -62,21 +62,36 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 		"exhausted":     {edit: func(h *harness) { h.svc.activation.Exhausted = true }, want: unavailable},
 		"fence crossed": {edit: func(h *harness) { h.svc.activation.Revision = 2 }, want: unavailable},
 		"other owner":   {edit: func(h *harness) { h.identity.OwnerID = "other" }, want: unavailable},
-		"stored absent": {edit: func(h *harness) {
-			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return repo.ApprovalStatus{}, nil }
-		}, want: func(err error) bool {
-			var f *domain.AuthorityFailure
-			return errors.As(err, &f) && *f == *missing
-		}},
+		"stored absent": {
+			edit: func(h *harness) {
+				h.owner = func(int) (repoport.ApprovalStatus, *authority.Approval) { return repoport.ApprovalStatus{}, nil }
+			},
+			want: func(err error) bool {
+				var f *domain.AuthorityFailure
+				return errors.As(err, &f) && *f == *missing
+			},
+		},
 		"generation": {edit: func(h *harness) { h.svc.known.Approval.Generation = 4 }, want: unavailable},
-		"store generation": {edit: storedAs(func(status *repo.ApprovalStatus, _ *authority.Approval) {
-			status.Generation = 4
-		}), want: unavailable},
-		"unacknowledged expiry": {edit: storedAs(func(_ *repo.ApprovalStatus, a *authority.Approval) {
-			a.ExpiresAt = a.ExpiresAt.Add(time.Millisecond)
-		}), want: unavailable},
-		"not renewable": {edit: func(h *harness) { h.svc.known.Renewable = false }, want: func(err error) bool { return err == nil }},
-		"fresh":         {edit: func(h *harness) { h.now = renewalNow.Add(-time.Hour) }, want: func(err error) bool { return err == nil }},
+		"store generation": {
+			edit: storedAs(func(status *repoport.ApprovalStatus, _ *authority.Approval) {
+				status.Generation = 4
+			}),
+			want: unavailable,
+		},
+		"unacknowledged expiry": {
+			edit: storedAs(func(_ *repoport.ApprovalStatus, a *authority.Approval) {
+				a.ExpiresAt = a.ExpiresAt.Add(time.Millisecond)
+			}),
+			want: unavailable,
+		},
+		"not renewable": {
+			edit: func(h *harness) { h.svc.known.Renewable = false },
+			want: func(err error) bool { return err == nil },
+		},
+		"fresh": {
+			edit: func(h *harness) { h.now = renewalNow.Add(-time.Hour) },
+			want: func(err error) bool { return err == nil },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
@@ -97,10 +112,10 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 }
 
 // storedAs changes what the owner read reports as stored.
-func storedAs(change func(*repo.ApprovalStatus, *authority.Approval)) func(*harness) {
+func storedAs(change func(*repoport.ApprovalStatus, *authority.Approval)) func(*harness) {
 	return func(h *harness) {
 		owner := h.owner
-		h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
+		h.owner = func(read int) (repoport.ApprovalStatus, *authority.Approval) {
 			status, approval := owner(read)
 			change(&status, approval)
 			return status, approval
@@ -120,11 +135,18 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 		"known refusal": {edit: func(h *harness) { h.renewErr = known }, want: known},
 		"unknown":       {edit: func(h *harness) { h.renewErr = errUnknownIO }, want: errUnknownIO, poison: true},
 		"unclassified":  {edit: func(h *harness) { h.renewErr = errStatus }, want: errStatus, poison: true},
-		"replaced record": {edit: func(h *harness) {
-			h.afterRenew = func() {
-				h.svc.known = &publication.Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval}
-			}
-		}, want: errUnavailable, poison: true},
+		"replaced record": {
+			edit: func(h *harness) {
+				h.afterRenew = func() {
+					h.svc.known = &publication.Known{
+						Publication: h.svc.known.Publication,
+						Approval:    h.svc.known.Approval,
+					}
+				}
+			},
+			want:   errUnavailable,
+			poison: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
@@ -141,7 +163,7 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 func TestRefreshConfirmsTheSameApprovalAtALaterRevision(t *testing.T) {
 	h := renewable(t)
 	owner := h.owner
-	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
+	h.owner = func(read int) (repoport.ApprovalStatus, *authority.Approval) {
 		status, a := owner(read)
 		if read == 2 {
 			status.Revision++
@@ -165,7 +187,7 @@ func TestRefreshBoundEndsTheRefresh(t *testing.T) {
 	}
 	h = renewable(t)
 	owner := h.owner
-	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
+	h.owner = func(read int) (repoport.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			h.timers.expire()
 			<-h.ownerCtx.Done()
@@ -199,13 +221,36 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	t.Helper()
 	h := renewable(t)
 	approval := h.svc.known.Approval.Clone()
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main}
-	h.access = authority.Snapshot{Participant: &participant, Approval: &approval}
-	owner := &slot{binding: &authority.Binding{}, h: h}
-	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
-		Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
-		Seal: connector.ExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
-	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	participant := authority.Participant{
+		ParticipantID: "participant",
+		Role:          authority.Main,
+	}
+	h.access = authority.Snapshot{
+		Participant: &participant,
+		Approval:    &approval,
+	}
+	owner := &slot{
+		binding: &authority.Binding{},
+		h:       h,
+	}
+	renewal := &Renewal{
+		Owner:       owner,
+		Publication: h.svc.known.Publication,
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			ConnectorGeneration: 2,
+		},
+		Seal: connector.ExecutionCeiling{
+			Participant: participant.Clone(),
+			Approval:    approval.Clone(),
+		},
+	}
+	session := Session[*Renewals]{
+		Publications: h.svc,
+		Slot:         func(slot *Renewals) *Renewals { return slot },
+	}
 	session.AttachRenewal(&Renewals{Built: renewal})
 	return h, renewal, owner
 }
@@ -323,7 +368,7 @@ func TestRefreshThatCrossesAfterTheCommitKeepsItKnown(t *testing.T) {
 // anything else leaves the root unknown and records no renewal.
 func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 	type read struct {
-		status   repo.ApprovalStatus
+		status   repoport.ApprovalStatus
 		approval *authority.Approval
 	}
 	for name, edit := range map[string]func(*harness, *read){
@@ -346,7 +391,7 @@ func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
 			owner := h.owner
-			h.owner = func(n int) (repo.ApprovalStatus, *authority.Approval) {
+			h.owner = func(n int) (repoport.ApprovalStatus, *authority.Approval) {
 				status, approval := owner(n)
 				r := read{status, approval}
 				if n == 2 {
@@ -469,28 +514,51 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 		claimed int
 		unknown bool
 	}{
-		"ended context":     {ctx: dead, cause: errUnavailable, typed: true},
-		"retiring":          {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
-		"withdrawn":         {edit: withdraw, cause: errUnavailable, typed: true},
-		"claim refused":     {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
-		"unknown root":      {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable, unknown: true},
-		"unknown and ended": {edit: func(h *harness) { h.svc.unknown = true }, ctx: dead, cause: errUnavailable, unknown: true},
-		"unknown, classified store": {edit: func(h *harness) {
-			h.svc.unknown = true
-			h.ownerErr = func(int) error { return classified }
-		}, cause: classified, unknown: true},
-		"classified readback": {edit: func(h *harness) {
-			h.ownerErr = func(read int) error {
-				if read == 2 {
-					return classified
+		"ended context": {ctx: dead, cause: errUnavailable, typed: true},
+		"retiring":      {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
+		"withdrawn":     {edit: withdraw, cause: errUnavailable, typed: true},
+		"claim refused": {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
+		"unknown root":  {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable, unknown: true},
+		"unknown and ended": {
+			edit:    func(h *harness) { h.svc.unknown = true },
+			ctx:     dead,
+			cause:   errUnavailable,
+			unknown: true,
+		},
+		"unknown, classified store": {
+			edit: func(h *harness) {
+				h.svc.unknown = true
+				h.ownerErr = func(int) error { return classified }
+			},
+			cause:   classified,
+			unknown: true,
+		},
+		"classified readback": {
+			edit: func(h *harness) {
+				h.ownerErr = func(read int) error {
+					if read == 2 {
+						return classified
+					}
+					return nil
 				}
-				return nil
-			}
-		}, cause: classified, claimed: 1, unknown: true},
-		"unknown effect":   {edit: func(h *harness) { h.refuse = unconfirmed }, cause: unconfirmed},
-		"crossed at write": {edit: func(h *harness) { h.afterClaim = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1, unknown: true},
-		"failed write":     {edit: func(h *harness) { h.renewErr = errStatus }, cause: errStatus, claimed: 1, unknown: true},
-		"crossed after":    {edit: func(h *harness) { h.afterRenew = func() { withdraw(h) } }, cause: errUnavailable, claimed: 1},
+			},
+			cause:   classified,
+			claimed: 1,
+			unknown: true,
+		},
+		"unknown effect": {edit: func(h *harness) { h.refuse = unconfirmed }, cause: unconfirmed},
+		"crossed at write": {
+			edit:    func(h *harness) { h.afterClaim = func() { withdraw(h) } },
+			cause:   errUnavailable,
+			claimed: 1,
+			unknown: true,
+		},
+		"failed write": {edit: func(h *harness) { h.renewErr = errStatus }, cause: errStatus, claimed: 1, unknown: true},
+		"crossed after": {
+			edit:    func(h *harness) { h.afterRenew = func() { withdraw(h) } },
+			cause:   errUnavailable,
+			claimed: 1,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
@@ -537,7 +605,10 @@ func startTick(t *testing.T, h *harness, cmd refreshCommand) *tick {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	k := &tick{cancel: cancel, done: make(chan struct{})}
+	k := &tick{
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
 	go func() {
 		defer close(k.done)
 		k.out, k.err = h.svc.refreshOnce(ctx, cmd, nil)
@@ -667,7 +738,10 @@ func TestRefreshOwnerRequestWaitsThroughCancellation(t *testing.T) {
 	for name, hold := range map[string]func(*harness, chan struct{}) func(){
 		"effects": func(h *harness, entering chan struct{}) func() {
 			h.effects.Lock()
-			h.svc.effects = &announcedGate{Mutex: &h.effects, entering: entering}
+			h.svc.effects = &announcedGate{
+				Mutex:    &h.effects,
+				entering: entering,
+			}
 			return h.effects.Unlock
 		},
 		"projection writer": func(h *harness, entering chan struct{}) func() {
@@ -723,7 +797,10 @@ func (g loggedGate) TryLock() bool {
 
 // A refresh takes E before P and releases them in reverse, polled or not.
 func TestRefreshReleasesItsGatesInReverseOrder(t *testing.T) {
-	for name, bound := range map[string]time.Duration{"owner": 0, "poll": pollBound} {
+	for name, bound := range map[string]time.Duration{
+		"owner": 0,
+		"poll":  pollBound,
+	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
 			var log []string

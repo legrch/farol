@@ -12,8 +12,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // The writer's scan refuses a step past the chain limit even where the step
@@ -43,7 +44,10 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 			// The claim and three pairs are the remaining names.
 			fillUnrelated(t, roots.Chat.Path, total-7)
 			recorder := openRepo(t, roots)
-			step, err := recorder.Prepare(ctx, repo.HandoffParams{PriorDigest: acknowledged.Digest, Record: terminated})
+			step, err := recorder.Prepare(ctx, repoport.HandoffParams{
+				PriorDigest: acknowledged.Digest,
+				Record:      terminated,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -24,9 +24,11 @@ type Deps struct {
 }
 
 // Capability is the engine of one command.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
-var _ capability.ProcessEngine = (*Capability)(nil)
+var _ capabilityport.ProcessEngine = (*Capability)(nil)
 
 // New returns the engine over d.
 func New(d Deps) *Capability {
@@ -34,7 +36,10 @@ func New(d Deps) *Capability {
 }
 
 func fail(code string, unknown bool) error {
-	return &domain.ProcessFailure{Code: code, Unknown: unknown}
+	return &domain.ProcessFailure{
+		Code:    code,
+		Unknown: unknown,
+	}
 }
 
 func identifier(v string) bool {
@@ -47,7 +52,10 @@ func boundary(err error) error {
 		if native.FilesystemUnsupported {
 			return fail("PROCESS_FILESYSTEM_UNSUPPORTED", false)
 		}
-		return &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: domain.ParseNativeRefusalReason(string(native.Reason))}
+		return &domain.ProcessFailure{
+			Code:                "PROCESS_NATIVE_REFUSED",
+			NativeRefusalReason: domain.ParseNativeRefusalReason(string(native.Reason)),
+		}
 	}
 	return fail("PROCESS_OUTCOME_UNKNOWN", true)
 }

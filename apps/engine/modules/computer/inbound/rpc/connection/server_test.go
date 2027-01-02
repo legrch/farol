@@ -36,8 +36,9 @@ type recorder struct {
 	connect connection.Connected
 	watched connectioncap.WatchResult
 	// fails is what every command fails with, lost what a read of the state does.
-	fails, lost error
-	reads       int
+	fails error
+	lost  error
+	reads int
 	// asked, where set, runs while the owner has a command.
 	asked func()
 }
@@ -85,7 +86,11 @@ func (r *recorder) Watch(ctx context.Context, after uint64) *connectioncap.Watch
 }
 func (r *recorder) Signal(ctx context.Context, event connectioncap.Event) { r.note(ctx, event) }
 func (r *recorder) Launch(ctx context.Context, c connectioncap.LaunchCommand) (*connectioncap.LaunchResult, error) {
-	return &connectioncap.LaunchResult{Outcome: r.answer(), Run: r.run, Folders: r.folders}, r.note(ctx, c)
+	return &connectioncap.LaunchResult{
+		Outcome: r.answer(),
+		Run:     r.run,
+		Folders: r.folders,
+	}, r.note(ctx, c)
 }
 func (r *recorder) Supersede()                      { r.note(context.Background(), superseded{}) }
 func (r *recorder) Close(ctx context.Context) error { return r.note(ctx, closed{}) }
@@ -97,7 +102,9 @@ func (r *recorder) Commanded(ctx context.Context, answered bool) {
 type (
 	superseded struct{}
 	closed     struct{}
-	commanded  struct{ answered bool }
+	commanded  struct {
+		answered bool
+	}
 )
 
 // shownState is the state of every answer as the desktop reads it.
@@ -108,7 +115,10 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 		return nil, ctx.Err()
 	}
 	r.reads++
-	return &computerv1.SettingsState{Sequence: "1", Served: "none"}, r.lost
+	return &computerv1.SettingsState{
+		Sequence: "1",
+		Served:   "none",
+	}, r.lost
 }
 
 // hooks are what boot gives the methods beside the owner.
@@ -147,7 +157,10 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 func call(t *testing.T, methods map[string]envelope.Method, method, operation, body string) *envelope.Outcome {
 	t.Helper()
-	out, err := methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+	out, err := methods[method].Handle(context.Background(), envelope.Request{
+		OperationID: operation,
+		Body:        json.RawMessage(body),
+	})
 	if err != nil || out == nil {
 		t.Fatal(method, out, err)
 	}
@@ -166,9 +179,11 @@ func soon() string { return strconv.FormatInt(time.Now().Add(10*time.Second).Uni
 
 // effects is one admitted body of every command.
 var effects = map[string]string{
-	"computer.connector.start": `{"kind":"start"}`, "computer.connector.stop": `{"kind":"owner"}`,
-	"computer.connector.connect": `{"tunnelId":"t","revision":"1","computerId":"desktop"}`, "computer.connector.signal": `{"kind":"wake"}`,
-	"computer.resume.signal": `{"kind":"answered"}`,
+	"computer.connector.start":   `{"kind":"start"}`,
+	"computer.connector.stop":    `{"kind":"owner"}`,
+	"computer.connector.connect": `{"tunnelId":"t","revision":"1","computerId":"desktop"}`,
+	"computer.connector.signal":  `{"kind":"wake"}`,
+	"computer.resume.signal":     `{"kind":"answered"}`,
 }
 
 const observation = "computer.connector.observe"
@@ -213,7 +228,12 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 		return errors.New("no more")
 	}})
 	for name, body := range effects {
-		for _, row := range []struct{ operation, body, status, code string }{
+		for _, row := range []struct {
+			operation string
+			body      string
+			status    string
+			code      string
+		}{
 			{"used", body, "unknown", codeRepeated}, {"fresh", body, "refused", ""}, {"", body, "refused", ""},
 			{"used", `{"kind":"other"}`, "refused", ""}, {"used", `{}`, "refused", ""},
 		} {
@@ -274,7 +294,10 @@ func TestAFailureIsNoAnswer(t *testing.T) {
 			fails = append(fails, &recorder{lost: lost})
 		}
 		for _, owner := range fails {
-			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{
+				OperationID: "operation",
+				Body:        json.RawMessage(body),
+			})
 			if out != nil || !errors.Is(err, lost) {
 				t.Fatal(name, out, err)
 			}

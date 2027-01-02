@@ -49,5 +49,8 @@ func DecodeTaskBinding(value any, key string) TaskBinding {
 	if !ok || BindingKey(s.Binding()) != key {
 		return TaskBinding{Key: key}
 	}
-	return TaskBinding{Readable: true, Binding: s.Binding()}
+	return TaskBinding{
+		Readable: true,
+		Binding:  s.Binding(),
+	}
 }

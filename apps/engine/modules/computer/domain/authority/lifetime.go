@@ -79,7 +79,10 @@ func Lease(p Participant, a Approval, now time.Time, lifetime time.Duration) (*E
 	}
 	p = p.Clone()
 	p.Grant.ExpiresAt = deadline
-	return &ExecutionLease{participant: p, deadline: deadline}, nil
+	return &ExecutionLease{
+		participant: p,
+		deadline:    deadline,
+	}, nil
 }
 func (l ExecutionLease) Deadline() time.Time { return l.deadline }
 
@@ -117,8 +120,13 @@ func (a Approval) Clone() Approval {
 // root or Git metadata is another grant.
 func Covers(a, b Approval) bool {
 	narrow := approvalPolicy(b)
-	out, err := Narrow(Grant{Policy: approvalPolicy(a)}, Narrowing{Workspaces: narrow.Workspaces, ExcludedPaths: narrow.ExcludedPaths,
-		Capabilities: narrow.Capabilities, Network: narrow.Network, Commands: narrow.Commands})
+	out, err := Narrow(Grant{Policy: approvalPolicy(a)}, Narrowing{
+		Workspaces:    narrow.Workspaces,
+		ExcludedPaths: narrow.ExcludedPaths,
+		Capabilities:  narrow.Capabilities,
+		Network:       narrow.Network,
+		Commands:      narrow.Commands,
+	})
 	// Narrowing keeps what a excludes: a path that b does not exclude is one more.
 	if err != nil || len(out.ExcludedPaths) != len(narrow.ExcludedPaths) || a.OwnerID != b.OwnerID || a.ComputerID != b.ComputerID ||
 		a.FilePolicy != b.FilePolicy || a.ExpiresAt.Before(b.ExpiresAt) {

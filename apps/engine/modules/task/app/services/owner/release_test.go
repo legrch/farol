@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -34,7 +34,7 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 				t.Fatal("offered a release during dispatch", busy, err)
 			}
 			before := e.Bytes()
-			if _, err := o.Release(t.Context(), c); err != capability.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
+			if _, err := o.Release(t.Context(), c); err != capabilityport.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
 				t.Fatal(err)
 			}
 			held()
@@ -53,7 +53,10 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 	for _, action := range []task.Action{task.Create, task.Continue} {
 		for _, release := range []bool{false, true} {
-			t.Run(string(action)+map[bool]string{true: "/released", false: "/offered"}[release], func(t *testing.T) {
+			t.Run(string(action)+map[bool]string{
+				true:  "/released",
+				false: "/offered",
+			}[release], func(t *testing.T) {
 				ctx := t.Context()
 				e := start(t)
 				id := e.TaskID("late")
@@ -62,7 +65,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					id = e.created("first")
 					e.Codex.End("first", task.Completed, "")
 					e.Codex.Lost = "turn"
-					if out, err := call.Continue(ctx, handoff.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
+					if out, err := call.Continue(ctx, handoffsvc.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				} else {
@@ -89,7 +92,10 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				}
 				e = e.restart()
 				op, err := e.Store.Lookup(ctx, "late")
-				if err != nil || op.Settled || op.Receipt.State != task.Uncertain || op.Lineage != (task.Reference{ThreadID: "thread-" + id, TurnID: "turn-late"}) {
+				if err != nil || op.Settled || op.Receipt.State != task.Uncertain || op.Lineage != (task.Reference{
+					ThreadID: "thread-" + id,
+					TurnID:   "turn-late",
+				}) {
 					t.Fatal(op, err)
 				}
 				o = e.owner(&handofffixture.OwnerWay{E: e.Engine})

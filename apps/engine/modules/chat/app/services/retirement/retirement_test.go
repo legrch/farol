@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -20,12 +20,15 @@ type recordingPublisher struct {
 	acknowledged []handoff.ACK
 }
 
-func (p *recordingPublisher) Capture(ctx context.Context, b handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
+func (p *recordingPublisher) Capture(ctx context.Context, b handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
 	p.calls++
 	if p.fail != nil {
 		return nil, p.fail
 	}
-	out := &handoff.Publication{Binding: b, HandoffID: id}
+	out := &handoff.Publication{
+		Binding:   b,
+		HandoffID: id,
+	}
 	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		out.ReceiptDigest = r.PublicationDigest
 		return nil
@@ -67,11 +70,14 @@ func (g *trackingGate) Lock() { g.Mutex.Lock(); g.inside = true }
 
 func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPublisher) *Service {
+func (c *retirementCells) retirement(t *testing.T, owner capabilityport.HandoffPublisher) *Service {
 	t.Helper()
 	var retirement *Service
-	retirement = New(Deps{Gate: &c.gate, Owner: owner, Binding: binding(),
-		Freeze: func(context.Context) (repo.CleanRetirement, error) {
+	retirement = New(Deps{
+		Gate:    &c.gate,
+		Owner:   owner,
+		Binding: binding(),
+		Freeze: func(context.Context) (repoport.CleanRetirement, error) {
 			c.freezes++
 			if !retirement.attempted || !c.gate.inside {
 				t.Fatal("froze before the claim or outside the gate")
@@ -92,7 +98,9 @@ func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPubli
 	return retirement
 }
 
-type fixtureOrigin struct{ receipt journal.RetirementReceipt }
+type fixtureOrigin struct {
+	receipt journal.RetirementReceipt
+}
 
 func (o *fixtureOrigin) WithRetirement(_ context.Context, f func(*journal.RetirementReceipt) error) error {
 	r := o.receipt

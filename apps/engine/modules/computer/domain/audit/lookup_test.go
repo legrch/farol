@@ -31,7 +31,16 @@ func TestALookupNeedsOneLabelAndAStorablePath(t *testing.T) {
 
 func TestOnlyTheSameReadWithADiagnosticIsFound(t *testing.T) {
 	request, identity, path := "r", "i", "p"
-	entry := Entry{Source: "ChatGPT", Kind: "computer_workspace_read", RequestID: &request, ReadDiagnostic: &Diagnostic{}, Target: Target{WorkspaceIdentity: &identity, RelativePath: &path}}
+	entry := Entry{
+		Source:         "ChatGPT",
+		Kind:           "computer_workspace_read",
+		RequestID:      &request,
+		ReadDiagnostic: &Diagnostic{},
+		Target: Target{
+			WorkspaceIdentity: &identity,
+			RelativePath:      &path,
+		},
+	}
 	other, bare, foreign := entry, entry, entry
 	foreign.Source = "Claude"
 	other.Kind = "computer_workspace_list"

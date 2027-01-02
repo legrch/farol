@@ -9,15 +9,24 @@ func TestOutcomeRefusalReasonOnlyExplainsRefusals(t *testing.T) {
 		}
 		return ""
 	}
-	if got := (&Outcome{Status: "refused", Code: "AUTHORITY_PATH_DENIED"}).WithRefusalReason(explain); got.RefusalReason != "workspace_read_only" || got.Code != "AUTHORITY_PATH_DENIED" {
+	if got := (&Outcome{
+		Status: "refused",
+		Code:   "AUTHORITY_PATH_DENIED",
+	}).WithRefusalReason(explain); got.RefusalReason != "workspace_read_only" || got.Code != "AUTHORITY_PATH_DENIED" {
 		t.Fatal("refusal lost its explanation or code", got)
 	}
 	for _, status := range []string{"ok", "unknown", "unavailable"} {
-		if got := (&Outcome{Status: status, Code: "AUTHORITY_PATH_DENIED"}).WithRefusalReason(explain); got.RefusalReason != "" {
+		if got := (&Outcome{
+			Status: status,
+			Code:   "AUTHORITY_PATH_DENIED",
+		}).WithRefusalReason(explain); got.RefusalReason != "" {
 			t.Fatal("non-refused outcome explained", status)
 		}
 	}
-	if got := (&Outcome{Status: "refused", Code: "OTHER"}).WithRefusalReason(explain); got.RefusalReason != "" {
+	if got := (&Outcome{
+		Status: "refused",
+		Code:   "OTHER",
+	}).WithRefusalReason(explain); got.RefusalReason != "" {
 		t.Fatal("unexplained code attached a reason")
 	}
 	if got := (&Outcome{Status: "refused"}).WithRefusalReason(nil); got.RefusalReason != "" {

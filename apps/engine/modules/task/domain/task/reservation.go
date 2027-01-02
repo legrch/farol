@@ -9,11 +9,17 @@ import (
 
 // NativeSeal retains command correlation only, never argv, stdin, environment,
 // permission, confinement evidence or a provider transcript.
-type NativeRootIdentity struct{ Device, Inode string }
+type NativeRootIdentity struct {
+	Device string
+	Inode  string
+}
 type NativeSeal struct {
-	Digest, WorkspaceID, Root, Cwd string
-	RootIdentity                   NativeRootIdentity
-	Write                          bool
+	Digest       string
+	WorkspaceID  string
+	Root         string
+	Cwd          string
+	RootIdentity NativeRootIdentity
+	Write        bool
 }
 
 // NativeReservation belongs to an ALREADY admitted operation. DeadlineUnixNano

@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -34,7 +34,11 @@ func (h *handle) Withdraw(ctx context.Context) error {
 		return domain.ErrTurnTransition
 	}
 	if h.readWithdrawal {
-		known := h.closed && before.Phase == turn.Cancelled && before.HasResult && before.Result == (turn.Result{ID: h.fixed.OperationID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}) && before.DeliveryAcknowledged && before.LifecycleSettled && !before.Reserved && h.ackRevision != 0
+		known := h.closed && before.Phase == turn.Cancelled && before.HasResult && before.Result == (turn.Result{
+			ID:      h.fixed.OperationID,
+			Outcome: turn.CancelledOutcome,
+			Code:    "NOT_DISPATCHED",
+		}) && before.DeliveryAcknowledged && before.LifecycleSettled && !before.Reserved && h.ackRevision != 0
 		s.deps.Gate.Unlock()
 		if known {
 			return nil
@@ -52,7 +56,13 @@ func (h *handle) Withdraw(ctx context.Context) error {
 		return err
 	}
 	h.closed, h.readWithdrawal = true, true
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true})
+	m := s.begin(candidate, h, repoport.JournalEntry{
+		Binding: h.fixed,
+		Kind:    journal.Cancel,
+		Before:  before,
+		After:   after,
+		Closed:  true,
+	})
 	m.readWithdrawal = true
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
@@ -74,6 +84,12 @@ func (s *Capability) stageReadWithdrawalACK(m *mutation) error {
 		return domain.ErrLifecycleUnsettled
 	}
 	m.candidate = candidate
-	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Acknowledge, Before: m.entry.After, After: after, Closed: true}
+	m.entry = repoport.JournalEntry{
+		Binding: m.handle.fixed,
+		Kind:    journal.Acknowledge,
+		Before:  m.entry.After,
+		After:   after,
+		Closed:  true,
+	}
 	return nil
 }

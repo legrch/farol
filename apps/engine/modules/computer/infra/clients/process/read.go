@@ -4,34 +4,46 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type Child struct {
-	releaseCaches                                                                         func()
-	full                                                                                  bool
-	stdoutDropped, stderrDropped                                                          uint64
-	supervisor                                                                            process.SupervisorState
-	mutex                                                                                 sync.Mutex
-	handle                                                                                string
-	process                                                                               owned
-	root                                                                                  process.RootState
-	group, descendants                                                                    process.Cleanup
-	waited, drained, finished                                                             bool
-	code                                                                                  *int
-	signal                                                                                int
-	stdout, stderr                                                                        []byte
-	outputLimit, cancelRequested, timedOut, authorityLost, signalAttempted, signalUnknown bool
-	signalCompleted, signalTerminal                                                       bool
-	signalDone                                                                            chan struct{}
-	deadline, watch                                                                       timer
-	done                                                                                  chan struct{}
+	releaseCaches   func()
+	full            bool
+	stdoutDropped   uint64
+	stderrDropped   uint64
+	supervisor      process.SupervisorState
+	mutex           sync.Mutex
+	handle          string
+	process         owned
+	root            process.RootState
+	group           process.Cleanup
+	descendants     process.Cleanup
+	waited          bool
+	drained         bool
+	finished        bool
+	code            *int
+	signal          int
+	stdout          []byte
+	stderr          []byte
+	outputLimit     bool
+	cancelRequested bool
+	timedOut        bool
+	authorityLost   bool
+	signalAttempted bool
+	signalUnknown   bool
+	signalCompleted bool
+	signalTerminal  bool
+	signalDone      chan struct{}
+	deadline        timer
+	watch           timer
+	done            chan struct{}
 }
 
-var _ client.Child = (*Child)(nil)
-var _ client.ChildCompletion = (*Child)(nil)
+var _ clientport.Child = (*Child)(nil)
+var _ clientport.ChildCompletion = (*Child)(nil)
 
 func (c *Child) Handle() string { return c.handle }
 
@@ -176,12 +188,31 @@ func (c *Child) Read(ctx context.Context, request process.Window) (*process.Obse
 		copy := *c.code
 		code = &copy
 	}
-	return &process.Observation{Supervisor: c.supervisor, Handle: c.handle, Root: c.root, Waited: c.waited, ExitCode: code, ExitSignal: c.signal,
-		GroupCleanup: c.group, DescendantCleanup: c.descendants, Stdout: out, Stderr: diagnostic,
-		StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset,
-		StdoutNext: request.StdoutOffset + uint64(len(out)), StderrNext: request.StderrOffset + uint64(len(diagnostic)),
-		StdoutDropped: c.stdoutDropped, StderrDropped: c.stderrDropped, StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr)),
-		OutputLimitReached: c.outputLimit, OutputDrained: c.drained, CancelRequested: c.cancelRequested, TimedOut: c.timedOut, AuthorityLost: c.authorityLost}, nil
+	return &process.Observation{
+		Supervisor:         c.supervisor,
+		Handle:             c.handle,
+		Root:               c.root,
+		Waited:             c.waited,
+		ExitCode:           code,
+		ExitSignal:         c.signal,
+		GroupCleanup:       c.group,
+		DescendantCleanup:  c.descendants,
+		Stdout:             out,
+		Stderr:             diagnostic,
+		StdoutOffset:       request.StdoutOffset,
+		StderrOffset:       request.StderrOffset,
+		StdoutNext:         request.StdoutOffset + uint64(len(out)),
+		StderrNext:         request.StderrOffset + uint64(len(diagnostic)),
+		StdoutDropped:      c.stdoutDropped,
+		StderrDropped:      c.stderrDropped,
+		StdoutBytes:        uint64(len(c.stdout)),
+		StderrBytes:        uint64(len(c.stderr)),
+		OutputLimitReached: c.outputLimit,
+		OutputDrained:      c.drained,
+		CancelRequested:    c.cancelRequested,
+		TimedOut:           c.timedOut,
+		AuthorityLost:      c.authorityLost,
+	}, nil
 }
 
 type streamWriter struct {

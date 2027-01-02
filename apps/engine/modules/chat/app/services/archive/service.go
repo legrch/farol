@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -28,8 +28,8 @@ const (
 const Observation = "stored_unconfirmed"
 
 type Deps struct {
-	Authority capability.HistoryReadAuthority
-	Store     repo.StoredReplyArchive
+	Authority capabilityport.HistoryReadAuthority
+	Store     repoport.StoredReplyArchive
 }
 
 type Service struct {
@@ -43,16 +43,19 @@ func New(scope journal.Scope, deps Deps) (*Service, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil || deps.Store == nil {
 		return nil, Invalid
 	}
-	return &Service{scope: scope, deps: deps}, nil
+	return &Service{
+		scope: scope,
+		deps:  deps,
+	}, nil
 }
 
-func current(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
-	var scope capability.HistoryReadScope
+func current(ctx context.Context, lease capabilityport.HistoryReadLease) (capabilityport.HistoryReadScope, error) {
+	var scope capabilityport.HistoryReadScope
 	if ctx == nil || ctx.Err() != nil || lease == nil {
 		return scope, Refused
 	}
 	calls := 0
-	err := lease.WithCurrent(ctx, func(value capability.HistoryReadScope) error {
+	err := lease.WithCurrent(ctx, func(value capabilityport.HistoryReadScope) error {
 		calls++
 		if calls != 1 || !opaque.Valid(value.ProfileID) || !opaque.Valid(value.BackendGeneration) || !opaque.Valid(value.OwnerID) {
 			return Refused
@@ -61,27 +64,27 @@ func current(ctx context.Context, lease capability.HistoryReadLease) (capability
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return capability.HistoryReadScope{}, Refused
+		return capabilityport.HistoryReadScope{}, Refused
 	}
 	return scope, nil
 }
 
-func (s *Service) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {
+func (s *Service) admit(ctx context.Context) (capabilityport.HistoryReadLease, capabilityport.HistoryReadScope, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil {
-		return nil, capability.HistoryReadScope{}, Unavailable
+		return nil, capabilityport.HistoryReadScope{}, Unavailable
 	}
 	lease, err := s.deps.Authority.AdmitHistoryRead(ctx)
 	if err != nil {
-		return nil, capability.HistoryReadScope{}, Refused
+		return nil, capabilityport.HistoryReadScope{}, Refused
 	}
 	scope, err := current(ctx, lease)
 	if err != nil || scope.ProfileID != s.scope.ProfileID || scope.BackendGeneration != s.scope.BackendGeneration {
-		return nil, capability.HistoryReadScope{}, Refused
+		return nil, capabilityport.HistoryReadScope{}, Refused
 	}
 	return lease, scope, nil
 }
 
-func recheck(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope) error {
+func recheck(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope) error {
 	actual, err := current(ctx, lease)
 	if err != nil || actual != scope {
 		return Refused
@@ -89,8 +92,8 @@ func recheck(ctx context.Context, lease capability.HistoryReadLease, scope capab
 	return nil
 }
 
-func validSummary(v repo.ArchiveSummary) bool {
-	if !digest.Valid(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > repo.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
+func validSummary(v repoport.ArchiveSummary) bool {
+	if !digest.Valid(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > repoport.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
 		return false
 	}
 	for _, r := range v.ConversationID {
@@ -106,6 +109,15 @@ func validSummary(v repo.ArchiveSummary) bool {
 	}
 }
 
-func summarize(v repo.ArchiveSummary) Summary {
-	return Summary{Key: v.Key, BackendGeneration: v.BackendGeneration, OperationID: v.OperationID, ResultID: v.ResultID, ConversationID: v.ConversationID, RecordedOutcome: v.RecordedOutcome, Bytes: v.Bytes, Digest: v.Digest}
+func summarize(v repoport.ArchiveSummary) Summary {
+	return Summary{
+		Key:               v.Key,
+		BackendGeneration: v.BackendGeneration,
+		OperationID:       v.OperationID,
+		ResultID:          v.ResultID,
+		ConversationID:    v.ConversationID,
+		RecordedOutcome:   v.RecordedOutcome,
+		Bytes:             v.Bytes,
+		Digest:            v.Digest,
+	}
 }

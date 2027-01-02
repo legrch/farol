@@ -108,7 +108,13 @@ func validPolicy(p authority.Policy) bool {
 			return false
 		}
 	}
-	_, err := authority.Narrow(authority.Grant{Policy: p}, authority.Narrowing{Workspaces: p.Workspaces, ExcludedPaths: p.ExcludedPaths, Capabilities: p.Capabilities, Network: p.Network, Commands: p.Commands})
+	_, err := authority.Narrow(authority.Grant{Policy: p}, authority.Narrowing{
+		Workspaces:    p.Workspaces,
+		ExcludedPaths: p.ExcludedPaths,
+		Capabilities:  p.Capabilities,
+		Network:       p.Network,
+		Commands:      p.Commands,
+	})
 	return err == nil
 }
 func validApproval(a authority.Approval, b Binding) bool {
@@ -139,9 +145,32 @@ func validApproval(a authority.Approval, b Binding) bool {
 	// Reuse the existing domain check for exclusion and approval scope validity.
 	scopes := make([]authority.Scope, len(a.Workspaces))
 	for i, w := range a.Workspaces {
-		scopes[i] = authority.Scope{WorkspaceID: w.WorkspaceID, Root: w.Root, Mode: authority.Subtree, Access: w.Access}
+		scopes[i] = authority.Scope{
+			WorkspaceID: w.WorkspaceID,
+			Root:        w.Root,
+			Mode:        authority.Subtree,
+			Access:      w.Access,
+		}
 	}
-	_, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: "validation", TaskID: "validation"}, AuthorityID: "validation", ComputerID: b.ComputerID, ComputerGeneration: a.Generation, Policy: authority.Policy{FilePolicy: a.FilePolicy, Workspaces: scopes, ExcludedPaths: a.ExcludedPaths, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands, ExpiresAt: a.ExpiresAt}}, time.UnixMilli(1))
+	_, err := authority.Derive(a, authority.Admission{
+		Identity: authority.Identity{
+			OwnerID:   b.OwnerID,
+			SessionID: "validation",
+			TaskID:    "validation",
+		},
+		AuthorityID:        "validation",
+		ComputerID:         b.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy: authority.Policy{
+			FilePolicy:    a.FilePolicy,
+			Workspaces:    scopes,
+			ExcludedPaths: a.ExcludedPaths,
+			Capabilities:  a.Capabilities,
+			Network:       a.Network,
+			Commands:      a.Commands,
+			ExpiresAt:     a.ExpiresAt,
+		},
+	}, time.UnixMilli(1))
 	return err == nil
 }
 func validParticipant(p authority.Participant, b Binding) bool {
@@ -149,6 +178,10 @@ func validParticipant(p authority.Participant, b Binding) bool {
 	if !identifier(p.ParticipantID, 120) || (p.ParentParticipantID != "" && !identifier(p.ParentParticipantID, 120)) || g.OwnerID != b.OwnerID || g.ComputerID != b.ComputerID || !identifier(g.SessionID, 120) || !identifier(g.TaskID, 120) || !identifier(g.AuthorityID, 120) || !validPolicy(g.Policy) {
 		return false
 	}
-	_, err := authority.Create(g, authority.ParticipantAdmission{ParticipantID: p.ParticipantID, Role: p.Role, MutationOwnership: p.MutationOwnership})
+	_, err := authority.Create(g, authority.ParticipantAdmission{
+		ParticipantID:     p.ParticipantID,
+		Role:              p.Role,
+		MutationOwnership: p.MutationOwnership,
+	})
 	return err == nil
 }

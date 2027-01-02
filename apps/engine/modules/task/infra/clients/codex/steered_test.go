@@ -14,7 +14,11 @@ import (
 )
 
 func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
-	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "op-steer"}
+	agent := map[string]any{
+		"id":   "item-agent",
+		"type": "agentMessage",
+		"text": "op-steer",
+	}
 	opening, other, sent := userMessage("op-start", "start"), userMessage(nil, "owner"), userMessage("op-steer", "more")
 	cases := map[string]struct {
 		pages []any
@@ -22,10 +26,14 @@ func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
 		reads int
 	}{
 		"among the first items": {pages: []any{itemPage(nil, opening, agent, sent)}, found: true, reads: 1},
-		"on a later page":       {pages: []any{itemPage("two", opening, agent), itemPage("three", other), itemPage(nil, sent)}, found: true, reads: 3},
-		"before the end":        {pages: []any{itemPage("two", sent)}, found: true, reads: 1},
-		"not in the turn":       {pages: []any{itemPage("two", opening, other), itemPage(nil, agent)}, reads: 2},
-		"an empty turn":         {pages: []any{itemPage(nil)}, reads: 1},
+		"on a later page": {
+			pages: []any{itemPage("two", opening, agent), itemPage("three", other), itemPage(nil, sent)},
+			found: true,
+			reads: 3,
+		},
+		"before the end":  {pages: []any{itemPage("two", sent)}, found: true, reads: 1},
+		"not in the turn": {pages: []any{itemPage("two", opening, other), itemPage(nil, agent)}, reads: 2},
+		"an empty turn":   {pages: []any{itemPage(nil)}, reads: 1},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -44,19 +52,29 @@ func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
 
 // A read that failed or was cut short is never "no message".
 func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
-	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	agent := map[string]any{
+		"id":   "item-agent",
+		"type": "agentMessage",
+		"text": "work",
+	}
 	cases := map[string]struct {
 		method string
 		reply  any
 		drop   bool
 		later  any
 	}{
-		"membership lost":        {method: "thread/read", drop: true},
-		"another thread":         {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
+		"membership lost": {method: "thread/read", drop: true},
+		"another thread": {
+			method: "thread/read",
+			reply:  map[string]any{"thread": map[string]any{"id": "thread-other"}},
+		},
 		"items lost":             {method: "thread/items/list", drop: true},
 		"items without rows":     {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
 		"items without a cursor": {method: "thread/items/list", reply: map[string]any{"data": []any{}}},
-		"items of another turn":  {method: "thread/items/list", reply: openedWith(fixtureRequest{params: map[string]json.RawMessage{"turnId": json.RawMessage(`"turn-other"`)}}, userMessage("op-steer", ""))},
+		"items of another turn": {
+			method: "thread/items/list",
+			reply:  openedWith(fixtureRequest{params: map[string]json.RawMessage{"turnId": json.RawMessage(`"turn-other"`)}}, userMessage("op-steer", "")),
+		},
 		"client ID not a string": {method: "thread/items/list", reply: itemPage(nil, userMessage(7, ""))},
 		"a cursor that repeats":  {method: "thread/items/list", reply: itemPage("again", agent)},
 	}
@@ -104,7 +122,10 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 // Without the message witness nothing is read. A Codex that was measured and
 // lacks it keeps no IDs; of one that was not measured that is not known.
 func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
-	for measured, want := range map[bool]error{true: domain.ErrUnsupported, false: domain.ErrUnknown} {
+	for measured, want := range map[bool]error{
+		true:  domain.ErrUnsupported,
+		false: domain.ErrUnknown,
+	} {
 		c, f := newFollowupFixture(t)
 		c.measured = measured
 		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
@@ -118,7 +139,12 @@ func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
 // it: it is the bound of the search, as it is of Observe.
 func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
 	c, f := newLookupFixture(t)
-	answer := map[string]any{"id": "item-final", "type": "agentMessage", "phase": "final_answer", "text": strings.Repeat("x", maxMessageBytes)}
+	answer := map[string]any{
+		"id":    "item-final",
+		"type":  "agentMessage",
+		"phase": "final_answer",
+		"text":  strings.Repeat("x", maxMessageBytes),
+	}
 	turnItems(f, itemPage("two", userMessage("op-start", "start")), itemPage(nil, answer))
 	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
 	if found || err != nil || len(f.seen("thread/items/list")) != 2 {
@@ -130,7 +156,11 @@ func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
 // had a fair window takes that as its bound. One with less says nothing: a later
 // look with more time would read further.
 func TestSourceOnlySteeredStopsPagingBeforeItsTimeIsOver(t *testing.T) {
-	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	agent := map[string]any{
+		"id":   "item-agent",
+		"type": "agentMessage",
+		"text": "work",
+	}
 	for name, tc := range map[string]struct {
 		window time.Duration
 		want   error
@@ -176,7 +206,13 @@ func turnItems(f *pipeFixture, pages ...any) {
 func itemPage(next any, items ...map[string]any) any {
 	rows := []any{}
 	for _, item := range items {
-		rows = append(rows, map[string]any{"turnId": "turn-exact", "item": item})
+		rows = append(rows, map[string]any{
+			"turnId": "turn-exact",
+			"item":   item,
+		})
 	}
-	return map[string]any{"data": rows, "nextCursor": next}
+	return map[string]any{
+		"data":       rows,
+		"nextCursor": next,
+	}
 }

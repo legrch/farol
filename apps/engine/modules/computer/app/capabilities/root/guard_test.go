@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -13,7 +13,7 @@ func TestGuardJoinsTheSlotPartsToTheirRoot(t *testing.T) {
 	f := newFixture(t)
 	c := New(f.dependencies())
 	parts, revocation := c.Guard(connector.Host{}, identity.Publication{}, 1)
-	if parts.Guard == nil || revocation != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(f.publications) {
+	if parts.Guard == nil || revocation != capabilityport.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(f.publications) {
 		t.Fatal("guard of another root", parts)
 	}
 	if parts.Owner != nil || parts.Route != nil || parts.Built != nil || parts.Renewal != nil {

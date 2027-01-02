@@ -7,7 +7,11 @@ import (
 )
 
 // found is what one lookup answered.
-type found struct{ status, stage, reason string }
+type found struct {
+	status string
+	stage  string
+	reason string
+}
 
 // Lookup is that of the log, under the path authority of one caller, which
 // authorize answers; nil grants nothing. It asks nobody for authority once

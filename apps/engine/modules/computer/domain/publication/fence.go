@@ -5,9 +5,11 @@ import "math"
 
 // Fence belongs to one root. The root serializes every transition under F.
 type Fence struct {
-	Revision                       uint64
-	Active, Exhausted, Withdrawing bool
-	withdrawingAt                  uint64
+	Revision      uint64
+	Active        bool
+	Exhausted     bool
+	Withdrawing   bool
+	withdrawingAt uint64
 }
 
 // Withdraw deactivates even an exhausted fence. Revisions never wrap.

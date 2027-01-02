@@ -3,15 +3,15 @@ package effect
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 // The receipt is that of the stop.
-func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (none capability.HandoffStopped, err error) {
+func (c *Capability) Stop(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect) (none capabilityport.HandoffStopped, err error) {
 	_, went, err := c.change(ctx, by, effect, nil, c.stop)
 	if err != nil {
 		return none, err
@@ -38,7 +38,10 @@ func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effec
 	if err != nil || c.d.Access.Disclose(ctx, by, grant) != nil {
 		return none, domain.ErrUnknown
 	}
-	return capability.HandoffStopped{Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
+	return capabilityport.HandoffStopped{
+		Ended:   stopped.Receipt.Lifecycle.Terminal(),
+		Receipt: stop.Receipt,
+	}, nil
 }
 
 // stop admits a stop of a turn that is known and runs. A message or an earlier
@@ -46,7 +49,7 @@ func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effec
 // run: once this stop is stored that one is never known, and never sent again. A
 // stop that is refused before leaves it to be learned. Without an unknown one no
 // observation is needed, for Codex itself looks at the turn.
-func (c *Capability) stop(ctx context.Context, _ task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+func (c *Capability) stop(ctx context.Context, _ task.Client, grant *capabilityport.HandoffGrant, effect *capabilityport.HandoffEffect) (none capabilityport.HandoffScope, err error) {
 	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
 	if err != nil {
 		return none, err
@@ -64,12 +67,15 @@ func (c *Capability) stop(ctx context.Context, _ task.Client, grant *capability.
 		return none, domain.ErrUnavailable
 	}
 	effect.Expected, effect.Replaces = found.Task.Reference(), found.Pending
-	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission().Binding.Current()}, nil
+	return capabilityport.HandoffScope{
+		Grant: grant,
+		Turn:  found.Task.Admission().Binding.Current(),
+	}, nil
 }
 
 // A read-only slot sees the journal. Only a controller holding the turnstile
 // may settle a pending operation or refresh a running turn.
-func (c *Capability) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, bool, error) {
+func (c *Capability) latest(ctx context.Context, grant *capabilityport.HandoffGrant, taskID string) (*repoport.Snapshot, bool, error) {
 	var release func()
 	if grant.Control {
 		release = c.d.Lifetime.TryHold(ctx)

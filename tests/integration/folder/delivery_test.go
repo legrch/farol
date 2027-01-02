@@ -16,19 +16,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -47,7 +47,10 @@ func startingFile(t *testing.T, name string) []byte {
 	raw, err := os.ReadFile("../../fixtures/folder-cases.json")
 	must(t, err)
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	must(t, json.Unmarshal(raw, &table))
 	for _, one := range table.Cases {
@@ -84,72 +87,147 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(config, "config.json"), startingFile(t, "ready"), 0o600))
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	saved := settingscap.New(settingscap.Deps{BuildID: buildID, Documents: file, NewID: func() string { return liveEdit }})
+	saved := settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: file,
+		NewID:     func() string { return liveEdit },
+	})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	slots := saved.Deliveries(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})
+	slots := saved.Deliveries(settings.Scope{
+		ProfileID: liveProfile,
+		OwnerID:   "owner-desktop",
+	})
 	before, err := slots.Load(ctx)
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation
 
 	identity := func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{ProfileID: liveProfile, BackendGeneration: "backend", OwnerID: "owner-desktop", ComputerID: computer}
+		return authority.PublicationIdentity{
+			ProfileID:         liveProfile,
+			BackendGeneration: "backend",
+			OwnerID:           "owner-desktop",
+			ComputerID:        computer,
+		}
 	}
-	held, err := access.Create(state, access.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, access.Clock{})
+	held, err := accessrepo.Create(state, accessrepo.Binding{
+		ProfileID:  liveProfile,
+		OwnerID:    "owner-desktop",
+		ComputerID: computer,
+	}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claim.New(claim.Deps{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
-		Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        new(sync.Mutex),
+		Revoked:     func() bool { return false },
+		Valid:       envelope.ValidID,
+		Unavailable: workspace.Unavailable,
+	})
 	must(t, err)
 	c := func(operation string) error {
-		_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
+		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 		return err
 	}
-	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
-		State: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Deps{
+		Effects:    &sync.Mutex{},
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return c, nil
 		},
-		Store: access.NewPublication(func() access.Held { return held }), Codec: connector.Digest{},
-		Identity: identity, Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
-		Native: func() bool { return true }})
+		Store:              accessrepo.NewPublication(func() accessrepo.Held { return held }),
+		Codec:              connectorclient.Digest{},
+		Identity:           identity,
+		Clock:              func() clock.Clock { return accessrepo.Clock{} },
+		Timers:             systemclock.System{},
+		NewID:              envelope.NewID,
+		Unavailable:        workspace.Unavailable,
+		PublicationUnknown: publication.Unknown,
+		Native:             func() bool { return true },
+	})
 	must(t, err)
 
 	var found syscall.Stat_t
 	must(t, syscall.Stat(journal, &found))
-	records, err := mutationrepo.New(ctx, mutationrepo.Root{Path: journal, Device: uint64(found.Dev), Inode: found.Ino, OwnerUID: uint32(os.Geteuid())})
+	records, err := mutationrepo.New(ctx, mutationrepo.Root{
+		Path:     journal,
+		Device:   uint64(found.Dev),
+		Inode:    found.Ino,
+		OwnerUID: uint32(os.Geteuid()),
+	})
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
-	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
+	writer, err := filesystemclient.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
-	mutations, err := container.WriteOwner(mutation.Deps{ID: mutation.RootOf(&struct{ int }{}), Identity: identity,
+	mutations, err := container.WriteOwner(mutationcap.Deps{
+		ID: mutationcap.RootOf(&struct {
+			int
+		}{}),
+		Identity: identity,
 		Renew: func(ctx context.Context) error {
 			return root.Refresh(ctx)
 		},
-		Authority: root.Approval, Clock: func() clock.Clock { return nil }, Fallback: access.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, c, claims)
+		Authority: root.Approval,
+		Clock:     func() clock.Clock { return nil },
+		Fallback:  accessrepo.Clock{},
+		Writes: capabilityport.MutationOwners{
+			Repository: records,
+			Native:     writer,
+			Digester:   filesystemclient.Digester{},
+		},
+	}, c, claims)
 	must(t, err)
 
 	fence, revision, err := root.Deactivate(ctx, "withdraw")
 	must(t, err)
 	must(t, syscall.Stat(work, &found))
-	approval := authority.Approval{OwnerID: "owner-desktop", ComputerID: computer, Generation: generation,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: liveWorkspace, Root: work, Access: authority.WriteAccess,
-			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
-		Capabilities: []authority.Capability{authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli())}
+	approval := authority.Approval{
+		OwnerID:    "owner-desktop",
+		ComputerID: computer,
+		Generation: generation,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: liveWorkspace,
+			Root:        work,
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(found.Dev),
+				Inode:  fmt.Sprint(found.Ino),
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()),
+	}
 	_, err = root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: fmt.Sprint(before.Revision), Renewable: true}, nil
+		return &publication.Prepared{
+			Approval:         approval,
+			Fence:            fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision),
+			SettingsRevision: fmt.Sprint(before.Revision),
+			Renewable:        true,
+		}, nil
 	})
 	must(t, err)
 
 	edits, err := mutations.Delivery(slots)
 	must(t, err)
 
-	pending := delivery.Pending{Backend: delivery.Backend, OperationID: liveEdit, ProfileID: liveProfile, WorkspaceID: liveWorkspace, RelativePath: "note.md", ComputerGeneration: generation, BeforeSHA256: strings.Repeat("a", 64), SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
-	_, err = slots.CompareAndSet(ctx, delivery.Change{Expected: before, Next: &pending})
+	pending := delivery.Pending{
+		Backend:            delivery.Backend,
+		OperationID:        liveEdit,
+		ProfileID:          liveProfile,
+		WorkspaceID:        liveWorkspace,
+		RelativePath:       "note.md",
+		ComputerGeneration: generation,
+		BeforeSHA256:       strings.Repeat("a", 64),
+		SubmittedAt:        "2026-10-04T00:00:00.123456789Z",
+	}
+	_, err = slots.CompareAndSet(ctx, delivery.Change{
+		Expected: before,
+		Next:     &pending,
+	})
 	must(t, err)
 	offered, err := edits.Observe(ctx, pending)
 	must(t, err)

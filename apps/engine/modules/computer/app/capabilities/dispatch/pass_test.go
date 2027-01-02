@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestOutcomesAreClassified(t *testing.T) {
-	answers := func(status, code string) func(context.Context, capability.ToolAttempt) *document.Object {
-		return func(context.Context, capability.ToolAttempt) *document.Object { return said(status, code) }
+	answers := func(status, code string) func(context.Context, capabilityport.ToolAttempt) *document.Object {
+		return func(context.Context, capabilityport.ToolAttempt) *document.Object { return said(status, code) }
 	}
 	for _, c := range []struct {
 		name       string
@@ -19,11 +19,23 @@ func TestOutcomesAreClassified(t *testing.T) {
 		unresolved bool
 	}{
 		{"ok", work{effect: true}, "ok ", false},
-		{"refused", work{effect: true, run: answers("refused", "no")}, "refused no", false},
-		{"unavailable", work{effect: true, run: answers("unavailable", "away")}, "unavailable away", false},
-		{"unknown", work{effect: true, run: answers("unknown", "lost")}, "unknown lost", true},
+		{"refused", work{
+			effect: true,
+			run:    answers("refused", "no"),
+		}, "refused no", false},
+		{"unavailable", work{
+			effect: true,
+			run:    answers("unavailable", "away"),
+		}, "unavailable away", false},
+		{"unknown", work{
+			effect: true,
+			run:    answers("unknown", "lost"),
+		}, "unknown lost", true},
 		{"an unknown read", work{run: answers("unknown", "lost")}, "unknown lost", false},
-		{"a panic", work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object { panic("secret") }}, "unknown " + codeHandler, true},
+		{"a panic", work{
+			effect: true,
+			run:    func(context.Context, capabilityport.ToolAttempt) *document.Object { panic("secret") },
+		}, "unknown " + codeHandler, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			session, e, _ := started(t)
@@ -40,22 +52,28 @@ func TestOutcomesAreClassified(t *testing.T) {
 
 func TestACancellationBeforeTheWorkRefusesItAndAfterLeavesItUnknown(t *testing.T) {
 	session, e, _ := started(t)
-	never := &work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object {
-		t.Error("a cancelled call ran")
-		return said("ok", "")
-	}}
-	if got := pass(session, e, never, (*Call).Cancel); got != "refused "+capability.CodeUnstarted {
+	never := &work{
+		effect: true,
+		run: func(context.Context, capabilityport.ToolAttempt) *document.Object {
+			t.Error("a cancelled call ran")
+			return said("ok", "")
+		},
+	}
+	if got := pass(session, e, never, (*Call).Cancel); got != "refused "+capabilityport.CodeUnstarted {
 		t.Fatal(got)
 	}
 	var running *Call
-	w := &work{effect: true, run: func(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
-		running.Cancel()
-		<-attempt.Over
-		if ctx.Err() != nil {
-			t.Error("the work was cancelled with its client")
-		}
-		return said("ok", "")
-	}}
+	w := &work{
+		effect: true,
+		run: func(ctx context.Context, attempt capabilityport.ToolAttempt) *document.Object {
+			running.Cancel()
+			<-attempt.Over
+			if ctx.Err() != nil {
+				t.Error("the work was cancelled with its client")
+			}
+			return said("ok", "")
+		},
+	}
 	if got := pass(session, e, w, func(call *Call) { running = call }); got != "unknown "+codeAborted || !running.Cancelled() {
 		t.Fatal(got)
 	}

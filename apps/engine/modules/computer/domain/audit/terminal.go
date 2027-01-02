@@ -11,11 +11,13 @@ const entryBytes = 12 * 1024
 // Fact is how one process ended, as its owner observed it.
 type Fact struct {
 	// Client started the process, which the log may hold beside a try of the other.
-	Client                          identity.Client
-	OperationID, BuildID, RuntimeID string
-	ExitCode                        *uint32
-	ExitSignal                      uint32
-	Facts                           Facts
+	Client      identity.Client
+	OperationID string
+	BuildID     string
+	RuntimeID   string
+	ExitCode    *uint32
+	ExitSignal  uint32
+	Facts       Facts
 	// Details is nil where the owner gave none; Damaged marks a block it gave
 	// that the log cannot read.
 	Details *Details
@@ -25,19 +27,43 @@ type Fact struct {
 // TerminalFact is one end as the log takes it. Excerpts the log cannot read are
 // marked damaged, which refuses the whole fact.
 func TerminalFact(end process.TerminalAudit, found process.AuditDetails, available bool) Fact {
-	fact := Fact{Client: end.Client, OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
-		Facts: Facts{Mode: end.Mode, RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
-			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}
+	fact := Fact{
+		Client:      end.Client,
+		OperationID: end.OperationID,
+		BuildID:     end.BuildID,
+		RuntimeID:   end.RuntimeID,
+		ExitSignal:  uint32(end.ExitSignal),
+		Facts: Facts{
+			Mode:              end.Mode,
+			RootWaited:        end.RootWaited,
+			OutputDrained:     end.OutputDrained,
+			GroupCleanup:      string(end.GroupCleanup),
+			DescendantCleanup: string(end.DescendantCleanup),
+			TimedOut:          end.TimedOut,
+			AuthorityLost:     end.AuthorityLost,
+		},
+	}
 	if end.ExitCode != nil {
 		code := uint32(*end.ExitCode)
 		fact.ExitCode = &code
 	}
 	details := found
 	if !available {
-		unavailable := process.AuditExcerpt{State: "unavailable", Reason: "filter_unavailable"}
-		details = process.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
+		unavailable := process.AuditExcerpt{
+			State:  "unavailable",
+			Reason: "filter_unavailable",
+		}
+		details = process.AuditDetails{
+			Command: unavailable,
+			Stdout:  unavailable,
+			Stderr:  unavailable,
+		}
 	}
-	read, ok := ParseDetails(Marshal(Details{Command: excerptOf(details.Command), Stdout: excerptOf(details.Stdout), Stderr: excerptOf(details.Stderr)}))
+	read, ok := ParseDetails(Marshal(Details{
+		Command: excerptOf(details.Command),
+		Stdout:  excerptOf(details.Stdout),
+		Stderr:  excerptOf(details.Stderr),
+	}))
 	if !ok {
 		fact.Damaged = true
 		return fact
@@ -73,11 +99,19 @@ func Admissible(reference Reference, fact Fact) bool {
 }
 
 // Process names one process across the builds and runtimes of the log.
-type Process struct{ BuildID, RuntimeID, OperationID string }
+type Process struct {
+	BuildID     string
+	RuntimeID   string
+	OperationID string
+}
 
 // Named is the process a reference or a fact is about.
 func Named(buildID, runtimeID, operationID string) Process {
-	return Process{BuildID: buildID, RuntimeID: runtimeID, OperationID: operationID}
+	return Process{
+		BuildID:     buildID,
+		RuntimeID:   runtimeID,
+		OperationID: operationID,
+	}
 }
 
 // About reports that a stored entry belongs to the process of fact.
@@ -92,9 +126,15 @@ func About(entry Entry, fact Fact) bool {
 // Ended is how the process of fact ended.
 func Ended(fact Fact) Exit {
 	if fact.ExitCode != nil {
-		return Exit{Kind: "code", Value: int64(*fact.ExitCode)}
+		return Exit{
+			Kind:  "code",
+			Value: int64(*fact.ExitCode),
+		}
 	}
-	return Exit{Kind: "signal", Value: int64(fact.ExitSignal)}
+	return Exit{
+		Kind:  "signal",
+		Value: int64(fact.ExitSignal),
+	}
 }
 
 // Repeat compares a stored observation with a new one of the same process: the
@@ -114,17 +154,36 @@ func Terminal(id string, at int64, source Source, reference Reference, fact Fact
 	}
 	reference.Binding = "accepted"
 	exit, facts := Ended(fact), fact.Facts
-	entry := Entry{ID: id, At: at, Source: string(source), Kind: "computer.process.terminal", Outcome: "done",
-		Execution: &Execution{Schema: "farol.operation/2", OperationRef: &reference, Exit: &exit, ExecutionFacts: &facts, AuditDetails: fact.Details}}
+	entry := Entry{
+		ID:      id,
+		At:      at,
+		Source:  string(source),
+		Kind:    "computer.process.terminal",
+		Outcome: "done",
+		Execution: &Execution{
+			Schema:         "farol.operation/2",
+			OperationRef:   &reference,
+			Exit:           &exit,
+			ExecutionFacts: &facts,
+			AuditDetails:   fact.Details,
+		},
+	}
 	if len(Line(entry)) > entryBytes && fact.Details != nil {
 		reason := "entry_limit"
 		withheld := func(value Excerpt) Excerpt {
 			if value.State == "filtered" || value.State == "filtered-truncated" {
-				return Excerpt{State: "withheld", Reason: &reason}
+				return Excerpt{
+					State:  "withheld",
+					Reason: &reason,
+				}
 			}
 			return value
 		}
-		entry.AuditDetails = &Details{Command: withheld(fact.Details.Command), Stdout: withheld(fact.Details.Stdout), Stderr: withheld(fact.Details.Stderr)}
+		entry.AuditDetails = &Details{
+			Command: withheld(fact.Details.Command),
+			Stdout:  withheld(fact.Details.Stdout),
+			Stderr:  withheld(fact.Details.Stderr),
+		}
 	}
 	return entry, len(Line(entry)) <= entryBytes
 }

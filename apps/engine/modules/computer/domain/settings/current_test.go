@@ -134,7 +134,8 @@ func TestStatingNoHistoryIsAChangeOfThePublishedApproval(t *testing.T) {
 	unstated := d.With("computer.workspaces", []any{folder.Without("gitHistoryApproved")})
 	stated := d.With("computer.workspaces", []any{folder.With("gitHistoryApproved", false)})
 	for name, row := range map[string]struct {
-		a, b *document.Object
+		a    *document.Object
+		b    *document.Object
 		same bool
 	}{
 		"itself":        {d, d, true},
@@ -201,7 +202,8 @@ func TestCoversCountsWhatTaskIsGiven(t *testing.T) {
 	// these stays the same.
 	plain := d.With("computer.commands", "none")
 	for name, row := range map[string]struct {
-		a, b *document.Object
+		a    *document.Object
+		b    *document.Object
 		want bool
 	}{
 		"the same":                {d, d, true},

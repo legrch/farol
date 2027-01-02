@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/clock"
@@ -22,7 +22,7 @@ import (
 var background = context.Background()
 
 // own takes the ownership for a test, which gives it up when it ends.
-func own(t *testing.T, r *Repo) repo.Owned {
+func own(t *testing.T, r *Repo) repoport.Owned {
 	t.Helper()
 	held, busy, err := r.Own(background)
 	if err != nil || busy {
@@ -33,13 +33,17 @@ func own(t *testing.T, r *Repo) repo.Owned {
 }
 
 // save and load are one call of a new owner, as most tests of one operation need.
-func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
+func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time, hold repoport.Hold) error {
 	held, _, err := r.Own(ctx)
 	if err != nil {
 		return unsaved(err)
 	}
 	defer held.Close()
-	return held.Save(ctx, repo.RegistrySaveParams{State: state, At: at, Hold: hold})
+	return held.Save(ctx, repoport.RegistrySaveParams{
+		State: state,
+		At:    at,
+		Hold:  hold,
+	})
 }
 
 func load(r *Repo, ctx context.Context) (conversation.Stored, bool, error) {
@@ -86,7 +90,9 @@ func content(t *testing.T, path string) []byte {
 // at is the time a canonical file is dated.
 func at(t *testing.T, canonical []byte) time.Time {
 	t.Helper()
-	var document struct{ UpdatedAt string }
+	var document struct {
+		UpdatedAt string
+	}
 	if err := json.Unmarshal(canonical, &document); err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +104,15 @@ func at(t *testing.T, canonical []byte) time.Time {
 }
 
 type verdict struct {
-	Name, Base64 string
-	Text         *string
-	PadTo        int
-	Restore      string
-	Store        struct{ Canonical, Refused *string }
+	Name    string
+	Base64  string
+	Text    *string
+	PadTo   int
+	Restore string
+	Store   struct {
+		Canonical *string
+		Refused   *string
+	}
 }
 
 func corpus(t *testing.T) []verdict {
@@ -111,7 +121,9 @@ func corpus(t *testing.T) []verdict {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var read struct{ Cases []verdict }
+	var read struct {
+		Cases []verdict
+	}
 	if err := json.Unmarshal(data, &read); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +162,7 @@ func TestTheSharedCorpus(t *testing.T) {
 			place(t, target, input)
 			state, found, err := load(r, background)
 			if c.Store.Refused != nil {
-				if !errors.Is(err, repo.ErrRegistryCorrupt) || found || len(state.Tasks) != 0 {
+				if !errors.Is(err, repoport.ErrRegistryCorrupt) || found || len(state.Tasks) != 0 {
 					t.Fatalf("%v %v %+v", found, err, state)
 				}
 				if !bytes.Equal(content(t, target), input) {
@@ -198,31 +210,71 @@ var stored = time.Date(2026, 9, 18, 16, 0, 0, 0, time.UTC)
 
 // Go values, not a decoded file, give the bytes TypeScript wrote.
 func TestWritesWhatTypeScriptWrites(t *testing.T) {
-	bare := conversation.Tab{ID: "task-a", SessionID: "session-a", TurnID: "turn-a", Label: "Task", Lifecycle: conversation.Idle}
+	bare := conversation.Tab{
+		ID:        "task-a",
+		SessionID: "session-a",
+		TurnID:    "turn-a",
+		Label:     "Task",
+		Lifecycle: conversation.Idle,
+	}
 	bare.Agent.Presence, bare.Context.Presence = conversation.Cleared, conversation.Cleared
-	absent := conversation.Tab{ID: "task-b", SessionID: "session-b", TurnID: "turn-b", Label: "Task", Lifecycle: conversation.Idle}
+	absent := conversation.Tab{
+		ID:        "task-b",
+		SessionID: "session-b",
+		TurnID:    "turn-b",
+		Label:     "Task",
+		Lifecycle: conversation.Idle,
+	}
 	pinned := conversation.Tab{
-		ID: "task-a", SessionID: "session-a", TurnID: "turn-a", Label: "Pinned Codex task 1",
-		RequestedModel: "Account default", ObservedModel: "Observed model",
-		RequestedMode: "Account default", ObservedMode: "Observed mode",
-		HasComputer: true, Pinned: true, Lifecycle: conversation.TabCompleted,
+		ID:             "task-a",
+		SessionID:      "session-a",
+		TurnID:         "turn-a",
+		Label:          "Pinned Codex task 1",
+		RequestedModel: "Account default",
+		ObservedModel:  "Observed model",
+		RequestedMode:  "Account default",
+		ObservedMode:   "Observed mode",
+		HasComputer:    true,
+		Pinned:         true,
+		Lifecycle:      conversation.TabCompleted,
 		Agent: conversation.AgentSummary{
-			Presence: conversation.Reported, Binding: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-			Phase: conversation.AgentCompleted, WorkspaceID: "workspace-a", Delivery: conversation.DeliveryAcknowledged,
-			Enforcement: conversation.EnforcementVerified, ResultAvailable: true, Observation: conversation.ObservationUnavailable,
+			Presence:        conversation.Reported,
+			Binding:         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			Phase:           conversation.AgentCompleted,
+			WorkspaceID:     "workspace-a",
+			Delivery:        conversation.DeliveryAcknowledged,
+			Enforcement:     conversation.EnforcementVerified,
+			ResultAvailable: true,
+			Observation:     conversation.ObservationUnavailable,
 		},
 		Context: conversation.ContextSummary{
-			Presence: conversation.Reported, Epoch: 3, Phase: session.HostContextConfirmed, Source: session.RetainedAgent, Code: "CONTEXT_CODE",
+			Presence: conversation.Reported,
+			Epoch:    3,
+			Phase:    session.HostContextConfirmed,
+			Source:   session.RetainedAgent,
+			Code:     "CONTEXT_CODE",
 		},
 		ConversationURL: "https://chatgpt.com/c/0123",
 	}
 	unresolved := conversation.Tab{
-		ID: "task-b", SessionID: "session-b", TurnID: "turn-b", Label: "ChatGPT task 2", Lifecycle: conversation.Unknown,
+		ID:        "task-b",
+		SessionID: "session-b",
+		TurnID:    "turn-b",
+		Label:     "ChatGPT task 2",
+		Lifecycle: conversation.Unknown,
 		Agent: conversation.AgentSummary{
-			Presence: conversation.Reported, Phase: conversation.AgentUnknown, WorkspaceID: "workspace-a",
-			Delivery: conversation.DeliveryPending, Enforcement: conversation.EnforcementNone,
+			Presence:    conversation.Reported,
+			Phase:       conversation.AgentUnknown,
+			WorkspaceID: "workspace-a",
+			Delivery:    conversation.DeliveryPending,
+			Enforcement: conversation.EnforcementNone,
 		},
-		Context: conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active, Source: session.CanonicalHistory},
+		Context: conversation.ContextSummary{
+			Presence: conversation.Reported,
+			Epoch:    1,
+			Phase:    session.Active,
+			Source:   session.CanonicalHistory,
+		},
 	}
 	for name, state := range map[string]conversation.Stored{
 		"empty":    {},
@@ -268,9 +320,10 @@ func TestConstructionAndAbsence(t *testing.T) {
 // locking is a folder whose lock answers as told.
 type locking struct {
 	folder
-	asked, closed *int
-	busy          int
-	err           error
+	asked  *int
+	closed *int
+	busy   int
+	err    error
 }
 
 func (l locking) lock() (bool, error) {
@@ -312,7 +365,11 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	if other, busy, err := second.Own(background); other != nil || !busy || err != nil {
 		t.Fatal(other, busy, err)
 	}
-	must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
+	must(t, held.Save(background, repoport.RegistrySaveParams{
+		State: state(1),
+		At:    stored,
+		Hold:  nil,
+	}))
 	must(t, held.Close())
 	must(t, held.Close())
 	next := own(t, second)
@@ -321,11 +378,18 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 		t.Fatal(got, found, err)
 	}
 	// The former owner can do nothing any more.
-	if _, _, err := held.Load(background); !errors.Is(err, errClosed) || !errors.Is(err, repo.ErrRegistryUnreadable) {
+	if _, _, err := held.Load(background); !errors.Is(err, errClosed) || !errors.Is(err, repoport.ErrRegistryUnreadable) {
 		t.Fatal(err)
 	}
-	check(t, held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: nil}), notSaved)
-	check(t, held.Confirm(background, repo.ConfirmParams{Next: state(1), Previous: nil}), unsure)
+	check(t, held.Save(background, repoport.RegistrySaveParams{
+		State: state(2),
+		At:    stored,
+		Hold:  nil,
+	}), notSaved)
+	check(t, held.Confirm(background, repoport.ConfirmParams{
+		Next:     state(1),
+		Previous: nil,
+	}), unsure)
 	if !bytes.Equal(content(t, target), written(t, 1)) {
 		t.Fatal("changed after close")
 	}
@@ -358,18 +422,32 @@ func TestABusyDirectoryIsAskedAFewTimes(t *testing.T) {
 // A directory that was moved away, or replaced, keeps its lock and its file:
 // writing there would be lost, so nothing is written anywhere.
 func TestAnOwnerWhoseDirectoryIsNoLongerNamedSavesNothing(t *testing.T) {
-	for name, replaced := range map[string]bool{"moved away": false, "replaced": true} {
+	for name, replaced := range map[string]bool{
+		"moved away": false,
+		"replaced":   true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			r, target := profile(t)
 			held := own(t, r)
-			must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
+			must(t, held.Save(background, repoport.RegistrySaveParams{
+				State: state(1),
+				At:    stored,
+				Hold:  nil,
+			}))
 			directory := filepath.Dir(target)
 			must(t, os.Rename(directory, directory+".moved"))
 			if replaced {
 				must(t, os.Mkdir(directory, 0o700))
 			}
-			check(t, held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: nil}), notSaved)
-			check(t, held.Confirm(background, repo.ConfirmParams{Next: state(1), Previous: nil}), unsure)
+			check(t, held.Save(background, repoport.RegistrySaveParams{
+				State: state(2),
+				At:    stored,
+				Hold:  nil,
+			}), notSaved)
+			check(t, held.Confirm(background, repoport.ConfirmParams{
+				Next:     state(1),
+				Previous: nil,
+			}), unsure)
 			if _, _, err := held.Load(background); err == nil {
 				t.Fatal("read from a directory nobody names")
 			}

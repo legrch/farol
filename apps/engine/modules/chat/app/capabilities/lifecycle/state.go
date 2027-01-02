@@ -35,13 +35,18 @@ func (c *liveConversation) withConversation(ctx context.Context, inspect func(co
 		return err
 	}
 	if err := inspect(conversation.State{
-		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
-		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution),
-		HasResult:            view.HasResult,
-		Unsent:               view.Unsent(),
-		DeliveryAcknowledged: view.DeliveryAcknowledged, LifecycleSettled: view.LifecycleSettled,
-		Released:    h.releasedRevision != 0,
-		FollowReady: !s.frozen && c.root != nil && c.followable() && followSettled(h, view),
+		Binding:                h.fixed,
+		ProviderConversationID: c.providerID,
+		Requested:              h.target.Selection,
+		Prepared:               view.Bound && h.releasedRevision == 0,
+		Phase:                  string(view.Phase),
+		Evidence:               h.verification.Evidence(h.target.Selection, h.target.Resolution),
+		HasResult:              view.HasResult,
+		Unsent:                 view.Unsent(),
+		DeliveryAcknowledged:   view.DeliveryAcknowledged,
+		LifecycleSettled:       view.LifecycleSettled,
+		Released:               h.releasedRevision != 0,
+		FollowReady:            !s.frozen && c.root != nil && c.followable() && followSettled(h, view),
 	}); err != nil {
 		return err
 	}

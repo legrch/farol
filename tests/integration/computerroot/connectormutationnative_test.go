@@ -37,12 +37,23 @@ func (p *nativeMutationPeer) call(t *testing.T, method, operation string, body a
 	if err != nil {
 		t.Fatal(err)
 	}
-	bound := wire.Context{ProfileId: p.opened.Endpoint.Binding.ProfileId, BackendGeneration: p.opened.Endpoint.Binding.BackendGeneration}
-	params := wire.Call{Context: &bound, Body: raw}
+	bound := wire.Context{
+		ProfileId:         p.opened.Endpoint.Binding.ProfileId,
+		BackendGeneration: p.opened.Endpoint.Binding.BackendGeneration,
+	}
+	params := wire.Call{
+		Context: &bound,
+		Body:    raw,
+	}
 	if operation != "" {
 		params.OperationId = &operation
 	}
-	writeNativeMutationJSON(t, p.stream, wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: params})
+	writeNativeMutationJSON(t, p.stream, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params:  params,
+	})
 	raw, err = ipc.ReadFrame(p.stream)
 	var reply wire.Response
 	if err != nil || wire.Validate("Response", raw) != nil || json.Unmarshal(raw, &reply) != nil || reply.Result == nil || reply.Result.RequestId != id || reply.Result.Context != bound || (reply.Result.OperationId == nil) != (operation == "") || operation != "" && *reply.Result.OperationId != operation {

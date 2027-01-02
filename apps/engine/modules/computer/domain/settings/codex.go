@@ -34,7 +34,11 @@ func RecordedOf(f domain.CodexFailure) Change {
 
 // Proof is what a check says of one part of a Task source: the digests that prove
 // it, or the code of why it is not proven.
-type Proof struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
+type Proof struct {
+	Code             string
+	BaseSchemaSHA256 string
+	SchemaSHA256     string
+}
 
 // Supported reports a proof.
 func (p Proof) Supported() bool {
@@ -43,7 +47,11 @@ func (p Proof) Supported() bool {
 
 // Capabilities are what every Codex that passes the check has.
 type Capabilities struct {
-	DynamicTools, CorrelatedToolCalls, DescendantObservation, CollabObservation, Compaction bool
+	DynamicTools          bool
+	CorrelatedToolCalls   bool
+	DescendantObservation bool
+	CollabObservation     bool
+	Compaction            bool
 }
 
 const (
@@ -81,8 +89,15 @@ func HostOf(checked Checked, build string) (Host, error) {
 		!controls.Message.over(messageKind, checked) || !controls.Interrupt.over(interruptKind, checked) {
 		return Host{}, domain.ErrCodexContradiction
 	}
-	return Host{ExecutablePath: checked.ExecutablePath, ExecutableSHA256: checked.ExecutableSHA256, Version: checked.Version,
-		Protocol: checked.Protocol, SchemaSHA256: checked.SchemaSHA256, BuildID: build, TaskSource: read.At("taskSource")}, nil
+	return Host{
+		ExecutablePath:   checked.ExecutablePath,
+		ExecutableSHA256: checked.ExecutableSHA256,
+		Version:          checked.Version,
+		Protocol:         checked.Protocol,
+		SchemaSHA256:     checked.SchemaSHA256,
+		BuildID:          build,
+		TaskSource:       read.At("taskSource"),
+	}, nil
 }
 
 // over reports a proof of that kind over the proven handoff, or none.
@@ -95,8 +110,9 @@ func (c *Control) over(kind string, checked Checked) bool {
 // the hosts and when it was saved, which moves also where the same one is chosen
 // again.
 type SavedCodex struct {
-	Path, VerifiedAt string
-	Generation       uint64
+	Path       string
+	VerifiedAt string
+	Generation uint64
 }
 
 // SavedCodexOf is that of d; its Path is empty where none is saved.
@@ -104,8 +120,11 @@ func SavedCodexOf(d *document.Object) SavedCodex {
 	if d == nil {
 		return SavedCodex{}
 	}
-	return SavedCodex{Path: d.Text("nativeHosts.codex.executablePath"), VerifiedAt: d.Text("nativeHosts.codex.verifiedAt"),
-		Generation: d.Count("nativeHosts.generation")}
+	return SavedCodex{
+		Path:       d.Text("nativeHosts.codex.executablePath"),
+		VerifiedAt: d.Text("nativeHosts.codex.verifiedAt"),
+		Generation: d.Count("nativeHosts.generation"),
+	}
 }
 
 // StillOf makes change only over a document that has saved, and refuses it with

@@ -44,8 +44,18 @@ func (fx *fixture) adds(t *testing.T, name string) wire.ComputerAuthorityChange 
 	device, inode := identity(t, folder)
 	access, root, label := "write", folder, name
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
+		Add: &wire.ComputerAuthorityAdd{
+			Access: &access,
+			Picked: &wire.FolderPicked{
+				Answer: "chosen",
+				Root:   &root,
+				Label:  &label,
+				Identity: &wire.FolderRootIdentity{
+					Device: strconv.FormatUint(device, 10),
+					Inode:  strconv.FormatUint(inode, 10),
+				},
+			},
+		}}
 }
 
 // writer is one live writer of the Access Store and the lifecycle files.
@@ -91,7 +101,10 @@ var writers = []writer{
 		e, client := connected(t, fx)
 		return e, client, func() (*peer, string) {
 			until := soon(answerBound)
-			return e.peer, e.start("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop")
+			return e.peer, e.start("computer.connector.stop", wire.ComputerConnectorStop{
+				Kind:           "owner",
+				DeadlineMillis: &until,
+			}, "stop")
 		}
 	}},
 	{"owner Start", func(t *testing.T, fx *fixture) (*engine, tunnel, func() (*peer, string)) {

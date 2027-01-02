@@ -45,5 +45,11 @@ func New(d Deps) (*Capability, error) {
 	if d.Gate == nil || d.Revoked == nil || d.Valid == nil || d.Unavailable == nil {
 		return nil, errDependencies
 	}
-	return &Capability{gate: d.Gate, revoked: d.Revoked, valid: d.Valid, unavailable: d.Unavailable, claimed: fence.New()}, nil
+	return &Capability{
+		gate:        d.Gate,
+		revoked:     d.Revoked,
+		valid:       d.Valid,
+		unavailable: d.Unavailable,
+		claimed:     fence.New(),
+	}, nil
 }

@@ -44,9 +44,15 @@ func TestADiagnosticsFileIsClosed(t *testing.T) {
 
 func TestAStartWithItsObservationIsDropped(t *testing.T) {
 	at := func(id string, when int64, life, phase string) Entry {
-		e := Entry{ID: id, At: when}
+		e := Entry{
+			ID: id,
+			At: when,
+		}
 		if life != "" {
-			e.Lifecycle = &Lifecycle{ID: life, Phase: phase}
+			e.Lifecycle = &Lifecycle{
+				ID:    life,
+				Phase: phase,
+			}
 		}
 		return e
 	}
@@ -67,8 +73,9 @@ func TestATailIsCompletedOnlyByAReReadOfTheSameFragment(t *testing.T) {
 		t.Fatal(offset, length, ok)
 	}
 	for _, c := range []struct {
-		read        []byte
-		size, after int64
+		read  []byte
+		size  int64
+		after int64
 	}{{read, 12, 12}, {read, 12, Kept.SegmentBytes + Slack + 1}, {nil, 0, 4}, {[]byte("x\n"), 2, 4}} {
 		if _, _, ok := Growing(c.read, c.size, c.after, Kept); ok {
 			t.Errorf("%+v grew", c)
@@ -81,7 +88,12 @@ func TestATailIsCompletedOnlyByAReReadOfTheSameFragment(t *testing.T) {
 	for name, c := range map[string]struct {
 		tail   []byte
 		length int64
-	}{"short read": {full, int64(len(full)) + 1}, "no newline": {fragment, 4}, "another fragment": {[]byte("{\"c\":2}\n"), 8}, "ends before": {[]byte("{\n"), 2}} {
+	}{
+		"short read":       {full, int64(len(full)) + 1},
+		"no newline":       {fragment, 4},
+		"another fragment": {[]byte("{\"c\":2}\n"), 8},
+		"ends before":      {[]byte("{\n"), 2},
+	} {
 		if _, ok := Completed(c.tail, fragment, c.length); ok {
 			t.Errorf("%s completed", name)
 		}
@@ -97,7 +109,13 @@ func held(revision string, entries ...string) Held {
 }
 
 func TestWrittenKeepsTheBytesOfARowThatReadsAsBefore(t *testing.T) {
-	first, second := Entry{ID: "a", At: 1}, Entry{ID: "b", At: 2}
+	first, second := Entry{
+		ID: "a",
+		At: 1,
+	}, Entry{
+		ID: "b",
+		At: 2,
+	}
 	last := Held{Rows: []Entry{first, second}}
 	last.Entries = Written(last.Rows, Held{})
 	changed := second
@@ -158,7 +176,15 @@ func TestAPageIsCutAtItsRoomAndCarriesOn(t *testing.T) {
 	if len(first.Entries) != 1 || first.Next != "r:1:" || sent([]byte("<\u2028")) != 13 {
 		t.Fatal(len(first.Entries), first.Next, sent([]byte("<\u2028")))
 	}
-	for cursor, want := range map[string]int{"r:1:": 1, "r:2:": 1, "r:0:": 0, "r:3:": 0, "r:x:": 0, "s:1:": 0, "r:1:q": 0} {
+	for cursor, want := range map[string]int{
+		"r:1:":  1,
+		"r:2:":  1,
+		"r:0:":  0,
+		"r:3:":  0,
+		"r:x:":  0,
+		"s:1:":  0,
+		"r:1:q": 0,
+	} {
 		page, ok := Further([]Held{read}, cursor)
 		if ok != (want > 0) || ok && len(page.Entries) < want {
 			t.Error(cursor, ok)

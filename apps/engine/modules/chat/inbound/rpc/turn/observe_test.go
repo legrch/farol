@@ -38,7 +38,10 @@ func TestAnUnknownSendIsUnknownToEveryProgress(t *testing.T) {
 	f, h := wired(t)
 	f.records.fail = "send-settled"
 	for _, operation := range []string{"first", "again"} {
-		out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: soon()})
+		out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{
+			HandleId:       h.HandleId,
+			DeadlineMillis: soon(),
+		})
 		if out != nil || err == nil {
 			t.Fatal(out, err)
 		}
@@ -64,7 +67,10 @@ func TestAnUnusableDeadlineRefusesOnlyTheLook(t *testing.T) {
 	for _, deadline := range []string{"1", far} {
 		f, h := wired(t)
 		ask := func(handle string) *envelope.Outcome {
-			out, err := f.call(t, "chat.conversation.observe", "late", wire.ChatAction{HandleId: handle, DeadlineMillis: deadline})
+			out, err := f.call(t, "chat.conversation.observe", "late", wire.ChatAction{
+				HandleId:       handle,
+				DeadlineMillis: deadline,
+			})
 			if err != nil || out == nil {
 				t.Fatal(deadline, out, err)
 			}
@@ -125,7 +131,10 @@ func TestAnUnsentObservationAnswersNothingNew(t *testing.T) {
 	f, read := wired(t)
 	send(t, f, read)
 	f.physical.unsent = true
-	out, err := f.call(t, "chat.conversation.observe", "unsent", wire.ChatAction{HandleId: read.HandleId, DeadlineMillis: soon()})
+	out, err := f.call(t, "chat.conversation.observe", "unsent", wire.ChatAction{
+		HandleId:       read.HandleId,
+		DeadlineMillis: soon(),
+	})
 	// The answer goes on: the caller asks again and the turn is as it was.
 	decoded[wire.Empty](t, out, err)
 	if string(out.Data) != `{}` || f.physical.observes != 0 {

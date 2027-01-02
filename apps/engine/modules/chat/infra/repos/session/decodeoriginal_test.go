@@ -20,9 +20,12 @@ func looseOriginal(value any) session.Original {
 	f := members(value)
 	history, _ := f["history"].([]any)
 	return session.Original{
-		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
-		Source: session.Source(str(f["source"])), SourceBoundary: str(f["sourceBoundary"]),
-		Variant: session.Variant(str(f["variant"])), History: history,
+		OperationID:    str(f["operationId"]),
+		Binding:        looseBinding(f["binding"]),
+		Source:         session.Source(str(f["source"])),
+		SourceBoundary: str(f["sourceBoundary"]),
+		Variant:        session.Variant(str(f["variant"])),
+		History:        history,
 	}
 }
 

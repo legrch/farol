@@ -10,15 +10,20 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 )
 
 // Greet makes the handshake of this build.
-func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
-	none := client.EngineIdentity{}
-	response, err := e.call(ctx, "core.handshake", "", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: e.buildID, ProfileId: unstated})
+func (e *engine) Greet(ctx context.Context) (clientport.EngineIdentity, error) {
+	none := clientport.EngineIdentity{}
+	response, err := e.call(ctx, "core.handshake", "", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       e.buildID,
+		ProfileId:     unstated,
+	})
 	if err != nil {
 		return none, err
 	}
@@ -34,11 +39,17 @@ func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
 	if response.Result == nil || response.Result.Status != "ok" || wire.Validate("Identity", response.Result.Data) != nil ||
 		json.Unmarshal(response.Result.Data, &identity) != nil || identity.BuildId != e.buildID ||
 		identity.ProtocolMajor != wire.ProtocolMajor || identity.ProtocolMinor != wire.ProtocolMinor ||
-		response.Result.Context != (wire.Context{ProfileId: identity.ProfileId, BackendGeneration: identity.BackendGeneration}) {
+		response.Result.Context != (wire.Context{
+			ProfileId:         identity.ProfileId,
+			BackendGeneration: identity.BackendGeneration,
+		}) {
 		return none, failure.New(failure.Refused, codeAnswer)
 	}
 	e.context = &response.Result.Context
-	return client.EngineIdentity{ProfileID: identity.ProfileId, BuildID: identity.BuildId}, nil
+	return clientport.EngineIdentity{
+		ProfileID: identity.ProfileId,
+		BuildID:   identity.BuildId,
+	}, nil
 }
 
 // Prepare makes, once each, the requests that the desktop's launch makes before
@@ -64,16 +75,27 @@ func (e *engine) Prepare(ctx context.Context) error {
 	return nil
 }
 
-func (e *engine) Tell(ctx context.Context, facts client.HostFacts) error {
+func (e *engine) Tell(ctx context.Context, facts clientport.HostFacts) error {
 	e.told++
-	resources := wire.ComputerDesktopResources{Executable: e.command.Path, Directory: filepath.Dir(e.command.Path),
-		Home: &facts.Home, Temp: &e.temp}
+	resources := wire.ComputerDesktopResources{
+		Executable: e.command.Path,
+		Directory:  filepath.Dir(e.command.Path),
+		Home:       &facts.Home,
+		Temp:       &e.temp,
+	}
 	if named := facts.Tunnel; named != nil {
-		resources.Client = &wire.ComputerTunnelExecutable{Path: named.Path, Sha256: named.SHA256}
+		resources.Client = &wire.ComputerTunnelExecutable{
+			Path:   named.Path,
+			Sha256: named.SHA256,
+		}
 	}
 	var answer wire.ComputerDesktopFactsResponse
-	if err := e.ask(ctx, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.told),
-		Quit: facts.Quitting, Fresh: true, Resources: &resources}, "ComputerDesktopFactsResponse", &answer); err != nil {
+	if err := e.ask(ctx, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{
+		Counter:   strconv.Itoa(e.told),
+		Quit:      facts.Quitting,
+		Fresh:     true,
+		Resources: &resources,
+	}, "ComputerDesktopFactsResponse", &answer); err != nil {
 		return err
 	}
 	if !answer.Applied {
@@ -97,7 +119,10 @@ func (e *engine) Connect(ctx context.Context) error {
 func (e *engine) Disconnect(ctx context.Context, until time.Time) error {
 	deadline := strconv.FormatInt(until.UnixMilli(), 10)
 	var answer wire.ComputerConnectorStopped
-	if err := e.ask(ctx, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &deadline}, "ComputerConnectorStopped", &answer); err != nil {
+	if err := e.ask(ctx, "computer.connector.stop", wire.ComputerConnectorStop{
+		Kind:           "quit",
+		DeadlineMillis: &deadline,
+	}, "ComputerConnectorStopped", &answer); err != nil {
 		return err
 	}
 	return ended(answer.Status, answer.Code)
@@ -109,7 +134,10 @@ func (e *engine) Flush(ctx context.Context) error {
 	closing := true
 	// The log names a writer by the time it began and a random ID.
 	writer := pad(time.Now().UnixMilli()) + "-" + e.nonce
-	_, err := e.done(ctx, "operation.log.flush", "", wire.OperationLogFlushRequest{Writer: writer, Closing: &closing})
+	_, err := e.done(ctx, "operation.log.flush", "", wire.OperationLogFlushRequest{
+		Writer:  writer,
+		Closing: &closing,
+	})
 	return err
 }
 

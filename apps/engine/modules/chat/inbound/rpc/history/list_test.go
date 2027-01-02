@@ -3,7 +3,11 @@ package history
 import "testing"
 
 func TestListRejectsEffectsAndRequestSelectedAuthority(t *testing.T) {
-	for _, tc := range []struct{ name, body, operation string }{
+	for _, tc := range []struct {
+		name      string
+		body      string
+		operation string
+	}{
 		{"effect", `{"offset":0}`, "effect"},
 		{"offset above the bound", `{"offset":1025}`, ""},
 		{"negative offset", `{"offset":-1}`, ""},

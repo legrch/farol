@@ -4,7 +4,10 @@ import "context"
 
 // StopConnectorBinding names the connector an original Stop closes.
 type StopConnectorBinding struct {
-	BuildID, BackendGeneration, RuntimeID, ConnectorGeneration string
+	BuildID             string
+	BackendGeneration   string
+	RuntimeID           string
+	ConnectorGeneration string
 }
 
 // StopConnectorEvidence is the current Go endpoint owner. It retains the

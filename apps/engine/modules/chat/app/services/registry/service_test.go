@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -31,7 +31,10 @@ type disk struct {
 	owning func() (bool, error)
 	// saves, loads, confirms and closes count the calls; nothing else may touch
 	// the disk.
-	saves, loads, confirms, closes int
+	saves    int
+	loads    int
+	confirms int
+	closes   int
 	// next, if set, answers the next save instead of writing.
 	next func(conversation.Stored) error
 	// after, if set, is what every later read sees.
@@ -45,11 +48,11 @@ type disk struct {
 }
 
 var (
-	_ repo.Registry = (*disk)(nil)
-	_ repo.Owned    = (*ownership)(nil)
+	_ repoport.Registry = (*disk)(nil)
+	_ repoport.Owned    = (*ownership)(nil)
 )
 
-func (d *disk) Own(context.Context) (repo.Owned, bool, error) {
+func (d *disk) Own(context.Context) (repoport.Owned, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.owning != nil {
@@ -72,7 +75,7 @@ type ownership struct {
 // read is what can be read; the disk's lock is held.
 func (o *ownership) read() (conversation.Stored, bool, error) {
 	if o.closed {
-		return conversation.Stored{}, false, repo.ErrRegistryUnreadable
+		return conversation.Stored{}, false, repoport.ErrRegistryUnreadable
 	}
 	if o.d.after != nil {
 		return o.d.after()
@@ -87,7 +90,7 @@ func (o *ownership) Load(context.Context) (conversation.Stored, bool, error) {
 	return o.read()
 }
 
-func (o *ownership) Save(_ context.Context, p repo.RegistrySaveParams) error {
+func (o *ownership) Save(_ context.Context, p repoport.RegistrySaveParams) error {
 	d := o.d
 	d.mu.Lock()
 	d.saves++
@@ -95,14 +98,14 @@ func (o *ownership) Save(_ context.Context, p repo.RegistrySaveParams) error {
 	d.next = nil
 	d.mu.Unlock()
 	if closed {
-		return repo.ErrRegistryUnsaved
+		return repoport.ErrRegistryUnsaved
 	}
 	if during != nil {
 		during()
 	}
 	if p.Hold != nil {
 		if err := p.Hold.Verify(); err != nil {
-			return errors.Join(repo.ErrRegistryUnsaved, err)
+			return errors.Join(repoport.ErrRegistryUnsaved, err)
 		}
 	}
 	if next != nil {
@@ -110,31 +113,31 @@ func (o *ownership) Save(_ context.Context, p repo.RegistrySaveParams) error {
 	}
 	d.put(p.State)
 	if unsynced {
-		return repo.ErrRegistryUnknown
+		return repoport.ErrRegistryUnknown
 	}
 	return nil
 }
 
-func (o *ownership) Confirm(ctx context.Context, p repo.ConfirmParams) error {
+func (o *ownership) Confirm(ctx context.Context, p repoport.ConfirmParams) error {
 	o.d.mu.Lock()
 	defer o.d.mu.Unlock()
 	o.d.confirms++
 	if ctx.Err() != nil {
-		return repo.ErrRegistryUnknown
+		return repoport.ErrRegistryUnknown
 	}
 	got, found, err := o.read()
 	switch {
 	case err != nil:
-		return errors.Join(repo.ErrRegistryUnknown, err)
+		return errors.Join(repoport.ErrRegistryUnknown, err)
 	case found && same(got, p.Next):
 		if o.d.unsynced {
-			return repo.ErrRegistryUnknown
+			return repoport.ErrRegistryUnknown
 		}
 		return nil
 	case !found && p.Previous == nil, found && p.Previous != nil && same(got, *p.Previous):
-		return repo.ErrRegistryUnsaved
+		return repoport.ErrRegistryUnsaved
 	}
-	return repo.ErrRegistryUnknown
+	return repoport.ErrRegistryUnknown
 }
 
 func (o *ownership) Close() error {
@@ -170,16 +173,18 @@ type leases struct {
 	mu    sync.Mutex
 	taken bool
 	// count is how many holds were given.
-	count             int
-	busy, lost        bool
-	failure, released error
+	count    int
+	busy     bool
+	lost     bool
+	failure  error
+	released error
 	// acquiring runs before every acquisition.
 	acquiring func()
 }
 
-var _ client.Lease = (*leases)(nil)
+var _ clientport.Lease = (*leases)(nil)
 
-func (l *leases) Acquire(context.Context) (client.Hold, bool, error) {
+func (l *leases) Acquire(context.Context) (clientport.Hold, bool, error) {
 	if l.acquiring != nil {
 		l.acquiring()
 	}
@@ -202,13 +207,15 @@ func (l *leases) holding() bool {
 	return l.taken
 }
 
-type hold struct{ l *leases }
+type hold struct {
+	l *leases
+}
 
 func (h hold) Verify() error {
 	h.l.mu.Lock()
 	defer h.l.mu.Unlock()
 	if h.l.lost || !h.l.taken {
-		return client.ErrLeaseLost
+		return clientport.ErrLeaseLost
 	}
 	return nil
 }
@@ -240,7 +247,9 @@ func (c *counter) New() (string, error) {
 	return "id-" + strconv.Itoa(c.made), nil
 }
 
-type lines struct{ all []string }
+type lines struct {
+	all []string
+}
 
 func (l *lines) Println(values ...any) {
 	for _, value := range values {
@@ -261,15 +270,26 @@ type world struct {
 // fresh is a service that was not opened yet.
 func fresh(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, disk: &disk{}, lease: &leases{}, ids: &counter{}, log: &lines{}}
+	w := &world{
+		t:     t,
+		disk:  &disk{},
+		lease: &leases{},
+		ids:   &counter{},
+		log:   &lines{},
+	}
 	w.s = New(w.parts())
 	return w
 }
 
 func (w *world) parts() Deps {
 	return Deps{
-		Repository: w.disk, Lease: w.lease, Now: fixed{}.Now, NewID: w.ids.New, Log: w.log,
-		Gate: &sync.Mutex{}, Ready: func(context.Context) bool { return true },
+		Repository: w.disk,
+		Lease:      w.lease,
+		Now:        fixed{}.Now,
+		NewID:      w.ids.New,
+		Log:        w.log,
+		Gate:       &sync.Mutex{},
+		Ready:      func(context.Context) bool { return true },
 	}
 }
 
@@ -316,16 +336,26 @@ func (w *world) admit() string {
 func (w *world) run(id string) {
 	w.t.Helper()
 	activity := conversation.ActivityRunning
-	must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Activity: &activity}))
+	must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{
+		ID:       id,
+		TurnID:   w.turnOf(id),
+		Activity: &activity,
+	}))
 }
 
 func (w *world) ticket(id string) string {
 	w.t.Helper()
-	return must[*CancelResult](w.t)(w.s.Cancel(background, CancelCommand{ID: id, TurnID: w.turnOf(id)})).Ticket
+	return must[*CancelResult](w.t)(w.s.Cancel(background, CancelCommand{
+		ID:     id,
+		TurnID: w.turnOf(id),
+	})).Ticket
 }
 
 func (w *world) cancelled(ticket string, result turn.CancelResult) error {
-	_, err := w.s.Cancelled(background, CancelledCommand{Ticket: ticket, Result: result})
+	_, err := w.s.Cancelled(background, CancelledCommand{
+		Ticket: ticket,
+		Result: result,
+	})
 	return err
 }
 
@@ -359,24 +389,42 @@ func TestNothingIsTouchedOrAnsweredBeforeOpen(t *testing.T) {
 		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
 		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
 		"cancel": func() error {
-			_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t")})
+			_, err := w.s.Cancel(background, CancelCommand{
+				ID:     "t",
+				TurnID: w.turnOf("t"),
+			})
 			return err
 		},
 		"cancelled": func() error { return w.cancelled("ticket", turn.CancelConfirmed) },
 		"window": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Opened: &on})
+			_, err := w.s.Observe(background, ObserveCommand{
+				ID:     "t",
+				TurnID: w.turnOf("t"),
+				Opened: &on,
+			})
 			return err
 		},
 		"context": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Context: &conversation.ContextSummary{}})
+			_, err := w.s.Observe(background, ObserveCommand{
+				ID:      "t",
+				TurnID:  w.turnOf("t"),
+				Context: &conversation.ContextSummary{},
+			})
 			return err
 		},
 		"edit": func() error {
-			_, err := w.s.Edit(background, EditCommand{ID: "t", TurnID: w.turnOf("t"), Label: &label})
+			_, err := w.s.Edit(background, EditCommand{
+				ID:     "t",
+				TurnID: w.turnOf("t"),
+				Label:  &label,
+			})
 			return err
 		},
 		"close": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: "t", TurnID: w.turnOf("t")})
+			_, err := w.s.Remove(background, RemoveCommand{
+				ID:     "t",
+				TurnID: w.turnOf("t"),
+			})
 			return err
 		},
 		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
@@ -395,7 +443,11 @@ func TestEveryAnswerCarriesTheStoredAddress(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
 	url := "https://chatgpt.com/c/1"
-	seen := must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Conversation: &url}))
+	seen := must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{
+		ID:           id,
+		TurnID:       w.turnOf(id),
+		Conversation: &url,
+	}))
 	if seen.Task == nil || seen.Task.ConversationURL != url || w.task(id).ConversationURL != url ||
 		w.disk.held().Tasks[0].ConversationURL != url {
 		t.Fatalf("%+v", seen)
@@ -425,14 +477,14 @@ func TestTheRefusalsKeepTheirCodesAndCertainty(t *testing.T) {
 type contexts struct {
 	asked   [][]string
 	loaded  []bool
-	found   capability.ContextRecovery
+	found   capabilityport.ContextRecovery
 	err     error
 	deleted []string
 	// during runs inside a recovery.
 	during func(context.Context)
 }
 
-func (c *contexts) Recover(ctx context.Context, tasks []string, loaded bool) (capability.ContextRecovery, error) {
+func (c *contexts) Recover(ctx context.Context, tasks []string, loaded bool) (capabilityport.ContextRecovery, error) {
 	c.asked, c.loaded = append(c.asked, slices.Clone(tasks)), append(c.loaded, loaded)
 	if c.during != nil {
 		c.during(ctx)
@@ -462,8 +514,8 @@ func keeping(t *testing.T, tasks int) (*world, *contexts) {
 }
 
 var (
-	unsaved = errors.Join(repo.ErrRegistryUnsaved, errors.New("disk"))
-	unknown = errors.Join(repo.ErrRegistryUnknown, errors.New("disk"))
+	unsaved = errors.Join(repoport.ErrRegistryUnsaved, errors.New("disk"))
+	unknown = errors.Join(repoport.ErrRegistryUnknown, errors.New("disk"))
 )
 
 // kind is one change that writes: the state it needs, and the change.
@@ -497,10 +549,18 @@ func kinds() []kind {
 	}
 	failed, label, on, url := false, "label", true, "https://chatgpt.com/c/1"
 	shown := conversation.ActivityUnknown
-	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
+	summary := conversation.ContextSummary{
+		Presence: conversation.Reported,
+		Epoch:    1,
+		Phase:    session.Active,
+	}
 	reported := func(w *world) {
 		idle(w)
-		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))
+		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{
+			ID:      id,
+			TurnID:  w.turnOf(id),
+			Context: &summary,
+		}))
 	}
 	ticket := ""
 	return []kind{
@@ -520,7 +580,10 @@ func kinds() []kind {
 		{"rename", idle, edit(EditCommand{Label: &label})},
 		{"pin", idle, edit(EditCommand{Pinned: &on})},
 		{"close", idle, func(w *world) error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
+			_, err := w.s.Remove(background, RemoveCommand{
+				ID:     id,
+				TurnID: w.turnOf(id),
+			})
 			return err
 		}},
 	}
@@ -541,7 +604,7 @@ type answer struct {
 func answers() []answer {
 	other := func() (conversation.Stored, bool, error) { return conversation.Stored{Revision: 1000}, true, nil }
 	unreadable := func() (conversation.Stored, bool, error) {
-		return conversation.Stored{}, false, repo.ErrRegistryCorrupt
+		return conversation.Stored{}, false, repoport.ErrRegistryCorrupt
 	}
 	return []answer{
 		{name: "saved", written: true},
@@ -550,16 +613,28 @@ func answers() []answer {
 		{name: "unknown, reads back old", save: unknown, want: ErrUnavailable},
 		{name: "unknown, reads back other", save: unknown, reading: other, want: errUnconfirmed, fenced: true},
 		{name: "unknown, unreadable", save: unknown, reading: unreadable, want: errUnconfirmed, fenced: true},
-		{name: "unclassified, reads back other", save: errors.New("disk"), reading: other, want: errUnconfirmed, fenced: true},
+		{
+			name:    "unclassified, reads back other",
+			save:    errors.New("disk"),
+			reading: other,
+			want:    errUnconfirmed,
+			fenced:  true,
+		},
 		{name: "both, reads back new", save: errors.Join(unsaved, unknown), written: true},
 	}
 }
 
 func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 	// A file that was there cannot be absent without the save being unknown.
-	gone := answer{name: "unknown, file gone", save: unknown, reading: func() (conversation.Stored, bool, error) {
-		return conversation.Stored{}, false, nil
-	}, want: errUnconfirmed, fenced: true}
+	gone := answer{
+		name: "unknown, file gone",
+		save: unknown,
+		reading: func() (conversation.Stored, bool, error) {
+			return conversation.Stored{}, false, nil
+		},
+		want:   errUnconfirmed,
+		fenced: true,
+	}
 	for _, change := range kinds() {
 		for _, say := range append(answers(), gone) {
 			if say.name == gone.name && change.name == "admit" {
@@ -589,7 +664,7 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 					refused(t, err, say.want)
 				}
 				asked := 0
-				if errors.Is(say.save, repo.ErrRegistryUnknown) || say.save != nil && !errors.Is(say.save, repo.ErrRegistryUnsaved) {
+				if errors.Is(say.save, repoport.ErrRegistryUnknown) || say.save != nil && !errors.Is(say.save, repoport.ErrRegistryUnsaved) {
 					asked = 1
 				}
 				if w.disk.confirms != confirms+asked {
@@ -613,7 +688,10 @@ func TestEverySaveAnswerForEveryKindOfChange(t *testing.T) {
 				if say.fenced {
 					saves := w.disk.saves
 					refused(t, change.make(w), ErrUnavailable)
-					_, err := w.s.Cancel(background, CancelCommand{ID: "t", TurnID: w.turnOf("t")})
+					_, err := w.s.Cancel(background, CancelCommand{
+						ID:     "t",
+						TurnID: w.turnOf("t"),
+					})
 					refused(t, err, ErrUnavailable)
 					_, err = w.s.Admit(background, AdmitCommand{})
 					refused(t, err, ErrUnavailable)
@@ -668,7 +746,10 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	if after := w.read(); after.Revision != before.Revision || len(after.Tasks) != 1 || len(w.disk.held().Tasks) != 2 {
 		t.Fatalf("%+v %+v", after, w.disk.held())
 	}
-	_, err = w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
+	_, err = w.s.Remove(background, RemoveCommand{
+		ID:     id,
+		TurnID: w.turnOf(id),
+	})
 	refused(t, err, ErrUnavailable)
 	_, err = w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)

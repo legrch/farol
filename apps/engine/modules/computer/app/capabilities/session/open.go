@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -50,7 +50,7 @@ func (e *limited) Error() string {
 func (e *limited) Unwrap() error { return e.cause }
 
 // Code is the code of the refusal, which its cause does not have.
-func (e *limited) Code() string { return capability.CodeStartLimit }
+func (e *limited) Code() string { return capabilityport.CodeStartLimit }
 
 func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, published *bool) (connector.Opened, error) {
 	if s.policy == nil {
@@ -73,7 +73,10 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 		return connector.Opened{}, s.unavailable()
 	}
 	if !s.openAttemptAvailable() {
-		return connector.Opened{}, &limited{Until: s.reopens(), cause: s.unavailable()}
+		return connector.Opened{}, &limited{
+			Until: s.reopens(),
+			cause: s.unavailable(),
+		}
 	}
 	if s.home.Composition().Foreign {
 		return connector.Opened{}, s.unavailable()
@@ -139,8 +142,15 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		return connector.Opened{}, s.unavailable()
 	}
 	id := s.home.Identity()
-	host := connector.Host{Client: s.client, ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
-		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
+	host := connector.Host{
+		Client:              s.client,
+		ProfileID:           id.ProfileID,
+		BackendGeneration:   id.BackendGeneration,
+		BuildID:             id.BuildID,
+		RuntimeID:           cmd.RuntimeID,
+		ConnectorGeneration: generation,
+		LaunchDigest:        cmd.LaunchDigest,
+	}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
 	ids := make([]string, 5)
 	for i := range ids {
@@ -151,10 +161,28 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	composition := s.home.Composition()
 	policy, ownership := s.policy(approval, composition.Write, composition.Shell)
-	launch := capability.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
-		Admission: authority.Admission{Identity: authority.Identity{OwnerID: approval.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1},
-			AuthorityID: ids[2], ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: policy},
-		Participant: authority.ParticipantAdmission{ParticipantID: ids[3], Role: authority.Main, MutationOwnership: ownership}}
+	launch := capabilityport.ConnectorLaunch{
+		Host:            host,
+		Approval:        approval,
+		TurnCorrelation: ids[4],
+		Admission: authority.Admission{
+			Identity: authority.Identity{
+				OwnerID:   approval.OwnerID,
+				SessionID: ids[0],
+				TaskID:    ids[1],
+				TaskEpoch: 1,
+			},
+			AuthorityID:        ids[2],
+			ComputerID:         approval.ComputerID,
+			ComputerGeneration: approval.Generation,
+			Policy:             policy,
+		},
+		Participant: authority.ParticipantAdmission{
+			ParticipantID:     ids[3],
+			Role:              authority.Main,
+			MutationOwnership: ownership,
+		},
+	}
 	resume, err := s.selectRetained(ctx, cmd, &launch)
 	if err != nil {
 		guard.Close()
@@ -175,8 +203,14 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		s.closed = nil
 	}
 	// Retain the slot before the first possible publication.
-	slot := s.install(slotSpec[A]{Guard: guard, Host: host, Publication: cmd.Publication, Owner: owner, Attachment: attachment,
-		ParticipantID: launch.Participant.ParticipantID})
+	slot := s.install(slotSpec[A]{
+		Guard:         guard,
+		Host:          host,
+		Publication:   cmd.Publication,
+		Owner:         owner,
+		Attachment:    attachment,
+		ParticipantID: launch.Participant.ParticipantID,
+	})
 	*published = true
 	var prior *background
 	if resume {
@@ -205,7 +239,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *closedSlot[A], slot *Slot[A], owner capability.ConnectorParticipant, launch capability.ConnectorLaunch, reason domain.NativeRefusalReason, prior *background) (connector.Opened, error) {
+func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *closedSlot[A], slot *Slot[A], owner capabilityport.ConnectorParticipant, launch capabilityport.ConnectorLaunch, reason domain.NativeRefusalReason, prior *background) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err
@@ -217,8 +251,13 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, err
 	}
 	host := slot.host
-	binding := identity.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID,
-		ConnectorGeneration: cmd.ConnectorGeneration}
+	binding := identity.Binding{
+		BuildID:             host.BuildID,
+		ProfileID:           host.ProfileID,
+		BackendGeneration:   host.BackendGeneration,
+		RuntimeID:           host.RuntimeID,
+		ConnectorGeneration: cmd.ConnectorGeneration,
+	}
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		return connector.Opened{}, err
 	}
@@ -233,8 +272,15 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, s.unavailable()
 	}
 	slot.opened.Endpoint, slot.opened.AdmissionOperationID = endpoint, cmd.OperationID
-	slot.opened.Execution = identity.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
-		TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}
+	slot.opened.Execution = identity.Execution{
+		OwnerID:       launch.Approval.OwnerID,
+		SessionID:     launch.Admission.SessionID,
+		TaskID:        launch.Admission.TaskID,
+		TaskEpoch:     "1",
+		ParticipantID: launch.Participant.ParticipantID,
+		TurnID:        launch.TurnCorrelation,
+		Generation:    "1",
+	}
 	if launch.Approval.Commands == authority.WorkspaceCommands && launch.Admission.Policy.Commands == authority.NoCommands {
 		word := string(domain.ParseNativeRefusalReason(string(reason)))
 		slot.opened.ShellRefusal = &word
@@ -274,8 +320,15 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, err
 	}
 	slot.startupUncertain = false
-	slot.participant = &participant{Client: slot.host.Client, background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
-		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()}
+	slot.participant = &participant{
+		Client:      slot.host.Client,
+		background:  background,
+		Generation:  cmd.ConnectorGeneration,
+		Publication: slot.publication,
+		Admission:   launch.Admission,
+		Identity:    launch.Participant,
+		Seal:        ceiling.Participant.Clone(),
+	}
 	s.parts.AttachRenewal(slot.attachment)
 	s.startRenewal(slot)
 	return slot.opened, nil

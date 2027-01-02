@@ -36,7 +36,12 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 		next <- got
 	}()
 	w.times <- time.Time{}
-	w.set(func() { w.state = connector.Process{Running: true, Runtime: "r"} })
+	w.set(func() {
+		w.state = connector.Process{
+			Running: true,
+			Runtime: "r",
+		}
+	})
 	for {
 		select {
 		case w.times <- time.Time{}:
@@ -49,7 +54,10 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 		break
 	}
 	// A session that only closed is news too.
-	bound := connector.Session{Binding: identity.Binding{RuntimeID: "r"}, Open: true}
+	bound := connector.Session{
+		Binding: identity.Binding{RuntimeID: "r"},
+		Open:    true,
+	}
 	for want, session := range []connector.Session{bound, {Binding: bound.Binding, Ended: connector.EndedByLoss}} {
 		w.set(func() { w.state.Session = session })
 		if got := watch(t, s, uint64(want)+2); got.Sequence != uint64(want)+3 || got.Session != session {
@@ -75,7 +83,11 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 }
 
 func TestOnlyTheLastJobEndsTheService(t *testing.T) {
-	s := &Capability{jobs: 2, ended: make(chan struct{}), mu: gate.New()}
+	s := &Capability{
+		jobs:  2,
+		ended: make(chan struct{}),
+		mu:    gate.New(),
+	}
 	s.leave()
 	select {
 	case <-s.ended:

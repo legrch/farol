@@ -68,9 +68,21 @@ func (s Snapshot) Unsent() bool {
 }
 
 func (t Turn) Snapshot() Snapshot {
-	return Snapshot{Identity: t.identity(), Phase: t.phase, Reserved: t.reserved,
-		Reservation: t.reservation, Bound: t.bound, Binding: t.binding, SendIntent: t.question.Sent(),
-		Accepted: t.accepted, DeltaCount: t.deltaCount, LastSequence: t.lastSequence,
-		OutstandingCallID: t.callID, HasResult: t.hasResult, Result: t.result, DeliveryAcknowledged: t.acknowledged,
-		LifecycleSettled: t.settled}
+	return Snapshot{
+		Identity:             t.identity(),
+		Phase:                t.phase,
+		Reserved:             t.reserved,
+		Reservation:          t.reservation,
+		Bound:                t.bound,
+		Binding:              t.binding,
+		SendIntent:           t.question.Sent(),
+		Accepted:             t.accepted,
+		DeltaCount:           t.deltaCount,
+		LastSequence:         t.lastSequence,
+		OutstandingCallID:    t.callID,
+		HasResult:            t.hasResult,
+		Result:               t.result,
+		DeliveryAcknowledged: t.acknowledged,
+		LifecycleSettled:     t.settled,
+	}
 }

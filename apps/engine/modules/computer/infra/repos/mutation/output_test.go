@@ -8,15 +8,16 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 	for _, test := range []struct {
-		name           string
-		stdout, stderr int
+		name   string
+		stdout int
+		stderr int
 	}{
 		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
 		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", process.MaximumOutput, 0},
@@ -54,7 +55,10 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 				v.Observation.Stderr[0] ^= 1
 			}
 			*v.Observation.ExitCode = 99
-			got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			got, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,7 +70,10 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 				got.Observation.Stderr[0] ^= 1
 			}
 			*got.Observation.ExitCode = 22
-			again, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			again, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,7 +85,10 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Independent memory lifetime proves the format only, not native reopen.
-			got, err = newRepository(m).LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			got, err = newRepository(m).LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +102,10 @@ func TestProcessTerminalSignalAndAllMetadataBinding(t *testing.T) {
 	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 9
 	v.Observation.OutputLimitReached, v.Observation.CancelRequested, v.Observation.TimedOut, v.Observation.AuthorityLost = true, true, true, true
 	publishTerminal(t, r, v)
-	got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+	got, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ChatGPT,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,12 +118,18 @@ func TestProcessTerminalSignalAndAllMetadataBinding(t *testing.T) {
 func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 	r, m, v, id, key := terminalFixture(t, []byte("out"), []byte("err"))
 	reserved := bytes.Clone(m.files[key])
-	got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+	got, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ChatGPT,
+	})
 	if err != nil || got != nil || !bytes.Equal(reserved, m.files[key]) {
 		t.Fatal("reserved became terminal")
 	}
 	delete(m.files, key)
-	got, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+	got, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ChatGPT,
+	})
 	if err != nil || got != nil {
 		t.Fatal("missing result misclassified")
 	}
@@ -166,7 +185,10 @@ func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 				ctx = cancelled
 				want = "WORKSPACE_MUTATION_CANCELLED"
 			}
-			got, err := reader.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			got, err := reader.LoadProcessTerminal(ctx, repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			code(t, err, want)
 			if got != nil || store.creates != 0 || store.replaces != 0 || reader.fenced {
 				t.Fatal("load repaired or mutated")
@@ -178,7 +200,7 @@ func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 	_, err = r.Load(context.Background(), id)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	admission, err := r.Admit(t.Context(), state)
-	if err != nil || admission.Status != repo.MutationHeld || admission.Record != nil {
+	if err != nil || admission.Status != repoport.MutationHeld || admission.Record != nil {
 		t.Fatal("the edit did not recognize the manifest", admission, err)
 	}
 	err = r.Save(context.Background(), state)
@@ -195,7 +217,10 @@ func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.
 	value.Observation.Supervisor = process.SupervisorExited
 	value.Observation.GroupCleanup, value.Observation.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 	publishTerminal(t, r, value)
-	got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+	got, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ChatGPT,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,10 +260,16 @@ func TestForeignReadSkipsMissingOutput(t *testing.T) {
 		}
 	}
 	before := m.reads
-	if result, err := r.LoadProcessTerminal(t.Context(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ClaudeLocal}); err != nil || result != nil || m.reads != before+1 {
+	if result, err := r.LoadProcessTerminal(t.Context(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ClaudeLocal,
+	}); err != nil || result != nil || m.reads != before+1 {
 		t.Error("a foreign read reached the missing chunk", result, err, m.reads-before)
 	}
-	if result, err := r.LoadProcessTerminal(t.Context(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT}); err == nil || result != nil {
+	if result, err := r.LoadProcessTerminal(t.Context(), repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   identity.ChatGPT,
+	}); err == nil || result != nil {
 		t.Fatal("the owner lost the chunk failure", result, err)
 	}
 }

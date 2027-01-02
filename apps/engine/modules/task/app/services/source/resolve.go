@@ -3,7 +3,7 @@ package source
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
@@ -74,7 +74,10 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 	if derived == nil {
 		return &ResolveResult{Status: Absent}, nil
 	}
-	result := &ResolveResult{Status: Available, Source: derived}
+	result := &ResolveResult{
+		Status: Available,
+		Source: derived,
+	}
 	if ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -85,15 +88,20 @@ func fail(code string) (*ResolveResult, error) {
 	return nil, &Failure{Code: code}
 }
 
-type Failure struct{ Code string }
+type Failure struct {
+	Code string
+}
 
 func (f *Failure) Error() string { return f.Code }
 
 // savedFacts hands the decoded facts of the source to its rules.
-func savedFacts(f client.TaskCurrentSettingsFacts) source.Saved {
+func savedFacts(f clientport.TaskCurrentSettingsFacts) source.Saved {
 	return source.Saved{
-		HostGeneration: f.NativeHosts.Generation, Route: f.NativeHosts.Route, Host: f.NativeHosts.Host,
-		ComputerGeneration: f.Computer.Generation, Workspaces: f.Computer.Workspaces,
-		Verified: f.Setup.Verified,
+		HostGeneration:     f.NativeHosts.Generation,
+		Route:              f.NativeHosts.Route,
+		Host:               f.NativeHosts.Host,
+		ComputerGeneration: f.Computer.Generation,
+		Workspaces:         f.Computer.Workspaces,
+		Verified:           f.Setup.Verified,
 	}
 }

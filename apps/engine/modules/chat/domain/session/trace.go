@@ -19,13 +19,36 @@ type Summary struct {
 // effort, so both stay null.
 func (s Summary) Receipt(boundary string) SummaryReceipt {
 	return SummaryReceipt{
-		Outcome: ReceiptCompleted, ProviderOperationID: s.ProviderOperationID,
-		SourceCursor: s.SourceCursor, Content: s.Content.Value(),
+		Outcome:             ReceiptCompleted,
+		ProviderOperationID: s.ProviderOperationID,
+		SourceCursor:        s.SourceCursor,
+		Content:             s.Content.Value(),
 		Summarizer: codec.Object{
-			{Name: "engine", Value: "current_chatgpt"}, {Name: "provider", Value: "chatgpt-web"},
-			{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
-			{Name: "providerOperationId", Value: s.ProviderOperationID},
-			{Name: "sourceBoundary", Value: boundary}, {Name: "sourceCursor", Value: s.SourceCursor},
+			{
+				Name:  "engine",
+				Value: "current_chatgpt",
+			}, {
+				Name:  "provider",
+				Value: "chatgpt-web",
+			},
+			{
+				Name:  "observedModel",
+				Value: nil,
+			}, {
+				Name:  "observedEffort",
+				Value: nil,
+			},
+			{
+				Name:  "providerOperationId",
+				Value: s.ProviderOperationID,
+			},
+			{
+				Name:  "sourceBoundary",
+				Value: boundary,
+			}, {
+				Name:  "sourceCursor",
+				Value: s.SourceCursor,
+			},
 		},
 	}
 }

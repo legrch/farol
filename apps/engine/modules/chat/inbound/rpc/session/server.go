@@ -7,22 +7,25 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/netgex/rpc"
+
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Owner is the consumer-owned view of the one fresh session.
 type Owner interface {
-	Status(context.Context, session.StatusQuery) (*session.StatusResult, error)
-	Close(context.Context, session.CloseCommand) (*session.CloseResult, error)
-	Admitted(context.Context, session.AdmittedQuery) (*session.AdmittedResult, error)
+	Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.StatusResult, error)
+	Close(context.Context, sessionsvc.CloseCommand) (*sessionsvc.CloseResult, error)
+	Admitted(context.Context, sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error)
 }
 
 // Server holds the one fresh session.
-type Server struct{ owner Owner }
+type Server struct {
+	owner Owner
+}
 
 // New returns the server over owner.
 func New(owner Owner) *Server {
@@ -48,7 +51,7 @@ func Methods(opened map[string]rpc.Method, owner Owner) map[string]envelope.Meth
 // before and after its handler. closed reports the lifetime of the backend.
 func Admitted(owner Owner, closed func() bool) func() bool {
 	return func() bool {
-		out, err := owner.Admitted(context.Background(), session.AdmittedQuery{Closed: closed()})
+		out, err := owner.Admitted(context.Background(), sessionsvc.AdmittedQuery{Closed: closed()})
 		return err == nil && out.Admitted
 	}
 }

@@ -7,38 +7,39 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/netgex/rpc"
+
+	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // owner answers both steps and records what reached it.
 type owner struct {
-	prepared     []retirement.PrepareCommand
-	acknowledged []retirement.AcknowledgeCommand
+	prepared     []retirementsvc.PrepareCommand
+	acknowledged []retirementsvc.AcknowledgeCommand
 	err          error
 	// published replaces the handoff ID of a publication.
 	published string
 }
 
-func (o *owner) Prepare(_ context.Context, cmd retirement.PrepareCommand) (*retirement.PrepareResult, error) {
+func (o *owner) Prepare(_ context.Context, cmd retirementsvc.PrepareCommand) (*retirementsvc.PrepareResult, error) {
 	o.prepared = append(o.prepared, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	out := &retirement.PrepareResult{}
+	out := &retirementsvc.PrepareResult{}
 	out.Publication.HandoffID, out.Publication.ReceiptDigest = cmp.Or(o.published, cmd.HandoffID), [32]byte{1}
 	return out, nil
 }
 
-func (o *owner) Acknowledge(_ context.Context, cmd retirement.AcknowledgeCommand) (*retirement.AcknowledgeResult, error) {
+func (o *owner) Acknowledge(_ context.Context, cmd retirementsvc.AcknowledgeCommand) (*retirementsvc.AcknowledgeResult, error) {
 	o.acknowledged = append(o.acknowledged, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &retirement.AcknowledgeResult{Digest: [32]byte{2}}, nil
+	return &retirementsvc.AcknowledgeResult{Digest: [32]byte{2}}, nil
 }
 
 var exactDigest = "01" + strings.Repeat("0", 62)
@@ -79,7 +80,10 @@ func TestACallerThatLeftDoesNotReachTheOwner(t *testing.T) {
 		"core.retirement.prepare": `{"handoffId":"handoff-1"}`,
 		"core.retirement.ack":     `{"handoffId":"handoff-1","receiptDigest":"` + exactDigest + `"}`,
 	} {
-		out, err := served(t, o)[name].Handle(gone, envelope.Request{OperationID: "operation", Body: []byte(body)})
+		out, err := served(t, o)[name].Handle(gone, envelope.Request{
+			OperationID: "operation",
+			Body:        []byte(body),
+		})
 		if err != nil || out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 			t.Fatal(name, out, err)
 		}

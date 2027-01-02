@@ -45,15 +45,37 @@ func TestRenewalOrderSkipsFoldersWithoutASelection(t *testing.T) {
 // owed is a connection Farol drained over one checked folder.
 func owed() (Launch, Restorable) {
 	tunnel, selected, reason := "tunnel", "written", drainedForVerification
-	root := &RootIdentity{Device: "1", Inode: "2"}
-	return Launch{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true}, Restorable{
+	root := &RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	return Launch{
+		Environment:      "preview",
+		BuildEnvironment: "preview",
+		PreviousRunClean: true,
+	}, Restorable{
 		ComputerReachable: snapshot.Reachable,
 		Settings: Settings{
 			Computer: Computer{Generation: 7,
-				Workspaces:   []Workspace{{WorkspaceID: selected, RootIdentity: root}},
-				Verification: &snapshot.Verification{BuildID: "new", ConfigRevision: 7, WorkspaceID: &selected}},
-			Connector: Connector{Generation: 3, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
-				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnreachable, ComputerGeneration: 7}, ConnectorGeneration: 3}},
+				Workspaces: []Workspace{{WorkspaceID: selected, RootIdentity: root}},
+				Verification: &snapshot.Verification{
+					BuildID:        "new",
+					ConfigRevision: 7,
+					WorkspaceID:    &selected,
+				}},
+			Connector: Connector{
+				Generation:   3,
+				TunnelID:     &tunnel,
+				TunnelClient: &TunnelClient{},
+				Credential:   CredentialStored,
+				Runtime: &Runtime{
+					RuntimeObservation: RuntimeObservation{
+						State:              RuntimeUnreachable,
+						ComputerGeneration: 7,
+					},
+					ConnectorGeneration: 3,
+				},
+			},
 			Connect: Readiness{Unavailable: &reason},
 		},
 	}
@@ -62,9 +84,10 @@ func owed() (Launch, Restorable) {
 func TestEveryStateOfAResume(t *testing.T) {
 	restore, keep := &Checked{Restore: true}, &Checked{}
 	for _, row := range []struct {
-		name              string
-		change            func(*Launch, *Restorable)
-		resumable, resume bool
+		name      string
+		change    func(*Launch, *Restorable)
+		resumable bool
+		resume    bool
 	}{
 		{"drained by Farol", func(*Launch, *Restorable) {}, true, true},
 		{"ready", func(_ *Launch, s *Restorable) {
@@ -131,7 +154,13 @@ func TestEveryStateOfAResume(t *testing.T) {
 func TestRenewalOrderAfterTheMarkedFoldersCheck(t *testing.T) {
 	_, saved := owed()
 	folder := func(id, build string) Workspace {
-		w := Workspace{WorkspaceID: id, RootIdentity: &RootIdentity{Device: "1", Inode: id}}
+		w := Workspace{
+			WorkspaceID: id,
+			RootIdentity: &RootIdentity{
+				Device: "1",
+				Inode:  id,
+			},
+		}
 		if build != "" {
 			w.AccessCheck = &AccessCheck{BuildID: build}
 		}
@@ -155,7 +184,10 @@ func TestRenewalOrderAfterTheMarkedFoldersCheck(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			computer.Workspaces = row.folders
-			for checked, want := range map[bool][]string{true: row.after, false: row.plain} {
+			for checked, want := range map[bool][]string{
+				true:  row.after,
+				false: row.plain,
+			} {
 				got, resume := RenewalOrder(saved.Settings, "new", checked)
 				if !resume || !slices.Equal(got, want) {
 					t.Errorf("checked %v: %v %v", checked, got, resume)
@@ -223,7 +255,11 @@ func TestSpendEndsTheAttempts(t *testing.T) {
 
 func TestOnlyAFailedCheckOrAnUnconfirmedStopIsOver(t *testing.T) {
 	for check, over := range map[FolderCheck]bool{
-		"": false, CheckingFolder: false, WaitingFolder: false, FailedFolder: true, StopUnconfirmed: true,
+		"":              false,
+		CheckingFolder:  false,
+		WaitingFolder:   false,
+		FailedFolder:    true,
+		StopUnconfirmed: true,
 	} {
 		if (Reverify{Check: check}).Over() != over {
 			t.Fatalf("%q", check)

@@ -3,7 +3,7 @@ package delivery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -39,7 +39,11 @@ func (s *owner) offer(ctx context.Context, pending delivery.Pending) (*receipt, 
 		if a.result.Publication == "durable" {
 			retention = durable
 		}
-		a.receipt = &receipt{pending: a.binding, result: *a.result.Clone(), retention: retention}
+		a.receipt = &receipt{
+			pending:   a.binding,
+			result:    *a.result.Clone(),
+			retention: retention,
+		}
 	}
 	return a.receipt, nil
 }
@@ -73,7 +77,10 @@ func (s *owner) reconcile(ctx context.Context, pending delivery.Pending) (*attem
 		s.attempts[pending.OperationID] = a
 	}
 	if a.result == nil || a.result.Phase == "prepared" {
-		out, callErr := s.outcomes.Observe(ctx, s.selection(pending), capability.EditObservation{WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath})
+		out, callErr := s.outcomes.Observe(ctx, s.selection(pending), capabilityport.EditObservation{
+			WorkspaceID:  pending.WorkspaceID,
+			RelativePath: pending.RelativePath,
+		})
 		if callErr != nil || out == nil {
 			out = pending.Unknown()
 		}

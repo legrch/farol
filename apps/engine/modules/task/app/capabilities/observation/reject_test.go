@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -13,8 +13,13 @@ import (
 
 func TestACreateOfAnotherOwnerIsNotRejected(t *testing.T) {
 	e := handofffixture.Start(t)
-	before := repo.Snapshot{Pending: "operation"}
-	before.Task = restored(t, task.Stored{Admission: admissionOf("another", "task"), ID: "task", Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: task.Unknown}})
+	before := repoport.Snapshot{Pending: "operation"}
+	before.Task = restored(t, task.Stored{
+		Admission: admissionOf("another", "task"),
+		ID:        "task",
+		Binding:   e.Grant.Selection.Binding(),
+		Run:       task.Run{Lifecycle: task.Unknown},
+	})
 	if err := e.Observation.Reject(context.Background(), before); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
@@ -25,12 +30,12 @@ func TestACreateOfAnotherOwnerIsNotRejected(t *testing.T) {
 
 // leaving is a journal whose caller goes as the rejection of a create begins.
 type leaving struct {
-	capability.ProfileJournal
+	capabilityport.ProfileJournal
 	leave    context.CancelFunc
 	rejected int
 }
 
-func (j *leaving) RejectUnstarted(ctx context.Context, before repo.Snapshot) error {
+func (j *leaving) RejectUnstarted(ctx context.Context, before repoport.Snapshot) error {
 	j.rejected++
 	j.leave()
 	if err := ctx.Err(); err != nil {
@@ -52,7 +57,10 @@ func TestARejectionThatBeganIsWrittenWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, leave := context.WithCancel(t.Context())
-	journal := &leaving{ProfileJournal: e.Records.ProfileJournal, leave: leave}
+	journal := &leaving{
+		ProfileJournal: e.Records.ProfileJournal,
+		leave:          leave,
+	}
 	e.Records.ProfileJournal = journal
 	left, gone := context.WithCancel(t.Context())
 	gone()

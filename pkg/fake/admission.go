@@ -26,7 +26,10 @@ type Admission struct {
 
 // NewAdmission returns a free Admission.
 func NewAdmission() *Admission {
-	return &Admission{slot: make(chan struct{}, 1), changed: make(chan struct{})}
+	return &Admission{
+		slot:    make(chan struct{}, 1),
+		changed: make(chan struct{}),
+	}
 }
 
 // Enter blocks until the caller holds the slot or ctx ends.

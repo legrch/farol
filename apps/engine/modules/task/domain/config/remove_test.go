@@ -9,7 +9,11 @@ import (
 )
 
 func TestRedaction(t *testing.T) {
-	for _, tc := range []struct{ name, in, want string }{
+	for _, tc := range []struct {
+		name string
+		in   string
+		want string
+	}{
 		{"inline table", "model_providers.farol = { experimental_bearer_token = \"fixture-token\" }", "model_providers.farol = { experimental_bearer_token = \"<redacted: Farol Model token>\" }"},
 		{"nested inline table", "model_providers = { farol = { experimental_bearer_token = \"fixture-token\" } }", "model_providers = { farol = { experimental_bearer_token = \"<redacted: Farol Model token>\" } }"},
 		{"dotted key", "model_providers.farol.experimental_bearer_token = \"fixture-token\"", "model_providers.farol.experimental_bearer_token = \"<redacted: Farol Model token>\""},

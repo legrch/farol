@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -23,7 +23,7 @@ var start = time.UnixMilli(1_790_000_000_000)
 
 // memory is the log in memory, with the failures a disk has.
 type memory struct {
-	repo.Audit
+	repoport.Audit
 	entries  []audit.Entry
 	counters map[string]audit.Counters
 	appends  int
@@ -47,15 +47,18 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(repo.ReadParams) audit.Read {
-	return audit.Read{Entries: slices.Clone(m.entries), Until: start.Add(audit.Day).UnixMilli()}
+func (m *memory) Read(repoport.ReadParams) audit.Read {
+	return audit.Read{
+		Entries: slices.Clone(m.entries),
+		Until:   start.Add(audit.Day).UnixMilli(),
+	}
 }
 
 func (m *memory) Mark(...string) (string, bool) { return "", false }
 
 func (m *memory) Labels() []audit.Label { return nil }
 
-func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
+func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	if m.counters == nil {
 		m.counters = map[string]audit.Counters{}
 	}
@@ -71,13 +74,21 @@ func (m *memory) NewID() string {
 	return "99999999-0000-4000-8000-" + strings.Repeat("0", 12-len(text)) + text
 }
 
-type clock struct{ now time.Time }
+type clock struct {
+	now time.Time
+}
 
 func (c *clock) Now() time.Time { return c.now }
 
 // logged is the owner of a log over store.
-func logged(store repo.Audit, now *clock) *auditcap.Capability {
-	return auditcap.New(auditcap.Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+func logged(store repoport.Audit, now *clock) *auditcap.Capability {
+	return auditcap.New(auditcap.Deps{
+		Repository: store,
+		Clock:      now,
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 }
 
 func composed(t *testing.T) (*auditcap.Capability, *memory, *clock) {
@@ -88,13 +99,18 @@ func composed(t *testing.T) (*auditcap.Capability, *memory, *clock) {
 
 // event is one event of a sender whose operation is done.
 func event() []byte {
-	return audit.Marshal(audit.Own{Source: "You", Kind: "general.update", Outcome: "done"}.Event(start))
+	return audit.Marshal(audit.Own{
+		Source:  "You",
+		Kind:    "general.update",
+		Outcome: "done",
+	}.Event(start))
 }
 
 // stuck is a log whose appends wait until released.
 type stuck struct {
 	*memory
-	entered, release chan struct{}
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (s stuck) Append(entries []audit.Entry) error {
@@ -104,13 +120,22 @@ func (s stuck) Append(entries []audit.Entry) error {
 }
 
 func sticking(store *memory) stuck {
-	return stuck{memory: store, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	return stuck{
+		memory:  store,
+		entered: make(chan struct{}, 4),
+		release: make(chan struct{}),
+	}
 }
 
 // lasting is a lifetime over service whose timers a test fires.
 func lasting(s *auditcap.Capability) (*Capability, *fake.Timers) {
 	timers := &fake.Timers{}
-	return New(context.Background(), Deps{Log: s, Timers: timers, Gate: &sync.Mutex{}, Now: func() time.Time { return start }}), timers
+	return New(context.Background(), Deps{
+		Log:    s,
+		Timers: timers,
+		Gate:   &sync.Mutex{},
+		Now:    func() time.Time { return start },
+	}), timers
 }
 
 // expire fires the nth of the timers asked for with bound, once it is.
@@ -185,7 +210,11 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 
 func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
 	timers := &fake.Timers{}
-	l := New(t.Context(), Deps{Log: auditcap.New(auditcap.Deps{Gate: &sync.Mutex{}}), Timers: timers, Gate: &sync.Mutex{}})
+	l := New(t.Context(), Deps{
+		Log:    auditcap.New(auditcap.Deps{Gate: &sync.Mutex{}}),
+		Timers: timers,
+		Gate:   &sync.Mutex{},
+	})
 	if len(timers.Durations()) != 0 {
 		t.Fatal("work without a log")
 	}
@@ -199,7 +228,12 @@ func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
 func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 	s, store, now := composed(t)
 	timers := &fake.Timers{}
-	l := New(t.Context(), Deps{Log: s, Timers: timers, Gate: &sync.Mutex{}, Stored: true})
+	l := New(t.Context(), Deps{
+		Log:    s,
+		Timers: timers,
+		Gate:   &sync.Mutex{},
+		Stored: true,
+	})
 	now.now = now.now.Add(audit.Day)
 	pruned := store.pruned
 	expire(t, timers, tick, 1)
@@ -233,7 +267,10 @@ type nothing struct{}
 
 func counted() (*calls, *fake.Timers) {
 	timers := &fake.Timers{}
-	return &calls{gate: &sync.Mutex{}, timers: timers}, timers
+	return &calls{
+		gate:   &sync.Mutex{},
+		timers: timers,
+	}, timers
 }
 
 func TestAWriteOutlivesItsCallerAndAReadDoesNot(t *testing.T) {

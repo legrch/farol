@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -19,7 +19,9 @@ type PromoteCommand struct {
 }
 
 // PromoteResult names the retained turn.
-type PromoteResult struct{ Handle intent.Handle }
+type PromoteResult struct {
+	Handle intent.Handle
+}
 
 // Promote turns the preview into its turn, once, with the resolved selection of
 // the approved account. An exact replay returns the retained turn.
@@ -145,11 +147,11 @@ func (c *preview) checkDisclosure(ctx context.Context) error {
 // known dispatch, not a positive ordinary admission reconstructed from IDs. The
 // order is Access snapshot, activation fence, account grant, exact Send; the
 // account facts are read before all of them. It takes no root gate.
-func (c *preview) authorize(ctx context.Context, send peer.IntentSend) error {
+func (c *preview) authorize(ctx context.Context, send peerport.IntentSend) error {
 	if c == nil || c.access == nil || c.activation == nil || c.issuer == nil || send == nil {
 		return errAuthorityUnavailable
 	}
-	var admitted peer.CurrentTaskAdmission = send
+	var admitted peerport.CurrentTaskAdmission = send
 	if c.account != nil {
 		var err error
 		admitted, err = c.account.Guard(ctx, send)

@@ -9,9 +9,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-type PrepareCommand struct{ HandoffID string }
+type PrepareCommand struct {
+	HandoffID string
+}
 
-type PrepareResult struct{ Publication handoff.Publication }
+type PrepareResult struct {
+	Publication handoff.Publication
+}
 
 // Prepare claims the one attempt before the first freeze step, so no failure
 // makes it available again.

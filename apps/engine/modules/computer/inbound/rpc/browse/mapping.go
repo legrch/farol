@@ -14,10 +14,20 @@ func text(held string) string {
 }
 
 func recordOf(in *computerv1.AuthorityPublication) identity.Publication {
-	return identity.Publication{Fence: in.GetFence(), StoreRevision: in.GetStoreRevision(), SettingsRevision: in.GetSettingsRevision(),
-		Generation: in.GetGeneration(), ApprovalDigest: in.GetApprovalDigest(), PublishOperationID: in.GetPublishOperationId()}
+	return identity.Publication{
+		Fence:              in.GetFence(),
+		StoreRevision:      in.GetStoreRevision(),
+		SettingsRevision:   in.GetSettingsRevision(),
+		Generation:         in.GetGeneration(),
+		ApprovalDigest:     in.GetApprovalDigest(),
+		PublishOperationID: in.GetPublishOperationId(),
+	}
 }
 
 func root(path string, held authority.RootIdentity) *computerv1.SettingsRoot {
-	return &computerv1.SettingsRoot{Path: text(path), Device: text(held.Device), Inode: text(held.Inode)}
+	return &computerv1.SettingsRoot{
+		Path:   text(path),
+		Device: text(held.Device),
+		Inode:  text(held.Inode),
+	}
 }

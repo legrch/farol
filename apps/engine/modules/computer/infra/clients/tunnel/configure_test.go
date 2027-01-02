@@ -16,19 +16,25 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // configuration is a valid one, with a key file whose content must never leave
 // it.
-func (h *harness) configuration() client.TunnelConfiguration {
+func (h *harness) configuration() clientport.TunnelConfiguration {
 	h.t.Helper()
 	key := filepath.Join(h.root, "control-plane-api-key")
 	must(h.t, os.WriteFile(key, []byte("sk-test-never-disclosed"), 0o600))
-	return client.TunnelConfiguration{
-		Executable: h.start.Executable, TunnelID: "tun_1", CredentialReference: "file:" + key,
-		MCP: client.TunnelMCP{Program: "/opt/farol", Command: "computer-mcp", LaunchContract: h.root + "/launch.json"},
+	return clientport.TunnelConfiguration{
+		Executable:          h.start.Executable,
+		TunnelID:            "tun_1",
+		CredentialReference: "file:" + key,
+		MCP: clientport.TunnelMCP{
+			Program:        "/opt/farol",
+			Command:        "computer-mcp",
+			LaunchContract: h.root + "/launch.json",
+		},
 	}
 }
 
@@ -91,29 +97,35 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	h := newHarness(t, "ready")
 	ctx := context.Background()
 	valid := h.configuration()
-	refused := func(configuration client.TunnelConfiguration, want error) {
+	refused := func(configuration clientport.TunnelConfiguration, want error) {
 		t.Helper()
 		if err := h.supervisor.Configure(ctx, configuration); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Errorf("%v: %v", want, err)
 		}
 	}
-	changed := func(change func(*client.TunnelConfiguration)) client.TunnelConfiguration {
+	changed := func(change func(*clientport.TunnelConfiguration)) clientport.TunnelConfiguration {
 		configuration := valid
 		change(&configuration)
 		return configuration
 	}
 	closed := func(context.Context) error { return errors.New("closed") }
-	refused(changed(func(c *client.TunnelConfiguration) { c.Check = closed }), errWithdrawn)
-	refused(changed(func(c *client.TunnelConfiguration) { c.Executable.Path = "client" }), errExecutableInvalid)
-	refused(changed(func(c *client.TunnelConfiguration) { c.Executable.SHA256 = strings.Repeat("0", 64) }), errSelectionStale)
-	refused(changed(func(c *client.TunnelConfiguration) { c.TunnelID = "a b" }), errTunnelID)
-	refused(changed(func(c *client.TunnelConfiguration) { c.CredentialReference = "sk-test" }), errCredentialReference)
-	refused(changed(func(c *client.TunnelConfiguration) { c.MCP.Program = "farol" }), errMCPCommand)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.Check = closed }), errWithdrawn)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.Executable.Path = "client" }), errExecutableInvalid)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.Executable.SHA256 = strings.Repeat("0", 64) }), errSelectionStale)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.TunnelID = "a b" }), errTunnelID)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.CredentialReference = "sk-test" }), errCredentialReference)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.MCP.Program = "farol" }), errMCPCommand)
 
-	for doctor, want := range map[*client.TunnelDoctor]error{
-		{Executable: h.start.Executable, Check: closed}:                                                           errWithdrawn,
-		{Executable: tunnel.Executable{Path: "client"}}:                                                           errExecutableInvalid,
-		{Executable: tunnel.Executable{Path: h.start.Executable.Path, SHA256: valid.Executable.SHA256[1:] + "0"}}: errSelectionStale,
+	for doctor, want := range map[*clientport.TunnelDoctor]error{
+		{
+			Executable: h.start.Executable,
+			Check:      closed,
+		}: errWithdrawn,
+		{Executable: tunnel.Executable{Path: "client"}}: errExecutableInvalid,
+		{Executable: tunnel.Executable{
+			Path:   h.start.Executable.Path,
+			SHA256: valid.Executable.SHA256[1:] + "0",
+		}}: errSelectionStale,
 	} {
 		if err := h.supervisor.Doctor(ctx, *doctor); !errors.Is(err, want) {
 			t.Errorf("doctor %v: %v", want, err)

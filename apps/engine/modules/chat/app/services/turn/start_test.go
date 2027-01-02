@@ -5,17 +5,37 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 func TestAStartReachesTheOwnerWhole(t *testing.T) {
-	cmd := StartCommand{OperationID: "operation", ConfirmedPrincipalKey: "principal", SessionID: "session", Prompt: "prompt", Policy: selection.TaskPolicy{}, Request: selection.ModelRequest{}, Profiles: []selection.BrowserProfile{{}}, Observation: approval.AccountObservation{PrincipalKey: "principal"}}
-	asked := capability.TurnStart{OperationID: "operation", SessionID: "session", Prompt: "prompt", Policy: cmd.Policy, Request: cmd.Request, Profiles: cmd.Profiles, Observation: cmd.Observation}
+	cmd := StartCommand{
+		OperationID:           "operation",
+		ConfirmedPrincipalKey: "principal",
+		SessionID:             "session",
+		Prompt:                "prompt",
+		Policy:                selection.TaskPolicy{},
+		Request:               selection.ModelRequest{},
+		Profiles:              []selection.BrowserProfile{{}},
+		Observation:           approval.AccountObservation{PrincipalKey: "principal"},
+	}
+	asked := capabilityport.TurnStart{
+		OperationID: "operation",
+		SessionID:   "session",
+		Prompt:      "prompt",
+		Policy:      cmd.Policy,
+		Request:     cmd.Request,
+		Profiles:    cmd.Profiles,
+		Observation: cmd.Observation,
+	}
 	passes(t, func(s *Service, ctx context.Context) (*StartResult, error) { return s.Start(ctx, cmd) },
-		[]any{"start", asked}, &StartResult{Handle: "handle", Binding: binding})
+		[]any{"start", asked}, &StartResult{
+			Handle:  "handle",
+			Binding: binding,
+		})
 }
 
 // An account that is not the confirmed one is refused before the owner is asked.
@@ -25,7 +45,10 @@ func TestAStartOfAnotherAccountReachesNoOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Start(context.Background(), StartCommand{ConfirmedPrincipalKey: "other", Observation: approval.AccountObservation{PrincipalKey: "principal"}})
+	out, err := s.Start(context.Background(), StartCommand{
+		ConfirmedPrincipalKey: "other",
+		Observation:           approval.AccountObservation{PrincipalKey: "principal"},
+	})
 	var refusal *domain.TurnRefusal
 	if out != nil || !errors.As(err, &refusal) || refusal.Code != "chat_start_invalid" || len(o.asked) != 0 {
 		t.Fatal(out, err, o.asked)

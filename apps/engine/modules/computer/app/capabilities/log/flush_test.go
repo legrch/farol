@@ -10,8 +10,9 @@ import (
 
 func TestAFlushSaysWhetherAllIsStored(t *testing.T) {
 	for name, test := range map[string]struct {
-		append, flush []reply
-		want          bool
+		append []reply
+		flush  []reply
+		want   bool
 	}{
 		"stored":          {nil, nil, true},
 		"not saved":       {nil, []reply{{status: "ok", data: `{"saved":false,"drained":true}`}}, false},

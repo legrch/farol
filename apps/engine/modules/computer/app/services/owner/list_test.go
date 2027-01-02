@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type inventory struct {
-	capability.OwnedCommands
+	capabilityport.OwnedCommands
 	err error
 }
 

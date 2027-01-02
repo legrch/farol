@@ -2,19 +2,21 @@ package container
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/netgex/rpc"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/archive"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
+	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
 	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
@@ -27,11 +29,10 @@ import (
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // ArchiveCalls is the retired replies, where this launch has their owner.
-func ArchiveCalls(archived *archive.Service) invocation.Group {
+func ArchiveCalls(archived *archivesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { archiverpc.New(archived).Register(server) },
 		Procedures: []string{
@@ -45,8 +46,11 @@ func ArchiveCalls(archived *archive.Service) invocation.Group {
 }
 
 // HistoryCalls is the history of the chats, where this launch has their owner.
-func HistoryCalls(kept *history.Service) invocation.Group {
-	transcript := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
+func HistoryCalls(kept *historysvc.Service) invocation.Group {
+	transcript := historyrpc.Mapping{
+		Binding:  turnrpc.Binding,
+		Evidence: turnrpc.Evidence,
+	}
 	return invocation.Group{
 		Register: func(server *connect.Server) { historyrpc.New(kept, transcript).Register(server) },
 		Procedures: []string{
@@ -60,7 +64,7 @@ func HistoryCalls(kept *history.Service) invocation.Group {
 }
 
 // OperationCalls is the ledger of the chat operations, where this launch has their owner.
-func OperationCalls(ledger *operation.Service) invocation.Group {
+func OperationCalls(ledger *operationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { operationrpc.New(ledger).Register(server) },
 		Procedures: []string{
@@ -75,7 +79,7 @@ func OperationCalls(ledger *operation.Service) invocation.Group {
 }
 
 // ConversationCalls is the stored chats, where this launch has their owner.
-func ConversationCalls(stored *conversation.Service) invocation.Group {
+func ConversationCalls(stored *conversationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { conversationrpc.New(stored).Register(server) },
 		Procedures: []string{
@@ -89,8 +93,11 @@ func ConversationCalls(stored *conversation.Service) invocation.Group {
 }
 
 // TaskCalls is the prepared tasks of a chat, where this launch has their owner.
-func TaskCalls(prepared *task.Service) invocation.Group {
-	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
+func TaskCalls(prepared *tasksvc.Service) invocation.Group {
+	tasks := taskrpc.Mapping{
+		Record: operationrpc.Message,
+		Saved:  conversationrpc.Message,
+	}
 	return invocation.Group{
 		Register: func(server *connect.Server) { taskrpc.New(prepared, tasks).Register(server) },
 		Procedures: []string{
@@ -108,7 +115,7 @@ func TaskCalls(prepared *task.Service) invocation.Group {
 }
 
 // RetirementCalls is the retirement of a chat, where this launch has their owner.
-func RetirementCalls(retiring *retirement.Service) invocation.Group {
+func RetirementCalls(retiring *retirementsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { retirementrpc.New(retiring).Register(server) },
 		Procedures: []string{
@@ -122,7 +129,7 @@ func RetirementCalls(retiring *retirement.Service) invocation.Group {
 }
 
 // TurnCalls is the turns, where this launch has their owner.
-func TurnCalls(running *turn.Service) invocation.Group {
+func TurnCalls(running *turnsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { turnrpc.New(running).Register(server) },
 		Procedures: []string{
@@ -142,10 +149,17 @@ func TurnCalls(running *turn.Service) invocation.Group {
 }
 
 // ReadCalls is the reads that a chat asks the owner for, where this launch has their owner.
-func ReadCalls(reading *read.Service) invocation.Group {
-	reads := readrpc.Mapping{Prepare: taskrpc.PrepareRead, Submit: taskrpc.SubmitRead, Configure: turnrpc.ConfigureRead, Started: turnrpc.Started}
+func ReadCalls(reading *readsvc.Service) invocation.Group {
+	reads := readrpc.Mapping{
+		Prepare:   taskrpc.PrepareRead,
+		Submit:    taskrpc.SubmitRead,
+		Configure: turnrpc.ConfigureRead,
+		Started:   turnrpc.Started,
+	}
 	return invocation.Group{
-		Register: func(server *connect.Server) { readrpc.New(read.Submissions{Service: reading}, reads).Register(server) },
+		Register: func(server *connect.Server) {
+			readrpc.New(readsvc.Submissions{Service: reading}, reads).Register(server)
+		},
 		Procedures: []string{
 			chatv1connect.ReadServicePrepareProcedure,
 			chatv1connect.ReadServiceApproveProcedure,
@@ -159,21 +173,21 @@ func ReadCalls(reading *read.Service) invocation.Group {
 }
 
 // BrowserCalls is the mailbox of the chat page, where this launch has their owner.
-func BrowserCalls(mailbox client.Mailbox) invocation.Group {
+func BrowserCalls(mailbox clientport.Mailbox) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { browser.New(mailbox).Register(server) },
+		Register: func(server *connect.Server) { browserrpc.New(mailbox).Register(server) },
 		Procedures: []string{
 			chatv1connect.BrowserServiceNextProcedure,
 			chatv1connect.BrowserServiceReplyProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(mailbox != nil, func() map[string]envelope.Method { return browser.Methods(opened, mailbox) })}
+			return []map[string]envelope.Method{envelope.When(mailbox != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, mailbox) })}
 		},
 	}
 }
 
 // SessionCalls is the calls of the fresh session, which only the launch of one opens.
-func SessionCalls(fresh bool, attached *session.Service) invocation.Group {
+func SessionCalls(fresh bool, attached *sessionsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { sessionrpc.New(attached).Register(server) },
 		Procedures: []string{
@@ -190,7 +204,7 @@ func SessionCalls(fresh bool, attached *session.Service) invocation.Group {
 
 // RegistryCalls serves the live ChatGPT tabs and what is kept of their conversations, which
 // every launch has.
-func RegistryCalls(tabs *registry.Service) invocation.Group {
+func RegistryCalls(tabs *registrysvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { registryrpc.New(tabs).Register(server) },
 		Procedures: []string{

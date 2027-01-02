@@ -13,16 +13,16 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // Deps are the owners around the desktop's calls.
 type Deps struct {
-	Tunnel capability.TunnelOwner
+	Tunnel capabilityport.TunnelOwner
 	// Timers bound the wait for the next item of the queue.
-	Timers client.Timers
+	Timers clientport.Timers
 }
 
 // Service holds the jobs and the queue of one backend's desktop.
@@ -43,7 +43,13 @@ type Service struct {
 // New serves the desktop over the tunnel's owner, whose reports it queues.
 func New(deps Deps) *Service {
 	stop, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, queue: newQueue(deps.Timers), stop: stop, cancel: cancel, mutex: gate.New()}
+	s := &Service{
+		deps:   deps,
+		queue:  newQueue(deps.Timers),
+		stop:   stop,
+		cancel: cancel,
+		mutex:  gate.New(),
+	}
 	deps.Tunnel.Listen(s.reported)
 	return s
 }
@@ -80,15 +86,19 @@ type item struct {
 // queue holds what the desktop has not taken yet, in order. It is bounded by
 // its producers: one result per job, and a few reports.
 type queue struct {
-	timers client.Timers
+	timers clientport.Timers
 	mutex  gate.Lock
 	items  []item
 	// arrived is closed and replaced by each push.
 	arrived chan struct{}
 }
 
-func newQueue(timers client.Timers) *queue {
-	return &queue{timers: timers, mutex: gate.New(), arrived: make(chan struct{})}
+func newQueue(timers clientport.Timers) *queue {
+	return &queue{
+		timers:  timers,
+		mutex:   gate.New(),
+		arrived: make(chan struct{}),
+	}
 }
 
 func (q *queue) push(next item) {

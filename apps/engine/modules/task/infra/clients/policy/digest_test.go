@@ -10,14 +10,20 @@ import (
 // restricted alphabet keeps every string free of JSON escapes.
 func TestIdentityGoldenDigest(t *testing.T) {
 	effort := "medium"
-	configured := policy.Policy{DefaultHarness: "codex", Harnesses: map[string]policy.Harness{
-		"codex": {DefaultModel: "small", Models: map[string]policy.Model{
-			"small":       {Model: "fixture/small", DefaultEffort: &effort},
-			"plain":       {Model: "fixture/plain"},
-			"constructor": {Model: "fixture/own"},
-		}},
-		"future": {DefaultModel: "small", Models: map[string]policy.Model{"small": {Model: "fixture/future"}}},
-	}}
+	configured := policy.Policy{
+		DefaultHarness: "codex",
+		Harnesses: map[string]policy.Harness{
+			"codex": {
+				DefaultModel: "small",
+				Models: map[string]policy.Model{
+					"small":       {Model: "fixture/small", DefaultEffort: &effort},
+					"plain":       {Model: "fixture/plain"},
+					"constructor": {Model: "fixture/own"},
+				},
+			},
+			"future": {DefaultModel: "small", Models: map[string]policy.Model{"small": {Model: "fixture/future"}}},
+		},
+	}
 	const input = `["farol-task-policy/1","codex",[["codex","small",[["constructor","fixture/own",null],["plain","fixture/plain",null],["small","fixture/small","medium"]]],["future","small",[["small","fixture/future",null]]]]]`
 	raw, err := canonicalPolicy(configured)
 	got, digestErr := (SHA256Digester{}).Digest(configured)

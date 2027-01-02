@@ -29,7 +29,9 @@ const (
 // Failure contains no path or raw OS diagnostic. CleanupUnknown concerns
 // only owned descriptors, never module publication/unknown markers. Every result
 // is nonretryable; changing roots, recovering state or reopening is not licensed.
-type Failure struct{ Code Code }
+type Failure struct {
+	Code Code
+}
 
 func (f *Failure) Error() string {
 	return string(f.Code)

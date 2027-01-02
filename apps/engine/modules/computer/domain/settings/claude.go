@@ -13,10 +13,17 @@ func Claude(d *document.Object) claude.Grant {
 	if saved == nil {
 		return claude.Default()
 	}
-	grant := claude.Grant{Generation: saved.Count("generation"), Enabled: saved.Flag("enabled"), Commands: authority.Commands(saved.Text("commands"))}
+	grant := claude.Grant{
+		Generation: saved.Count("generation"),
+		Enabled:    saved.Flag("enabled"),
+		Commands:   authority.Commands(saved.Text("commands")),
+	}
 	for _, item := range saved.List("folders") {
 		folder := item.(*document.Object)
-		grant.Folders = append(grant.Folders, claude.Folder{WorkspaceID: folder.Text("workspaceId"), Access: authority.Access(folder.Text("access"))})
+		grant.Folders = append(grant.Folders, claude.Folder{
+			WorkspaceID: folder.Text("workspaceId"),
+			Access:      authority.Access(folder.Text("access")),
+		})
 	}
 	return grant
 }

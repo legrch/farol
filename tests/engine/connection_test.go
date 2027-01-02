@@ -23,7 +23,10 @@ import (
 var key = strings.Repeat("k", 32)
 
 // saved is the tunnel and its key as the owner types them.
-var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key}
+var saved = wire.ComputerConnectorConnect{
+	TunnelId: "tunnel_" + strings.Repeat("a", 32),
+	Key:      &key,
+}
 
 // push says what the desktop knows, which opens admission: no Quit, no Agent and
 // where the app has what the client runs.
@@ -38,10 +41,19 @@ func (e *engine) pushed(client tunnel, quit, configuring bool) {
 	e.recovers()
 	e.pushes++
 	applied := data[wire.ComputerDesktopFactsResponse](e.t, "ComputerDesktopFactsResponse",
-		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit, Configuring: configuring,
-			Fresh: e.fresh,
-			Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
-				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(e.pushes)))
+		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{
+			Counter:     strconv.Itoa(e.pushes),
+			Quit:        quit,
+			Configuring: configuring,
+			Fresh:       e.fresh,
+			Resources: &wire.ComputerDesktopResources{
+				Executable: client.executable.Path,
+				Directory:  filepath.Join(e.fx.root, "tmp"),
+				Home:       &client.host.Home,
+				Temp:       &client.host.Temp,
+				Client:     &client.executable,
+			},
+		}, "push-"+strconv.Itoa(e.pushes)))
 	if !applied.Applied {
 		e.t.Fatal("the facts were not taken")
 	}
@@ -65,7 +77,10 @@ func deadline() string {
 func (e *engine) connection() wire.ComputerConnectorObserved {
 	e.t.Helper()
 	return data[wire.ComputerConnectorObserved](e.t, "ComputerConnectorObserved",
-		e.ok("computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: deadline()}, ""))
+		e.ok("computer.connector.observe", wire.ComputerConnectorObserve{
+			After:          "0",
+			DeadlineMillis: deadline(),
+		}, ""))
 }
 
 // session is the binding of the open session, or of the last one where ended
@@ -83,8 +98,12 @@ func (e *engine) session(ended string) wire.ComputerConnectorBinding {
 // choose saves the client, as the desktop does once it probed one.
 func (e *engine) choose(client tunnel) {
 	e.t.Helper()
-	e.change("choose-client", "selectClient", map[string]any{"executablePath": client.executable.Path,
-		"executableSha256": client.executable.Sha256, "version": "1.0.0", "protocol": "openai-tunnel-client/v1"})
+	e.change("choose-client", "selectClient", map[string]any{
+		"executablePath":   client.executable.Path,
+		"executableSha256": client.executable.Sha256,
+		"version":          "1.0.0",
+		"protocol":         "openai-tunnel-client/v1",
+	})
 }
 
 // shownConnect binds each submission to the settings visible before dispatch.
@@ -92,7 +111,9 @@ func (e *engine) shownConnect(input wire.ComputerConnectorConnect) wire.Computer
 	e.t.Helper()
 	var window struct {
 		Revision uint64
-		Computer struct{ ComputerID string }
+		Computer struct {
+			ComputerID string
+		}
 	}
 	must(e.t, json.Unmarshal(e.fx.saved(e.t), &window))
 	input.Revision = strconv.FormatUint(window.Revision, 10)
@@ -147,7 +168,11 @@ func TestOneWindowConnectDiscoversSavesStartsAndChecks(t *testing.T) {
 		return data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(input), operation))
 	}
 	for _, row := range []struct {
-		name, step, credentials, connection, recovery string
+		name        string
+		step        string
+		credentials string
+		connection  string
+		recovery    string
 	}{
 		{"first", "complete", "saved", "connected", "cleared"},
 		{"check", "saved-complete", "not-started", "connected", "kept"},
@@ -286,7 +311,10 @@ func TestAHealthCheckIsOfTheRunningConnectorAlone(t *testing.T) {
 	_, e, _ := serving(t)
 	yes := true
 	check := func(runtime string) wire.ComputerTunnelObserve {
-		return wire.ComputerTunnelObserve{Ready: &runtime, Polling: &yes}
+		return wire.ComputerTunnelObserve{
+			Ready:   &runtime,
+			Polling: &yes,
+		}
 	}
 	running := value(e.connection().RuntimeGeneration)
 	seen := e.observe(check(running))
@@ -325,7 +353,10 @@ func TestALossThatTheOwnersCheckFoundIsFollowedUpAtOnce(t *testing.T) {
 	must(t, syscall.Kill(pid, syscall.SIGKILL))
 	gone(t, fx.runs(t)[0])
 	until(t, "the check that finds the exit", func() bool {
-		found := e.call("computer.tunnel.observe", wire.ComputerTunnelObserve{Ready: &running, Polling: &yes}, "")
+		found := e.call("computer.tunnel.observe", wire.ComputerTunnelObserve{
+			Ready:   &running,
+			Polling: &yes,
+		}, "")
 		return found.Status == "unavailable" && value(found.Code) == "CONNECTOR_TUNNEL_EXITED"
 	})
 	if seen := e.connection().Session; seen == nil || !seen.Open {
@@ -438,7 +469,11 @@ func serving(t *testing.T) (*fixture, *engine, tunnel) {
 // takeAway removes the approved folder as the owner's command does.
 func (fx *fixture) takeAway() wire.ComputerAuthorityChange {
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.remove-workspace","workspaceId":"` + fx.folder + `"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + fx.folder + `"}`}}
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "remove",
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: `{"workspaceId":"` + fx.folder + `"}`,
+		}}
 }
 
 // saved is config.json as it is on the disk, nil where there is none.
@@ -466,7 +501,11 @@ func command(kind, change string, input map[string]any, members ...string) wire.
 		return string(raw)
 	}
 	return wire.ComputerAuthorityChange{Command: encoded(named),
-		Change: &wire.SettingsDocumentChange{Kind: change, Now: "2026-12-23T00:00:00.000Z", Input: encoded(input)}}
+		Change: &wire.SettingsDocumentChange{
+			Kind:  change,
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: encoded(input),
+		}}
 }
 
 // codexSchema is the generated schema that the tests of the check read.
@@ -501,7 +540,10 @@ esac
 		syscall.ForkLock.RUnlock()
 		must(t, err)
 	}
-	return wire.ComputerAuthorityChange{Command: `{"kind":"host.select-codex"}`, Codex: &wire.ComputerAuthorityCodex{Path: &path}}
+	return wire.ComputerAuthorityChange{
+		Command: `{"kind":"host.select-codex"}`,
+		Codex:   &wire.ComputerAuthorityCodex{Path: &path},
+	}
 }
 
 func (fx *fixture) codexChoice(t *testing.T) wire.ComputerAuthorityChange {
@@ -663,7 +705,11 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 // give back either, to this engine or to a later clean launch.
 func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	t.Parallel()
-	for name, by := range map[string]string{"running": "", "stopped by the owner": "killed", "stopped by the next one": "next"} {
+	for name, by := range map[string]string{
+		"running":                 "",
+		"stopped by the owner":    "killed",
+		"stopped by the next one": "next",
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			stopped := by != ""
@@ -737,7 +783,10 @@ func (e *engine) stops(operation string) string {
 	e.t.Helper()
 	until := soon(30 * time.Second)
 	halted := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, operation))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "owner",
+			DeadlineMillis: &until,
+		}, operation))
 	return strings.TrimSpace(halted.Status + " " + value(halted.Code))
 }
 
@@ -760,9 +809,17 @@ func TestAStartSpawnsNothingWhereTheResourcesMovedDuringItsWait(t *testing.T) {
 	// The resources were read and the client configured with them.
 	fx.asks(t, "doctor", 2)
 	e.pushes++
-	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh,
-		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: fx.root,
-			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-moved")
+	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{
+		Counter: strconv.Itoa(e.pushes),
+		Fresh:   e.fresh,
+		Resources: &wire.ComputerDesktopResources{
+			Executable: client.executable.Path,
+			Directory:  fx.root,
+			Home:       &client.host.Home,
+			Temp:       &client.host.Temp,
+			Client:     &client.executable,
+		},
+	}, "push-moved")
 	must(t, held.Close())
 	made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", e.outcome(starting))
 	if made.Status == "done" || value(made.Code) != "CONNECTOR_RUNTIME_UNREACHABLE" || len(fx.runs(t)) != 1 {
@@ -900,7 +957,10 @@ func TestAQuitBesideALeftClientWaitsForItsLockOnce(t *testing.T) {
 	until := soon(30 * time.Second)
 	began := time.Now()
 	halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "quit",
+			DeadlineMillis: &until,
+		}, "quit"))
 	stopped := time.Since(began)
 	began = time.Now()
 	e.end(t)
@@ -917,7 +977,11 @@ func (e *engine) savedRuntime(operation string) string {
 	_, document := e.publish(operation)
 	var recorded struct {
 		Connectors struct {
-			SecureMcp struct{ Runtime *struct{ State string } }
+			SecureMcp struct {
+				Runtime *struct {
+					State string
+				}
+			}
 		}
 	}
 	must(e.t, json.Unmarshal(document, &recorded))
@@ -933,7 +997,10 @@ func (e *engine) savedRuntime(operation string) string {
 // vain is settled by the next Stop. No other engine is needed for either.
 func TestTheNextEngineIsNotBoundByAClientThatWasLeft(t *testing.T) {
 	t.Parallel()
-	for name, waited := range map[string]bool{"it ends before the start": false, "it outlasts a start": true} {
+	for name, waited := range map[string]bool{
+		"it ends before the start": false,
+		"it outlasts a start":      true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx, e, client := serving(t)
@@ -997,7 +1064,10 @@ func (fx *fixture) cutKeyChange(t *testing.T) *wire.ComputerCustodyRecovery {
 	connector := under("connectors", "secureMcp")
 	connector["runtime"], connector["confirmed"] = nil, nil
 	under("setup", "connect")["outcomeUnknown"] = true
-	fence := &wire.ComputerCustodyRecovery{Generation: next(connector, "generation"), Revision: next(document, "revision")}
+	fence := &wire.ComputerCustodyRecovery{
+		Generation: next(connector, "generation"),
+		Revision:   next(document, "revision"),
+	}
 	raw, err = json.MarshalIndent(document, "", "  ")
 	must(t, err)
 	must(t, os.WriteFile(path, raw, 0o600))
@@ -1012,7 +1082,10 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	fx, e, client := serving(t)
 	until := soon(30 * time.Second)
 	if halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop")); halted.Status != "done" {
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "owner",
+			DeadlineMillis: &until,
+		}, "stop")); halted.Status != "done" {
 		t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
 	}
 	e.kill(t)
@@ -1029,7 +1102,11 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	entered := strings.Repeat("n", 32)
 	enters := func(operation string, named *wire.ComputerCustodyRecovery) string {
 		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", next.ok("computer.connector.connect",
-			next.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered, Recovery: named}), operation))
+			next.shownConnect(wire.ComputerConnectorConnect{
+				TunnelId: saved.TunnelId,
+				Key:      &entered,
+				Recovery: named,
+			}), operation))
 		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
 	}
 	if got := enters("unnamed", nil); got != "unknown credential-admission CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
@@ -1071,7 +1148,10 @@ func TestNoKeyIsSavedBesideAClientThatWasLeft(t *testing.T) {
 	held, entered := fx.left(t), strings.Repeat("n", 32)
 	enters := func(operation string) string {
 		made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect",
-			e.shownConnect(wire.ComputerConnectorConnect{TunnelId: saved.TunnelId, Key: &entered}), operation))
+			e.shownConnect(wire.ComputerConnectorConnect{
+				TunnelId: saved.TunnelId,
+				Key:      &entered,
+			}), operation))
 		return strings.TrimSpace(made.Status + " " + made.Step + " " + value(made.Code))
 	}
 	file := filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key")
@@ -1098,7 +1178,10 @@ func (e *engine) launches(operation string, launch wire.ComputerResumeLaunch) wi
 	e.t.Helper()
 	launch.Environment, launch.BuildEnvironment, launch.MayStart = "installed", "installed", true
 	return data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
-		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, operation))
+		wire.ComputerResumeSignal{
+			Kind:   "launch",
+			Launch: &launch,
+		}, operation))
 }
 
 // Quit pushes that it began, stops the connector and retires the engine. The
@@ -1127,7 +1210,10 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 	}
 	until := deadline()
 	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "quit",
+			DeadlineMillis: &until,
+		}, "quit"))
 	if stopped.Status != "done" {
 		t.Fatalf("Quit's stop: %s %s", stopped.Status, value(stopped.Code))
 	}
@@ -1226,7 +1312,10 @@ func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
 // finds the unknown.
 func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 	t.Parallel()
-	for name, released := range map[string]bool{"closed by Quit": true, "open at Quit": false} {
+	for name, released := range map[string]bool{
+		"closed by Quit": true,
+		"open at Quit":   false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)
@@ -1251,7 +1340,10 @@ func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 			}
 			until := soon(30 * time.Second)
 			quit := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-				e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+				e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+					Kind:           "quit",
+					DeadlineMillis: &until,
+				}, "quit"))
 			if (quit.Status == "done") != released {
 				t.Fatalf("the quit: %s %s", quit.Status, value(quit.Code))
 			}
@@ -1363,7 +1455,10 @@ func TestTheNextEngineCountsTheRestartsOn(t *testing.T) {
 		e = fx.start(t)
 		e.publish("publish-" + strconv.Itoa(kill))
 		e.push(client, false)
-		got := e.launches("launch", wire.ComputerResumeLaunch{Successor: &successor, Restarts: &taken})
+		got := e.launches("launch", wire.ComputerResumeLaunch{
+			Successor: &successor,
+			Restarts:  &taken,
+		})
 		if seen := e.connection(); value(got.Outcome) != want || seen.Running != (kill == 0) || seen.KeepsStopping != (kill == 1) {
 			t.Fatalf("the launch after kill %d: %s %s, %+v", kill, got.Status, value(got.Outcome), seen)
 		}
@@ -1429,7 +1524,10 @@ func TestAConnectionOfAFailedClientIsRefused(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connect-failed-client.json"))
 	must(t, err)
 	var answers map[string]struct {
-		Status, ConnectStatus, Step, Code string
+		Status        string
+		ConnectStatus string
+		Step          string
+		Code          string
 	}
 	must(t, json.Unmarshal(raw, &answers))
 	for command, want := range answers {
@@ -1476,7 +1574,10 @@ func TestConnectObservesABlockedRepairAndTheFollowingStop(t *testing.T) {
 		if seen.Sequence == "" {
 			t.Fatal("no sequence")
 		}
-		seen = data[wire.ComputerConnectorObserved](t, "ComputerConnectorObserved", next.ok("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: deadline()}, ""))
+		seen = data[wire.ComputerConnectorObserved](t, "ComputerConnectorObserved", next.ok("computer.connector.observe", wire.ComputerConnectorObserve{
+			After:          seen.Sequence,
+			DeadlineMillis: deadline(),
+		}, ""))
 	}
 	if value(seen.Step) != "repair" || seen.Outcome != nil {
 		t.Fatal(seen)

@@ -13,26 +13,34 @@ type ResponseEvent struct {
 	Message *ResponseMessage
 	// ItemID names the item of a part or text event, and Text is that event's
 	// part text, delta or final text.
-	ItemID, Text string
+	ItemID string
+	Text   string
 }
 
 // ResponseSnapshot is the whole response as one lifecycle event reports it. Its
 // output is the message when present.
 type ResponseSnapshot struct {
-	ID, Model, Status string
-	Message           *ResponseMessage
+	ID      string
+	Model   string
+	Status  string
+	Message *ResponseMessage
 	// ErrorCode is reported by response.failed only.
 	ErrorCode string
 }
 
 // ResponseMessage is the assistant message item. An empty Text is no content.
-type ResponseMessage struct{ ID, Status, Text string }
+type ResponseMessage struct {
+	ID     string
+	Status string
+	Text   string
+}
 
 // Responses publishes the answer of one turn into its buffer as Responses
 // frames. No provider usage or tool execution is inferred.
 type Responses struct {
-	OperationID, Model string
-	Buffer             *Buffer
+	OperationID string
+	Model       string
+	Buffer      *Buffer
 	// Frame writes the bytes of one event.
 	Frame func(ResponseEvent) ([]byte, error)
 }
@@ -40,7 +48,10 @@ type Responses struct {
 // Created opens the response.
 func (r Responses) Created(state output.State) error {
 	response := r.snapshot(state, "in_progress")
-	return r.append(Phase, ResponseEvent{Type: "response.created", Response: &response})
+	return r.append(Phase, ResponseEvent{
+		Type:     "response.created",
+		Response: &response,
+	})
 }
 
 // Delta publishes one piece of text. The first one, while published names no
@@ -49,14 +60,24 @@ func (r Responses) Delta(published, state output.State, delta string) error {
 	if published.ReplyID() == "" {
 		item := message(state, "in_progress")
 		item.Text = ""
-		if err := r.append(Phase, ResponseEvent{Type: "response.output_item.added", Message: &item}); err != nil {
+		if err := r.append(Phase, ResponseEvent{
+			Type:    "response.output_item.added",
+			Message: &item,
+		}); err != nil {
 			return err
 		}
-		if err := r.append(Phase, ResponseEvent{Type: "response.content_part.added", ItemID: item.ID}); err != nil {
+		if err := r.append(Phase, ResponseEvent{
+			Type:   "response.content_part.added",
+			ItemID: item.ID,
+		}); err != nil {
 			return err
 		}
 	}
-	return r.append(Delta, ResponseEvent{Type: "response.output_text.delta", ItemID: state.ReplyID(), Text: delta})
+	return r.append(Delta, ResponseEvent{
+		Type:   "response.output_text.delta",
+		ItemID: state.ReplyID(),
+		Text:   delta,
+	})
 }
 
 // Completed closes the text, the message and the response.
@@ -65,26 +86,43 @@ func (r Responses) Completed(state output.State) error {
 		return err
 	}
 	response := r.snapshot(state, "completed")
-	return r.append(Terminal, ResponseEvent{Type: "response.completed", Response: &response})
+	return r.append(Terminal, ResponseEvent{
+		Type:     "response.completed",
+		Response: &response,
+	})
 }
 
 // Failed ends the response with code. A message already opened stays incomplete.
 func (r Responses) Failed(state output.State, code string) error {
 	response := r.snapshot(state, "failed")
 	response.ErrorCode = code
-	return r.append(Terminal, ResponseEvent{Type: "response.failed", Response: &response})
+	return r.append(Terminal, ResponseEvent{
+		Type:     "response.failed",
+		Response: &response,
+	})
 }
 
 func (r Responses) text(state output.State) error {
 	id, text := state.ReplyID(), state.Text()
-	if err := r.append(Phase, ResponseEvent{Type: "response.output_text.done", ItemID: id, Text: text}); err != nil {
+	if err := r.append(Phase, ResponseEvent{
+		Type:   "response.output_text.done",
+		ItemID: id,
+		Text:   text,
+	}); err != nil {
 		return err
 	}
-	if err := r.append(Phase, ResponseEvent{Type: "response.content_part.done", ItemID: id, Text: text}); err != nil {
+	if err := r.append(Phase, ResponseEvent{
+		Type:   "response.content_part.done",
+		ItemID: id,
+		Text:   text,
+	}); err != nil {
 		return err
 	}
 	item := message(state, "completed")
-	return r.append(Phase, ResponseEvent{Type: "response.output_item.done", Message: &item})
+	return r.append(Phase, ResponseEvent{
+		Type:    "response.output_item.done",
+		Message: &item,
+	})
 }
 
 // append numbers event after the last frame of the buffer.
@@ -99,7 +137,11 @@ func (r Responses) append(kind Kind, event ResponseEvent) error {
 }
 
 func (r Responses) snapshot(state output.State, status string) ResponseSnapshot {
-	response := ResponseSnapshot{ID: "resp-" + r.OperationID, Model: r.Model, Status: status}
+	response := ResponseSnapshot{
+		ID:     "resp-" + r.OperationID,
+		Model:  r.Model,
+		Status: status,
+	}
 	if state.ReplyID() != "" {
 		itemStatus := status
 		if status == "failed" {
@@ -112,5 +154,9 @@ func (r Responses) snapshot(state output.State, status string) ResponseSnapshot 
 }
 
 func message(state output.State, status string) ResponseMessage {
-	return ResponseMessage{ID: state.ReplyID(), Status: status, Text: state.Text()}
+	return ResponseMessage{
+		ID:     state.ReplyID(),
+		Status: status,
+		Text:   state.Text(),
+	}
 }

@@ -15,7 +15,10 @@ func TestASettlementAcceptsItsOwnSecondReading(t *testing.T) {
 		calls++
 		return d.With("revision", d.Count("revision")+1), nil
 	}
-	for name, settle := range map[string]bool{"a settlement": true, "any other change": false} {
+	for name, settle := range map[string]bool{
+		"a settlement":     true,
+		"any other change": false,
+	} {
 		s, w := open(t, verified(t))
 		calls = 0
 		// The first reading is the settlement's durable check.
@@ -23,11 +26,20 @@ func TestASettlementAcceptsItsOwnSecondReading(t *testing.T) {
 		if settle {
 			skip = 1
 		}
-		got := change(t, s, request.Change{Edit: bump, Settle: settle})
+		got := change(t, s, request.Change{
+			Edit:   bump,
+			Settle: settle,
+		})
 		outcome(t, got, Done, "")
 		w.order()
-		s.deps.Documents = &late{world: w, after: skip}
-		got = change(t, s, request.Change{Edit: bump, Settle: settle})
+		s.deps.Documents = &late{
+			world: w,
+			after: skip,
+		}
+		got = change(t, s, request.Change{
+			Edit:   bump,
+			Settle: settle,
+		})
 		if settle && got.Status != Done || !settle && got.Status != Unknown || calls != 2 || w.order() != "save" {
 			t.Error(name, got.Status, got.Code, calls)
 		}

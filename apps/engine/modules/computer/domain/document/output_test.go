@@ -3,7 +3,10 @@ package document
 import "testing"
 
 func TestDecodeThenCompactSpellsAsJSONStringifyDoes(t *testing.T) {
-	for _, row := range []struct{ read, written string }{
+	for _, row := range []struct {
+		read    string
+		written string
+	}{
 		{`[1.0,1e0,-0,1E400,100e-2]`, `[1,1,0,null,1]`},
 		{`[1e21,1e20,1e-7,0.000001,-1.5e-7]`, `[1e+21,100000000000000000000,1e-7,0.000001,-1.5e-7]`},
 		{`{"b":1,"10":2,"2":3,"a":4,"b":5,"01":6}`, `{"2":3,"10":2,"b":5,"a":4,"01":6}`},
@@ -23,8 +26,13 @@ func TestDecodeThenCompactSpellsAsJSONStringifyDoes(t *testing.T) {
 
 func TestHalfOfAPairIsFoundInWhatIsSpelled(t *testing.T) {
 	for text, halved := range map[string]bool{
-		`"a\ud83d"`: true, `{"\udc00":1}`: true, `["\\\ud83d"]`: true,
-		`"\ud83d\ude00"`: false, `"\\ud83d"`: false, `"\u0001"`: false, `{}`: false,
+		`"a\ud83d"`:      true,
+		`{"\udc00":1}`:   true,
+		`["\\\ud83d"]`:   true,
+		`"\ud83d\ude00"`: false,
+		`"\\ud83d"`:      false,
+		`"\u0001"`:       false,
+		`{}`:             false,
 	} {
 		value, err := Decode([]byte(text))
 		if err != nil || Halved(Compact(value)) != halved {

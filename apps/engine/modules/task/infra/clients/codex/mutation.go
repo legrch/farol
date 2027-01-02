@@ -141,7 +141,10 @@ func (c *Client) qualifyFor(ctx context.Context, listed bool) (qualification, er
 	if err := c.ensure(ctx); err != nil {
 		return qualification{}, unavailableCheck(codex.ConnectionUnavailable)
 	}
-	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
+	qualified := qualification{
+		connection: c.connection,
+		epoch:      c.connection.epoch.Load(),
+	}
 	if listed {
 		if err := c.catalogue(ctx); err != nil {
 			if errors.Is(err, domain.ErrUnsupported) {

@@ -36,7 +36,12 @@ func Start(ctx context.Context, launch Launch) (*Process, error) {
 	if err := launch.Plan.check(); err != nil {
 		return nil, err
 	}
-	p := &Process{setup: make(chan report, 4), stopping: make(chan struct{}), ended: make(chan struct{}), copied: make(chan bool, 2)}
+	p := &Process{
+		setup:    make(chan report, 4),
+		stopping: make(chan struct{}),
+		ended:    make(chan struct{}),
+		copied:   make(chan bool, 2),
+	}
 	reports, input, err := p.spawn(launch)
 	if err != nil {
 		return nil, refuse(Helper)

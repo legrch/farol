@@ -3,33 +3,38 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-var _ capability.FencedReader = (*guard)(nil)
+var _ capabilityport.FencedReader = (*guard)(nil)
 
 // guard reconciles the append-only operation ledger INSIDE the READ lease's
 // snapshots, without nesting another host gate. Any original owner beats
 // cold disk bytes; a live read also observes publication uncertainty raised
 // during its IO.
 type guard struct {
-	capability.ProcessReader
+	capabilityport.ProcessReader
 	c         *call
 	operation string
 	original  *Attempt
 }
 
-func (c *call) guard(reader capability.ProcessReader, operation string, original *Attempt) *guard {
-	return &guard{ProcessReader: reader, c: c, operation: operation, original: original}
+func (c *call) guard(reader capabilityport.ProcessReader, operation string, original *Attempt) *guard {
+	return &guard{
+		ProcessReader: reader,
+		c:             c,
+		operation:     operation,
+		original:      original,
+	}
 }
 
 // current runs with the ledger Gate held. Only the original, still-running
 // publication has a wait witness. A finished attempt without its ACK stays
 // unknown.
-func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
+func (g *guard) current(held repoport.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
 	attempt, exists := original(held, g.operation)
 	entry := held.Entry(g.operation)
 	p := g.original
@@ -55,7 +60,7 @@ func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect fu
 		var pending <-chan struct{}
 		err := g.ProcessReader.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
 			var err error
-			g.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+			g.c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 				pending, fence = g.current(held)
 				switch {
 				case fence != nil:

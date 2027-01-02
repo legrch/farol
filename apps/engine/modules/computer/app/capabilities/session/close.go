@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -27,8 +27,13 @@ func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, a
 	parent := cmd.OriginalStopParent
 	if parent != "" {
 		b := cmd.Binding
-		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repo.ValidateOriginalStopConnectorParams{ParentID: parent, BuildID: b.BuildID,
-			BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}) != nil {
+		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repoport.ValidateOriginalStopConnectorParams{
+			ParentID:            parent,
+			BuildID:             b.BuildID,
+			BackendGeneration:   b.BackendGeneration,
+			RuntimeID:           b.RuntimeID,
+			ConnectorGeneration: b.ConnectorGeneration,
+		}) != nil {
 			return "", s.unavailable()
 		}
 	} else {
@@ -50,8 +55,15 @@ func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, a
 	}
 	slot.retire(cmd.ClientGone)
 	s.closedSequence++
-	s.closed = &closedSlot[A]{binding: cmd.Binding, publication: slot.publication, ownerID: cmd.OwnerID, computerID: cmd.ComputerID,
-		ledger: ledger, attachment: slot.attachment, sequence: s.closedSequence}
+	s.closed = &closedSlot[A]{
+		binding:     cmd.Binding,
+		publication: slot.publication,
+		ownerID:     cmd.OwnerID,
+		computerID:  cmd.ComputerID,
+		ledger:      ledger,
+		attachment:  slot.attachment,
+		sequence:    s.closedSequence,
+	}
 	// The receipt of an earlier close never answers for this one.
 	s.closedParentID, s.closedOperationID, s.closedDigest = "", "", ""
 	// The original endpoint close and journal withdrawal already acknowledged.

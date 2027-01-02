@@ -8,7 +8,9 @@ import (
 )
 
 // StateQuery asks for the live state of a retained turn.
-type StateQuery struct{ Handle string }
+type StateQuery struct {
+	Handle string
+}
 
 type StateResult struct {
 	Binding turn.TurnBinding
@@ -21,5 +23,8 @@ func (s *Service) State(ctx context.Context, q StateQuery) (*StateResult, error)
 	if err != nil {
 		return nil, err
 	}
-	return &StateResult{Binding: binding, State: state}, nil
+	return &StateResult{
+		Binding: binding,
+		State:   state,
+	}, nil
 }

@@ -83,11 +83,21 @@ func startEngine(t *testing.T, binary, state, home, lifetime string, flags ...st
 			_ = e.command.Wait()
 		}
 	})
-	body, err := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "development", ProfileId: server.Unstated})
+	body, err := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       "development",
+		ProfileId:     server.Unstated,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:c0000000-0000-4000-8000-000000000001:1", Method: "core.handshake", Params: wire.Call{Body: body}})
+	request, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      "desktop-call:c0000000-0000-4000-8000-000000000001:1",
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: body},
+	})
 	if err == nil {
 		// An engine that left before it read is told by its missing answer.
 		_ = ipc.WriteFrame(e.input, request)

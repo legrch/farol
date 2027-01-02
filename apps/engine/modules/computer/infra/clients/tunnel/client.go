@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
@@ -26,7 +26,9 @@ var errOptions = failure.New(failure.Refused, "CONNECTOR_RUNTIME_OPTIONS_INVALID
 type Config struct {
 	// Root is the connector's private directory; Home and Temp are what the
 	// client is given as HOME and TMPDIR. All absolute.
-	Root, Home, Temp string
+	Root string
+	Home string
+	Temp string
 	// Anchor is the command that runs Anchor: an absolute executable and the
 	// arguments that select that mode. The client command is appended.
 	Anchor []string
@@ -51,14 +53,15 @@ type system struct {
 }
 
 type limits struct {
-	grace, kill time.Duration // Stop: after TERM, after KILL.
-	startup     time.Duration // Both waits when a start never published health.
-	poll        time.Duration // Between readiness observations.
-	probe       time.Duration // Between questions whether a group is gone.
-	register    time.Duration // Stop: for a spawn under way.
-	held        time.Duration // Start: for an earlier client to let the lock go.
-	configure   time.Duration
-	doctor      time.Duration
+	grace     time.Duration
+	kill      time.Duration // Stop: after TERM, after KILL.
+	startup   time.Duration // Both waits when a start never published health.
+	poll      time.Duration // Between readiness observations.
+	probe     time.Duration // Between questions whether a group is gone.
+	register  time.Duration // Stop: for a spawn under way.
+	held      time.Duration // Start: for an earlier client to let the lock go.
+	configure time.Duration
+	doctor    time.Duration
 }
 
 // Client owns at most one tunnel-client. What may change that passes one
@@ -81,12 +84,12 @@ type Client struct {
 	mutex        sync.Mutex
 	claim        *claim
 	current      *run
-	uncertain    *client.TunnelStarted
+	uncertain    *clientport.TunnelStarted
 	unconfigured bool
 	unstopped    bool
 }
 
-var _ client.Tunnel = (*Client)(nil)
+var _ clientport.Tunnel = (*Client)(nil)
 
 // run is one started group, kept until it is proven gone and released.
 type run struct {
@@ -100,8 +103,9 @@ type run struct {
 	gone   atomic.Bool
 
 	// Guarded by Supervisor.mutex.
-	exit             *tunnel.Exit
-	health, instance string
+	exit     *tunnel.Exit
+	health   string
+	instance string
 	// lost says that the anchor was not seen to hold the group any more. Such
 	// a run stops counting as running once its group is gone; an exit of the
 	// client alone leaves it running until Stop.
@@ -128,13 +132,24 @@ func supervisor(config Config) *Client {
 	return &Client{
 		config: config,
 		system: system{
-			spawn: spawn, signal: syscall.Kill, now: time.Now, after: time.After,
-			ready: probeReady, health: readHealth, run: runCommand,
+			spawn:  spawn,
+			signal: syscall.Kill,
+			now:    time.Now,
+			after:  time.After,
+			ready:  probeReady,
+			health: readHealth,
+			run:    runCommand,
 		},
 		limits: limits{
-			grace: 500 * time.Millisecond, kill: time.Second, startup: time.Second,
-			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second, held: 5 * time.Second,
-			configure: 15 * time.Second, doctor: time.Minute,
+			grace:     500 * time.Millisecond,
+			kill:      time.Second,
+			startup:   time.Second,
+			poll:      50 * time.Millisecond,
+			probe:     10 * time.Millisecond,
+			register:  time.Second,
+			held:      5 * time.Second,
+			configure: 15 * time.Second,
+			doctor:    time.Minute,
 		},
 	}
 }
@@ -159,7 +174,11 @@ func (s *Client) Health(ctx context.Context) *tunnel.Health {
 	if current.instance == "" {
 		return nil
 	}
-	return &tunnel.Health{RuntimeGeneration: current.generation, ExpectedInstanceID: current.instance, Snapshot: snapshot}
+	return &tunnel.Health{
+		RuntimeGeneration:  current.generation,
+		ExpectedInstanceID: current.instance,
+		Snapshot:           snapshot,
+	}
 }
 
 // endpoint is the locator of a ready tunnel whose client has not ended.

@@ -191,7 +191,14 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 	listener, file := publish(t)
 	r := &run{t: t}
 	r.changed = sync.NewCond(&r.mu)
-	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{}), unjoined: s.unjoined}
+	r.engine = &engine{
+		t:        t,
+		run:      r,
+		held:     make(chan struct{}),
+		stopped:  make(chan struct{}),
+		done:     make(chan struct{}),
+		unjoined: s.unjoined,
+	}
 	r.cmd = command(file)
 	stdin, err := r.cmd.StdinPipe()
 	if err != nil {
@@ -301,8 +308,14 @@ func play(t *testing.T, s scene, command func(file string) *exec.Cmd) transcript
 		slices.Sort(r.lines)
 		slices.Sort(r.engine.asked)
 	}
-	return transcript{Name: s.name, Stdout: append([]string{}, r.lines...), Stderr: r.stderr.String(), Exit: exit,
-		Asked: append([]string{}, r.engine.asked...), Left: append([]string{}, r.engine.left...)}
+	return transcript{
+		Name:   s.name,
+		Stdout: append([]string{}, r.lines...),
+		Stderr: r.stderr.String(),
+		Exit:   exit,
+		Asked:  append([]string{}, r.engine.asked...),
+		Left:   append([]string{}, r.engine.left...),
+	}
 }
 
 func TestTheGoServerWritesWhatTheJavaScriptOneWrote(t *testing.T) {
@@ -334,8 +347,11 @@ func TestAnEffectWhoseReplyIsNotTakenIsLeftUnresolved(t *testing.T) {
 	failed := func(r *run) {
 		r.await("trouble", func() bool { return strings.Contains(r.stderr.String(), "transport failed") })
 	}
-	got := play(t, scene{name: "a reply that the client does not take", steps: []step{send(initialize), answered(1),
-		send(effect("2", "o1", "hold a")), asked(1), deaf, release, failed, eof}}, underTest)
+	got := play(t, scene{
+		name: "a reply that the client does not take",
+		steps: []step{send(initialize), answered(1),
+			send(effect("2", "o1", "hold a")), asked(1), deaf, release, failed, eof},
+	}, underTest)
 	if !slices.Equal(got.Asked, []string{"hold a"}) || !slices.Equal(got.Left, []string{`{"effectsUnresolved":true}`}) || got.Exit != "0" {
 		t.Errorf("%s", encode(t, got))
 	}

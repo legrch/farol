@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -18,18 +18,24 @@ import (
 type editProbe struct {
 	calls []string
 
-	early, refusal         ledger.Refusal
-	renew, admit, bound    error
-	open, execute, observe error
-	answer                 *mutation.Outcome
-	record                 repo.SettingsRecord
-	read, observer         error
-	size                   int
+	early    ledger.Refusal
+	refusal  ledger.Refusal
+	renew    error
+	admit    error
+	bound    error
+	open     error
+	execute  error
+	observe  error
+	answer   *mutation.Outcome
+	record   repoport.SettingsRecord
+	read     error
+	observer error
+	size     int
 
 	edited   mutation.Edit
 	under    identity.Publication
 	outcomes []ledger.Outcome
-	retained []repo.SettingsObserver
+	retained []repoport.SettingsObserver
 	settled  []ledger.Edit
 }
 
@@ -50,9 +56,13 @@ func editSaid(err error) string {
 func (p *editProbe) call(name string) { p.calls = append(p.calls, name) }
 
 func (p *editProbe) dependencies() Deps {
-	return Deps{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
-		Engine: func() capability.SettingsEngine { return p }, Sizes: func() client.MutationDigester { return editSizes{p: p} },
-		Valid: func(id string) bool { return id != "" && !strings.Contains(id, " ") }}
+	return Deps{
+		Ledger: p,
+		Renew:  func(context.Context) error { p.call("renew"); return p.renew },
+		Engine: func() capabilityport.SettingsEngine { return p },
+		Sizes:  func() clientport.MutationDigester { return editSizes{p: p} },
+		Valid:  func(id string) bool { return id != "" && !strings.Contains(id, " ") },
+	}
 }
 
 func (p *editProbe) service() *Capability { return New(p.dependencies()) }
@@ -61,27 +71,27 @@ func (p *editProbe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
 	return p.early, nil
 }
-func (p *editProbe) AdmitEdit(_ context.Context, params repo.EditParams) (ledger.Refusal, repo.SettingsAdmission, error) {
+func (p *editProbe) AdmitEdit(_ context.Context, params repoport.EditParams) (ledger.Refusal, repoport.SettingsAdmission, error) {
 	p.call("admit " + params.Operation + " " + params.Edit.Workspace + " " + params.Edit.Path)
 	if p.admit != nil || p.refusal != ledger.Admitted {
 		return p.refusal, nil, p.admit
 	}
 	return ledger.Admitted, p, nil
 }
-func (p *editProbe) Finish(_ context.Context, params repo.SettingsFinishParams) {
+func (p *editProbe) Finish(_ context.Context, params repoport.SettingsFinishParams) {
 	p.call("finish")
 	p.outcomes, p.retained = append(p.outcomes, params.Outcome), append(p.retained, params.Observer)
 }
-func (p *editProbe) ReadEdit(context.Context, repo.EditParams) (repo.SettingsRecord, error) {
+func (p *editProbe) ReadEdit(context.Context, repoport.EditParams) (repoport.SettingsRecord, error) {
 	p.call("read")
 	return p.record, p.read
 }
-func (p *editProbe) SettleEdit(_ context.Context, params repo.EditParams) error {
+func (p *editProbe) SettleEdit(_ context.Context, params repoport.EditParams) error {
 	p.call("settle")
 	p.settled = append(p.settled, params.Edit)
 	return nil
 }
-func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication identity.Publication) (capability.SettingsExecution, error) {
+func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication identity.Publication) (capabilityport.SettingsExecution, error) {
 	p.call("open")
 	p.under = publication
 	if p.open != nil || operation != "op" || generation != 3 {
@@ -89,7 +99,7 @@ func (p *editProbe) Open(_ context.Context, operation string, generation uint64,
 	}
 	return editExecution{p}, nil
 }
-func (p *editProbe) Reader(operation string, generation uint64) (repo.SettingsObserver, error) {
+func (p *editProbe) Reader(operation string, generation uint64) (repoport.SettingsObserver, error) {
 	p.call("reader")
 	if p.observer != nil || operation != "op" || generation != 3 {
 		return nil, p.observer
@@ -99,16 +109,18 @@ func (p *editProbe) Reader(operation string, generation uint64) (repo.SettingsOb
 
 // sizes is the encoder of the probe's request.
 type editSizes struct {
-	client.MutationDigester
+	clientport.MutationDigester
 	p *editProbe
 }
 
-func (s editSizes) RequestSize(client.MutationDigestInput) (int, error) {
+func (s editSizes) RequestSize(clientport.MutationDigestInput) (int, error) {
 	s.p.call("bound")
 	return s.p.size, s.p.bound
 }
 
-type editExecution struct{ p *editProbe }
+type editExecution struct {
+	p *editProbe
+}
 
 func (e editExecution) Execute(_ context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error) {
 	e.p.call("execute")
@@ -118,14 +130,21 @@ func (e editExecution) Execute(_ context.Context, workspace string, edit mutatio
 	}
 	return e.p.answer, nil
 }
-func (e editExecution) Observer() repo.SettingsObserver { return editRetained(e) }
+func (e editExecution) Observer() repoport.SettingsObserver { return editRetained(e) }
 
 // retained is what the record may keep: never the execution itself.
-type editRetained struct{ p *editProbe }
+type editRetained struct {
+	p *editProbe
+}
 
-func (e editRetained) Observe(_ context.Context, q repo.SettingsObservation) (*mutation.Outcome, error) {
+func (e editRetained) Observe(_ context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
 	e.p.call("observe")
-	if e.p.observe != nil || q != (repo.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3}) {
+	if e.p.observe != nil || q != (repoport.SettingsObservation{
+		OperationID: "op",
+		Workspace:   "work",
+		Path:        "note.md",
+		Generation:  3,
+	}) {
 		return nil, e.p.observe
 	}
 	return e.p.answer, nil
@@ -133,22 +152,55 @@ func (e editRetained) Observe(_ context.Context, q repo.SettingsObservation) (*m
 
 func editCompleted(publication string) *mutation.Outcome {
 	before := strings.Repeat("a", 64)
-	return &mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: publication,
-		Receipt: &mutation.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
+	return &mutation.Outcome{
+		OperationID:        "op",
+		WorkspaceID:        "work",
+		ComputerGeneration: 3,
+		Phase:              "completed",
+		Publication:        publication,
+		Receipt: &mutation.Receipt{
+			Operation:    "edit",
+			RelativePath: "note.md",
+			Bytes:        3,
+			Replacements: 1,
+			BeforeSHA256: &before,
+			AfterSHA256:  strings.Repeat("b", 64),
+		},
+	}
 }
 
 func editEnded(phase, code, publication string) *mutation.Outcome {
 	out := editCompleted(publication)
-	out.Phase, out.Receipt, out.Failure = phase, nil, &mutation.Failure{Code: code, Source: "operation-store"}
+	out.Phase, out.Receipt, out.Failure = phase, nil, &mutation.Failure{
+		Code:   code,
+		Source: "operation-store",
+	}
 	return out
 }
 
-var editSelected = mutation.SettingsSelection{OperationID: "op", ComputerGeneration: 3}
+var editSelected = mutation.SettingsSelection{
+	OperationID:        "op",
+	ComputerGeneration: 3,
+}
 
-func editInput() capability.EditInput {
-	return capability.EditInput{WorkspaceID: "work",
-		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
-		Authority: identity.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "3", ApprovalDigest: strings.Repeat("c", 64), PublishOperationID: "publish"}}
+func editInput() capabilityport.EditInput {
+	return capabilityport.EditInput{WorkspaceID: "work",
+		Operation: mutation.Edit{
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("a", 64),
+			Edits: []mutation.TextEdit{{
+				OldText: "old",
+				NewText: "new",
+			}},
+		},
+		Authority: identity.Publication{
+			Fence:              "2",
+			StoreRevision:      "3",
+			SettingsRevision:   "4",
+			Generation:         "3",
+			ApprovalDigest:     strings.Repeat("c", 64),
+			PublishOperationID: "publish",
+		}}
 }
 
 // An owner without one of its ports refuses, and so does an ended call.
@@ -183,9 +235,13 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 // an edit that was already made.
 func TestALostDigesterRefusesOnlyTheEdit(t *testing.T) {
 	p := &editProbe{answer: editCompleted("durable")}
-	p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: editRetained{p}}
+	p.record = repoport.SettingsRecord{
+		Found:    true,
+		Read:     ledger.SettingsReadable,
+		Observer: editRetained{p},
+	}
 	d := p.dependencies()
-	d.Sizes = func() client.MutationDigester { return nil }
+	d.Sizes = func() clientport.MutationDigester { return nil }
 	if out, err := New(d).Execute(context.Background(), editSelected, editInput()); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
 		t.Fatal("edit", out, err, p.calls)
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
@@ -71,7 +71,7 @@ func TestAPreviewThatStopsTakesItsIntentBack(t *testing.T) {
 		"older task unknown": {func(w *world) { w.fail["hold"] = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED") }, "CHATGPT_TASK_JOURNAL_FAILED", []string{"admit", "read", "hold", "withdraw"}},
 		"unnamed hold":       {func(w *world) { w.fail["hold"] = errLost }, unheld, []string{"admit", "read", "hold", "withdraw"}},
 		"lost read":          {func(w *world) { w.fail["read"] = failure.New(failure.Unknown, "WORKSPACE_LOST") }, "WORKSPACE_LOST", []string{"admit", "read", "withdraw"}},
-		"too large":          {func(w *world) { w.file = peer.ReadFile{Text: strings.Repeat("a", read.PromptLimit)} }, "CHATGPT_PROMPT_TOO_LARGE", []string{"admit", "read", "withdraw"}},
+		"too large":          {func(w *world) { w.file = peerport.ReadFile{Text: strings.Repeat("a", read.PromptLimit)} }, "CHATGPT_PROMPT_TOO_LARGE", []string{"admit", "read", "withdraw"}},
 		"task not held":      {func(w *world) { w.fail["hold"] = domain.ErrReadPending }, "CHATGPT_TASK_PREVIEW_PENDING", []string{"admit", "read", "hold", "withdraw"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestAPreviewThatStopsTakesItsIntentBack(t *testing.T) {
 			}
 			w.heard(row.said...)
 			// Nothing is held, so the next file may be previewed.
-			w.fail, w.file = map[string]error{}, peer.ReadFile{}
+			w.fail, w.file = map[string]error{}, peerport.ReadFile{}
 			if _, err := w.prepare(); err != nil {
 				t.Fatal(err)
 			}

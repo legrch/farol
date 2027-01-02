@@ -79,7 +79,12 @@ func (intent Intent) Launch(r Receipt) (Run, error) {
 		return Run{}, domain.ErrIdentity
 	}
 
-	return Run{Reference: r.Reference, Lifecycle: r.Lifecycle, Result: r.Result, DispatchID: intent.OperationID}, nil
+	return Run{
+		Reference:  r.Reference,
+		Lifecycle:  r.Lifecycle,
+		Result:     r.Result,
+		DispatchID: intent.OperationID,
+	}, nil
 }
 
 func (l Lifecycle) observed(result string) bool {

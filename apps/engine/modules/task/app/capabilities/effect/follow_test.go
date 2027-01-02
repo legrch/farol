@@ -31,7 +31,12 @@ func TestContinueCannotReuseThePreviousCommandGrant(t *testing.T) {
 	id := e.Created("first")
 	e.Codex.End("first", task.Completed, "saved")
 	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
-		access := publication.AgentAccess{Allowed: true, Commands: "workspace", Read: true, Write: true}
+		access := publication.AgentAccess{
+			Allowed:  true,
+			Commands: "workspace",
+			Read:     true,
+			Write:    true,
+		}
 		return access.Covers(q.Sandbox), nil
 	}
 	out, err := e.call(handofffixture.Allowed).Continue(context.Background(), following(id, "first", "next"))

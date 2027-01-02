@@ -10,9 +10,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
@@ -33,9 +33,28 @@ func (h *harness) record(event string) error {
 }
 
 var (
-	profile      = recovery.RecoveryProfile{ProfileID: "profile", Root: "/synthetic/profile", Device: 11, Inode: 12}
-	computerRoot = recovery.RecoveryRoot{Path: "/synthetic/profile/computer", ProfileID: "profile", Device: 11, Inode: 15, OwnerUID: 20, Mode: 0700}
-	chatRoot     = recovery.RecoveryRoot{Path: "/synthetic/profile/chat", ProfileID: "profile", Device: 11, Inode: 13, OwnerUID: 20, Mode: 0700}
+	profile = recovery.RecoveryProfile{
+		ProfileID: "profile",
+		Root:      "/synthetic/profile",
+		Device:    11,
+		Inode:     12,
+	}
+	computerRoot = recovery.RecoveryRoot{
+		Path:      "/synthetic/profile/computer",
+		ProfileID: "profile",
+		Device:    11,
+		Inode:     15,
+		OwnerUID:  20,
+		Mode:      0700,
+	}
+	chatRoot = recovery.RecoveryRoot{
+		Path:      "/synthetic/profile/chat",
+		ProfileID: "profile",
+		Device:    11,
+		Inode:     13,
+		OwnerUID:  20,
+		Mode:      0700,
+	}
 )
 
 func (h *harness) service() *Service {
@@ -43,18 +62,26 @@ func (h *harness) service() *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return New(Deps{Profiles: h, Stores: h, Recorders: h, BuildID: "build", Now: now})
+	return New(Deps{
+		Profiles:  h,
+		Stores:    h,
+		Recorders: h,
+		BuildID:   "build",
+		Now:       now,
+	})
 }
 
 // Profiles and the qualified profile.
-func (h *harness) Qualify(recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
+func (h *harness) Qualify(recovery.RecoveryProfile) (clientport.QualifiedRecoveryProfile, error) {
 	if err := h.record("qualify"); err != nil {
 		return nil, err
 	}
 	return qualified{h}, nil
 }
 
-type qualified struct{ h *harness }
+type qualified struct {
+	h *harness
+}
 
 func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
 	return computerRoot, chatRoot, q.h.fail["roots"]
@@ -63,14 +90,14 @@ func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error)
 func (q qualified) Close() error { return q.h.record("profile close") }
 
 type handoffStore struct {
-	repo.HandoffStore
+	repoport.HandoffStore
 	h *harness
 }
 
 func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
 func (s handoffStore) Close() error                { return s.h.record("store close") }
 
-func (h *harness) Handoffs(context.Context, repo.HandoffsParams) (repo.RecoveryHandoffStore, error) {
+func (h *harness) Handoffs(context.Context, repoport.HandoffsParams) (repoport.RecoveryHandoffStore, error) {
 	if err := h.record("store"); err != nil {
 		return nil, err
 	}
@@ -78,9 +105,11 @@ func (h *harness) Handoffs(context.Context, repo.HandoffsParams) (repo.RecoveryH
 }
 
 // Recorders.
-type recorder struct{ h *harness }
+type recorder struct {
+	h *harness
+}
 
-func (h *harness) Open(repo.HandoffStore) (capability.HandoffRecorder, error) {
+func (h *harness) Open(repoport.HandoffStore) (capabilityport.HandoffRecorder, error) {
 	if err := h.record("recorder"); err != nil {
 		return nil, err
 	}

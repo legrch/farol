@@ -144,7 +144,10 @@ func TestTheEndOfTheServiceEndsTheCheck(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w, p := probes(t, overARoute(t))
 		// The refusal of a check that was given up is no row either.
-		p.refused = &settings.SchemaRefusal{Proof: "base", Code: "LACKING"}
+		p.refused = &settings.SchemaRefusal{
+			Proof: "base",
+			Code:  "LACKING",
+		}
 		rows := &refusalRows{}
 		s.deps.Refusals = rows
 		publishes(t, s)

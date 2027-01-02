@@ -14,8 +14,11 @@ import (
 // recordStamp is what a streaming observation keeps of a record once its bytes
 // were read: enough to see that the name still holds the same unchanged file.
 type recordStamp struct {
-	dev, ino, size uint64
-	mtime, ctime   unix.Timespec
+	dev   uint64
+	ino   uint64
+	size  uint64
+	mtime unix.Timespec
+	ctime unix.Timespec
 	// sum is kept of a record that had changed just before it was read: the
 	// file system could stamp a later change of it with the same times.
 	sum       *[sha256.Size]byte
@@ -27,7 +30,13 @@ type recordStamp struct {
 const stampMargin = 100 * time.Millisecond
 
 func stampOf(s unix.Stat_t) recordStamp {
-	return recordStamp{dev: uint64(s.Dev), ino: uint64(s.Ino), size: uint64(s.Size), mtime: s.Mtim, ctime: s.Ctim}
+	return recordStamp{
+		dev:   uint64(s.Dev),
+		ino:   uint64(s.Ino),
+		size:  uint64(s.Size),
+		mtime: s.Mtim,
+		ctime: s.Ctim,
+	}
 }
 
 // stampRead is the stamp of bytes whose reading began at read. A time that is

@@ -36,10 +36,18 @@ const (
 // and continuously denies non-root mounts in the kernel. Host integrity and
 // protected image parents remain assumptions.
 type RootScopedPlatformSupport struct {
-	ReleaseID, QualificationSHA256, CompilerSHA256                  string
-	OS, OSBuild, Architecture, Compiler, FilesystemClass, HostTrust string
+	ReleaseID           string
+	QualificationSHA256 string
+	CompilerSHA256      string
+	OS                  string
+	OSBuild             string
+	Architecture        string
+	Compiler            string
+	FilesystemClass     string
+	HostTrust           string
 	// Backend is the running engine. It is its own shell watchdog too.
-	Backend, Mechanism  ExecutablePin
+	Backend             ExecutablePin
+	Mechanism           ExecutablePin
 	Imports             []ExecutablePin
 	Executables         []ExecutablePin
 	ProtectedBundle     *ProtectedBundle     `json:",omitempty"`
@@ -50,22 +58,32 @@ type RootScopedPlatformSupport struct {
 // PlatformStrategyBinding is value-only input to the original supervised
 // reservation seal. Returning it alone does not dispatch or activate Shell.
 type PlatformStrategyBinding struct {
-	AssuranceID, SupportSHA256, SelectionSHA256 string
+	AssuranceID     string
+	SupportSHA256   string
+	SelectionSHA256 string
 }
 
-type platformFacts struct{ os, build, arch string }
+type platformFacts struct {
+	os    string
+	build string
+	arch  string
+}
 type platformFileFacts struct {
-	identity     authority.RootIdentity
-	size         int64
-	path, sha256 string
-	mode         os.FileMode
-	uid          uint32
-	links        uint64
+	identity authority.RootIdentity
+	size     int64
+	path     string
+	sha256   string
+	mode     os.FileMode
+	uid      uint32
+	links    uint64
 }
 type platformDirectoryFacts struct {
-	path, filesystem, mount string
-	identity                authority.RootIdentity
-	local, nested           bool
+	path       string
+	filesystem string
+	mount      string
+	identity   authority.RootIdentity
+	local      bool
+	nested     bool
 	// Sorted native mount names; control characters are forbidden in each name.
 	mounts string
 }
@@ -80,7 +98,9 @@ type platformFactPort interface {
 	directory(context.Context, string) (platformDirectoryFacts, error)
 }
 
-type RootScopedPlatformStrategy struct{ frozen *platformSupport }
+type RootScopedPlatformStrategy struct {
+	frozen *platformSupport
+}
 type platformSupport struct {
 	descriptor RootScopedPlatformSupport
 	digest     string
@@ -108,7 +128,13 @@ func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 	if err != nil {
 		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
-	s := &RootScopedPlatformStrategy{&platformSupport{descriptor: support, digest: digest, facts: facts, clock: now, ownerUID: facts.effectiveUID()}}
+	s := &RootScopedPlatformStrategy{&platformSupport{
+		descriptor: support,
+		digest:     digest,
+		facts:      facts,
+		clock:      now,
+		ownerUID:   facts.effectiveUID(),
+	}}
 	bundle, err := s.observeBundle(ctx)
 	if err != nil {
 		return nil, err
@@ -198,7 +224,10 @@ func (s *RootScopedPlatformStrategy) Binding() PlatformStrategyBinding {
 	if s == nil || s.frozen == nil {
 		return PlatformStrategyBinding{}
 	}
-	return PlatformStrategyBinding{AssuranceID: RootScopedPlatformAssurance, SupportSHA256: s.frozen.digest}
+	return PlatformStrategyBinding{
+		AssuranceID:   RootScopedPlatformAssurance,
+		SupportSHA256: s.frozen.digest,
+	}
 }
 
 func (s *RootScopedPlatformStrategy) observe(ctx context.Context) ([]platformFileFacts, error) {
@@ -288,13 +317,16 @@ func (s *RootScopedPlatformStrategy) inspect(ctx context.Context) error {
 	return nil
 }
 
-type RootScopedPlatformSelection struct{ frozen *platformSelection }
+type RootScopedPlatformSelection struct {
+	frozen *platformSelection
+}
 type platformSelection struct {
-	strategy          RootScopedPlatformStrategy
-	policy            SeatbeltSelection
-	original, wrapped Command
-	binding           PlatformStrategyBinding
-	deadline          platformOriginalDeadline
+	strategy RootScopedPlatformStrategy
+	policy   SeatbeltSelection
+	original Command
+	wrapped  Command
+	binding  PlatformStrategyBinding
+	deadline platformOriginalDeadline
 	// prepared holds the directories measured at selection. With path-bound
 	// approval no saved pair pins secondary roots or cwd, so the invocation
 	// must find exactly these live directories (no replacement in between).
@@ -331,7 +363,10 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 		return refuse()
 	}
 	p, a := policy.Snapshot.Participant.Clone(), policy.Snapshot.Approval.Clone()
-	policy.Snapshot = authority.Snapshot{Participant: &p, Approval: &a}
+	policy.Snapshot = authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	}
 	policy.Executables = slices.Clone(policy.Executables)
 	policy.ProtectedImages = slices.Clone(policy.ProtectedImages)
 	policy.ProtectedBundle = cloneProtectedBundle(policy.ProtectedBundle)
@@ -351,9 +386,11 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 	// above participates in compiler image/ancestor protection; mechanism/imports
 	// additionally require protected system ownership. No implicit HOME ban.
 	digest, err := platformDigest(struct {
-		Support, Mode     string
-		Original, Wrapped Command
-		Selection         SeatbeltSelection
+		Support   string
+		Mode      string
+		Original  Command
+		Wrapped   Command
+		Selection SeatbeltSelection
 	}{s.frozen.digest, WatchdogCommand, original, wrapped, policy})
 	if err != nil {
 		return refuse()
@@ -366,7 +403,13 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 		binding.AssuranceID = InstalledHostRuntimeAssurance
 	}
 	binding.SelectionSHA256 = digest
-	selected := &RootScopedPlatformSelection{&platformSelection{strategy: *s, policy: policy, original: original, wrapped: wrapped, binding: binding}}
+	selected := &RootScopedPlatformSelection{&platformSelection{
+		strategy: *s,
+		policy:   policy,
+		original: original,
+		wrapped:  wrapped,
+		binding:  binding,
+	}}
 	// Reject unsupported roots during preparation, before the caller reserves an
 	// execution. The original StartLease still repeats all native checks.
 	prepared, err := selected.frozen.inspectDirectories(ctx)
@@ -469,9 +512,10 @@ func (s *platformSelection) current(ctx context.Context, deadline time.Time) boo
 }
 
 type platformDirectoryBinding struct {
-	Path, Mount string
-	Mounts      string `json:",omitempty"`
-	Identity    authority.RootIdentity
+	Path     string
+	Mount    string
+	Mounts   string `json:",omitempty"`
+	Identity authority.RootIdentity
 }
 
 func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformDirectoryBinding, error) {
@@ -548,7 +592,9 @@ func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformD
 	return out, nil
 }
 
-type RootScopedPlatformQualification struct{ frozen *platformInvocation }
+type RootScopedPlatformQualification struct {
+	frozen *platformInvocation
+}
 type platformInvocation struct {
 	selected    *platformSelection
 	deadline    time.Time

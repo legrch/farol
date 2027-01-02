@@ -12,7 +12,10 @@ import (
 )
 
 func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
-	for name, version := range map[string]string{"not running by its status": `echo '{"status":"notRunning"}'`, "a missing socket": "exit 1"} {
+	for name, version := range map[string]string{
+		"not running by its status": `echo '{"status":"notRunning"}'`,
+		"a missing socket":          "exit 1",
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
 			if version == "exit 1" {
@@ -37,7 +40,10 @@ func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
 	if err != nil || ensureErr != nil || !found || server != ensured || f.asked() != "version version" {
 		t.Error(server, found, err, ensured, ensureErr, f.asked())
 	}
-	f.inspection = codex.Inspection{Verified: true, Team: "another"}
+	f.inspection = codex.Inspection{
+		Verified: true,
+		Team:     "another",
+	}
 	f.write(f.release()+"/bin/codex", "another")
 	if server, found, err := f.daemon.Find(context.Background(), f.host); found || server != (codex.Server{}) || refusal(err).Code != codex.DaemonIdentityMismatch {
 		t.Error(server, found, err)
@@ -72,7 +78,10 @@ func TestAnEnsureThatSharedALookWithoutAServerStartsOne(t *testing.T) {
 }
 
 func TestAnEnsureTakesAServerOrARefusalFromALook(t *testing.T) {
-	for name, tc := range map[string]struct{ status, code string }{
+	for name, tc := range map[string]struct {
+		status string
+		code   string
+	}{
 		"a server":             {"running", ""},
 		"an inconclusive look": {"starting", codex.DaemonStartUnknown},
 	} {
@@ -95,7 +104,11 @@ func TestAnEnsureTakesAServerOrARefusalFromALook(t *testing.T) {
 }
 
 func TestAFindSharesAStartingFlight(t *testing.T) {
-	for name, tc := range map[string]struct{ start, code, asked string }{
+	for name, tc := range map[string]struct {
+		start string
+		code  string
+		asked string
+	}{
 		"that brings a server": {"", "", "version start version"},
 		"that fails":           {"exit 2", codex.DaemonUnavailable, "version start"},
 	} {
@@ -125,8 +138,9 @@ func TestAFindSharesAStartingFlight(t *testing.T) {
 // Only a flight that a Find shared can have begun a start.
 func TestFindTellsALeavingCallerWhetherAStartWasBegun(t *testing.T) {
 	for name, tc := range map[string]struct {
-		shares      bool
-		code, asked string
+		shares bool
+		code   string
+		asked  string
 	}{
 		"its own look":   {false, codex.DaemonUnavailable, "version"},
 		"a shared start": {true, codex.DaemonStartUnknown, "version start"},

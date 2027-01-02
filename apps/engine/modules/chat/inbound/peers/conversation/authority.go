@@ -5,13 +5,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // SendCurrent wraps one private live dispatch capability, with independent DTOs.
 // It authorizes only this Send's final disclosure, not another Computer operation.
-type SendCurrent struct{ current capability.SendCurrent }
+type SendCurrent struct {
+	current capabilityport.SendCurrent
+}
 
 func (c *SendCurrent) WithCurrent(ctx context.Context, inspect func(*Binding) error) error {
 	if c == nil || c.current == nil {
@@ -37,8 +39,11 @@ func (c *SendCurrent) WithCurrent(ctx context.Context, inspect func(*Binding) er
 // AccountSnapshot is a detached fact projection, never a grant or an approval.
 // Zero denotes an unqualified witness. The underlying current expires at dispatch.
 type AccountSnapshot struct {
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis uint64
+	State            string
+	Source           string
+	PrincipalKey     string
+	ObservedAtMillis uint64
+	ExpiresAtMillis  uint64
 }
 
 func (c *SendCurrent) AccountSnapshot(ctx context.Context) (*AccountSnapshot, error) {
@@ -49,14 +54,20 @@ func (c *SendCurrent) AccountSnapshot(ctx context.Context) (*AccountSnapshot, er
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &AccountSnapshot{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: v.ObservedAtMillis, ExpiresAtMillis: v.ExpiresAtMillis}, nil
+	return &AccountSnapshot{
+		State:            v.State,
+		Source:           v.Source,
+		PrincipalKey:     v.PrincipalKey,
+		ObservedAtMillis: v.ObservedAtMillis,
+		ExpiresAtMillis:  v.ExpiresAtMillis,
+	}, nil
 }
 
 // The function port makes missing callbacks unambiguous without reflection.
 type SendAuthorization func(context.Context, *SendCurrent) error
 
-func mapSendAuthorization(selected SendAuthorization) capability.SendAuthorization {
-	return func(ctx context.Context, current capability.SendCurrent) error {
+func mapSendAuthorization(selected SendAuthorization) capabilityport.SendAuthorization {
+	return func(ctx context.Context, current capabilityport.SendCurrent) error {
 		return selected(ctx, &SendCurrent{current: current})
 	}
 }

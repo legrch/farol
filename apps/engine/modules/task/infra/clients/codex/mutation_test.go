@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -135,7 +135,10 @@ func TestSourceOnlyQualificationFailuresHaveNoMutation(t *testing.T) {
 					case "project":
 						m["data"] = []any{}
 					case "ambiguous-project":
-						m["data"] = append(m["data"].([]any), map[string]any{"id": "other-project", "roots": []any{map[string]any{"path": c.selection.Binding.Project.Path}}})
+						m["data"] = append(m["data"].([]any), map[string]any{
+							"id":    "other-project",
+							"roots": []any{map[string]any{"path": c.selection.Binding.Project.Path}},
+						})
 					}
 				}
 				return v, drop
@@ -192,7 +195,10 @@ func TestSourceOnlyMalformedMutationReplyFences(t *testing.T) {
 // and immutable dispatch hook. No real account, host or provider is inspected.
 func epochNotice(peer net.Conn, connection *proxy, method string) error {
 	before := connection.epoch.Load()
-	raw, err := json.Marshal(map[string]any{"method": method, "params": map[string]any{}})
+	raw, err := json.Marshal(map[string]any{
+		"method": method,
+		"params": map[string]any{},
+	})
 	if err != nil {
 		return err
 	}
@@ -368,7 +374,13 @@ func newGuardFixture(t *testing.T, followup bool, check func(context.Context, ta
 	s := testSelection()
 	f := &pipeFixture{selection: s}
 	f.valid.Store(true)
-	o := Options{Selection: s, Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: check}
+	o := Options{
+		Selection:       s,
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: check,
+	}
 	if followup {
 		o.Followup = followupQualification(s)
 		f.handle = func(q fixtureRequest) (any, bool) { return followupResponse(f, q) }
@@ -380,22 +392,22 @@ func newGuardFixture(t *testing.T, followup bool, check func(context.Context, ta
 	t.Cleanup(func() { _ = c.Close(context.Background()) })
 	return c, f, o
 }
-func guardDispatch(c *Client, followup bool, id string) client.Dispatch {
+func guardDispatch(c *Client, followup bool, id string) clientport.Dispatch {
 	if followup {
 		return followupDispatch(c.selection, id)
 	}
 	return dispatch(c.selection, id)
 }
-func guardInvoke(c *Client, ctx context.Context, observed bool, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func guardInvoke(c *Client, ctx context.Context, observed bool, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if observed {
 		return c.DispatchObserved(ctx, d, progress, func(context.Context, task.ExecutionEvent) error { return nil })
 	}
 	return c.Dispatch(ctx, d, progress)
 }
-func requireGuardNoRetry(t *testing.T, c *Client, f *pipeFixture, followup, observed bool, original client.Dispatch) {
+func requireGuardNoRetry(t *testing.T, c *Client, f *pipeFixture, followup, observed bool, original clientport.Dispatch) {
 	t.Helper()
 	threads, turns, launches := len(f.seen("thread/start")), len(f.seen("turn/start")), f.launches.Load()
-	for _, d := range []client.Dispatch{original, guardDispatch(c, followup, "different-operation")} {
+	for _, d := range []clientport.Dispatch{original, guardDispatch(c, followup, "different-operation")} {
 		r, err := guardInvoke(c, context.Background(), observed, d, func(task.Reference) error { return nil })
 		if err != nil || r.State != task.Uncertain || len(f.seen("thread/start")) != threads || len(f.seen("turn/start")) != turns || f.launches.Load() != launches {
 			t.Fatal("guard refusal became another effect/connection", r, err)
@@ -614,7 +626,14 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 					c.message = messageQualification(c.selection)
 					d := guardDispatch(c, followup, "kept-back")
 					d.Intent.Parent = task.Parent{}
-					d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn"}
+					d.Intent.Admission = task.AdmissionBinding{
+						OwnerID:       "owner",
+						SessionID:     "session",
+						TaskID:        d.Intent.TaskID,
+						TaskEpoch:     2,
+						ParticipantID: "participant",
+						TurnID:        "turn",
+					}
 					r, err := guardInvoke(c, ctx, observed, d, func(task.Reference) error { return nil })
 					threads, turns, want := 0, 0, refused(task.NotSent)
 					if !followup && (mode == "withdrawn after the thread" || mode == "answer lost") {
@@ -701,7 +720,14 @@ func TestAHandedOffCreateThatStopsAtItsThreadIsRefused(t *testing.T) {
 				}
 				d := dispatch(c.selection, "thread-only")
 				d.Intent.Parent = task.Parent{}
-				d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+				d.Intent.Admission = task.AdmissionBinding{
+					OwnerID:       "owner",
+					SessionID:     "session",
+					TaskID:        d.Intent.TaskID,
+					TaskEpoch:     1,
+					ParticipantID: "participant",
+					TurnID:        "turn",
+				}
 				var refs []task.Reference
 				r, err := guardInvoke(c, ctx, observed, d, func(ref task.Reference) error {
 					refs = append(refs, ref)
@@ -806,7 +832,13 @@ func TestDispatchGuardImmutableOptionsAndOriginalIntent(t *testing.T) {
 				if followup {
 					f.handle = func(q fixtureRequest) (any, bool) {
 						if q.method == "thread/turns/list" {
-							return map[string]any{"data": []any{map[string]any{"id": r.Reference.TurnID, "status": "inProgress"}}, "nextCursor": nil}, false
+							return map[string]any{
+								"data": []any{map[string]any{
+									"id":     r.Reference.TurnID,
+									"status": "inProgress",
+								}},
+								"nextCursor": nil,
+							}, false
 						}
 						return f.response(q)
 					}

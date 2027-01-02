@@ -18,9 +18,11 @@ func TestNothingIsSentAgain(t *testing.T) {
 	task := `{"operationId":"00000000-0000-4000-8000-000000000003","projectId":"project","expectedRevision":"` + strings.Repeat("a", 40) + `","message":"m"}`
 	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	for _, test := range []struct {
-		kind                failure.Kind
-		code                string
-		write, start, tasks string
+		kind  failure.Kind
+		code  string
+		write string
+		start string
+		tasks string
 	}{
 		{failure.Unavailable, "connector_unavailable", "refused", "refused", "refused"},
 		{failure.Unavailable, "backpressure", "refused", "refused", "refused"},
@@ -32,7 +34,9 @@ func TestNothingIsSentAgain(t *testing.T) {
 		{failure.Unknown, "connector_protocol_violation", "unknown", "unknown", "unknown"},
 	} {
 		for tool, call := range map[string][2]string{
-			"computer_workspace_write": {write, test.write}, "computer_shell_start": {start, test.start}, "coding_task_create": {task, test.tasks},
+			"computer_workspace_write": {write, test.write},
+			"computer_shell_start":     {start, test.start},
+			"coding_task_create":       {task, test.tasks},
 		} {
 			s := open(t, r.capabilities, []exchange{{err: failure.New(test.kind, test.code)}})
 			s.engine.anything = true

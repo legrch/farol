@@ -32,9 +32,12 @@ func OwnRefresh(before, after *document.Object, workspaceID, buildID string) boo
 		return false
 	}
 	return connector.Refresh{
-		Before: was, BeforeRecord: document.Compact(before.At("computer")),
-		After: now, AfterRecord: document.Compact(after.At("computer")),
-		WorkspaceID: workspaceID, BuildID: buildID,
+		Before:       was,
+		BeforeRecord: document.Compact(before.At("computer")),
+		After:        now,
+		AfterRecord:  document.Compact(after.At("computer")),
+		WorkspaceID:  workspaceID,
+		BuildID:      buildID,
 	}.Own()
 }
 

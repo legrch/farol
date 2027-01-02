@@ -5,13 +5,13 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
-var _ capability.DocumentPublication = (*Capability)(nil)
+var _ capabilityport.DocumentPublication = (*Capability)(nil)
 
 // Publish writes one approval to the Store, installs its record at the fence
 // revision it started from and answers the acknowledged receipt identity. It
@@ -63,7 +63,10 @@ func (s *Capability) Publish(ctx context.Context, operation string, prepare func
 		return identity.Publication{}, err
 	}
 	approval := in.Approval
-	if err := s.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: revision, Approval: approval}); err != nil {
+	if err := s.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: revision,
+		Approval: approval,
+	}); err != nil {
 		if s.store.OutcomeUnknown(err) {
 			s.poison()
 		}
@@ -79,9 +82,20 @@ func (s *Capability) Publish(ctx context.Context, operation string, prepare func
 		s.poison()
 		return identity.Publication{}, err
 	}
-	named := identity.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
-		Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: digest, PublishOperationID: operation}
-	known := &publication.Known{Publication: named, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
+	named := identity.Publication{
+		Fence:              in.Fence,
+		StoreRevision:      strconv.FormatUint(status.Revision, 10),
+		SettingsRevision:   in.SettingsRevision,
+		Generation:         strconv.FormatUint(approval.Generation, 10),
+		ApprovalDigest:     digest,
+		PublishOperationID: operation,
+	}
+	known := &publication.Known{
+		Publication: named,
+		Approval:    approval.Clone(),
+		Task:        in.Task,
+		Renewable:   in.Renewable,
+	}
 	if err := s.commit(fence, false, func() { s.known = known; s.published(fence) }); err != nil {
 		return identity.Publication{}, s.publicationUnknown()
 	}

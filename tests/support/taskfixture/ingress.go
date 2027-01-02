@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 type TaskIngressTestRPC struct {
@@ -34,10 +34,13 @@ type TaskIngressTestRPC struct {
 	Params map[string]json.RawMessage `json:"params"`
 }
 
-type TaskIngressTestTurn struct{ ID, Status string }
+type TaskIngressTestTurn struct {
+	ID     string
+	Status string
+}
 
 type TaskIngressTestPipe struct {
-	Selection           codex.Selection
+	Selection           codexclient.Selection
 	Mu                  sync.Mutex
 	Requests            []TaskIngressTestRPC
 	ReplyError          string
@@ -66,14 +69,14 @@ func (p *taskIngressTestProcess) Wait(ctx context.Context) error {
 	}
 }
 
-func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codex.Selection) error {
+func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codexclient.Selection) error {
 	if ctx.Err() != nil || s != f.Selection {
 		return domain.ErrIdentity
 	}
 	return nil // A matching scripted value is not a native qualification.
 }
 
-func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codex.Selection) (codex.Process, error) {
+func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
 	if err := f.Verify(ctx, s); err != nil {
 		return nil, err
 	}
@@ -145,7 +148,10 @@ func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codex.Selection) (co
 					}
 				}
 			}
-			response, err := json.Marshal(map[string]any{"id": req.ID, "result": out})
+			response, err := json.Marshal(map[string]any{
+				"id":     req.ID,
+				"result": out,
+			})
 			if req.Method == "thread/read" {
 				f.ReadReplyBytes.Store(int64(len(response)))
 			}
@@ -159,7 +165,10 @@ func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codex.Selection) (co
 			}
 		}
 	}()
-	return &taskIngressTestProcess{Conn: client, done: done}, nil
+	return &taskIngressTestProcess{
+		Conn: client,
+		done: done,
+	}, nil
 }
 
 func taskIngressTestSend(w io.Writer, data []byte) error {
@@ -240,11 +249,32 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 	b := f.Selection.Binding
 	switch q.Method {
 	case "initialize":
-		return map[string]any{"codexHome": f.Selection.ExpectedCodexHome, "platformFamily": "unix", "platformOs": "macos", "userAgent": "CPU source script"}, nil
+		return map[string]any{
+			"codexHome":      f.Selection.ExpectedCodexHome,
+			"platformFamily": "unix",
+			"platformOs":     "macos",
+			"userAgent":      "CPU source script",
+		}, nil
 	case "model/list":
-		return map[string]any{"data": []any{map[string]any{"id": "model-row", "model": b.Model, "displayName": "CPU Fixture", "hidden": false, "supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": b.Effort}}, "defaultReasoningEffort": b.Effort}}, "nextCursor": nil}, nil
+		return map[string]any{
+			"data": []any{map[string]any{
+				"id":                        "model-row",
+				"model":                     b.Model,
+				"displayName":               "CPU Fixture",
+				"hidden":                    false,
+				"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": b.Effort}},
+				"defaultReasoningEffort":    b.Effort,
+			}},
+			"nextCursor": nil,
+		}, nil
 	case "project/list":
-		return map[string]any{"data": []any{map[string]any{"id": b.ProjectID, "roots": []any{map[string]any{"path": b.Project.Path}}}}, "nextCursor": nil}, nil
+		return map[string]any{
+			"data": []any{map[string]any{
+				"id":    b.ProjectID,
+				"roots": []any{map[string]any{"path": b.Project.Path}},
+			}},
+			"nextCursor": nil,
+		}, nil
 	case "thread/start":
 		if taskIngressTestString(q.Params, "projectId") != b.ProjectID || taskIngressTestString(q.Params, "cwd") != b.Writer.Path || taskIngressTestString(q.Params, "model") != b.Model || taskIngressTestString(q.Params, "approvalPolicy") != f.Selection.ApprovalPolicy {
 			return nil, errors.New("thread selection changed")
@@ -275,7 +305,12 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 			return nil, errors.New("foreign thread")
 		}
 		f.threadReads++
-		thread := map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path, "model": b.Model}
+		thread := map[string]any{
+			"id":        "thread-exact",
+			"projectId": b.ProjectID,
+			"cwd":       b.Writer.Path,
+			"model":     b.Model,
+		}
 		if f.threadReads == 2 && f.LateMembershipField != "" {
 			thread[f.LateMembershipField] = "foreign"
 		}
@@ -284,7 +319,10 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 			if len(f.Turns) > 0 && f.Turns[len(f.Turns)-1].Status == "inProgress" {
 				state = "active"
 			}
-			thread["status"] = map[string]any{"type": state, "activeFlags": []string{}}
+			thread["status"] = map[string]any{
+				"type":        state,
+				"activeFlags": []string{},
+			}
 		}
 		return map[string]any{"thread": thread}, nil
 	case "turn/steer":
@@ -309,9 +347,15 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 		rows := []any{}
 		for n := len(f.Turns) - 1; n >= 0 && len(rows) < limit; n-- {
 			turn := f.Turns[n]
-			rows = append(rows, map[string]any{"id": turn.ID, "status": turn.Status})
+			rows = append(rows, map[string]any{
+				"id":     turn.ID,
+				"status": turn.Status,
+			})
 		}
-		return map[string]any{"data": rows, "nextCursor": nil}, nil
+		return map[string]any{
+			"data":       rows,
+			"nextCursor": nil,
+		}, nil
 	case "thread/items/list":
 		id := taskIngressTestString(q.Params, "turnId")
 		if taskIngressTestString(q.Params, "threadId") != "thread-exact" {
@@ -326,7 +370,18 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 		if !found {
 			return nil, errors.New("terminal item requested before completion")
 		}
-		return map[string]any{"data": []any{map[string]any{"turnId": id, "item": map[string]any{"id": "final-" + id, "type": "agentMessage", "phase": "final_answer", "text": "retained " + id}}}, "nextCursor": nil}, nil
+		return map[string]any{
+			"data": []any{map[string]any{
+				"turnId": id,
+				"item": map[string]any{
+					"id":    "final-" + id,
+					"type":  "agentMessage",
+					"phase": "final_answer",
+					"text":  "retained " + id,
+				},
+			}},
+			"nextCursor": nil,
+		}, nil
 	}
 	return nil, errors.New("unexpected script RPC")
 }
@@ -334,7 +389,18 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 // loaded is the answer to thread/start and thread/resume: neither starts a turn.
 func (f *TaskIngressTestPipe) loaded() map[string]any {
 	b := f.Selection.Binding
-	return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path, "model": b.Model}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": f.Selection.ApprovalPolicy, "sandbox": map[string]any{"type": "workspaceWrite"}}
+	return map[string]any{
+		"thread": map[string]any{
+			"id":        "thread-exact",
+			"projectId": b.ProjectID,
+			"cwd":       b.Writer.Path,
+			"model":     b.Model,
+		},
+		"cwd":            b.Writer.Path,
+		"model":          b.Model,
+		"approvalPolicy": f.Selection.ApprovalPolicy,
+		"sandbox":        map[string]any{"type": "workspaceWrite"},
+	}
 }
 
 func (f *TaskIngressTestPipe) Count(method string) int {
@@ -371,26 +437,79 @@ func (f *TaskIngressTestPipe) Complete(id string) {
 
 type TaskIngressTestFixture struct {
 	Store     *TaskRuntimeTestMemory
-	owner     *admission.Capability
-	Route     *admission.Route
+	owner     *admissioncap.Capability
+	Route     *admissioncap.Route
 	Authority *TaskRuntimeTestAuthority
-	Client    *codex.Client
+	Client    *codexclient.Client
 	Pipe      *TaskIngressTestPipe
 }
 
-func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codex.Selection)) *TaskIngressTestFixture {
+func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codexclient.Selection)) *TaskIngressTestFixture {
 	t.Helper()
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	b := task.Binding{Provider: task.Codex, ProfileID: profile, HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "10", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "11", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "fixture-model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
-	selected := codex.Selection{Binding: b, ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/codex.sock", ExpectedCodexHome: "/fixture/provider-home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "never", GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
+	b := task.Binding{
+		Provider:    task.Codex,
+		ProfileID:   profile,
+		HostID:      "selected-host",
+		ProjectID:   "saved-project",
+		WorkspaceID: "writer",
+		Project: task.Root{
+			Path:               "/fixture/project",
+			Device:             "1",
+			Inode:              "10",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		Writer: task.Root{
+			Path:               "/fixture/writer",
+			Device:             "1",
+			Inode:              "11",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		ModelAlias:   "selected",
+		Model:        "fixture-model",
+		Effort:       "high",
+		ConfigDigest: strings.Repeat("a", 64),
+	}
+	selected := codexclient.Selection{
+		Binding:           b,
+		ExecutablePath:    "/fixture/bin/codex",
+		ExecutableSHA256:  strings.Repeat("b", 64),
+		SocketPath:        "/fixture/codex.sock",
+		ExpectedCodexHome: "/fixture/provider-home",
+		ScratchRoot:       "/fixture/scratch",
+		Protocol:          "codex-app-server/v2",
+		SchemaSHA256:      strings.Repeat("c", 64),
+		Sandbox:           "workspace-write",
+		ApprovalPolicy:    "never",
+		GrantedAt:         now,
+		ExpiresAt:         now.Add(time.Hour),
+	}
 	for _, option := range options {
 		option(&selected)
 	}
-	pipe := &TaskIngressTestPipe{Selection: selected, DropTurn: drop}
+	pipe := &TaskIngressTestPipe{
+		Selection: selected,
+		DropTurn:  drop,
+	}
 	a := &TaskRuntimeTestAuthority{Binding: b}
-	client, err := codex.New(codex.Options{Selection: selected, Boundary: pipe, Now: func() time.Time { return now.Add(time.Minute) }, Recheck: a.Recheck, RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
-		return a.Recheck(ctx, intent.Binding)
-	}, Followup: codex.FollowupQualification{Selection: selected, Witness: codex.FollowupSchemaWitness{Kind: codex.FollowupSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}})
+	client, err := codexclient.New(codexclient.Options{
+		Selection: selected,
+		Boundary:  pipe,
+		Now:       func() time.Time { return now.Add(time.Minute) },
+		Recheck:   a.Recheck,
+		RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
+			return a.Recheck(ctx, intent.Binding)
+		},
+		Followup: codexclient.FollowupQualification{
+			Selection: selected,
+			Witness: codexclient.FollowupSchemaWitness{
+				Kind:             codexclient.FollowupSchemaKind,
+				Protocol:         selected.Protocol,
+				BaseSchemaSHA256: selected.SchemaSHA256,
+				SchemaSHA256:     strings.Repeat("d", 64),
+			},
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,19 +520,32 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 			t.Errorf("script client cleanup: %v", err)
 		}
 	})
-	store := &TaskRuntimeTestMemory{Ops: map[string]repo.OperationRecord{}}
-	owner, err := admission.New(store, "task", &atomic.Pointer[task.Standing]{})
+	store := &TaskRuntimeTestMemory{Ops: map[string]repoport.OperationRecord{}}
+	owner, err := admissioncap.New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &TaskIngressTestFixture{Store: store, owner: owner, Authority: a, Client: client, Pipe: pipe}
+	f := &TaskIngressTestFixture{
+		Store:     store,
+		owner:     owner,
+		Authority: a,
+		Client:    client,
+		Pipe:      pipe,
+	}
 	f.SelectTurn(t, 1)
 	return f
 }
 
 func (f *TaskIngressTestFixture) SelectTurn(t *testing.T, epoch uint64) {
 	t.Helper()
-	route, err := f.owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: epoch, ParticipantID: "participant", TurnID: fmt.Sprintf("farol-turn-%d", epoch)})
+	route, err := f.owner.Select(task.CurrentBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task",
+		TaskEpoch:     epoch,
+		ParticipantID: "participant",
+		TurnID:        fmt.Sprintf("farol-turn-%d", epoch),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,14 @@ import "testing"
 
 func TestSystemCovers(t *testing.T) {
 	s := System{Trees: []string{"/usr", "/lib"}}
-	for path, want := range map[string]bool{"/usr": true, "/usr/bin/git": true, "/usr2": false, "/lib/../home/x": false, "/lib/x": true, "/": false} {
+	for path, want := range map[string]bool{
+		"/usr":           true,
+		"/usr/bin/git":   true,
+		"/usr2":          false,
+		"/lib/../home/x": false,
+		"/lib/x":         true,
+		"/":              false,
+	} {
 		if got := s.Covers(path); got != want {
 			t.Error(path, got)
 		}

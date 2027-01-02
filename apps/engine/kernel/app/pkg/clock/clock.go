@@ -5,4 +5,6 @@ package clock
 import "time"
 
 // Clock tells the time of day.
-type Clock interface{ Now() time.Time }
+type Clock interface {
+	Now() time.Time
+}

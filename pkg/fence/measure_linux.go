@@ -25,7 +25,11 @@ func Survey(ctx context.Context) (System, error) {
 	if err != nil {
 		return System{}, err
 	}
-	s := System{Engine: engine, Tools: tools, Files: append([]File(nil), systemFiles...)}
+	s := System{
+		Engine: engine,
+		Tools:  tools,
+		Files:  append([]File(nil), systemFiles...),
+	}
 	for _, path := range systemTrees {
 		if owned(path) == nil {
 			s.Trees = append(s.Trees, path)
@@ -89,7 +93,10 @@ func pinned(path string) (Pin, error) {
 	}
 	defer unix.Close(fd)
 	digest, err := measured(fd)
-	return Pin{Path: resolved, SHA256: digest}, err
+	return Pin{
+		Path:   resolved,
+		SHA256: digest,
+	}, err
 }
 
 // owned refuses a directory that is a link, not root's, or writable by others.
@@ -122,5 +129,8 @@ func runningImage() (Pin, error) {
 	if _, err := io.Copy(hash, image); err != nil {
 		return Pin{}, err
 	}
-	return Pin{Path: path, SHA256: hex.EncodeToString(hash.Sum(nil))}, nil
+	return Pin{
+		Path:   path,
+		SHA256: hex.EncodeToString(hash.Sum(nil)),
+	}, nil
 }

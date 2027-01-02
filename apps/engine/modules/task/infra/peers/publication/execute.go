@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -15,7 +15,7 @@ import (
 
 // Execute is the grant of work on the candidate under the publication as it is
 // now. Its authority reads the publication anew at every check.
-func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
+func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candidate) (*capabilityport.HandoffGrant, error) {
 	if g.Scratch == nil || g.Verifier == nil || g.Now == nil {
 		return nil, domain.ErrUnavailable
 	}
@@ -47,16 +47,29 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 		return g.composed(candidate, from, scratch), nil
 	}
 	snapshot := g.composed(candidate, from, root)
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier(), Now: g.Now})
+	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+		Selected:    snapshot,
+		ReadCurrent: read,
+		Verifier:    g.Verifier(),
+		Now:         g.Now,
+	})
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
 	g.Retained.retain(snapshot, agent, g.Now())
 	selected := snapshot.Selection
-	return &capability.HandoffGrant{
-		ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
-		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
-		See: true, Control: true, Capabilities: proven(snapshot),
+	return &capabilityport.HandoffGrant{
+		ComputerGeneration: snapshot.ComputerGeneration,
+		Origin:             origin,
+		Selection:          snapshot.Profile(),
+		Authority:          authority,
+		RecheckJournal:     authority.RecheckJournal,
+		Sandbox:            selected.Sandbox,
+		ApprovalPolicy:     selected.ApprovalPolicy,
+		ExpiresAt:          selected.ExpiresAt,
+		See:                true,
+		Control:            true,
+		Capabilities:       proven(snapshot),
 	}, nil
 }
 
@@ -97,29 +110,49 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 
 // composed is the snapshot of the candidate over the window, with the server
 // that was proven for it.
-func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch repo.Scratch) codexclient.AuthoritySnapshot {
+func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch repoport.Scratch) codexclient.AuthoritySnapshot {
 	program := candidate.Program.Joined()
 	control := func(kind string, witness codex.Witness) *publication.Control {
-		return &publication.Control{Kind: kind, Protocol: program.Protocol, BaseSchemaSHA256: witness.BaseSchemaSHA256, SchemaSHA256: witness.SchemaSHA256}
+		return &publication.Control{
+			Kind:             kind,
+			Protocol:         program.Protocol,
+			BaseSchemaSHA256: witness.BaseSchemaSHA256,
+			SchemaSHA256:     witness.SchemaSHA256,
+		}
 	}
 	// Join is for a saved route: it asks for a source that was approved by hand,
 	// for a folder that is the workspace itself and for its history.
 	composed := &publication.Publication{
-		FullShell: true, Binding: candidate.Binding,
-		ExecutablePath: program.Path, ExecutableSHA256: program.SHA256,
-		SocketPath: candidate.Socket, ExpectedCodexHome: g.Home,
-		Protocol: program.Protocol, SchemaSHA256: program.Handoff.SchemaSHA256,
-		Sandbox: publication.AgentSandbox, ApprovalPolicy: publication.AgentApproval,
-		GrantedAt: from, ExpiresAt: from.Add(stopWindow),
-		HostGeneration: candidate.HostGeneration, ComputerGeneration: candidate.ComputerGeneration,
-		GrantHostGeneration: candidate.HostGeneration, GrantComputerGeneration: candidate.ComputerGeneration,
-		VerifiedComputerGeneration: candidate.ComputerGeneration, VerifiedWorkspaceID: candidate.Binding.WorkspaceID,
-		Access: string(codexclient.WorkspaceWrite), Measured: true,
-		Message: control(codex.MessageKind, program.Message), Interrupt: control(codex.InterruptKind, program.Interrupt),
+		FullShell:                  true,
+		Binding:                    candidate.Binding,
+		ExecutablePath:             program.Path,
+		ExecutableSHA256:           program.SHA256,
+		SocketPath:                 candidate.Socket,
+		ExpectedCodexHome:          g.Home,
+		Protocol:                   program.Protocol,
+		SchemaSHA256:               program.Handoff.SchemaSHA256,
+		Sandbox:                    publication.AgentSandbox,
+		ApprovalPolicy:             publication.AgentApproval,
+		GrantedAt:                  from,
+		ExpiresAt:                  from.Add(stopWindow),
+		HostGeneration:             candidate.HostGeneration,
+		ComputerGeneration:         candidate.ComputerGeneration,
+		GrantHostGeneration:        candidate.HostGeneration,
+		GrantComputerGeneration:    candidate.ComputerGeneration,
+		VerifiedComputerGeneration: candidate.ComputerGeneration,
+		VerifiedWorkspaceID:        candidate.Binding.WorkspaceID,
+		Access:                     string(codexclient.WorkspaceWrite),
+		Measured:                   true,
+		Message:                    control(codex.MessageKind, program.Message),
+		Interrupt:                  control(codex.InterruptKind, program.Interrupt),
 	}
 	if program.Followup.Supported() {
-		composed.Followup = &publication.Control{Kind: codex.FollowupKind, Protocol: program.Protocol,
-			BaseSchemaSHA256: program.Followup.BaseSchemaSHA256, SchemaSHA256: program.Followup.SchemaSHA256}
+		composed.Followup = &publication.Control{
+			Kind:             codex.FollowupKind,
+			Protocol:         program.Protocol,
+			BaseSchemaSHA256: program.Followup.BaseSchemaSHA256,
+			SchemaSHA256:     program.Followup.SchemaSHA256,
+		}
 	}
 	return codexclient.Published(composed).WithRoute(g.HostID, scratch.Path).
 		WithScratchIdentity(scratch.Device, scratch.Inode).WithServer(candidate.Server)

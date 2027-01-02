@@ -10,7 +10,19 @@ import (
 )
 
 func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
-	return task.ExecutionEvent{RunID: t.ID(), DispatchID: t.DispatchID(), EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: n, TimestampMillis: 100, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: t.Reference(), ItemID: "item"}
+	return task.ExecutionEvent{
+		RunID:           t.ID(),
+		DispatchID:      t.DispatchID(),
+		EventID:         "event",
+		StreamID:        "stream",
+		Generation:      1,
+		SourceSequence:  n,
+		TimestampMillis: 100,
+		Kind:            task.ToolStarted,
+		Source:          task.RuntimeEvidence,
+		Reference:       t.Reference(),
+		ItemID:          "item",
+	}
 }
 func TestFilesystemExecutionMetadataRestartsWithoutTouchingAdmissionOrReceipts(t *testing.T) {
 	j, m := filesystemFixture(t)

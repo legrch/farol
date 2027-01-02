@@ -61,28 +61,58 @@ func toTarget(v conversation.Target) wire.BrowserTarget {
 }
 
 func toRequired(v selection.RequiredControls) wire.BrowserRequiredControls {
-	return wire.BrowserRequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
+	return wire.BrowserRequiredControls{
+		Model:     v.Model,
+		Effort:    v.Effort,
+		Mode:      v.Mode,
+		Connector: v.Connector,
+	}
 }
 
 func fromRequired(v wire.BrowserRequiredControls) selection.RequiredControls {
-	return selection.RequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
+	return selection.RequiredControls{
+		Model:     v.Model,
+		Effort:    v.Effort,
+		Mode:      v.Mode,
+		Connector: v.Connector,
+	}
 }
 
 func toFact(v selection.ControlFact) wire.BrowserControlFact {
 	if v.Source == "" {
 		v.Source = selection.FactUnknown
 	}
-	return wire.BrowserControlFact{Source: string(v.Source), Value: v.Value, Literal: v.Literal}
+	return wire.BrowserControlFact{
+		Source:  string(v.Source),
+		Value:   v.Value,
+		Literal: v.Literal,
+	}
 }
 
 func fromFact(v wire.BrowserControlFact) selection.ControlFact {
-	return selection.ControlFact{Source: selection.FactSource(v.Source), Value: v.Value, Literal: v.Literal}
+	return selection.ControlFact{
+		Source:  selection.FactSource(v.Source),
+		Value:   v.Value,
+		Literal: v.Literal,
+	}
 }
 
 func toFacts(v selection.Facts) wire.BrowserSelectionFacts {
-	return wire.BrowserSelectionFacts{Model: toFact(v.Model), Effort: toFact(v.Effort), Mode: toFact(v.Mode), Connector: toFact(v.Connector), ObservedAtMillis: strconv.FormatUint(v.ObservedAtMillis, 10)}
+	return wire.BrowserSelectionFacts{
+		Model:            toFact(v.Model),
+		Effort:           toFact(v.Effort),
+		Mode:             toFact(v.Mode),
+		Connector:        toFact(v.Connector),
+		ObservedAtMillis: strconv.FormatUint(v.ObservedAtMillis, 10),
+	}
 }
 
 func fromFacts(v wire.BrowserSelectionFacts) selection.Facts {
-	return selection.Facts{Model: fromFact(v.Model), Effort: fromFact(v.Effort), Mode: fromFact(v.Mode), Connector: fromFact(v.Connector), ObservedAtMillis: number(v.ObservedAtMillis)}
+	return selection.Facts{
+		Model:            fromFact(v.Model),
+		Effort:           fromFact(v.Effort),
+		Mode:             fromFact(v.Mode),
+		Connector:        fromFact(v.Connector),
+		ObservedAtMillis: number(v.ObservedAtMillis),
+	}
 }

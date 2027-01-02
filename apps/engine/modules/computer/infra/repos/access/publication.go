@@ -3,7 +3,7 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -11,35 +11,41 @@ import (
 // of the owner approval and UpdateApprovalWithPublication its renewal
 // publication.
 type Held interface {
-	repo.AccessRepository
+	repoport.AccessRepository
 	Status(context.Context) (Status, error)
-	UpdateApproval(context.Context, repo.ApprovalParams) error
-	Admit(context.Context, repo.ParticipantParams) (*authority.Participant, error)
+	UpdateApproval(context.Context, repoport.ApprovalParams) error
+	Admit(context.Context, repoport.ParticipantParams) (*authority.Participant, error)
 	RevokeParticipant(context.Context, string) error
-	WithdrawOriginalStopParticipant(context.Context, repo.WithdrawOriginalStopParticipantParams) error
+	WithdrawOriginalStopParticipant(context.Context, repoport.WithdrawOriginalStopParticipantParams) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
-	UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error
+	UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error
 }
 
 var (
-	_ Held                  = (*Repo)(nil)
-	_ repo.PublicationStore = Publication{}
-	_ repo.IntentStore      = Publication{}
-	_ repo.MemberStore      = Publication{}
+	_ Held                      = (*Repo)(nil)
+	_ repoport.PublicationStore = Publication{}
+	_ repoport.IntentStore      = Publication{}
+	_ repoport.MemberStore      = Publication{}
 )
 
 // Publication is the held access Store as the publication service and the owner
 // of the connector's participant use it.
 // Each call asks held, so it follows the Store the composition holds now.
-type Publication struct{ held func() Held }
+type Publication struct {
+	held func() Held
+}
 
 // NewPublication adapts the Store held returns.
 func NewPublication(held func() Held) Publication {
 	return Publication{held: held}
 }
 
-func approvalStatus(status Status) repo.ApprovalStatus {
-	return repo.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
+func approvalStatus(status Status) repoport.ApprovalStatus {
+	return repoport.ApprovalStatus{
+		Revision:        status.Revision,
+		Generation:      status.Generation,
+		ApprovalPresent: status.ApprovalPresent,
+	}
 }
 
 // WithSnapshot reads one participant's access snapshot.
@@ -48,7 +54,7 @@ func (p Publication) WithSnapshot(ctx context.Context, participantID string, ins
 }
 
 // Admit records one participant admission at revision.
-func (p Publication) Admit(ctx context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
+func (p Publication) Admit(ctx context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
 	return p.held().Admit(ctx, params)
 }
 
@@ -58,29 +64,29 @@ func (p Publication) RevokeParticipant(ctx context.Context, id string) error {
 }
 
 // WithdrawOriginalStopParticipant withdraws the participant of one original Stop.
-func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, params repo.WithdrawOriginalStopParticipantParams) error {
+func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, params repoport.WithdrawOriginalStopParticipantParams) error {
 	return p.held().WithdrawOriginalStopParticipant(ctx, params)
 }
 
 // Status is the protected approval state.
-func (p Publication) Status(ctx context.Context) (repo.ApprovalStatus, error) {
+func (p Publication) Status(ctx context.Context) (repoport.ApprovalStatus, error) {
 	status, err := p.held().Status(ctx)
 	return approvalStatus(status), err
 }
 
 // UpdateApproval publishes an approval at revision.
-func (p Publication) UpdateApproval(ctx context.Context, params repo.ApprovalParams) error {
+func (p Publication) UpdateApproval(ctx context.Context, params repoport.ApprovalParams) error {
 	return p.held().UpdateApproval(ctx, params)
 }
 
 // WithOwnerApproval inspects the owner approval under the Store gate.
-func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	return p.held().WithOwnerApproval(ctx, func(status Status, a *authority.Approval) error { return inspect(approvalStatus(status), a) })
 }
 
 // UpdateApprovalWithPublication publishes a renewal, running publish under the
 // Store gate.
-func (p Publication) UpdateApprovalWithPublication(ctx context.Context, params repo.ApprovalParams, publish func(func() error) error) error {
+func (p Publication) UpdateApprovalWithPublication(ctx context.Context, params repoport.ApprovalParams, publish func(func() error) error) error {
 	return p.held().UpdateApprovalWithPublication(ctx, params, publish)
 }
 

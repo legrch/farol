@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -32,9 +32,22 @@ type FinishResult struct {
 
 // Finish keeps what the granted Send leaves, once.
 func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult, error) {
-	got, err := s.parts.Prepared.Finish(ctx, capability.PreparedEnd{ID: cmd.ID, State: cmd.State, Code: cmd.Code, Deltas: cmd.Deltas, Characters: cmd.Characters, Page: cmd.Page})
+	got, err := s.parts.Prepared.Finish(ctx, capabilityport.PreparedEnd{
+		ID:         cmd.ID,
+		State:      cmd.State,
+		Code:       cmd.Code,
+		Deltas:     cmd.Deltas,
+		Characters: cmd.Characters,
+		Page:       cmd.Page,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &FinishResult{Removed: got.Removed, Saved: got.Saved, SavedErr: got.SavedErr, Record: got.Record, RecordErr: got.RecordErr}, nil
+	return &FinishResult{
+		Removed:   got.Removed,
+		Saved:     got.Saved,
+		SavedErr:  got.SavedErr,
+		Record:    got.Record,
+		RecordErr: got.RecordErr,
+	}, nil
 }

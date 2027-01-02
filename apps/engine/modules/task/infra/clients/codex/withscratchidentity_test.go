@@ -9,7 +9,10 @@ func TestWithScratchIdentityKeepsABoundFollowupWitnessBound(t *testing.T) {
 		t.Fatal("identity was not named on the copy alone", pinned)
 	}
 	bound := plain
-	bound.Followup = FollowupQualification{Selection: bound.Selection, Witness: FollowupSchemaWitness{Kind: FollowupSchemaKind}}
+	bound.Followup = FollowupQualification{
+		Selection: bound.Selection,
+		Witness:   FollowupSchemaWitness{Kind: FollowupSchemaKind},
+	}
 	if pinned = bound.WithScratchIdentity(7, 4); pinned.Followup.Selection != pinned.Selection {
 		t.Fatal("bound witness was crossed")
 	}

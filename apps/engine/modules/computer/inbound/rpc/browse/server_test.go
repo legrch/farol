@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/netgex/rpc"
+
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -25,12 +26,12 @@ const (
 
 // folders answers a listing as told and records what it was asked.
 type folders struct {
-	asked []browse.ListCommand
-	out   browse.ListResult
+	asked []browsesvc.ListCommand
+	out   browsesvc.ListResult
 	fails error
 }
 
-func (f *folders) List(_ context.Context, cmd browse.ListCommand) (*browse.ListResult, error) {
+func (f *folders) List(_ context.Context, cmd browsesvc.ListCommand) (*browsesvc.ListResult, error) {
 	f.asked = append(f.asked, cmd)
 	if f.fails != nil {
 		return nil, f.fails
@@ -38,8 +39,18 @@ func (f *folders) List(_ context.Context, cmd browse.ListCommand) (*browse.ListR
 	return &f.out, nil
 }
 
-func listed() browse.ListResult {
-	return browse.ListResult{WorkspaceID: "work", RelativePath: ".", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Entries: []string{"note.md", "a & b/"}, Truncated: true}
+func listed() browsesvc.ListResult {
+	return browsesvc.ListResult{
+		WorkspaceID:  "work",
+		RelativePath: ".",
+		Root:         "/disposable",
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+		Entries:   []string{"note.md", "a & b/"},
+		Truncated: true,
+	}
 }
 
 // served is the desktop's method over owner, opened as boot does.
@@ -59,7 +70,11 @@ func served(t *testing.T, owner Folders) envelope.Method {
 }
 
 func call(ctx context.Context, method envelope.Method, operation, body string) (*envelope.Outcome, error) {
-	return method.Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: json.RawMessage(body)})
+	return method.Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        json.RawMessage(body),
+	})
 }
 
 // A withdrawal must not wait for a disk, so the listing runs beside it.

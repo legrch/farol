@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (t *turn) execute(ctx context.Context, message string, intent task.Intent, before repo.Snapshot, expectedDispatchID string) (none task.Receipt, err error) {
+func (t *turn) execute(ctx context.Context, message string, intent task.Intent, before repoport.Snapshot, expectedDispatchID string) (none task.Receipt, err error) {
 	// Resolve/Supports may await external work. Recheck the authority again before
 	// publishing any new launch/control intention.
 	if err := t.permitted(ctx, intent.Action, intent.Binding); err != nil {
@@ -43,12 +43,19 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 	unknown := task.Receipt{State: task.Uncertain}
 	// Recheck after durable admission and directly before the one effect call.
 	if err := t.permitted(ctx, intent.Action, intent.Binding); err != nil {
-		receipt := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
+		receipt := task.Receipt{
+			State: task.Rejected,
+			Code:  "TASK_AUTHORITY_REFUSED",
+		}
 		next, err := turn.Apply(receipt)
 		if err != nil {
 			return unknown, nil
 		}
-		if t.route.Finish(ctx, repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next}) != nil {
+		if t.route.Finish(ctx, repoport.FinishParams{
+			OperationID: intent.OperationID,
+			Receipt:     receipt,
+			Task:        next,
+		}) != nil {
 			return unknown, nil
 		}
 		return receipt, nil
@@ -59,7 +66,10 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 			t.fence()
 			return domain.ErrIdentity
 		}
-		if err := t.route.Progress(ctx, repo.ProgressParams{OperationID: intent.OperationID, Lineage: ref}); err != nil {
+		if err := t.route.Progress(ctx, repoport.ProgressParams{
+			OperationID: intent.OperationID,
+			Lineage:     ref,
+		}); err != nil {
 			t.fence()
 			return err
 		}
@@ -78,7 +88,10 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		_ = progress.Close(func() error { return nil })
 		return t.unsent(ctx, intent, turn), nil
 	}
-	receipt, dispatchErr := t.provider.DispatchObserved(ctx, client.Dispatch{Intent: intent, Message: message}, recordLineage, t.recordExecution)
+	receipt, dispatchErr := t.provider.DispatchObserved(ctx, clientport.Dispatch{
+		Intent:  intent,
+		Message: message,
+	}, recordLineage, t.recordExecution)
 	// Join in-flight callbacks and seal the operation before reading lineage.
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
@@ -94,7 +107,11 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		return unknown, nil
 	}
 
-	if t.route.Finish(ctx, repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next}) != nil {
+	if t.route.Finish(ctx, repoport.FinishParams{
+		OperationID: intent.OperationID,
+		Receipt:     receipt,
+		Task:        next,
+	}) != nil {
 		return unknown, nil
 	}
 	// Retain the actual durable provider receipt even when authority was
@@ -108,11 +125,20 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 
 // admit stores the intent. An operation is pending here only when a stop takes its
 // place.
-func (t *turn) admit(ctx context.Context, intent task.Intent, before repo.Snapshot, prepared task.Task) (*repo.Admission, error) {
+func (t *turn) admit(ctx context.Context, intent task.Intent, before repoport.Snapshot, prepared task.Task) (*repoport.Admission, error) {
 	if before.Pending == "" {
-		return t.route.Admit(ctx, repo.AdmitParams{Intent: intent, Revision: before.Revision, Prepared: prepared})
+		return t.route.Admit(ctx, repoport.AdmitParams{
+			Intent:   intent,
+			Revision: before.Revision,
+			Prepared: prepared,
+		})
 	}
-	return t.route.AdmitStop(ctx, repo.AdmitStopParams{Intent: intent, Revision: before.Revision, Prepared: prepared, Replaced: before.Pending})
+	return t.route.AdmitStop(ctx, repoport.AdmitStopParams{
+		Intent:   intent,
+		Revision: before.Revision,
+		Prepared: prepared,
+		Replaced: before.Pending,
+	})
 }
 
 // A CAS conflict alone is uncertainty. For an exact mutation, only a retained
@@ -139,10 +165,17 @@ func (t *turn) admissionFailure(ctx context.Context, intent task.Intent, err err
 // not hold the task and its folder. The caller may be gone by then. What the
 // journal cannot store stays unknown.
 func (t *turn) unsent(ctx context.Context, intent task.Intent, turn task.Operation) task.Receipt {
-	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	receipt := task.Receipt{
+		State: task.Rejected,
+		Code:  task.NotSent,
+	}
 	next, err := turn.Apply(receipt)
 	if err == nil {
-		err = t.route.Finish(context.WithoutCancel(ctx), repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next})
+		err = t.route.Finish(context.WithoutCancel(ctx), repoport.FinishParams{
+			OperationID: intent.OperationID,
+			Receipt:     receipt,
+			Task:        next,
+		})
 	}
 	if err != nil {
 		t.fence()
@@ -164,7 +197,7 @@ func withheld(receipt task.Receipt, err error) (none task.Receipt, _ error) {
 
 // replay answers a stored operation. Found says that the journal has decided the
 // answer: the operation is there, or the journal could not be read.
-func (t *turn) replay(ctx context.Context, req capability.HandoffEffect, expectedDispatchID string, expectedReference *task.Reference) (none task.Receipt, found bool, err error) {
+func (t *turn) replay(ctx context.Context, req capabilityport.HandoffEffect, expectedDispatchID string, expectedReference *task.Reference) (none task.Receipt, found bool, err error) {
 	op, err := t.route.Lookup(ctx, req.OperationID)
 	if err != nil {
 		return none, true, domain.ErrUnknown

@@ -13,7 +13,9 @@ type AcknowledgeFrameCommand struct {
 	Sequence uint64
 }
 
-type AcknowledgeFrameResult struct{ Status stream.AckStatus }
+type AcknowledgeFrameResult struct {
+	Status stream.AckStatus
+}
 
 func (s *Service) AcknowledgeFrame(ctx context.Context, cmd AcknowledgeFrameCommand) (*AcknowledgeFrameResult, error) {
 	status, err := s.parts.Turns.AcknowledgeFrame(ctx, cmd.Handle, cmd.Sequence)

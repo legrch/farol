@@ -3,14 +3,18 @@ package history
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 )
 
 func TestBindingKeepsEveryFieldAndRendersCountersAsDecimals(t *testing.T) {
-	s := &transcript{page: &history.ListResult{Offset: 32, Total: 40, Entries: []history.Entry{
-		{Binding: bindingFixture("one"), ResultID: "result-one", ProviderConversationID: "conversation-one"},
-		{Binding: bindingFixture("two"), ResultID: "result-two", ProviderConversationID: "conversation-two"},
-	}}}
+	s := &transcript{page: &historysvc.ListResult{
+		Offset: 32,
+		Total:  40,
+		Entries: []historysvc.Entry{
+			{Binding: bindingFixture("one"), ResultID: "result-one", ProviderConversationID: "conversation-one"},
+			{Binding: bindingFixture("two"), ResultID: "result-two", ProviderConversationID: "conversation-two"},
+		},
+	}}
 	out := call(t, s, "list", `{"offset":32}`, "")
 	const want = `{"offset":32,"total":40,"entries":[` +
 		`{"key":{"backendGeneration":"generation-one","operationId":"operation-one"},"binding":{"profileId":"profile-one","backendGeneration":"generation-one","ownerId":"owner-one","sessionId":"session-one","taskId":"task-one","taskEpoch":"9007199254740993","participantId":"participant-one","turnId":"turn-one","operationId":"operation-one","turnGeneration":"18446744073709551615"},"resultId":"result-one","conversationId":"conversation-one"},` +

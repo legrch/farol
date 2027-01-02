@@ -16,5 +16,8 @@ var removing = invocation.Call[wire.ComputerConnectorRemove, *computerv1.Connect
 // Remove removes one file.
 func (s *Server) Remove(ctx context.Context, in *computerv1.ConnectorRemove) (*computerv1.ConnectorMutationResponse, error) {
 	return s.mutate(ctx, in.GetExecution(), in.GetCallId(), in.GetWorkspaceId(),
-		mutation.Remove{RelativePath: in.GetRelativePath(), ExpectedSHA256: in.GetExpectedSha256()})
+		mutation.Remove{
+			RelativePath:   in.GetRelativePath(),
+			ExpectedSHA256: in.GetExpectedSha256(),
+		})
 }

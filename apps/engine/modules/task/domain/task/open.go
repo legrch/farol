@@ -12,6 +12,8 @@ func Unproved(err error) bool {
 	}
 	// A composition failure says itself whether it is one. A joined or a
 	// foreign error says nothing.
-	refusal, says := err.(interface{ Refused() bool })
+	refusal, says := err.(interface {
+		Refused() bool
+	})
 	return !says || !refusal.Refused()
 }

@@ -117,7 +117,23 @@ func TestIdentityFieldTable(t *testing.T) {
 		}
 	}
 	// Stable watches exactly these fields; Same only device and inode.
-	watched := map[string]bool{"dev": true, "ino": true, "directory": true, "symlink": true, "fifo": true, "group-read": true, "setuid": true, "sticky": true, "mode-0700": true, "uid": true, "no-link": true, "two-links": true, "size": true, "mtime": true, "ctime": true}
+	watched := map[string]bool{
+		"dev":        true,
+		"ino":        true,
+		"directory":  true,
+		"symlink":    true,
+		"fifo":       true,
+		"group-read": true,
+		"setuid":     true,
+		"sticky":     true,
+		"mode-0700":  true,
+		"uid":        true,
+		"no-link":    true,
+		"two-links":  true,
+		"size":       true,
+		"mtime":      true,
+		"ctime":      true,
+	}
 	for name, v := range variants(base) {
 		if Stable(base, v) == watched[name] {
 			t.Errorf("Stable on %s: %v", name, Stable(base, v))
@@ -322,7 +338,15 @@ func TestPlainIsAPrivateRegularFileOfOneLink(t *testing.T) {
 		t.Fatal("a private regular file was refused")
 	}
 	all := variants(base)
-	refused := map[string]bool{"directory": true, "symlink": true, "fifo": true, "group-read": true, "uid": true, "no-link": true, "two-links": true}
+	refused := map[string]bool{
+		"directory":  true,
+		"symlink":    true,
+		"fifo":       true,
+		"group-read": true,
+		"uid":        true,
+		"no-link":    true,
+		"two-links":  true,
+	}
 	for name, v := range all {
 		if Plain(v) == refused[name] {
 			t.Errorf("Plain on %s: %v", name, Plain(v))

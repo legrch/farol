@@ -17,7 +17,13 @@ func Named(value string) bool {
 
 // Binding names the one conversation context a session belongs to.
 type Binding struct {
-	OwnerID, TaskID, HostThreadID, SessionID, ProviderProfileID, ModelID, Mode string
+	OwnerID           string
+	TaskID            string
+	HostThreadID      string
+	SessionID         string
+	ProviderProfileID string
+	ModelID           string
+	Mode              string
 }
 
 func (b Binding) Valid() bool {
@@ -34,9 +40,30 @@ func (b Binding) SameSession(other Binding) bool {
 // Value is the binding in the key order of its records.
 func (b Binding) Value() codec.Object {
 	return codec.Object{
-		{Name: "ownerId", Value: b.OwnerID}, {Name: "taskId", Value: b.TaskID}, {Name: "hostThreadId", Value: b.HostThreadID},
-		{Name: "sessionId", Value: b.SessionID}, {Name: "providerProfileId", Value: b.ProviderProfileID},
-		{Name: "modelId", Value: b.ModelID}, {Name: "mode", Value: b.Mode},
+		{
+			Name:  "ownerId",
+			Value: b.OwnerID,
+		}, {
+			Name:  "taskId",
+			Value: b.TaskID,
+		}, {
+			Name:  "hostThreadId",
+			Value: b.HostThreadID,
+		},
+		{
+			Name:  "sessionId",
+			Value: b.SessionID,
+		}, {
+			Name:  "providerProfileId",
+			Value: b.ProviderProfileID,
+		},
+		{
+			Name:  "modelId",
+			Value: b.ModelID,
+		}, {
+			Name:  "mode",
+			Value: b.Mode,
+		},
 	}
 }
 
@@ -102,7 +129,16 @@ func (r Request) Valid() bool {
 // Value is the request in the key order of its records.
 func (r Request) Value() codec.Object {
 	return codec.Object{
-		{Name: "operationId", Value: r.OperationID}, {Name: "source", Value: string(r.Source)}, {Name: "sourceBoundary", Value: r.SourceBoundary},
+		{
+			Name:  "operationId",
+			Value: r.OperationID,
+		}, {
+			Name:  "source",
+			Value: string(r.Source),
+		}, {
+			Name:  "sourceBoundary",
+			Value: r.SourceBoundary,
+		},
 	}
 }
 

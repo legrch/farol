@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -35,21 +35,45 @@ func TestFencedPlanCarriesExactlyTheApproval(t *testing.T) {
 		if write {
 			access = fence.Write
 		}
-		if want := []fence.Tree{{Path: "/approved/work/project", Device: 1, Inode: 31, Access: access}, {Path: "/approved/tools", Device: 1, Inode: 31, Access: fence.Read}}; !slices.Equal(plan.Roots, want) {
+		if want := []fence.Tree{{
+			Path:   "/approved/work/project",
+			Device: 1,
+			Inode:  31,
+			Access: access,
+		}, {
+			Path:   "/approved/tools",
+			Device: 1,
+			Inode:  31,
+			Access: fence.Read,
+		}}; !slices.Equal(plan.Roots, want) {
 			t.Fatal(write, plan.Roots)
 		}
-		if plan.Scratch != (fence.Tree{Path: "/tmp/farol-shell-1", Device: 1, Inode: 9, Access: fence.Private}) || !slices.Equal(plan.System, []string{"/usr"}) ||
+		if plan.Scratch != (fence.Tree{
+			Path:   "/tmp/farol-shell-1",
+			Device: 1,
+			Inode:  9,
+			Access: fence.Private,
+		}) || !slices.Equal(plan.System, []string{"/usr"}) ||
 			plan.Cwd != command.Cwd || !slices.Equal(plan.Arguments, invocation.Arguments) || plan.Executable != config.System.Tools[0] {
 			t.Fatalf("%+v", plan)
 		}
-		if want := []fence.File{{Path: "/dev/null", Write: true}, {Path: "/owner/home/.gitconfig"}, {Path: "/owner/home/.config/git/config"},
+		if want := []fence.File{{
+			Path:  "/dev/null",
+			Write: true,
+		}, {Path: "/owner/home/.gitconfig"}, {Path: "/owner/home/.config/git/config"},
 			{Path: "/owner/home/.config/git/ignore"}, {Path: "/owner/home/.config/git/attributes"}}; !slices.Equal(plan.Files, want) {
 			t.Fatal(plan.Files)
 		}
-		if want := []fence.Shield{{Path: "/owner/home/.farol/computer"}, {Path: "/opt/farol/farol", WriteOnly: true}}; !slices.Equal(plan.Shields, want) {
+		if want := []fence.Shield{{Path: "/owner/home/.farol/computer"}, {
+			Path:      "/opt/farol/farol",
+			WriteOnly: true,
+		}}; !slices.Equal(plan.Shields, want) {
 			t.Fatal(plan.Shields)
 		}
-		locks := map[bool]string{false: "0", true: "1"}[write]
+		locks := map[bool]string{
+			false: "0",
+			true:  "1",
+		}[write]
 		if want := []string{"HOME=/owner/home", "TMPDIR=/tmp/farol-shell-1", "XDG_CONFIG_HOME=/owner/home/.config", "PATH=/usr/local/bin:/usr/bin", "GIT_TERMINAL_PROMPT=0",
 			"GIT_OPTIONAL_LOCKS=" + locks, "LANG=C", "LC_ALL=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "PYTHONDONTWRITEBYTECODE=1", "PYTHONNOUSERSITE=1"}; !slices.Equal(plan.Environment, want) {
 			t.Fatal(plan.Environment)
@@ -72,10 +96,16 @@ func TestFencedRefusesWhatItCannotEnforce(t *testing.T) {
 		reason string
 	}{
 		"approved exclusion": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
-			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/not-there-yet"}}
+			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/approved/work/project/not-there-yet",
+			}}
 		}, fence.Confined},
 		"task exclusion": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
-			s.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: "/APPROVED/work/project/private"}}
+			s.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "other",
+				Path:        "/APPROVED/work/project/private",
+			}}
 		}, fence.Confined},
 		"state in a root": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.ProtectedState.Path = "/approved/work/project/state"
@@ -148,9 +178,12 @@ func TestFencedFollowsTheCurrentPolicy(t *testing.T) {
 		p, a := *s.Snapshot.Participant, s.Snapshot.Approval.Clone()
 		p.Grant = p.Grant.Clone()
 		change(&p, &a)
-		return authority.Snapshot{Participant: &p, Approval: &a}
+		return authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		}
 	}
-	bound := selected.(client.PolicyBound)
+	bound := selected.(clientport.PolicyBound)
 	if !bound.MatchesPolicy(current(func(*authority.Participant, *authority.Approval) {})) {
 		t.Fatal("an equal policy does not match")
 	}
@@ -162,8 +195,22 @@ func TestFencedFollowsTheCurrentPolicy(t *testing.T) {
 		},
 		"removed": func(_ *authority.Participant, a *authority.Approval) { a.Workspaces = nil },
 		"wider": func(p *authority.Participant, a *authority.Approval) {
-			p.Grant.Workspaces = append(p.Grant.Workspaces, authority.Scope{WorkspaceID: "more", Root: "/more", Mode: authority.Subtree, Access: authority.ReadAccess})
-			a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "more", Root: "/more", Access: authority.ReadAccess, ShellVerified: true, RootIdentity: authority.RootIdentity{Device: "1", Inode: "5"}})
+			p.Grant.Workspaces = append(p.Grant.Workspaces, authority.Scope{
+				WorkspaceID: "more",
+				Root:        "/more",
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			})
+			a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{
+				WorkspaceID:   "more",
+				Root:          "/more",
+				Access:        authority.ReadAccess,
+				ShellVerified: true,
+				RootIdentity: authority.RootIdentity{
+					Device: "1",
+					Inode:  "5",
+				},
+			})
 		},
 	} {
 		if bound.MatchesPolicy(current(change)) {
@@ -177,7 +224,10 @@ func TestFencedFollowsTheCurrentPolicy(t *testing.T) {
 
 func TestEnvironmentWithoutApprovedGitSettingsReadsNoHome(t *testing.T) {
 	config, _, s, _, _ := fenceFixture(t)
-	got := (&policy{config: config, selection: s}).environment(false)
+	got := (&policy{
+		config:    config,
+		selection: s,
+	}).environment(false)
 	if !slices.Contains(got, "XDG_CONFIG_HOME="+s.Scratch) || !slices.Contains(got, "GIT_CONFIG_GLOBAL=/dev/null") {
 		t.Fatal(got)
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -24,7 +24,7 @@ type IntentRoot interface {
 	// Withdrawing is a withdrawal under way, beside which nothing is claimed.
 	Withdrawing() bool
 	Active(uint64) bool
-	Admission(uint64, peer.CurrentTaskAdmission) peer.CurrentTaskAdmission
+	Admission(uint64, peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission
 	Commit(uint64, bool, func()) error
 	Poison()
 }
@@ -37,7 +37,7 @@ type IntentIssuer interface {
 // IntentRoute is the route the composition root selected for one admission.
 // Install publishes it and runs only inside the admission's commit.
 type IntentRoute struct {
-	Access  repo.AccessRepository
+	Access  repoport.AccessRepository
 	Issuer  IntentIssuer
 	Clock   clock.Clock
 	Install func()

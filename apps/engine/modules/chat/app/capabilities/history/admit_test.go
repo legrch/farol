@@ -5,12 +5,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 func TestCapabilityAdmissionRefusals(t *testing.T) {
-	scope := capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}
-	unavailable := func(t *testing.T, l capability.HistoryReadLease, err error) {
+	scope := capabilityport.HistoryReadScope{
+		ProfileID:         "profile",
+		BackendGeneration: "current",
+		OwnerID:           "owner",
+	}
+	unavailable := func(t *testing.T, l capabilityport.HistoryReadLease, err error) {
 		t.Helper()
 		if l != nil || err == nil || err.Error() != "chat_history_authority_unavailable" {
 			t.Fatal("unavailable authority admitted a read", l, err)

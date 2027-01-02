@@ -29,9 +29,12 @@ func CleanAbsolutePath(p string) bool {
 // Visit is what one visit found under a publication's fence.
 type Visit struct {
 	// Withdrawing is a withdrawal that waits with the fence still in place.
-	Unknown, Exhausted, Withdrawing bool
+	Unknown     bool
+	Exhausted   bool
+	Withdrawing bool
 	// Published and Selected report a publication and its Task selection.
-	Published, Selected bool
+	Published bool
+	Selected  bool
 	// Fence is the fence of that publication and Revision the one now held.
 	Fence    string
 	Revision uint64

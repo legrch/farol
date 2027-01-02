@@ -8,7 +8,18 @@ import (
 )
 
 func TestListMapsOnlyAvailableFields(t *testing.T) {
-	c := &commands{rows: []process.OwnedCommand{{OperationID: "a", Text: "pwd", Folder: "/here", StartedAt: 123, State: process.OwnedRunning, CanStop: true}, {OperationID: "b", StartedAt: 124, State: process.OwnedUnknown}}}
+	c := &commands{rows: []process.OwnedCommand{{
+		OperationID: "a",
+		Text:        "pwd",
+		Folder:      "/here",
+		StartedAt:   123,
+		State:       process.OwnedRunning,
+		CanStop:     true,
+	}, {
+		OperationID: "b",
+		StartedAt:   124,
+		State:       process.OwnedUnknown,
+	}}}
 	result, err := serve(c).List(t.Context(), &computerv1.OwnedCommandsRequest{})
 	if err != nil || result.More || len(result.Commands) != 2 {
 		t.Fatal(result, err)

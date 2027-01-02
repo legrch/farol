@@ -91,7 +91,10 @@ func folders(t *testing.T, document []byte) map[string]string {
 	t.Helper()
 	var held struct {
 		Computer struct {
-			Workspaces []struct{ WorkspaceId, Root string }
+			Workspaces []struct {
+				WorkspaceId string
+				Root        string
+			}
 		}
 	}
 	if err := json.Unmarshal(document, &held); err != nil {
@@ -110,8 +113,18 @@ func addition(t *testing.T, folder string) wire.ComputerAuthorityChange {
 	device, inode := identity(t, folder)
 	root, label, access := folder, "Other", "read"
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
+		Add: &wire.ComputerAuthorityAdd{
+			Access: &access,
+			Picked: &wire.FolderPicked{
+				Answer: "chosen",
+				Root:   &root,
+				Label:  &label,
+				Identity: &wire.FolderRootIdentity{
+					Device: strconv.FormatUint(device, 10),
+					Inode:  strconv.FormatUint(inode, 10),
+				},
+			},
+		}}
 }
 
 // removal takes the folder of that name away, as takeAway does the first one.
@@ -132,20 +145,29 @@ func (c *connector) reaches(other string, approved bool) {
 		c.ok("computer.workspace.catalogue", c.target(nil), ""))
 	var listed []json.RawMessage
 	must(c.t, json.Unmarshal(catalogue.Workspaces, &listed))
-	if wanted := map[bool]int{false: 1, true: 2}[approved]; len(listed) != wanted {
+	if wanted := map[bool]int{
+		false: 1,
+		true:  2,
+	}[approved]; len(listed) != wanted {
 		c.t.Fatalf("the connector lists %d folders, wanted %d: %s", len(listed), wanted, catalogue.Workspaces)
 	}
 	if other == "" {
 		return
 	}
 	request := func() map[string]any {
-		return c.target(map[string]any{"workspaceId": other, "relativePath": "other.txt"})
+		return c.target(map[string]any{
+			"workspaceId":  other,
+			"relativePath": "other.txt",
+		})
 	}
 	if !approved {
 		c.refused("computer.workspace.read", request(), "")
 		return
 	}
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": other, "relativeDirectory": "."}), "")
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{
+		"workspaceId":       other,
+		"relativeDirectory": ".",
+	}), "")
 	if got := data[wire.ComputerReadResponse](c.t, "ComputerReadResponse", c.ok("computer.workspace.read", request(), "")); got.Text != after {
 		c.t.Fatalf("the other folder reads %q", got.Text)
 	}
@@ -247,19 +269,49 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 func (p *page) creates(name string) wire.ChatHandle {
 	t := p.e.t
 	t.Helper()
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
+	selection := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: "controlled-account",
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
 	return data[wire.ChatHandle](t, "ChatHandle", p.e.ok("chat.conversation.create", wire.ChatCreate{
-		Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}, SessionId: "session-" + name, Prompt: "What does the status file say?", Selection: selection,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
-			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create-"+name))
+		Required: wire.BrowserRequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		SessionId: "session-" + name,
+		Prompt:    "What does the status file say?",
+		Selection: selection,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      buildID,
+			TranslationId:     "configured",
+			Resolved:          selection,
+		},
+	}, "create-"+name))
 }
 
 // prepares answers the request for a page, with which a dispatch begins.
 func (p *page) prepares() {
 	p.e.t.Helper()
 	serve(p, "prepare", func(asked wire.BrowserPrepare) any {
-		return wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease,
-			ViewId: "controlled-view", ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
+		return wire.BrowserPrepared{
+			Readiness: "ready",
+			Binding: wire.BrowserBinding{
+				ProviderState:      "home",
+				Lease:              asked.Lease,
+				ViewId:             "controlled-view",
+				ViewGeneration:     asked.Lease.SlotGeneration,
+				DocumentGeneration: asked.Lease.SlotGeneration,
+			},
+		}
 	})
 }
 
@@ -267,9 +319,16 @@ func (p *page) prepares() {
 func (p *page) verifies() {
 	p.e.t.Helper()
 	serve(p, "verify-send", func(asked wire.BrowserVerifySend) any {
-		return wire.BrowserVerified{Verification: wire.BrowserVerification{Binding: asked.Binding, Pinned: asked.Requested, Required: asked.Required,
-			Observed: controls(asked.Requested), PreviousUserTurnId: asked.PreviousUserTurnId, PreviousReplyId: asked.PreviousReplyId,
-			IntentDigest: asked.IntentDigest, EvidenceId: "proof-" + asked.Binding.Lease.Identity.OperationId}}
+		return wire.BrowserVerified{Verification: wire.BrowserVerification{
+			Binding:            asked.Binding,
+			Pinned:             asked.Requested,
+			Required:           asked.Required,
+			Observed:           controls(asked.Requested),
+			PreviousUserTurnId: asked.PreviousUserTurnId,
+			PreviousReplyId:    asked.PreviousReplyId,
+			IntentDigest:       asked.IntentDigest,
+			EvidenceId:         "proof-" + asked.Binding.Lease.Identity.OperationId,
+		}}
 	})
 }
 

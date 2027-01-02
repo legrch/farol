@@ -9,7 +9,12 @@ import (
 )
 
 func TestStableComparesIdentityAndChangeTimes(t *testing.T) {
-	base := unix.Stat_t{Dev: 1, Ino: 2, Mode: unix.S_IFREG | 0o600, Size: 3}
+	base := unix.Stat_t{
+		Dev:  1,
+		Ino:  2,
+		Mode: unix.S_IFREG | 0o600,
+		Size: 3,
+	}
 	if !stable(base, base) {
 		t.Fatal("identical stat records must be stable")
 	}

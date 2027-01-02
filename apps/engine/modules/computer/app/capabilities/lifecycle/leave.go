@@ -3,14 +3,14 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // Leave ends a member once; a second call answers as the first did. A departure
 // that cannot be recorded keeps the lifetime held, so that no Stop is proven
 // until the member's connection ends.
-func (s *Capability) Leave(_ context.Context, joined capability.LaunchMember, effectsUnresolved bool) error {
+func (s *Capability) Leave(_ context.Context, joined capabilityport.LaunchMember, effectsUnresolved bool) error {
 	member, ok := joined.(*member)
 	if !ok {
 		return domain.ErrLifecycleUnjoined

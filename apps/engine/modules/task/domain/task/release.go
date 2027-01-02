@@ -3,8 +3,10 @@ package task
 // Release identifies the unresolved start as the owner saw it. Revision is
 // the whole journal's, including progress that has not settled the operation.
 type Release struct {
-	TaskID, OperationID, Binding string
-	Revision                     uint64
+	TaskID      string
+	OperationID string
+	Binding     string
+	Revision    uint64
 }
 
 // Released belongs to one operation. It says nothing about its outcome.

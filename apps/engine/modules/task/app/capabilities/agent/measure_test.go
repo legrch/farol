@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -21,7 +21,12 @@ func TestPrepareProvesTheAskingCodexAndThenTheManagedOne(t *testing.T) {
 	if got.Program.Path != served.Path || got.Program.SHA256 != served.SHA256 || got.Server != w.server {
 		t.Fatal(got)
 	}
-	want := client.CodexHost{Executable: saved.Path, SHA256: saved.SHA256, Socket: codex.ControlSocket(home), Home: home}
+	want := clientport.CodexHost{
+		Executable: saved.Path,
+		SHA256:     saved.SHA256,
+		Socket:     codex.ControlSocket(home),
+		Home:       home,
+	}
 	if len(w.asked) != 1 || w.asked[0] != want || w.budget != 40*time.Second {
 		t.Fatal(w.asked, w.budget)
 	}
@@ -37,16 +42,31 @@ func TestPrepareRefusesAManagedProgramThatIsNotProven(t *testing.T) {
 		err     error
 		code    string
 	}{
-		"not delegable":  {err: notDelegable, code: codex.InterruptLacking},
-		"other path":     {managed: codex.Probed{Path: saved.Path, SHA256: served.SHA256}, code: codex.Incompatible},
-		"other contents": {managed: codex.Probed{Path: served.Path, SHA256: saved.SHA256}, code: codex.Incompatible},
+		"not delegable": {err: notDelegable, code: codex.InterruptLacking},
+		"other path": {
+			managed: codex.Probed{
+				Path:   saved.Path,
+				SHA256: served.SHA256,
+			},
+			code: codex.Incompatible,
+		},
+		"other contents": {
+			managed: codex.Probed{
+				Path:   served.Path,
+				SHA256: saved.SHA256,
+			},
+			code: codex.Incompatible,
+		},
 	} {
 		w := newWorld()
 		w.selected = func(_ context.Context, expected codex.Expected) (codex.Probed, error) {
 			if expected == served {
 				return c.managed, c.err
 			}
-			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+			return codex.Probed{
+				Path:   expected.Path,
+				SHA256: expected.SHA256,
+			}, nil
 		}
 		_, err := w.capability(t).Projects(context.Background())
 		var failure *domain.CodexFailure
@@ -66,7 +86,10 @@ func TestPermissionWithdrawnAfterTheFirstProofStartsNoServer(t *testing.T) {
 		w := newWorld()
 		w.selected = func(_ context.Context, expected codex.Expected) (codex.Probed, error) {
 			w.change(change)
-			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+			return codex.Probed{
+				Path:   expected.Path,
+				SHA256: expected.SHA256,
+			}, nil
 		}
 		_, err := w.capability(t).Prepare(context.Background())
 		if !errors.Is(err, domain.ErrUnavailable) || w.count("ensure") != 0 {

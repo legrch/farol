@@ -16,8 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -37,8 +37,9 @@ var ErrUnavailable = errors.New("shell: preparation unavailable")
 // acceptance. NativeRuntime supplies it only from the builder-selected
 // private launch pipe.
 type Config struct {
-	RuntimeID, Home string
-	Support         processclient.RootScopedPlatformSupport
+	RuntimeID string
+	Home      string
+	Support   processclient.RootScopedPlatformSupport
 	// fenced selects the platform's own kernel fence, which Host sets.
 	fenced bool
 }
@@ -58,7 +59,7 @@ type Client struct {
 	protectedState *processclient.ProtectedBundle
 	scratch        func(context.Context) (Scratch, error)
 	rootIdentity   func(string) (authority.RootIdentity, error)
-	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Prepared, error)
+	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (clientport.Prepared, error)
 }
 
 func validProtectedState(state workspace.Root) bool {
@@ -92,9 +93,26 @@ func New(ctx context.Context, config Config, now clock.Clock, state workspace.Ro
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	f := &Client{config: config, lifetime: ctx, clock: now, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
-		scratch := Scratch{Path: policy.Scratch, Identity: policy.ScratchIdentity}
+	f := &Client{
+		config:   config,
+		lifetime: ctx,
+		clock:    now,
+		valid:    valid,
+		protectedState: &processclient.ProtectedBundle{
+			Path: state.Path,
+			Identity: authority.RootIdentity{
+				Device: state.Device,
+				Inode:  state.Inode,
+			},
+		},
+		scratch:      newScratch,
+		rootIdentity: processclient.LiveRootIdentity,
+	}
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (clientport.Prepared, error) {
+		scratch := Scratch{
+			Path:     policy.Scratch,
+			Identity: policy.ScratchIdentity,
+		}
 		preparer, err := processclient.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, now, scratch.releaseCaches)
 		if err != nil {
 			return nil, err
@@ -107,7 +125,7 @@ func New(ctx context.Context, config Config, now clock.Clock, state workspace.Ro
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capability.ShellSelection, domain.NativeRefusalReason) {
+func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capabilityport.ShellSelection, domain.NativeRefusalReason) {
 	if config == nil {
 		return nil, domain.RefusalConfinementPolicy
 	}
@@ -139,8 +157,8 @@ func bash(support processclient.RootScopedPlatformSupport) (processclient.Execut
 // snapshot callbacks and within its original deadline. It neither reserves
 // nor dispatches; the connector process owner does both. Select is a
 // capability.ShellSelection.
-func (f *Client) Select(ctx context.Context, lease capability.Execution, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-	refuse := func(err error) (client.Prepared, client.ObservationWorkspace, error) {
+func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, request process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	refuse := func(err error) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		if err == nil {
 			err = ErrUnavailable
 		}
@@ -190,14 +208,24 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 			return authority.Fail("PROCESS_PREPARATION_WORKSPACE_STALE", "computer-policy")
 		}
 		cwd = filepath.Join(approved.Root, request.RelativeCwd)
-		action := authority.Action{Identity: lease.Binding().Identity, Operation: authority.Operation{
-			Kind: authority.Shell, WorkspaceID: request.WorkspaceID, Path: cwd, Write: request.Write}}
+		action := authority.Action{
+			Identity: lease.Binding().Identity,
+			Operation: authority.Operation{
+				Kind:        authority.Shell,
+				WorkspaceID: request.WorkspaceID,
+				Path:        cwd,
+				Write:       request.Write,
+			},
+		}
 		if err := authority.AuthorizeComputer(*current.Participant, *current.Approval, action, f.clock.Now()); err != nil {
 			return err
 		}
 		participant, approval := *current.Participant, current.Approval.Clone()
 		participant.Grant = participant.Grant.Clone()
-		snapshot = authority.Snapshot{Participant: &participant, Approval: &approval}
+		snapshot = authority.Snapshot{
+			Participant: &participant,
+			Approval:    &approval,
+		}
 		folder = approved
 		return nil
 	})
@@ -217,7 +245,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	if f.config.fenced {
 		// Nothing has run, so on this route a refusal keeps no empty directory.
 		keep := refuse
-		refuse = func(err error) (client.Prepared, client.ObservationWorkspace, error) {
+		refuse = func(err error) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			_ = os.Remove(scratch.Path)
 			return keep(err)
 		}
@@ -235,8 +263,15 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	if err != nil {
 		return refuse(err)
 	}
-	command := processclient.Command{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Cwd: cwd,
-		RootIdentity: rootIdentity, Executable: pin.Path, ExecutableSHA256: pin.SHA256, Write: request.Write}
+	command := processclient.Command{
+		WorkspaceID:      folder.WorkspaceID,
+		Root:             folder.Root,
+		Cwd:              cwd,
+		RootIdentity:     rootIdentity,
+		Executable:       pin.Path,
+		ExecutableSHA256: pin.SHA256,
+		Write:            request.Write,
+	}
 	var hostRuntime *processclient.HostRuntimePlan
 	var login processclient.Login
 	if f.config.Support.HostRuntimePolicy == processclient.InstalledHostRuntimeAssurance {
@@ -250,14 +285,34 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		}
 		login = owner.workspaceLogin("/", hostRuntime.GitBin())
 	}
-	policy := processclient.SeatbeltSelection{Login: login, FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
-		WorkspaceID: folder.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,
-		MechanismSHA256: f.config.Support.Mechanism.SHA256, Executables: slices.Clone(f.config.Support.Executables),
+	policy := processclient.SeatbeltSelection{
+		Login:               login,
+		FilePolicy:          authority.RootScopedFiles,
+		Snapshot:            snapshot,
+		RuntimeID:           f.config.RuntimeID,
+		WorkspaceID:         folder.WorkspaceID,
+		Home:                f.config.Home,
+		Scratch:             scratch.Path,
+		ScratchIdentity:     scratch.Identity,
+		MechanismSHA256:     f.config.Support.Mechanism.SHA256,
+		Executables:         slices.Clone(f.config.Support.Executables),
 		ProtectedImages:     []processclient.ExecutablePin{f.config.Support.Backend},
-		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: processclient.RootScopedGit,
-		UserGitSettings: folder.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
-	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: model,
-		AdmissionID: snapshot.Participant.Grant.AuthorityID, Arguments: []string{"--noprofile", "--norc", "-c", request.Command}, Input: []byte(request.Stdin)}
+		GitRuntimeResources: f.config.Support.GitRuntimeResources,
+		ProtectedBundle:     f.config.Support.ProtectedBundle,
+		Network:             authority.NoNetwork,
+		Git:                 processclient.RootScopedGit,
+		UserGitSettings:     folder.GitHistoryApproved,
+		HostRuntime:         hostRuntime,
+		ProtectedState:      f.protectedState,
+	}
+	invocation := process.Invocation{
+		RuntimeID:   f.config.RuntimeID,
+		SessionID:   lease.Binding().SessionID,
+		ModelID:     model,
+		AdmissionID: snapshot.Participant.Grant.AuthorityID,
+		Arguments:   []string{"--noprofile", "--norc", "-c", request.Command},
+		Input:       []byte(request.Stdin),
+	}
 	selected, err := f.prepare(preparation, command, policy, invocation)
 	if err != nil {
 		return refuse(err)
@@ -285,8 +340,11 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	if seal.WorkspaceID != command.WorkspaceID || seal.Root != command.Root || seal.Cwd != command.Cwd || seal.RootIdentity != command.RootIdentity || seal.Write != command.Write {
 		return refuse(authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy"))
 	}
-	observer, err := processclient.NewObservationWorkspace(client.ObservedWorkspace{
-		WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+	observer, err := processclient.NewObservationWorkspace(clientport.ObservedWorkspace{
+		WorkspaceID:  seal.WorkspaceID,
+		Root:         seal.Root,
+		RootIdentity: seal.RootIdentity,
+	})
 	if err != nil {
 		return refuse(err)
 	}

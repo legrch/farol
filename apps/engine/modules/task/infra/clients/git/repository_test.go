@@ -77,17 +77,29 @@ func TestFoldersProveARepositoryOfItsOwn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for link, target := range map[string]string{filepath.Join(base, "alias"): own, filepath.Join(base, "up"): base, filepath.Join(base, "linked", ".git"): filepath.Join(source, ".git")} {
+	for link, target := range map[string]string{
+		filepath.Join(base, "alias"):          own,
+		filepath.Join(base, "up"):             base,
+		filepath.Join(base, "linked", ".git"): filepath.Join(source, ".git"),
+	} {
 		if err := os.Symlink(target, link); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, path := range map[string]string{
-		"a link": filepath.Join(base, "alias"), "a link in the path": filepath.Join(base, "up", "own"),
-		"a trailing slash": own + "/", "a way back": own + "/../own", "a relative path": "own", "no path": "",
-		"a linked worktree": filepath.Join(base, "worktree"), "a submodule": filepath.Join(own, "module"),
-		"a bare repository": filepath.Join(base, "bare"), "an unborn HEAD": filepath.Join(base, "unborn"),
-		"a linked .git": filepath.Join(base, "linked"), "no repository": filepath.Join(base, "plain"), "below one": filepath.Join(own, ".git", "refs"),
+		"a link":             filepath.Join(base, "alias"),
+		"a link in the path": filepath.Join(base, "up", "own"),
+		"a trailing slash":   own + "/",
+		"a way back":         own + "/../own",
+		"a relative path":    "own",
+		"no path":            "",
+		"a linked worktree":  filepath.Join(base, "worktree"),
+		"a submodule":        filepath.Join(own, "module"),
+		"a bare repository":  filepath.Join(base, "bare"),
+		"an unborn HEAD":     filepath.Join(base, "unborn"),
+		"a linked .git":      filepath.Join(base, "linked"),
+		"no repository":      filepath.Join(base, "plain"),
+		"below one":          filepath.Join(own, ".git", "refs"),
 	} {
 		if got, err := (Client{}).Repository(ctx, path); !errors.Is(err, domain.ErrAgentProject) || got != (task.Root{}) {
 			t.Error(name, got, err)
@@ -105,7 +117,10 @@ func TestFoldersRefuseARepositorySwappedBetweenTheMeasurements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, swapped := range map[string]string{"the folder": "", "its .git": ".git"} {
+	for name, swapped := range map[string]string{
+		"the folder": "",
+		"its .git":   ".git",
+	} {
 		own := repository(t, base, "own"+swapped)
 		asked := 0
 		counting := swapping{context.Background(), &asked, func() {}}

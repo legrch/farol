@@ -99,11 +99,29 @@ func terminalMetadata(o process.Observation) processTerminalObservation {
 		o.OutputLimitReached, o.OutputDrained, o.CancelRequested, o.TimedOut, o.AuthorityLost}
 }
 func (o processTerminalObservation) observation() process.Observation {
-	return process.Observation{StdoutDropped: o.StdoutDropped, StderrDropped: o.StderrDropped, Supervisor: o.Supervisor, Handle: o.Handle, Root: o.Root, Waited: o.Waited, ExitCode: o.ExitCode, ExitSignal: o.ExitSignal,
-		GroupCleanup: o.GroupCleanup, DescendantCleanup: o.DescendantCleanup,
-		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained,
-		CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
+	return process.Observation{
+		StdoutDropped:      o.StdoutDropped,
+		StderrDropped:      o.StderrDropped,
+		Supervisor:         o.Supervisor,
+		Handle:             o.Handle,
+		Root:               o.Root,
+		Waited:             o.Waited,
+		ExitCode:           o.ExitCode,
+		ExitSignal:         o.ExitSignal,
+		GroupCleanup:       o.GroupCleanup,
+		DescendantCleanup:  o.DescendantCleanup,
+		StdoutOffset:       o.StdoutOffset,
+		StderrOffset:       o.StderrOffset,
+		StdoutNext:         o.StdoutNext,
+		StderrNext:         o.StderrNext,
+		StdoutBytes:        o.StdoutBytes,
+		StderrBytes:        o.StderrBytes,
+		OutputLimitReached: o.OutputLimitReached,
+		OutputDrained:      o.OutputDrained,
+		CancelRequested:    o.CancelRequested,
+		TimedOut:           o.TimedOut,
+		AuthorityLost:      o.AuthorityLost,
+	}
 }
 func encodeProcessTerminal(v process.Completion) ([]byte, []processOutputPublication, error) {
 	if !v.Valid() {
@@ -121,8 +139,16 @@ func encodeProcessTerminal(v process.Completion) ([]byte, []processOutputPublica
 	if err != nil {
 		return nil, nil, err
 	}
-	e := processTerminalEnvelope{Version: 5, Kind: "workspace_connector_process_terminal", Record: processTerminalRecord{
-		Scope: original.Record.Scope, Intent: original.Record.Intent, Phase: "terminal", Observation: terminalMetadata(v.Observation)}}
+	e := processTerminalEnvelope{
+		Version: 5,
+		Kind:    "workspace_connector_process_terminal",
+		Record: processTerminalRecord{
+			Scope:       original.Record.Scope,
+			Intent:      original.Record.Intent,
+			Phase:       "terminal",
+			Observation: terminalMetadata(v.Observation),
+		},
+	}
 	if v.Observation.Supervisor != "" {
 		e.Version = 6
 		e.Record.Phase = string(v.State())
@@ -199,7 +225,11 @@ func decodeProcessTerminal(raw []byte) (*process.Completion, *processTerminalEnv
 		return corrupt()
 	}
 	o.Stdout, o.Stderr = make([]byte, int(o.StdoutBytes)), make([]byte, int(o.StderrBytes))
-	v := &process.Completion{Scope: scope, Intent: intent, Observation: o}
+	v := &process.Completion{
+		Scope:       scope,
+		Intent:      intent,
+		Observation: o,
+	}
 	if !v.Valid() || e.Record.Phase != string(v.State()) {
 		return corrupt()
 	}

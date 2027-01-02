@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // revision is the commit the project's HEAD names.
@@ -100,10 +100,10 @@ func buildProxy(t *testing.T) (path, digest string) {
 // its socket. It outlives every client made over it.
 type fixture struct {
 	server    *appServer
-	selection codex.Selection
-	followup  codex.FollowupQualification
-	interrupt codex.InterruptQualification
-	message   codex.MessageQualification
+	selection codexclient.Selection
+	followup  codexclient.FollowupQualification
+	interrupt codexclient.InterruptQualification
+	message   codexclient.MessageQualification
 	// stall, where it is set, is waited in by the last check of the caller, once
 	// that has passed.
 	stall func(task.Intent)
@@ -129,7 +129,10 @@ func newFixture(t *testing.T) *fixture {
 			t.Fatal(err)
 		}
 	}
-	for path, content := range map[string]string{"HEAD": "ref: refs/heads/main\n", "refs/heads/main": revision + "\n"} {
+	for path, content := range map[string]string{
+		"HEAD":            "ref: refs/heads/main\n",
+		"refs/heads/main": revision + "\n",
+	} {
 		if err := os.WriteFile(filepath.Join(common, path), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -139,29 +142,69 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	stat := info.Sys().(*syscall.Stat_t)
-	rooted := task.Root{Path: project, Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10), GitCommonDirectory: common}
-	server := &appServer{home: home, projectID: "stand-in-project", projectPath: project, model: "stand-in-model", effort: "high"}
+	rooted := task.Root{
+		Path:               project,
+		Device:             strconv.FormatUint(uint64(stat.Dev), 10),
+		Inode:              strconv.FormatUint(stat.Ino, 10),
+		GitCommonDirectory: common,
+	}
+	server := &appServer{
+		home:        home,
+		projectID:   "stand-in-project",
+		projectPath: project,
+		model:       "stand-in-model",
+		effort:      "high",
+	}
 	socket := filepath.Join(root, "codex.sock")
 	serve(t, socket, server)
 	granted := time.Now().Add(-time.Minute)
-	selection := codex.Selection{FullShell: true,
-		Binding: task.Binding{Provider: task.Codex, ProfileID: "fixture-profile", HostID: "fixture-host", ProjectID: server.projectID,
-			WorkspaceID: "writer", Project: rooted, Writer: rooted, ModelAlias: "selected", Model: server.model, Effort: server.effort,
-			ConfigDigest: strings.Repeat("a", 64)},
-		ExecutablePath: executable, ExecutableSHA256: digest, SocketPath: socket, ExpectedCodexHome: home, ScratchRoot: scratch,
-		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "on-request",
-		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
+	selection := codexclient.Selection{
+		FullShell: true,
+		Binding: task.Binding{
+			Provider:     task.Codex,
+			ProfileID:    "fixture-profile",
+			HostID:       "fixture-host",
+			ProjectID:    server.projectID,
+			WorkspaceID:  "writer",
+			Project:      rooted,
+			Writer:       rooted,
+			ModelAlias:   "selected",
+			Model:        server.model,
+			Effort:       server.effort,
+			ConfigDigest: strings.Repeat("a", 64),
+		},
+		ExecutablePath:    executable,
+		ExecutableSHA256:  digest,
+		SocketPath:        socket,
+		ExpectedCodexHome: home,
+		ScratchRoot:       scratch,
+		Protocol:          "codex-app-server/v2",
+		SchemaSHA256:      strings.Repeat("c", 64),
+		Sandbox:           "workspace-write",
+		ApprovalPolicy:    "on-request",
+		GrantedAt:         granted,
+		ExpiresAt:         granted.Add(time.Hour),
 	}
-	witness := func(kind, digest string) codex.FollowupSchemaWitness {
-		return codex.FollowupSchemaWitness{Kind: kind, Protocol: selection.Protocol,
-			BaseSchemaSHA256: selection.SchemaSHA256, SchemaSHA256: strings.Repeat(digest, 64)}
+	witness := func(kind, digest string) codexclient.FollowupSchemaWitness {
+		return codexclient.FollowupSchemaWitness{
+			Kind:             kind,
+			Protocol:         selection.Protocol,
+			BaseSchemaSHA256: selection.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat(digest, 64),
+		}
 	}
-	return &fixture{server: server, selection: selection,
-		followup: codex.FollowupQualification{Selection: selection, Witness: witness(codex.FollowupSchemaKind, "e")},
-		interrupt: codex.InterruptQualification{Selection: selection,
-			Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind, "f"))},
-		message: codex.MessageQualification{Selection: selection,
-			Witness: codex.MessageSchemaWitness(witness(codex.MessageSchemaKind, "9"))}}
+	return &fixture{
+		server:    server,
+		selection: selection,
+		followup: codexclient.FollowupQualification{
+			Selection: selection,
+			Witness:   witness(codexclient.FollowupSchemaKind, "e"),
+		},
+		interrupt: codexclient.InterruptQualification{Selection: selection,
+			Witness: codexclient.InterruptSchemaWitness(witness(codexclient.InterruptSchemaKind, "f"))},
+		message: codexclient.MessageQualification{Selection: selection,
+			Witness: codexclient.MessageSchemaWitness(witness(codexclient.MessageSchemaKind, "9"))},
+	}
 }
 
 // install gives the fixture its own executable, a copy of the stand-in proxy, and
@@ -186,21 +229,48 @@ func (f *fixture) install(t *testing.T) {
 // and the client come from codex.NewNative, and a selection authority
 // verifies the host again on every check. The journal and parent checks of an
 // engine are absent.
-func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
+func (f *fixture) client(t *testing.T) (*codexclient.Client, *codexclient.Native) {
 	t.Helper()
 	s := f.selection
-	native := codex.NewNative()
-	published := codex.AuthoritySnapshot{State: codex.AuthorityReady, Selection: s, Approved: true, Access: codex.WorkspaceWrite,
-		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
-		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt, Message: f.message,
-		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
-			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: native.Verifier(), Now: time.Now,
-		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
+	native := codexclient.NewNative()
+	published := codexclient.AuthoritySnapshot{
+		State:                      codexclient.AuthorityReady,
+		Selection:                  s,
+		Approved:                   true,
+		Access:                     codexclient.WorkspaceWrite,
+		HostGeneration:             1,
+		ComputerGeneration:         1,
+		GrantHostGeneration:        1,
+		GrantComputerGeneration:    1,
+		VerifiedWorkspaceID:        s.Binding.WorkspaceID,
+		VerifiedComputerGeneration: 1,
+		Followup:                   f.followup,
+		Interrupt:                  f.interrupt,
+		Message:                    f.message,
+		Handoff: codexclient.HandoffQualification{
+			ExecutablePath:           s.ExecutablePath,
+			ExecutableSHA256:         s.ExecutableSHA256,
+			Protocol:                 s.Protocol,
+			SchemaSHA256:             s.SchemaSHA256,
+			HostGeneration:           1,
+			ProjectBoundCreateStatus: true,
+		},
+	}
+	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+		Selected:    published,
+		Verifier:    native.Verifier(),
+		Now:         time.Now,
+		ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return published, nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt, Message: f.message}, authority.Recheck,
+	handle, err := native.Clients.Open(codexclient.ProfileSelection{
+		Selection: s,
+		Followup:  f.followup,
+		Interrupt: f.interrupt,
+		Message:   f.message,
+	}, authority.Recheck,
 		func(ctx context.Context, intent task.Intent) error {
 			err := authority.Recheck(ctx, intent.Binding)
 			if f.stall != nil {
@@ -211,12 +281,12 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := handle.(*codex.Client)
+	c := handle.(*codexclient.Client)
 	t.Cleanup(func() { stop(t, c) })
 	return c, native
 }
 
-func stop(t *testing.T, c *codex.Client) {
+func stop(t *testing.T, c *codexclient.Client) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -226,14 +296,33 @@ func stop(t *testing.T, c *codex.Client) {
 }
 
 // dispatch is one effect on the task. expected names the turn it follows.
-func (f *fixture) dispatch(action task.Action, operation, message string, expected task.Reference) client.Dispatch {
-	intent := task.Intent{OperationID: operation, TaskID: "task-1", Digest: strings.Repeat("d", 64), Action: action,
-		Binding: f.selection.Binding, Expected: expected}
-	if action != task.Create {
-		intent.Parent = task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}
-		intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn-2"}
+func (f *fixture) dispatch(action task.Action, operation, message string, expected task.Reference) clientport.Dispatch {
+	intent := task.Intent{
+		OperationID: operation,
+		TaskID:      "task-1",
+		Digest:      strings.Repeat("d", 64),
+		Action:      action,
+		Binding:     f.selection.Binding,
+		Expected:    expected,
 	}
-	return client.Dispatch{Intent: intent, Message: message}
+	if action != task.Create {
+		intent.Parent = task.Parent{
+			ThreadID: "initiator",
+			TurnID:   "initiator-turn",
+		}
+		intent.Admission = task.AdmissionBinding{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        intent.TaskID,
+			TaskEpoch:     2,
+			ParticipantID: "participant",
+			TurnID:        "turn-2",
+		}
+	}
+	return clientport.Dispatch{
+		Intent:  intent,
+		Message: message,
+	}
 }
 
 func keep(task.Reference) error { return nil }

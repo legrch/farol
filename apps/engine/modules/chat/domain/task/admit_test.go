@@ -8,10 +8,17 @@ import (
 )
 
 func ready() Facts {
-	return Facts{Build: "build", Settings: &Settings{
-		Account: "digest", AccountBuild: "build", Generation: "3", Verified: "w", VerifiedGeneration: "3",
-		Workspaces: []Workspace{{ID: "w", Identified: true}},
-	}}
+	return Facts{
+		Build: "build",
+		Settings: &Settings{
+			Account:            "digest",
+			AccountBuild:       "build",
+			Generation:         "3",
+			Verified:           "w",
+			VerifiedGeneration: "3",
+			Workspaces:         []Workspace{{ID: "w", Identified: true}},
+		},
+	}
 }
 
 func TestAPreviewIsAdmittedInTheOrderTheOwnerIsTold(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/tests/support/files"
@@ -13,9 +13,11 @@ import (
 // Adapter routing doubles only; native descriptor/CAS evidence is separate.
 type fileOwnerDouble struct {
 	files.Unasked
-	reads, lists, mutations int
-	descriptor              client.Descriptor
-	mutation                client.MutationRequest
+	reads      int
+	lists      int
+	mutations  int
+	descriptor clientport.Descriptor
+	mutation   clientport.MutationRequest
 }
 
 type diagnosticPolicyDouble struct {
@@ -25,29 +27,29 @@ type diagnosticPolicyDouble struct {
 	err   error
 }
 
-func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, client.ReadRequest) error {
+func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
 	d.calls++
 	return d.err
 }
 
-func (d *diagnosticPolicyDouble) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnapshot) (string, error) {
+func (d *diagnosticPolicyDouble) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
 	d.binds++
 	return "test-binding", d.err
 }
 
-func (d *fileOwnerDouble) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	d.reads++
 	d.descriptor = r.Workspace
-	return &client.ReadResponse{Text: "synthetic"}, nil
+	return &clientport.ReadResponse{Text: "synthetic"}, nil
 }
 
-func (d *fileOwnerDouble) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	d.lists++
 	d.descriptor = r.Workspace
-	return &client.ListResponse{}, nil
+	return &clientport.ListResponse{}, nil
 }
 
-func (d *fileOwnerDouble) Mutate(_ context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (d *fileOwnerDouble) Mutate(_ context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	d.mutations++
 	d.mutation = r
 	return &mutation.Receipt{}, nil
@@ -55,14 +57,19 @@ func (d *fileOwnerDouble) Mutate(_ context.Context, r client.MutationRequest) (*
 
 func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	d := &fileOwnerDouble{}
-	owners := &Client{LegacyRead: d, RootRead: d, LegacyMutation: d, RootMutation: d}
-	if _, err := owners.Read(context.Background(), client.ReadRequest{Workspace: client.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	owners := &Client{
+		LegacyRead:     d,
+		RootRead:       d,
+		LegacyMutation: d,
+		RootMutation:   d,
+	}
+	if _, err := owners.Read(context.Background(), clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown read policy accepted")
 	}
-	if _, err := owners.List(context.Background(), client.ListRequest{Workspace: client.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.List(context.Background(), clientport.ListRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown list policy accepted")
 	}
-	if _, err := owners.Mutate(context.Background(), client.MutationRequest{Workspace: client.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.Mutate(context.Background(), clientport.MutationRequest{Workspace: clientport.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown mutation policy accepted")
 	}
 	if d.reads+d.lists+d.mutations != 0 {
@@ -79,27 +86,27 @@ type routedOwner struct {
 	ran []string
 }
 
-func (d *routedOwner) Inspect(context.Context, client.ListRequest) (*client.DirectoryBinding, error) {
+func (d *routedOwner) Inspect(context.Context, clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	d.ran = append(d.ran, "inspect")
 	return nil, nil
 }
 
-func (d *routedOwner) Search(context.Context, client.SearchRequest) (*client.SearchResponse, error) {
+func (d *routedOwner) Search(context.Context, clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	d.ran = append(d.ran, "search")
 	return nil, nil
 }
 
-func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, client.ReadRequest) error {
+func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
 	d.ran = append(d.ran, "authorize")
 	return nil
 }
 
-func (d *routedOwner) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnapshot) (string, error) {
+func (d *routedOwner) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
 	d.ran = append(d.ran, "bind")
 	return "", nil
 }
 
-func (d *routedOwner) Mutate(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
+func (d *routedOwner) Mutate(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
 	d.ran = append(d.ran, "mutate")
 	return nil, nil
 }
@@ -113,7 +120,12 @@ func checkPolicy(t *testing.T, name string, call func(*Client, authority.FilePol
 		if policy == authority.RootScopedFiles {
 			chosen, other = root, legacy
 		}
-		owners := &Client{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
+		owners := &Client{
+			LegacyRead:     legacy,
+			RootRead:       root,
+			LegacyMutation: legacy,
+			RootMutation:   root,
+		}
 		if err := call(owners, policy); err != nil || len(chosen.ran) != 1 || chosen.ran[0] != name || len(other.ran) != 0 {
 			t.Fatal(name, policy, err, chosen.ran, other.ran)
 		}

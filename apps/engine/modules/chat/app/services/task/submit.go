@@ -32,9 +32,17 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if err != nil {
 		return nil, err
 	}
-	result := &SubmitResult{Granted: got.Granted, Message: got.Message, Files: got.Files, Verdict: got.Verdict}
+	result := &SubmitResult{
+		Granted: got.Granted,
+		Message: got.Message,
+		Files:   got.Files,
+		Verdict: got.Verdict,
+	}
 	if got.Dropped != nil {
-		result.Dropped = &CancelResult{Removed: got.Dropped.Removed, Discard: got.Dropped.Discard}
+		result.Dropped = &CancelResult{
+			Removed: got.Dropped.Removed,
+			Discard: got.Dropped.Discard,
+		}
 	}
 	return result, nil
 }

@@ -13,11 +13,12 @@ import (
 
 // Selection names the exact document a stop was authorized over.
 type Selection struct {
-	EffectID                                string
-	ExpectedRevision                        uint64
-	ExpectedDigest                          string
-	ComputerGeneration, ConnectorGeneration uint64
-	ConsentDigest                           string
+	EffectID            string
+	ExpectedRevision    uint64
+	ExpectedDigest      string
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+	ConsentDigest       string
 }
 
 // DocumentDigest is the digest of the whole document, as the stop plan binds it.
@@ -61,10 +62,14 @@ func (s Selection) Stopped(original, ruled *document.Object) (*document.Object, 
 func (s Selection) Plan(original, candidate *document.Object) journal.StopSettingsPlan {
 	number := func(n uint64) string { return strconv.FormatUint(n, 10) }
 	return journal.StopSettingsPlan{
-		EffectID: s.EffectID, ExpectedRevision: number(original.Count("revision")), ExpectedDigest: s.ExpectedDigest,
-		NextRevision: number(candidate.Count("revision")), NextDigest: DocumentDigest(candidate),
-		ComputerGeneration: number(s.ComputerGeneration), ConnectorGeneration: number(s.ConnectorGeneration),
-		ConsentDigest: s.ConsentDigest,
+		EffectID:            s.EffectID,
+		ExpectedRevision:    number(original.Count("revision")),
+		ExpectedDigest:      s.ExpectedDigest,
+		NextRevision:        number(candidate.Count("revision")),
+		NextDigest:          DocumentDigest(candidate),
+		ComputerGeneration:  number(s.ComputerGeneration),
+		ConnectorGeneration: number(s.ConnectorGeneration),
+		ConsentDigest:       s.ConsentDigest,
 	}
 }
 
@@ -77,8 +82,11 @@ func (s Selection) Matches(readback, candidate *document.Object, plan journal.St
 // Receipt certifies only the save and readback of the admitted plan.
 func Receipt(plan journal.StopSettingsPlan) journal.StopSettingsReceipt {
 	return journal.StopSettingsReceipt{
-		EffectID: plan.EffectID, Revision: plan.NextRevision, DocumentDigest: plan.NextDigest,
-		ComputerGeneration: plan.ComputerGeneration, ConnectorGeneration: plan.ConnectorGeneration,
-		ConsentDigest: plan.ConsentDigest,
+		EffectID:            plan.EffectID,
+		Revision:            plan.NextRevision,
+		DocumentDigest:      plan.NextDigest,
+		ComputerGeneration:  plan.ComputerGeneration,
+		ConnectorGeneration: plan.ConnectorGeneration,
+		ConsentDigest:       plan.ConsentDigest,
 	}
 }

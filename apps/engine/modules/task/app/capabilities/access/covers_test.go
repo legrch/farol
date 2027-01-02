@@ -17,7 +17,10 @@ func TestCoversAsksAGrantWithControlForWriteAccess(t *testing.T) {
 		asked = q
 		return true, nil
 	}
-	for control, want := range map[bool]string{true: "workspace-write", false: "read-only"} {
+	for control, want := range map[bool]string{
+		true:  "workspace-write",
+		false: "read-only",
+	} {
 		grant := e.Grant
 		grant.Sandbox, grant.Control = "read-only", control
 		if _, err := e.Access.Covers(context.Background(), by, &grant); err != nil || asked.Sandbox != want {

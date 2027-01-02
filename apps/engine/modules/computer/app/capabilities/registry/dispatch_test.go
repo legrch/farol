@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -134,9 +134,18 @@ func replayed(t *testing.T, line *document.Object) int {
 		call := object(value)
 		for _, asked := range call.List("exchanges") {
 			one := object(asked)
-			next := exchange{method: one.Text("method"), operationID: one.Text("operationId"), body: string(document.Compact(one.At("body"))), reply: one.At("reply")}
+			next := exchange{
+				method:      one.Text("method"),
+				operationID: one.Text("operationId"),
+				body:        string(document.Compact(one.At("body"))),
+				reply:       one.At("reply"),
+			}
 			if fault := one.At("error"); fault != nil {
-				kind := map[string]failure.Kind{"unknown": failure.Unknown, "refused": failure.Refused, "unavailable": failure.Unavailable}[fault.Text("state")]
+				kind := map[string]failure.Kind{
+					"unknown":     failure.Unknown,
+					"refused":     failure.Refused,
+					"unavailable": failure.Unavailable,
+				}[fault.Text("state")]
 				next.err = failure.New(kind, fault.Text("code"))
 			}
 			s.engine.exchanges = append(s.engine.exchanges, next)
@@ -171,9 +180,12 @@ type expiringRoute struct {
 	expires time.Time
 }
 
-func (r expiringRoute) Call(ctx context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+func (r expiringRoute) Call(ctx context.Context, call clientport.MemberCall) (clientport.MemberAnswer, error) {
 	if call.Method == "task.handoff.result" && !r.clock.Now().Before(r.expires) {
-		return client.MemberAnswer{Status: "unavailable", Code: "TASK_UNAVAILABLE"}, nil
+		return clientport.MemberAnswer{
+			Status: "unavailable",
+			Code:   "TASK_UNAVAILABLE",
+		}, nil
 	}
 	answer, err := r.engine.Call(ctx, call)
 	if call.Method == "task.handoff.status" {

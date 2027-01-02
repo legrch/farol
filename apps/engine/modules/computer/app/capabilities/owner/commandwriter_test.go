@@ -3,7 +3,7 @@ package owner
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 )
 
 func TestCommandWriterIsTheLedgerAndItsJournal(t *testing.T) {
@@ -12,7 +12,7 @@ func TestCommandWriterIsTheLedgerAndItsJournal(t *testing.T) {
 		t.Fatal("own writer", writer)
 	}
 	var absent *Capability
-	if got := absent.CommandWriter(); got != (command.Writer{}) {
+	if got := absent.CommandWriter(); got != (commandcap.Writer{}) {
 		t.Fatal("an absent owner writes", got)
 	}
 }

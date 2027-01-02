@@ -1,7 +1,7 @@
 package command
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -9,11 +9,12 @@ import (
 // longer holds: the digest of the stored result and of every chunk of each
 // stream. It does not change once set.
 type released struct {
-	publication    string
-	stdout, stderr [][32]byte
-	state          process.State
-	audit          process.TerminalAudit
-	observed       bool
+	publication string
+	stdout      [][32]byte
+	stderr      [][32]byte
+	state       process.State
+	audit       process.TerminalAudit
+	observed    bool
 }
 
 // release leaves the output of a published command to the store: once the
@@ -43,12 +44,16 @@ func (c *call) release(p *Attempt, operation, publication string, result process
 	case <-c.d.Lifetime.Done():
 		return
 	}
-	kept := &released{publication: publication, state: result.State(),
-		stdout: process.ChunkDigests(result.Observation.Stdout), stderr: process.ChunkDigests(result.Observation.Stderr)}
+	kept := &released{
+		publication: publication,
+		state:       result.State(),
+		stdout:      process.ChunkDigests(result.Observation.Stdout),
+		stderr:      process.ChunkDigests(result.Observation.Stderr),
+	}
 	kept.audit, kept.observed = process.ProjectTerminalAudit(result)
 	facts := result
 	facts.Observation.Stdout, facts.Observation.Stderr = nil, nil
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		if current, _ := held.Attempt(operation); current == p {
 			if facts.Observation.GroupCleanup == process.CleanupConfirmed {
 				p.shown, p.folder = "", ""

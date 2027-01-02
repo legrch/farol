@@ -5,17 +5,22 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func replaceFixture() (*Mutable, *fakeMutationFS, mutation.Write) {
 	m, f := fakeMutable()
 	f.work.children["note.md"] = f.file("old")
 	hash := digest.Of([]byte("old"))
-	return m, f, mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+	return m, f, mutation.Write{
+		RelativePath:   "note.md",
+		Content:        "new",
+		ExpectedSHA256: &hash,
+	}
 }
 func TestMutationInjectedGuardedUndoAtMostOnce(t *testing.T) {
 	m, f, op := replaceFixture()
@@ -140,7 +145,10 @@ func TestMutationInjectedPostPublicationUncertaintyNeverCleanRefusal(t *testing.
 				}
 				return nil
 			}
-			_, err := m.Mutate(ctx, fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"}))
+			_, err := m.Mutate(ctx, fakeRequest(mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			}))
 			nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if f.links != 1 || f.swaps != 0 {
 				t.Fatal("effect count")
@@ -192,10 +200,10 @@ func kept(f *fakeMutationFS) string {
 // Another writer that meets a replacement after the exchange: the answer is
 // unknown, never a success, and whatever is not ours stays where it is.
 func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
-	before := func(r *client.MutationRequest, meet func()) {
+	before := func(r *clientport.MutationRequest, meet func()) {
 		r.WithPublication = func(_ context.Context, publish func() error) error { meet(); return publish() }
 	}
-	after := func(r *client.MutationRequest, meet func()) {
+	after := func(r *clientport.MutationRequest, meet func()) {
 		r.WithPublication = func(_ context.Context, publish func() error) error { err := publish(); meet(); return err }
 	}
 	discarding := func(f *fakeMutationFS, meet func()) {
@@ -207,11 +215,12 @@ func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		name          string
-		meet          func(*fakeMutationFS, *client.MutationRequest)
-		target, stage string
+		name   string
+		meet   func(*fakeMutationFS, *clientport.MutationRequest)
+		target string
+		stage  string
 	}{
-		{"writes into the published file", func(f *fakeMutationFS, _ *client.MutationRequest) {
+		{"writes into the published file", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
 			f.afterSwap = func(int) {
 				node := f.work.children["note.md"]
 				node.data = append(node.data, " and more"...)
@@ -219,24 +228,24 @@ func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
 				node.v.mtime++
 			}
 		}, "new and more", ""},
-		{"replaces the target while the original is discarded", func(f *fakeMutationFS, _ *client.MutationRequest) {
+		{"replaces the target while the original is discarded", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
 			discarding(f, func() { f.work.children["note.md"] = f.file("newer") })
 		}, "newer", ""},
-		{"replaces the checked original in the stage", func(f *fakeMutationFS, r *client.MutationRequest) {
+		{"replaces the checked original in the stage", func(f *fakeMutationFS, r *clientport.MutationRequest) {
 			after(r, func() { stageOf(f).children["candidate"] = f.file("foreign") })
 		}, "new", "foreign"},
-		{"replaces the stage before it is removed", func(f *fakeMutationFS, _ *client.MutationRequest) {
+		{"replaces the stage before it is removed", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
 			discarding(f, func() {
 				planted := f.directory(0700)
 				planted.children["candidate"] = f.file("planted")
 				f.work.children[".farol-mutation-0123456789abcdef"] = planted
 			})
 		}, "new", "planted"},
-		{"moves the target away before the undo", func(f *fakeMutationFS, _ *client.MutationRequest) {
+		{"moves the target away before the undo", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
 			f.beforeSwap = func(int) { f.work.children["note.md"] = f.file("foreign") }
 			f.afterSwap = func(int) { delete(f.work.children, "note.md") }
 		}, "", "foreign"},
-		{"replaces the candidate and the target before the exchange", func(f *fakeMutationFS, r *client.MutationRequest) {
+		{"replaces the candidate and the target before the exchange", func(f *fakeMutationFS, r *clientport.MutationRequest) {
 			before(r, func() {
 				stageOf(f).children["candidate"] = f.file("foreign")
 				f.work.children["note.md"] = f.file("newer")
@@ -263,7 +272,11 @@ func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
 // Another writer that meets a new file: its file is never overwritten, and
 // folders that were made for ours are an effect.
 func TestMutationInjectedCreateMeetsAnotherWriter(t *testing.T) {
-	for _, c := range []struct{ name, path, code string }{
+	for _, c := range []struct {
+		name string
+		path string
+		code string
+	}{
 		{"in an existing folder", "note.md", "WORKSPACE_MUTATION_CONFLICT"},
 		{"in a folder made for it", "nested/note.md", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
 	} {
@@ -276,8 +289,14 @@ func TestMutationInjectedCreateMeetsAnotherWriter(t *testing.T) {
 				return f.work
 			}
 			competing := f.file("competing")
-			m.fs = boundaryMutationFS{fakeMutationFS: f, beforeEffect: func() { folder().children["note.md"] = competing }}
-			receipt, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: c.path, Content: "new"}))
+			m.fs = boundaryMutationFS{
+				fakeMutationFS: f,
+				beforeEffect:   func() { folder().children["note.md"] = competing },
+			}
+			receipt, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+				RelativePath: c.path,
+				Content:      "new",
+			}))
 			nativeCode(t, err, c.code)
 			if receipt != nil || f.links != 1 || len(folder().children) != 1 || folder().children["note.md"] != competing || string(competing.data) != "competing" {
 				t.Fatal("the other writer's file was lost, or a stage stayed", folder().children)
@@ -287,7 +306,10 @@ func TestMutationInjectedCreateMeetsAnotherWriter(t *testing.T) {
 	t.Run("in the stage after the link", func(t *testing.T) {
 		m, f := fakeMutable()
 		f.afterLink = func() { stageOf(f).children["candidate"] = f.file("foreign") }
-		_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"}))
+		_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+			RelativePath: "note.md",
+			Content:      "new",
+		}))
 		nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 		if string(f.work.children["note.md"].data) != "new" || kept(f) != "foreign" || f.unlinks != 0 {
 			t.Fatal("a foreign object was removed", kept(f))
@@ -305,7 +327,10 @@ func TestMutationInjectedSubstitutedCandidateIsNoSuccess(t *testing.T) {
 		}
 		return nil
 	}
-	op := mutation.Write{RelativePath: "note.md", Content: "new"}
+	op := mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	}
 	_, err := m.Mutate(context.Background(), fakeRequest(op))
 	nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if f.links != 0 || f.work.children["note.md"] != nil || kept(f) != "foreign" {
@@ -317,7 +342,10 @@ func TestMutationInjectedSubstitutedCandidateIsNoSuccess(t *testing.T) {
 		m  *Mutable
 		f  *fakeMutationFS
 		op mutation.Write
-	}{"create": {created, over, op}, "replace": {replaced, held, edit}} {
+	}{
+		"create":  {created, over, op},
+		"replace": {replaced, held, edit},
+	} {
 		t.Run(name, func(t *testing.T) {
 			r := fakeRequest(late.op)
 			r.WithPublication = func(_ context.Context, publish func() error) error {

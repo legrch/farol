@@ -5,8 +5,8 @@
 package source
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
 const (
@@ -18,10 +18,13 @@ const (
 )
 
 type Service struct {
-	decoder  client.TaskCurrentSettingsDecoder
-	resolver capability.TaskSourceModelResolver
+	decoder  clientport.TaskCurrentSettingsDecoder
+	resolver capabilityport.TaskSourceModelResolver
 }
 
-func New(decoder client.TaskCurrentSettingsDecoder, resolver capability.TaskSourceModelResolver) *Service {
-	return &Service{decoder: decoder, resolver: resolver}
+func New(decoder clientport.TaskCurrentSettingsDecoder, resolver capabilityport.TaskSourceModelResolver) *Service {
+	return &Service{
+		decoder:  decoder,
+		resolver: resolver,
+	}
 }

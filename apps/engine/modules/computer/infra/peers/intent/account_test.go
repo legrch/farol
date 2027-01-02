@@ -8,10 +8,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -21,12 +21,12 @@ func (clock) NowMillis() uint64 { return 1 }
 
 // sendDouble is one dispatch capability with its verified account facts.
 type sendDouble struct {
-	seen      *peer.IntentObservation
+	seen      *peerport.IntentObservation
 	err       error
 	inspected *int
 }
 
-func (s sendDouble) AccountSnapshot(context.Context) (*peer.IntentObservation, error) {
+func (s sendDouble) AccountSnapshot(context.Context) (*peerport.IntentObservation, error) {
 	return s.seen, s.err
 }
 func (s sendDouble) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
@@ -34,9 +34,15 @@ func (s sendDouble) WithCurrent(_ context.Context, inspect func(*authority.Bindi
 	return inspect(&authority.Binding{TurnID: "turn"})
 }
 
-var seen = peer.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+var seen = peerport.IntentObservation{
+	State:            "observed",
+	Source:           "provider-session-v1",
+	PrincipalKey:     strings.Repeat("c", 64),
+	ObservedAtMillis: 1,
+	ExpiresAtMillis:  100,
+}
 
-func opened(t *testing.T, b intent.Binding) peer.IntentAccount {
+func opened(t *testing.T, b intent.Binding) peerport.IntentAccount {
 	t.Helper()
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
@@ -55,7 +61,10 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	ctx := context.Background()
 	account := opened(t, binding)
 	inspected := 0
-	send := sendDouble{seen: &seen, inspected: &inspected}
+	send := sendDouble{
+		seen:      &seen,
+		inspected: &inspected,
+	}
 	if current, err := account.Guard(ctx, send); current != nil || err.Error() != "chat_account_unavailable" {
 		t.Fatal("guard without a grant", current, err)
 	}
@@ -75,14 +84,17 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	}
 	other := seen
 	other.PrincipalKey = strings.Repeat("d", 64)
-	crossed, err := account.Guard(ctx, sendDouble{seen: &other, inspected: &inspected})
+	crossed, err := account.Guard(ctx, sendDouble{
+		seen:      &other,
+		inspected: &inspected,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := crossed.WithCurrent(ctx, func(*authority.Binding) error { return nil }); err == nil || inspected != 1 {
 		t.Fatal("another principal reached the Send", err)
 	}
-	for _, bad := range []peer.IntentSend{nil, sendDouble{err: errors.New("x")}, sendDouble{}} {
+	for _, bad := range []peerport.IntentSend{nil, sendDouble{err: errors.New("x")}, sendDouble{}} {
 		if current, err := account.Guard(ctx, bad); current != nil || err.Error() != "chat_account_unavailable" {
 			t.Fatal(current, err)
 		}
@@ -127,7 +139,7 @@ func TestAccountNeedsACompleteScope(t *testing.T) {
 }
 
 // revokeGrant withdraws the grant at Chat's own owner of it.
-func revokeGrant(ctx context.Context, opened peer.IntentAccount) (uint64, error) {
+func revokeGrant(ctx context.Context, opened peerport.IntentAccount) (uint64, error) {
 	return opened.(*account).owner.Revoke(ctx, 1)
 }
 
@@ -137,18 +149,27 @@ func TestAccountGuardsOnlyTheApprovalInForce(t *testing.T) {
 	ctx := context.Background()
 	a := opened(t, binding).(*account)
 	scope := accountScope(chatForm)
-	owner, err := conversation.NewAccount(scope, gate(), clock{})
+	owner, err := conversationpeer.NewAccount(scope, gate(), clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, "installed", 0, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
+	grant, err := owner.Approve(ctx, "installed", 0, conversationpeer.AccountSnapshot{
+		State:            seen.State,
+		Source:           seen.Source,
+		PrincipalKey:     seen.PrincipalKey,
+		ObservedAtMillis: seen.ObservedAtMillis,
+		ExpiresAtMillis:  seen.ExpiresAtMillis,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.owner, a.grant, a.approvalID = owner, grant, "installed"
 	inspected := 0
 	disclose := func() error {
-		current, err := a.Guard(ctx, sendDouble{seen: &seen, inspected: &inspected})
+		current, err := a.Guard(ctx, sendDouble{
+			seen:      &seen,
+			inspected: &inspected,
+		})
 		if err != nil {
 			return err
 		}
@@ -167,7 +188,13 @@ func TestAccountGuardsOnlyTheApprovalInForce(t *testing.T) {
 		t.Fatal("unapproved ID reached the Send", err)
 	}
 	a.approvalID = "installed"
-	if _, err := owner.Approve(ctx, "replacement", 1, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}); err != nil {
+	if _, err := owner.Approve(ctx, "replacement", 1, conversationpeer.AccountSnapshot{
+		State:            seen.State,
+		Source:           seen.Source,
+		PrincipalKey:     seen.PrincipalKey,
+		ObservedAtMillis: seen.ObservedAtMillis,
+		ExpiresAtMillis:  seen.ExpiresAtMillis,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := disclose(); err == nil || inspected != 1 {

@@ -22,7 +22,10 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
 		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
 		"remove": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
+			_, err := w.s.Remove(background, RemoveCommand{
+				ID:     id,
+				TurnID: w.turnOf(id),
+			})
 			return err
 		},
 		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },

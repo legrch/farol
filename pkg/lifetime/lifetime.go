@@ -25,7 +25,10 @@ type Lifetime struct {
 // NewLifetime opens a lifetime whose context ends with ctx or at its Cancel.
 func NewLifetime(ctx context.Context) Lifetime {
 	owned, cancel := context.WithCancel(ctx)
-	return Lifetime{context: owned, cancel: cancel}
+	return Lifetime{
+		context: owned,
+		cancel:  cancel,
+	}
 }
 
 // Context is the context the application's owners run under.

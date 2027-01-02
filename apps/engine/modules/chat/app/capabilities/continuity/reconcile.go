@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -12,7 +12,10 @@ import (
 // only where the caller's end cut it off.
 func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 	kept := func(code string) (*session.Fence, error) {
-		return &session.Fence{Status: session.FenceKept, Code: code}, nil
+		return &session.Fence{
+			Status: session.FenceKept,
+			Code:   code,
+		}, nil
 	}
 	tasks, err := c.deps.Tasks.Tasks(ctx)
 	if err != nil {
@@ -43,17 +46,23 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 			return kept(storeUnreadable)
 		}
 		for _, attempt := range attempts {
-			one := unfinished{binding: task.Binding, operation: attempt.OperationID}
+			one := unfinished{
+				binding:   task.Binding,
+				operation: attempt.OperationID,
+			}
 			if found {
 				one.stored = &current
 			}
 			unproven = append(unproven, one)
 		}
 	}
-	var open []client.FencedSummary
+	var open []clientport.FencedSummary
 	for _, one := range unproven {
 		if !c.over(ctx, one) {
-			open = append(open, client.FencedSummary{OperationID: one.operation, TaskID: one.binding.TaskID})
+			open = append(open, clientport.FencedSummary{
+				OperationID: one.operation,
+				TaskID:      one.binding.TaskID,
+			})
 		}
 	}
 	// The caller's context ends a wait for the right to raise; what was raised
@@ -63,9 +72,16 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 			return nil, cut
 		}
 		held := c.deps.Fences.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
-		return &session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: held}, nil
+		return &session.Fence{
+			Status: session.FenceKept,
+			Code:   fenceUnreconciled,
+			Held:   held,
+		}, nil
 	}
-	return &session.Fence{Status: session.FenceReconciled, Unresolved: len(open)}, nil
+	return &session.Fence{
+		Status:     session.FenceReconciled,
+		Unresolved: len(open),
+	}, nil
 }
 
 const (
@@ -76,7 +92,10 @@ const (
 
 // sentinel is raised when not every required fence could be: it holds the
 // connector closed until a later start reconciles.
-var sentinel = client.FencedSummary{OperationID: "farol-fence-recovery-unreconciled", TaskID: "farol-desktop"}
+var sentinel = clientport.FencedSummary{
+	OperationID: "farol-fence-recovery-unreconciled",
+	TaskID:      "farol-desktop",
+}
 
 // unfinished is a summary that may have left, with the session of its task when
 // one is stored.

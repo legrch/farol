@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -59,17 +59,45 @@ func play(part string) int {
 			return 3
 		}
 		fmt.Fprintln(os.Stderr, "asked", request.Method, string(request.Params.Body))
-		response := wire.Response{Jsonrpc: "2.0", Id: &request.Id}
-		outcome := &wire.Outcome{Status: "ok", RequestId: request.Id, Context: wire.Context{ProfileId: "p", BackendGeneration: "g"}, OperationId: request.Params.OperationId}
+		response := wire.Response{
+			Jsonrpc: "2.0",
+			Id:      &request.Id,
+		}
+		outcome := &wire.Outcome{
+			Status:    "ok",
+			RequestId: request.Id,
+			Context: wire.Context{
+				ProfileId:         "p",
+				BackendGeneration: "g",
+			},
+			OperationId: request.Params.OperationId,
+		}
 		switch request.Method {
 		case "core.handshake":
-			outcome.Data, _ = json.Marshal(wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: build, ProfileId: "p", BackendGeneration: "g", Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes})
+			outcome.Data, _ = json.Marshal(wire.Identity{
+				ProtocolMajor:     wire.ProtocolMajor,
+				ProtocolMinor:     wire.ProtocolMinor,
+				BuildId:           build,
+				ProfileId:         "p",
+				BackendGeneration: "g",
+				Capabilities:      []string{"core.status"},
+				MaxFrameBytes:     ipc.MaxFrameBytes,
+			})
 		case "core.fresh.close":
-			outcome.Data = json.RawMessage(`{"drained":` + map[bool]string{true: "false", false: "true"}[part == "held"] + `}`)
+			outcome.Data = json.RawMessage(`{"drained":` + map[bool]string{
+				true:  "false",
+				false: "true",
+			}[part == "held"] + `}`)
 		case "computer.desktop.facts":
-			outcome.Data = json.RawMessage(`{"applied":` + map[bool]string{true: "false", false: "true"}[part == "stale"] + `}`)
+			outcome.Data = json.RawMessage(`{"applied":` + map[bool]string{
+				true:  "false",
+				false: "true",
+			}[part == "stale"] + `}`)
 		case "computer.connector.start", "computer.connector.stop":
-			answer := map[string]any{"status": "done", "state": json.RawMessage(document)}
+			answer := map[string]any{
+				"status": "done",
+				"state":  json.RawMessage(document),
+			}
 			if status, code, given := strings.Cut(part, " with "); given {
 				answer["status"], answer["code"] = status, code
 			}
@@ -94,7 +122,10 @@ func play(part string) int {
 			time.Sleep(time.Minute)
 		}
 		if strings.HasPrefix(part, "refusing ") {
-			response.Error = &wire.Fault{Code: -32001, Message: strings.TrimPrefix(part, "refusing ")}
+			response.Error = &wire.Fault{
+				Code:    -32001,
+				Message: strings.TrimPrefix(part, "refusing "),
+			}
 		} else {
 			response.Result = outcome
 		}
@@ -111,12 +142,19 @@ func play(part string) int {
 	}
 }
 
-func start(t *testing.T, part string) (client.Engine, *bytes.Buffer) {
+func start(t *testing.T, part string) (clientport.Engine, *bytes.Buffer) {
 	t.Helper()
 	t.Setenv(played, part)
 	t.Setenv("SSL_CERT_FILE", "/elsewhere")
 	said := &bytes.Buffer{}
-	engine, err := Client{BuildID: build, Executable: os.Args[0]}.Start(client.EngineLaunch{StateDirectory: "/state", Home: "/home", Diagnostics: said})
+	engine, err := Client{
+		BuildID:    build,
+		Executable: os.Args[0],
+	}.Start(clientport.EngineLaunch{
+		StateDirectory: "/state",
+		Home:           "/home",
+		Diagnostics:    said,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,19 +172,19 @@ func within(t *testing.T) context.Context {
 	return ctx
 }
 
-func exit(t *testing.T, engine client.Engine) client.EngineExit {
+func exit(t *testing.T, engine clientport.Engine) clientport.EngineExit {
 	t.Helper()
 	select {
 	case <-engine.Exited():
 		return engine.Exit()
 	case <-time.After(20 * time.Second):
 		t.Fatal("the engine did not leave")
-		return client.EngineExit{}
+		return clientport.EngineExit{}
 	}
 }
 
 // connected is an engine that was asked to run its connector up to its start.
-func connected(t *testing.T, part string, facts client.HostFacts) (client.Engine, *bytes.Buffer) {
+func connected(t *testing.T, part string, facts clientport.HostFacts) (clientport.Engine, *bytes.Buffer) {
 	t.Helper()
 	engine, said := start(t, part)
 	ctx := within(t)

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
@@ -37,7 +37,8 @@ func TestAConnectionThatEndsWithoutLeavingKeepsItsMarker(t *testing.T) {
 // kept is a root whose departures cannot be recorded.
 type kept struct {
 	*lifecyclerepo.Repo
-	unmark, sync bool
+	unmark bool
+	sync   bool
 }
 
 func (k kept) Unmark(name string) error {
@@ -56,8 +57,10 @@ func (k kept) Sync() error {
 
 func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 	for name, fail := range map[string]struct {
-		unmark, sync, leaves bool
-		answer               string
+		unmark bool
+		sync   bool
+		leaves bool
+		answer string
 	}{
 		"a leave whose marker stays":    {unmark: true, leaves: true, answer: "refused COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
 		"a leave that is not synced":    {sync: true, leaves: true, answer: "unknown COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"},
@@ -70,11 +73,14 @@ func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lifetime, err := lifecycle.New(kept{repo, fail.unmark, fail.sync}, p.fence)
+			lifetime, err := lifecyclecap.New(kept{repo, fail.unmark, fail.sync}, p.fence)
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := over(t, owners{lifetime: lifetime, fence: p.fence})
+			c := over(t, owners{
+				lifetime: lifetime,
+				fence:    p.fence,
+			})
 			expect(t, c.join(t, a), "ok")
 			p.stop(t)
 			if fail.leaves {

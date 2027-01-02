@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -14,7 +14,7 @@ import (
 // Capture copies only inside the actual owner's callback. Store IO happens after
 // WithRetirement has returned, outside that owner's gate. No public receipt-only
 // entrypoint exists. The store is a trusted injected authority boundary.
-func (s *Capability) Capture(ctx context.Context, binding handoff.Binding, handoffID string, origin repo.CleanRetirement) (*handoff.Publication, error) {
+func (s *Capability) Capture(ctx context.Context, binding handoff.Binding, handoffID string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
 	b, id := binding, handoffID
 	if s == nil || s.guard == nil {
 		return nil, domain.ErrHandoffInvalid
@@ -41,8 +41,18 @@ func (s *Capability) Capture(ctx context.Context, binding handoff.Binding, hando
 	if err != nil || calls != 1 || ctx.Err() != nil {
 		return nil, domain.ErrHandoffRefused
 	}
-	p := handoff.Publication{Binding: b, HandoffID: id, ReceiptDigest: receipt.PublicationDigest}
-	r := handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner, Publication: p, Receipt: receipt}
+	p := handoff.Publication{
+		Binding:       b,
+		HandoffID:     id,
+		ReceiptDigest: receipt.PublicationDigest,
+	}
+	r := handoff.Record{
+		Version:     1,
+		Stage:       handoff.Captured,
+		Origin:      handoff.LiveOwner,
+		Publication: p,
+		Receipt:     receipt,
+	}
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}

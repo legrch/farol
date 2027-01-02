@@ -78,7 +78,10 @@ func (o *Object) clone() *Object {
 	if o == nil {
 		return New()
 	}
-	copied := &Object{keys: slices.Clone(o.keys), values: make(map[string]any, len(o.values))}
+	copied := &Object{
+		keys:   slices.Clone(o.keys),
+		values: make(map[string]any, len(o.values)),
+	}
 	for key, value := range o.values {
 		copied.values[key] = value
 	}

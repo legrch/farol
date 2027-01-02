@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -19,7 +19,10 @@ var errSummaryUnread = errors.New("context_summary_unread")
 // known asks what is known of a summary, with the original that was kept for
 // it. Without the kept original nothing is.
 func (c *Capability) known(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, bool, error) {
-	original, found, err := c.deps.Store.Source(context.WithoutCancel(ctx), repo.TraceParams{Binding: ask.Binding, OperationID: ask.Request.OperationID})
+	original, found, err := c.deps.Store.Source(context.WithoutCancel(ctx), repoport.TraceParams{
+		Binding:     ask.Binding,
+		OperationID: ask.Request.OperationID,
+	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
@@ -38,21 +41,30 @@ func (c *Capability) traced(ctx context.Context, ask session.SummaryAsk, origina
 	}
 	record := context.WithoutCancel(ctx)
 	binding, operation := original.Binding, original.OperationID
-	summary, stored, err := c.deps.Traces.Summary(record, repo.TraceParams{Binding: binding, OperationID: operation})
+	summary, stored, err := c.deps.Traces.Summary(record, repoport.TraceParams{
+		Binding:     binding,
+		OperationID: operation,
+	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
 	case stored:
 		// A kept summary proves its turn over: what is left of the send goes
 		// with its fence. One that cannot be removed stays for a later look.
-		if c.deps.Traces.DeleteAttempt(record, repo.TraceParams{Binding: binding, OperationID: operation}) == nil {
+		if c.deps.Traces.DeleteAttempt(record, repoport.TraceParams{
+			Binding:     binding,
+			OperationID: operation,
+		}) == nil {
 			c.lower(ctx, operation)
 		}
 		return summary.Receipt(original.SourceBoundary), true, nil
 	}
 	// The attempt was durable before anything could be typed: with none, or one
 	// that was only prepared, nothing left.
-	attempt, recorded, err := c.deps.Traces.Attempt(record, repo.TraceParams{Binding: binding, OperationID: operation})
+	attempt, recorded, err := c.deps.Traces.Attempt(record, repoport.TraceParams{
+		Binding:     binding,
+		OperationID: operation,
+	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
@@ -61,7 +73,10 @@ func (c *Capability) traced(ctx context.Context, ask session.SummaryAsk, origina
 	}
 	c.lower(ctx, operation)
 	// An attempt that cannot be removed concludes nothing.
-	if c.deps.Traces.DeleteAttempt(record, repo.TraceParams{Binding: binding, OperationID: operation}) != nil {
+	if c.deps.Traces.DeleteAttempt(record, repoport.TraceParams{
+		Binding:     binding,
+		OperationID: operation,
+	}) != nil {
 		return session.SummaryReceipt{}, false, errSummaryUnread
 	}
 	return session.SummaryReceipt{Outcome: session.ReceiptNotSubmitted}, true, nil
@@ -72,10 +87,16 @@ func (c *Capability) traced(ctx context.Context, ask session.SummaryAsk, origina
 func (c *Capability) concludeSummary(ctx context.Context, ask session.SummaryAsk) error {
 	binding, operation := ask.Binding, ask.Request.OperationID
 	record := context.WithoutCancel(ctx)
-	if err := c.deps.Traces.DeleteSummary(record, repo.TraceParams{Binding: binding, OperationID: operation}); err != nil {
+	if err := c.deps.Traces.DeleteSummary(record, repoport.TraceParams{
+		Binding:     binding,
+		OperationID: operation,
+	}); err != nil {
 		return err
 	}
-	if err := c.deps.Traces.DeleteAttempt(record, repo.TraceParams{Binding: binding, OperationID: operation}); err != nil {
+	if err := c.deps.Traces.DeleteAttempt(record, repoport.TraceParams{
+		Binding:     binding,
+		OperationID: operation,
+	}); err != nil {
 		return err
 	}
 	c.lower(ctx, operation)

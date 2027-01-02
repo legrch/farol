@@ -73,8 +73,12 @@ func New(root string, limits Limits) (*Repo, error) {
 		return nil, refused(err)
 	}
 	return &Repo{
-		layout: Layout{filepath.Clean(root)}, limits: limits,
-		processID: int64(os.Getpid()), instance: id, alive: alive, patience: patience,
+		layout:    Layout{filepath.Clean(root)},
+		limits:    limits,
+		processID: int64(os.Getpid()),
+		instance:  id,
+		alive:     alive,
+		patience:  patience,
 	}, nil
 }
 

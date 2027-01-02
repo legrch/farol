@@ -120,12 +120,28 @@ func routed(t *testing.T, fx *fixture) {
 	must(t, json.Unmarshal(fx.saved(t), &file))
 	hosts, computer := file["nativeHosts"].(map[string]any), file["computer"].(map[string]any)
 	device, inode := identity(t, fx.workspace)
-	hosts["taskRoute"] = map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": filepath.Join(fx.home, "codex.sock"),
-		"expectedCodexHome": filepath.Join(fx.home, "codex"), "workspaceId": fx.folder, "projectId": "00000000-0000-4000-8000-000000000009",
-		"projectRoot": fx.workspace, "projectIdentity": map[string]any{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)},
-		"gitCommonDirectory": filepath.Join(fx.workspace, ".git"), "execution": map[string]any{"sandbox": "read-only", "approvalPolicy": "on-request"},
-		"harness": "codex", "computerGeneration": computer["generation"], "hostGeneration": hosts["generation"],
-		"approvedAt": "2026-12-23T00:00:00.000Z", "expiresAt": time.Now().Add(time.Hour).UnixMilli()}
+	hosts["taskRoute"] = map[string]any{
+		"transport":         "codex-shared-proxy/v1",
+		"socketPath":        filepath.Join(fx.home, "codex.sock"),
+		"expectedCodexHome": filepath.Join(fx.home, "codex"),
+		"workspaceId":       fx.folder,
+		"projectId":         "00000000-0000-4000-8000-000000000009",
+		"projectRoot":       fx.workspace,
+		"projectIdentity": map[string]any{
+			"device": strconv.FormatUint(device, 10),
+			"inode":  strconv.FormatUint(inode, 10),
+		},
+		"gitCommonDirectory": filepath.Join(fx.workspace, ".git"),
+		"execution": map[string]any{
+			"sandbox":        "read-only",
+			"approvalPolicy": "on-request",
+		},
+		"harness":            "codex",
+		"computerGeneration": computer["generation"],
+		"hostGeneration":     hosts["generation"],
+		"approvedAt":         "2026-12-23T00:00:00.000Z",
+		"expiresAt":          time.Now().Add(time.Hour).UnixMilli(),
+	}
 	raw, err := json.Marshal(file)
 	must(t, err)
 	must(t, os.WriteFile(filepath.Join(fx.state, "config.json"), raw, 0o600))
@@ -263,7 +279,10 @@ func TestAMarkTheDiskRefusesCostsNoSavedChange(t *testing.T) {
 // the next start serves them all the same.
 func TestTheOwnersWordOutlivesAMarkTheDiskKeeps(t *testing.T) {
 	t.Parallel()
-	for name, spoil := range map[string]string{"known": "", "unknown": "{"} {
+	for name, spoil := range map[string]string{
+		"known":   "",
+		"unknown": "{",
+	} {
 		for _, how := range ways(step{"remove", heldMark, 1}) {
 			t.Run(name+" "+how.name, func(t *testing.T) {
 				t.Parallel()
@@ -365,11 +384,18 @@ func (e *engine) withdrawable(t *testing.T) (ended func()) {
 	c.read("notes.txt")
 	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
 	shown := data[wire.SettingsDocumentState](t, "SettingsDocumentState",
-		e.ok("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
+		e.ok("computer.settings.document.next", wire.SettingsDocumentNext{
+			After:          "0",
+			DeadlineMillis: soon(time.Second),
+		}, ""))
 	if shown.Publication == nil {
 		t.Fatalf("nothing is published: %+v", shown)
 	}
-	listing := wire.ComputerSettingsListRequest{Publication: *shown.Publication, WorkspaceId: e.fx.folder, RelativePath: "."}
+	listing := wire.ComputerSettingsListRequest{
+		Publication:  *shown.Publication,
+		WorkspaceId:  e.fx.folder,
+		RelativePath: ".",
+	}
 	e.ok("computer.settings.list", listing, "")
 	return func() {
 		t.Helper()
@@ -473,7 +499,9 @@ func TestADamagedMarkHoldsAndNeverKeepsFarolFromStarting(t *testing.T) {
 	t.Parallel()
 	whole := refusedRemoval(t).marked(t)
 	for name, text := range map[string]string{
-		"empty": "", "cut": whole[:len(whole)/2], "newer": strings.Replace(whole, `"version":1`, `"version":2`, 1),
+		"empty": "",
+		"cut":   whole[:len(whole)/2],
+		"newer": strings.Replace(whole, `"version":1`, `"version":2`, 1),
 		"noise": strings.Repeat("\x00", 64),
 	} {
 		t.Run(name, func(t *testing.T) {

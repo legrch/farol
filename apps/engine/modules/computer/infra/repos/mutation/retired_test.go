@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -33,13 +33,20 @@ func retiredRecords(t *testing.T) []settledBytes {
 		if !found {
 			t.Fatal("golden line")
 		}
-		out = append(out, settledBytes{key: string(key), raw: raw})
+		out = append(out, settledBytes{
+			key: string(key),
+			raw: raw,
+		})
 	}
 	return out
 }
 
 func retiredSelection() SettledSelection {
-	return SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	return SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 }
 
 func recordsOfVersion(t *testing.T, records []settledBytes, version string) []settledBytes {
@@ -58,7 +65,19 @@ func recordsOfVersion(t *testing.T, records []settledBytes, version string) []se
 
 func ownerEdit(t *testing.T, operation string) *mutation.State {
 	t.Helper()
-	state, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: operation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64)})
+	state, err := mutation.NewPrepared(mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: operation,
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "note.md",
+		RequestDigest:      strings.Repeat("c", 64),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +114,7 @@ func TestRetiredRecordsStartReopenAndAdmit(t *testing.T) {
 			t.Fatal(n, "a retired record was listed as an unsettled write", writes)
 		}
 		admitted, err := r.Admit(context.Background(), ownerEdit(t, operation))
-		if err != nil || admitted.Status != repo.MutationAdmitted {
+		if err != nil || admitted.Status != repoport.MutationAdmitted {
 			t.Fatal(n, "new mutation", admitted.Status, err)
 		}
 		if err := r.Close(); err != nil {
@@ -162,7 +181,11 @@ func TestRetiredRecordsDamagedOrUnknownStillRefuseTheStart(t *testing.T) {
 // or in two, is no record that Farol wrote, whatever its key says.
 func TestARetiredIdentityStandsInItsOwnPlace(t *testing.T) {
 	const identity = `{"scope":"owner-settings","operationId":"00000000-0000-4000-8000-000000000099","ownerId":"owner","profileId":"profile","computerId":"computer"}`
-	shapes := map[int]string{ownIdentity: `"identity":` + identity, creationIdentity: `"creationIdentity":` + identity, creationRecordIdentity: `"creation":{"record":{"identity":` + identity + `}}`}
+	shapes := map[int]string{
+		ownIdentity:            `"identity":` + identity,
+		creationIdentity:       `"creationIdentity":` + identity,
+		creationRecordIdentity: `"creation":{"record":{"identity":` + identity + `}}`,
+	}
 	for version, known := range retiredKinds {
 		line := func(places ...int) []byte {
 			var body []string
@@ -178,7 +201,10 @@ func TestARetiredIdentityStandsInItsOwnPlace(t *testing.T) {
 			if place == known.place {
 				continue
 			}
-			for name, raw := range map[string][]byte{"misplaced": line(place), "in two places": line(known.place, place)} {
+			for name, raw := range map[string][]byte{
+				"misplaced":     line(place),
+				"in two places": line(known.place, place),
+			} {
 				_, _, _, err := decodeRetired(raw)
 				if err == nil || err.Error() != "WORKSPACE_MUTATION_STATE_CORRUPT" {
 					t.Error(version, place, name, err)
@@ -206,7 +232,7 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 	for _, operation := range []string{"00000000-0000-4000-8000-000000000099", "00000000-0000-4000-8000-0000000000aa", "00000000-0000-4000-8000-0000000000cc"} {
 		edit := ownerEdit(t, operation)
 		admitted, err := r.Admit(context.Background(), edit)
-		if err != nil || admitted.Status != repo.MutationExisting || admitted.Record == nil {
+		if err != nil || admitted.Status != repoport.MutationExisting || admitted.Record == nil {
 			t.Fatal(operation, admitted.Status, err)
 		}
 		held := admitted.Record.Binding()
@@ -217,7 +243,10 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 		if err != nil || loaded == nil || loaded.Binding() != held {
 			t.Fatal(operation, "load", err)
 		}
-		refused, err := loaded.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
+		refused, err := loaded.Refuse(mutation.Failure{
+			Code:   "WORKSPACE_MUTATION_CONFLICT",
+			Source: "native-workspace",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +265,7 @@ func TestRetiredRunAndMarkerHoldNoEditKey(t *testing.T) {
 	r, root := freshStoreOver(t, retiredSelection(), records)
 	for _, operation := range []string{"00000000-0000-4000-8000-000000000099", "00000000-0000-4000-8000-0000000000aa", "00000000-0000-4000-8000-0000000000cc"} {
 		admitted, err := r.Admit(context.Background(), ownerEdit(t, operation))
-		if err != nil || admitted.Status != repo.MutationAdmitted {
+		if err != nil || admitted.Status != repoport.MutationAdmitted {
 			t.Fatal(operation, admitted.Status, err)
 		}
 	}

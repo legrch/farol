@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -20,7 +20,7 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repo, *memory, process.
 	r, m, scope, intent := processFixture()
 	v := terminalValue(out, errout)
 	v.Scope, v.Intent = scope, intent
-	processReceipt(t, processAdapter(t, r, scope), intent, repo.Reserved)
+	processReceipt(t, processAdapter(t, r, scope), intent, repoport.Reserved)
 	id := processIdentity(scope, intent.OperationID)
 	key, err := recordKey(id)
 	if err != nil {
@@ -48,7 +48,10 @@ func sameTerminal(t *testing.T, a, b *process.Completion) {
 func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 	for name, change := range processChanges() {
 		for _, terminal := range []bool{false, true} {
-			t.Run(name+map[bool]string{true: "-terminal", false: "-reserved"}[terminal], func(t *testing.T) {
+			t.Run(name+map[bool]string{
+				true:  "-terminal",
+				false: "-reserved",
+			}[terminal], func(t *testing.T) {
 				r, m, v, _, key := terminalFixture(t, []byte("out"), []byte("err"))
 				if terminal {
 					publishTerminal(t, r, v)
@@ -289,7 +292,10 @@ func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testin
 			m.createErr, m.replaceErr, m.readErr, m.checkErr = nil, nil, nil, nil
 			_, err = r.PublishProcessTerminal(context.Background(), v)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			_, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			_, err = processAdapter(t, r, v.Scope).Reserve(context.Background(), v.Intent)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
@@ -340,10 +346,16 @@ func TestProcessTerminalOrphanAndDuplicateConfirmationLossNeverRepair(t *testing
 			creates, replaces := m.creates, m.replaces
 			published, err := r.PublishProcessTerminal(ctx, v)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			if published != "" || !r.fenced || m.replaces != replaces || m.creates != creates+map[bool]int{true: 1, false: 0}[strings.HasPrefix(name, "orphan")] {
+			if published != "" || !r.fenced || m.replaces != replaces || m.creates != creates+map[bool]int{
+				true:  1,
+				false: 0,
+			}[strings.HasPrefix(name, "orphan")] {
 				t.Fatal("repair or duplicate write")
 			}
-			_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
+			_, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+				Identity: id,
+				Client:   identity.ChatGPT,
+			})
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 		})
 	}
@@ -398,10 +410,16 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	var r *Repo
 	_, err := r.PublishProcessTerminal(context.Background(), terminalValue(nil, nil))
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
-	_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: processIdentity(terminalValue(nil, nil).Scope, "op"), Client: identity.ChatGPT})
+	_, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: processIdentity(terminalValue(nil, nil).Scope, "op"),
+		Client:   identity.ChatGPT,
+	})
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	r, m, _ := fixture()
-	_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: mutation.Identity{}, Client: identity.ChatGPT})
+	_, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: mutation.Identity{},
+		Client:   identity.ChatGPT,
+	})
 	code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.reads+m.creates+m.replaces+m.checks != 0 {
 		t.Fatal("invalid read identity IO")

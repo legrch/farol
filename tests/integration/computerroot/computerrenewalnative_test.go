@@ -21,14 +21,14 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	policyclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -116,7 +116,11 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	// No production clock injection or selectable external test method is added.
 	start := time.Now().Truncate(time.Millisecond).Add(-72 * time.Hour)
 	clock := &renewalNativeClock{now: start}
-	store, err := access.Create(state, access.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, clock)
+	store, err := accessrepo.Create(state, accessrepo.Binding{
+		ProfileID:  profileID,
+		OwnerID:    ownerID,
+		ComputerID: computerID,
+	}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,11 +131,21 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		storeClosed = true
 	})
-	fileOwners, err := policy.New(home)
+	fileOwners, err := policyclient.New(home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := withClaims(&ComputerIngress{store: store, native: fileOwners, clock: clock, peer: wire.Context{ProfileId: profileID, BackendGeneration: id("backend")}, ownerID: ownerID, computerID: computerID})
+	root := withClaims(&ComputerIngress{
+		store:  store,
+		native: fileOwners,
+		clock:  clock,
+		peer: wire.Context{
+			ProfileId:         profileID,
+			BackendGeneration: id("backend"),
+		},
+		ownerID:    ownerID,
+		computerID: computerID,
+	})
 	fence, err := root.Deactivate(ctx, id("withdraw-initial"))
 	if err != nil {
 		t.Fatal(err)
@@ -140,16 +154,39 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if unix.Lstat(workspace, &ws) != nil || unix.Lstat(state, &st) != nil {
 		t.Fatal("fixture physical identity unavailable")
 	}
-	approval := authority.Approval{OwnerID: ownerID, ComputerID: computerID, Generation: 1,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: workspace, Access: authority.WriteAccess,
-			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands, FilePolicy: authority.RootScopedFiles,
-		ExpiresAt: time.UnixMilli(start.Add(authority.TaskGrantLifetime).UnixMilli()).UTC()}
-	publication, err := root.Publish(ctx, id("original-owner-publication"), publishing{withdrawn: *fence, SettingsRevision: "1", Approval: approval, Renewable: true})
+	approval := authority.Approval{
+		OwnerID:    ownerID,
+		ComputerID: computerID,
+		Generation: 1,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: workspaceID,
+			Root:        workspace,
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(ws.Dev),
+				Inode:  fmt.Sprint(ws.Ino),
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		FilePolicy:   authority.RootScopedFiles,
+		ExpiresAt:    time.UnixMilli(start.Add(authority.TaskGrantLifetime).UnixMilli()).UTC(),
+	}
+	publication, err := root.Publish(ctx, id("original-owner-publication"), publishing{
+		withdrawn:        *fence,
+		SettingsRevision: "1",
+		Approval:         approval,
+		Renewable:        true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := grant.New(grant.Deps{Store: access.NewPublication(func() access.Held { return store }), ProfileID: profileID, Clock: clock})
+	j, err := grantcap.New(grantcap.Deps{
+		Store:     accessrepo.NewPublication(func() accessrepo.Held { return store }),
+		ProfileID: profileID,
+		Clock:     clock,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +199,12 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	journalRepo, err := mutation.New(ctx, mutation.Root{Path: state, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: uint32(os.Geteuid())})
+	journalRepo, err := mutationrepo.New(ctx, mutationrepo.Root{
+		Path:     state,
+		Device:   uint64(st.Dev),
+		Inode:    uint64(st.Ino),
+		OwnerUID: uint32(os.Geteuid()),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,13 +215,22 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		repositoryClosed = true
 	})
-	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{Repository: journalRepo, Native: fileOwners, Digester: filesystem.Digester{}})
+	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{
+		Repository: journalRepo,
+		Native:     fileOwners,
+		Digester:   filesystemclient.Digester{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256([]byte(id("disposable-renewal-launch")))
 	launchHash := hex.EncodeToString(digest[:])
-	opened, err := s.Open(ctx, id("original-connector-open"), wire.ComputerConnectorOpen{Publication: *publication, RuntimeId: id("same-runtime"), ConnectorGeneration: "4", LaunchDigest: launchHash})
+	opened, err := s.Open(ctx, id("original-connector-open"), wire.ComputerConnectorOpen{
+		Publication:         *publication,
+		RuntimeId:           id("same-runtime"),
+		ConnectorGeneration: "4",
+		LaunchDigest:        launchHash,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,20 +283,37 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if stream.SetDeadline(time.Now().Add(20*time.Second)) != nil {
 		t.Fatal("deadline unavailable")
 	}
-	writeNativeMutationJSON(t, stream, wire.ComputerConnectorHello{Binding: opened.Endpoint.Binding, Token: opened.Endpoint.Token})
+	writeNativeMutationJSON(t, stream, wire.ComputerConnectorHello{
+		Binding: opened.Endpoint.Binding,
+		Token:   opened.Endpoint.Token,
+	})
 	data, err := ipc.ReadFrame(stream)
 	var ack wire.ComputerConnectorBinding
 	if err != nil || json.Unmarshal(data, &ack) != nil || ack != opened.Endpoint.Binding {
 		t.Fatal("same socket auth failed", err)
 	}
-	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: opened.Endpoint.Binding.BuildId, ProfileId: opened.Endpoint.Binding.ProfileId})
-	writeNativeMutationJSON(t, stream, wire.Request{Jsonrpc: "2.0", Id: wireTestID(1), Method: "core.handshake", Params: wire.Call{Body: hello}})
+	hello, _ := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       opened.Endpoint.Binding.BuildId,
+		ProfileId:     opened.Endpoint.Binding.ProfileId,
+	})
+	writeNativeMutationJSON(t, stream, wire.Request{
+		Jsonrpc: "2.0",
+		Id:      wireTestID(1),
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: hello},
+	})
 	data, err = ipc.ReadFrame(stream)
 	var response wire.Response
 	if err != nil || json.Unmarshal(data, &response) != nil || response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("same socket handshake failed", err)
 	}
-	p := &nativeMutationPeer{stream: stream, opened: *opened, next: 1}
+	p := &nativeMutationPeer{
+		stream: stream,
+		opened: *opened,
+		next:   1,
+	}
 	e := opened.Execution
 	observation := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
 	before := p.call(t, "computer.connector.verification", "", observation)
@@ -254,7 +322,13 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal("initial observation", before.Status, before.Code)
 	}
 	writeOperation := id("original-write-operation")
-	write := wire.ComputerConnectorWrite{Execution: e, CallId: id("original-write"), WorkspaceId: workspaceID, RelativePath: "sentinel.txt", Content: "before renewal\n"}
+	write := wire.ComputerConnectorWrite{
+		Execution:    e,
+		CallId:       id("original-write"),
+		WorkspaceId:  workspaceID,
+		RelativePath: "sentinel.txt",
+		Content:      "before renewal\n",
+	}
 	first := nativeMutationResult(t, p.call(t, "computer.workspace.write", writeOperation, write), "completed")
 	originalApproval := root.known().Approval.Clone()
 	for boundary, hours := range []int{12, 24, 72} {
@@ -280,7 +354,13 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		clock.set(at)
 		// FIRST request after advancing time: neither File nor Settings nor a
 		// proactive tick can renew authority before this retained observation.
-		retained := nativeMutationResult(t, p.call(t, "computer.workspace.mutation.read", "", wire.ComputerConnectorMutationRead{Execution: e, CallId: id(fmt.Sprintf("observe-%d", hours)), OperationId: writeOperation, WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}), "completed")
+		retained := nativeMutationResult(t, p.call(t, "computer.workspace.mutation.read", "", wire.ComputerConnectorMutationRead{
+			Execution:    e,
+			CallId:       id(fmt.Sprintf("observe-%d", hours)),
+			OperationId:  writeOperation,
+			WorkspaceId:  workspaceID,
+			RelativePath: "sentinel.txt",
+		}), "completed")
 		// Capture physical evidence immediately after the observation, before any
 		// subsequent Store/File/Settings operation. These are lower-bound guards
 		// against an atomic same-content rewrite, independent of the old receipt.
@@ -304,22 +384,47 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		current := connectorSlotHandle(t, s)
 		if !reflect.DeepEqual(root.known().Approval, originalApproval) || root.receipt() != *publication ||
-			connector.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connector.ExecutionToWire(current.Execution()) != e {
+			connectorclient.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connectorclient.ExecutionToWire(current.Execution()) != e {
 			t.Fatal("renewal replaced original identities")
 		}
-		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
+		read := wire.ComputerReadRequest{
+			OwnerId:       e.OwnerId,
+			SessionId:     e.SessionId,
+			TaskId:        e.TaskId,
+			TaskEpoch:     e.TaskEpoch,
+			ParticipantId: e.ParticipantId,
+			TurnId:        e.TurnId,
+			Generation:    e.Generation,
+			CallId:        id(fmt.Sprintf("read-%d", hours)),
+			WorkspaceId:   workspaceID,
+			RelativePath:  "sentinel.txt",
+		}
 		if got := p.call(t, "computer.workspace.read", "", read); got.Status != "ok" {
 			t.Fatal("read after modeled hours", hours, got.Status, got.Code)
 		}
-		if got, err := root.settingsReads().List(ctx, wire.ComputerSettingsListRequest{Publication: *publication, WorkspaceId: workspaceID, RelativePath: "."}); err != nil || got == nil {
+		if got, err := root.settingsReads().List(ctx, wire.ComputerSettingsListRequest{
+			Publication:  *publication,
+			WorkspaceId:  workspaceID,
+			RelativePath: ".",
+		}); err != nil || got == nil {
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.known().RefreshCount != refreshes+1 || !reflect.DeepEqual(root.known().Approval, originalApproval) ||
-			root.receipt() != *publication || connector.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
+			root.receipt() != *publication || connectorclient.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {
-			edit := wire.ComputerConnectorEdit{Execution: e, CallId: id("new-edit"), WorkspaceId: workspaceID, RelativePath: "sentinel.txt", ExpectedSHA256: first.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
+			edit := wire.ComputerConnectorEdit{
+				Execution:      e,
+				CallId:         id("new-edit"),
+				WorkspaceId:    workspaceID,
+				RelativePath:   "sentinel.txt",
+				ExpectedSHA256: first.Receipt.AfterSHA256,
+				Edits: []wire.ComputerTextEdit{{
+					OldText: "before",
+					NewText: "after",
+				}},
+			}
 			result := nativeMutationResult(t, p.call(t, "computer.workspace.edit", id("new-edit-operation"), edit), "completed")
 			if result.Receipt.Replacements != 1 {
 				t.Fatal("edit not applied once")
@@ -345,7 +450,10 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	// Consent is withdrawn by publishing the next generation.
 	withdrawn := latestApproval(root.known()).Clone()
 	withdrawn.Generation++
-	if err := store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status.Revision, Approval: withdrawn}); err != nil {
+	if err := store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status.Revision,
+		Approval: withdrawn,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.call(t, "computer.connector.verification", "", observation); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {

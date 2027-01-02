@@ -11,20 +11,42 @@ import (
 )
 
 func ownerFixture() Approval {
-	return Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
-		Workspaces:   []ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: ReadAccess, RootIdentity: RootIdentity{Device: "12", Inode: "34"}}},
-		Capabilities: []Capability{List}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: time.UnixMilli(1800000060000)}
+	return Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		Workspaces: []ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      ReadAccess,
+			RootIdentity: RootIdentity{
+				Device: "12",
+				Inode:  "34",
+			},
+		}},
+		Capabilities: []Capability{List},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+		ExpiresAt:    time.UnixMilli(1800000060000),
+	}
 }
 func TestAuthorizeOwnerList(t *testing.T) {
 	now := time.UnixMilli(1800000000000)
 	cases := []struct {
-		name, code, path string
-		change           func(*Approval)
+		name   string
+		code   string
+		path   string
+		change func(*Approval)
 	}{
 		{"approved", "", "/work/folder", nil},
 		{"list cannot borrow read", "AUTHORITY_CAPABILITY_DENIED", "/work", func(a *Approval) { a.Capabilities = []Capability{Read} }},
 		{"expiry exact", "AUTHORITY_EXPIRED", "/work", func(a *Approval) { a.ExpiresAt = now }},
-		{"exclusion alias", "AUTHORITY_PATH_DENIED", "/work/CAFE/child", func(a *Approval) { a.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/work/Café"}} }},
+		{"exclusion alias", "AUTHORITY_PATH_DENIED", "/work/CAFE/child", func(a *Approval) {
+			a.ExcludedPaths = []Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/work/Café",
+			}}
+		}},
 		{"positive root stays exact", "AUTHORITY_PATH_DENIED", "/WORK", nil},
 		{"outside", "AUTHORITY_PATH_DENIED", "/work-other", nil},
 		{"traversal", "COMPUTER_PATH_INVALID", "/work/../other", nil},
@@ -39,9 +61,17 @@ func TestAuthorizeOwnerList(t *testing.T) {
 		{"invalid access", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) { a.Workspaces[0].Access = "unknown" }},
 		{"invalid device", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) { a.Workspaces[0].RootIdentity.Device = "private" }},
 		{"overflow inode", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) { a.Workspaces[0].RootIdentity.Inode = "18446744073709551616" }},
-		{"invalid exclusion", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) { a.ExcludedPaths = []Exclusion{{WorkspaceID: "other", Path: "/other"}} }},
+		{"invalid exclusion", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) {
+			a.ExcludedPaths = []Exclusion{{
+				WorkspaceID: "other",
+				Path:        "/other",
+			}}
+		}},
 		{"duplicate exclusion", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) {
-			e := Exclusion{WorkspaceID: "work", Path: "/work/secret"}
+			e := Exclusion{
+				WorkspaceID: "work",
+				Path:        "/work/secret",
+			}
 			a.ExcludedPaths = []Exclusion{e, e}
 		}},
 		{"private provenance", "COMPUTER_APPROVAL_INVALID", "/work", func(a *Approval) {
@@ -107,19 +137,44 @@ func TestAuthorizeOwnerWriteRequiresExactWriteAuthority(t *testing.T) {
 }
 
 func readOnlyFixture() Approval {
-	return Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
+	return Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
 		Workspaces: []ApprovedWorkspace{
-			{WorkspaceID: "brain", Root: "/brain", Access: ReadAccess, RootIdentity: RootIdentity{Device: "12", Inode: "34"}},
-			{WorkspaceID: "code", Root: "/code", Access: ReadAccess, RootIdentity: RootIdentity{Device: "12", Inode: "35"}},
+			{
+				WorkspaceID: "brain",
+				Root:        "/brain",
+				Access:      ReadAccess,
+				RootIdentity: RootIdentity{
+					Device: "12",
+					Inode:  "34",
+				},
+			},
+			{
+				WorkspaceID: "code",
+				Root:        "/code",
+				Access:      ReadAccess,
+				RootIdentity: RootIdentity{
+					Device: "12",
+					Inode:  "35",
+				},
+			},
 		},
-		Capabilities: []Capability{List, Read, Search}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: time.UnixMilli(1800000060000)}
+		Capabilities: []Capability{List, Read, Search},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+		ExpiresAt:    time.UnixMilli(1800000060000),
+	}
 }
 
 func TestReadOnlyWorkspaceWrite(t *testing.T) {
 	cases := []struct {
-		name, workspace, path string
-		change                func(*Approval)
-		want                  bool
+		name      string
+		workspace string
+		path      string
+		change    func(*Approval)
+		want      bool
 	}{
 		// Every workspace is Read only, so the approval carries no Write at all.
 		{"all workspaces read only", "brain", "notes/a.md", nil, true},

@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -15,7 +15,7 @@ import (
 // A profile that knows nothing of its record touches neither file. It is refused,
 // and the view stands, only where neither file changed; any other removal that
 // is not proven leaves the profile knowing nothing.
-func (c *Capability) Remove(ctx context.Context) (*capability.SavedRemoval, error) {
+func (c *Capability) Remove(ctx context.Context) (*capabilityport.SavedRemoval, error) {
 	held, err := c.parts.Previews.Take()
 	if err != nil {
 		return nil, domain.ErrPreviewBusy
@@ -55,10 +55,13 @@ func (c *Capability) Remove(ctx context.Context) (*capability.SavedRemoval, erro
 		return nil, ErrUnavailable
 	}
 	switch c.parts.Records.Clear(ctx) {
-	case repo.SavedConversationWritten:
+	case repoport.SavedConversationWritten:
 		c.saved = conversation.Saved{Available: true}
-		return &capability.SavedRemoval{Known: c.known(), Dismissed: dismissed}, nil
-	case repo.SavedConversationRefused:
+		return &capabilityport.SavedRemoval{
+			Known:     c.known(),
+			Dismissed: dismissed,
+		}, nil
+	case repoport.SavedConversationRefused:
 		if dismissed == "" {
 			return nil, ErrUnavailable
 		}

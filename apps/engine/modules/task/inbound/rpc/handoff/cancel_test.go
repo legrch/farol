@@ -5,23 +5,33 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestOwnerStopCarriesItsNamesAndTellsItsReceipt(t *testing.T) {
 	owned := &ownerScript{}
-	owned.stopped = owner.StopResult{TaskID: "t-000000000000000000000001", Requested: true, Receipt: task.Receipt{State: task.Uncertain}}
+	owned.stopped = ownersvc.StopResult{
+		TaskID:    "t-000000000000000000000001",
+		Requested: true,
+		Receipt:   task.Receipt{State: task.Uncertain},
+	}
 	asked := press()
 	out := callOwner(t, owned, "task.owner.stop", "press", asked)
 	if out.Status != "unknown" || len(out.Data) == 0 ||
-		!slices.Equal(owned.stops, []owner.StopCommand{{OperationID: "press", TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", DeadlineMillis: asked.DeadlineMillis}}) {
+		!slices.Equal(owned.stops, []ownersvc.StopCommand{{
+			OperationID:    "press",
+			TaskID:         "t-000000000000000000000001",
+			DispatchID:     "dispatch-1",
+			DeadlineMillis: asked.DeadlineMillis,
+		}}) {
 		t.Fatal(out.Status, out.Code, owned.stops)
 	}
 	for _, c := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{domain.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
 		{domain.ErrNotFound, "refused", "TASK_NOT_FOUND"},

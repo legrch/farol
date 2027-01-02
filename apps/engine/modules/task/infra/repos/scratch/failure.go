@@ -27,7 +27,9 @@ const (
 
 // Failures are classified, path-free and nonretryable. CloseUnknown concerns
 // original descriptor release only; it never licenses another close or cleanup.
-type Failure struct{ Code Code }
+type Failure struct {
+	Code Code
+}
 
 func (f *Failure) Error() string {
 	return string(f.Code)

@@ -9,12 +9,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-type knownRetirement struct{ receipt journal.RetirementReceipt }
+type knownRetirement struct {
+	receipt journal.RetirementReceipt
+}
 
 func (k knownRetirement) WithRetirement(_ context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	r := k.receipt
@@ -34,33 +37,71 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 	if err := unix.Lstat(path, &st); err != nil {
 		t.Fatal(err)
 	}
-	root := Root{Path: path, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid}
-	limits := Limits{Bytes: 1048576, Records: 4096}
+	root := Root{
+		Path:      path,
+		ProfileID: "profile",
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+	}
+	limits := Limits{
+		Bytes:   1048576,
+		Records: 4096,
+	}
 
-	refused := &Opening{Root: root, Limits: limits}
-	if err := refused.Succeed(ctx, repo.SucceedParams{Next: journal.Scope{ProfileID: "profile", BackendGeneration: "two"}, Origin: nil}); !errors.Is(err, Invalid) || refused.Journal != nil {
+	refused := &Opening{
+		Root:   root,
+		Limits: limits,
+	}
+	if err := refused.Succeed(ctx, repoport.SucceedParams{
+		Next: journal.Scope{
+			ProfileID:         "profile",
+			BackendGeneration: "two",
+		},
+		Origin: nil,
+	}); !errors.Is(err, Invalid) || refused.Journal != nil {
 		t.Fatal("succeeded without proof", err)
 	}
 
-	first := &Opening{Root: root, Limits: limits}
+	first := &Opening{
+		Root:   root,
+		Limits: limits,
+	}
 	if err := first.Create(ctx); err != nil || first.Journal == nil {
 		t.Fatal("create", err)
 	}
-	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "one"}
+	scope := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "one",
+	}
 	if _, err := first.Journal.OpenFresh(ctx, scope); err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := first.Journal.Retire(ctx, journal.RetirementWrite{Scope: scope, Root: root.identity(), Revision: 1, Turns: []journal.RetirementTurn{}})
+	receipt, err := first.Journal.Retire(ctx, journal.RetirementWrite{
+		Scope:    scope,
+		Root:     root.identity(),
+		Revision: 1,
+		Turns:    []journal.RetirementTurn{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	second := &Opening{Root: root, Limits: limits}
+	second := &Opening{
+		Root:   root,
+		Limits: limits,
+	}
 	if err := second.Create(ctx); err == nil || second.Journal != nil {
 		t.Fatal("created over a claimed journal", err)
 	}
-	next := journal.Scope{ProfileID: "profile", BackendGeneration: "two"}
-	if err := second.Succeed(ctx, repo.SucceedParams{Next: next, Origin: knownRetirement{*receipt}}); err != nil || second.Journal == nil {
+	next := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "two",
+	}
+	if err := second.Succeed(ctx, repoport.SucceedParams{
+		Next:   next,
+		Origin: knownRetirement{*receipt},
+	}); err != nil || second.Journal == nil {
 		t.Fatal("succeed", err)
 	}
 	head, err := second.Journal.OpenFresh(ctx, next)

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io/fs"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -16,7 +16,7 @@ import (
 // temporary file that a killed process left stays: no reader looks at it. A
 // directory that its path no longer names is refused, at the start and again
 // directly before the rename.
-func (o *owned) Save(ctx context.Context, p repo.RegistrySaveParams) error {
+func (o *owned) Save(ctx context.Context, p repoport.RegistrySaveParams) error {
 	data, err := encode(p.State, p.At)
 	if err != nil {
 		return unsaved(err)
@@ -33,7 +33,7 @@ func (o *owned) Save(ctx context.Context, p repo.RegistrySaveParams) error {
 		return unsaved(err)
 	}
 	if found && !before.private {
-		return unsaved(repo.ErrRegistryUnsafe)
+		return unsaved(repoport.ErrRegistryUnsafe)
 	}
 	name, err := temporaryName()
 	if err != nil {
@@ -109,11 +109,11 @@ func look(held folder, name string) (entry, bool, error) {
 }
 
 func unsaved(cause error) error {
-	return errors.Join(repo.ErrRegistryUnsaved, cause)
+	return errors.Join(repoport.ErrRegistryUnsaved, cause)
 }
 
 func unknown(cause error) error {
-	return errors.Join(repo.ErrRegistryUnknown, cause)
+	return errors.Join(repoport.ErrRegistryUnknown, cause)
 }
 
 // temporaryName spells a random UUID, as the TypeScript store does.

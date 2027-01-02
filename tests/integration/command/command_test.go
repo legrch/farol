@@ -121,12 +121,22 @@ func applicationCases() []applicationCase {
 
 	refuse(desktopLauncherCommand, &applicationCase{code: 78}, &applicationCase{code: 78}, nil)
 	refuse("record-native-terminal", silent, silentExtra,
-		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("record-native-terminal", "-profile string\n    \texact backend profile ID\n  -profile-device string\n    \tselected root device, canonical decimal\n  -profile-inode string\n    \tselected root inode, canonical decimal\n  -profile-root string\n    \tselected existing physical private profile root\n  -receipt-fd string\n    \tinherited confirmation descriptor, must be 3\n")},
+		&applicationCase{
+			code:        2,
+			diagnostics: applicationUnknownFlag("record-native-terminal", "-profile string\n    \texact backend profile ID\n  -profile-device string\n    \tselected root device, canonical decimal\n  -profile-inode string\n    \tselected root inode, canonical decimal\n  -profile-root string\n    \tselected existing physical private profile root\n  -receipt-fd string\n    \tinherited confirmation descriptor, must be 3\n"),
+		},
 		// Without --receipt-fd=3 the command refuses before it reads standard input.
-		append(stdinCases(applicationTerminalFlags(), ""), applicationCase{name: "wrong-receipt-fd", args: append(applicationTerminalFlags(), "--receipt-fd=4"), code: 2})...)
+		append(stdinCases(applicationTerminalFlags(), ""), applicationCase{
+			name: "wrong-receipt-fd",
+			args: append(applicationTerminalFlags(), "--receipt-fd=4"),
+			code: 2,
+		})...)
 	// serve is a table entry too, owned by apps/engine/modules/computer/inbound/cli/launch.
 	refuse("serve", silent, silentExtra,
-		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("serve", applicationServeFlags)})
+		&applicationCase{
+			code:        2,
+			diagnostics: applicationUnknownFlag("serve", applicationServeFlags),
+		})
 	return cases
 }
 
@@ -327,7 +337,10 @@ func qualifiedHome(t *testing.T) string {
 // without, followed by extra.
 func serveNative(state string, without []string, extra ...string) []string {
 	args := []string{"serve"}
-	for _, flag := range []struct{ name, value string }{
+	for _, flag := range []struct {
+		name  string
+		value string
+	}{
 		{"state-directory", state}, {"owner", "owner"}, {"computer", serveComputer}, {"home", "/nonexistent/home"},
 	} {
 		if !slices.Contains(without, flag.name) {

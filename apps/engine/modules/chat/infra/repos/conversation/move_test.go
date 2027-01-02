@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // Whatever is at the record's name moves as it is to a name of its own, never
@@ -19,7 +20,7 @@ import (
 func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
-	if got := r.SetAside(ctx); got != repo.SavedConversationWritten {
+	if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal("nothing there", got)
 	}
 	at := filepath.Join(records(r), name)
@@ -41,7 +42,7 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := r.SetAside(ctx); got != repo.SavedConversationWritten {
+		if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
 			t.Fatal(number, got)
 		}
 		after, err := os.Lstat(filepath.Join(records(r), untoldName(number)))
@@ -52,7 +53,10 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 			t.Fatal(number, record, err)
 		}
 	}
-	for aside, want := range map[string]string{untoldName(1): "{cut", untoldName(3): "outside"} {
+	for aside, want := range map[string]string{
+		untoldName(1): "{cut",
+		untoldName(3): "outside",
+	} {
 		if raw, err := os.ReadFile(filepath.Join(records(r), aside)); err != nil || string(raw) != want {
 			t.Error(aside, string(raw), err)
 		}
@@ -78,29 +82,32 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(records(r), name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := r.SetAside(ctx); got != repo.SavedConversationWritten {
+		if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
 			t.Fatal(got)
 		}
 	}
 	said(false)
 	set("first")
 	said(true)
-	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal(got)
 	}
 	said(false)
 	set("second")
 	said(true)
-	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal(got)
 	}
-	for aside, want := range map[string]string{asideName(1): "first", asideName(2): "second"} {
+	for aside, want := range map[string]string{
+		asideName(1): "first",
+		asideName(2): "second",
+	} {
 		if raw, err := os.ReadFile(filepath.Join(records(r), aside)); err != nil || string(raw) != want {
 			t.Error(aside, string(raw), err)
 		}
 	}
 	// Nothing to tell of is told of.
-	if got := r.Told(ctx); got != repo.SavedConversationWritten {
+	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
 		t.Error(got)
 	}
 }
@@ -125,7 +132,10 @@ func TestMoveNeverTakesATakenName(t *testing.T) {
 	if err := descriptor.RenameNew(at, "one", "three"); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"two": "two", "three": "one"} {
+	for name, want := range map[string]string{
+		"two":   "two",
+		"three": "one",
+	} {
 		if raw, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(raw) != want {
 			t.Error(name, string(raw), err)
 		}
@@ -144,7 +154,7 @@ func TestLoadNamesAFileThatCannotBeOpenedUnsafe(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(records(r), name), []byte("{}"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Load(context.Background()); !errors.Is(err, repo.ErrSavedConversationUnsafe) {
+	if _, err := r.Load(context.Background()); !errors.Is(err, repoport.ErrSavedConversationUnsafe) {
 		t.Fatal(err)
 	}
 }
@@ -155,10 +165,10 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 	ctx := context.Background()
 	for label, row := range map[string]struct {
 		moved bool
-		want  repo.SavedConversationWrite
+		want  repoport.SavedConversationWrite
 	}{
-		"nothing moved": {false, repo.SavedConversationRefused},
-		"moved":         {true, repo.SavedConversationUnproven},
+		"nothing moved": {false, repoport.SavedConversationRefused},
+		"moved":         {true, repoport.SavedConversationUnproven},
 	} {
 		r := opened(t)
 		if _, err := r.Load(ctx); err != nil {
@@ -181,7 +191,7 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if got := opened(t).SetAside(cancelled); got != repo.SavedConversationRefused {
+	if got := opened(t).SetAside(cancelled); got != repoport.SavedConversationRefused {
 		t.Error("cancelled", got)
 	}
 }
@@ -196,7 +206,7 @@ func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.system.moveAside = func(int, string, string) error { return unix.EIO }
-	if got := r.Told(ctx); got != repo.SavedConversationRefused {
+	if got := r.Told(ctx); got != repoport.SavedConversationRefused {
 		t.Fatal("nothing moved", got)
 	}
 	r.system.moveAside = func(directory int, from, to string) error {
@@ -205,7 +215,7 @@ func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
 		}
 		return unix.EIO
 	}
-	if got := r.Told(ctx); got != repo.SavedConversationUnproven {
+	if got := r.Told(ctx); got != repoport.SavedConversationUnproven {
 		t.Fatal("moved", got)
 	}
 }

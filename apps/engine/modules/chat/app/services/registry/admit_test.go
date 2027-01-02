@@ -115,19 +115,33 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 	label, url, old := "late", "https://chatgpt.com/c/old", "another"
 	for name, call := range map[string]func() error{
 		"cancel": func() error {
-			_, err := w.s.Cancel(background, CancelCommand{ID: id, TurnID: old})
+			_, err := w.s.Cancel(background, CancelCommand{
+				ID:     id,
+				TurnID: old,
+			})
 			return err
 		},
 		"observe": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: id, TurnID: old, Conversation: &url})
+			_, err := w.s.Observe(background, ObserveCommand{
+				ID:           id,
+				TurnID:       old,
+				Conversation: &url,
+			})
 			return err
 		},
 		"edit": func() error {
-			_, err := w.s.Edit(background, EditCommand{ID: id, TurnID: old, Label: &label})
+			_, err := w.s.Edit(background, EditCommand{
+				ID:     id,
+				TurnID: old,
+				Label:  &label,
+			})
 			return err
 		},
 		"remove": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: old})
+			_, err := w.s.Remove(background, RemoveCommand{
+				ID:     id,
+				TurnID: old,
+			})
 			return err
 		},
 	} {
@@ -150,7 +164,12 @@ func TestAdmitRechecksUnderTheLeaseBeforeMakingIdentities(t *testing.T) {
 		}
 		return ready
 	}
-	query := StepsQuery{conversation.Command{Verb: conversation.CreateTask, Writable: true, Ready: true, Page: true}}
+	query := StepsQuery{conversation.Command{
+		Verb:     conversation.CreateTask,
+		Writable: true,
+		Ready:    true,
+		Page:     true,
+	}}
 	must[*StepsResult](t)(w.s.Steps(background, query))
 	w.lease.acquiring = func() { ready = false }
 	got, err := w.s.Admit(background, AdmitCommand{})

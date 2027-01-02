@@ -8,17 +8,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	ctx := context.Background()
 	facade := &facadeDouble{}
-	var retained *conversation.Handle
+	var retained *conversationpeer.Handle
 	var checked func(context.Context) error
-	chat := New(nil, func(_ context.Context, _ string, _ conversation.Binding, live *conversation.Handle, before func(context.Context) error) error {
+	chat := New(nil, func(_ context.Context, _ string, _ conversationpeer.Binding, live *conversationpeer.Handle, before func(context.Context) error) error {
 		retained, checked = live, before
 		return nil
 	}, gate)
@@ -27,21 +27,79 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := intent.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+	selected := intent.Selection{
+		Provider:         "provider",
+		Alias:            "alias",
+		AccountID:        "account",
+		ModelID:          "model",
+		Effort:           "effort",
+		Mode:             "mode",
+		ToolsEnabled:     true,
+		ConnectorID:      "connector",
+		ConnectorGrantID: "grant",
+	}
 	resolved := selected
 	resolved.Alias = "resolved"
-	in := intent.Promotion{Prompt: "prompt", Selection: selected,
-		Resolution: intent.Resolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: resolved, ConfigSHA256: "sha", TranslationID: "t"},
-		Required:   intent.Controls{Model: true, Mode: true}}
+	in := intent.Promotion{
+		Prompt:    "prompt",
+		Selection: selected,
+		Resolution: intent.Resolution{
+			RequestedAlias:    "a",
+			RequestedExecutor: "x",
+			RequestedEffort:   "e",
+			RequestedMode:     "m",
+			Resolved:          resolved,
+			ConfigSHA256:      "sha",
+			TranslationID:     "t",
+		},
+		Required: intent.Controls{
+			Model: true,
+			Mode:  true,
+		},
+	}
 	authorized := 0
-	turn, err := owner.Promote(ctx, in, func(context.Context, peer.IntentSend) error { authorized++; return nil })
+	turn, err := owner.Promote(ctx, in, func(context.Context, peerport.IntentSend) error { authorized++; return nil })
 	if err != nil || facade.promoted != facade.owner {
 		t.Fatal(err)
 	}
-	want := conversation.Input{Binding: chatForm, Prompt: "prompt",
-		Selection:  conversation.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
-		Resolution: conversation.ModelResolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: conversation.Selection{Provider: "provider", Alias: "resolved", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}, ConfigSHA256: "sha", TranslationID: "t"},
-		Required:   conversation.RequiredControls{Model: true, Mode: true}}
+	want := conversationpeer.Input{
+		Binding: chatForm,
+		Prompt:  "prompt",
+		Selection: conversationpeer.Selection{
+			Provider:         "provider",
+			Alias:            "alias",
+			AccountID:        "account",
+			ModelID:          "model",
+			Effort:           "effort",
+			Mode:             "mode",
+			ToolsEnabled:     true,
+			ConnectorID:      "connector",
+			ConnectorGrantID: "grant",
+		},
+		Resolution: conversationpeer.ModelResolution{
+			RequestedAlias:    "a",
+			RequestedExecutor: "x",
+			RequestedEffort:   "e",
+			RequestedMode:     "m",
+			Resolved: conversationpeer.Selection{
+				Provider:         "provider",
+				Alias:            "resolved",
+				AccountID:        "account",
+				ModelID:          "model",
+				Effort:           "effort",
+				Mode:             "mode",
+				ToolsEnabled:     true,
+				ConnectorID:      "connector",
+				ConnectorGrantID: "grant",
+			},
+			ConfigSHA256:  "sha",
+			TranslationID: "t",
+		},
+		Required: conversationpeer.RequiredControls{
+			Model: true,
+			Mode:  true,
+		},
+	}
 	if facade.input != want {
 		t.Fatalf("%+v", facade.input)
 	}
@@ -49,12 +107,15 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	if err := facade.authorize(ctx, nil); err == nil || authorized != 0 {
 		t.Fatal(err, authorized)
 	}
-	if err := facade.authorize(ctx, &conversation.SendCurrent{}); err != nil || authorized != 1 {
+	if err := facade.authorize(ctx, &conversationpeer.SendCurrent{}); err != nil || authorized != 1 {
 		t.Fatal(err, authorized)
 	}
 	before := func(context.Context) error { return errors.New("checked") }
 	handle, err := turn.Retain(ctx, "handle", before)
-	if err != nil || handle != (intent.Handle{ID: "handle", Binding: binding}) || retained != facade.handle || checked(ctx).Error() != "checked" {
+	if err != nil || handle != (intent.Handle{
+		ID:      "handle",
+		Binding: binding,
+	}) || retained != facade.handle || checked(ctx).Error() != "checked" {
 		t.Fatal(handle)
 	}
 }
@@ -83,7 +144,7 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	facade.withdraw = held
-	if err := owner.Withdraw(ctx); err != domain.IntentRefusal(conversation.Busy) {
+	if err := owner.Withdraw(ctx); err != domain.IntentRefusal(conversationpeer.Busy) {
 		t.Fatal(err)
 	}
 }
@@ -94,10 +155,11 @@ type queueDouble struct {
 	confirmed context.Context
 	answers   []bool
 	// busy refuses that many calls as held off by another write.
-	busy, calls int
+	busy  int
+	calls int
 }
 
-var held = conversation.Busy
+var held = conversationpeer.Busy
 
 func (q *queueDouble) Confirm(ctx context.Context, live func() bool) error {
 	q.confirmed = ctx
@@ -114,7 +176,7 @@ func (q *queueDouble) Confirm(ctx context.Context, live func() bool) error {
 }
 
 // promoteOver stages one preview over a facade that refuses with refusals first.
-func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (peer.IntentTurn, *facadeDouble, error) {
+func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (peerport.IntentTurn, *facadeDouble, error) {
 	t.Helper()
 	facade := &facadeDouble{held: refusals}
 	chat := New(nil, nil, gate)
@@ -162,10 +224,10 @@ func TestPromotionWaitsOutOnlyABusyChat(t *testing.T) {
 		t.Fatal("confirm not repeated", err, queue.calls)
 	}
 	for _, final := range []error{
-		conversation.Failure("CHAT_LIFECYCLE_UNSETTLED"),
-		conversation.Failure("CHAT_LIFECYCLE_CANCELLED"),
-		conversation.Failure("CHAT_TRANSITION"),
-		errors.New(string(conversation.Busy)),
+		conversationpeer.Failure("CHAT_LIFECYCLE_UNSETTLED"),
+		conversationpeer.Failure("CHAT_LIFECYCLE_CANCELLED"),
+		conversationpeer.Failure("CHAT_TRANSITION"),
+		errors.New(string(conversationpeer.Busy)),
 	} {
 		if got, facade, err := promoteOver(ctx, t, final); got != nil || err != final || facade.stages != 1 {
 			t.Fatal("stage repeated", final, err, facade.stages)
@@ -192,7 +254,7 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 	}
 	stop()
 	got, err := owner.Promote(ctx, intent.Promotion{}, nil)
-	if got != nil || err != domain.IntentRefusal(conversation.Busy) || facade.stages != 1 {
+	if got != nil || err != domain.IntentRefusal(conversationpeer.Busy) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}
 	staged := &turn{queue: &queueDouble{busy: 1}}

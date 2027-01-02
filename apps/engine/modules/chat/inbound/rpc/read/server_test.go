@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/netgex/rpc"
+
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -16,7 +18,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
@@ -26,39 +27,39 @@ type owned struct {
 	valid     func(selection.Capture) bool
 	said      any
 	err       error
-	prepared  read.PrepareResult
-	sent      read.SubmitResult
-	discarded read.DiscardResult
+	prepared  readsvc.PrepareResult
+	sent      readsvc.SubmitResult
+	discarded readsvc.DiscardResult
 }
 
-func (o *owned) Prepare(_ context.Context, cmd read.PrepareCommand) (*read.PrepareResult, error) {
+func (o *owned) Prepare(_ context.Context, cmd readsvc.PrepareCommand) (*readsvc.PrepareResult, error) {
 	o.said = cmd
 	return &o.prepared, o.err
 }
-func (o *owned) Approve(_ context.Context, cmd read.ApproveCommand) (*read.ApproveResult, error) {
+func (o *owned) Approve(_ context.Context, cmd readsvc.ApproveCommand) (*readsvc.ApproveResult, error) {
 	o.said = cmd
-	return &read.ApproveResult{}, o.err
+	return &readsvc.ApproveResult{}, o.err
 }
-func (o *owned) Discard(_ context.Context, cmd read.DiscardCommand) (*read.DiscardResult, error) {
+func (o *owned) Discard(_ context.Context, cmd readsvc.DiscardCommand) (*readsvc.DiscardResult, error) {
 	o.said = cmd
 	return &o.discarded, o.err
 }
-func (o *owned) For(valid func(selection.Capture) bool) read.Submitter {
+func (o *owned) For(valid func(selection.Capture) bool) readsvc.Submitter {
 	o.valid = valid
 	return o
 }
 
-func (o *owned) Submit(_ context.Context, cmd read.SubmitCommand) (*read.SubmitResult, error) {
+func (o *owned) Submit(_ context.Context, cmd readsvc.SubmitCommand) (*readsvc.SubmitResult, error) {
 	o.said = cmd
 	return &o.sent, o.err
 }
 
 var mapping = Mapping{
-	Prepare: func(in *chatv1.TaskFacts, cmd *read.PrepareCommand) {
+	Prepare: func(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) {
 		cmd.Facts = task.Facts{Build: in.GetBuildId()}
 	},
-	Submit: func(in *chatv1.TaskFacts, cmd *read.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
-	Configure: func(in *chatv1.ReadSubmit, cmd *read.SubmitCommand) error {
+	Submit: func(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
+	Configure: func(in *chatv1.ReadSubmit, cmd *readsvc.SubmitCommand) error {
 		if len(in.GetPolicy().GetHarnesses()) == 0 {
 			return errors.New("no harness")
 		}
@@ -67,9 +68,26 @@ var mapping = Mapping{
 	},
 	Started: func(turn *chatv1.TurnHandle, c selection.Capture) *chatv1.TurnStarted {
 		s := c.Selection
-		selected := &chatv1.TurnSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode}
-		return &chatv1.TurnStarted{Handle: turn, Selection: selected, Required: &chatv1.TurnControls{},
-			Resolution: &chatv1.TurnResolution{RequestedAlias: "a", RequestedExecutor: "e", Resolved: selected, ConfigSha256: c.Resolution.ConfigSHA256, TranslationId: "i"}}
+		selected := &chatv1.TurnSelection{
+			Provider:  s.Provider,
+			Alias:     s.Alias,
+			AccountId: s.AccountID,
+			ModelId:   s.ModelID,
+			Effort:    s.Effort,
+			Mode:      s.Mode,
+		}
+		return &chatv1.TurnStarted{
+			Handle:    turn,
+			Selection: selected,
+			Required:  &chatv1.TurnControls{},
+			Resolution: &chatv1.TurnResolution{
+				RequestedAlias:    "a",
+				RequestedExecutor: "e",
+				Resolved:          selected,
+				ConfigSha256:      c.Resolution.ConfigSHA256,
+				TranslationId:     "i",
+			},
+		}
 	},
 }
 
@@ -92,7 +110,10 @@ func callIn(ctx context.Context, t *testing.T, owner Owner, method, operation st
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := methods(t, owner)["chat.readonly."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: raw})
+	out, err := methods(t, owner)["chat.readonly."+method].Handle(ctx, envelope.Request{
+		OperationID: operation,
+		Body:        raw,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +142,12 @@ func TestWhichMethodsLeaveTheReader(t *testing.T) {
 	if len(served) != 4 {
 		t.Fatal(len(served))
 	}
-	for name, concurrent := range map[string]bool{"prepare": false, "discard": false, "approve": true, "submit": true} {
+	for name, concurrent := range map[string]bool{
+		"prepare": false,
+		"discard": false,
+		"approve": true,
+		"submit":  true,
+	} {
 		if served["chat.readonly."+name].Concurrent != concurrent {
 			t.Error(name)
 		}

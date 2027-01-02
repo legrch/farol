@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -14,7 +14,9 @@ import (
 // request. The trusted host calls it only after that explicit confirmation; the
 // caller has validated the operation ID.
 type StartCommand struct {
-	OperationID, SessionID, Prompt string
+	OperationID string
+	SessionID   string
+	Prompt      string
 	// ConfirmedPrincipalKey is the principal the owner confirmed.
 	ConfirmedPrincipalKey string
 	Policy                selection.TaskPolicy
@@ -36,9 +38,21 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if cmd.ConfirmedPrincipalKey != cmd.Observation.PrincipalKey {
 		return nil, &domain.TurnRefusal{Code: "chat_start_invalid"}
 	}
-	started, err := s.parts.Turns.Start(ctx, capability.TurnStart{OperationID: cmd.OperationID, SessionID: cmd.SessionID, Prompt: cmd.Prompt, Policy: cmd.Policy, Request: cmd.Request, Profiles: cmd.Profiles, Observation: cmd.Observation})
+	started, err := s.parts.Turns.Start(ctx, capabilityport.TurnStart{
+		OperationID: cmd.OperationID,
+		SessionID:   cmd.SessionID,
+		Prompt:      cmd.Prompt,
+		Policy:      cmd.Policy,
+		Request:     cmd.Request,
+		Profiles:    cmd.Profiles,
+		Observation: cmd.Observation,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &StartResult{Handle: started.Handle, Binding: started.Binding, Capture: started.Capture}, nil
+	return &StartResult{
+		Handle:  started.Handle,
+		Binding: started.Binding,
+		Capture: started.Capture,
+	}, nil
 }

@@ -6,17 +6,18 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // Clear removes a private record file; anything else at the name is left.
 // Finding none is written too, once the directory is synced: an earlier removal
 // may not have been made durable.
-func (r *Repo) Clear(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) Clear(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	records, err := r.changing()
 	if err != nil {
@@ -29,19 +30,19 @@ func (r *Repo) Clear(ctx context.Context) repo.SavedConversationWrite {
 	case errors.Is(err, unix.ENOENT):
 		return r.settle(records)
 	case err != nil:
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	defer unix.Close(fd)
 	entry, err := descriptor.Stat(fd)
 	if err != nil || !r.private(entry) {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	if err := r.system.unlinkat(records.descriptor(), name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		// The same file still at the name proves that nothing was removed.
 		if _, ok := descriptor.Named(records.descriptor(), name, fd); !ok {
-			return repo.SavedConversationUnproven
+			return repoport.SavedConversationUnproven
 		}
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	return r.settle(records)
 }

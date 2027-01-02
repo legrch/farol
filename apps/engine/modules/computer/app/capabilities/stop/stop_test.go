@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -14,9 +14,10 @@ const stopTestBoot = "22222222-2222-4222-8222-222222222222"
 const stopTestEffect = "33333333-3333-4333-8333-333333333333"
 
 type originalStopRepository struct {
-	ledger           journal.StopLedger
-	begins, advances int
-	unknown          bool
+	ledger   journal.StopLedger
+	begins   int
+	advances int
+	unknown  bool
 }
 
 func (r *originalStopRepository) BeginStop(_ context.Context, req journal.StopRequest) (journal.StopEntry, bool, error) {
@@ -64,13 +65,15 @@ type originalStopConnector struct {
 	verified    bool
 }
 
-func (c *originalStopConnector) CurrentStopBinding(context.Context) (capability.StopConnectorBinding, error) {
-	return capability.StopConnectorBinding{
-		BuildID: strings.Repeat("a", 64), BackendGeneration: "backend",
-		RuntimeID: "runtime", ConnectorGeneration: "5",
+func (c *originalStopConnector) CurrentStopBinding(context.Context) (capabilityport.StopConnectorBinding, error) {
+	return capabilityport.StopConnectorBinding{
+		BuildID:             strings.Repeat("a", 64),
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "5",
 	}, nil
 }
-func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, p capability.OriginalClose) error {
+func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, p capabilityport.OriginalClose) error {
 	c.verifyCalls++
 	if !c.verified || p.ParentID != stopTestParent || p.OperationID != "44444444-4444-4444-8444-444444444444" ||
 		p.ReceiptDigest != strings.Repeat("f", 64) || p.BackendGeneration != "backend" || p.RuntimeID != "runtime" {
@@ -80,25 +83,32 @@ func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, p capabil
 }
 func originalStopSelection() journal.StopRequest {
 	return journal.StopRequest{
-		OperationID:   stopTestParent,
-		RequestDigest: strings.Repeat("b", 64),
-		CommandDigest: strings.Repeat("c", 64),
-		CommandKind:   "computer.update-access", Purpose: "workspace-change",
-		WorkspaceID: "workspace", Root: "/Users/example/approved",
-		ConsentDigest:    strings.Repeat("d", 64),
-		ExpectedRevision: "3", ComputerGeneration: "4", ConnectorGeneration: "5",
-		SettingsDigest:   strings.Repeat("e", 64),
-		StopEffectID:     stopTestEffect,
-		SettingsEffectID: "55555555-5555-4555-8555-555555555555",
-		CleanupEffectID:  "66666666-6666-4666-8666-666666666666",
+		OperationID:         stopTestParent,
+		RequestDigest:       strings.Repeat("b", 64),
+		CommandDigest:       strings.Repeat("c", 64),
+		CommandKind:         "computer.update-access",
+		Purpose:             "workspace-change",
+		WorkspaceID:         "workspace",
+		Root:                "/Users/example/approved",
+		ConsentDigest:       strings.Repeat("d", 64),
+		ExpectedRevision:    "3",
+		ComputerGeneration:  "4",
+		ConnectorGeneration: "5",
+		SettingsDigest:      strings.Repeat("e", 64),
+		StopEffectID:        stopTestEffect,
+		SettingsEffectID:    "55555555-5555-4555-8555-555555555555",
+		CleanupEffectID:     "66666666-6666-4666-8666-666666666666",
 	}
 }
 func originalStopService() (*Capability, *originalStopRepository, *originalStopConnector) {
 	r := &originalStopRepository{ledger: journal.StopLedger{Entries: []journal.StopEntry{}}}
 	c := &originalStopConnector{verified: true}
 	owner := New(r, originalStopBoot{}, c, Scope{
-		ProfileID: "profile", OwnerID: "owner", ComputerID: "computer",
-		BackendGeneration: "backend", HostLifetimeID: "host",
+		ProfileID:         "profile",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+		BackendGeneration: "backend",
+		HostLifetimeID:    "host",
 	})
 	return owner, r, c
 }

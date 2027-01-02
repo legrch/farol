@@ -55,7 +55,11 @@ func kindOf(raw json.RawMessage) string {
 }
 
 func mismatch(expected string, raw json.RawMessage, path []string) []issue {
-	return []issue{{expected: expected, path: path, message: "Invalid input: expected " + expected + ", received " + kindOf(raw)}}
+	return []issue{{
+		expected: expected,
+		path:     path,
+		message:  "Invalid input: expected " + expected + ", received " + kindOf(raw),
+	}}
 }
 
 func below(path []string, step string) []string {
@@ -136,7 +140,11 @@ func choice(values ...string) schema {
 				return nil
 			}
 		}
-		return []issue{{values: quoted, path: path, message: "Invalid option: expected one of " + strings.Join(quoted, "|")}}
+		return []issue{{
+			values:  quoted,
+			path:    path,
+			message: "Invalid option: expected one of " + strings.Join(quoted, "|"),
+		}}
 	}
 }
 
@@ -165,7 +173,14 @@ func spelled(issues []issue) string {
 }
 
 // schemas are the values a client sends that the server looks into.
-type schemas struct{ initialize, list, call, current, envelope, filter schema }
+type schemas struct {
+	initialize schema
+	list       schema
+	call       schema
+	current    schema
+	envelope   schema
+	filter     schema
+}
 
 func newSchemas() schemas {
 	words, flag, any := plain("string"), plain("boolean"), record(nil)

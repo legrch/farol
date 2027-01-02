@@ -6,10 +6,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-type StepsQuery struct{ Command conversation.Command }
+type StepsQuery struct {
+	Command conversation.Command
+}
 
 // StepsResult is what the desktop does for a command, in order.
-type StepsResult struct{ Steps []conversation.Step }
+type StepsResult struct {
+	Steps []conversation.Step
+}
 
 // Steps judges a command over the committed tasks and changes nothing, also
 // before an open, when no task is held.

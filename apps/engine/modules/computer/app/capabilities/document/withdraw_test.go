@@ -42,7 +42,16 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 	if got := serve(kept(t, unbound), nil); got.Kind != settings.ServedNone || len(d.facts) != 1 || len(d.updates) != 1 {
 		t.Fatalf("unbound folders: %+v %d", got, len(d.facts))
 	}
-	measured := &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
+	measured := &settings.Controls{
+		ExecutableSHA256: "x",
+		MessageLacking:   true,
+		Interrupt: &settings.Control{
+			Kind:             "k",
+			Protocol:         "p",
+			BaseSchemaSHA256: "b",
+			SchemaSHA256:     "s",
+		},
+	}
 	// The publication is over exactly the receipt of its own withdrawal.
 	if got := serve(kept(t, bound), measured); got.Kind != settings.ServedGranted || got.Publication.Fence != "3" || got.Publication.StoreRevision != "9" ||
 		len(d.approvals[1].Workspaces) != 1 || d.approvals[1].ComputerID != documentComputer || !d.facts[1].Controls.Same(measured) {

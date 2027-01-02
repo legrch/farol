@@ -19,9 +19,17 @@ func TestPendingReadinessCarriesTheUnknownFlag(t *testing.T) {
 	}{
 		{Connector{}, "Choose the verified tunnel-client executable."},
 		{Connector{TunnelClient: &TunnelClient{}}, "Enter the OpenAI tunnel ID."},
-		{Connector{TunnelClient: &TunnelClient{}, TunnelID: &tunnel, Credential: CredentialMissing},
+		{Connector{
+			TunnelClient: &TunnelClient{},
+			TunnelID:     &tunnel,
+			Credential:   CredentialMissing,
+		},
 			"Store the tunnel runtime key in the private connector store."},
-		{Connector{TunnelClient: &TunnelClient{}, TunnelID: &tunnel, Credential: CredentialStored},
+		{Connector{
+			TunnelClient: &TunnelClient{},
+			TunnelID:     &tunnel,
+			Credential:   CredentialStored,
+		},
 			"Start the connector and check readiness."},
 	} {
 		got := pendingReadiness(Readiness{}, row.connector, "")
@@ -50,13 +58,38 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 	tunnel, folder := "tunnel-1", "folder"
 	settings := func() Settings {
 		return Settings{
-			Computer: Computer{Generation: 4, Workspaces: []Workspace{{WorkspaceID: folder}},
-				Verification: &snapshot.Verification{ConfigRevision: 4, WorkspaceID: &folder}},
-			Connector: Connector{Generation: 3, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
-				ChatGPTApp: &AppSelection{Name: "Farol", TunnelID: tunnel, ConnectorGeneration: 3},
-				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady, RuntimeGeneration: runtime,
-					ComputerGeneration: 4, BuildID: build}, ConnectorGeneration: 3},
-				Confirmation: &Confirmation{TunnelID: tunnel, ConnectorGeneration: 3}},
+			Computer: Computer{
+				Generation: 4,
+				Workspaces: []Workspace{{WorkspaceID: folder}},
+				Verification: &snapshot.Verification{
+					ConfigRevision: 4,
+					WorkspaceID:    &folder,
+				},
+			},
+			Connector: Connector{
+				Generation:   3,
+				TunnelID:     &tunnel,
+				TunnelClient: &TunnelClient{},
+				Credential:   CredentialStored,
+				ChatGPTApp: &AppSelection{
+					Name:                "Farol",
+					TunnelID:            tunnel,
+					ConnectorGeneration: 3,
+				},
+				Runtime: &Runtime{
+					RuntimeObservation: RuntimeObservation{
+						State:              RuntimeReady,
+						RuntimeGeneration:  runtime,
+						ComputerGeneration: 4,
+						BuildID:            build,
+					},
+					ConnectorGeneration: 3,
+				},
+				Confirmation: &Confirmation{
+					TunnelID:            tunnel,
+					ConnectorGeneration: 3,
+				},
+			},
 		}
 	}
 	if s := settings(); !s.Running(build) || !s.Answered(build) || s.Running("other") || s.Answered("other") {

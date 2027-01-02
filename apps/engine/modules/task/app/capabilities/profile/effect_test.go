@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -20,8 +20,11 @@ func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
 		}
 		f.opened[0].err = errors.New("does not close")
 		scope := f.scope(next)
-		scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != client.ProfileClient(f.opened[1]) {
+		scope.Grant.Selection = fixtureSelection{
+			binding: fixtureBinding(),
+			socket:  "renewed",
+		}
+		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != clientport.ProfileClient(f.opened[1]) {
 			t.Fatal(next, "is held back", err)
 		}
 		if _, kept := f.profile.clients[f.opened[0]]; !kept {
@@ -34,7 +37,7 @@ func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
 // it, and the client that failed is not asked again.
 func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 	f := newHandoffFixture(t)
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{}, domain.ErrUnknown
 	}
 	for n := range 3 {
@@ -45,7 +48,7 @@ func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 			t.Fatal("a refused create was retained", got)
 		}
 	}
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{}, domain.ErrUnsupported
 	}
 	if _, err := f.run(t, f.scope("task"), task.Message); err != domain.ErrUnsupported {
@@ -63,7 +66,7 @@ func TestARefusedContinueLeavesNoRoute(t *testing.T) {
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{}, domain.ErrState
 	}
 	scope := f.scope("task")
@@ -89,7 +92,10 @@ func TestARefusedContinueLeavesNoRoute(t *testing.T) {
 // turn as running all the same: no press sends a stop for it, over that client or a
 // later one. The end of another turn holds no stop back.
 func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
-	turn := task.Reference{ThreadID: "thread", TurnID: "turn"}
+	turn := task.Reference{
+		ThreadID: "thread",
+		TurnID:   "turn",
+	}
 	for name, c := range map[string]struct {
 		told    task.Reference
 		renewed bool
@@ -97,7 +103,10 @@ func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
 	}{
 		"the client is there":  {told: turn, refused: true},
 		"the grant is renewed": {told: turn, renewed: true, refused: true},
-		"another turn ended":   {told: task.Reference{ThreadID: "thread", TurnID: "before"}},
+		"another turn ended": {told: task.Reference{
+			ThreadID: "thread",
+			TurnID:   "before",
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newHandoffFixture(t)
@@ -106,13 +115,16 @@ func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
 				t.Fatal(err)
 			}
 			applied := 0
-			f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+			f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 				applied++
 				return task.Receipt{State: task.Known}, nil
 			}
 			f.opened[0].ended = c.told
 			if c.renewed {
-				scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+				scope.Grant.Selection = fixtureSelection{
+					binding: fixtureBinding(),
+					socket:  "renewed",
+				}
 			}
 			for range 2 {
 				_, err := f.stop(t, scope, turn)
@@ -127,11 +139,20 @@ func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
 // The end is told while a stop is refused, and that refusal costs the client.
 func TestAClientGivenUpLeavesTheEndItWasTold(t *testing.T) {
 	f := newHandoffFixture(t)
-	scope, turn, applied := f.scope("task"), task.Reference{ThreadID: "thread", TurnID: "turn"}, 0
-	receipt := task.Receipt{State: task.Rejected, Code: "CODEX_ACTIVE_TURN_REQUIRED"}
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	scope, turn, applied := f.scope("task"), task.Reference{
+		ThreadID: "thread",
+		TurnID:   "turn",
+	}, 0
+	receipt := task.Receipt{
+		State: task.Rejected,
+		Code:  "CODEX_ACTIVE_TURN_REQUIRED",
+	}
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		applied++
-		f.opened[0].ended, f.found = turn, &repo.OperationRecord{Receipt: receipt, Settled: true}
+		f.opened[0].ended, f.found = turn, &repoport.OperationRecord{
+			Receipt: receipt,
+			Settled: true,
+		}
 		return receipt, nil
 	}
 	if got, err := f.stop(t, scope, turn); err != nil || got != receipt || f.opened[0].closes != 1 {

@@ -71,7 +71,14 @@ func listen(ctx context.Context, endpoint Endpoint, published Published, methods
 	for name, method := range methods {
 		selected[name] = method
 	}
-	config := listenerConfig{endpoint: endpoint, path: socketParent + "/pending.sock", token: hex.EncodeToString(secret[:]), published: maps.Clone(published), methods: selected, sessions: sessions}
+	config := listenerConfig{
+		endpoint:  endpoint,
+		path:      socketParent + "/pending.sock",
+		token:     hex.EncodeToString(secret[:]),
+		published: maps.Clone(published),
+		methods:   selected,
+		sessions:  sessions,
+	}
 	if validateListener(config) != nil {
 		return nil, listenConfigPreflight, refused
 	}
@@ -90,7 +97,10 @@ func listen(ctx context.Context, endpoint Endpoint, published Published, methods
 	if validateListener(config) != nil {
 		return nil, listenEndpointConfig, refused
 	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: config.path, Net: "unix"})
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: config.path,
+		Net:  "unix",
+	})
 	if err != nil {
 		return nil, socketFailure(err), refused
 	}
@@ -103,7 +113,18 @@ func listen(ctx context.Context, endpoint Endpoint, published Published, methods
 		return nil, listenSocketQualify, refused
 	}
 	selectedCtx, cancel := context.WithCancel(ctx)
-	owned := &Listener{config: config, root: root, rootInfo: info, socketInfo: socketInfo, listener: listener, ctx: selectedCtx, cancel: cancel, connections: make(map[*net.UnixConn]bool), acceptDone: make(chan struct{}), closeDone: make(chan struct{})}
+	owned := &Listener{
+		config:      config,
+		root:        root,
+		rootInfo:    info,
+		socketInfo:  socketInfo,
+		listener:    listener,
+		ctx:         selectedCtx,
+		cancel:      cancel,
+		connections: make(map[*net.UnixConn]bool),
+		acceptDone:  make(chan struct{}),
+		closeDone:   make(chan struct{}),
+	}
 	go owned.accept()
 	go func() { <-selectedCtx.Done(); owned.beginClose() }()
 	return owned, listenReady, nil

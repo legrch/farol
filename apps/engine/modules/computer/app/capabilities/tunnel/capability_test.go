@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -43,7 +43,13 @@ func (o *owner) said() []string {
 func (o *owner) Probe(_ context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
 	o.call("probe")
 	o.selected = append(o.selected, selection)
-	return &tunnel.Probed{Executable: tunnel.Executable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}, o.err
+	return &tunnel.Probed{
+		Executable: tunnel.Executable{
+			Path:   "/client",
+			SHA256: "digest",
+		},
+		Version: "1.0.0",
+	}, o.err
 }
 
 func (o *owner) Verify(context.Context, tunnel.Executable) error {
@@ -51,14 +57,17 @@ func (o *owner) Verify(context.Context, tunnel.Executable) error {
 	return o.err
 }
 
-func (o *owner) Configure(context.Context, client.TunnelConfiguration) error {
+func (o *owner) Configure(context.Context, clientport.TunnelConfiguration) error {
 	o.call("configure")
 	return o.err
 }
 
-func (o *owner) Doctor(context.Context, client.TunnelDoctor) error { o.call("doctor"); return o.err }
+func (o *owner) Doctor(context.Context, clientport.TunnelDoctor) error {
+	o.call("doctor")
+	return o.err
+}
 
-func (o *owner) Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error) {
+func (o *owner) Start(context.Context, clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	o.call("start")
 	return nil, o.err
 }
@@ -90,44 +99,55 @@ func (o *owner) Closing(announce bool) { o.closing = append(o.closing, announce)
 
 // judge is a scripted owner of the connection. It admits what no code refuses.
 type judge struct {
-	before, after, admit string
-	judged               capability.TunnelJudgement
+	before string
+	after  string
+	admit  string
+	judged capabilityport.TunnelJudgement
 	// fails is what a choice and an admission fail with, lost what a judgement does.
-	fails, lost error
-	asked       []string
-	samples     []connector.HealthSample
+	fails   error
+	lost    error
+	asked   []string
+	samples []connector.HealthSample
 }
 
-func (j *judge) Client(_ context.Context, probed bool) (*capability.TunnelAdmission, error) {
+func (j *judge) Client(_ context.Context, probed bool) (*capabilityport.TunnelAdmission, error) {
 	if probed {
-		return &capability.TunnelAdmission{Refused: j.after}, j.fails
+		return &capabilityport.TunnelAdmission{Refused: j.after}, j.fails
 	}
-	return &capability.TunnelAdmission{Refused: j.before}, j.fails
+	return &capabilityport.TunnelAdmission{Refused: j.before}, j.fails
 }
 
-func (j *judge) Admit(_ context.Context, runtime string) (*capability.TunnelAdmission, error) {
+func (j *judge) Admit(_ context.Context, runtime string) (*capabilityport.TunnelAdmission, error) {
 	j.asked = append(j.asked, runtime)
-	return &capability.TunnelAdmission{Refused: j.admit}, j.fails
+	return &capabilityport.TunnelAdmission{Refused: j.admit}, j.fails
 }
 
-func (j *judge) Judge(_ context.Context, sample connector.HealthSample) (*capability.TunnelJudgement, error) {
+func (j *judge) Judge(_ context.Context, sample connector.HealthSample) (*capabilityport.TunnelJudgement, error) {
 	j.samples = append(j.samples, sample)
 	return &j.judged, j.lost
 }
 
-var at = tunnel.Host{Root: "/root", Home: "/home", Temp: "/temp"}
+var at = tunnel.Host{
+	Root: "/root",
+	Home: "/home",
+	Temp: "/temp",
+}
 
 // named is a labelled double of what the desktop named: nothing until known.
 type named struct {
-	home, temp string
-	known      *bool
+	home  string
+	temp  string
+	known *bool
 }
 
 func (n named) Facts() host.Facts {
 	if n.known != nil && !*n.known {
 		return host.Facts{}
 	}
-	return host.Facts{Told: &host.Resources{Home: n.home, Temp: n.temp}}
+	return host.Facts{Told: &host.Resources{
+		Home: n.home,
+		Temp: n.temp,
+	}}
 }
 
 type served struct {
@@ -140,8 +160,12 @@ type served struct {
 
 func serve(t *testing.T) *served {
 	t.Helper()
-	s := &served{t: t, owner: &owner{}, judge: &judge{}}
-	s.Capability = New(Deps{Build: func(got tunnel.Host, _ func(tunnel.Report)) (client.Tunnel, error) {
+	s := &served{
+		t:     t,
+		owner: &owner{},
+		judge: &judge{},
+	}
+	s.Capability = New(Deps{Build: func(got tunnel.Host, _ func(tunnel.Report)) (clientport.Tunnel, error) {
 		if got != at {
 			return nil, errors.New("another host")
 		}
@@ -175,8 +199,11 @@ func sampleOf(ctx context.Context, c *Capability, runtime string) (connector.Ver
 	return c.Sample(ctx, runtime)
 }
 
-func ownerOf(c *Capability, tunnelHost tunnel.Host) (client.Tunnel, error) {
-	c.Place(tunnelHost.Root, named{home: tunnelHost.Home, temp: tunnelHost.Temp})
+func ownerOf(c *Capability, tunnelHost tunnel.Host) (clientport.Tunnel, error) {
+	c.Place(tunnelHost.Root, named{
+		home: tunnelHost.Home,
+		temp: tunnelHost.Temp,
+	})
 	return c.named()
 }
 
@@ -184,10 +211,19 @@ func ownerOf(c *Capability, tunnelHost tunnel.Host) (client.Tunnel, error) {
 func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
-	at := tunnel.Host{Root: private, Home: private, Temp: private}
-	held := New(Deps{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
-		return tunnelclient.New(tunnelclient.Config{Root: tunnelHost.Root, Home: tunnelHost.Home, Temp: tunnelHost.Temp,
-			Anchor: []string{"/no/anchor"}, Report: report})
+	at := tunnel.Host{
+		Root: private,
+		Home: private,
+		Temp: private,
+	}
+	held := New(Deps{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
+		return tunnelclient.New(tunnelclient.Config{
+			Root:   tunnelHost.Root,
+			Home:   tunnelHost.Home,
+			Temp:   tunnelHost.Temp,
+			Anchor: []string{"/no/anchor"},
+			Report: report,
+		})
 	}})
 	t.Cleanup(func() { _ = held.Shutdown(func() {}) })
 	// Before an owner is built the desktop's sample is of a runtime that does not
@@ -202,14 +238,18 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	if again, err := ownerOf(held, at); err != nil || again != owner {
 		t.Fatal("a second owner", err)
 	}
-	refused := func(name string, err error, got client.Tunnel) {
+	refused := func(name string, err error, got clientport.Tunnel) {
 		t.Helper()
 		var classified *failure.Error
 		if got != nil || !errors.As(err, &classified) || classified.Kind() != failure.Refused {
 			t.Fatal(name, got, err)
 		}
 	}
-	other, err := ownerOf(held, tunnel.Host{Root: "/elsewhere", Home: private, Temp: private})
+	other, err := ownerOf(held, tunnel.Host{
+		Root: "/elsewhere",
+		Home: private,
+		Temp: private,
+	})
 	refused("another host", err, other)
 	if got, sampled := sampleOf(ctx, held, "generation"); !sampled || got != connector.TransportUnreachable || owner.State().Running {
 		t.Fatal(got, sampled)

@@ -9,8 +9,14 @@ import (
 func TestTell(t *testing.T) {
 	c := &connection{}
 	c.Tell(update.Status{State: update.Idle})
-	c.Tell(update.Status{State: update.Ready, Version: "1.0.1"})
-	c.Tell(update.Status{State: update.Ready, Version: "invalid"})
+	c.Tell(update.Status{
+		State:   update.Ready,
+		Version: "1.0.1",
+	})
+	c.Tell(update.Status{
+		State:   update.Ready,
+		Version: "invalid",
+	})
 	var lines []string
 	detach := c.connect(func(line []byte) {
 		lines = append(lines, string(line))

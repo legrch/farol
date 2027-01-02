@@ -12,8 +12,17 @@ const (
 
 func admissionValue(a session.Admission) codec.Object {
 	return codec.Object{
-		{Name: "binding", Value: a.Binding.Value()}, {Name: "sourceEpoch", Value: float64(a.SourceEpoch)},
-		{Name: "request", Value: a.Request.Value()},
+		{
+			Name:  "binding",
+			Value: a.Binding.Value(),
+		}, {
+			Name:  "sourceEpoch",
+			Value: float64(a.SourceEpoch),
+		},
+		{
+			Name:  "request",
+			Value: a.Request.Value(),
+		},
 	}
 }
 

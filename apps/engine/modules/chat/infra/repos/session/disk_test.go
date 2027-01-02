@@ -83,12 +83,21 @@ func arrange(t *testing.T, file, text, shape string) {
 		check(t, os.Symlink(beside, file))
 		return
 	}
-	written := map[string]string{"empty": "", "corrupt": "{", "bom": "\ufeff" + text}
+	written := map[string]string{
+		"empty":   "",
+		"corrupt": "{",
+		"bom":     "\ufeff" + text,
+	}
 	content, ok := written[shape]
 	if !ok {
 		content = text
 	}
-	mode, ok := map[string]os.FileMode{"readonly": 0o400, "executable": 0o700, "group": 0o640, "world": 0o604}[shape]
+	mode, ok := map[string]os.FileMode{
+		"readonly":   0o400,
+		"executable": 0o700,
+		"group":      0o640,
+		"world":      0o604,
+	}[shape]
 	if !ok {
 		mode = 0o600
 	}
@@ -128,7 +137,10 @@ func TestFileRows(t *testing.T) {
 				file = filepath.Join(filepath.Dir(file), "session.json")
 			}
 			limits := Defaults()
-			size := map[string]int{"exact": len(text[kind]), "over": len(text[kind]) - 1}[shape]
+			size := map[string]int{
+				"exact": len(text[kind]),
+				"over":  len(text[kind]) - 1,
+			}[shape]
 			if size != 0 {
 				limits.Session, limits.Original = size, size
 			}
@@ -407,7 +419,10 @@ func TestATakenNameIsRefusedOnlyForAnotherRecord(t *testing.T) {
 			if linked {
 				check(t, do())
 			}
-			return &os.LinkError{Op: "link", Err: unix.EEXIST}
+			return &os.LinkError{
+				Op:  "link",
+				Err: unix.EEXIST,
+			}
 		}}
 		err := disk.Create(file, Class{Maximum: 4}, []byte("new\n"), nil)
 		if errors.Is(err, ErrExists) || failure.Of(err) != failure.Unknown {
@@ -428,7 +443,10 @@ func TestWriteBoundsChecksAndExclusivity(t *testing.T) {
 	for name, w := range writers {
 		directory := root(t)
 		file := filepath.Join(directory, "record.json")
-		class := Class{Oversized: "CONTEXT_STATE_OVERSIZED", Maximum: 4}
+		class := Class{
+			Oversized: "CONTEXT_STATE_OVERSIZED",
+			Maximum:   4,
+		}
 		err := w.write(Disk{}, file, class, []byte("large"), nil)
 		if err == nil || err.Error() != class.Oversized || failure.Of(err) != failure.Refused {
 			t.Errorf("%s over budget: %v", name, err)
@@ -476,7 +494,11 @@ func TestDirectoryIsPrivate(t *testing.T) {
 	check(t, os.Symlink(made, link))
 	file := filepath.Join(base, "file")
 	put(t, file, "x", 0o600)
-	for path, code := range map[string]string{link: unsafeDirectory, file: unsafeDirectory, filepath.Join(file, "c"): writeRefused} {
+	for path, code := range map[string]string{
+		link:                     unsafeDirectory,
+		file:                     unsafeDirectory,
+		filepath.Join(file, "c"): writeRefused,
+	} {
 		err := Disk{}.Directory(path)
 		if err == nil || err.Error() != code || failure.Of(err) != failure.Refused {
 			t.Errorf("%s: %v want %s", path, err, code)
@@ -487,9 +509,10 @@ func TestDirectoryIsPrivate(t *testing.T) {
 // ---- a whole tree -----------------------------------------------------------
 
 type entry struct {
-	path, text string
-	mode       os.FileMode
-	directory  bool
+	path      string
+	text      string
+	mode      os.FileMode
+	directory bool
 }
 
 func expected(t *testing.T) []entry {
@@ -512,11 +535,19 @@ func snapshot(t *testing.T, directory string) []entry {
 			full := filepath.Join(directory, relative)
 			info := must(os.Lstat(full))(t)
 			if info.IsDir() {
-				out = append(out, entry{path: relative, mode: info.Mode().Perm(), directory: true})
+				out = append(out, entry{
+					path:      relative,
+					mode:      info.Mode().Perm(),
+					directory: true,
+				})
 				walk(relative)
 				continue
 			}
-			out = append(out, entry{path: relative, mode: info.Mode().Perm(), text: string(must(os.ReadFile(full))(t))})
+			out = append(out, entry{
+				path: relative,
+				mode: info.Mode().Perm(),
+				text: string(must(os.ReadFile(full))(t)),
+			})
 		}
 	}
 	walk("")
@@ -632,7 +663,11 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 	in(layout.Epochs(binding))
 	in(layout.Boundaries(binding))
-	admission := session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
+	admission := session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     request,
+	}
 	for _, path := range []string{
 		filepath.Join(layout.Epochs(binding), "1.json"),
 		filepath.Join(layout.Boundaries(binding), BoundaryKey(request.Source, request.SourceBoundary)+".json"),
@@ -655,9 +690,11 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 
 	m := members(inputs["metadata"])
 	envelope := must(session.NewEnvelope(current, summary.Content, session.Metadata{
-		CheckpointID: str(m["checkpointId"]), ProviderOperationID: str(m["providerOperationId"]),
-		ParentCheckpointID: optional(m["parentCheckpointId"]), SourceCursor: str(m["sourceCursor"]),
-		CreatedAt: m["createdAt"].(float64),
+		CheckpointID:        str(m["checkpointId"]),
+		ProviderOperationID: str(m["providerOperationId"]),
+		ParentCheckpointID:  optional(m["parentCheckpointId"]),
+		SourceCursor:        str(m["sourceCursor"]),
+		CreatedAt:           m["createdAt"].(float64),
 	}))(t)
 	if got := string(session.Encode(envelope.Value())); got != str(inputs["envelope"]) {
 		t.Fatalf("envelope %s", got)
@@ -666,7 +703,10 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 
 	checkpoints := in(layout.Checkpoints(binding))
 	intent, _ := publicationRecord(t, Publication{envelope, Expected{
-		Source: original, SourceSHA256: Digest(originalValue(original)), SourceEpoch: 1, Policy: Policy{limits},
+		Source:       original,
+		SourceSHA256: Digest(originalValue(original)),
+		SourceEpoch:  1,
+		Policy:       Policy{limits},
 	}})
 	check(t, disk.Create(layout.Publication(binding, envelope.OperationID), limits.PublicationClass(), intent, nil))
 	check(t, disk.Create(Keyed(checkpoints, envelope.CheckpointID), limits.CheckpointClass(),
@@ -706,10 +746,14 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 func looseAttempt(value any) Attempt {
 	f := members(value)
 	return Attempt{
-		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
-		Source: session.Source(str(f["source"])), SourceBoundary: str(f["sourceBoundary"]),
-		Phase: Progress(str(f["phase"])), ConversationURL: optional(f["conversationUrl"]),
-		TurnUserID: optional(f["turnUserId"]), TurnAssistantID: optional(f["turnAssistantId"]),
+		OperationID:     str(f["operationId"]),
+		Binding:         looseBinding(f["binding"]),
+		Source:          session.Source(str(f["source"])),
+		SourceBoundary:  str(f["sourceBoundary"]),
+		Phase:           Progress(str(f["phase"])),
+		ConversationURL: optional(f["conversationUrl"]),
+		TurnUserID:      optional(f["turnUserId"]),
+		TurnAssistantID: optional(f["turnAssistantId"]),
 	}
 }
 
@@ -717,8 +761,10 @@ func looseSummary(t *testing.T, value any) Summary {
 	t.Helper()
 	f := members(value)
 	return Summary{
-		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
-		ProviderOperationID: str(f["providerOperationId"]), SourceCursor: str(f["sourceCursor"]),
-		Content: looseContent(t, f["content"]),
+		OperationID:         str(f["operationId"]),
+		Binding:             looseBinding(f["binding"]),
+		ProviderOperationID: str(f["providerOperationId"]),
+		SourceCursor:        str(f["sourceCursor"]),
+		Content:             looseContent(t, f["content"]),
 	}
 }

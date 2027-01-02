@@ -22,7 +22,10 @@ type AcquireResult struct {
 
 // Acquire takes a hold without waiting for it. What a refusal took is given back.
 func (s *Service) Acquire(_ context.Context, cmd AcquireCommand) (*AcquireResult, error) {
-	result := &AcquireResult{Status: connector.RecordRefused, Code: codeTransition}
+	result := &AcquireResult{
+		Status: connector.RecordRefused,
+		Code:   codeTransition,
+	}
 	release := s.check(result)
 	if release == nil {
 		return result, nil
@@ -50,7 +53,10 @@ func (s *Service) check(result *AcquireResult) func() {
 // keep names a hold taken for a connection. One that is over by now gives it back
 // at once.
 func (s *Service) keep(connection context.Context, id string, release func()) {
-	taken := &named{connection: connection.Done(), release: release}
+	taken := &named{
+		connection: connection.Done(),
+		release:    release,
+	}
 	s.names.Lock()
 	defer s.names.Unlock()
 	s.named[id] = taken

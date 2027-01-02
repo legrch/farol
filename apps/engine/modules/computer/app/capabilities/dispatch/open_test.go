@@ -6,12 +6,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestStartJoinsAndOpensTheTools(t *testing.T) {
 	session, e, _ := started(t)
-	if e.joined != "digest of file" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != client.Member(tracked{e.member, session}) || e.session.Gate == nil {
+	if e.joined != "digest of file" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != clientport.Member(tracked{e.member, session}) || e.session.Gate == nil {
 		t.Fatal(e.joined, e.session)
 	}
 	if got := string(session.Tools()); got != "the tools" {
@@ -21,8 +21,9 @@ func TestStartJoinsAndOpensTheTools(t *testing.T) {
 
 func TestAFailedStartLeavesNothingBehind(t *testing.T) {
 	for _, c := range []struct {
-		fails        string
-		closed, left int
+		fails  string
+		closed int
+		left   int
 	}{{"load", 0, 0}, {"open", 0, 0}, {"join", 1, 0}, {"tools", 1, 1}} {
 		t.Run(c.fails, func(t *testing.T) {
 			e, _, opener := opening(t, c.fails)

@@ -1,7 +1,7 @@
 package capability
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
@@ -30,14 +30,15 @@ type TaskSettingsPolicyIdentityResolver interface {
 // TaskSettingsProjection holds the saved facts that decide whether settings
 // changed. Unselected and inert facts are left out by the application.
 type TaskSettingsProjection struct {
-	Status                         string
-	Policy                         TaskSettingsPolicyIdentity
-	NativeHosts                    client.TaskCurrentNativeHosts
-	ComputerID, ComputerGeneration string
-	SelectedWorkspaceID            *string
-	Unique                         bool
-	Workspaces                     []source.Workspace
-	Setup                          client.TaskCurrentSetup
+	Status              string
+	Policy              TaskSettingsPolicyIdentity
+	NativeHosts         clientport.TaskCurrentNativeHosts
+	ComputerID          string
+	ComputerGeneration  string
+	SelectedWorkspaceID *string
+	Unique              bool
+	Workspaces          []source.Workspace
+	Setup               clientport.TaskCurrentSetup
 }
 
 // TaskSettingsComparator compares saved facts by their canonical form, in which

@@ -11,8 +11,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -28,30 +28,45 @@ const private = "fixture-private-content"
 
 type slotStub struct{}
 
-func (slotStub) Background(capability.Execution) capability.Execution { return nil }
-func (slotStub) Host() connector.Host                                 { return connector.Host{} }
+func (slotStub) Background(capabilityport.Execution) capabilityport.Execution { return nil }
+func (slotStub) Host() connector.Host                                         { return connector.Host{} }
 func (slotStub) Publication() identity.Publication {
 	return identity.Publication{Generation: "3"}
 }
 func (slotStub) Execution() identity.Execution {
-	return identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+	return identity.Execution{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     "1",
+		ParticipantID: "participant",
+		TurnID:        "turn",
+		Generation:    "2",
+	}
 }
 func (slotStub) Binding() identity.Binding {
-	return identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "4"}
+	return identity.Binding{
+		BuildID:             "build",
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "4",
+	}
 }
 func (slotStub) Commands() authority.Commands                    { return authority.NoCommands }
 func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
-func (slotStub) Admit(context.Context, authority.Capability) (capability.Execution, error) {
+func (slotStub) Admit(context.Context, authority.Capability) (capabilityport.Execution, error) {
 	return nil, errors.New("unused")
 }
 
 type routed struct {
 	methods map[string]envelope.Method
 	// built and checked count the owners and the checks that were asked.
-	built, checked int
+	built   int
+	checked int
 	// fails is what the check of the slot answers.
 	fails error
 }
@@ -62,9 +77,12 @@ func route(t *testing.T) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *mutation.Service {
+	New(func() *mutationsvc.Service {
 		r.built++
-		return mutation.New(mutation.Deps{Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+		return mutationsvc.New(mutationsvc.Deps{
+			Valid:       envelope.ValidID,
+			Unavailable: workspace.Unavailable,
+		})
 	}, slotStub{}, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
@@ -82,20 +100,56 @@ var effects = []string{"computer.workspace.write", "computer.workspace.edit", "c
 
 // bodies is one admitted body of every method.
 func bodies() map[string]any {
-	execution := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "2"}
+	execution := wire.ComputerConnectorExecution{
+		OwnerId:       "owner",
+		SessionId:     "session",
+		TaskId:        "task",
+		TaskEpoch:     "1",
+		ParticipantId: "participant",
+		TurnId:        "turn",
+		Generation:    "2",
+	}
 	hash := strings.Repeat("a", 64)
 	return map[string]any{
-		"computer.workspace.write": wire.ComputerConnectorWrite{Execution: execution, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", Content: private},
-		"computer.workspace.edit": wire.ComputerConnectorEdit{Execution: execution, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash,
-			Edits: []wire.ComputerTextEdit{{OldText: private, NewText: ""}}},
-		"computer.workspace.remove":        wire.ComputerConnectorRemove{Execution: execution, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash},
-		"computer.workspace.mutation.read": wire.ComputerConnectorMutationRead{Execution: execution, CallId: "call", WorkspaceId: "work", RelativePath: "note.md", OperationId: "operation"},
+		"computer.workspace.write": wire.ComputerConnectorWrite{
+			Execution:    execution,
+			CallId:       "call",
+			WorkspaceId:  "work",
+			RelativePath: "note.md",
+			Content:      private,
+		},
+		"computer.workspace.edit": wire.ComputerConnectorEdit{
+			Execution:      execution,
+			CallId:         "call",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+			Edits:          []wire.ComputerTextEdit{{OldText: private, NewText: ""}},
+		},
+		"computer.workspace.remove": wire.ComputerConnectorRemove{
+			Execution:      execution,
+			CallId:         "call",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+		},
+		"computer.workspace.mutation.read": wire.ComputerConnectorMutationRead{
+			Execution:    execution,
+			CallId:       "call",
+			WorkspaceId:  "work",
+			RelativePath: "note.md",
+			OperationId:  "operation",
+		},
 	}
 }
 
 func (r *routed) call(t *testing.T, ctx context.Context, name, operation string, body []byte) (*envelope.Outcome, error) {
 	t.Helper()
-	out, err := r.methods[name].Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: body})
+	out, err := r.methods[name].Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        body,
+	})
 	if said, _ := json.Marshal(out); strings.Contains(string(said), private) || err != nil && strings.Contains(err.Error(), private) {
 		t.Fatal(name, "names the content of a file")
 	}

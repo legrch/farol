@@ -102,10 +102,11 @@ func (a Approval) FullShell() bool {
 // there, which executes nothing and so asks for no command mode, history, shell,
 // network or write.
 type AgentAccess struct {
-	Commands                Commands
-	Access                  Access
-	ShellVerified, Excluded bool
-	Stored                  bool
+	Commands      Commands
+	Access        Access
+	ShellVerified bool
+	Excluded      bool
+	Stored        bool
 }
 
 func (d AgentAccess) Allowed() bool {

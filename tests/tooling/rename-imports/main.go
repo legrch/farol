@@ -40,12 +40,14 @@ const (
 )
 
 type edit struct {
-	from, to int
-	text     string
+	from int
+	to   int
+	text string
 }
 
 type tree struct {
-	root, module string
+	root   string
+	module string
 }
 
 // result is what became of one file: the findings by kind when it was renamed,

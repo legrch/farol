@@ -26,8 +26,9 @@ type Closer interface {
 // Attached are the opened methods, each of a server of its own. The zero value is
 // a connector without a log: it offers no method and ends nothing.
 type Pipes struct {
-	Owner             Closer
-	Desktop, Attached map[string]rpc.Method
+	Owner    Closer
+	Desktop  map[string]rpc.Method
+	Attached map[string]rpc.Method
 }
 
 // Open serves log to both kinds of pipe. Each kind has a server of its own, for
@@ -52,7 +53,11 @@ func Open(log interface {
 		computerv1connect.AuditServiceLookupProcedure,
 		computerv1connect.AuditServiceFlushProcedure,
 	)
-	return Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
+	return Pipes{
+		Owner:    log,
+		Desktop:  desktop,
+		Attached: attached,
+	}, err
 }
 
 func open(served *Server, procedures ...string) (map[string]rpc.Method, error) {
@@ -75,7 +80,10 @@ func (p Pipes) SocketFor(c identity.Client, authorize func(context.Context, *com
 	if p.Owner == nil {
 		return nil
 	}
-	return methods(p.Attached, peer{client: c, authorize: authorize})
+	return methods(p.Attached, peer{
+		client:    c,
+		authorize: authorize,
+	})
 }
 
 // Close ends the background work of the log and joins the calls'.

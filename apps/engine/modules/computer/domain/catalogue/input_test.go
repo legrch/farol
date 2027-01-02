@@ -53,14 +53,29 @@ func TestRules(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	same := document.New(document.Pair{Key: "operationId", Value: "a"}, document.Pair{Key: "handle", Value: "h"}, document.Pair{Key: "cancelOperationId", Value: "a"})
+	same := document.New(document.Pair{
+		Key:   "operationId",
+		Value: "a",
+	}, document.Pair{
+		Key:   "handle",
+		Value: "h",
+	}, document.Pair{
+		Key:   "cancelOperationId",
+		Value: "a",
+	})
 	if got := cancel().Check(same); got != cancelRule {
 		t.Errorf("%q", got)
 	}
 }
 
 func edit(from, to string) *document.Object {
-	return document.New(document.Pair{Key: "oldText", Value: from}, document.Pair{Key: "newText", Value: to})
+	return document.New(document.Pair{
+		Key:   "oldText",
+		Value: from,
+	}, document.Pair{
+		Key:   "newText",
+		Value: to,
+	})
 }
 
 // No arguments make the check of any tool panic, and what passes it still does

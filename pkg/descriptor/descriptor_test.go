@@ -9,8 +9,9 @@ import (
 
 func TestName(t *testing.T) {
 	cases := []struct {
-		prefix, suffix string
-		size           int
+		prefix string
+		suffix string
+		size   int
 	}{
 		{".chat-lifecycle-", ".tmp", 16},
 		{".journal-", "", 12},

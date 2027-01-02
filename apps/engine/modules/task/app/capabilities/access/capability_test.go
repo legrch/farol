@@ -3,28 +3,33 @@ package access_test
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := handofffixture.Start(t)
-	whole := access.Deps{Origin: e.Grant.Origin, Work: e, Agents: e, Clock: e}
-	if c, err := access.New(whole); c == nil || err != nil {
+	whole := accesscap.Deps{
+		Origin: e.Grant.Origin,
+		Work:   e,
+		Agents: e,
+		Clock:  e,
+	}
+	if c, err := accesscap.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
-	for name, missing := range map[string]func(*access.Deps){
-		"origin": func(d *access.Deps) {
+	for name, missing := range map[string]func(*accesscap.Deps){
+		"origin": func(d *accesscap.Deps) {
 			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
 		},
-		"work":   func(d *access.Deps) { d.Work = nil },
-		"agents": func(d *access.Deps) { d.Agents = nil },
-		"clock":  func(d *access.Deps) { d.Clock = nil },
+		"work":   func(d *accesscap.Deps) { d.Work = nil },
+		"agents": func(d *accesscap.Deps) { d.Agents = nil },
+		"clock":  func(d *accesscap.Deps) { d.Clock = nil },
 	} {
 		d := whole
 		missing(&d)
-		if c, err := access.New(d); c != nil || err != domain.ErrUnavailable {
+		if c, err := accesscap.New(d); c != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, c, err)
 		}
 	}

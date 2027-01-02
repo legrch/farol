@@ -17,5 +17,9 @@ func (JSONDecoder) DecodeSelection(raw []byte) (policy.Request, error) {
 	if !hOK || !mOK || !eOK {
 		return policy.Request{}, errInvalid
 	}
-	return policy.Request{Harness: harness, Model: model, Effort: effort}, nil
+	return policy.Request{
+		Harness: harness,
+		Model:   model,
+		Effort:  effort,
+	}, nil
 }

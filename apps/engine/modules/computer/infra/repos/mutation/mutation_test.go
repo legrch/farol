@@ -34,7 +34,12 @@ func settledNativeFixtureForRecords(t *testing.T, entries []settledBytes) Root {
 	if err := unix.Lstat(path, &s); err != nil {
 		t.Fatal(err)
 	}
-	root := Root{Path: path, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
+	root := Root{
+		Path:     path,
+		Device:   uint64(s.Dev),
+		Inode:    s.Ino,
+		OwnerUID: s.Uid,
+	}
 	for _, e := range entries {
 		if err := os.WriteFile(filepath.Join(path, "mutations", e.key), e.raw, 0600); err != nil {
 			t.Fatal(err)
@@ -109,5 +114,8 @@ func streamFixture(t *testing.T, records int, prepare ...func(mutations string))
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.close() })
-	return &nativeSettledObservation{d: d, ctx: context.Background()}, root, entries, selection
+	return &nativeSettledObservation{
+		d:   d,
+		ctx: context.Background(),
+	}, root, entries, selection
 }

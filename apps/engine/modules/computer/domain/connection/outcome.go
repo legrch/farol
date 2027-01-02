@@ -24,7 +24,10 @@ type Outcome struct {
 
 // Refused is the answer of a command that provably did nothing.
 func Refused(code domain.ConnectorRefusal) Outcome {
-	return Outcome{Status: connector.RecordRefused, Code: string(code)}
+	return Outcome{
+		Status: connector.RecordRefused,
+		Code:   string(code),
+	}
 }
 
 // Step is where saving and connecting ended.
@@ -74,7 +77,11 @@ func (r Connected) Effects() Effects {
 	} else if r.Recovery != nil {
 		disposition = "held"
 	}
-	return Effects{Credentials: credentials, Connection: connection, RecoveryDisposition: disposition}
+	return Effects{
+		Credentials:         credentials,
+		Connection:          connection,
+		RecoveryDisposition: disposition,
+	}
 }
 
 func (r Connected) effects() (credentials, connection string) {
@@ -106,7 +113,10 @@ func (r Connected) effects() (credentials, connection string) {
 // establish a refusal, even when start admission refused the request.
 func (r *Connected) Finish() {
 	if r.Status == connector.RecordDone && r.Step != StepConnected {
-		r.Outcome = Outcome{Status: connector.RecordUnknown, Code: CodeStep}
+		r.Outcome = Outcome{
+			Status: connector.RecordUnknown,
+			Code:   CodeStep,
+		}
 	}
 	if r.Status != connector.RecordRefused {
 		return

@@ -48,7 +48,16 @@ func TestValidCodeIsUpperSnakeWithinBound(t *testing.T) {
 	for i := range long {
 		long[i] = 'A'
 	}
-	for value, want := range map[string]bool{"PROCESS_X1": true, "A": true, "": false, "1A": false, "_A": false, "a": false, string(long): false, string(long[:120]): true} {
+	for value, want := range map[string]bool{
+		"PROCESS_X1":       true,
+		"A":                true,
+		"":                 false,
+		"1A":               false,
+		"_A":               false,
+		"a":                false,
+		string(long):       false,
+		string(long[:120]): true,
+	} {
 		if validCode(value) != want {
 			t.Fatal("code validity changed", value)
 		}
@@ -65,11 +74,17 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 		"deadline":       {fmt.Errorf("x: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", false},
 		"cancelled":      {context.Canceled, "PROCESS_CANCELLED", false},
 		"authority":      {authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private"), "AUTHORITY_COMPUTER_MISMATCH", false},
-		"native-unknown": {&domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
-		"native-fs":      {&domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
-		"raw":            {errors.New("command=private"), "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-code":    {&domain.ProcessFailure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-unknown": {&domain.ProcessFailure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"native-unknown": {&domain.NativeFailure{
+			Unknown:               true,
+			FilesystemUnsupported: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"native-fs":   {&domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
+		"raw":         {errors.New("command=private"), "PROCESS_PREPARATION_UNAVAILABLE", false},
+		"secret-code": {&domain.ProcessFailure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
+		"secret-unknown": {&domain.ProcessFailure{
+			Code:    "SECRET_TOKEN",
+			Unknown: true,
+		}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		once := Preparation(tc.err, context.DeadlineExceeded, context.Canceled)
 		f := refused(t, once)
@@ -80,7 +95,10 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 			t.Fatal(name, "classifying twice changed the failure")
 		}
 	}
-	reason := refused(t, Preparation(&domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}, context.DeadlineExceeded, context.Canceled))
+	reason := refused(t, Preparation(&domain.ProcessFailure{
+		Code:                "PROCESS_NATIVE_REFUSED",
+		NativeRefusalReason: "cwd_fence",
+	}, context.DeadlineExceeded, context.Canceled))
 	if reason.NativeRefusalReason != "cwd_fence" {
 		t.Fatal("native refusal reason lost")
 	}

@@ -1,12 +1,12 @@
 package profile
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Capability) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {
+func (c *Capability) Claim(operationID string, caller capabilityport.HandoffCaller) (func(), error) {
 	if !task.ID(operationID) || caller == nil {
 		return nil, domain.ErrInvalid
 	}
@@ -16,7 +16,7 @@ func (c *Capability) Claim(operationID string, caller capability.HandoffCaller) 
 		return nil, domain.ErrUnavailable
 	}
 	if c.callers[operationID] != nil {
-		return nil, capability.ErrHandoffHeld
+		return nil, capabilityport.ErrHandoffHeld
 	}
 	c.callers[operationID] = caller
 	return func() {

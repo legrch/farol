@@ -1,13 +1,13 @@
 package tunnel
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // Use answers the owner of this host, and builds it for the first one. It is
 // the owner the desktop's calls reach, so a backend never has two tunnels.
-func (c *Capability) Use(host tunnel.Host) (client.Tunnel, string) {
+func (c *Capability) Use(host tunnel.Host) (clientport.Tunnel, string) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	if c.shut {

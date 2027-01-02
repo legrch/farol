@@ -35,7 +35,12 @@ func (Native) OpenDirectory(parent int, name string) (int, error) {
 	return fd, IOFailure(err)
 }
 func metadata(stat unix.Stat_t) Metadata {
-	return Metadata{Device: uint64(stat.Dev), Inode: stat.Ino, UID: stat.Uid, Mode: uint32(stat.Mode)}
+	return Metadata{
+		Device: uint64(stat.Dev),
+		Inode:  stat.Ino,
+		UID:    stat.Uid,
+		Mode:   uint32(stat.Mode),
+	}
 }
 func (Native) Stat(fd int) (Metadata, error) {
 	stat, err := descriptor.Stat(fd)

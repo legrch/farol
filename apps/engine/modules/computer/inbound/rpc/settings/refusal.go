@@ -21,9 +21,15 @@ func refusal(err error) (*envelope.Outcome, error) {
 	case errors.Is(err, errRequest):
 		return envelope.InvalidRequest()
 	case errors.Is(err, errQuiet):
-		return &envelope.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
+		return &envelope.Outcome{
+			Status: "unavailable",
+			Code:   "settings_document_quiet",
+		}, nil
 	case errors.Is(err, errUnsettled):
-		return &envelope.Outcome{Status: "unavailable", Code: "settings_document_unsettled"}, nil
+		return &envelope.Outcome{
+			Status: "unavailable",
+			Code:   "settings_document_unsettled",
+		}, nil
 	}
 	return nil, err
 }

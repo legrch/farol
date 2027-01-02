@@ -28,7 +28,10 @@ func prepareRequest(t *testing.T) envelope.Request {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return envelope.Request{OperationID: "prepare-handoff-1", Body: raw}
+	return envelope.Request{
+		OperationID: "prepare-handoff-1",
+		Body:        raw,
+	}
 }
 
 func pollBrowser(t *testing.T, runtime *role.Runtime) *envelope.Outcome {
@@ -74,7 +77,10 @@ func TestNativeRetirementEndsNewWorkOfEveryOwner(t *testing.T) {
 	}()
 	_ = within(t, polled, 2*time.Second, "browser polling was not quiesced")
 	next := runtime.Call(t, "computer.settings.document.next", "",
-		wire.SettingsDocumentNext{After: "18446744073709551615", DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(100 * time.Millisecond).UnixMilli()))})
+		wire.SettingsDocumentNext{
+			After:          "18446744073709551615",
+			DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(100 * time.Millisecond).UnixMilli())),
+		})
 	if next.Status != "unavailable" || next.Code != "settings_document_quiet" {
 		t.Error("the settings document still waits", next)
 	}
@@ -88,17 +94,33 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved := settingscap.New(settingscap.Deps{BuildID: "build", Documents: file, NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
+	saved := settingscap.New(settingscap.Deps{
+		BuildID:   "build",
+		Documents: file,
+		NewID:     func() string { return "00000000-0000-4000-8000-0000000000aa" },
+	})
 	_ = saved.Initialize(context.Background(), false)
-	held := saved.Deliveries(settings.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
+	held := saved.Deliveries(settings.Scope{
+		ProfileID: launch.Profile.ProfileID,
+		OwnerID:   launch.OwnerID,
+	})
 	before, err := held.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := held.CompareAndSet(context.Background(), delivery.Change{Expected: before, Next: &delivery.Pending{Backend: "go-owner-v2",
-		OperationID: "00000000-0000-4000-8000-0000000000bb", ProfileID: launch.Profile.ProfileID, ComputerGeneration: before.Current.Generation,
-		WorkspaceID: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", BeforeSHA256: strings.Repeat("a", 64),
-		SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano)}})
+	out, err := held.CompareAndSet(context.Background(), delivery.Change{
+		Expected: before,
+		Next: &delivery.Pending{
+			Backend:            "go-owner-v2",
+			OperationID:        "00000000-0000-4000-8000-0000000000bb",
+			ProfileID:          launch.Profile.ProfileID,
+			ComputerGeneration: before.Current.Generation,
+			WorkspaceID:        "00000000-0000-4000-8000-000000000004",
+			RelativePath:       "note.md",
+			BeforeSHA256:       strings.Repeat("a", 64),
+			SubmittedAt:        time.Now().UTC().Format(time.RFC3339Nano),
+		},
+	})
 	if err != nil || out.Written != document.Committed {
 		t.Fatal("the pending edit was not saved", out.Written, err)
 	}

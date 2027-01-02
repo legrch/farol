@@ -15,13 +15,34 @@ func digestOf(letter string) string { return strings.Repeat(letter, 64) }
 // whole is a check of a Codex that proves everything.
 func whole() Checked {
 	control := func(kind string) *Control {
-		return &Control{Kind: kind, Protocol: "codex-app-server/v2", BaseSchemaSHA256: digestOf("e"), SchemaSHA256: digestOf("f")}
+		return &Control{
+			Kind:             kind,
+			Protocol:         "codex-app-server/v2",
+			BaseSchemaSHA256: digestOf("e"),
+			SchemaSHA256:     digestOf("f"),
+		}
 	}
 	return Checked{
-		Codex: Codex{ExecutablePath: "/x/codex", ExecutableSHA256: digestOf("a")}, Version: "1.2.3", Protocol: "codex-app-server/v2",
-		SchemaSHA256: digestOf("b"), Handoff: Proof{BaseSchemaSHA256: digestOf("b"), SchemaSHA256: digestOf("e")},
-		Followup: Proof{BaseSchemaSHA256: digestOf("e"), SchemaSHA256: digestOf("d")},
-		Controls: Controls{ExecutableSHA256: digestOf("a"), Message: control("codex-message-schema/v1"), Interrupt: control("codex-interrupt-schema/v1")},
+		Codex: Codex{
+			ExecutablePath:   "/x/codex",
+			ExecutableSHA256: digestOf("a"),
+		},
+		Version:      "1.2.3",
+		Protocol:     "codex-app-server/v2",
+		SchemaSHA256: digestOf("b"),
+		Handoff: Proof{
+			BaseSchemaSHA256: digestOf("b"),
+			SchemaSHA256:     digestOf("e"),
+		},
+		Followup: Proof{
+			BaseSchemaSHA256: digestOf("e"),
+			SchemaSHA256:     digestOf("d"),
+		},
+		Controls: Controls{
+			ExecutableSHA256: digestOf("a"),
+			Message:          control("codex-message-schema/v1"),
+			Interrupt:        control("codex-interrupt-schema/v1"),
+		},
 	}
 }
 
@@ -94,7 +115,10 @@ func TestAFailureIsRecordedAsItsKind(t *testing.T) {
 		code        domain.CodexCode
 		unsupported bool
 	}{
-		{&domain.CodexFailure{Code: domain.CodexIncompatible, Version: "1.2.3"}, domain.CodexIncompatible, true},
+		{&domain.CodexFailure{
+			Code:    domain.CodexIncompatible,
+			Version: "1.2.3",
+		}, domain.CodexIncompatible, true},
 		{&domain.CodexFailure{Code: domain.CodexUnsafe}, domain.CodexUnsafe, false},
 		{errors.New("/a/path"), domain.CodexFailed, false},
 	} {
@@ -116,7 +140,10 @@ func TestAFailureIsRecordedAsItsKind(t *testing.T) {
 func TestACheckOfTheSavedCodexIsNoneOfAnother(t *testing.T) {
 	d := savedCodex(t, `{}`, `{}`).With("nativeHosts.generation", 2.0)
 	saved := SavedCodexOf(d)
-	if saved != (SavedCodex{Path: "/c", Generation: 2}) || SavedCodexOf(nil) != (SavedCodex{}) {
+	if saved != (SavedCodex{
+		Path:       "/c",
+		Generation: 2,
+	}) || SavedCodexOf(nil) != (SavedCodex{}) {
 		t.Fatal(saved)
 	}
 	same := func(d *document.Object) (*document.Object, error) { return d, nil }
@@ -127,7 +154,8 @@ func TestACheckOfTheSavedCodexIsNoneOfAnother(t *testing.T) {
 		}
 	}
 	for name, other := range map[string]*document.Object{
-		"another path": d.With("nativeHosts.codex.executablePath", "/d"), "a later choice": d.With("nativeHosts.generation", 3.0),
+		"another path":       d.With("nativeHosts.codex.executablePath", "/d"),
+		"a later choice":     d.With("nativeHosts.generation", 3.0),
 		"the same one again": d.With("nativeHosts.codex.verifiedAt", "2030-01-01T00:00:00.000Z"),
 		"none":               d.With("nativeHosts.codex", nil),
 	} {
