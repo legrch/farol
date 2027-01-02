@@ -175,7 +175,9 @@ those of the last unsigned release. The pair is pinned in
 `tooling/last-unsigned-release.json` (0.5.34, build 89). The team is pinned, so the
 pair stays where it is. `sign-package.mjs` refuses before it signs,
 and `prepare-release-archive.py` refuses a signed package again, both with
-`SIGNED_VERSION_NOT_ABOVE_UNSIGNED`.
+`SIGNED_VERSION_NOT_ABOVE_UNSIGNED`. `verify-release-assets.mjs` refuses such published
+files with the same code. The installer names both numbers itself and refuses before it
+unpacks the archive.
 
 The reason: the unsigned package and its signed form come from one build and differ in
 the tree digest, so one version and build version would name two sets of bytes.

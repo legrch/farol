@@ -25,6 +25,7 @@ import {
   renderBuildSummary,
   renderDecision,
 } from "../../tooling/unstable-build.mjs";
+import { LAST_UNSIGNED_RELEASE } from "../../tooling/signing-policy.mjs";
 
 const owned = [];
 afterEach(() => {
@@ -267,14 +268,36 @@ describe("CI safety and selection", () => {
       fs.writeFileSync(file, JSON.stringify(fields));
       return verifyReleaseAssets(root, { version, head, team: expected });
     };
+    // The same assets under the number of the last unsigned release.
+    const verifyLastUnsigned = (fields) => {
+      const { version } = LAST_UNSIGNED_RELEASE;
+      const archive = `Farol-${version}-darwin-arm64.zip`;
+      fs.writeFileSync(
+        file,
+        JSON.stringify({ ...fields, archiveName: archive }),
+      );
+      return verifyReleaseAssets(root, { version, head, team });
+    };
     const signed = {
       ...manifest,
       schema: "farol.github-release/2",
       signing: "developer-id",
       notarized: true,
       teamId: team,
+      buildVersion: String(Number(LAST_UNSIGNED_RELEASE.buildVersion) + 1),
     };
     await expect(check(signed)).resolves.toHaveLength(3);
+    for (const buildVersion of [
+      undefined,
+      LAST_UNSIGNED_RELEASE.buildVersion,
+      "1",
+    ])
+      await expect(check({ ...signed, buildVersion })).rejects.toThrow(
+        "SIGNED_VERSION_NOT_ABOVE_UNSIGNED",
+      );
+    await expect(
+      verifyLastUnsigned({ ...signed, version: LAST_UNSIGNED_RELEASE.version }),
+    ).rejects.toThrow("SIGNED_VERSION_NOT_ABOVE_UNSIGNED");
     await expect(verifyReleaseAssets(root, { version, head })).rejects.toThrow(
       "RELEASE_ASSET_IDENTITY_INVALID",
     );

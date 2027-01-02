@@ -4,6 +4,9 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 077
 SIGNING_TEAM_ID='86WTRL7VG2'
+# A signed release stands above the last unsigned one in both numbers.
+LAST_UNSIGNED_VERSION='0.5.34'
+LAST_UNSIGNED_BUILD='89'
 
 usage='Usage: scripts/install.sh [--replace] <version|latest>'
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -68,9 +71,9 @@ PY
 # Explicit, non-installing test interface: validates and extracts only to a new
 # caller-specified directory. It does not invoke any production operations.
 validate_archive() {
-  /usr/bin/python3 -I - "$SIGNING_TEAM_ID" "$@" <<'PY'
+  /usr/bin/python3 -I - "$SIGNING_TEAM_ID" "$LAST_UNSIGNED_VERSION" "$LAST_UNSIGNED_BUILD" "$@" <<'PY'
 import hashlib, json, os, pathlib, re, stat, struct, sys, zipfile
-team, version, archive, manifest_path, sums_path, output = sys.argv[1:]
+team, last_version, last_build, version, archive, manifest_path, sums_path, output = sys.argv[1:]
 name = f'Farol-{version}-darwin-arm64.zip'
 MAX_ARCHIVE = 2_147_483_648
 MAX_EXPANDED = 1_073_741_824
@@ -155,6 +158,10 @@ try:
                 or any(not isinstance(manifest.get(key), str) or not re.fullmatch('[a-f0-9]{64}', manifest[key])
                        for key in ('sourceTreeDigest', 'buildId'))):
             reject('signed release manifest mismatch')
+        def numbers(text):
+            return tuple(int(part) for part in text.split('.'))
+        if numbers(version) <= numbers(last_version) or int(manifest['buildVersion']) <= int(last_build):
+            reject('signed release is not above the last unsigned release')
         for asset, limit in ((manifest_path, 16384), (sums_path, 1024), (archive, MAX_ARCHIVE)):
             info = os.lstat(asset)
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
