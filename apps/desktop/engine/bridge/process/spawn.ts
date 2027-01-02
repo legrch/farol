@@ -15,6 +15,7 @@ import {
   copyNativeCodexReadLaunch,
   copyShellMetadata,
   nativeArguments,
+  nativePart,
   refuseInvalidNative,
   refuseInvalidStartup,
   startupArguments,
@@ -46,7 +47,7 @@ export async function spawnCore(
   timeoutMs: number,
   start: NativeCoreLaunch | SettingsCheck,
 ): Promise<Client> {
-  const native = "checkSettings" in start ? undefined : start;
+  const native = nativePart(start);
   const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
   refuseInvalidStartup(native);
   if (native?.abandon?.aborted) throw new StartAbandoned(true);

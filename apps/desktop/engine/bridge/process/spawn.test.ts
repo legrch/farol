@@ -241,9 +241,15 @@ describe("native backend launch binding", () => {
 
   it("names only the settings to check, and shakes hands for that profile", async () => {
     const { handshake } = fixture();
-    const client = await spawnCore("/owned/backend", "profile", "test", 1000, {
-      checkSettings: "/private/state",
-    });
+    const client = await spawnCore(
+      "/owned/backend",
+      "settings-check",
+      "test",
+      1000,
+      {
+        checkSettings: "/private/state",
+      },
+    );
     expect(spawn).toHaveBeenCalledExactlyOnceWith(
       "/owned/backend",
       ["serve", "--check-settings", "/private/state"],
@@ -253,9 +259,24 @@ describe("native backend launch binding", () => {
       },
     );
     expect(handshake.mock.calls[0]?.[0]).toMatchObject({
-      profileId: "profile",
+      profileId: "settings-check",
     });
     await client.close();
+  });
+
+  it("refuses a start that is both a settings check and a launch", async () => {
+    const { native } = fixture();
+    const beforeSpawn = vi.fn();
+    const check = { checkSettings: "/private/state" };
+    for (const start of [
+      { ...native, ...check, beforeSpawn },
+      Object.assign(Object.create(check) as typeof check, native),
+    ])
+      await expect(
+        spawnCore("/owned/backend", "profile", "test", 1000, start),
+      ).rejects.toMatchObject({ code: "invalid_native_launch" });
+    expect(beforeSpawn).not.toHaveBeenCalled();
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("tells the caller before it spawns, and spawns nothing when that refuses", async () => {

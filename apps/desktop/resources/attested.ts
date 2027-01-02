@@ -10,9 +10,10 @@ export type {
 } from "./verifier.ts";
 import type { Client } from "../engine/bridge/client.ts";
 import { BridgeError } from "../engine/bridge/errors.ts";
-import type {
-  NativeCoreLaunch,
-  SettingsCheck,
+import {
+  nativePart,
+  type NativeCoreLaunch,
+  type SettingsCheck,
 } from "../engine/bridge/process/launch.ts";
 import { spawnCore } from "../engine/bridge/process/spawn.ts";
 import {
@@ -125,7 +126,7 @@ export class AttestedCore {
       verification.bind(artifact, expected);
       const executable = verification.verifyBinary(expected);
       this.verified = expected;
-      const native = "checkSettings" in start ? undefined : start;
+      const native = nativePart(start);
       const stateDirectory = native?.stateDirectory;
       const hostLifetimeId = native?.hostLifetimeId;
       const childLaunchId = native?.childLaunchId;
