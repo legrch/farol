@@ -183,6 +183,10 @@
     {
       "why": "Only a command or an edit of a local Claude stores client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. Client is the in-memory field.",
       "added": ["Client", "claude-local", "client"]
+    },
+    {
+      "why": "The answer of an admission whose ID a stored command already has. It is a status between the repository and its caller; the journal writes nothing then.",
+      "added": ["held"]
     }
   ],
   "computer-access": [
