@@ -49,8 +49,8 @@ type chatComputerStore struct {
 }
 
 // RevokeParticipant revokes in the grants, whatever the revision.
-func (s *chatComputerStore) RevokeParticipant(_ context.Context, p repo.RevokeParticipantParams) error {
-	s.Grants.RevokeParticipant(p.ParticipantID)
+func (s *chatComputerStore) RevokeParticipant(_ context.Context, id string) error {
+	s.Grants.RevokeParticipant(id)
 	return nil
 }
 

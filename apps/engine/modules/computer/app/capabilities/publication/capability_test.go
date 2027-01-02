@@ -386,7 +386,7 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 		"current":     {ok: true},
 		"no binding":  {edit: func(_ *harness, _ *Renewal, s *slot) { s.binding = nil }},
 		"unknown":     {edit: func(h *harness, _ *Renewal, _ *slot) { h.svc.unknown = true }},
-		"detached":    {edit: func(h *harness, _ *Renewal, _ *slot) { h.svc.renewal = &Renewal{} }},
+		"detached":    {edit: func(h *harness, _ *Renewal, _ *slot) { h.svc.renewals.set(identity.ChatGPT, &Renewal{}) }},
 		"no record":   {edit: func(h *harness, _ *Renewal, _ *slot) { h.svc.known = nil }},
 		"republished": {edit: func(h *harness, _ *Renewal, _ *slot) { h.svc.known.Publication.SettingsRevision = "other" }},
 		"profile":     {edit: func(_ *harness, r *Renewal, _ *slot) { r.Host.ProfileID = "other" }},
@@ -396,7 +396,7 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 			h := renewable(t)
 			owner := &slot{binding: &authority.Binding{}, h: h}
 			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
-			h.svc.renewal = renewal
+			h.svc.renewals.set(renewal.Host.Client, renewal)
 			if tc.edit != nil {
 				tc.edit(h, renewal, owner)
 			}

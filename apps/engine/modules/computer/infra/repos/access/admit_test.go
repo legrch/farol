@@ -200,7 +200,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		change     func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -423,7 +423,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	tasks.binding.ParticipantID = "child"
 	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
 	l := admittedLease(t, issuer, authority.Read)
-	if err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
+	if err = f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 		t.Fatal(err)
 	}
 	failCode(t, l.WithSnapshot(context.Background(), "child", func(authority.Snapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
@@ -805,7 +805,7 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	unchanged(update)
 
 	// One revoked member gives room for one more.
-	if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "participant-0"}); err != nil {
+	if err := f.store.RevokeParticipant(ctx, "participant-0"); err != nil {
 		t.Fatal(err)
 	}
 	if err := admit(held); err != nil {
@@ -817,7 +817,7 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	// Six revoked members give room for the larger approval.
 	unchanged(update)
 	for i := 1; i <= 6; i++ {
-		if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: fmt.Sprintf("participant-%d", i)}); err != nil {
+		if err := f.store.RevokeParticipant(ctx, fmt.Sprintf("participant-%d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -883,7 +883,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 	}
 	revoke := func(t *testing.T, f stateFixture, id string) {
 		t.Helper()
-		if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: id}); err != nil {
+		if err := f.store.RevokeParticipant(ctx, id); err != nil {
 			t.Fatal(id, err)
 		}
 	}

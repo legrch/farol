@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -36,34 +37,21 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		return err
 	}
 	var retired error
-	fenced := false
-	var pending []<-chan struct{}
-	var preparing []context.CancelFunc
-	var live []*Attempt
+	clients := [...]identity.Client{identity.ChatGPT, identity.ClaudeLocal}
+	var batches [len(clients)]drainBatch
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		if retired = held.State().Retired; retired != nil {
 			return
 		}
 		held.State().Draining = true
-		for id, p := range held.Attempts() {
-			// Start stops any child returned after the pending call ends.
-			if p.endStart != nil {
-				preparing = append(preparing, p.endStart)
-			} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.execution.Result == nil {
-				live = append(live, p)
-			}
-			if p.inputDone != nil {
-				pending = append(pending, p.inputDone)
-			}
-			if p.collectionDone == nil {
-				fenced = true
-				continue
-			}
-			pending = append(pending, p.collectionDone)
+		for i, owner := range clients {
+			batches[i] = collectDrain(held, owner)
 		}
 	})
-	for _, end := range preparing {
-		end()
+	for _, batch := range batches {
+		for _, end := range batch.preparing {
+			end()
+		}
 	}
 	switch {
 	case retired != nil:
@@ -72,13 +60,19 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		return fence()
 	}
 	// A blocked acknowledgement must not prevent stopping the other jobs.
-	for _, p := range live {
-		done := make(chan struct{})
-		pending = append(pending, done)
-		go func() {
-			defer close(done)
-			c.stopForDrain(ctx, p)
-		}()
+	var pending []<-chan struct{}
+	fenced := false
+	for _, batch := range batches {
+		pending = append(pending, batch.pending...)
+		fenced = fenced || batch.unknown
+		for _, p := range batch.live {
+			done := make(chan struct{})
+			pending = append(pending, done)
+			go func() {
+				defer close(done)
+				c.stopForDrain(ctx, p)
+			}()
+		}
 	}
 	if fenced {
 		return fence()
@@ -91,10 +85,9 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		}
 	}
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		for id, p := range held.Attempts() {
-			if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.inputDone != nil || p.inputUnknown || p.cancelling || p.cancelUnknown {
+		for _, owner := range clients {
+			if !verifyDrain(held, owner) {
 				fenced = true
-				return
 			}
 		}
 	})
@@ -102,6 +95,65 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		return fence()
 	}
 	return nil
+}
+
+type drainBatch struct {
+	preparing []context.CancelFunc
+	live      []*Attempt
+	pending   []<-chan struct{}
+	unknown   bool
+}
+
+// collectDrain closes this client's admission and takes its work under the
+// ledger gate. Cancellation and waiting both happen after releasing the gate.
+func collectDrain(held repo.LedgerHeld[*Attempt], owner identity.Client) drainBatch {
+	switch owner {
+	case identity.ChatGPT:
+		held.State().DrainingChatGPT = true
+	case identity.ClaudeLocal:
+		held.State().DrainingClaudeLocal = true
+	}
+	var batch drainBatch
+	for id, p := range held.Attempts() {
+		if !p.Client().Valid() {
+			batch.unknown = true
+			continue
+		}
+		if p.Client() != owner {
+			continue
+		}
+		// Run stops any child returned after the pending call ends.
+		if p.endStart != nil {
+			batch.preparing = append(batch.preparing, p.endStart)
+		} else if held.Entry(id).Phase == ledger.Unsettled && p.service != nil && p.execution.Result == nil {
+			batch.live = append(batch.live, p)
+		}
+		if p.inputDone != nil {
+			batch.pending = append(batch.pending, p.inputDone)
+		}
+		if p.collectionDone == nil {
+			batch.unknown = true
+			continue
+		}
+		batch.pending = append(batch.pending, p.collectionDone)
+	}
+	return batch
+}
+
+// verifyDrain reads the retained evidence under the gate after collection.
+func verifyDrain(held repo.LedgerHeld[*Attempt], owner identity.Client) bool {
+	for id, p := range held.Attempts() {
+		if !p.Client().Valid() {
+			return false
+		}
+		if p.Client() != owner {
+			continue
+		}
+		if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.inputDone != nil || p.inputUnknown || p.cancelling || p.cancelUnknown {
+			return false
+		}
+	}
+	return true
 }
 
 // retirement is the refusal a failed drain leaves on the ledger.

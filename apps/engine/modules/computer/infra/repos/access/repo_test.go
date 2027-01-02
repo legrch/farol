@@ -345,7 +345,7 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 				case "approval-revoke":
 					err = f.store.RevokeApproval(context.Background(), 2)
 				case "participant-revoke":
-					err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 2, ParticipantID: "main"})
+					err = f.store.RevokeParticipant(context.Background(), "main")
 				case "generation":
 					a := approval(f.approval)
 					a.Generation++

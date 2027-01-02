@@ -4,13 +4,21 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // The exact Close order: stop admission check, operation claim, negative
@@ -42,7 +50,7 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
-		"renewal joined", "transport close", "owner withdraw stop parent", "approval 1", "disposition first", "acknowledge settled")
+		"renewal joined", "transport close", "gate", "owner withdraw stop parent", "gate free", "approval 1", "disposition first", "acknowledge settled")
 	if h.service.retained != nil || h.service.closedParentID != "parent" {
 		t.Fatal("original stop retained its participant or lost its parent")
 	}
@@ -150,7 +158,7 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
-		"transport close", "owner withdraw")
+		"transport close", "gate", "owner withdraw", "gate free")
 	if h.service.current != slot || !slot.Closing() || h.service.retained != nil {
 		t.Fatal("failed close dropped the slot or retained its participant")
 	}
@@ -179,7 +187,7 @@ func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
-		"renewal joined", "transport close", "owner withdraw stop parent")
+		"renewal joined", "transport close", "gate", "owner withdraw stop parent", "gate free")
 	kept := func(step string) {
 		t.Helper()
 		if h.service.current != slot || !slot.Closing() || h.service.closed != nil || h.service.closedDigest != "" || h.service.retained != nil {
@@ -304,10 +312,66 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}
-	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "owner withdraw")
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "gate", "owner withdraw", "gate free")
 	if h.service.current != slot || !slot.Closing() {
 		t.Fatal("unsettled close dropped the slot")
 	}
+}
+
+func TestCloseJoinsRenewalWaitingForPublicationBeforeWithdrawal(t *testing.T) {
+	h := newHarness(t)
+	gate := &publicationGate{waiting: make(chan struct{}, 1), calls: h.calls}
+	h.service.gate = gate
+	gate.mu.Lock()
+	slot := h.started("poll", func(ctx context.Context) {
+		_ = gate.HoldPublication(func() error {
+			h.calls.add("poll")
+			return ctx.Err()
+		})
+	})
+	cancelled := make(chan struct{})
+	cancel := slot.renewalCancel
+	slot.renewalCancel = func() {
+		cancel()
+		close(cancelled)
+	}
+	select {
+	case <-gate.waiting:
+	case <-time.After(wait):
+		gate.mu.Unlock()
+		t.Fatal("renewal did not wait for publication")
+	}
+	h.calls.take()
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.close("close", func(cmd *connector.CloseCommand) {
+			cmd.Ordinary = false
+		})
+		done <- err
+	}()
+	select {
+	case <-cancelled:
+		gate.mu.Unlock()
+	case <-time.After(wait):
+		gate.mu.Unlock()
+		t.Fatal("Close waited for publication before cancelling the renewal")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(wait):
+		t.Fatal("Close could not join the waiting renewal")
+	}
+	select {
+	case <-slot.renewalDone:
+	default:
+		t.Fatal("Close returned before the renewal")
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach poll",
+		"gate", "poll", "gate free", "transport close", "gate", "owner withdraw", "gate free",
+		"approval 1", "disposition poll", "acknowledge settled")
 }
 
 func TestCloseJoinsTheRenewal(t *testing.T) {
@@ -387,5 +451,163 @@ func TestCloseNamesTheLedgerHeldBeforeItWaits(t *testing.T) {
 	}
 	if h.service.closed.ledger != repo.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
 		t.Fatal("the origin names a ledger composed during the wait", out.Recovery)
+	}
+}
+
+type gateStore struct{ repo.PublicationStore }
+type gateCodec struct{ client.PublicationCodec }
+
+// Use the real gate with virtual time. Only the effects lock and timers run.
+func busyGate(t *testing.T, h *harness) *sync.Mutex {
+	t.Helper()
+	effects := &sync.Mutex{}
+	root, err := publication.New(publication.Deps{
+		Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(publication.Gate, func() bool) (func(string) error, error) {
+			return h.root.Claim, nil
+		},
+		Store: gateStore{}, Codec: gateCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
+		Clock: func() clock.Clock { return systemclock.System{} }, Timers: systemclock.System{},
+		NewID: func() (string, error) { return "id", nil }, Native: func() bool { return false },
+		Unavailable: h.service.unavailable, PublicationUnknown: h.service.unavailable,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.service.gate = publication.Session[parts]{Publications: root}
+	effects.Lock()
+	return effects
+}
+
+// Pause the Store reply after the commit so publication can move the revision.
+type pausedStore struct {
+	repo.MemberStore
+	revision          uint64
+	participantID     string
+	approval          authority.Approval
+	committed, resume chan struct{}
+}
+
+func (s *pausedStore) Status(context.Context) (repo.ApprovalStatus, error) {
+	return repo.ApprovalStatus{Revision: s.revision}, nil
+}
+
+func (s *pausedStore) RevokeParticipant(ctx context.Context, id string) error {
+	if id != s.participantID {
+		return errors.New("wrong participant")
+	}
+	s.participantID = ""
+	s.revision++
+	close(s.committed)
+	<-s.resume
+	return ctx.Err()
+}
+
+func (s *pausedStore) UpdateApproval(_ context.Context, params repo.ApprovalParams) error {
+	if params.Revision != s.revision {
+		return errors.New("approval revision changed")
+	}
+	s.approval = params.Approval.Clone()
+	s.revision++
+	return nil
+}
+
+func TestCloseConfirmsWithdrawalAcrossApprovalPublication(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		slot := h.open("first")
+		store := &pausedStore{revision: 2, participantID: slot.participant.Seal.ParticipantID,
+			committed: make(chan struct{}), resume: make(chan struct{})}
+		journal, err := grant.New(grant.Deps{Store: store, ProfileID: "profile", Clock: h.clock})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.owner.onRevoke = func(ctx context.Context) error {
+			return journal.WithdrawConnector(ctx, slot.participant.Seal.ParticipantID)
+		}
+		effects := busyGate(t, h)
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.close("close", func(cmd *connector.CloseCommand) { cmd.Ordinary = false })
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case <-store.committed:
+			t.Fatal("withdrawal skipped the busy gate")
+		default:
+		}
+		<-store.committed
+		effects.Unlock()
+		renewed := h.ports.approval.Clone()
+		renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Minute)
+		err = h.service.gate.HoldPublication(func() error {
+			return store.UpdateApproval(t.Context(), repo.ApprovalParams{Revision: 3, Approval: renewed})
+		})
+		close(store.resume)
+		if closeErr := <-done; err != nil || closeErr != nil || h.service.closedDigest != "digest-close" {
+			t.Fatal("publication or close failed", err, closeErr)
+		}
+		if store.participantID != "" || store.revision != 4 {
+			t.Fatal("withdrawal or approval missing", store.participantID, store.revision)
+		}
+		h.ports.approval = store.approval
+		if _, err := h.openWith(h.openCommand("next")); err != nil {
+			t.Fatal("next open failed", err)
+		}
+	})
+}
+
+func TestWithdrawalOutlivesCallerWaitingForPublication(t *testing.T) {
+	for _, path := range []string{"ordinary", "original stop", "retained shutdown"} {
+		t.Run(path, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.open("first")
+				cmd := connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}
+				switch path {
+				case "ordinary":
+					h.owner.releaseErr = errors.New("release refused")
+				case "original stop":
+					cmd.OriginalStopParent = "parent"
+				case "retained shutdown":
+					if _, err := h.close("clean", nil); err != nil {
+						t.Fatal(err)
+					}
+				}
+				revoked := false
+				h.root.onWithdraw = func() { revoked = true }
+				h.owner.onRevoke = func(ctx context.Context) error {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					revoked = true
+					return nil
+				}
+				effects := busyGate(t, h)
+				defer effects.Unlock()
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				start := time.Now()
+				defer cancel()
+				done := make(chan error, 1)
+				go func() {
+					if path == "retained shutdown" {
+						done <- h.service.Shutdown(ctx)
+						return
+					}
+					_, err := h.service.Close(ctx, cmd, func(string) (string, error) { return "digest", nil })
+					done <- err
+				}()
+				<-ctx.Done()
+				select {
+				case err := <-done:
+					t.Fatal("withdrawal skipped the busy gate", err)
+				default:
+				}
+				if err := <-done; err != nil || !revoked || time.Since(start) != 2*time.Second {
+					t.Fatal("caller deadline cost the withdrawal", err, time.Since(start))
+				}
+			})
+		})
 	}
 }

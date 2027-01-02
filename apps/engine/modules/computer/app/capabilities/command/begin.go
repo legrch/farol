@@ -23,10 +23,11 @@ func (r *Capability) Begin(ctx context.Context, cmd capability.CommandAttempt) (
 		attempt.shown = cmd.Shown
 	}
 	attempt.endStart = cmd.End
+	client := attempt.Client()
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
+			return ledger.AdmitConnectorProcess(*held.State(), client, held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
 		}})
 	switch {
 	case decision == ledger.AtCapacity:

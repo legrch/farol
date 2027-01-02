@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -92,11 +93,12 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 		return endpoint, nil
 	}
 	// The profile has no mutation owner or shell, as on a read-only launch.
-	var err error
-	s.Connector, err = container.ComputerConnector(ctx, s.root.shared(), s.root.root, s.root.typed,
+	shared := container.NewConnectorShared(ctx, s.root.shared(), s.root.root, s.root.typed,
 		func() write.Writer { return write.Writer{} }, func() command.Writer { return command.Writer{} },
 		func() computercapabilityport.ShellSelection { return nil },
-		func(taskport.HandoffSlot) *handoff.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{}, start, nil, holding.Restriction(journal))
+		func(taskport.HandoffSlot) *handoff.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{})
+	var err error
+	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, holding.Restriction(journal), start))
 	if err != nil {
 		t.Fatal(err)
 	}

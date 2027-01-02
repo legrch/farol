@@ -22,7 +22,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 		{"none", "", func(_ *testing.T, _ stateFixture, _ *leaseTasks) {}},
 		{"deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -84,7 +84,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 		t.Fatal("257th participant written", err)
 	}
 
-	if err = store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, store).Revision, ParticipantID: "participant-1"}); err != nil {
+	if err = store.RevokeParticipant(ctx, "participant-1"); err != nil {
 		t.Fatal("write at the bound", err)
 	}
 	if _, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: f.admission, Participant: f.participant}); err != nil {
@@ -101,7 +101,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	_, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member})
 	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	before := status(t, store).Revision
-	if err = store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: before, ParticipantID: "participant-1"}); err != nil || status(t, store).Revision != before+1 {
+	if err = store.RevokeParticipant(ctx, "participant-1"); err != nil || status(t, store).Revision != before+1 {
 		t.Fatal("a removed member is not revoked as it was", err)
 	}
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
@@ -118,7 +118,7 @@ func TestLineageRevocationPersistsWithoutResurrection(t *testing.T) {
 	if err != nil || p.ParentParticipantID != "main" {
 		t.Fatalf("delegate: %v", err)
 	}
-	if err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 3, ParticipantID: "main"}); err != nil {
+	if err = f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 		t.Fatal(err)
 	}
 	s := restored(t, f)

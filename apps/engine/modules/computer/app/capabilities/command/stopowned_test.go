@@ -141,7 +141,7 @@ func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
 		t.Fatal(ended, err)
 	}
 	p.execution.Result = nil
-	h.l.State.Reserved = true
+	h.l.State.Reserved = identity.ChatGPT
 	rows, err := service.Owned()
 	if err != nil || len(rows) != 1 || rows[0].CanStop {
 		t.Fatal(rows, err)
@@ -229,6 +229,7 @@ func TestStopOwnedLeavesAnAlreadyTerminalAnswerToTheCollector(t *testing.T) {
 func TestOwnerListsAndStopsBothClients(t *testing.T) {
 	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
 		h, p, child := stopFixture(t)
+		p.client = owner
 		p.execution.Origin.Host.Client = owner
 		p.execution.Origin.ConnectionID = p.execution.Origin.Host.ConnectionID()
 		c := h.capability()
@@ -238,5 +239,30 @@ func TestOwnerListsAndStopsBothClients(t *testing.T) {
 		if _, err := c.StopOwned(t.Context(), "operation"); err != nil || child.calls != 1 {
 			t.Fatal("owner could not stop command", owner, err)
 		}
+	}
+}
+
+func TestRecoveryBlocksOnlyItsOwnCommands(t *testing.T) {
+	h, p, child := stopFixture(t)
+	other := ownerAttempt(h)
+	other.client = identity.ClaudeLocal
+	other.execution.Origin.Host.Client = identity.ClaudeLocal
+	h.stage("other", other, true)
+	h.l.State.Reserved = identity.ClaudeLocal
+	c := h.capability()
+	rows, err := c.Owned()
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, row := range rows {
+		if row.CanStop != (row.OperationID == "operation") {
+			t.Error("wrong stop permission", row)
+		}
+	}
+	if _, err := c.StopOwned(t.Context(), "other"); err == nil {
+		t.Fatal("stopped the reserved command")
+	}
+	if _, err := c.StopOwned(t.Context(), "operation"); err != nil || child.calls != 1 || !p.stopRequested {
+		t.Fatal("foreign reservation blocked the original child", err)
 	}
 }

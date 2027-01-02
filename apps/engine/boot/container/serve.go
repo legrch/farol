@@ -129,7 +129,7 @@ func (r *container) start(ctx context.Context, launch computerlaunch.Launch[*tas
 		if err != nil {
 			return err
 		}
-		r.computer().connector, err = computers.connector()
+		r.computer().chatGPT, err = computers.connector()
 		if err != nil {
 			return err
 		}

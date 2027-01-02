@@ -3,25 +3,37 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-func (s *Repo) RevokeParticipant(ctx context.Context, params repo.RevokeParticipantParams) error {
+func (s *Repo) RevokeParticipant(ctx context.Context, id string) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	n, err := s.next(ctx, params.Revision)
+	n, err := s.next(ctx, s.current.Revision)
 	if err != nil {
 		return err
 	}
-	if _, ok := n.Participants[params.ParticipantID]; !ok {
-		// One removed to make room had ended: revoking it again changes nothing.
-		if s.removed[params.ParticipantID] {
-			return s.commit(ctx, n)
-		}
+	if _, ok := n.Participants[id]; ok {
+		revokeFamily(n, id)
+	} else if !s.removed[id] {
+		// One removed to make room had ended. Its withdrawal still advances the revision.
 		return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
 	}
-	revoked := map[string]bool{params.ParticipantID: true}
+	if err := s.commit(ctx, n); err != nil {
+		return err
+	}
+	// The write stands even if the caller ended during the commit.
+	if err := s.check(ctx); err != nil {
+		return committedUnknown(err)
+	}
+	if s.current.Revision != n.Revision || !s.current.Participants[id].Revoked && !s.removed[id] {
+		return committedUnknown(unavailable())
+	}
+	return nil
+}
+
+func revokeFamily(n state, participantID string) {
+	revoked := map[string]bool{participantID: true}
 	for changed := true; changed; {
 		changed = false
 		for id, p := range n.Participants {
@@ -36,5 +48,4 @@ func (s *Repo) RevokeParticipant(ctx context.Context, params repo.RevokeParticip
 		p.Revoked = true
 		n.Participants[id] = p
 	}
-	return s.commit(ctx, n)
 }

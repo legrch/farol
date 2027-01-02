@@ -23,6 +23,37 @@ type Renewal struct {
 // built with, and the same once the slot started.
 type Renewals struct{ Built, Renewal *Renewal }
 
+// renewals holds one current scope per client. The caller holds R.
+type renewals struct {
+	chatGPT, claudeLocal *Renewal
+}
+
+func (r *renewals) get(client identity.Client) *Renewal {
+	switch client {
+	case identity.ChatGPT:
+		return r.chatGPT
+	case identity.ClaudeLocal:
+		return r.claudeLocal
+	default:
+		return nil
+	}
+}
+
+func (r *renewals) set(client identity.Client, scope *Renewal) {
+	switch client {
+	case identity.ChatGPT:
+		r.chatGPT = scope
+	case identity.ClaudeLocal:
+		r.claudeLocal = scope
+	}
+}
+
+func (r *renewals) detach(scope *Renewal) {
+	if scope != nil && r.get(scope.Host.Client) == scope {
+		r.set(scope.Host.Client, nil)
+	}
+}
+
 // renewing is the root with one renewal bound to a call. The renewal holds a
 // live owner admission, so no command carries it.
 type renewing struct {
@@ -49,23 +80,26 @@ func (r renewing) renew(ctx context.Context) error {
 	return err
 }
 
-// attach replaces the attached renewal with the bound one under R and records
-// the swap on the slot under the same gate; a nil bound renewal detaches.
+// attach records the started slot and its client's renewal together under R.
 func (r renewing) attach() {
 	s := r.s
 	s.state.Lock()
 	defer s.state.Unlock()
-	s.renewal = r.renewal
-	if r.slot != nil {
-		r.slot.Renewal = r.renewal
+	if r.renewal == nil {
+		s.renewals.detach(r.slot.Renewal)
+		r.slot.Renewal = nil
+		return
 	}
+	if !r.renewal.Host.Client.Valid() {
+		return
+	}
+	s.renewals.set(r.renewal.Host.Client, r.renewal)
+	r.slot.Renewal = r.renewal
 }
 
 // A closing slot cannot detach the renewal of a later slot.
 func (s *Capability) detachRenewal(slot *Renewals) {
 	s.state.Lock()
 	defer s.state.Unlock()
-	if s.renewal == slot.Renewal {
-		s.renewal = nil
-	}
+	s.renewals.detach(slot.Renewal)
 }

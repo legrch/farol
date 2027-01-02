@@ -1,7 +1,7 @@
 // Package publication owns the root publication and admission state of one
 // backend lifetime: the activation fence, the root's permanent uncertainty,
 // its retirement, the one known publication record and the attached approval
-// renewal. It is their only writer.
+// renewals. It is their only writer.
 //
 // The fence is exclusively negative authority. Withdrawal advances its
 // revision and deactivates it before any Settings or native publication IO;
@@ -19,11 +19,11 @@
 //     planning through readback.
 //   - F, the fence Gate, guards the fence.
 //   - R, the root state Gate, guards the uncertainty, the publication record
-//     and the attached renewal, and is the claim set's one Gate.
+//     and the attached renewals, and is the claim set's one Gate.
 //
 // The order is
 //
-//	session admission -> E -> P -> access Store -> connector owner ->
+//	slot admission -> E -> P -> access Store -> connector owner ->
 //	connector host guard -> F -> R -> operation ledger.
 //
 // F may also be held across an activated admission's callback (account
@@ -123,7 +123,7 @@ type Capability struct {
 	admissionBarred bool
 	unknown         bool
 	known           *publication.Known
-	renewal         *Renewal
+	renewals        renewals
 	// Guarded by effects.
 	retiring bool
 }
@@ -248,8 +248,8 @@ func (s *Capability) withRenewalCurrent(ctx context.Context, scope *Renewal, ins
 		return scope.Owner.WithCurrent(ctx, func(binding *authority.Binding) error {
 			// The concrete host guard holds F and R here; never take them again.
 			id := s.identity()
-			if binding == nil || s.unknown || s.activation.Withdrawing || s.renewal != scope || s.known == nil ||
-				s.known.Publication != scope.Publication || !scope.Host.Client.Valid() || scope.Host.ProfileID != id.ProfileID ||
+			if binding == nil || s.unknown || s.activation.Withdrawing || s.renewals.get(scope.Host.Client) != scope || s.known == nil ||
+				s.known.Publication != scope.Publication || scope.Host.ProfileID != id.ProfileID ||
 				scope.Host.BackendGeneration != id.BackendGeneration {
 				return s.unavailable()
 			}

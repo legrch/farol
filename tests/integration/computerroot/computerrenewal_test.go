@@ -3,7 +3,6 @@ package computerroot_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"slices"
 	"sync"
@@ -12,7 +11,6 @@ import (
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -306,7 +304,7 @@ func TestComputerRenewalUnknownCommitNeverRetry(t *testing.T) {
 			case "lost-ack":
 				store.commitFailure = &access.CommitFailure{Unknown: true}
 			case "readback-mismatch":
-				store.afterUpdate = func() { store.revision++ }
+				store.afterUpdate = func() { store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Millisecond) }
 			}
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("uncertain commit accepted")
@@ -334,20 +332,20 @@ func TestComputerRenewalKnownCommitSurvivesClosureWithoutNewAuthority(t *testing
 			original := s.root.receipt()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			guard := connectorSlotHandle(t, s).Attachment().Guard
+			parts := connectorSlotHandle(t, s).Attachment()
 			store.afterUpdate = func() {
 				switch fault {
 				case "withdraw":
 					_, _ = s.root.rootState().Withdraw()
 				case "host-close":
-					guard.Close()
+					parts.Guard.Close()
 				case "lifetime-cancel":
 					s.Cancel()
 				case "caller-cancel":
 					cancel()
 				}
 			}
-			if err := s.root.refreshCurrentApproval(ctx); err == nil {
+			if err := publicationcap.For(s.root.root, parts.Renewal).BeforeAdmission(ctx); err == nil {
 				t.Fatal("closed/cancelled operation authorized")
 			}
 			if s.root.rootState().Unknown() || s.root.known().RefreshCount != 1 || s.root.known().Current == nil ||
@@ -687,14 +685,30 @@ func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 	}
 }
 
-func renewalRefused(err error) bool {
-	var failure *domain.WorkspaceFailure
-	return errors.As(err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+func TestOwnerRefreshPreservesParticipantRevocation(t *testing.T) {
+	s, store, endpoint, out := renewalFixture(t, true)
+	store.clock.now = store.approval.ExpiresAt
+	store.after = func() {
+		store.after = nil
+		store.Grants.RevokeParticipant(out.Execution.ParticipantId)
+	}
+	if err := s.RefreshApproval(t.Context()); err != nil || store.updates != 1 || s.root.known().RefreshCount != 1 {
+		t.Fatal("owner refresh failed", err, store.updates)
+	}
+	if err := store.Grants.WithSnapshot(t.Context(), out.Execution.ParticipantId, func(snapshot authority.Snapshot) error {
+		if snapshot.Participant != nil {
+			t.Fatal("participant restored by approval publication")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := renewalList(t, endpoint.methods, out.Execution); got.Status == "ok" || store.updates != 1 {
+		t.Fatal("owner refresh revived a revoked participant", got, store.updates)
+	}
 }
 
-// A slot's renewal and the owner's are not interchangeable. A slot refresh and
-// an admission on its route name the slot's own scope, which a different
-// attached one refuses; the owner refresh follows whatever scope is attached.
+// A stale slot refuses admission even when the owner can renew independently.
 func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 	for _, attached := range []string{"equal-copy", "foreign-publication"} {
 		t.Run(attached, func(t *testing.T) {
@@ -711,12 +725,8 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			if lease, err := parts.Route.Admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
 				t.Fatal("admission refreshed another scope", err, store.updates)
 			}
-			err := s.RefreshApproval(ctx)
-			if attached == "equal-copy" && (err != nil || store.updates != 1) {
-				t.Fatal("owner refresh ignored the attached scope", err, store.updates)
-			}
-			if attached == "foreign-publication" && (!renewalRefused(err) || store.updates != 0) {
-				t.Fatal("owner refresh fell back from the attached scope", err, store.updates)
+			if err := s.RefreshApproval(ctx); err != nil || store.updates != 1 {
+				t.Fatal("attachment blocked the owner refresh", err, store.updates)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -96,27 +97,27 @@ func TestGateHoldsTheEffectsGate(t *testing.T) {
 	}
 }
 
-// The owner refresh follows the attached scope; a slot's poll names the slot's
-// own, and only the poll is bounded to five seconds.
+// Only the slot poll consults the bound admission and uses a five-second bound.
 func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 	store := &renewalStore{}
 	root, _ := renewalRoot(t, store)
 	c := slotSession(root)
 	var seen []string
-	attached := &Renewal{Owner: renewalOwner{"attached", &seen}}
+	attached := builtSlot(identity.ChatGPT)
+	attached.Built.Owner = renewalOwner{"attached", &seen}
 	parts := &slotParts{Renewals{Renewal: &Renewal{Owner: renewalOwner{"slot", &seen}}}}
-	c.AttachRenewal(&slotParts{Renewals{Built: attached}})
+	c.AttachRenewal(&slotParts{*attached})
 	ctx := context.Background()
 	for name, call := range map[string]struct {
 		refresh func() error
-		scope   string
+		scope   []string
 		bounded bool
 	}{
-		"owner": {func() error { return c.RefreshApproval(ctx) }, "attached", false},
-		"poll":  {func() error { return c.Renew(ctx, parts) }, "slot", true},
+		"owner": {func() error { return c.RefreshApproval(ctx) }, nil, false},
+		"poll":  {func() error { return c.Renew(ctx, parts) }, []string{"slot"}, true},
 	} {
 		seen = nil
-		if err := call.refresh(); err == nil || len(seen) != 1 || seen[0] != call.scope {
+		if err := call.refresh(); err == nil || !slices.Equal(seen, call.scope) {
 			t.Fatal(name, "refreshed another scope", seen, err)
 		}
 		if bounded := store.bound > 4*time.Second && store.bound <= 5*time.Second; bounded != call.bounded || !call.bounded && store.bound != 0 {
@@ -150,17 +151,17 @@ func TestRenewEndingBehindAHeldGateIsNoError(t *testing.T) {
 func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	root, _ := renewalRoot(t, &renewalStore{})
 	c := slotSession(root)
-	older, newer := &slotParts{Renewals{Built: &Renewal{}}}, &slotParts{Renewals{Built: &Renewal{}}}
-	attached := func() *Renewal { return root.renewal }
+	older, newer := &slotParts{*builtSlot(identity.ChatGPT)}, &slotParts{*builtSlot(identity.ChatGPT)}
+	current := func() *Renewal { return root.renewals.get(identity.ChatGPT) }
 	c.AttachRenewal(older)
 	c.AttachRenewal(newer)
 	c.DetachRenewal(older)
 	c.DetachRenewal(nil)
-	if older.Renewal != older.Built || attached() != newer.Built {
+	if older.Renewal != older.Built || current() != newer.Built {
 		t.Fatal("a stale or nil slot detached the current scope")
 	}
 	c.DetachRenewal(newer)
-	if attached() != nil {
+	if current() != nil {
 		t.Fatal("the current slot did not detach its scope")
 	}
 }
@@ -181,5 +182,59 @@ func TestHoldPublicationRunsUnderTheEffectsGate(t *testing.T) {
 	}
 	if mutexHeld(&h.effects) {
 		t.Fatal("effects left held")
+	}
+}
+
+// A withdrawal waits for an admission under way, its caller's end included.
+func TestHoldWithdrawalWaitsForTheEffectsGate(t *testing.T) {
+	h := newHarness(t)
+	h.timers.armed = make(chan time.Duration, 8)
+	h.effects.Lock()
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	held, done := false, make(chan error, 1)
+	go func() {
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
+			held = mutexHeld(&h.effects)
+			return ctx.Err()
+		})
+	}()
+	if bound, retry := <-h.timers.armed, <-h.timers.armed; bound != admissionLimit || retry != gateRetry {
+		t.Fatal(bound, retry)
+	}
+	h.effects.Unlock()
+	h.timers.expire()
+	if err := <-done; err != nil || !held || mutexHeld(&h.effects) {
+		t.Fatal(err, held)
+	}
+}
+
+// A holder that hangs keeps no right alive: past the bound the withdrawal runs
+// without the gate and leaves the gate to its holder.
+func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
+	h := newHarness(t)
+	h.timers.armed = make(chan time.Duration, 8)
+	h.effects.Lock()
+	refused, done := errors.New("refused"), make(chan error, 1)
+	go func() {
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return refused
+		})
+	}()
+	<-h.timers.armed
+	<-h.timers.armed
+	h.timers.expireFirst()
+	if bound := <-h.timers.armed; bound != readbackBound {
+		t.Fatal("withdrawal bound", bound)
+	}
+	if err := <-done; !errors.Is(err, refused) || !mutexHeld(&h.effects) {
+		t.Fatal(err)
+	}
+	h.effects.Unlock()
+	if err := (Session[int]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
 	}
 }

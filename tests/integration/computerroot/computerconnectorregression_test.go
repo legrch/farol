@@ -379,7 +379,7 @@ func connectorPendLedger(s *computerConnector) {
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
-	return ledgerState(s.mutations()).Reserved
+	return ledgerState(s.mutations()).Reserved != ""
 }
 
 func connectorStoreUnavailable(err error) bool {

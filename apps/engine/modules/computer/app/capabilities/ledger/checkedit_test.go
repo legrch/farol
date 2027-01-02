@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -14,7 +15,7 @@ func TestCheckSettingsEdit(t *testing.T) {
 	}{
 		"admits":   {func(*harness) {}, ledger.Admitted},
 		"frozen":   {func(h *harness) { under(h.ledger, func() { h.ledger.state.Frozen = true }) }, ledger.Admitted},
-		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = true }) }, ledger.Reserved},
+		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = identity.ChatGPT }) }, ledger.Reserved},
 	} {
 		h := newHarness(t)
 		test.arrange(h)

@@ -32,6 +32,25 @@ func (s Session[A]) HoldPublication(run func() error) error {
 	return run()
 }
 
+// HoldWithdrawal keeps publication, admission and renewal out until run has read
+// its withdrawal back. A wait past the limit gives up the gate and not the
+// withdrawal, which then may answer unknown. Its caller's end shortens nothing.
+func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	if ctx == nil || run == nil {
+		return s.Publications.unavailable()
+	}
+	parent := context.WithoutCancel(ctx)
+	limited, stop := s.Publications.bound(parent, admissionLimit)
+	held := s.Publications.enter(limited, s.Publications.effects, true)
+	stop()
+	if held {
+		defer s.Publications.effects.Unlock()
+	}
+	own, done := s.Publications.bound(parent, readbackBound)
+	defer done()
+	return run(own)
+}
+
 // SettingsCurrent refuses a publication without current Settings authority.
 func (s Session[A]) SettingsCurrent(ctx context.Context, record identity.Publication) error {
 	if _, err := s.Authority(ctx, record); err != nil {
@@ -56,13 +75,12 @@ func (s Session[A]) WithApproval(ctx context.Context, record identity.Publicatio
 	return current.WithCurrent(ctx, inspect)
 }
 
-// RefreshApproval renews through the attached renewal, or through the owner's
-// own publication when none is attached.
+// RefreshApproval refreshes the owner's publication before opening a slot.
 func (s Session[A]) RefreshApproval(ctx context.Context) error {
 	return s.Publications.Refresh(ctx)
 }
 
-// AttachRenewal makes the started slot's renewal the root's current one.
+// AttachRenewal makes the started slot's renewal its client's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)
 	renewing{s: s.Publications, renewal: held.Built, slot: held}.attach()

@@ -190,16 +190,16 @@ func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	_, records, _ := newRecords(t)
 	ctx := context.Background()
-	if d, err := records.RecoveryDisposition(ctx, false); err != nil || d != ledger.SettledLedger {
+	if d, err := records.RecoveryDisposition(ctx, repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false}); err != nil || d != ledger.SettledLedger {
 		t.Fatal(d, err)
 	}
-	if reserved, err := records.ReserveRecovery(ctx); err != nil || !reserved {
+	if reserved, err := records.ReserveRecovery(ctx, identity.ChatGPT); err != nil || !reserved {
 		t.Fatal(reserved, err)
 	}
 	if refusal, err := records.CheckEdit(ctx); err != nil || refusal == ledger.Admitted {
 		t.Fatal("reserved ledger admitted an edit", refusal, err)
 	}
-	records.ReleaseRecovery()
+	records.ReleaseRecovery(identity.ChatGPT)
 	view, err := records.Mutations()
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fi
 	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: id, Attempt: attempt,
 		Decide: func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal {
 			_, exists := h.Attempt(id)
-			return ledger.AdmitConnectorMutation(*h.State(), exists, h.Len())
+			return ledger.AdmitConnectorMutation(*h.State(), attempt.Client(), exists, h.Len())
 		}})
 	if err != nil {
 		t.Fatal(id, err)
@@ -338,5 +338,28 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 				t.Fatal(kept, ok)
 			}
 		})
+	}
+}
+
+func TestForeignOperationKeepsItsIDDuringRecovery(t *testing.T) {
+	_, records, claims := newRecords(t)
+	view, err := records.Mutations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mutate(t, view, "same", &fileAttempt{}, ledger.Outcome{}); got != ledger.Admitted {
+		t.Fatal(got)
+	}
+	if taken, err := records.ReserveRecovery(t.Context(), identity.ClaudeLocal); err != nil || !taken {
+		t.Fatal("foreign unknown operation blocked recovery", taken, err)
+	}
+	if got := mutate(t, view, "same", &fileAttempt{}, done); got != ledger.Exists {
+		t.Fatal("operation ID reused", got)
+	}
+	if got := mutate(t, view, "fresh", &fileAttempt{}, done); got != ledger.Admitted || len(*claims) != 2 {
+		t.Fatal("foreign reservation blocked a fresh write", got, *claims)
+	}
+	if d, err := records.RecoveryDisposition(t.Context(), repo.RecoveryDispositionParams{Client: identity.ClaudeLocal, Reserved: true}); err != nil || d != ledger.SettledLedger {
+		t.Fatal("foreign write disturbed the holder", d, err)
 	}
 }

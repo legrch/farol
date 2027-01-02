@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -366,7 +367,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	}
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
-		s.Cancel()
+		s.endBackend()
 		var waits []<-chan struct{}
 		heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
 			for _, attempt := range held.Attempts() {
@@ -571,7 +572,7 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			if out != nil || !errors.As(err, &refused) || !refused.Unknown || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
-			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledger.SettledLedger {
+			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false}); err != nil || disposition != ledger.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
 			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})

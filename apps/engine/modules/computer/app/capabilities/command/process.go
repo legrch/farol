@@ -24,6 +24,7 @@ type Attempt struct {
 	inputDone               chan struct{}
 	sequence                uint32
 	owner                   capability.Slot
+	client                  identity.Client
 	participant             string
 	endStart                context.CancelFunc
 	generation              uint64
@@ -60,7 +61,11 @@ type Attempt struct {
 }
 
 func newAttempt(owner capability.Slot, generation uint64, participant string, excerpt output.CommandExcerpt) *Attempt {
-	return &Attempt{owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: excerpt,
+	var admitted identity.Client
+	if owner != nil {
+		admitted = owner.Host().Client
+	}
+	return &Attempt{client: admitted, owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: excerpt,
 		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 }
 
@@ -73,16 +78,8 @@ func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool)
 	return held.Attempt(operation)
 }
 
-// Client identifies the admission even before the reservation is made.
-func (p *Attempt) Client() identity.Client {
-	if p.execution.Origin != (process.ConnectorScope{}) {
-		return p.execution.Origin.Host.Client
-	}
-	if p.owner != nil {
-		return p.owner.Host().Client
-	}
-	return ""
-}
+// Client is fixed before the attempt enters the ledger.
+func (p *Attempt) Client() identity.Client { return p.client }
 
 // Read accessors; the caller holds the ledger Gate.
 

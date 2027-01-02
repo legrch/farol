@@ -180,7 +180,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			case "lost-ack":
 				publisher.err = errors.New("saved bytes with lost ACK")
 			case "late-lifetime":
-				publisher.after = s.Cancel
+				publisher.after = s.endBackend
 			case "bad-digest":
 				publisher.digest = "invalid"
 			}

@@ -95,7 +95,7 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 						id.ParticipantID = "next"
 						_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: id})
 					case "participant-revoke":
-						err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 2, ParticipantID: "main"})
+						err = f.store.RevokeParticipant(context.Background(), "main")
 					}
 					done <- err
 				}()

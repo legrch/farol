@@ -65,7 +65,7 @@ type record struct {
 }
 
 func (r *record) Entry() ledger.Entry {
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled)}
+	return ledger.Entry{Edit: &ledger.Edit{}, Phase: ledger.PhaseOf(r.pending, r.settled)}
 }
 func (r *record) Finish(o ledger.Outcome) {
 	r.failure, r.pending, r.settled = o.Failure, o.Phase() == ledger.Pending, o.Phase() == ledger.Settled

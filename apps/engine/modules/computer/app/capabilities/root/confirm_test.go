@@ -41,6 +41,9 @@ func (*opening) WithApproval(_ context.Context, _ identity.Publication, inspect 
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1})
 }
 func (*opening) HoldPublication(run func() error) error { return run() }
+func (*opening) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return run(context.WithoutCancel(ctx))
+}
 func (*opening) Identity() client.ConnectorIdentity {
 	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend"}
 }
@@ -102,7 +105,8 @@ func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, conn
 	d.Sessions = func() *session.Capability[*Parts[methods]] { return sessions }
 	c, o := New(d), &opening{}
 	var err error
-	sessions, err = session.New(session.Deps[*Parts[methods]]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	sessions, err = session.New(session.Deps[*Parts[methods]]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: testClock{}, Timers: &fake.Timers{}, Root: rooted{c, o}, Unavailable: func() error { return context.Canceled },
 		Settings: o, Gate: o, Home: o, IDs: o, Codec: o, Parts: o, Journal: c, Observer: o})
 	if err != nil {

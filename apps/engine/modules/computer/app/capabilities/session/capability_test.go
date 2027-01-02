@@ -43,6 +43,27 @@ func (c *calls) take() []string {
 	return out
 }
 
+type publicationGate struct {
+	mu      sync.Mutex
+	waiting chan struct{}
+	calls   *calls
+}
+
+func (g *publicationGate) HoldPublication(run func() error) error {
+	if !g.mu.TryLock() {
+		g.waiting <- struct{}{}
+		g.mu.Lock()
+	}
+	defer g.mu.Unlock()
+	g.calls.add("gate")
+	defer g.calls.add("gate free")
+	return run()
+}
+
+func (g *publicationGate) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return g.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
+}
+
 type parts struct{ name string }
 
 type rootDouble struct {
@@ -94,15 +115,25 @@ func (t *transportDouble) PublishLaunch(context.Context, []byte) (string, string
 
 type ownerDouble struct {
 	calls      *calls
+	onRevoke   func(context.Context) error
 	releaseErr error
 	confirmErr error
 	stopErr    error
 }
 
-func (o *ownerDouble) Withdraw(context.Context) error { o.calls.add("owner withdraw"); return nil }
+func (o *ownerDouble) Withdraw(ctx context.Context) error {
+	o.calls.add("owner withdraw")
+	if o.onRevoke != nil {
+		return o.onRevoke(ctx)
+	}
+	return nil
+}
 
-func (o *ownerDouble) WithdrawOriginalStop(_ context.Context, parent string) error {
+func (o *ownerDouble) WithdrawOriginalStop(ctx context.Context, parent string) error {
 	o.calls.add("owner withdraw stop %s", parent)
+	if o.onRevoke != nil {
+		return o.onRevoke(ctx)
+	}
 	return o.stopErr
 }
 
@@ -155,6 +186,11 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWith(t, nil)
+}
+
+func newHarnessWith(t *testing.T, configure func(*Deps[parts])) *harness {
+	t.Helper()
 	c := &calls{}
 	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
 		root: &rootDouble{calls: c}, stop: &stopDouble{calls: c},
@@ -167,7 +203,11 @@ func newHarness(t *testing.T) *harness {
 	t.Cleanup(cancel)
 	h.lifetime = lifetime
 	var err error
-	h.service, err = New(h.dependencies(lifetime, cancel))
+	deps := h.dependencies(lifetime, cancel)
+	if configure != nil {
+		configure(&deps)
+	}
+	h.service, err = New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +217,8 @@ func newHarness(t *testing.T) *harness {
 
 // dependencies are the harness's complete ports.
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Deps[parts] {
-	return Deps[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
+	return Deps[parts]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
 		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
 		Settings: h.ports, Gate: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
 }
@@ -216,7 +257,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 		h.t.Fatal(err)
 	}
 	defer h.service.admission.Leave()
-	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{Client: identity.ChatGPT, RuntimeID: h.binding.RuntimeID},
+	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{Client: h.service.client, RuntimeID: h.binding.RuntimeID},
 		Publication: identity.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
@@ -243,6 +284,28 @@ func (h *harness) close(operation string, change func(*connector.CloseCommand)) 
 		return nil, err
 	}
 	return &closeResult{Recovery: recovery}, nil
+}
+
+func localSession(d *Deps[parts]) {
+	d.Client = identity.ClaudeLocal
+	d.OriginalStop = nil
+}
+
+func TestNewRefusesInvalidClientsAndLocalOriginalStop(t *testing.T) {
+	h := newHarness(t)
+	d := h.dependencies(h.lifetime, func() {})
+	d.Client = identity.ClaudeLocal
+	if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
+		t.Fatal("accepted local client with original Stop validation", err)
+	}
+	d.OriginalStop = nil
+	for _, id := range []identity.Client{"", "unknown"} {
+		d.Client = id
+		if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
+			t.Fatal("accepted invalid client", id, err)
+		}
+	}
+	requireCalls(t, h.calls.take())
 }
 
 func TestNewRefusesMissingDependencies(t *testing.T) {

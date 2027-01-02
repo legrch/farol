@@ -131,6 +131,28 @@ func TestAnObservationOnTheSocketIsConfirmedAfterTheAdmission(t *testing.T) {
 	requireCalls(t, c.calls.take(), "prepare 7 held=false", "admit first held=true", "disclose first participant held=true", "confirm 7 held=false")
 }
 
+func TestLocalSocketVerifiesWithoutConfirmingChatGPT(t *testing.T) {
+	v := &verifierDouble{}
+	h := newHarnessWith(t, func(d *Deps[parts]) {
+		localSession(d)
+		d.Verifier = v
+	})
+	v.calls, v.admission = h.calls, h.admission
+	d := h.dependencies(h.lifetime, func() {})
+	localSession(&d)
+	d.Verifier, d.Confirmations = v, v
+	if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
+		t.Fatal("accepted ChatGPT confirmation on a local socket", err)
+	}
+	c := &checkHarness{harness: h, verifier: v}
+	slot := c.slot()
+	h.calls.take()
+	if out, err := c.observe(slot); err != nil || out.State.Binding != c.binding {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, c.calls.take(), "admit first held=true", "disclose first participant held=true")
+}
+
 // The host's own observation says nothing of ChatGPT.
 func TestTheHostsObservationConfirmsNothing(t *testing.T) {
 	c := newCheckHarness(t)

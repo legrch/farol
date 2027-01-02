@@ -109,14 +109,14 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
 	frozen := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		h.l.With(func(held repo.LedgerHeld[*command.Attempt]) { held.State().Reserved = true })
+		h.l.With(func(held repo.LedgerHeld[*command.Attempt]) { held.State().Reserved = identity.ChatGPT })
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
 	}
 	_, err := For(New(h.d), h.slot, frozen).ForStart(confirmed).Start(context.Background(), named(h, "operation"))
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || !h.l.Records["operation"].Attempt.Process().Service || !h.l.Records["operation"].Settled {
 		t.Fatal("start entered after a visible freeze", err)
 	}
-	if ledger.StartBlocked(h.l.State) != true {
+	if ledger.StartBlocked(h.l.State, identity.ChatGPT) != true {
 		t.Fatal("reserved ledger does not block a start")
 	}
 }

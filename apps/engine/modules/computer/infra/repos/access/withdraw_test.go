@@ -133,7 +133,7 @@ func requireUnknownAtTheDesktop(t *testing.T, err error) {
 	}
 }
 
-// The revocation is committed once RevokeParticipant answers, so a failed
+// The revocation is committed once the rename is durable, so a failed
 // readback can only be unknown, and nothing withdraws a second time.
 func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testing.T) {
 	f := fixtureState(t)
@@ -142,8 +142,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	commits := 0
-	// The store gate never reads ctx again once it holds the committed bytes, so
-	// the cancel lands exactly between the revocation and the readback.
+	// Cancel during the last sync so the Store sees it on readback.
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.Withdraw(ctx)
 	requireUnknownAtTheDesktop(t, err)

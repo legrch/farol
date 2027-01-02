@@ -100,6 +100,10 @@ func (p *starting) WithApproval(_ context.Context, _ identity.Publication, inspe
 
 func (p *starting) HoldPublication(fn func() error) error { return fn() }
 
+func (p *starting) HoldWithdrawal(ctx context.Context, fn func(context.Context) error) error {
+	return fn(context.WithoutCancel(ctx))
+}
+
 func (p *starting) Identity() client.ConnectorIdentity {
 	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 }
@@ -167,13 +171,15 @@ func (p *starting) Close() {}
 
 type settledLedger struct{}
 
-func (settledLedger) RecoveryDisposition(context.Context, bool) (ledger.Disposition, error) {
+func (settledLedger) RecoveryDisposition(context.Context, repo.RecoveryDispositionParams) (ledger.Disposition, error) {
 	return ledger.SettledLedger, nil
 }
 
-func (settledLedger) ReserveRecovery(context.Context) (bool, error) { return true, nil }
+func (settledLedger) ReserveRecovery(context.Context, identity.Client) (bool, error) {
+	return true, nil
+}
 
-func (settledLedger) ReleaseRecovery() {}
+func (settledLedger) ReleaseRecovery(identity.Client) {}
 
 type startingTransport struct {
 	p       *starting
@@ -229,7 +235,8 @@ func started(t *testing.T) (*Capability, *starting) {
 	p := &starting{now: time.Unix(1900000000, 0)}
 	lifetime, cancel := context.WithCancel(context.Background())
 	var now clock.Clock = p
-	service, err := session.New(session.Deps[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	service, err := session.New(session.Deps[struct{}]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: now, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
 		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {

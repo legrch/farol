@@ -35,7 +35,7 @@ func (r *container) ending() *drain.Capability {
 		Once:        func(release func() error) error { return r.lifetime.Close(release) },
 		WithTimeout: context.WithTimeout,
 		Stopped: func(closed error) {
-			_ = desktoplifetime.Owned(computers.connector, func(c *Connector) error { c.Stopped(closed); return nil })()
+			_ = desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error { c.Stopped(closed); return nil })()
 		},
 		History:  drain.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
 		Lifetime: drain.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
@@ -78,10 +78,12 @@ func (r *container) ending() *drain.Capability {
 			Freeze: func(ctx context.Context) error { return computers.ingress.freezeForRetirement(ctx) },
 		},
 		Delivery:  drain.Delivery{Freeze: func(ctx context.Context) error { return computers.settingsDelivery.FreezeForRetirement(ctx) }},
-		Processes: drain.Processes{Drain: func(ctx context.Context) error { return computers.connector.Commands().DrainProcesses(ctx) }},
+		Processes: drain.Processes{Drain: func(ctx context.Context) error { return computers.shared.Commands().DrainProcesses(ctx) }},
 		Mutations: drain.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
 		Connector: drain.Connector{Shutdown: func(context.Context) error {
-			return desktoplifetime.Owned(computers.connector, (*Connector).Shutdown)()
+			return desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error {
+				return c.Close(computers.chatGPT)
+			})()
 		}},
 		Chat: drain.Chat{
 			Freeze: func(ctx context.Context) error {

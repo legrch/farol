@@ -10,8 +10,8 @@ import (
 // ObserveVerification discloses the current slot's binding under one catalogue
 // lease.
 //
-// An observation on the connector's own socket is ChatGPT calling Farol, so it
-// is recorded as confirmed. The host's own observation says nothing of ChatGPT.
+// Only an observation on ChatGPT's own socket confirms its call to Farol.
+// The trusted host and other clients disclose the binding without confirming.
 // The write takes the settings' locks, so it follows the admission, and it never
 // changes the answer.
 //

@@ -114,6 +114,10 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	return fn()
 }
 
+func (p *openPorts) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return p.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
+}
+
 func (p *openPorts) Identity() client.ConnectorIdentity { return p.identity }
 
 func (p *openPorts) Composition() client.ConnectorComposition { return p.composition }
@@ -274,9 +278,8 @@ type ledgerDouble struct {
 	p           *openPorts
 	disposition ledger.Disposition
 	err         error
-	// reserved is the reservation a recovery Open holds. A query from the other
-	// view is unavailable, as in ledger.Dispose.
-	reserved bool
+	// Only the client holding the reservation can check or release it.
+	reserved identity.Client
 	// onDisposition runs inside each unreserved disposition, before it answers,
 	// and onCheck inside each reserved one.
 	onDisposition func()
@@ -289,10 +292,10 @@ func (l *ledgerDouble) called() {
 	}
 }
 
-func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (ledger.Disposition, error) {
+func (l *ledgerDouble) RecoveryDisposition(_ context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
 	l.called()
 	closed := l.p.service.closed
-	if reserved {
+	if arg.Reserved {
 		l.p.checks++
 		l.p.step("check %d %s", l.p.checks, closed.binding.RuntimeID)
 		if err := l.p.checkErr[l.p.checks]; err != nil {
@@ -301,7 +304,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 		if l.onCheck != nil {
 			l.onCheck(l.p.checks)
 		}
-		if !l.reserved {
+		if l.reserved == "" || l.reserved != arg.Client {
 			return ledger.Unavailable, l.err
 		}
 		return ledger.SettledLedger, l.err
@@ -310,24 +313,27 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 	if l.onDisposition != nil {
 		l.onDisposition()
 	}
-	if l.reserved {
+	if l.reserved == arg.Client {
 		return ledger.Unavailable, l.err
 	}
 	return l.disposition, l.err
 }
 
-func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
+func (l *ledgerDouble) ReserveRecovery(_ context.Context, id identity.Client) (bool, error) {
 	l.called()
 	l.p.step("reserve %s", l.p.service.closed.binding.RuntimeID)
-	if l.p.reserveErr != nil || l.p.unreserved || l.reserved {
+	if l.p.reserveErr != nil || l.p.unreserved || l.reserved != "" {
 		return false, l.p.reserveErr
 	}
-	l.reserved = true
+	l.reserved = id
 	return true, nil
 }
 
-func (l *ledgerDouble) ReleaseRecovery() {
-	l.reserved = false
+func (l *ledgerDouble) ReleaseRecovery(id identity.Client) {
+	if l.reserved != id {
+		return
+	}
+	l.reserved = ""
 	l.p.calls.add("release recovery")
 }
 
@@ -360,6 +366,51 @@ func countOf(log []string, entry string) int {
 		}
 	}
 	return n
+}
+
+func TestOpenWithoutPolicyRefusesBeforeAnyEffect(t *testing.T) {
+	h := newHarnessWith(t, func(d *Deps[parts]) {
+		d.Policy = nil
+	})
+	out, err := h.service.Open(t.Context(), h.openCommand("denied"))
+	var unpublished *domain.UnpublishedError
+	if out != (connector.Opened{}) || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, h.calls.take())
+	if len(h.service.recentOpens) != 0 || h.service.current != nil {
+		t.Fatal("a missing policy spent an attempt or installed a slot")
+	}
+}
+
+func TestOpenBindsTheHostAndPolicyToTheSession(t *testing.T) {
+	original := newHarness(t)
+	local := newHarnessWith(t, func(d *Deps[parts]) {
+		localSession(d)
+		d.Policy = func(approval authority.Approval, _, _ bool) (authority.Policy, authority.Ownership) {
+			return connector.LaunchPolicy(approval, false, false)
+		}
+	})
+	for _, h := range []*harness{original, local} {
+		h.ports.composition.Write = true
+		if _, err := h.openWith(h.openCommand("open")); err != nil {
+			t.Fatal(err)
+		}
+		if h.service.current.Host() != h.ports.launch.Host {
+			t.Fatal("the slot and launch disagree")
+		}
+	}
+	first, second := original.ports.launch, local.ports.launch
+	want := first.Host
+	want.Client = identity.ClaudeLocal
+	if first.Host.Client != identity.ChatGPT || second.Host != want || !connector.ValidDigest(first.Host.ConnectionID()) ||
+		!connector.ValidDigest(second.Host.ConnectionID()) || first.Host.ConnectionID() == second.Host.ConnectionID() {
+		t.Fatal(first.Host, second.Host)
+	}
+	if first.Participant.MutationOwnership != authority.TaskOwnership || second.Participant.MutationOwnership != authority.NoOwnership ||
+		samePolicy(first.Admission.Policy, second.Admission.Policy) {
+		t.Fatal("the local session inherited write access")
+	}
 }
 
 // The exact Open order: claim, Settings join and refresh outside the gate,

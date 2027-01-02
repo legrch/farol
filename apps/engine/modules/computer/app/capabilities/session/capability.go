@@ -1,4 +1,4 @@
-// Package session owns the one connector slot of a backend lifetime: the
+// Package session owns one client's connector slot for a backend lifetime: the
 // current slot, the Open attempt window, the closed origin, the original Close
 // acknowledgement and the retained participant. It is their only writer, and
 // it owns the Open sequence and its renewal.
@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Root is the root-owned state the Capability calls at fixed points of Close
@@ -42,6 +43,10 @@ type Root[A any] interface {
 // remaining ports serve Open; Timers paces the slot's renewal and Journal
 // reads the retained participant's liveness.
 type Deps[A any] struct {
+	// Client is fixed for the slot's lifetime. A nil Policy refuses every Open.
+	Client identity.Client
+	Policy func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
+
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
 	Admission    capability.Admission
@@ -69,6 +74,8 @@ type Deps[A any] struct {
 
 // Capability is the only writer of the connector slot state.
 type Capability[A any] struct {
+	client        identity.Client
+	policy        func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 	lifetime      context.Context
 	cancel        context.CancelFunc
 	admission     capability.Admission
@@ -108,8 +115,12 @@ var _ capability.StartSessions = (*Capability[struct{}])(nil)
 // errDependencies reports a Capability constructed without a required port.
 var errDependencies = errors.New("session: missing dependency")
 
-// New returns the Capability over its ports.
+// New binds one slot to a valid client. Only ChatGPT can confirm a call
+// in Settings or validate an original Stop.
 func New[A any](d Deps[A]) (*Capability[A], error) {
+	if !d.Client.Valid() || (d.Client == identity.ClaudeLocal && (d.Confirmations != nil || d.OriginalStop != nil)) {
+		return nil, errDependencies
+	}
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
 		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, errDependencies
@@ -118,7 +129,8 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 	if d.Lifetime.Err() != nil {
 		return nil, d.Unavailable()
 	}
-	return &Capability[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
+	return &Capability[A]{client: d.Client, policy: d.Policy,
+		lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
 		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
 		verifier: d.Verifier, confirmations: d.Confirmations}, nil
@@ -200,21 +212,19 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 	if slot.transport != nil {
 		failures = append(failures, slot.transport.Close(ctx))
 	}
-	released := false
-	if slot.owner != nil {
-		switch {
-		case originalStopParent != "":
-			failures = append(failures, slot.owner.WithdrawOriginalStop(ctx, originalStopParent))
-		// Release only when every earlier close step acknowledged; otherwise
-		// the one durable revocation attempt below is kept, as before.
-		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
-			released = true
-		default:
-			failures = append(failures, slot.owner.Withdraw(ctx))
-		}
-	}
+	// Only a clean release keeps background commands alive for reconnect.
+	released := retain && originalStopParent == "" && slot.owner != nil && slot.participant != nil &&
+		errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil
 	if retain && !released && slot.participant != nil {
 		slot.participant.background.close()
+	}
+	if slot.owner != nil && !released {
+		failures = append(failures, s.gate.HoldWithdrawal(ctx, func(own context.Context) error {
+			if originalStopParent != "" {
+				return slot.owner.WithdrawOriginalStop(own, originalStopParent)
+			}
+			return slot.owner.Withdraw(own)
+		}))
 	}
 	slot.closeErr = errors.Join(failures...)
 	if slot.closeErr == nil {
@@ -237,9 +247,9 @@ func (s *Capability[A]) install(spec slotSpec[A]) *Slot[A] {
 
 // IdentityOf is the connector identity of the root's publication identity and
 // the build, both read when called.
-func IdentityOf(buildID func() string, identity func() authority.PublicationIdentity) func() client.ConnectorIdentity {
+func IdentityOf(buildID func() string, publication func() authority.PublicationIdentity) func() client.ConnectorIdentity {
 	return func() client.ConnectorIdentity {
-		root := identity()
+		root := publication()
 		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
 			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
 	}

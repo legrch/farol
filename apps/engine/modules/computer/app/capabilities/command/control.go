@@ -38,7 +38,7 @@ func (r *Capability) Control(operation, handle string, slot capability.Slot) (ca
 		switch {
 		case attempt == nil || attempt.execution.Origin.Host.Client != host.Client:
 			err = refuse("PROCESS_UNAVAILABLE")
-		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || !attempt.hasService():
+		case ledger.StartBlocked(*held.State(), attempt.Client()) || entry.Missing || entry.Phase == ledger.Pending || !attempt.hasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Only Full supports a later slot of the same trusted client.
 		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != host):
