@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"go/parser"
@@ -38,6 +39,15 @@ func run(root string, write bool, out io.Writer) error {
 			switch entry.Name() {
 			case "gen", "_output", "node_modules", "testdata", ".git":
 				return filepath.SkipDir
+			}
+			// Another checkout inside this one has its own owner. Git never tracks
+			// an entry of this name, so no source of this repository hides behind it.
+			if path != root {
+				if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+					return filepath.SkipDir
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
 			}
 			return nil
 		}

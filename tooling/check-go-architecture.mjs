@@ -718,7 +718,7 @@ function repositoryValueReports(file, tokens, report) {
   }
 }
 
-// ADR-0002: a type of the domain that New or Rehydrate of its file makes is the
+// ADR-0002: a type of the domain that New, Rehydrate or Restore of its file makes is the
 // entity of the package. Its fields are private, so it changes only by its own
 // methods. A NewRecord or another named one may make a row, which stays open.
 function entityReports(file, tokens, report) {
@@ -3795,9 +3795,13 @@ function importReports(root, childWorktrees, report) {
       uses.set(name, (uses.get(name) ?? 0) + 1);
     for (const each of imported) {
       const name = names.get(first.get(each.specifier));
-      // Two collisions of one file ask for the same name: its author chooses.
-      if (uses.get(name) > 1) continue;
-      if (each.found !== name)
+      if (uses.get(name) > 1)
+        report(
+          "GO_IMPORT_NAME",
+          file,
+          `imports ${each.specifier} as ${each.found}; another import has the name ${name} too: split the file`,
+        );
+      else if (each.found !== name)
         report(
           "GO_IMPORT_NAME",
           file,

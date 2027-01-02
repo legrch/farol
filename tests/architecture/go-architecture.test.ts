@@ -5753,17 +5753,26 @@ describe("ADR-0002 names of imported packages", () => {
         ["computer/domain/journal"],
       ],
     ],
-    [
-      "two collisions that would both produce taskrepoport",
-      [
-        ["task/app/ports/repo", "storage"],
-        ["chat/app/ports/repo", "chatrepoport"],
-        ["task/domain/taskrepoport"],
-      ],
-    ],
     ["a blank import", [["task/domain/task", "_"]]],
   ])("admits %s", (_name, lines) => {
     expect(names(...lines)).toEqual([]);
+  });
+
+  it("asks to split a file whose prefixed names still collide", () => {
+    const twice = (path: string, found: string) =>
+      expect.stringMatching(
+        new RegExp(`${path} as ${found}; .* taskrepoport too: split the file$`),
+      );
+    expect(
+      names(
+        ["task/app/ports/repo", "storage"],
+        ["chat/app/ports/repo", "chatrepoport"],
+        ["task/domain/taskrepoport"],
+      ),
+    ).toEqual([
+      twice("task/app/ports/repo", "storage"),
+      twice("task/domain/taskrepoport", "taskrepoport"),
+    ]);
   });
 
   it("requires a module prefix on both sides of a role collision", () => {

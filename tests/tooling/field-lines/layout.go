@@ -34,6 +34,19 @@ func (s source) layout(edits []edit) ([]byte, error) {
 	return s.data, nil
 }
 
+// comments are those between two positions.
+func (s source) comments(from, to token.Pos) []*ast.Comment {
+	var found []*ast.Comment
+	for _, group := range s.file.Comments {
+		for _, c := range group.List {
+			if c.Pos() >= from && c.End() <= to {
+				found = append(found, c)
+			}
+		}
+	}
+	return found
+}
+
 func (s source) changes(report func(token.Pos, string)) []edit {
 	file := s.set.File(s.file.Pos())
 	var edits []edit
@@ -47,7 +60,14 @@ func (s source) changes(report func(token.Pos, string)) []edit {
 		rest := string(s.data[file.Offset(f.Names[len(f.Names)-1].End()):file.Offset(f.End())])
 		for i, name := range f.Names[:len(f.Names)-1] {
 			from, to := file.Offset(name.End()), file.Offset(f.Names[i+1].Pos())
-			edits = append(edits, edit{from, to, rest + "\n"})
+			text := rest
+			for _, c := range s.comments(name.End(), f.Names[i+1].Pos()) {
+				text += " " + c.Text
+				if strings.HasPrefix(c.Text, "//") {
+					text += "\n"
+				}
+			}
+			edits = append(edits, edit{from, to, strings.TrimSuffix(text, "\n") + "\n"})
 		}
 	}
 	fields := func(list *ast.FieldList, what string) {
@@ -78,6 +98,7 @@ func (s source) changes(report func(token.Pos, string)) []edit {
 		return utf8.RuneCount(line) <= 120
 	}
 	rows := map[ast.Expr]bool{}
+	copied := map[*ast.Field]bool{}
 	ast.Inspect(s.file, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.StructType:
@@ -85,10 +106,11 @@ func (s source) changes(report func(token.Pos, string)) []edit {
 			for _, f := range v.Fields.List {
 				if len(f.Names) > 1 {
 					split(f)
+					copied[f] = true
 				}
 			}
 		case *ast.Field:
-			if len(v.Names) > 1 {
+			if copied[v] {
 				return false
 			}
 		case *ast.InterfaceType:
@@ -129,18 +151,8 @@ func (s source) changes(report func(token.Pos, string)) []edit {
 			if file.Line(previous) == file.Line(v.Rbrace) {
 				// Ignore commas in comments when looking for a trailing comma.
 				tail := s.data[file.Offset(previous):file.Offset(v.Rbrace)]
-				for _, group := range s.file.Comments {
-					if group.End() <= previous {
-						continue
-					}
-					if group.Pos() >= v.Rbrace {
-						break
-					}
-					for _, c := range group.List {
-						if c.Pos() > previous && c.End() <= v.Rbrace {
-							tail = bytes.Replace(tail, []byte(c.Text), nil, 1)
-						}
-					}
+				for _, c := range s.comments(previous, v.Rbrace) {
+					tail = bytes.Replace(tail, []byte(c.Text), nil, 1)
 				}
 				if !bytes.ContainsRune(tail, ',') {
 					at := file.Offset(previous)

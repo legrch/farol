@@ -134,6 +134,69 @@ type signals struct {
 	}
 }
 
+func TestCommentsBetweenSharedNames(t *testing.T) {
+	const src = `package demo
+
+type pair struct {
+ First, /* retain for compatibility */ Second int
+ Third, // kept beside the third
+ // and one above the fourth
+ Fourth string
+}
+`
+	root := fixture(t, map[string]string{"x.go": src})
+	repair(t, root)
+	got := read(t, root, "x.go")
+	for _, want := range []string{"First  int /* retain for compatibility */\n", "Third  string // kept beside the third\n", "// and one above the fourth\n", "Fourth string\n"} {
+		if strings.Count(got, want) != 1 {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestAnonymousTypesOfSharedParameters(t *testing.T) {
+	const src = `package demo
+
+func take(a, b struct{ First, Second int }) {}
+func give() (a, b struct{ Third, Fourth int }) { return }
+`
+	root := fixture(t, map[string]string{"x.go": src})
+	if err := run(root, false, io.Discard); err == nil {
+		t.Fatal("check passed types inside shared parameters")
+	}
+	repair(t, root)
+	got := read(t, root, "x.go")
+	for _, want := range []string{"a, b struct", "First  int\n", "Second int\n", "Third  int\n", "Fourth int\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestAnotherCheckoutIsNotOurs(t *testing.T) {
+	const src = "package demo\n\ntype pair struct{ First, Second int }\n"
+	root := fixture(t, map[string]string{
+		".git":                   "gitdir: elsewhere",
+		"own/x.go":               src,
+		"trees/child/.git":       "gitdir: elsewhere",
+		"trees/child/deep/x.go":  src,
+		"trees/clone/.git/HEAD":  "ref",
+		"trees/clone/deep/x.go":  src,
+		"trees/ordinary/deep.go": src,
+	})
+	repair(t, root)
+	for _, name := range []string{"trees/child/deep/x.go", "trees/clone/deep/x.go"} {
+		if read(t, root, name) != src {
+			t.Errorf("%s was rewritten", name)
+		}
+	}
+	for _, name := range []string{"own/x.go", "trees/ordinary/deep.go"} {
+		if read(t, root, name) == src {
+			t.Errorf("%s was left", name)
+		}
+	}
+}
+
 func TestRepository(t *testing.T) {
 	var out bytes.Buffer
 	if err := run("../../..", false, &out); err != nil {
