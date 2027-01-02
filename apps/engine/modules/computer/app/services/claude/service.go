@@ -17,6 +17,7 @@ import (
 type Deps struct {
 	Publication capabilityport.Acknowledged
 	Settings    capabilityport.LocalSettings
+	Projection  capabilityport.ClaudeChanges
 	View        capabilityport.OwnerApprovals
 	Session     capabilityport.StartSession
 	Lifecycle   capabilityport.StartLifecycle

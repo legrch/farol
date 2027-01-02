@@ -110,9 +110,9 @@ type Capability struct {
 	codec    clientport.PublicationCodec
 	identity capabilityport.PublicationIdentity
 	clock    clientport.RootClock
-	timers   clientport.Timers
 	ids      clientport.IDs
 	native   capabilityport.NativeSupport
+	waits    waits
 
 	changed    chan struct{}
 	activation publication.Fence // guarded by fence
@@ -141,9 +141,12 @@ func New(d Deps) (*Capability, error) {
 		codec:      d.Codec,
 		identity:   d.Identity,
 		clock:      d.Clock,
-		timers:     d.Timers,
 		ids:        d.IDs,
 		native:     d.Native,
+		waits: waits{
+			clock:  d.Clock,
+			timers: d.Timers,
+		},
 	}
 	claims, err := d.Claims.BuildClaims(capabilityport.ClaimsParams{
 		State: d.State,

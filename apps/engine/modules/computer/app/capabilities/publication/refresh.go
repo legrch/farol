@@ -37,7 +37,7 @@ func (s *Capability) Refresh(ctx context.Context) error {
 
 func (s *Capability) refreshOnce(ctx context.Context, cmd refreshCommand, scope *Renewal) (*refreshResult, error) {
 	if cmd.Bound > 0 && ctx != nil {
-		bounded, stop := s.bound(ctx, cmd.Bound)
+		bounded, stop := s.waits.bound(ctx, cmd.Bound)
 		defer stop()
 		ctx = bounded
 	}
@@ -71,14 +71,14 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return workspace.Unavailable()
 	}
 	started = true
-	if !s.enter(ctx, s.effects, poll) {
+	if !s.waits.enter(ctx, s.effects, poll) {
 		return workspace.Unavailable()
 	}
 	defer s.effects.Unlock()
 	if s.retiring || ctx.Err() != nil {
 		return workspace.Unavailable()
 	}
-	if !s.enter(ctx, s.projection, poll) {
+	if !s.waits.enter(ctx, s.projection, poll) {
 		return workspace.Unavailable()
 	}
 	defer s.projection.Unlock()
@@ -208,7 +208,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// The Store acknowledged this one effect. Read it back independently of
 	// caller and connector cancellation. A withdrawal past the gate wait
 	// can advance the revision again without changing the renewed approval.
-	readback, stop := s.bound(context.WithoutCancel(ctx), readbackBound)
+	readback, stop := s.waits.bound(context.WithoutCancel(ctx), readbackBound)
 	defer stop()
 	err = s.store.WithOwnerApproval(readback, func(status repoport.ApprovalStatus, current *authority.Approval) error {
 		s.fence.Lock()

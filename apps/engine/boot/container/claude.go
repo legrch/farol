@@ -32,7 +32,7 @@ func (r *container) startLocal(directory string) error {
 	}
 	view := grantcap.NewView(complete(grantcap.ViewDeps{
 		Store:      accessrepo.NewPublication(func() accessrepo.Held { return owners.store }),
-		Projection: owners.settings,
+		Projection: owners.projection,
 	}))
 	root := lifecyclerepo.LocalRoot(directory)
 	session := bridgecap.New(complete(bridgecap.Deps{
@@ -48,6 +48,7 @@ func (r *container) startLocal(directory string) error {
 	}))
 	owners.claude = claudesvc.New(complete(claudesvc.Deps{
 		Settings:    owners.settings,
+		Projection:  owners.projection,
 		Publication: owners.ingress.root,
 		View:        view,
 		Session:     session,

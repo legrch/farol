@@ -2,9 +2,11 @@ package container
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	claudecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claude"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
@@ -40,7 +42,7 @@ import (
 	"github.com/legrch/farol/pkg/socket"
 )
 
-// lateSettings connects both slots to the writer after the log is ready.
+// lateSettings connects the ChatGPT slot to the writer after the log is ready.
 type lateSettings struct {
 	*settingscap.Capability
 }
@@ -53,6 +55,7 @@ type computerOwners struct {
 	chatGPT                  *Connector
 	local                    *Connector
 	claude                   *claudesvc.Service
+	projection               *claudecap.Capability // what the local Claude may do
 	slotSettings             lateSettings
 	mutations                *ownercap.Capability
 	settingsDelivery         *deliverycap.Capability
@@ -189,7 +192,14 @@ func (a *computerArea) connector() (*Connector, error) {
 			_ = shared.Close(nil)
 			return nil, err
 		}
-		// The empty writer has no published choice while Settings starts.
+		// Nothing is published for a local Claude until Settings refreshes it.
+		owners.projection = claudecap.New(complete(claudecap.Deps{
+			Owner:   a.launch.OwnerID,
+			BuildID: a.buildID,
+			Store:   heldStore(owners.ingress.held),
+			Pointer: &atomic.Pointer[claudecap.Choices]{},
+		}))
+		// The empty writer stands for the confirmations while Settings starts.
 		owners.slotSettings.Capability = &settingscap.Capability{}
 		deps := SlotDeps(identity.ChatGPT, journal, nil, &owners.slotSettings, owners.store, owners.store, dial)
 		link, err := NewConnectorSlot(shared, deps)
@@ -197,7 +207,7 @@ func (a *computerArea) connector() (*Connector, error) {
 			_ = shared.Close(nil)
 			return nil, err
 		}
-		owners.local, err = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence), grants, &owners.slotSettings, owners.store)
+		owners.local, err = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence), grants, owners.projection, owners.store)
 		if err != nil {
 			_ = shared.Close(link)
 			return nil, err

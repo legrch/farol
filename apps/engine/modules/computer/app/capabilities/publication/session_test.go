@@ -292,7 +292,7 @@ func (w waitingWrite) UpdateApproval(ctx context.Context, params repoport.Approv
 func TestLocalWithdrawalWaitsForPublicationWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h, prepare := publishable(t)
-		h.svc.timers = systemclock.System{}
+		h.svc.waits.timers = systemclock.System{}
 		h.svc.effects = make(queuedEffects, 1)
 		store := waitingWrite{
 			harness: h,

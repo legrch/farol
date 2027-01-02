@@ -37,7 +37,7 @@ func (s *Service) follow(ctx context.Context) error {
 			return nil
 		default:
 		}
-		changed := s.deps.Settings.Changed()
+		changed := s.deps.Projection.Changed()
 		published := s.deps.Publication.Changed()
 		if err := s.reconcile(ctx); err != nil {
 			return err

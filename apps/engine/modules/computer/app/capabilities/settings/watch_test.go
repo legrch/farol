@@ -5,15 +5,17 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func TestWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := New(Deps{
+		s := New(settingsfixture.Complete(Deps{
 			Documents: &world{},
 			History:   &world{},
 			IDs:       freshIDs(func() string { return "" }),
-		})
+		}))
 		first := s.Watch(t.Context(), 0)
 		if first.Sequence != 1 || first.Error != codeReadFailed {
 			t.Fatalf("first: %+v", first)

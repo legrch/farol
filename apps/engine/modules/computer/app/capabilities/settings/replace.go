@@ -85,7 +85,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		s.pauseClaude(ctx, candidate)
+		s.pause(ctx, candidate)
 		var publisher peerport.DocumentPublisher
 		defer func() { s.owe(ctx, publisher, before, candidate) }()
 		if changed && s.authority != nil {

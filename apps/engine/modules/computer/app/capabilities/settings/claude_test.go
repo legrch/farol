@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	claudecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claude"
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -88,6 +89,20 @@ func withClaude(t *testing.T, commands authority.Commands) *document.Object {
 	return d
 }
 
+// claudeOver is the projection the writer under test drives.
+func claudeOver(store capabilityport.OwnerApprovals) *claudecap.Capability {
+	return claudecap.New(claudecap.Deps{
+		Owner:   "owner",
+		BuildID: strings.Repeat("c", 64),
+		Store:   store,
+		Pointer: &atomic.Pointer[claudecap.Choices]{},
+	})
+}
+
+func projection(s *Capability) *claudecap.Capability {
+	return s.deps.Claude.(*claudecap.Capability)
+}
+
 func startClaude(t *testing.T, d *document.Object, store capabilityport.OwnerApprovals) (*Capability, *world) {
 	t.Helper()
 	w := &world{
@@ -99,7 +114,7 @@ func startClaude(t *testing.T, d *document.Object, store capabilityport.OwnerApp
 		Documents: w,
 		History:   w,
 		BuildID:   strings.Repeat("c", 64),
-		Claude:    NewClaude("owner", store, &atomic.Pointer[Choices]{}),
+		Claude:    claudeOver(store),
 	}))
 	outcome(t, s.Initialize(t.Context(), false), Done, "")
 	return s, w
@@ -107,7 +122,7 @@ func startClaude(t *testing.T, d *document.Object, store capabilityport.OwnerApp
 
 func expectClaude(t *testing.T, s *Capability, want authority.Commands) {
 	t.Helper()
-	got := s.Project(rawComputer())
+	got := projection(s).Project(rawComputer())
 	if want == "" {
 		if got != nil {
 			t.Fatalf("unexpected approval %v", got)
@@ -223,22 +238,19 @@ func TestClaudeStore(t *testing.T) {
 }
 
 func TestClaudeStartAndWithdrawal(t *testing.T) {
-	for _, name := range []string{"cut", "quiesce", "lost", "retire", "off", "absent", "missing Store", "failed Store"} {
+	for _, name := range []string{"cut", "quiesce", "lost", "retire", "off", "absent", "failed Store"} {
 		t.Run(name, func(t *testing.T) {
 			d := withClaude(t, authority.WorkspaceCommands)
 			gate := &approvalGate{}
-			var store capabilityport.OwnerApprovals = gate
 			switch name {
 			case "absent":
 				d = verified(t)
 			case "off":
 				d = d.With("connectors.claude.enabled", false)
-			case "missing Store":
-				store = nil
 			case "failed Store":
 				gate.fail = true
 			}
-			s, _ := startClaude(t, d, store)
+			s, _ := startClaude(t, d, gate)
 			switch name {
 			case "cut", "quiesce", "lost", "retire":
 				expectClaude(t, s, authority.WorkspaceCommands)
@@ -409,7 +421,7 @@ func TestClaudeStoreCallback(t *testing.T) {
 	}
 	view := grantcap.NewView(grantcap.ViewDeps{
 		Store:      store,
-		Projection: s,
+		Projection: projection(s),
 	})
 	bridge := &delayedClaude{
 		ready:  make(chan struct{}),
@@ -417,6 +429,7 @@ func TestClaudeStoreCallback(t *testing.T) {
 	}
 	service := claudesvc.New(claudesvc.Deps{
 		Settings:    s,
+		Projection:  projection(s),
 		View:        view,
 		Publication: bridge,
 		Lifecycle:   bridge,
@@ -510,22 +523,6 @@ func TestClaudeStoreCallback(t *testing.T) {
 	}
 }
 
-func TestClaudeIdentity(t *testing.T) {
-	s, _ := startClaude(t, withClaude(t, authority.WorkspaceCommands), &approvalGate{})
-	expectClaude(t, s, authority.WorkspaceCommands)
-	owner := rawComputer()
-	computer := rawComputer()
-	generation := rawComputer()
-	owner.OwnerID = "another"
-	computer.ComputerID = folderID
-	generation.Generation++
-	for _, raw := range []authority.Approval{owner, computer, generation} {
-		if got := s.Project(raw); got != nil {
-			t.Fatalf("accepted another identity %+v", raw)
-		}
-	}
-}
-
 func TestClaudeConditionalWrite(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		before := withClaude(t, authority.WorkspaceCommands).With("computer.commands", string(authority.FullCommands))
@@ -553,7 +550,7 @@ func TestClaudeConditionalWrite(t *testing.T) {
 		seen := false
 		w.on["saved"] = func() {
 			seen = true
-			if s.Project(rawComputer()) != nil {
+			if projection(s).Project(rawComputer()) != nil {
 				t.Error("the reader still sees shell access during the write")
 			}
 		}
@@ -576,7 +573,7 @@ func TestClaudeConditionalWrite(t *testing.T) {
 			t.Fatal("the raw approval changed")
 		}
 		if !refused {
-			projected := s.Project(store.raw)
+			projected := projection(s).Project(store.raw)
 			if projected == nil || len(projected.Workspaces) != 1 || slices.Contains(projected.Capabilities, authority.Shell) || projected.Commands != authority.NoCommands {
 				t.Fatal("expected files alone", projected)
 			}
@@ -613,8 +610,43 @@ func TestClaudeAfterHostFloor(t *testing.T) {
 		t.Fatal(got.Status, s.floor)
 	}
 	expectClaude(t, s, authority.WorkspaceCommands)
-	if !s.choices(s.Current(t.Context())).same(s.deps.Claude.value.Load()) {
+	// A pause for the choices that are published already withdraws nothing.
+	changed := projection(s).Changed()
+	projection(s).Pause(t.Context(), s.Current(t.Context()))
+	select {
+	case <-changed:
 		t.Fatal("the projection differs from the floored document")
+	default:
+	}
+	expectClaude(t, s, authority.WorkspaceCommands)
+}
+
+func TestWithdrawChoiceOnStop(t *testing.T) {
+	s, _ := startClaude(t, withClaude(t, authority.WorkspaceCommands), &approvalGate{})
+	changed := projection(s).Changed()
+	if err := s.StopOwnWork(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-changed:
+	default:
+		t.Fatal("no withdrawal signal")
+	}
+	expectClaude(t, s, "")
+	if changed == projection(s).Changed() {
+		t.Fatal("the subscription was reused")
+	}
+}
+
+func TestPublicationWithoutAChoiceEditKeepsSubscription(t *testing.T) {
+	s, w := startClaude(t, verified(t), &approvalGate{})
+	if !s.Attach(w) {
+		t.Fatal("not bound")
+	}
+	before := projection(s).Changed()
+	result := s.Publish(t.Context(), Left{})
+	if result.Status != Done || before != projection(s).Changed() {
+		t.Fatal("publication changed the Settings subscription", result.Status)
 	}
 }
 
@@ -684,7 +716,7 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 		Reservation: booking{settled: (&holds{}).Hold},
 		Deadlines:   systemclock.System{},
 		BuildID:     strings.Repeat("c", 64),
-		Claude:      NewClaude("owner", store, &atomic.Pointer[Choices]{}),
+		Claude:      claudeOver(store),
 	}
 	s := New(settingsfixture.Complete(deps))
 	outcome(t, s.Initialize(t.Context(), false), Done, "")
@@ -693,7 +725,7 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 	}
 	view := grantcap.NewView(grantcap.ViewDeps{
 		Store:      store,
-		Projection: s,
+		Projection: projection(s),
 	})
 	bridge := &delayedClaude{
 		view:   view,
@@ -702,6 +734,7 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 	}
 	service := claudesvc.New(claudesvc.Deps{
 		Settings:    s,
+		Projection:  projection(s),
 		View:        view,
 		Publication: bridge,
 		Lifecycle:   bridge,
@@ -787,7 +820,7 @@ func TestClaudeSavedOffAfterFailedStart(t *testing.T) {
 		if state().Code != claude.CodeStartFailed {
 			t.Fatal(state())
 		}
-		paused := s.Changed()
+		paused := projection(s).Changed()
 		w.on["saved"] = func() {
 			synctest.Wait()
 			select {

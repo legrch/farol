@@ -31,10 +31,25 @@ type Acknowledged interface {
 	Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error)
 }
 
-// LocalSettings is the saved choice. Changed is closed at the next change, so a
-// reader takes it before it reads Current.
-type LocalSettings interface {
+// ClaudeProjection is what the writer of the settings tells the publisher of what
+// a local Claude may do. The writer calls Pause and Refresh inside its turn.
+type ClaudeProjection interface {
+	// Pause withdraws the projection that candidate would change.
+	Pause(ctx context.Context, candidate *document.Object)
+	// Refresh publishes the projection of the adopted document, nil where none is.
+	Refresh(ctx context.Context, held *document.Object)
+	// Retire withdraws the projection for good. It needs no turn.
+	Retire()
+}
+
+// ClaudeChanges tells of the next change of that projection or of the saved
+// choice behind it. A reader takes Changed before it reads the choice.
+type ClaudeChanges interface {
 	Changed() <-chan struct{}
+}
+
+// LocalSettings is the saved choice.
+type LocalSettings interface {
 	Current(context.Context) *document.Object
 }
 

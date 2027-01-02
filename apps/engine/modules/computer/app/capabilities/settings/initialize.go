@@ -17,7 +17,7 @@ import (
 func (s *Capability) Initialize(ctx context.Context, fresh bool) Outcome {
 	defer s.enter(context.WithoutCancel(ctx))()
 	out := s.initialize(ctx, fresh)
-	s.claudeReady = true
+	s.settled = true
 	return out
 }
 

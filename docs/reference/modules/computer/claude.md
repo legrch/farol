@@ -27,7 +27,8 @@ The raw approval in the access store is never changed for Claude. The tools that
 Claude is shown and the methods its socket serves both come from the derived
 rights, so a tool called by name is refused like one that is not listed.
 
-Settings pauses Claude access before it saves or adopts a document that
+`app/capabilities/claude` holds the saved choice and evidence that narrow those
+reads. Settings pauses Claude access before it saves or adopts a document that
 changes these rights. A start waits for the saved choice and the matching
 approval. Turning access off also clears a failed start on the page.
 

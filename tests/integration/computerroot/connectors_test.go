@@ -8,14 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	claudecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claude"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -43,7 +44,7 @@ func TestLocalConnectorRefusesBeforePublication(t *testing.T) {
 		Store:     accessrepo.NewPublication(func() accessrepo.Held { return in.store }),
 		ProfileID: "profile",
 		Clock:     in.clock,
-	}, &settingscap.Capability{}, holding.Restriction(in.store))
+	}, claudecap.New(claudecap.Deps{Pointer: &atomic.Pointer[claudecap.Choices]{}}), holding.Restriction(in.store))
 	if err != nil {
 		t.Fatal(err)
 	}

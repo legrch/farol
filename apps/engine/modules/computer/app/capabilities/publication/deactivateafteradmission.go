@@ -23,9 +23,9 @@ func (s *Capability) DeactivateAfterAdmission(ctx context.Context, operation str
 	active := s.activation.Active
 	s.fence.Unlock()
 	if !active {
-		limited, stop := s.bound(ctx, admissionLimit)
+		limited, stop := s.waits.bound(ctx, admissionLimit)
 		defer stop()
-		if s.enter(limited, s.effects, true) {
+		if s.waits.enter(limited, s.effects, true) {
 			defer s.effects.Unlock()
 		}
 	}
