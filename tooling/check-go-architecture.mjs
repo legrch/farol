@@ -4112,7 +4112,7 @@ function hiddenReports(file, tokens, imported, report) {
 }
 
 // Both rules of import names, over every Go file of the repository, tests too.
-function importReports(root, childWorktrees, report) {
+function importReports(root, childWorktrees, report, add) {
   const files = [];
   const walk = (relative) => {
     for (const entry of fs
@@ -4219,7 +4219,34 @@ function importReports(root, childWorktrees, report) {
         );
     }
     hiddenReports(file, parsed.tokens, known, report);
+    domainAliasReports(file, parsed.dependencies, localClause, add);
   }
+}
+
+const domainPath = /\/domain(?:\/|$)/u;
+
+// A package of a domain goes by its own name, in tests too: only a second
+// import of that name makes room for an alias. A blank import gives no name.
+function domainAliasReports(file, dependencies, localClause, add) {
+  const named = dependencies
+    .filter(({ alias }) => alias !== "_")
+    .map((each) => ({
+      ...each,
+      name: localClause(each.specifier) ?? each.specifier.split("/").at(-1),
+    }));
+  for (const { specifier, alias, aliased, name } of named)
+    if (
+      aliased &&
+      domainPath.test(specifier) &&
+      !named.some(
+        (other) => other.name === name && other.specifier !== specifier,
+      )
+    )
+      add(
+        "GO_DOMAIN_ALIAS",
+        file,
+        `imports ${specifier} with the alias ${alias}`,
+      );
 }
 
 // The engine has one root. Its folders stand nowhere else, whatever file they
@@ -4749,7 +4776,7 @@ export function checkGoArchitecture(root, options = {}) {
   portValueReports(sources, report);
   inboundValueReports(sources, report);
   roleReports(sources, report);
-  importReports(root, childWorktrees, report);
+  importReports(root, childWorktrees, report, add);
   const notes = [];
   const named = declaredTypes(parsedFiles);
   for (const file of parsedFiles)

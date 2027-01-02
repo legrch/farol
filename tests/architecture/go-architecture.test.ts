@@ -109,6 +109,30 @@ describe("the executable root Go architecture boundary", () => {
       "GO_UNCLASSIFIED",
     );
   });
+  it("admits an alias for a domain package only beside another of its name", () => {
+    const domain = "apps/engine/modules/chat/domain";
+    const other = "apps/engine/modules/task/domain";
+    const user = "apps/engine/modules/chat/app/services/turn/turn_test.go";
+    const packages = {
+      [`${domain}/errors.go`]: "package domain\n",
+      [`${other}/errors.go`]: "package domain\n",
+    };
+    const importing = (...lines: string[]) =>
+      check({
+        ...packages,
+        [user]: `package turn\nimport (\n${lines.join("\n")}\n)\n`,
+      }).report.violations.filter(({ code }) => code === "GO_DOMAIN_ALIAS");
+    expect(importing(`chatdomain "${prefix}${domain}"`)).toEqual([
+      expect.objectContaining({ file: user }),
+    ]);
+    expect(
+      importing(
+        `chatdomain "${prefix}${domain}"`,
+        `taskdomain "${prefix}${other}"`,
+      ),
+    ).toEqual([]);
+    expect(importing(`"${prefix}${domain}"`)).toEqual([]);
+  });
   it("keeps the packaged app to the standard library and its own composition root", () => {
     const launcher = "apps/engine/cmd/launcher";
     expect(
