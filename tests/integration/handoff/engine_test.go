@@ -55,7 +55,7 @@ var switched = []struct {
 	instead string
 }{
 	{"apps/engine/modules/task/domain/task/handoff.go", "package task\n", "package task\n\nimport \"os\"\n"},
-	{"apps/engine/modules/task/domain/task/handoff.go", "return HandoffRights{See: true, Create: true, Control: true}",
+	{"apps/engine/modules/task/domain/task/handoff.go", "return HandoffRights{\n\t\tSee:     true,\n\t\tCreate:  true,\n\t\tControl: true,\n\t}",
 		`return HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
 	// The journeys never find a Codex installed on the machine they run on: the one
 	// place is that of the server that the stand-in Codex keeps in its own home.

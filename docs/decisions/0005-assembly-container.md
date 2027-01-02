@@ -63,8 +63,9 @@ boot/server.go               the pipe server of serve
 boot/container/container.go  what every module shares, and required parts
 boot/container/chat.go       Chat's owners and constructors
 boot/container/computer.go   Computer's owners and constructors
+boot/container/<module>ingress.go  the calls that one serve of Chat or Computer opens
 boot/container/task.go       Task's owners and constructors
-boot/container/<subject>.go  authority, connector, conversation, operations, profile, settings, workspace
+boot/container/<subject>.go  authority, connector, connectorcalls, conversation, operations, profile, settings, workspace
 boot/container/shared.go     shared components and bindings
 boot/container/serve.go      the serve root: start order
 boot/container/close.go      names the owners; Chat's drain capability owns the order

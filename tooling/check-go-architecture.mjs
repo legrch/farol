@@ -305,7 +305,7 @@ const migrationCodes = [
   "GO_ONE_LINE",
   // ADR-0002: infra of a module is the mirror of app/ports.
   "GO_INFRA_SHAPE",
-  // ADR-0002: an imported package of a module has its plain name.
+  // ADR-0002: an imported package of a module has its name and its role.
   "GO_IMPORT_NAME",
   "GO_IMPORT_HIDDEN",
 ];
@@ -363,10 +363,13 @@ const bootFiles = new Set(["app", "commands", "server"]);
 const containerFiles = new Set([
   "authority",
   "chat",
+  "chatingress",
   "close",
   "commands",
   "computer",
+  "computeringress",
   "connector",
+  "connectorcalls",
   "container",
   "conversation",
   "operations",
@@ -379,8 +382,8 @@ const containerFiles = new Set([
 ]);
 // Fixtures construct these owners. Only their concrete wiring structs are public.
 const serveOwners = new Map([
-  ["boot/container/chat.go", ["ChatIngress"]],
-  ["boot/container/computer.go", ["ComputerIngress"]],
+  ["boot/container/chatingress.go", ["ChatIngress"]],
+  ["boot/container/computeringress.go", ["ComputerIngress"]],
   ["boot/container/connector.go", ["Connector", "ConnectorParts"]],
 ]);
 const bootLineBudget = 400;
@@ -3587,82 +3590,49 @@ const infraFolder = (held, below) => {
 const infraShape =
   "infra holds only clients/<name>, peers/<name> and repos/<name>";
 
-// ADR-0002: an imported package of a module has its plain name. Only when two
-// packages of one file share a name does the one further from the domain yield
-// and add its layer. The layers go from the heart of a module outwards.
-const importLayers = [
-  ["domain", ""],
+// ADR-0002: an imported package of a module is called by its own name and the
+// role of the folder it lies in, always and not only in a collision. A package
+// of the domain has no role and keeps its plain name.
+const importRoles = new Map([
   ["app/services", "svc"],
   ["app/capabilities", "cap"],
   ["app/ports", "port"],
   ["inbound/rpc", "rpc"],
   ["inbound/cli", "cli"],
-  ["inbound/peers", "api"],
+  ["inbound/jobs", "job"],
+  ["inbound/peers", "peer"],
   ["infra/repos", "repo"],
   ["infra/clients", "client"],
   ["infra/peers", "peer"],
-];
-// A package from outside the modules yields to the layers up to this one,
-// app/services, and keeps its name before the others.
-const lastApplicationLayer = 1;
-const portsFolder = "app/ports";
+]);
 const importedModules = `${modulePath}/${engineRoot}/modules/`;
 
-// A folder that is a layer itself, and a nested package, come after all layers.
-function importLayer({ inside }) {
-  const at = importLayers.findIndex(
-    ([folder]) => folder === path.posix.dirname(inside),
-  );
-  return at < 0 ? importLayers.length : at;
-}
-
-// The name of each package of a module that one file imports.
+// The name of each package of a module that one file imports. Where two would
+// share a name, each that has a role says its module. Of two domain packages the
+// one a module is named after keeps its name, and a package in no layer yields
+// to one from outside the modules.
 function importNames(imported, outside) {
   const names = new Map();
-  const byName = new Map();
-  const group = (map, key, value) =>
-    map.set(key, [...(map.get(key) ?? []), value]);
+  const shared = new Map();
   for (const each of imported) {
-    const name = path.posix.basename(each.inside);
+    const own = path.posix.basename(each.inside);
+    const folder = path.posix.dirname(each.inside);
+    const role = importRoles.get(folder) ?? "";
+    const name = own.endsWith(role) ? own : own + role;
     names.set(each, name);
-    group(byName, name, each);
+    shared.set(name, [
+      ...(shared.get(name) ?? []),
+      { each, heart: folder === "domain" && !role },
+    ]);
   }
-  // The module goes in front of packages that still share a name, but the one a
-  // module is named after keeps it. A port says that it is one.
-  const addModules = (same) => {
-    if (same.length < 2) return;
-    for (const each of same) {
-      const name = path.posix.basename(each.inside);
-      if (path.posix.dirname(each.inside) === portsFolder) {
-        const second = imported.some(
-          (other) =>
-            other !== each &&
-            other.module === each.module &&
-            path.posix.dirname(other.inside) === portsFolder,
-        );
-        names.set(each, `${each.module}${second ? name : ""}port`);
-      } else if (each.module !== name && names.get(each) !== each.module + name)
-        names.set(each, each.module + names.get(each));
+  for (const [name, same] of shared) {
+    const hearts = same.filter(({ heart }) => heart).length;
+    for (const { each, heart } of same) {
+      const alone = same.length === 1 && !(outside.has(name) && !heart);
+      if (alone || (heart && (hearts === 1 || each.module === name))) continue;
+      names.set(each, each.module + name);
     }
-  };
-  const yielded = new Map();
-  for (const [name, same] of byName) {
-    const first = Math.min(...same.map(importLayer));
-    const taken = outside.has(name) && first > lastApplicationLayer;
-    const kept = [];
-    for (const each of same) {
-      const layer = importLayer(each);
-      if (!taken && layer === first) {
-        kept.push(each);
-        continue;
-      }
-      const suffix = importLayers[layer]?.[1];
-      names.set(each, suffix ? name + suffix : each.module + name);
-      group(yielded, names.get(each), each);
-    }
-    addModules(kept);
   }
-  for (const same of yielded.values()) addModules(same);
   return names;
 }
 
