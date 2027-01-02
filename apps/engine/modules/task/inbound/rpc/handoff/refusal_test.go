@@ -70,7 +70,7 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 	for _, code := range []string{
 		"CODEX_ACCOUNT_CHANGED", "CODEX_CONNECTION_UNAVAILABLE", "CODEX_MODELS_UNREADABLE", "CODEX_PROJECTS_UNREADABLE", "CODEX_SELECTION_CHANGED",
 		"CODEX_DAEMON_UNAVAILABLE", "CODEX_DAEMON_IDENTITY_MISMATCH", "CODEX_DAEMON_START_UNKNOWN", "CODEX_AGENT_PREPARING",
-		"CODEX_HOST_NOT_CONFIGURED", "CODEX_HOST_RECHECK_REQUIRED", "CODEX_HOST_SELECTION_INVALID",
+		"CODEX_HOST_NOT_CONFIGURED", "CODEX_HOST_SELECTION_INVALID",
 		"CODEX_HOST_EXECUTABLE_UNSAFE", "CODEX_HOST_DISCOVERY_CANDIDATE_STALE", "CODEX_HOST_PROBE_FAILED",
 		"CODEX_HOST_INCOMPATIBLE", "CODEX_HOST_VERSION_INVALID", "CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE",
 		"CODEX_HOST_TOOL_CORRELATION_UNAVAILABLE", "CODEX_HOST_DESCENDANT_OBSERVATION_UNAVAILABLE",
@@ -88,7 +88,7 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		codex.TaskSourceChanged, codex.TaskSourceUnconfirmed, codex.SocketInvalid, codex.SocketAlias,
 		codex.ProxyExited, codex.ProxyInvalidIdentity, codex.ProxyLaunchFailed, codex.ProxyPipeFailed,
 		codex.ProxyProtocolError, codex.ProxyRPCError, codex.ProxyTimeout, codex.RouteUnavailable,
-		codex.RouteRefused, codex.ObservationRefused, codex.SettingsUnavailable, "",
+		codex.RouteRefused, "CODEX_TASK_OBSERVATION_REFUSED", "SETTINGS_UNAVAILABLE", "",
 	} {
 		answers(&domain.CodexFailure{Code: code, Detail: "/private/detail"}, "unknown", "TASK_OUTCOME_UNKNOWN")
 	}

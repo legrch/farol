@@ -5,27 +5,26 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
-// routeRow is the kind of a recorded route. No change of the wire saves one.
-const routeRow = "codexRoute"
+// routeRow marks historical settings fixtures.
+const routeRow = "savedRoute"
 
-// routed saves a recorded route through the owner's write of it, as its one
-// writer does. An input that is no route is nil.
-func (d *desktop) routed(input []byte, revision *uint64, now string) run {
+// routed replays legacy rows so later host checks and clears see the original
+// profile. The file comparison in the trace marks a committed write.
+func (d *desktop) routed(input []byte) run {
+	if len(d.step.E) == 0 {
+		return func(context.Context) (settings.Outcome, error) {
+			return settings.Outcome{Status: settings.Refused, Code: "SETTINGS_INPUT_INVALID"}, nil
+		}
+	}
 	value, err := document.Decode(input)
 	if err != nil {
-		return nil
+		d.t.Fatal(err)
 	}
-	route, err := document.Input(routeRow, value)
-	if err != nil {
-		return nil
-	}
-	return func(ctx context.Context) (settings.Outcome, error) {
-		result := d.service.Route(ctx, route, revision, now)
-		if err != nil {
-			return settings.Outcome{}, err
-		}
-		return result, nil
-	}
+	return d.makes(request.Change{Edit: func(held *document.Object) (*document.Object, error) {
+		next := held.With("nativeHosts.taskRoute", value).With("revision", held.Count("revision")+1)
+		return document.Parse(next)
+	}})
 }

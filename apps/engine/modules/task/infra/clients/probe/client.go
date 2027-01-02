@@ -38,10 +38,7 @@ type Client struct {
 	now             func() time.Time
 }
 
-var (
-	_ client.CodexProbe = (*Client)(nil)
-	_ client.CodexPick  = (*Client)(nil)
-)
+var _ client.CodexPick = (*Client)(nil)
 
 // New is inert. The scratch root is created by the first probe.
 func New(scratchRoot string) *Client {
@@ -56,25 +53,6 @@ func NewCheck(stateDirectory string) *Client {
 	return New(filepath.Join(stateDirectory, "codex-host-probe"))
 }
 
-// NewRoute is the probe of the approval of a route, which works in folders of
-// its own below the state directory.
-func NewRoute(stateDirectory string) *Client {
-	return New(filepath.Join(stateDirectory, "codex-route"))
-}
-
-// Probe reads the executable in full before and after it ran. What it answers is
-// about those bytes alone, and only the saved ones are run.
-func (c *Client) Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error) {
-	before, err := read(ctx, selected.Path)
-	if err != nil {
-		return codex.Probed{}, err
-	}
-	if before.path != selected.Path || before.sha256 != selected.SHA256 {
-		return codex.Probed{}, refuse(codex.HostRecheck)
-	}
-	return c.examine(ctx, selected.Path, before, codex.HostRecheck)
-}
-
 // read is the first reading of what a name leads to.
 func read(ctx context.Context, name string) (pinned, error) {
 	before, err := pin(ctx, name)
@@ -84,9 +62,8 @@ func read(ctx context.Context, name string) (pinned, error) {
 	return before, err
 }
 
-// examine runs what was read under name. replaced is the code where another file
-// stands there before the second run, which then does not start.
-func (c *Client) examine(ctx context.Context, name string, before pinned, replaced string) (codex.Probed, error) {
+// examine checks the measured executable again between version and schema reads.
+func (c *Client) examine(ctx context.Context, name string, before pinned) (codex.Probed, error) {
 	work, err := c.folder()
 	if err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
@@ -104,7 +81,7 @@ func (c *Client) examine(ctx context.Context, name string, before pinned, replac
 	// A replacement between this look and the start of the process cannot be
 	// excluded on macOS. The measurement afterwards finds it.
 	if !before.stands() {
-		return codex.Probed{}, refuse(replaced)
+		return codex.Probed{}, refuse(codex.ProbeFailed)
 	}
 	if _, err := run(ctx, work, environment, c.schema, before.path, "app-server", "generate-json-schema", "--experimental", "--out", schema); err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)

@@ -88,7 +88,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	// write finds the old file.
 	old = unbound(t)
 	w = &world{t: t, file: old, save: errPort}
-	s = New(Deps{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true,
+	s = New(Deps{Documents: w, History: w, Tasks: w, Leases: w, Delivery: true,
 		NewID: func() string { return computerID }, WithTimeout: context.WithTimeout})
 	s.Initialize(ctx, false)
 	if !s.Attach(w) {

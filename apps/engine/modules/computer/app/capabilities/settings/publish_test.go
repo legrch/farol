@@ -287,11 +287,6 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 		"change": {func(t *testing.T, s *Capability, _ *world) bool {
 			return opensComputer(t, s).Status == Done
 		}, true},
-		// The revision the owner approved over is the one of the document read.
-		"route": {func(t *testing.T, s *Capability, w *world) bool {
-			s.Route(ctx, document.New(), nil, "2026-10-04T09:00:00.000Z")
-			return w.judged == w.file.Count("revision")
-		}, false},
 		"clear": {func(t *testing.T, s *Capability, _ *world) bool {
 			result := s.clearEdit(ctx, "none")
 			// There is nothing to clear: the answer of a read document.
@@ -315,7 +310,7 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 		for _, readable := range []bool{true, false} {
 			t.Run(fmt.Sprint(name, " readable ", readable), func(t *testing.T) {
 				s, w := open(t, verified(t))
-				w.ready, w.loads = true, 2
+				w.loads = 2
 				got := change(t, s, excluding("/a/b"))
 				outcome(t, got, Unknown, "SETTINGS_WRITE_FAILED")
 				if excludes(got.Document) || !excludes(w.file) || w.order() != "withdraw save" {
@@ -762,7 +757,9 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Capability) connector.Recorded {
-			return change(t, s, request.Change{Edit: settings.Routed(route(t, "2"))}).recorded()
+			return change(t, s, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
+				return d.With("nativeHosts.taskRoute", route(t, "2")), nil
+			}}).recorded()
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

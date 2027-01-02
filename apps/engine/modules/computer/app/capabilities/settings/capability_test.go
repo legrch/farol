@@ -8,10 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -40,10 +39,6 @@ func (c commanding) Announced(change authority.Change) func(context.Context) fun
 		return func(context.Context) func(bool) string { return func(bool) string { return "" } }
 	}
 	return func(ctx context.Context) func(bool) string { return c.Announce(ctx, owned) }
-}
-
-func (c commanding) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
-	return c.Record(ctx, request.RouteForgotten()), nil
 }
 
 // byHisCommand is the context of the owner's own write.
@@ -83,26 +78,6 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 	} {
 		if apply, err := changes.Applied(odd); err == nil || apply != nil {
 			t.Error(odd.Kind, "is read as a change of the authority")
-		}
-	}
-}
-
-// The authority's owner forgets a route also where there is none, and an approval
-// from before that is refused.
-func TestAForgottenRouteOutdatesEarlierApprovals(t *testing.T) {
-	s, w := open(t, verified(t))
-	w.ready = true
-	changes := commanding{s}
-	ctx, over := byHisCommand(t.Context()), w.file.Count("revision")
-	if got, err := changes.ForgetRoute(ctx); err != nil || got.Status != connector.RecordDone || w.file.Count("revision") != over+1 {
-		t.Fatal(got, err, w.file.Count("revision"))
-	}
-	// Only an approval over the present revision reaches the policy of the models.
-	for revision, judged := range map[uint64]uint64{over: 0, over + 1: over + 1} {
-		w.judged = 0
-		got := changes.SaveRoute(ctx, document.New(), revision, "2026-10-04T09:00:00.000Z")
-		if got.Status != connector.RecordRefused || w.judged != judged || w.file.At("nativeHosts.taskRoute") != nil {
-			t.Fatal(revision, got, w.judged)
 		}
 	}
 }

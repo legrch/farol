@@ -88,7 +88,7 @@ A failed preparation of agent work is named, for nothing of a task was sent.
 `TASK_FULL_ACCESS_REQUIRED` and `TASK_AGENT_WORKSPACE_UNAVAILABLE` answer
 `refused`; `TASK_AGENT_PROJECT_UNAVAILABLE` and `TASK_AGENT_MODEL_UNAVAILABLE`
 answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
-`CODEX_HOST_NOT_CONFIGURED`, `CODEX_HOST_RECHECK_REQUIRED` and the codes of the
+`CODEX_HOST_NOT_CONFIGURED` and the codes of the
 check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
 server, not about a task. The checks before a send can also report
@@ -181,7 +181,7 @@ Message, continue and stop go over the binding stored with the task. A task
 that is not in the journal, is not the owner's, or whose folder refuses the
 caller answers as an ID that never was, and no Codex is looked for. The live saved
 route goes first while it has control and exactly that binding: project, folder,
-model and policy. A newly approved route can cover earlier records at the same
+model and policy. A saved route can cover earlier records at the same
 paths after a reboot renumbers a volume. It is the only way to a task in a linked
 worktree apart from its project, which no agent grant reaches. Otherwise the
 [agent capability](agent.md) finds the Codex before the call takes its turn, and

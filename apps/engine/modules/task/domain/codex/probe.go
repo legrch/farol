@@ -180,15 +180,3 @@ func RefusedOf(f *domain.CodexFailure) *SchemaRefusal {
 	}
 	return &SchemaRefusal{Proof: baseProof, Code: cmp.Or(f.Detail, f.Code)}
 }
-
-// Selected is the Codex that the saved settings name, with its saved proof.
-type Selected struct {
-	Path, SHA256, Version, Protocol, SchemaSHA256, HandoffSHA256 string
-}
-
-// Proves reports a check of exactly the saved executable that proves exactly what
-// was saved of it.
-func (p Probed) Proves(s Selected) bool {
-	return p.Handoff.Supported() && s == Selected{Path: p.Path, SHA256: p.SHA256, Version: p.Version,
-		Protocol: p.Protocol, SchemaSHA256: p.SchemaSHA256, HandoffSHA256: p.Handoff.SchemaSHA256}
-}

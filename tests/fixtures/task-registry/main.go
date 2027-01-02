@@ -98,7 +98,6 @@ func (alone) Served() settings.Served { return settings.Served{Kind: settings.Se
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }
-func (alone) Ready(context.Context, uint64, any) bool { return true }
 
 // Approved says that nothing was ever approved: a missing file is a first run.
 func (alone) Approved(context.Context) (bool, error) { return false, nil }
@@ -110,7 +109,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingscap.New(settingscap.Deps{BuildID: "task-registry", Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
+	writer := settingscap.New(settingscap.Deps{BuildID: "task-registry", Documents: file, History: alone{}, Tasks: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)

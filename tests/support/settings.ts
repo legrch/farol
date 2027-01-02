@@ -286,11 +286,6 @@ export class OwnerConfigurationService extends ProductConfigurationService {
     return super.replaceDocuments(this.revised(link), announced);
   }
 
-  private shownRevision(): number | undefined {
-    const shown = this.snapshot();
-    return shown.status === "ready" ? shown.settings.revision : undefined;
-  }
-
   async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {
     return this.addWorkspace(input, "read");
   }
@@ -392,17 +387,6 @@ export class OwnerConfigurationService extends ProductConfigurationService {
       expectedRoot: observed.expectedRoot,
       gitMetadata: observed.gitMetadata,
     });
-  }
-
-  async recordCodexTaskRoute(
-    input: unknown,
-    expectedRevision?: number,
-  ): Promise<MutationResult> {
-    return this.askOver(
-      expectedRevision ?? this.shownRevision(),
-      "codexRoute",
-      input,
-    );
   }
 
   async clearCodexTaskRoute(): Promise<MutationResult> {

@@ -17,7 +17,6 @@
 {"name":"host.discover-codex","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"host.select-discovered-codex","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED"]},
 {"name":"host.verify-codex","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED"]},
-{"name":"host.configure-codex-tasks","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"host.clear-codex-tasks","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"host.remove-codex","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED"]},
 {"name":"connector.select-client","changes":false,"drained":false,"refusals":["","","","","","","",""]},

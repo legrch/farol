@@ -155,7 +155,6 @@ func (w *world) Attach(_ context.Context, host client.CodexHost) (client.CodexCo
 
 func (w *world) Projects(context.Context) ([]codex.Project, error)    { return w.projects, w.listErr }
 func (w *world) Models(context.Context) ([]codex.RuntimeModel, error) { return nil, nil }
-func (w *world) Thread(context.Context, string) (codex.Thread, error) { return codex.Thread{}, nil }
 
 func (w *world) Same(context.Context) error {
 	w.called("same")
@@ -169,9 +168,6 @@ func (w *world) Close() error {
 	w.called("close")
 	return w.closeErr
 }
-
-func (w *world) Measure(string) (task.Root, error)       { return task.Root{}, domain.ErrIdentity }
-func (w *world) Shares(context.Context, task.Root) error { return domain.ErrIdentity }
 
 func (w *world) Repository(_ context.Context, path string) (task.Root, error) {
 	w.called("repository")

@@ -136,5 +136,4 @@ var inputs = map[string]check{
 	"clearCodexHost":  strict(nil),
 	"keep":            strict(nil),
 	"clearCodexRoute": strict(nil),
-	"codexRoute":      taskRoute,
 }

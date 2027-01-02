@@ -36,16 +36,16 @@ func install(t *testing.T, files generated, text string) installed {
 }
 
 func (i installed) probe(ctx context.Context) (codex.Probed, error) {
-	return New(i.scratch).Probe(ctx, saved(i.name))
+	return New(i.scratch).Pick(ctx, i.name, nil)
 }
 
 // saved is what the settings hold of the file as it is now.
-func saved(name string) codex.Selected {
+func saved(name string) codex.Expected {
 	pinned, err := pin(context.Background(), name)
 	if err != nil {
-		return codex.Selected{Path: name}
+		return codex.Expected{Path: name}
 	}
-	return codex.Selected{Path: name, SHA256: pinned.sha256}
+	return codex.Expected{Path: name, SHA256: pinned.sha256}
 }
 
 // clean fails while a probe left anything in its scratch root.
@@ -137,9 +137,9 @@ func TestProbeRunsOnlyTheSavedBytes(t *testing.T) {
 	link := saved(i.name)
 	link.Path = filepath.Join(i.root, "link")
 	must(t, os.Symlink(i.name, link.Path))
-	for name, selected := range map[string]codex.Selected{"other bytes": other, "another canonical path": link} {
-		got, err := New(i.scratch).Probe(context.Background(), selected)
-		if code(err) != codex.HostRecheck || got != (codex.Probed{}) {
+	for name, selected := range map[string]codex.Expected{"other bytes": other, "another canonical path": link} {
+		got, err := New(i.scratch).Pick(context.Background(), selected.Path, &selected)
+		if code(err) != codex.CandidateStale || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		if _, err := os.Lstat(i.name + ".ran"); err == nil {
@@ -157,7 +157,7 @@ func TestProbeDoesNotStartWhatReplacedTheFile(t *testing.T) {
 		i := install(t, compatible(t), "{\n"+`if [ "$1" = --version ]; then echo "codex-cli 0.153.4"; `+replace+"; exit; fi\n"+
 			`echo ran >> "$0.second"`+"\n"+generates+"\nexit\n}")
 		got, err := i.probe(context.Background())
-		if code(err) != codex.HostRecheck || got != (codex.Probed{}) {
+		if code(err) != codex.ProbeFailed || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		if _, err := os.Lstat(i.name + ".second"); err == nil {
@@ -182,7 +182,7 @@ func TestProbeIsBoundedAndCancelled(t *testing.T) {
 	i := install(t, nil, waits)
 	slow := New(i.scratch)
 	slow.version.time = 300 * time.Millisecond
-	if _, err := slow.Probe(context.Background(), saved(i.name)); code(err) != codex.ProbeFailed {
+	if _, err := slow.Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
 		t.Error("slow: ", err)
 	}
 	left(t, i.name+".notes")
@@ -232,11 +232,11 @@ func TestProbeRefusesAnotherScratchRoot(t *testing.T) {
 	link := filepath.Join(i.root, "link")
 	must(t, os.Symlink(i.root, link))
 	for _, root := range []string{link, "relative", ""} {
-		if _, err := New(root).Probe(context.Background(), saved(i.name)); code(err) != codex.ProbeFailed {
+		if _, err := New(root).Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
 			t.Errorf("%q: %v", root, err)
 		}
 	}
-	if _, err := New(i.scratch).Probe(context.Background(), codex.Selected{Path: "codex"}); code(err) != codex.SelectionInvalid {
+	if _, err := New(i.scratch).Pick(context.Background(), "codex", nil); code(err) != codex.SelectionInvalid {
 		t.Error("a relative name: ", err)
 	}
 }
@@ -279,11 +279,9 @@ func TestProbeSweepFollowsNoLinkAndGoesOnPastAStuckFolder(t *testing.T) {
 	}
 }
 
-func TestTheNamedProbesWorkBelowTheStateDirectory(t *testing.T) {
-	for want, got := range map[string]*Client{"/state/codex-host-probe": NewCheck("/state"), "/state/codex-route": NewRoute("/state")} {
-		if got.root != want {
-			t.Fatal(got.root, want)
-		}
+func TestTheHostProbeWorksBelowTheStateDirectory(t *testing.T) {
+	if got := NewCheck("/state").root; got != "/state/codex-host-probe" {
+		t.Fatal(got)
 	}
 }
 

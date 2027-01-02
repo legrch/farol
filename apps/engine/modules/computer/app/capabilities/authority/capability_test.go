@@ -274,11 +274,6 @@ func (w *wishes) Announce(ctx context.Context, change request.Change) func(bool)
 	return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
 }
 
-// SaveRoute is no part of a command of the owner; see routeWriter.
-func (w *wishes) SaveRoute(context.Context, *document.Object, uint64, string) connector.Recorded {
-	panic("a command of the owner saves no route")
-}
-
 func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)

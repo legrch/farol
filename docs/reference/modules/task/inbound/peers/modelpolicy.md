@@ -6,9 +6,7 @@ owner also computes the unchanged `farol-task-policy/1` semantic SHA-256. The
 compiled supported-harness list comes from trusted boot, never from a request.
 There is no account, permission, entitlement or runtime catalogue inference.
 
-The published `inbound/peers/policy` boundary maps independent DTOs to that
-application service. Trusted boot composes the deterministic JSON decoder and
-SHA-256 adapter and registers the read-only `task.model.resolve` method. This
+Trusted boot composes the deterministic JSON decoder and SHA-256 adapter and registers the read-only `task.model.resolve` method. This
 pure method is available without opening a native Task/profile/provider owner;
 normal Task lifecycle and MCP tools remain disabled/unregistered separately.
 
@@ -28,9 +26,7 @@ existing ASCII rules. These raw-input restrictions are stronger than accepting
 an already parsed JavaScript object; there is no Unicode replacement or fallback.
 
 TypeScript retains Electron/pipe adapters and response-shape and correlation
-checks. Setup resolves once before native observation; the settings writer
-resolves again when it saves the selected route, over the revision the desktop
-names. Each read is one original request; an unavailable, lost, crossed or stale
+checks. Each read is one original request; an unavailable, lost, crossed or stale
 reply refuses without a TS resolver or retry. No await may move an old binding
 onto a newer revision.
 

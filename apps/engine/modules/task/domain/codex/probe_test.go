@@ -38,23 +38,6 @@ func TestJoinedKeepsOnlyProofsThatStandTogether(t *testing.T) {
 	}
 }
 
-func TestProvesOnlyTheSavedExecutable(t *testing.T) {
-	saved := Selected{Path: "/codex", SHA256: "a", Version: "1.0.0", Protocol: Protocol, SchemaSHA256: "b", HandoffSHA256: "c"}
-	if !probed().Proves(saved) {
-		t.Fatal("the same executable was refused")
-	}
-	for name, change := range map[string]func(*Probed){
-		"path": func(p *Probed) { p.Path = "/other" }, "bytes": func(p *Probed) { p.SHA256 = "x" },
-		"version": func(p *Probed) { p.Version = "1.0.1" }, "schema": func(p *Probed) { p.SchemaSHA256 = "x" },
-		"handoff": func(p *Probed) { p.Handoff.SchemaSHA256 = "x" }, "no handoff": func(p *Probed) { p.Handoff.Code = HandoffLacking },
-	} {
-		p := probed()
-		if change(&p); p.Proves(saved) {
-			t.Error(name, " was taken for the saved one")
-		}
-	}
-}
-
 func TestDelegableAsksForEveryProofButTheFollowUp(t *testing.T) {
 	proven := func() Probed {
 		p := probed()

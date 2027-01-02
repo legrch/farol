@@ -512,8 +512,8 @@ groups/descendants, packaging, installed Farol, Dev or live outputs.
 
 ## The control socket
 
-The boundary of a route, the connection that approves one and `Daemon` find the
-socket through one rule, and admit two forms of its canonical path:
+The client of a saved route, the project reader and `Daemon` use the same
+socket checks. They accept two forms of its canonical path:
 
 - the path is itself a socket of this user, not writable by group or others,
   reached through no link;
