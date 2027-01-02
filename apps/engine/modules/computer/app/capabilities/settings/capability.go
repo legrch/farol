@@ -163,7 +163,7 @@ type Capability struct {
 	// probing is the check that measures it without being asked.
 	probing probing
 	// leases are the holds of admitted edits. A hold ends without a turn.
-	leases map[string]peerport.DocumentLease
+	leases leases
 	// owed says a write withdrew the approval and published none. It is not
 	// tried while heldBack, as the file would give back what a write was to take
 	// away, nor before retry. One Restore of it at a time runs beside a caller
@@ -221,6 +221,6 @@ func New(deps Deps) *Capability {
 		sequence: 1,
 		changed:  make(chan struct{}),
 		served:   settings.Served{Kind: settings.ServedNone},
-		leases:   map[string]peerport.DocumentLease{},
+		leases:   newLeases(),
 	}
 }
