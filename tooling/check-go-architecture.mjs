@@ -4279,6 +4279,8 @@ export function checkGoArchitecture(root, options = {}) {
         add("GO_SYMLINK", name, "Source tree symlinks are not scanned");
         continue;
       }
+      // Finder writes it into a folder that somebody looks at; Git ignores it.
+      if (entry.isFile() && entry.name === ".DS_Store") continue;
       if (entry.isDirectory() && childWorktrees.has(name)) continue;
       if (
         entry.isDirectory() &&
