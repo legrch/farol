@@ -10,7 +10,6 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -24,12 +23,13 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   let root = "";
   let client: Client | undefined;
   let installed = "";
-  // Apart from the search's own files: a profile admits no ancestor that others
-  // may write, which the shared temporary directory is.
-  let state = "";
 
   beforeAll(async () => {
-    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "farol-find-")));
+    // The engine admits no home and no profile below a directory that others may
+    // write, which the shared temporary directory is.
+    root = await realpath(
+      await mkdtemp(path.join(profileParent(), "farol-find-")),
+    );
     const binary = path.join(root, "farol");
     execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: path.resolve(import.meta.dirname, "../.."),
@@ -44,13 +44,12 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
     await mkdir(path.dirname(installed), { recursive: true });
     await writeFile(installed, "#!/bin/sh\nexit 0\n");
     await chmod(installed, 0o755);
+    const state = path.join(root, "state");
+    await mkdir(state, { mode: 0o700 });
     // The core reads the account's home from its environment.
     const home = process.env.HOME;
     process.env.HOME = path.join(root, "home");
     try {
-      state = await realpath(
-        await mkdtemp(path.join(profileParent(), "farol-find-state-")),
-      );
       client = await spawnCore(binary, unstatedProfile, "development", 15_000, {
         stateDirectory: state,
         home: path.join(root, "home"),
@@ -63,7 +62,6 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
 
   afterAll(async () => {
     await client?.close();
-    if (state) await rm(state, { recursive: true, force: true });
     if (root) await rm(root, { recursive: true, force: true });
   });
 

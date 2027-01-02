@@ -264,53 +264,72 @@ describe("K0 real inherited-pipe process", () => {
     child.stderr.on("data", (chunk: Buffer) => {
       diagnostics += chunk.toString();
     });
+    const closed = new Promise<void>((resolve) =>
+      child.once("close", () => resolve()),
+    );
     const decoder = new Decoder();
     const responses: unknown[] = [];
-    const answered = new Promise<unknown>((resolve) =>
-      child.stdout.on("data", (chunk: Buffer) =>
-        decoder.push(chunk, (v) => {
-          responses.push(v);
-          resolve(v);
-        }),
-      ),
-    );
+    const answered = new Promise<unknown>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", () =>
+        reject(new Error(`ended without an answer: ${diagnostics}`)),
+      );
+      child.stdout.on("data", (chunk: Buffer) => {
+        try {
+          decoder.push(chunk, (v) => {
+            responses.push(v);
+            resolve(v);
+          });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    // No answer and no end: the engine is stopped, which rejects above.
+    const limit = setTimeout(() => child.kill("SIGKILL"), 15_000);
     const wireId = (sequence: number) =>
       `desktop-call:e0000000-0000-4000-8000-000000000001:${sequence}`;
-    child.stdin.write(
-      frame({
-        jsonrpc: "2.0",
+    try {
+      child.stdin.write(
+        frame({
+          jsonrpc: "2.0",
+          id: wireId(1),
+          method: "core.handshake",
+          params: {
+            body: {
+              protocolMajor: 2,
+              protocolMinor: 0,
+              buildId: "k0-test",
+              profileId: unstatedProfile,
+            },
+          },
+        }),
+      );
+      // The engine names its profile in the reply.
+      const named = await answered;
+      expect(named).toMatchObject({
         id: wireId(1),
-        method: "core.handshake",
-        params: {
-          body: {
-            protocolMajor: 2,
-            protocolMinor: 0,
-            buildId: "k0-test",
-            profileId: unstatedProfile,
+        result: { context: { profileId: expect.any(String) } },
+      });
+      const { profileId } = (
+        named as { result: { context: { profileId: string } } }
+      ).result.context;
+      child.stdin.write(
+        frame({
+          jsonrpc: "2.0",
+          id: wireId(2),
+          method: "core.status",
+          params: {
+            context: { profileId, backendGeneration: "old" },
+            body: {},
           },
-        },
-      }),
-    );
-    // The engine names its profile in the reply.
-    const named = (await answered) as {
-      result: { context: { profileId: string } };
-    };
-    child.stdin.write(
-      frame({
-        jsonrpc: "2.0",
-        id: wireId(2),
-        method: "core.status",
-        params: {
-          context: {
-            profileId: named.result.context.profileId,
-            backendGeneration: "old",
-          },
-          body: {},
-        },
-      }),
-    );
-    child.stdin.end();
-    await new Promise<void>((resolve) => child.once("close", () => resolve()));
+        }),
+      );
+    } finally {
+      child.stdin.end();
+      await closed;
+      clearTimeout(limit);
+    }
     expect(responses[1]).toMatchObject({
       id: wireId(2),
       error: { code: -32002 },
