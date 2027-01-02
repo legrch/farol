@@ -9,9 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"

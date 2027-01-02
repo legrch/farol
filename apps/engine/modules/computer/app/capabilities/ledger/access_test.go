@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -75,7 +74,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 				return h.refuse
 			}
 			h.claimed = append(h.claimed, id)
-			_, err := h.claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
+			err := h.claims.Claim(context.Background(), id)
 			return err
 		},
 	})
@@ -123,7 +122,7 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 	if r == nil || r.a != a || !r.pending {
 		t.Fatal("record not inserted pending with its attempt", r)
 	}
-	if _, err := h.claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: "op"}); err == nil {
+	if err := h.claims.Claim(context.Background(), "op"); err == nil {
 		t.Fatal("the claim did not reach the claim set")
 	}
 	if refusal, err := h.admit(t, "op", &attempt{}, ledger.Admitted); refusal != ledger.Exists || err != nil || len(h.claimed) != 1 {
@@ -257,14 +256,14 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 		if !h.gate.held.Load() {
 			t.Error("With ran without the ledger gate")
 		}
-		if got, ok := held.Attempt("a"); got != a || !ok {
-			t.Error("attempt a", got, ok)
+		if record := held.Attempt("a"); record == nil || record.Value != a {
+			t.Error("attempt a", record)
 		}
-		if got, ok := held.Attempt("plain"); got != nil || !ok {
-			t.Error("a record without this attempt kind", got, ok)
+		if record := held.Attempt("plain"); record == nil || record.Value != nil {
+			t.Error("a record without this attempt kind", record)
 		}
 		for _, id := range []string{"nil", "absent"} {
-			if got, ok := held.Attempt(id); got != nil || ok || !held.Entry(id).Missing || held.Failure(id) != nil {
+			if record := held.Attempt(id); record != nil || !held.Entry(id).Missing || held.Failure(id) != nil {
 				t.Error("an absent record was found", id)
 			}
 			held.Finish(repoport.LedgerFinishParams{

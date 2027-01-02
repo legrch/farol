@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-
 	"os"
 	"path/filepath"
 	"sync"
@@ -15,16 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerprobepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	taskprobepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
@@ -40,7 +37,9 @@ type carrying struct {
 	last *settings.Controls
 }
 
-func (c *carrying) Carry(_ context.Context, facts *peerport.DocumentFacts, _ authority.Approval) (any, error) {
+func (c *carrying) Carry(_ context.Context, params peerport.CarryParams) (any, error) {
+	facts := params.Facts
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.last = nil; facts != nil {

@@ -35,15 +35,16 @@ func Writer(name string) bool {
 // readable entry and the number of its lines. A segment nothing of which can be
 // read has no times, and no lines where they could not even be counted.
 type Index struct {
-	First *int64 `json:"first"`
-	Last  *int64 `json:"last"`
-	Count int    `json:"count"`
+	First *int64
+	Last  *int64
+	Count int
 }
 
 // Retained is one segment as retention sees it.
 type Retained struct {
-	Name  string
-	Size  int64
+	Name string
+	// Bytes includes the side file even when its write failed.
+	Bytes int64
 	Index Index
 }
 
@@ -78,7 +79,7 @@ func Doomed(ordered []Retained, now int64, limits Limits) []string {
 	entries := 0
 	var doomed []string
 	for _, segment := range ordered {
-		bytes += segment.Size + int64(len(Marshal(segment.Index)))
+		bytes += segment.Bytes
 		entries += segment.Index.Count
 		if (segment.Index.Last != nil && *segment.Index.Last < cutoff) || bytes > limits.Bytes || entries > limits.Entries {
 			doomed = append(doomed, segment.Name)

@@ -13,8 +13,10 @@ import (
 // Observe reads the outcome of one original edit without repeating it. The
 // record's retained observer answers; without a record a read-only observer
 // rejoins the journal. A durable terminal settles the record.
-func (e *Capability) Observe(ctx context.Context, selected mutation.SettingsSelection, in capabilityport.EditObservation) (*mutation.Outcome, error) {
-	operation, generation := selected.OperationID, selected.ComputerGeneration
+func (e *Capability) Observe(ctx context.Context, params capabilityport.SettingsEditsObserveParams) (*mutation.Outcome, error) {
+	in := params.Observation
+
+	operation, generation := params.Selected.OperationID, params.Selected.ComputerGeneration
 	if !e.open(ctx) || !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !bounded(in.RelativePath, 1, pathBytes) || generation > mutation.MaxSafeInteger {
 		return nil, invalid()
 	}
@@ -42,7 +44,10 @@ func (e *Capability) Observe(ctx context.Context, selected mutation.SettingsSele
 		}
 		// Rejoin observes the exact original identity only. No current write
 		// publication, lease or original mutation text is required.
-		if observer, err = e.d.Engine().Reader(operation, generation); err != nil {
+		if observer, err = e.d.Engine().Reader(capabilityport.ReaderParams{
+			Operation:  operation,
+			Generation: generation,
+		}); err != nil {
 			return nil, err
 		}
 	}

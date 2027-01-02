@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -62,7 +61,7 @@ func TestPromoteRetainsOneTurnAfterChatReturned(t *testing.T) {
 	if _, err = w.service.Promote(ctx, changed); outcome(err) != "read_intent_conflict" || len(w.log) != 0 {
 		t.Fatal(err)
 	}
-	if _, err = w.service.Withdraw(ctx, WithdrawCommand{
+	if err = w.service.Withdraw(ctx, WithdrawCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); outcome(err) != "read_intent_already_promoted" {
@@ -138,7 +137,7 @@ func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Withdrawal refuses ahead of the approval.
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+	if err := w.service.Withdraw(ctx, WithdrawCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); err != nil {

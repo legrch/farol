@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func (c *Capability) ObservePolling(ctx context.Context, query clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
+func (c *Capability) ObservePolling(ctx context.Context, query clientport.ConnectorPollingObservation) (*clientport.ConnectorPolling, error) {
 	if ctx == nil {
 		return nil, failure()
 	}
@@ -52,6 +52,9 @@ func pollingCopy(value *uint64) *uint64 {
 }
 
 // ObservePolling is the owner's polling observation of one slot.
-func (s Session[A]) ObservePolling(ctx context.Context, attachment A, query clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
+func (s Session[A]) ObservePolling(ctx context.Context, params clientport.ObservePollingParams[A]) (*clientport.ConnectorPolling, error) {
+	attachment := params.Attachment
+	query := params.Observation
+
 	return s.owner(attachment).ObservePolling(ctx, query)
 }

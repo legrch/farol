@@ -18,14 +18,14 @@ type Held interface {
 	RevokeParticipant(context.Context, string) error
 	WithdrawOriginalStopParticipant(context.Context, repoport.WithdrawOriginalStopParticipantParams) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
-	UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error
+	UpdateApprovalWithPublication(context.Context, repoport.UpdateApprovalWithPublicationParams) error
 }
 
 var (
-	_ Held                      = (*Repo)(nil)
-	_ repoport.PublicationStore = Publication{}
-	_ repoport.IntentStore      = Publication{}
-	_ repoport.MemberStore      = Publication{}
+	_ Held                  = (*Repo)(nil)
+	_ repoport.Publications = Publication{}
+	_ repoport.IntentGrants = Publication{}
+	_ repoport.Participants = Publication{}
 )
 
 // Publication is the held access Store as the publication service and the owner
@@ -49,8 +49,8 @@ func approvalStatus(status Status) repoport.ApprovalStatus {
 }
 
 // WithSnapshot reads one participant's access snapshot.
-func (p Publication) WithSnapshot(ctx context.Context, participantID string, inspect func(authority.Snapshot) error) error {
-	return p.held().WithSnapshot(ctx, participantID, inspect)
+func (p Publication) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	return p.held().WithSnapshot(ctx, params)
 }
 
 // Admit records one participant admission at revision.
@@ -86,8 +86,14 @@ func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repopor
 
 // UpdateApprovalWithPublication publishes a renewal, running publish under the
 // Store gate.
-func (p Publication) UpdateApprovalWithPublication(ctx context.Context, params repoport.ApprovalParams, publish func(func() error) error) error {
-	return p.held().UpdateApprovalWithPublication(ctx, params, publish)
+func (p Publication) UpdateApprovalWithPublication(ctx context.Context, input repoport.UpdateApprovalWithPublicationParams) error {
+	params := input.Approval
+	publish := input.Publish
+
+	return p.held().UpdateApprovalWithPublication(ctx, repoport.UpdateApprovalWithPublicationParams{
+		Approval: params,
+		Publish:  publish,
+	})
 }
 
 // OutcomeUnknown reports a Store error whose effect may have happened.

@@ -16,7 +16,7 @@ import (
 // The same start reclaims an empty mutation directory: with the lifetime and
 // the admission both held alone, every process that could have made it is gone.
 func (s *Capability) Preserve(ctx context.Context) (bool, error) {
-	_, present, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return false, fence.Refused(err)
 	}
@@ -24,7 +24,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fence.Refused(err)
 	}
-	if !present && !held {
+	if !entries.Present && !held {
 		return false, nil
 	}
 	lock, err := s.exclusive(ctx, domain.ErrFenceBusy)
@@ -32,7 +32,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	interrupted, err := false, fence.Refused(s.files.Reclaim())
-	if err == nil && present {
+	if err == nil && entries.Present {
 		interrupted, err = s.archive()
 	}
 	if err = released(err, lock); err != nil {
@@ -43,12 +43,12 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 
 // archive runs with the admission held alone.
 func (s *Capability) archive() (bool, error) {
-	names, _, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return false, fence.Refused(err)
 	}
 	found, moved := false, false
-	for _, name := range names {
+	for _, name := range entries.Names {
 		interrupted, renamed, err := s.preserve(name)
 		if err != nil {
 			return false, changed(err, moved)

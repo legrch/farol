@@ -36,12 +36,12 @@ type revokeAfterRead struct {
 	revoke func()
 }
 
-func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	out, err := w.native.Read(ctx, r)
 	w.revoke()
 	return out, err
 }
-func (w revokeAfterRead) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w revokeAfterRead) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	return w.native.List(ctx, r)
 }
 

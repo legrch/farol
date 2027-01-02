@@ -73,7 +73,7 @@ var whole = []string{"greet", "flush", "drain", "close"}
 func TestAnOrderlyEndAsksEachOnceInOrder(t *testing.T) {
 	engine := newScripted()
 	session, timers := start(t, engine)
-	if _, err := session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), whole) {
+	if err := session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), whole) {
 		t.Fatal(err, engine.said())
 	}
 	if want := []time.Duration{time.Second, 16 * time.Second, 5 * time.Second}; !slices.Equal(timers.Durations(), want) {
@@ -121,7 +121,7 @@ func TestAnEndThatIsNotConfirmed(t *testing.T) {
 			c.edit(engine)
 			session, timers := start(t, engine)
 			fire(t, timers, c.fired...)
-			_, err := session.End(context.Background(), EndCommand{})
+			err := session.End(context.Background(), EndCommand{})
 			if code(err) != c.err || (err == nil) != (c.err == "") || !slices.Equal(engine.said(), c.steps) {
 				t.Fatal(err, engine.said())
 			}
@@ -139,7 +139,7 @@ func TestAnEngineThatIsNeverReapedIsGivenUp(t *testing.T) {
 		timers: timers,
 	}
 	fire(t, timers, 2, 3)
-	if _, err := session.End(context.Background(), EndCommand{}); code(err) != CodeUnconfirmed {
+	if err := session.End(context.Background(), EndCommand{}); code(err) != CodeUnconfirmed {
 		t.Fatal(err)
 	}
 	if got := timers.Durations(); got[len(got)-1] != time.Second {
@@ -175,7 +175,7 @@ func TestAConnectorThatIsNotConfirmedStopped(t *testing.T) {
 			}
 			c.edit(engine)
 			fire(t, timers, c.fired...)
-			_, err = started.Session.End(context.Background(), EndCommand{})
+			err = started.Session.End(context.Background(), EndCommand{})
 			if code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 				t.Fatal(err, engine.said())
 			}
@@ -191,7 +191,7 @@ func TestAnEngineThatLeftByItselfIsAskedNothing(t *testing.T) {
 	session, _ := start(t, engine)
 	engine.leave()
 	<-session.Over()
-	if _, err := session.End(context.Background(), EndCommand{}); code(err) != codeEnded || !slices.Equal(engine.said(), []string{"greet", "close"}) {
+	if err := session.End(context.Background(), EndCommand{}); code(err) != codeEnded || !slices.Equal(engine.said(), []string{"greet", "close"}) {
 		t.Fatal(err, engine.said())
 	}
 }

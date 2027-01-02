@@ -33,7 +33,12 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 		}
 		started, err := c.Begin(context.Background(), capabilityport.WriteAttempt{OperationID: "op"})
 		requireCode(t, err, "COMPUTER_INVALID_REQUEST")
-		found, unfound := c.Find("op", "work", "note.md", identity.ChatGPT)
+		found, unfound := c.Find(capabilityport.WriteFindParams{
+			Operation: "op",
+			Workspace: "work",
+			Path:      "note.md",
+			Caller:    identity.ChatGPT,
+		})
 		requireCode(t, unfound, "COMPUTER_INVALID_REQUEST")
 		if started != nil || found != nil {
 			t.Fatal(name, "answered")

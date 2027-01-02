@@ -17,7 +17,7 @@ var joining = invocation.Call[wire.ComputerMemberJoin, *computerv1.MemberJoinRes
 // Join is the first call of a connection, with the digest of the launch file it
 // serves.
 func (s *Server) Join(ctx context.Context, in *computerv1.MemberJoin) (*computerv1.MemberJoinResponse, error) {
-	if _, err := s.membership.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: in.GetDigest()}); err != nil {
+	if err := s.member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: in.GetDigest()}); err != nil {
 		return nil, err
 	}
 	return &computerv1.MemberJoinResponse{}, nil

@@ -718,14 +718,14 @@ function repositoryValueReports(file, tokens, report) {
   }
 }
 
-// ADR-0002: a type of the domain that New, Rehydrate or Restore of its file makes is the
+// ADR-0002: a type of the domain that New or Rehydrate of its file makes is the
 // entity of the package. Its fields are private, so it changes only by its own
 // methods. A NewRecord or another named one may make a row, which stays open.
 function entityReports(file, tokens, report) {
   if (!/\/domain\/[^/]+\/[^/]+$/u.test(file)) return;
   const made = new Set();
   for (const { name, receiver, results } of declarations(tokens).functions)
-    if (!receiver && ["New", "Rehydrate", "Restore"].includes(name))
+    if (!receiver && ["New", "Rehydrate"].includes(name))
       for (let k = results[0]; k < results[1]; k++)
         if (tokens[k].kind === "identifier" && tokens[k - 1]?.value !== ".")
           made.add(tokens[k].value);
@@ -2631,8 +2631,21 @@ function operationReports(file, zone, tokens, parsed, report) {
           `Service.${fn.name} names its input ${input[0]}; write ${wanted}`,
         );
     }
-  for (const { name } of typeSpecs(tokens)) {
+  for (const { name, at } of typeSpecs(tokens)) {
     if (!/^\p{Lu}/u.test(name)) continue;
+    // A result that says nothing is the error alone.
+    const open = afterTypeParameters(tokens, at + 1);
+    if (
+      (zone.layer === "app" || inPorts(file)) &&
+      name.endsWith("Result") &&
+      tokens[open]?.value === "struct" &&
+      tokens[open + 2]?.value === "}"
+    )
+      report(
+        "GO_OPERATION_SHAPE",
+        file,
+        `${name} has no field: return only the error`,
+      );
     if (zone.service && /(?:Request|Response)$/u.test(name))
       report(
         "GO_OPERATION_SHAPE",

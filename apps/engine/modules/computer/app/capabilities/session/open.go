@@ -6,6 +6,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -289,16 +290,19 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		if err = s.checkRecovery(ctx, origin); err != nil {
 			return connector.Opened{}, err
 		}
-		data, err := s.codec.EncodeLaunch(slot.opened, *cmd.LifecycleRoot)
+		data, err := s.codec.EncodeLaunch(clientport.EncodeLaunchParams{
+			Opened:        slot.opened,
+			LifecycleRoot: *cmd.LifecycleRoot,
+		})
 		if err != nil {
 			return connector.Opened{}, errors.Join(s.unavailable(), err)
 		}
-		file, digest, err := transport.PublishLaunch(ctx, data)
+		launch, err := transport.PublishLaunch(ctx, data)
 		if err != nil {
 			return connector.Opened{}, err
 		}
 		// The endpoint is reachable now: write only the two launch fields.
-		slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest
+		slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &launch.File, &launch.Digest
 		if !s.codec.ValidOpened(slot.opened) {
 			return connector.Opened{}, s.unavailable()
 		}

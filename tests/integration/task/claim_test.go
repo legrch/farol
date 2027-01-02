@@ -35,7 +35,10 @@ func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repoport.App
 	return s.updateApproval(ctx, p.Revision, p.Approval, func(publish func() error) error { return publish() })
 }
 
-func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, withPublication func(func() error) error) error {
+func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	withPublication := params.Publish
+
 	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }
 

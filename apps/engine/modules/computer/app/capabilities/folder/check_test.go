@@ -18,9 +18,9 @@ import (
 func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
 	w.failed = &domain.FolderFailure{Code: "WORKSPACE_PATH_REFUSED"}
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, folder.CodePathRefused)
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordDone, folder.CodePathRefused)
 	if w.called("check") != 2 {
 		t.Fatal(w.calls)
 	}
@@ -28,7 +28,7 @@ func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 		Status: connector.RecordUnknown,
 		Code:   folder.CodeWriteFailed,
 	}
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordUnknown, folder.CodeWriteFailed)
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordUnknown, folder.CodeWriteFailed)
 
 	// The inspection can return the original identity after the path has
 	// already changed. No successful check can survive this substitution.
@@ -49,7 +49,7 @@ func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.failing["/farol-folders/a"] = errors.New("SYNTHETIC_IO")
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(context.Background(), capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeReadFailed)
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(context.Background(), capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeReadFailed)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}
@@ -71,11 +71,11 @@ func TestARefusedApprovalKeepsTheLastCheck(t *testing.T) {
 		folder.CodePathExcluded:       folder.CodePathExcluded,
 	} {
 		w, s := opened(t, "ready")
-		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
+		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
 		before := string(document.File(w.doc))
 		w.now = w.now.Add(time.Minute)
 		w.failed = &domain.FolderFailure{Code: refused}
-		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, shown)
+		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordRefused, shown)
 		if w.called("check") != 1 || string(document.File(w.doc)) != before {
 			t.Error(refused, w.calls)
 		}
@@ -93,7 +93,7 @@ func TestAHeldSaveIsSaidOverTheFoldersOwnCode(t *testing.T) {
 		Status: connector.RecordDone,
 		Code:   held,
 	}
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, held)
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordDone, held)
 
 	w, s = opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
@@ -133,7 +133,7 @@ func TestOlderInspectionCannotClearANewerCheck(t *testing.T) {
 	w.during = func() { w.hung = map[string]chan struct{}{root: wait} }
 	older := make(chan *capabilityport.FolderCheckResult, 1)
 	go func() {
-		result, _ := s.Check(t.Context(), capabilityport.FolderCheckCommand{WorkspaceID: folderA})
+		result, _ := s.Check(t.Context(), capabilityport.FolderCheckParams{WorkspaceID: folderA})
 		older <- result
 	}()
 	select {
@@ -146,7 +146,7 @@ func TestOlderInspectionCannotClearANewerCheck(t *testing.T) {
 		Device: "1",
 		Inode:  "3",
 	}
-	newer, err := s.Check(t.Context(), capabilityport.FolderCheckCommand{
+	newer, err := s.Check(t.Context(), capabilityport.FolderCheckParams{
 		WorkspaceID: folderA,
 		CheckID:     "00000000-0000-4000-8000-000000000042",
 	})
@@ -170,20 +170,20 @@ func TestWhatCannotBeChecked(t *testing.T) {
 		"absent": folder.CodeNotFound,
 		folderB:  folder.CodeUnverified,
 	} {
-		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
+		expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
 	}
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{
 		WorkspaceID: folderA,
 		CheckID:     "x",
 	})).Outcome, connector.RecordRefused, folder.CodeInput)
 	w.doc = nil
-	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeUnavailable)
+	expect(t, must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeUnavailable)
 }
 
 // The guide's side judges the answer of a check; here is what it is told.
 func TestGuideStopsOnARecordedFailedCheckAndNeverRepeatsAnUnknown(t *testing.T) {
 	w, s := opened(t, "ready")
-	command := capabilityport.FolderCheckCommand{
+	command := capabilityport.FolderCheckParams{
 		WorkspaceID: folderA,
 		CheckID:     "00000000-0000-4000-8000-000000000001",
 	}
@@ -204,7 +204,7 @@ func TestGuideStopsOnARecordedFailedCheckAndNeverRepeatsAnUnknown(t *testing.T) 
 
 func TestGuideCheckFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 	w, s := opened(t, "ready")
-	command := capabilityport.FolderCheckCommand{
+	command := capabilityport.FolderCheckParams{
 		WorkspaceID: folderA,
 		Generation:  new(w.doc.Count("computer.generation")),
 	}

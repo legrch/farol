@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,6 +35,13 @@ import (
 // WriteOwner gives the writes of one root their owner, with this process's locks
 // and identifiers.
 func WriteOwner(base mutationcap.Deps, grant func(string) error, claims *claimcap.Capability) (*ownercap.Capability, error) {
+	// Check the pointer before the claims port hides a missing claim set.
+	if err := assembly.Require(assembly.Part{
+		Name:    "the root's claim set",
+		Present: claims != nil,
+	}); err != nil {
+		return nil, workspace.Unavailable()
+	}
 	base.Gate = func() gate.Gate { return &sync.Mutex{} }
 	return ownercap.New(ownercap.Deps{
 		Root:   base,

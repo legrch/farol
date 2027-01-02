@@ -32,7 +32,7 @@ func (service *Service) AuthorizeReadDiagnostic(ctx context.Context, q Authorize
 	if err != nil {
 		return nil, err
 	}
-	if err := s.workspace.AuthorizeReadDiagnostic(ctx, clientport.ReadRequest{
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, clientport.ReadParams{
 		Workspace:    cloneDescriptor(admitted.descriptor),
 		RelativePath: q.RelativePath,
 	}); err != nil {

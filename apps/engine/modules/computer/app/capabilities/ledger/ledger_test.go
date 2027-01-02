@@ -159,7 +159,7 @@ func newHarness(t *testing.T) *harness {
 
 // spent claims id and reports the refusal, which an ID claimed before gets.
 func (h *harness) spent(id string) bool {
-	_, err := h.claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
+	err := h.claims.Claim(context.Background(), id)
 	return err != nil
 }
 

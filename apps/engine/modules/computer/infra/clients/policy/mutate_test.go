@@ -85,7 +85,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 					},
 				} {
 					publications := 0
-					request := clientport.MutationRequest{
+					request := clientport.MutateParams{
 						Workspace: clientport.MutationDescriptor{
 							FilePolicy:   policy,
 							WorkspaceID:  "fixture",
@@ -105,7 +105,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 			if actual, err := os.ReadFile(target); err != nil || string(actual) != string(payload) {
 				t.Fatal("protected image changed", err)
 			}
-			request := clientport.MutationRequest{
+			request := clientport.MutateParams{
 				Workspace: clientport.MutationDescriptor{
 					FilePolicy:   policy,
 					WorkspaceID:  "fixture",
@@ -130,7 +130,7 @@ func TestNativeComputerFileImageProtectionIndependentOfCommands(t *testing.T) {
 	if err := os.Rename(image, moved); err != nil {
 		t.Fatal(err)
 	}
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			FilePolicy:   authority.RootScopedFiles,
 			WorkspaceID:  "fixture",
@@ -185,7 +185,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		for _, path := range []string{"moved-state/new.txt", "moved-state/sub/new.txt", "alias/new.txt"} {
 			calls := 0
-			r := clientport.MutationRequest{
+			r := clientport.MutateParams{
 				Workspace: clientport.MutationDescriptor{
 					FilePolicy:   policy,
 					WorkspaceID:  "fixture",
@@ -221,7 +221,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 				},
 			} {
 				calls := 0
-				r := clientport.MutationRequest{
+				r := clientport.MutateParams{
 					Workspace: clientport.MutationDescriptor{
 						FilePolicy:   policy,
 						WorkspaceID:  "fixture",
@@ -243,7 +243,7 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 				t.Fatalf("protected bytes changed: %s: %v", dir, err)
 			}
 		}
-		r := clientport.MutationRequest{
+		r := clientport.MutateParams{
 			Workspace: clientport.MutationDescriptor{
 				FilePolicy:   policy,
 				WorkspaceID:  "fixture",
@@ -266,8 +266,8 @@ func TestNativeComputerStateMutationProtection(t *testing.T) {
 func TestMutateRoutesByFilePolicy(t *testing.T) {
 	ctx := context.Background()
 
-	write := func(p authority.FilePolicy) clientport.MutationRequest {
-		return clientport.MutationRequest{Workspace: clientport.MutationDescriptor{FilePolicy: p}}
+	write := func(p authority.FilePolicy) clientport.MutateParams {
+		return clientport.MutateParams{Workspace: clientport.MutationDescriptor{FilePolicy: p}}
 	}
 	checkPolicy(t, "mutate", func(o *Client, p authority.FilePolicy) error {
 		_, err := o.Mutate(ctx, write(p))

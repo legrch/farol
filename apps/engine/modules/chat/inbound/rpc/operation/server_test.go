@@ -10,14 +10,13 @@ import (
 	"testing"
 	"time"
 
-	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
 	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"

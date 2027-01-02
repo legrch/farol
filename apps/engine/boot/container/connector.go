@@ -293,8 +293,7 @@ func (c *ConnectorParts) Close(slots ...*Connector) error {
 		CloseLog: c.Log.Close,
 	})
 	return c.backend.Close(func() error {
-		_, err := sessions.Shutdown(context.Background(), connectorsvc.ShutdownCommand{})
-		return err
+		return sessions.Shutdown(context.Background(), connectorsvc.ShutdownCommand{})
 	}, c.backend.Cancel)
 }
 

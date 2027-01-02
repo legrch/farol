@@ -6,12 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -46,7 +44,10 @@ func opened(t *testing.T, b intent.Binding) peerport.IntentAccount {
 	t.Helper()
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
-	owner, err := chat.Admit(context.Background(), b, "digest")
+	owner, err := chat.Admit(context.Background(), peerport.AdmitParams{
+		Binding: b,
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,11 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	if current, err := account.Guard(ctx, send); current != nil || err.Error() != "chat_account_unavailable" {
 		t.Fatal("guard without a grant", current, err)
 	}
-	if err := account.Approve(ctx, "approval", 0, seen); err != nil {
+	if err := account.Approve(ctx, peerport.ApproveParams{
+		ApprovalID: "approval",
+		Revision:   0,
+		Seen:       seen,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	current, err := account.Guard(ctx, send)
@@ -113,14 +118,22 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 	account := opened(t, binding)
 	stale := seen
 	stale.ExpiresAtMillis = 1
-	err := account.Approve(ctx, "approval", 0, stale)
+	err := account.Approve(ctx, peerport.ApproveParams{
+		ApprovalID: "approval",
+		Revision:   0,
+		Seen:       stale,
+	})
 	var refusal domain.IntentRefusal
 	if !errors.As(err, &refusal) || refusal.Error() == "" {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	err = account.Approve(cancelled, "approval", 0, seen)
+	err = account.Approve(cancelled, peerport.ApproveParams{
+		ApprovalID: "approval",
+		Revision:   0,
+		Seen:       seen,
+	})
 	if !errors.As(err, &refusal) || refusal != "CHAT_ACCOUNT_APPROVAL_CANCELLED" {
 		t.Fatal(err)
 	}
@@ -129,7 +142,10 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 func TestAccountNeedsACompleteScope(t *testing.T) {
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
-	owner, err := chat.Admit(context.Background(), intent.Binding{}, "digest")
+	owner, err := chat.Admit(context.Background(), peerport.AdmitParams{
+		Binding: intent.Binding{},
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

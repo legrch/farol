@@ -125,7 +125,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	})
 	must(t, err)
 	c := func(operation string) error {
-		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+		err := claims.Claim(context.Background(), operation)
 		return err
 	}
 	root, err := publicationcap.New(publicationcap.Deps{

@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -30,7 +30,7 @@ type recorded[P any] interface {
 // which are settled and owe nothing.
 type book[P recorded[P]] struct {
 	gate    gate.Gate
-	claims  *claimcap.Capability
+	claims  capabilityport.Claims
 	ready   func() bool
 	records map[string]P
 	order   []string

@@ -68,7 +68,7 @@ func (s *started) Refuse(err error) {
 
 // Run takes the attempt's engine, makes ONE Dispatch and hands the child to its
 // collector.
-func (s *started) Run(ctx context.Context, run capabilityport.CommandRun) (string, error) {
+func (s *started) Run(ctx context.Context, run capabilityport.RunParams) (string, error) {
 	c, attempt, operation := s.c, s.attempt, s.operation
 	service := run.Process
 	var err error

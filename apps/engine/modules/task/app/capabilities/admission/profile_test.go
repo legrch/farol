@@ -4,12 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {

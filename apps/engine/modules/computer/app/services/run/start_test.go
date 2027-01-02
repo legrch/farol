@@ -150,7 +150,7 @@ func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
 		if err != nil || !slices.Equal(engine.said(), connected) || len(timers.Durations()) != 0 {
 			t.Fatal(err, engine.said(), timers.Durations())
 		}
-		if _, err := started.Session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
+		if err := started.Session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 			t.Fatal(err, engine.said())
 		}
 		facts := clientport.HostFacts{

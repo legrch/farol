@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
@@ -52,7 +53,10 @@ type leaseDouble struct {
 func (l leaseDouble) Binding() authority.Binding { return authority.Binding{} }
 
 // WithSnapshot is read once for each final disclosure.
-func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (l leaseDouble) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	l.verifier.calls.add("disclose %s %s held=%v", l.name, participant, held(l.verifier.admission))
 	if l.verifier.discloseErr != nil {
 		return l.verifier.discloseErr

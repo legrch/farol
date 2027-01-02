@@ -11,22 +11,20 @@ type AdmitCommand struct {
 	Digest string
 }
 
-type AdmitResult struct{}
-
 // Admit makes the connection a member, once.
-func (c *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
+func (c *Service) Admit(ctx context.Context, cmd AdmitCommand) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
 	switch {
 	case c.member != nil || c.left:
-		return nil, domain.ErrLifecycleJoined
+		return domain.ErrLifecycleJoined
 	case c.deps.Root == nil:
-		return nil, domain.ErrLifecycleAbsent
+		return domain.ErrLifecycleAbsent
 	}
 	joined, err := c.deps.Root.Join(ctx, cmd.Digest)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	c.member = joined
-	return &AdmitResult{}, nil
+	return nil
 }

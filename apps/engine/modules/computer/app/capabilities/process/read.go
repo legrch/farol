@@ -13,15 +13,15 @@ import (
 // authority of current, over the fresh physical observation of workspace. It
 // shares the sticky unknown, cancel and cleanup fences, and cannot select a
 // replacement child, restore an operation or start another attempt.
-func (s *live) Read(ctx context.Context, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace, handle string, window process.Window) (*process.Reading, error) {
-	guard, err := newGuard(s.connector, s.intent.Seal.Full, current, workspace, s.clock)
+func (s *live) Read(ctx context.Context, params capabilityport.ProcessReadParams) (*process.Reading, error) {
+	guard, err := newGuard(s.connector, s.intent.Seal.Full, params.Reader, params.Workspace, s.clock)
 	if err != nil {
 		return nil, err
 	}
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	return s.read(ctx, handle, window, s.over(guard, workspace))
+	return s.read(ctx, params.Handle, params.Window, s.over(guard, params.Workspace))
 }
 
 // over is the current READ authority of one reader around the physical

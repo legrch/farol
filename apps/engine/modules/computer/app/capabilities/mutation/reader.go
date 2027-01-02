@@ -1,19 +1,20 @@
 package mutation
 
 import (
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Reader implements capability.SettingsEngine.
-func (c *Capability) Reader(operation string, generation uint64) (repoport.SettingsObserver, error) {
+func (c *Capability) Reader(params capabilityport.ReaderParams) (repoport.SettingsObserver, error) {
 	id := c.d.Identity()
 	selected := mutation.SettingsSelection{
-		OperationID:        operation,
+		OperationID:        params.Operation,
 		OwnerID:            id.OwnerID,
 		ProfileID:          id.ProfileID,
 		ComputerID:         id.ComputerID,
-		ComputerGeneration: generation,
+		ComputerGeneration: params.Generation,
 	}
 	reader, err := newOwnerObserver(selected, c.d.Writes.Repository)
 	if err != nil {

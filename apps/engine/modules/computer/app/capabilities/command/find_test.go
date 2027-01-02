@@ -3,6 +3,7 @@ package command
 import (
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -14,7 +15,10 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		caller:     identity.ChatGPT,
 		connection: "configured",
 	}
-	found, err := h.capability().Find("operation", lease)
+	found, err := h.capability().Find(capabilityport.CommandFindParams{
+		Operation: "operation",
+		Reader:    lease,
+	})
 	if err != nil || !found.Missing || found.Reader == nil || found.Journal != h.journal || found.Process != nil || found.Stored != nil {
 		t.Fatal("an operation this root does not own", found, err)
 	}
@@ -49,7 +53,10 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		if name == "foreign" {
 			asked.connection = "another"
 		}
-		found, err := h.capability().Find("operation", asked)
+		found, err := h.capability().Find(capabilityport.CommandFindParams{
+			Operation: "operation",
+			Reader:    asked,
+		})
 		if tc.code == "" {
 			if err != nil || found.Missing || found.Process != h.owned.S || found.Workspace != nil || found.Stored != nil {
 				t.Fatal(name, found, err)
@@ -80,7 +87,10 @@ func TestForeignAdmissionIsHiddenBeforeReservationAndAfterRefusal(t *testing.T) 
 		if phase == "refused" {
 			start.Refuse(uncertain())
 		}
-		if result, err := c.Find("pending", lease); result != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+		if result, err := c.Find(capabilityport.CommandFindParams{
+			Operation: "pending",
+			Reader:    lease,
+		}); result != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
 			t.Fatal(phase, result, err)
 		}
 	}

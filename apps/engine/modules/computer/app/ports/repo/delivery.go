@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
-// DeliveryStore is a narrow mechanical CAS over the existing single
+// Deliveries is a narrow mechanical CAS over the existing single
 // configuration writer. It must preserve every unrelated value, and reject an
 // expected-value mismatch before writing. document.Committed requires exact
 // readback in the same call; error, lost reply or unproved refusal is
@@ -15,7 +15,7 @@ import (
 // applies the exact one-way projection; Next=nil clears pending only and
 // preserves the existing invalidation. Ports run under the delivery owner's gate
 // and must not reenter it.
-type DeliveryStore interface {
+type Deliveries interface {
 	Load(context.Context) (delivery.Snapshot, error)
 	CompareAndSet(context.Context, delivery.Change) (delivery.Saved, error)
 }

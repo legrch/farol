@@ -141,8 +141,8 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 		Fence:  s,
 		Timers: &fake.Timers{},
 	})
-	t.Cleanup(func() { _, _ = member.End(ctx, lifecyclesvc.EndCommand{}) })
-	if _, err := member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest}); err != nil {
+	t.Cleanup(func() { _ = member.End(ctx, lifecyclesvc.EndCommand{}) })
+	if err := member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"return", "cancel", "panic", "release-error"} {
@@ -170,7 +170,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 						}
 					}()
 				}
-				_, err := lifecyclesvc.For(member, run).Serve(call, lifecyclesvc.ServeCommand{Class: lifecyclesvc.Searching})
+				err := lifecyclesvc.For(member, run).Serve(call, lifecyclesvc.ServeCommand{Class: lifecyclesvc.Searching})
 				if path == "release-error" && !errors.Is(err, domain.ErrFenceRelease) {
 					t.Fatal("release failure lost", err)
 				}

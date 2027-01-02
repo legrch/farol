@@ -17,10 +17,10 @@ func TestRetireFreezesTheLedgerAndAsksNothingOfNoOwner(t *testing.T) {
 	if err := o.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := o.AdmitEdit(context.Background(), repoport.EditParams{
+	if admitted, err := o.AdmitEdit(context.Background(), repoport.EditParams{
 		Operation: "edit",
 		Edit:      ledger.Edit{},
-	}); refusal != ledger.Frozen || err != nil {
-		t.Fatal("retirement left the ledger open", refusal, err)
+	}); admitted.Refusal != ledger.Frozen || err != nil {
+		t.Fatal("retirement left the ledger open", admitted.Refusal, err)
 	}
 }

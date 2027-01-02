@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -13,7 +14,7 @@ import (
 // joined to. Its own Gate is taken before F and R.
 type Guard struct {
 	gate        Gate
-	root        *Capability
+	root        capabilityport.Publications
 	lifetime    context.Context
 	host        connector.Host
 	publication identity.Publication
@@ -24,7 +25,7 @@ type Guard struct {
 // NewGuard binds one slot's guard to this root: gate is the slot's own,
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
-func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, record identity.Publication, fence uint64) *Guard {
+func NewGuard(root capabilityport.Publications, gate Gate, lifetime context.Context, host connector.Host, record identity.Publication, fence uint64) *Guard {
 	return &Guard{
 		gate:        gate,
 		root:        root,
@@ -35,6 +36,11 @@ func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connec
 	}
 }
 
+// Unavailable gives the guard the same refusal as the root before it takes any gate.
+func (s *Capability) Unavailable() error {
+	return s.unavailable()
+}
+
 // WithConnectorCurrent runs inspect once with whether the slot is current,
 // holding the guard's gate, then F, then R. The fence's active bit is not
 // part of it. inspect takes none of those gates again. It performs no IO but
@@ -42,7 +48,7 @@ func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connec
 // check reads the record under the gates already held.
 func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, inspect func(bool) error) error {
 	if ctx == nil || inspect == nil {
-		return g.root.unavailable()
+		return g.root.Unavailable()
 	}
 	g.gate.Lock()
 	defer g.gate.Unlock()
@@ -63,6 +69,6 @@ func (g *Guard) Close() {
 }
 
 // Joins reports that the guard is bound to root.
-func (g *Guard) Joins(root *Capability) bool {
+func (g *Guard) Joins(root capabilityport.Publications) bool {
 	return g.root == root
 }

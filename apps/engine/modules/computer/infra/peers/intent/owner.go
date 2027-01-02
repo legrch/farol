@@ -5,10 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 )
@@ -49,7 +48,10 @@ func (o *owner) Account(clock peerport.IntentClock) (peerport.IntentAccount, err
 // Promote stages this exact admission and handle; authorize guards every Send,
 // including those that bypass the registry. It waits out another Chat write and
 // refuses when Chat stays busy.
-func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func(context.Context, peerport.IntentSend) error) (peerport.IntentTurn, error) {
+func (o *owner) Promote(ctx context.Context, params peerport.PromoteParams) (peerport.IntentTurn, error) {
+	in := params.Promotion
+	authorize := params.Authorize
+
 	input := conversationpeer.Input{
 		Binding:    o.binding,
 		Prompt:     in.Prompt,
@@ -163,7 +165,10 @@ func (t *turn) Confirm(ctx context.Context, check func() bool) error {
 }
 
 // Retain registers the handle with the check that precedes every Send.
-func (t *turn) Retain(ctx context.Context, id string, beforeSend func(context.Context) error) (intent.Handle, error) {
+func (t *turn) Retain(ctx context.Context, params peerport.RetainParams) (intent.Handle, error) {
+	id := params.ID
+	beforeSend := params.BeforeSend
+
 	if err := t.owner.chat.retain(ctx, id, t.owner.binding, t.live, beforeSend); err != nil {
 		return intent.Handle{}, err
 	}

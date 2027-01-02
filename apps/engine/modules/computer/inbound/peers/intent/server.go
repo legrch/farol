@@ -13,11 +13,10 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -32,7 +31,7 @@ type owner interface {
 	Approve(context.Context, intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error)
 	For(func() (peerport.IntentCatalogue, error), func(intent.Capture) bool) intentsvc.Resolver
 	Promote(context.Context, intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error)
-	Withdraw(context.Context, intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error)
+	Withdraw(context.Context, intentsvc.WithdrawCommand) error
 }
 
 // Server is the read intents of one launch root.
@@ -158,7 +157,7 @@ func (c *Server) Withdraw(ctx context.Context, request WithdrawRequest) (*Withdr
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	if _, err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{
+	if err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{
 		OperationID: request.OperationID,
 		Receipt:     intent.Receipt(request.Receipt),
 	}); err != nil {

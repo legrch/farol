@@ -255,11 +255,13 @@ func (d *desktop) Withdraw(context.Context) (peerport.DocumentPublisher, error) 
 func (d *desktop) Served() settings.Served    { return settings.Served{Kind: settings.ServedNone} }
 func (d *desktop) Hold(context.Context) error { return nil }
 
-func (d *desktop) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (d *desktop) Amend(context.Context, peerport.AmendParams) (bool, error) {
 	return false, nil
 }
 
-func (d *desktop) Publish(_ context.Context, saved *document.Object, _ *settings.Controls) (bool, error) {
+func (d *desktop) Publish(_ context.Context, params peerport.PublishParams) (bool, error) {
+	saved := params.Saved
+
 	if d.step.Fault == "publish" {
 		d.told("publish-failed", "publish-failed")
 		return false, errSynthetic
@@ -269,7 +271,7 @@ func (d *desktop) Publish(_ context.Context, saved *document.Object, _ *settings
 	return true, nil
 }
 
-func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+func (d *desktop) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	d.told("compare", "compare")
 	return d.step.Tasks, nil
 }

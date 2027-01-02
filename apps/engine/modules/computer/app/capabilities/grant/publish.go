@@ -34,11 +34,14 @@ func (r *Capability) PublishConnector(ctx context.Context, input capabilityport.
 		return result, err
 	}
 	// Persisted participants are never restored as positive host liveness.
-	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v authority.Snapshot) error {
-		if v.Participant != nil {
-			return unavailable()
-		}
-		return nil
+	err = r.store.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: expected.ParticipantID,
+		Inspect: func(v authority.Snapshot) error {
+			if v.Participant != nil {
+				return unavailable()
+			}
+			return nil
+		},
 	})
 	if err != nil {
 		return result, err
@@ -70,12 +73,15 @@ func (r *Capability) PublishConnector(ctx context.Context, input capabilityport.
 	if err != nil {
 		return capabilityport.ConnectorPublication{}, committedUnknown(err)
 	}
-	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v authority.Snapshot) error {
-		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
-			return unavailable()
-		}
-		result.Participant = v.Participant.Clone()
-		return nil
+	err = r.store.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: p.ParticipantID,
+		Inspect: func(v authority.Snapshot) error {
+			if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
+				return unavailable()
+			}
+			result.Participant = v.Participant.Clone()
+			return nil
+		},
 	})
 	if err != nil {
 		return capabilityport.ConnectorPublication{}, committedUnknown(err)

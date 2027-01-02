@@ -3,10 +3,9 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 

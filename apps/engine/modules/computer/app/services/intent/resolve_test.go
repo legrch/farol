@@ -22,7 +22,9 @@ type catalogueFake struct {
 	w *world
 }
 
-func (c catalogueFake) Resolve(_ intent.Request, account string) (*intent.Capture, error) {
+func (c catalogueFake) Resolve(params peerport.ResolveParams) (*intent.Capture, error) {
+	account := params.Account
+
 	if err := c.w.at("resolve-" + account); err != nil {
 		return nil, err
 	}
@@ -125,7 +127,7 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	}
 	// Withdrawal refuses ahead of the exact replay.
 	w, receipt, _ = resolvedWorld(t)
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+	if err := w.service.Withdraw(ctx, WithdrawCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); err != nil {

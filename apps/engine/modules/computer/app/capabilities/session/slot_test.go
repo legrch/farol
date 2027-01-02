@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -215,7 +216,9 @@ type backgroundStore struct {
 	snapshot authority.Snapshot
 }
 
-func (s backgroundStore) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (s backgroundStore) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	return inspect(s.snapshot)
 }
 

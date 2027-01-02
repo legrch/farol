@@ -20,9 +20,14 @@ type GuideAuthority interface {
 	ApplyGuide(context.Context, access.Step) GuideOutcome
 }
 
+type NewlyAddedParams struct {
+	WorkspaceID string
+	Generation  uint64
+}
+
 type GuideFolder interface {
-	NewlyAdded(workspaceID string, generation uint64) bool
-	Check(context.Context, FolderCheckCommand) (*FolderCheckResult, error)
+	NewlyAdded(NewlyAddedParams) bool
+	Check(context.Context, FolderCheckParams) (*FolderCheckResult, error)
 }
 
 type GuideConnection interface {

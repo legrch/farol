@@ -4,9 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestReadsAnswerForTheirTurn(t *testing.T) {

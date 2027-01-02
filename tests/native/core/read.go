@@ -47,7 +47,7 @@ type observedWorkspace struct {
 	race   bool
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	if w.race {
 		// Synthetic route-classification proof only; Computer owns real FS races.
 		return nil, &domain.AuthorityFailure{

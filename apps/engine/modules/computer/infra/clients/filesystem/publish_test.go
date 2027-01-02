@@ -200,10 +200,10 @@ func kept(f *fakeMutationFS) string {
 // Another writer that meets a replacement after the exchange: the answer is
 // unknown, never a success, and whatever is not ours stays where it is.
 func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
-	before := func(r *clientport.MutationRequest, meet func()) {
+	before := func(r *clientport.MutateParams, meet func()) {
 		r.WithPublication = func(_ context.Context, publish func() error) error { meet(); return publish() }
 	}
-	after := func(r *clientport.MutationRequest, meet func()) {
+	after := func(r *clientport.MutateParams, meet func()) {
 		r.WithPublication = func(_ context.Context, publish func() error) error { err := publish(); meet(); return err }
 	}
 	discarding := func(f *fakeMutationFS, meet func()) {
@@ -216,11 +216,11 @@ func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name   string
-		meet   func(*fakeMutationFS, *clientport.MutationRequest)
+		meet   func(*fakeMutationFS, *clientport.MutateParams)
 		target string
 		stage  string
 	}{
-		{"writes into the published file", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
+		{"writes into the published file", func(f *fakeMutationFS, _ *clientport.MutateParams) {
 			f.afterSwap = func(int) {
 				node := f.work.children["note.md"]
 				node.data = append(node.data, " and more"...)
@@ -228,24 +228,24 @@ func TestMutationInjectedReplacementMeetsAnotherWriter(t *testing.T) {
 				node.v.mtime++
 			}
 		}, "new and more", ""},
-		{"replaces the target while the original is discarded", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
+		{"replaces the target while the original is discarded", func(f *fakeMutationFS, _ *clientport.MutateParams) {
 			discarding(f, func() { f.work.children["note.md"] = f.file("newer") })
 		}, "newer", ""},
-		{"replaces the checked original in the stage", func(f *fakeMutationFS, r *clientport.MutationRequest) {
+		{"replaces the checked original in the stage", func(f *fakeMutationFS, r *clientport.MutateParams) {
 			after(r, func() { stageOf(f).children["candidate"] = f.file("foreign") })
 		}, "new", "foreign"},
-		{"replaces the stage before it is removed", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
+		{"replaces the stage before it is removed", func(f *fakeMutationFS, _ *clientport.MutateParams) {
 			discarding(f, func() {
 				planted := f.directory(0700)
 				planted.children["candidate"] = f.file("planted")
 				f.work.children[".farol-mutation-0123456789abcdef"] = planted
 			})
 		}, "new", "planted"},
-		{"moves the target away before the undo", func(f *fakeMutationFS, _ *clientport.MutationRequest) {
+		{"moves the target away before the undo", func(f *fakeMutationFS, _ *clientport.MutateParams) {
 			f.beforeSwap = func(int) { f.work.children["note.md"] = f.file("foreign") }
 			f.afterSwap = func(int) { delete(f.work.children, "note.md") }
 		}, "", "foreign"},
-		{"replaces the candidate and the target before the exchange", func(f *fakeMutationFS, r *clientport.MutationRequest) {
+		{"replaces the candidate and the target before the exchange", func(f *fakeMutationFS, r *clientport.MutateParams) {
 			before(r, func() {
 				stageOf(f).children["candidate"] = f.file("foreign")
 				f.work.children["note.md"] = f.file("newer")

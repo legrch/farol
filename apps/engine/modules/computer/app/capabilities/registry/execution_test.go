@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
@@ -88,7 +89,10 @@ func TestCallsAreRecorded(t *testing.T) {
 		if test.before != "" {
 			s.locked(func(starts *ledger[start]) { starts.add("op-1", &start{target: place}) })
 		}
-		if _, err := s.Call(context.Background(), test.tool, []byte(strings.ReplaceAll(test.arguments, "HANDLE", handle))); err != nil {
+		if _, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      test.tool,
+			Arguments: []byte(strings.ReplaceAll(test.arguments, "HANDLE", handle)),
+		}); err != nil {
 			t.Fatal(name, err)
 		}
 		if len(s.log.begun) != 1 || len(s.log.ended) != 1 {
@@ -114,7 +118,10 @@ func TestLostReplies(t *testing.T) {
 		value, _ := transcripts.Member(name)
 		r := recorded(t, object(value))
 		s := open(t, r.capabilities, r.exchanges)
-		raw, err := s.Call(context.Background(), name, arguments(r.calls[0]))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      name,
+			Arguments: arguments(r.calls[0]),
+		})
 		if err != nil || s.engine.compare(r.results[0], string(raw)) != nil {
 			t.Errorf("%s: %s %v", name, raw, err)
 		}
@@ -135,7 +142,10 @@ func TestReadOnlyNamesTheWorkspace(t *testing.T) {
 	} {
 		s := r.open(t)
 		s.labels["workspace"] = label
-		raw, err := s.Call(context.Background(), r.calls[0].Text("name"), arguments(r.calls[0]))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      r.calls[0].Text("name"),
+			Arguments: arguments(r.calls[0]),
+		})
 		if err != nil || !strings.Contains(string(raw), "Workspace "+want+" is Read only.") {
 			t.Errorf("%q: %s %v", label, raw, err)
 		}

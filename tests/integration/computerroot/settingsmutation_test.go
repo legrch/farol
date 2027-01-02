@@ -47,7 +47,7 @@ type writeOwner interface {
 	Edits() *editcap.Capability
 	EditWriter(mutationcap.RootID) writecap.Writer
 	CommandWriter() commandcap.Writer
-	Delivery(repoport.DeliveryStore) (*deliverycap.Capability, error)
+	Delivery(repoport.Deliveries) (*deliverycap.Capability, error)
 	Retire() error
 }
 
@@ -80,13 +80,16 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 			NewText: v.NewText,
 		}
 	}
-	return s.owned().Edits().Execute(ctx, mutation.SettingsSelection{OperationID: operation}, capabilityport.EditInput{
-		WorkspaceID: in.WorkspaceId,
-		Authority:   mapping.PublicationFromWire(in.Publication),
-		Operation: mutation.Edit{
-			RelativePath:   in.RelativePath,
-			ExpectedSHA256: in.ExpectedSHA256,
-			Edits:          edits,
+	return s.owned().Edits().Execute(ctx, capabilityport.SettingsEditsExecuteParams{
+		Selected: mutation.SettingsSelection{OperationID: operation},
+		Input: capabilityport.EditInput{
+			WorkspaceID: in.WorkspaceId,
+			Authority:   mapping.PublicationFromWire(in.Publication),
+			Operation: mutation.Edit{
+				RelativePath:   in.RelativePath,
+				ExpectedSHA256: in.ExpectedSHA256,
+				Edits:          edits,
+			},
 		},
 	})
 }
@@ -98,12 +101,15 @@ type settingsReading struct {
 }
 
 func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*mutation.Outcome, error) {
-	return s.owned().Edits().Observe(ctx, in.SettingsSelection, in.EditObservation)
+	return s.owned().Edits().Observe(ctx, capabilityport.SettingsEditsObserveParams{
+		Selected:    in.SettingsSelection,
+		Observation: in.EditObservation,
+	})
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store repoport.DeliveryStore) (*deliverycap.Capability, error) {
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repoport.Deliveries) (*deliverycap.Capability, error) {
 	return mutations.owned().Delivery(store)
 }
 
@@ -301,7 +307,7 @@ type settingsHeldMutation struct {
 	effects int
 }
 
-func (n *settingsHeldMutation) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *settingsHeldMutation) Mutate(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	close(n.entered)
 	select {
 	case <-ctx.Done():
@@ -598,7 +604,9 @@ func readOperation(held repoport.LedgerHeld[*commandcap.Attempt], operation stri
 		Edit:    entry.Edit,
 		Failure: held.Failure(operation),
 	}
-	out.Process, _ = held.Attempt(operation)
+	if attempt := held.Attempt(operation); attempt != nil {
+		out.Process = attempt.Value
+	}
 	if entry.Process != nil {
 		out.Facts = *entry.Process
 	}
@@ -607,7 +615,11 @@ func readOperation(held repoport.LedgerHeld[*commandcap.Attempt], operation stri
 
 func ledgerRecord(s *SettingsMutationIngress, operation string) (record ledgerOperation, ok bool) {
 	heldLedger(s, func(held repoport.LedgerHeld[*commandcap.Attempt]) { record, ok = readOperation(held, operation) })
-	writesLedger(s).With(func(held repoport.LedgerHeld[*writecap.Attempt]) { record.Mutation, _ = held.Attempt(operation) })
+	writesLedger(s).With(func(held repoport.LedgerHeld[*writecap.Attempt]) {
+		if attempt := held.Attempt(operation); attempt != nil {
+			record.Mutation = attempt.Value
+		}
+	})
 	return record, ok
 }
 
@@ -631,17 +643,17 @@ var settled = ledger.Outcome{Settled: true}
 // pendEdit admits a Settings edit of operation, which is pending until its
 // admission finishes.
 func pendEdit(s *SettingsMutationIngress, operation string) repoport.SettingsAdmission {
-	refusal, admission, err := s.AdmitEdit(context.Background(), repoport.EditParams{
+	admitted, err := s.AdmitEdit(context.Background(), repoport.EditParams{
 		Operation: operation,
 		Edit: ledger.Edit{
 			Workspace: "work",
 			Path:      "note.md",
 		},
 	})
-	if err != nil || refusal != ledger.Admitted {
-		panic(fmt.Sprint("edit not admitted: ", operation, refusal, err))
+	if err != nil || admitted.Refusal != ledger.Admitted {
+		panic(fmt.Sprint("edit not admitted: ", operation, admitted.Refusal, err))
 	}
-	return admission
+	return admitted.Admission
 }
 
 // endEdit admits a Settings edit of operation and ends it with outcome.
@@ -725,7 +737,7 @@ func (l *claimLog) all() []string {
 // refusal, which an ID claimed before gets. A fresh ID is spent by the
 // question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	err := root.operations.Claim(context.Background(), operation)
 	if err != nil && root.revoked() {
 		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
 	}

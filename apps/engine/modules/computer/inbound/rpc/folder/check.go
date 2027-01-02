@@ -15,7 +15,7 @@ var checking = invocation.Call[wire.FolderCheckRequest, *computerv1.FolderAnswer
 
 // Check inspects one saved folder.
 func (s *Server) Check(ctx context.Context, in *computerv1.FolderCheckRequest) (*computerv1.FolderAnswer, error) {
-	result, err := s.approved.Check(ctx, capabilityport.FolderCheckCommand{
+	result, err := s.approved.Check(ctx, capabilityport.FolderCheckParams{
 		WorkspaceID: in.GetWorkspaceId(),
 		CheckID:     in.GetCheckId(),
 	})

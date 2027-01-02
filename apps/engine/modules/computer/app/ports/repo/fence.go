@@ -13,6 +13,26 @@ type FenceLock interface {
 	Release() error
 }
 
+type WithinResult struct {
+	Context context.Context
+	Cancel  context.CancelFunc
+}
+
+type AdmissionResult struct {
+	Lock FenceLock
+	Busy bool
+}
+
+type EntriesResult struct {
+	Names   []string
+	Present bool
+}
+
+type InspectResult struct {
+	Record fence.Record
+	Entry  fence.Entry
+}
+
 // Fence is the files of the execution fence under one launch root. Entry names
 // are those of the fence directory. A change that may have reached the disk
 // fails with an unknown outcome.
@@ -21,22 +41,23 @@ type Fence interface {
 	Mutation(ctx context.Context, wait time.Duration) (FenceLock, error)
 	// Within bounds another wait by the clock: the context it gives ends after
 	// limit, or with ctx.
-	Within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc)
+	Within(ctx context.Context, limit time.Duration) *WithinResult
 	// Held says whether the directory Mutation makes stands.
 	Held() (bool, error)
 	// Reclaim removes that directory when it is empty, for a caller that knows
 	// its holder is gone. Anything else under the name stays.
 	Reclaim() error
 	// Admission takes the lock every Computer effect shares and a raise owns
-	// alone. busy is true with no lock and no error while another holds it.
-	Admission(ctx context.Context, exclusive bool) (lock FenceLock, busy bool, err error)
-	// Entries lists the directory in byte order; present is false while there
+	// alone. Busy is true with no lock and no error while another holds it.
+	Admission(ctx context.Context, exclusive bool) (*AdmissionResult, error)
+	// Entries lists the directory in byte order; Present is false while there
 	// is no directory.
-	Entries() (names []string, present bool, err error)
+	Entries() (*EntriesResult, error)
 	// Inspect judges a record file as admission does: without following links.
-	Inspect(name string) (fence.Record, fence.Entry)
-	// Load reads a record file wherever its name leads.
-	Load(name string) (fence.Record, bool)
+	Inspect(name string) *InspectResult
+	// Load reads a record file wherever its name leads. It returns nil if the
+	// record cannot be read or decoded.
+	Load(name string) *fence.Record
 	Write(record fence.Record) error
 	// Remove unlinks an entry; removed is false when it was already gone.
 	Remove(name string) (removed bool, err error)

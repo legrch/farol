@@ -29,21 +29,21 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 		if err != nil || receipt == nil {
 			t.Fatal("repository config creation refused", err)
 		}
-		read, err := w.Read(context.Background(), clientport.ReadRequest{
+		read, err := w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: path,
 		})
 		if err != nil || read.Text != before {
 			t.Fatal("repository read failed", err)
 		}
-		listed, err := w.List(context.Background(), clientport.ListRequest{
+		listed, err := w.List(context.Background(), clientport.ListParams{
 			Workspace:    d,
 			RelativePath: filepath.Dir(path),
 		})
 		if err != nil || !slices.Contains(listed.Entries, filepath.Base(path)) {
 			t.Fatal("repository config not listed", err)
 		}
-		searched, err := w.Search(context.Background(), clientport.SearchRequest{
+		searched, err := w.Search(context.Background(), clientport.SearchParams{
 			Workspace:    d,
 			RelativePath: path,
 			Pattern:      "repository-marker",
@@ -62,7 +62,7 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 		if err != nil || receipt == nil {
 			t.Fatal("repository config edit refused", err)
 		}
-		read, err = w.Read(context.Background(), clientport.ReadRequest{
+		read, err = w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: path,
 		})
@@ -78,7 +78,7 @@ func TestReadDigestGuardsAnEditNative(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "note.md", []byte("\ufeffbefore\r\nkeep\n"))
 	w, m := New(d.Root+"-home"), newMutable(t, d.Root+"-home")
-	read, err := w.Read(context.Background(), clientport.ReadRequest{
+	read, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})
@@ -125,21 +125,21 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 					folder, prefix = ".", ""
 				}
 				path := prefix + "marker.txt"
-				read, err := w.Read(context.Background(), clientport.ReadRequest{
+				read, err := w.Read(context.Background(), clientport.ReadParams{
 					Workspace:    d,
 					RelativePath: path,
 				})
 				if err != nil || read.Text != "marker before\n" {
 					t.Fatal("read", err)
 				}
-				listed, err := w.List(context.Background(), clientport.ListRequest{
+				listed, err := w.List(context.Background(), clientport.ListParams{
 					Workspace:    d,
 					RelativePath: folder,
 				})
 				if err != nil || !slices.Equal(listed.Entries, []string{"marker.txt"}) {
 					t.Fatal("list", listed, err)
 				}
-				found, err := w.Search(context.Background(), clientport.SearchRequest{
+				found, err := w.Search(context.Background(), clientport.SearchParams{
 					Workspace:    d,
 					RelativePath: ".",
 					Pattern:      "marker",
@@ -161,7 +161,7 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 					}
 				}
 				d.DeniedPaths = []string{path}
-				if _, err = w.Read(context.Background(), clientport.ReadRequest{
+				if _, err = w.Read(context.Background(), clientport.ReadParams{
 					Workspace:    d,
 					RelativePath: path,
 				}); err == nil {
@@ -184,7 +184,7 @@ func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
 		RelativePath:   "owned.md",
 		ExpectedSHA256: digest.Of([]byte("owned")),
 	}
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,
@@ -233,7 +233,7 @@ func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 		RelativePath:   "owned.md",
 		ExpectedSHA256: digest.Of([]byte("owned")),
 	}
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,

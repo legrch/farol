@@ -10,6 +10,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+type ProcessRetainedParams struct {
+	Result    process.Completion
+	State     process.State
+	Reader    ProcessReader
+	Workspace clientport.ObservationWorkspace
+}
+
+type AuthorizeParams struct {
+	Reader  ProcessReader
+	Inspect func() error
+}
+
 // ProcessEngine is the engine of one command, as the connector's processes ask
 // it.
 type ProcessEngine interface {
@@ -18,10 +30,10 @@ type ProcessEngine interface {
 	Open(ProcessStart) (Process, error)
 	// Retained reads a result the caller has proven, with or without its
 	// output, under the current READ authority.
-	Retained(result process.Completion, state process.State, reader ProcessReader, workspace clientport.ObservationWorkspace) (RetainedProcess, error)
-	// Authorize runs inspect once under the current authority to control a full
+	Retained(ProcessRetainedParams) (RetainedProcess, error)
+	// Authorize runs Inspect once under the current authority to control a full
 	// command.
-	Authorize(ctx context.Context, reader ProcessReader, inspect func() error) error
+	Authorize(context.Context, AuthorizeParams) error
 }
 
 // ProcessStart is what one command is started with.
@@ -51,13 +63,20 @@ type ProcessReader interface {
 	ConnectorScope() process.ReadScope
 }
 
+type ProcessReadParams struct {
+	Reader    ProcessReader
+	Workspace clientport.ObservationWorkspace
+	Handle    string
+	Window    process.Window
+}
+
 // Process is the live object of one command.
 type Process interface {
 	// Dispatch reserves and spawns the child and answers its handle. It never
 	// spawns twice.
 	Dispatch(context.Context) (handle string, err error)
 	// Read reads one window of the child's output under the reader.
-	Read(ctx context.Context, reader ProcessReader, workspace clientport.ObservationWorkspace, handle string, window process.Window) (*process.Reading, error)
+	Read(context.Context, ProcessReadParams) (*process.Reading, error)
 	// Stop asks the child to end, once.
 	Stop(ctx context.Context, handle string) (process.CancelStatus, error)
 	// Input is the child's input, under the original execution.
@@ -73,13 +92,29 @@ type Process interface {
 	Recorded() bool
 }
 
+type RetainedProcessReadParams struct {
+	Handle string
+	Window process.Window
+}
+
+type SelectParams struct {
+	Handle string
+	Window process.Window
+}
+
+type AnswerParams struct {
+	Window process.Window
+	Stdout []byte
+	Stderr []byte
+}
+
 // RetainedProcess reads one retained result.
 type RetainedProcess interface {
 	// Read reads one window of a result held whole.
-	Read(ctx context.Context, handle string, window process.Window) (*process.Reading, error)
+	Read(context.Context, RetainedProcessReadParams) (*process.Reading, error)
 	// Select answers the window in the positions of the result's bytes, and
 	// refuses one that names no part of it. Answer discloses the bytes of that
 	// window of a result whose output lies in the journal.
-	Select(handle string, window process.Window) (process.Window, error)
-	Answer(ctx context.Context, window process.Window, stdout, stderr []byte) (*process.Reading, error)
+	Select(SelectParams) (process.Window, error)
+	Answer(context.Context, AnswerParams) (*process.Reading, error)
 }

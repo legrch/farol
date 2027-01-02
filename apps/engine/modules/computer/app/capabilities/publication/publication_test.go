@@ -271,7 +271,11 @@ func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		change(p)
-		if found, err := p.browser().Listing(ctx, lease, folderA, "."); err == nil {
+		if found, err := p.browser().Listing(ctx, capabilityport.ListingParams{
+			Lease:        lease,
+			WorkspaceID:  folderA,
+			RelativePath: ".",
+		}); err == nil {
 			t.Error(name, found.Root)
 		}
 	}

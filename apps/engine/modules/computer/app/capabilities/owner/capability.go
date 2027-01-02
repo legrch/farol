@@ -5,11 +5,11 @@ package owner
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -20,7 +20,7 @@ type Deps struct {
 	Root mutationcap.Deps
 	// Claim consumes one operation ID in the root's one claim set, Claims.
 	Claim  func(string) error
-	Claims *claimcap.Capability
+	Claims capabilityport.Claims
 	// Valid accepts an identifier and NewID mints one.
 	Valid func(string) bool
 	NewID func() (string, error)
@@ -62,7 +62,7 @@ func New(d Deps) (*Capability, error) {
 
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
-func (o *Capability) compose(verify func(string) error, claims *claimcap.Capability) (err error) {
+func (o *Capability) compose(verify func(string) error, claims capabilityport.Claims) (err error) {
 	o.Capability, err = ledgercap.New[*writecap.Attempt, *commandcap.Attempt](ledgercap.Deps{
 		Gate:   o.locks(),
 		Claims: claims,

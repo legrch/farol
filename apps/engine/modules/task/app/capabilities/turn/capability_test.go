@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -21,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 // These providers and atomic in-memory journals prove application policy only.

@@ -57,7 +57,11 @@ func (x *input) Input(ctx context.Context, handle string) (clientport.ChildInput
 
 // End releases the claim. A sent input consumed its sequence, and one whose
 // outcome is not known fences the pipe.
-func (x *input) End(sent, known, closed bool) {
+func (x *input) End(params capabilityport.CommandEndParams) {
+	sent := params.Sent
+	known := params.Known
+	closed := params.Closed
+
 	attempt := x.attempt
 	x.c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
 		if sent {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -65,21 +66,27 @@ type connectorExecution struct {
 	deadline time.Time
 }
 
-func (l *connectorExecution) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (l *connectorExecution) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	calls := 0
 	var inspected error
-	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
-		calls++
-		p, a := snapshot.Participant, snapshot.Approval
-		if calls != 1 || l.Execution.Binding() != l.binding || !l.Execution.Deadline().Equal(l.deadline) {
-			inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
-		} else if p == nil || a == nil || p.Grant.ComputerID != l.selected.ComputerID || a.ComputerID != l.selected.ComputerID ||
-			p.Grant.ComputerGeneration != l.selected.ComputerGeneration || a.Generation != l.selected.ComputerGeneration {
-			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-		} else {
-			inspected = inspect(snapshot)
-		}
-		return inspected
+	err := l.Execution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: participant,
+		Inspect: func(snapshot authority.Snapshot) error {
+			calls++
+			p, a := snapshot.Participant, snapshot.Approval
+			if calls != 1 || l.Execution.Binding() != l.binding || !l.Execution.Deadline().Equal(l.deadline) {
+				inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
+			} else if p == nil || a == nil || p.Grant.ComputerID != l.selected.ComputerID || a.ComputerID != l.selected.ComputerID ||
+				p.Grant.ComputerGeneration != l.selected.ComputerGeneration || a.Generation != l.selected.ComputerGeneration {
+				inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+			} else {
+				inspected = inspect(snapshot)
+			}
+			return inspected
+		},
 	})
 	if err != nil {
 		return err

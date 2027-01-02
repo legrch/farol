@@ -68,15 +68,17 @@ func (a *attempt) Run(ctx context.Context, attempt capabilityport.ToolAttempt) *
 }
 
 // Fail is an answer that no engine gave.
-func (a *attempt) Fail(attempt capabilityport.ToolAttempt, status, code string) *document.Object {
-	return a.tried(attempt).failure(status, code)
+func (a *attempt) Fail(params capabilityport.FailParams) *document.Object {
+	return a.tried(params.Attempt).failure(params.Status, params.Code)
 }
 
 // Finish names the workspace of a Read only refusal, records the end of the call
 // and takes out what the caller sent itself.
-func (a *attempt) Finish(ctx context.Context, attempt capabilityport.ToolAttempt, answer *document.Object) *document.Object {
+func (a *attempt) Finish(ctx context.Context, params capabilityport.ToolFinishParams) *document.Object {
+	answer := params.Answer
+
 	if a.tool.Kind.Effect() && answer.Text("status") == "refused" && answer.Text("refusalReason") == "workspace_read_only" {
-		answer = answer.With("message", outcome.ReadOnly(a.workspace(ctx), a.tool.Name == "computer_workspace_remove", attempt.Resent))
+		answer = answer.With("message", outcome.ReadOnly(a.workspace(ctx), a.tool.Name == "computer_workspace_remove", params.Attempt.Resent))
 	}
 	a.end(answer)
 	switch a.tool.Family {

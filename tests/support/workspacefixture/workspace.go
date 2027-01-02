@@ -28,7 +28,7 @@ type Workspace struct {
 	After func()
 }
 
-func (w *Workspace) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w *Workspace) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
@@ -42,7 +42,7 @@ func (w *Workspace) Read(context.Context, clientport.ReadRequest) (*clientport.R
 	}, nil
 }
 
-func (w *Workspace) List(_ context.Context, in clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w *Workspace) List(_ context.Context, in clientport.ListParams) (*clientport.ListResponse, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
@@ -57,7 +57,7 @@ func (w *Workspace) List(_ context.Context, in clientport.ListRequest) (*clientp
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *Workspace) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (w *Workspace) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (w *Workspace) Inspect(ctx context.Context, r clientport.ListRequest) (*cli
 	return out.Binding, nil
 }
 
-func (w *Workspace) Search(_ context.Context, in clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (w *Workspace) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()
@@ -91,11 +91,11 @@ type Settings struct {
 	After    func()
 }
 
-func (*Settings) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (*Settings) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	return nil, errors.New("unexpected read")
 }
 
-func (n *Settings) List(_ context.Context, request clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *Settings) List(_ context.Context, request clientport.ListParams) (*clientport.ListResponse, error) {
 	n.Calls++
 	if n.After != nil {
 		n.After()
@@ -113,11 +113,11 @@ func (n *Settings) List(_ context.Context, request clientport.ListRequest) (*cli
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *Settings) GitMetadata(context.Context, workspace.Root, bool) (*authority.GitMetadata, error) {
+func (n *Settings) GitMetadata(context.Context, clientport.GitMetadataParams) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 
-func (n *Settings) Inspect(_ context.Context, request clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *Settings) Inspect(_ context.Context, request clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	n.Calls++
 	if n.After != nil {
 		n.After()
@@ -132,7 +132,7 @@ func (n *Settings) Inspect(_ context.Context, request clientport.ListRequest) (*
 	}, nil
 }
 
-func (w *Settings) Search(_ context.Context, in clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (w *Settings) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
 	w.Calls++
 	if w.After != nil {
 		w.After()

@@ -18,7 +18,10 @@ func (s *Repo) UpdateApproval(ctx context.Context, p repoport.ApprovalParams) er
 // staging, durability and readback stay outside those authority gates. The
 // callback is synchronous, calls publish exactly once only if current, and must
 // not reenter Store. No wire request can supply this guard.
-func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, withPublication func(func() error) error) error {
+func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	withPublication := params.Publish
+
 	if withPublication == nil {
 		return unavailable()
 	}

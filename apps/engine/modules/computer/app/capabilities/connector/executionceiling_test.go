@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -61,9 +62,12 @@ func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testi
 // sealed is the participant that a lease discloses.
 func sealed(t *testing.T, l capabilityport.Execution) (out authority.Participant) {
 	t.Helper()
-	if err := l.WithSnapshot(ctx, l.Binding().ParticipantID, func(s authority.Snapshot) error {
-		out = *s.Participant
-		return nil
+	if err := l.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: l.Binding().ParticipantID,
+		Inspect: func(s authority.Snapshot) error {
+			out = *s.Participant
+			return nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -218,10 +218,10 @@ type readWorkspace struct {
 	result  clientport.ReadResponse
 	err     error
 	calls   int
-	request clientport.ReadRequest
+	request clientport.ReadParams
 }
 
-func (w *readWorkspace) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w *readWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	w.calls++
 	w.request = r
 	if w.err != nil {
@@ -230,11 +230,13 @@ func (w *readWorkspace) Read(_ context.Context, r clientport.ReadRequest) (*clie
 	return &w.result, nil
 }
 
-func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
+func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, clientport.ReadParams) error {
 	return nil
 }
 
-func (w *readWorkspace) BindReadDiagnostic(_ clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
+func (w *readWorkspace) BindReadDiagnostic(params clientport.BindReadDiagnosticParams) (string, error) {
+	value := params.Snapshot
+
 	raw, err := json.Marshal(value)
 	return fmt.Sprintf("%x", sha256.Sum256(raw)), err
 }
@@ -243,7 +245,7 @@ func (w *readWorkspace) BindReadDiagnostic(_ clientport.ReadRequest, value clien
 // must stop compiling.
 var _ clientport.Workspace = (*readWorkspace)(nil)
 
-func (w *readWorkspace) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w *readWorkspace) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	panic("not used")
 }
 
@@ -338,7 +340,7 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*admi
 }
 
 type admittedService struct {
-	*workspacesvc.Service
+	workspaces
 	route *workspacefixture.Route
 	now   time.Time
 }
@@ -355,9 +357,9 @@ func contracted(t *testing.T, lease capabilityport.ExecutionAccessRepository, na
 		Route: route.Current,
 	})
 	return &admittedService{
-		Service: service,
-		route:   route,
-		now:     now,
+		workspaces: service,
+		route:      route,
+		now:        now,
 	}
 }
 

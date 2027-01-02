@@ -11,14 +11,14 @@ import (
 func TestClaimConsumesEachIDOnce(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	if out, err := h.claims.Claim(ctx, ClaimCommand{OperationID: "op"}); err != nil || out == nil {
-		t.Fatal(out, err)
+	if err := h.claims.Claim(ctx, "op"); err != nil {
+		t.Fatal(err)
 	}
-	if out, err := h.claims.Claim(ctx, ClaimCommand{OperationID: "op"}); !errors.Is(err, errUnavailable) || out != nil {
-		t.Fatal("claimed twice", out, err)
+	if err := h.claims.Claim(ctx, "op"); !errors.Is(err, errUnavailable) {
+		t.Fatal("claimed twice", err)
 	}
 	for _, id := range []string{"", "invalid"} {
-		if _, err := h.claims.Claim(ctx, ClaimCommand{OperationID: id}); !errors.Is(err, errUnavailable) {
+		if err := h.claims.Claim(ctx, id); !errors.Is(err, errUnavailable) {
 			t.Fatal("invalid ID claimed", id)
 		}
 	}
@@ -33,12 +33,12 @@ func TestClaimConsumesEachIDOnce(t *testing.T) {
 func TestClaimAfterRevocationRefusesWithoutRecording(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	if _, err := h.claims.Claim(ctx, ClaimCommand{OperationID: "before"}); err != nil {
+	if err := h.claims.Claim(ctx, "before"); err != nil {
 		t.Fatal(err)
 	}
 	h.revoked = true
 	for _, id := range []string{"before", "after"} {
-		if _, err := h.claims.Claim(ctx, ClaimCommand{OperationID: id}); !errors.Is(err, errUnavailable) {
+		if err := h.claims.Claim(ctx, id); !errors.Is(err, errUnavailable) {
 			t.Fatal("revoked root claimed", id)
 		}
 	}
@@ -53,7 +53,7 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 	h := newHarness(t)
 	h.root.Lock()
 	var err error
-	blocked(t, h.root, func() { _, err = h.claims.Claim(context.Background(), ClaimCommand{OperationID: "op"}) }, func() {
+	blocked(t, h.root, func() { err = h.claims.Claim(context.Background(), "op") }, func() {
 		h.revoked = true
 		h.root.Unlock()
 	})
@@ -77,7 +77,7 @@ func TestAdmissionBarIsReadInsideTheClaimGate(t *testing.T) {
 	if ok, err := AdmissionClaim(claims, barred)("op"); ok || err != nil {
 		t.Fatal("barred claim", ok, err)
 	}
-	if _, err := h.claims.Claim(t.Context(), ClaimCommand{OperationID: "op"}); err != nil {
+	if err := h.claims.Claim(t.Context(), "op"); err != nil {
 		t.Fatal("ordinary claim", err)
 	}
 }

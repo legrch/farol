@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -59,8 +60,14 @@ type moving struct {
 	*memberStore
 }
 
-func (s *moving) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	err := s.memberStore.WithSnapshot(ctx, id, inspect)
+func (s *moving) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
+	err := s.memberStore.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 	s.revision++
 	return err
 }

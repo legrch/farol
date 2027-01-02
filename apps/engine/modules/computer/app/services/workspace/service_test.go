@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -37,7 +38,9 @@ type access struct {
 	a *approvals
 }
 
-func (store access) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (store access) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	if store.p.hook != nil {
 		store.p.hook()
 	}
@@ -66,8 +69,8 @@ type native struct {
 	files.Unasked
 	reads       int
 	lists       int
-	readRequest clientport.ReadRequest
-	listRequest clientport.ListRequest
+	readRequest clientport.ReadParams
+	listRequest clientport.ListParams
 	hook        func()
 	err         error
 	bindErr     error
@@ -76,7 +79,7 @@ type native struct {
 	ctx         context.Context
 }
 
-func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads++
 	n.readRequest = r
 	n.ctx = ctx
@@ -86,16 +89,18 @@ func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientpor
 	return n.read, n.err
 }
 
-func (n *native) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error { return nil }
+func (n *native) AuthorizeReadDiagnostic(context.Context, clientport.ReadParams) error { return nil }
 
-func (n *native) BindReadDiagnostic(_ clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
+func (n *native) BindReadDiagnostic(params clientport.BindReadDiagnosticParams) (string, error) {
+	value := params.Snapshot
+
 	if n.bindErr != nil {
 		return "", n.bindErr
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%#v", value))), nil
 }
 
-func (n *native) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *native) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	n.lists++
 	n.listRequest = r
 	n.ctx = ctx
@@ -199,7 +204,7 @@ type unbound struct {
 	*native
 }
 
-func (unbound) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
+func (unbound) BindReadDiagnostic(clientport.BindReadDiagnosticParams) (string, error) {
 	return "not-a-digest", nil
 }
 

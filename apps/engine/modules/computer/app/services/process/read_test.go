@@ -70,7 +70,11 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 			if _, err := h.run(t, "operation", false, holding(t, h.owned.S), workspace); err != nil {
 				t.Fatal(err)
 			}
-			control, err := h.commands.Control("operation", "owned-child", h.slot)
+			control, err := h.commands.Control(capabilityport.ControlParams{
+				Operation: "operation",
+				Handle:    "owned-child",
+				Slot:      h.slot,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +128,10 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, err := live.commands.Find("operation", lease)
+	read, err := live.commands.Find(capabilityport.CommandFindParams{
+		Operation: "operation",
+		Reader:    lease,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +164,10 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	// missing is the look at the ledger while this root holds no record.
 	missing := func() *capabilityport.FoundCommand {
 		t.Helper()
-		found, err := h.commands.Find("operation", lease)
+		found, err := h.commands.Find(capabilityport.CommandFindParams{
+			Operation: "operation",
+			Reader:    lease,
+		})
 		if err != nil || !found.Missing {
 			t.Fatal(found, err)
 		}

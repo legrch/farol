@@ -9,16 +9,16 @@ import (
 // Release lowers every phase a task raised, for the owner that ends the task.
 // A record it cannot read stays.
 func (s *Capability) Release(_ context.Context, taskID string) error {
-	names, _, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return fence.Refused(err)
 	}
 	var stale []string
-	for _, name := range names {
+	for _, name := range entries.Names {
 		if !fence.Recorded(name) {
 			continue
 		}
-		if record, ok := s.files.Load(name); ok && record.Task == taskID {
+		if record := s.files.Load(name); record != nil && record.Task == taskID {
 			stale = append(stale, name)
 		}
 	}

@@ -10,19 +10,15 @@ import (
 // EndCommand asks for the orderly end.
 type EndCommand struct{}
 
-// EndResult is an orderly end: the close was confirmed and the engine left by
-// itself with success.
-type EndResult struct{}
-
 // End ends the engine as the desktop's Quit ends one: the stop of the connector,
 // where one was asked for, the closing flush of the operations log, the close of
 // the session, the end of the input and the exit. Each is sent once. An engine
 // that had already left is reported as such.
-func (s *Session) End(ctx context.Context, _ EndCommand) (*EndResult, error) {
+func (s *Session) End(ctx context.Context, _ EndCommand) error {
 	select {
 	case <-s.engine.Exited():
 		s.engine.CloseInput()
-		return nil, failure.New(failure.Unknown, codeEnded)
+		return failure.New(failure.Unknown, codeEnded)
 	default:
 	}
 	stopped := s.disconnect(ctx)
@@ -30,9 +26,9 @@ func (s *Session) End(ctx context.Context, _ EndCommand) (*EndResult, error) {
 	_ = s.within(ctx, flushLimit, s.engine.Flush)
 	drained := s.within(ctx, drainLimit, s.engine.Drain)
 	if left := s.leave(); stopped != nil || drained != nil || left != clean {
-		return nil, failure.New(failure.Unknown, CodeUnconfirmed)
+		return failure.New(failure.Unknown, CodeUnconfirmed)
 	}
-	return &EndResult{}, nil
+	return nil
 }
 
 // disconnect says that the host quits, which ends a start still under way, and

@@ -9,16 +9,18 @@ import (
 // Attempt implements capability.MutationEngine. It uses the existing selected lease and mutation engine.
 // It neither mints a lease nor constructs a repository or a second operation key.
 // Original host/call fields must come from trusted composition, never the body.
-func (c *Capability) Attempt(selected mutation.Selection, lease capabilityport.Execution) (capabilityport.MutationAttempt, error) {
-	if !selected.Valid() || selected.ComputerGeneration > mutation.MaxSafeInteger || !selected.Origin.Valid() || lease == nil {
+func (c *Capability) Attempt(params capabilityport.AttemptParams) (capabilityport.MutationAttempt, error) {
+	selected := params.Selected
+
+	if !selected.Valid() || selected.ComputerGeneration > mutation.MaxSafeInteger || !selected.Origin.Valid() || params.Lease == nil {
 		return nil, invalid()
 	}
-	b, o := lease.Binding(), selected.Origin
+	b, o := params.Lease.Binding(), selected.Origin
 	if b.OwnerID != selected.OwnerID || b.SessionID != o.SessionID || b.TaskID != o.TaskID || b.TaskEpoch != o.TaskEpoch || b.ParticipantID != o.ParticipantID || b.TurnID != o.TurnID {
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
 	bound := &connectorMutationLease{
-		Execution: lease,
+		Execution: params.Lease,
 		selected:  selected,
 	}
 	engine, err := newEngine(bound, c.d.Writes.Repository, c.d.Writes.Native, c.d.Writes.Digester, c.d.Gate(), c.clock())

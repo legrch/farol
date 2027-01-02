@@ -15,15 +15,13 @@ type ServeCommand struct {
 	SaysOutcome bool
 }
 
-type ServeResult struct{}
-
 // Serve runs the call of the member by the rules of its class, or refuses it
 // without running it. An error of a call that ran takes the place of what the
 // call answered.
-func (on serving) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, error) {
+func (on Serving) Serve(ctx context.Context, cmd ServeCommand) error {
 	c := on.service
 	if !c.enter(1) {
-		return nil, domain.ErrLifecycleUnjoined
+		return domain.ErrLifecycleUnjoined
 	}
 	defer c.enter(-1)
 	var err error
@@ -37,21 +35,21 @@ func (on serving) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, er
 	default:
 		err = c.fenced(ctx, on.run, false, nil, nil)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return &ServeResult{}, nil
+	return err
 }
 
-// serving binds what one call of the member runs to its membership.
-type serving struct {
+// Serving binds what one call of the member runs to its membership.
+type Serving struct {
 	service *Service
 	run     func(context.Context, Under)
 }
 
 // For is the serving of one call, which run dispatches.
-func For(s *Service, run func(context.Context, Under)) serving {
-	return serving{s, run}
+func For(s *Service, run func(context.Context, Under)) Serving {
+	return Serving{
+		service: s,
+		run:     run,
+	}
 }
 
 // Class is what a call of a member is to the fence, and to a Stop.

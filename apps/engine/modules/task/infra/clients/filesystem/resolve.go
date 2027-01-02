@@ -6,9 +6,10 @@ import (
 	"errors"
 	"path/filepath"
 
+	"golang.org/x/sys/unix"
+
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"golang.org/x/sys/unix"
 )
 
 // Resolve follows every link of the name and spells the file as the platform

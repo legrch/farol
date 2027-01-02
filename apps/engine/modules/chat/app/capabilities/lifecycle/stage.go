@@ -4,9 +4,8 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )

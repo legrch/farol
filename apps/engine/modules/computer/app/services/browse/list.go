@@ -3,6 +3,7 @@ package browse
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -42,7 +43,11 @@ func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.d.Folders.Listing(ctx, current, cmd.WorkspaceID, cmd.RelativePath)
+	out, err := s.d.Folders.Listing(ctx, capabilityport.ListingParams{
+		Lease:        current,
+		WorkspaceID:  cmd.WorkspaceID,
+		RelativePath: cmd.RelativePath,
+	})
 	if err != nil {
 		return nil, &Unread{Cause: err}
 	}

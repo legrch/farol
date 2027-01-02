@@ -31,13 +31,13 @@ func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T)
 			DeniedPaths:    []string{"private"},
 			ExactFilePaths: []string{"selected"},
 		}
-		if _, err := owners.Read(context.Background(), clientport.ReadRequest{
+		if _, err := owners.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: "selected",
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := owners.List(context.Background(), clientport.ListRequest{
+		if _, err := owners.List(context.Background(), clientport.ListParams{
 			Workspace:    d,
 			RelativePath: ".",
 		}); err != nil {
@@ -50,7 +50,7 @@ func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T)
 			DeniedPaths:      d.DeniedPaths,
 			WriteDeniedPaths: []string{"readonly"},
 		}
-		r := clientport.MutationRequest{
+		r := clientport.MutateParams{
 			Workspace: md,
 			Operation: mutation.Write{
 				RelativePath: "selected",

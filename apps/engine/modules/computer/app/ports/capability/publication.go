@@ -8,6 +8,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
+// Publications holds the publication fence while a slot checks its authority.
+type Publications interface {
+	Unavailable() error
+	WithCurrent(context.Context, func(publication.Current) error) error
+}
+
 // DocumentPublication is the root's publication as the approval of the saved
 // settings uses it.
 type DocumentPublication interface {

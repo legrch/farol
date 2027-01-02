@@ -128,12 +128,12 @@ type editHeld struct {
 	ledger *editLedger
 }
 
-func (h editHeld) Attempt(id string) (*Attempt, bool) {
+func (h editHeld) Attempt(id string) *repoport.AttemptResult[*Attempt] {
 	r := h.ledger.records[id]
 	if r == nil {
-		return nil, false
+		return nil
 	}
-	return r.attempt, true
+	return &repoport.AttemptResult[*Attempt]{Value: r.attempt}
 }
 
 func (h editHeld) Entry(id string) ledger.Entry {

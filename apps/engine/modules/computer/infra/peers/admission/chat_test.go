@@ -14,6 +14,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -281,7 +282,10 @@ type snapshotFixture struct {
 	qualified   bool
 }
 
-func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (f *snapshotFixture) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	// Simulated qualification precedes Computer gate entry. This is not IO.
 	f.qualified = true
 	defer func() { f.qualified = false }()
@@ -321,7 +325,7 @@ func (f *workspaceFixture) observe() {
 		f.afterFirst()
 	}
 }
-func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	f.observe()
 	if r.Workspace.Root != "/work" {
 		f.t.Fatal("foreign descriptor")
@@ -334,7 +338,7 @@ func (f *workspaceFixture) Read(_ context.Context, r clientport.ReadRequest) (*c
 		ApprovedPhysical: testWitness,
 	}, nil
 }
-func (f *workspaceFixture) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (f *workspaceFixture) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	f.observe()
 	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
@@ -346,7 +350,7 @@ func (f *workspaceFixture) List(_ context.Context, r clientport.ListRequest) (*c
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *workspaceFixture) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (w *workspaceFixture) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -602,8 +606,10 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 		t.Fatal("expired first operation was renewed")
 	}
 	requireContractFailure(t, err, "AUTHORITY_EXPIRED")
-	if err := second.WithSnapshot(context.Background(), selected().ParticipantID,
-		func(authority.Snapshot) error { return nil }); err != nil {
+	if err := second.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: selected().ParticipantID,
+		Inspect:       func(authority.Snapshot) error { return nil },
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

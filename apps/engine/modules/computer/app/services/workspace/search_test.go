@@ -8,6 +8,7 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -20,13 +21,13 @@ import (
 type searchNative struct {
 	*native
 	calls      int
-	request    clientport.SearchRequest
+	request    clientport.SearchParams
 	result     *clientport.SearchResponse
 	searchErr  error
 	searchHook func()
 }
 
-func (n *searchNative) Search(ctx context.Context, r clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (n *searchNative) Search(ctx context.Context, r clientport.SearchParams) (*clientport.SearchResponse, error) {
 	n.calls++
 	n.ctx = ctx
 	n.request = r
@@ -270,11 +271,17 @@ type searchExecutionLease struct {
 	invalid bool
 }
 
-func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (a *searchExecutionLease) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	if a.invalid {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	return a.selectedAccess.WithSnapshot(ctx, id, inspect)
+	return a.selectedAccess.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 }
 func TestSearchServiceInvalidatedExecutionLeaseRefusesFinalBytes(t *testing.T) {
 	s, p, a, n, c, r := searchFixture(t)
@@ -351,7 +358,9 @@ type searchContractAccess struct {
 }
 
 func (a *searchContractAccess) Binding() authority.Binding { return a.binding }
-func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (a *searchContractAccess) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	return inspect(authority.Snapshot{
 		Participant: a.p,
 		Approval:    a.a,
@@ -364,16 +373,16 @@ type searchContractNative struct {
 	err     error
 	calls   int
 	hook    func()
-	request clientport.SearchRequest
+	request clientport.SearchParams
 }
 
-func (*searchContractNative) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (*searchContractNative) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (*searchContractNative) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (*searchContractNative) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	panic("unexpected list")
 }
-func (n *searchContractNative) Search(_ context.Context, r clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (n *searchContractNative) Search(_ context.Context, r clientport.SearchParams) (*clientport.SearchResponse, error) {
 	n.calls++
 	n.request = r
 	if n.hook != nil {

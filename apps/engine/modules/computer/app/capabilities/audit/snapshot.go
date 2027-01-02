@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -15,7 +16,7 @@ var errExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
 
 // Snapshot is one page of the retained log: the first one, or the one at cursor.
 // known is the revision the reader already holds. It never prunes.
-func (c *Capability) Snapshot(ctx context.Context, writer, known, cursor string) (*audit.Page, error) {
+func (c *Capability) Snapshot(ctx context.Context, params capabilityport.SnapshotParams) (*audit.Page, error) {
 	if err := c.open(); err != nil {
 		return nil, err
 	}
@@ -24,17 +25,17 @@ func (c *Capability) Snapshot(ctx context.Context, writer, known, cursor string)
 	}
 	c.Gate.Lock()
 	defer c.Gate.Unlock()
-	if cursor != "" {
-		if page, held := audit.Further(c.held, cursor); held {
+	if params.Cursor != "" {
+		if page, held := audit.Further(c.held, params.Cursor); held {
 			return page, nil
 		}
 		return nil, errExpired
 	}
 	last := c.newest()
-	read := c.take(writer)
+	read := c.take(params.Writer)
 	// What is answered now is the newest, also where an earlier read is it.
 	c.hold(read)
-	if known == read.Revision {
+	if params.Known == read.Revision {
 		return &audit.Page{
 			Revision:  read.Revision,
 			Names:     read.Names,
@@ -42,7 +43,7 @@ func (c *Capability) Snapshot(ctx context.Context, writer, known, cursor string)
 		}, nil
 	}
 	// An older revision, or one of another backend, is answered in full.
-	if known != "" && known == last.Revision {
+	if params.Known != "" && params.Known == last.Revision {
 		if delta := audit.Lacking(last, read); delta != nil {
 			read.Since, read.Delta = last.Revision, delta
 			c.hold(read)
@@ -60,11 +61,11 @@ const heldLimit = 4
 // files of the log, the owner's index and the log's own counts. It is empty
 // where the files cannot be told.
 func (c *Capability) mark(writer string, labels []audit.Label) string {
-	files, ok := c.Repository.Mark(writer, c.Repository.Writer())
-	if !ok {
+	files := c.Repository.Mark([]string{writer, c.Repository.Writer()})
+	if files == nil {
 		return ""
 	}
-	sum := sha256.Sum256(append([]byte(files), audit.Marshal(struct {
+	sum := sha256.Sum256(append([]byte(*files), audit.Marshal(struct {
 		Writer string
 		Labels []audit.Label
 		Own    audit.Counters

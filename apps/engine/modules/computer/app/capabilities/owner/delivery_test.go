@@ -9,7 +9,7 @@ import (
 
 // Neither has anything behind it: a load or a save would panic.
 type deliveryStore struct {
-	repoport.DeliveryStore
+	repoport.Deliveries
 }
 
 func TestDeliveryNeedsAnOwnerAndItsRoot(t *testing.T) {

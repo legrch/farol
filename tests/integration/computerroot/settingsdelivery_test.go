@@ -2,14 +2,11 @@ package computerroot_test
 
 import (
 	"context"
-
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 
 	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
@@ -17,6 +14,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -109,7 +107,7 @@ func pendingOf(p delivery.Pending) delivery.Pending {
 
 func (s deliveryRoot) freeze(ctx context.Context) error { return s.owner.FreezeForRetirement(ctx) }
 
-func composeDelivery(mutations *SettingsMutationIngress, store repoport.DeliveryStore) (deliveryRoot, error) {
+func composeDelivery(mutations *SettingsMutationIngress, store repoport.Deliveries) (deliveryRoot, error) {
 	owner, err := newSettingsDelivery(mutations, store)
 	return deliveryRoot{owner, mutations}, err
 }
@@ -162,7 +160,7 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 		RequestDigest:      strings.Repeat("c", 64),
 	}
 	beforeHash := pending.BeforeSHA256
-	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+	record, err := mutation.Rehydrate(binding, mutation.Completed, &mutation.Receipt{
 		Operation:    mutation.EditKind,
 		RelativePath: binding.RelativePath,
 		Bytes:        17,
@@ -221,7 +219,7 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	*rootless.held = mutationcap.Deps{}
 	for name, attempt := range map[string]struct {
 		mutations *SettingsMutationIngress
-		store     repoport.DeliveryStore
+		store     repoport.Deliveries
 	}{
 		"mutations": {nil, store},
 		"computer":  {rootless, store},
@@ -272,7 +270,7 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 			RequestDigest:      strings.Repeat("c", 64),
 		}
 		beforeHash := pending.BeforeSHA256
-		record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+		record, err := mutation.Rehydrate(binding, mutation.Completed, &mutation.Receipt{
 			Operation:    mutation.EditKind,
 			RelativePath: binding.RelativePath,
 			Bytes:        17,

@@ -103,11 +103,15 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 
 // processEnd is how one process ended, as the operations log asks for it.
 func (s *computerConnector) processEnd(ctx context.Context, operation, build, runtime string) (audit.Fact, bool) {
-	return s.Commands().ProcessEnd(ctx, audit.Reference{
+	end := s.Commands().ProcessEnd(ctx, audit.Reference{
 		OperationID: operation,
 		BuildID:     build,
 		RuntimeID:   runtime,
 	})
+	if end == nil {
+		return audit.Fact{}, false
+	}
+	return *end, true
 }
 
 // detailsUnavailable reports an end whose details say that no excerpt could be

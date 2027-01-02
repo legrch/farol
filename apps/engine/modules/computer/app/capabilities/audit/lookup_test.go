@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -26,11 +27,16 @@ func diagnosed(t *testing.T, s *Capability, id int) {
 		"readDiagnostic":    map[string]any{"stage": "target", "reason": "os_permission_denied"},
 	})
 	workspace := "ws"
-	if answers, _, err := s.Append(context.Background(), "", []audit.Item{{
-		Event:     raw,
-		Workspace: &workspace,
-	}}, nil, nil); err != nil || answers[0] != audit.AppendKept {
-		t.Fatal(answers, err)
+	if appended, err := s.Append(context.Background(), capabilityport.AppendParams{
+		Writer: "",
+		Items: []audit.Item{{
+			Event:     raw,
+			Workspace: &workspace,
+		}},
+		Counters: nil,
+		GivenUp:  nil,
+	}); err != nil || appended.Entries[0] != audit.AppendKept {
+		t.Fatal(appended, err)
 	}
 }
 
@@ -59,20 +65,26 @@ func looked(t *testing.T, s *Capability, change func(*lookupCase)) diagnosis {
 	if change != nil {
 		change(&query)
 	}
-	status, stage, reason, err := s.Lookup(context.Background(), query.LookupQuery, query.authorize)
+	found, err := s.Lookup(context.Background(), capabilityport.LookupParams{
+		Query:     query.LookupQuery,
+		Authorize: query.authorize,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return diagnosis{
-		Status: status,
-		Stage:  stage,
-		Reason: reason,
+		Status: found.Status,
+		Stage:  found.Stage,
+		Reason: found.Reason,
 	}
 }
 
 func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 	s, store, _ := composed(t)
-	if _, _, err := s.Label(context.Background(), true, []audit.Label{{WorkspaceID: "ws", Label: "Project"}}); err != nil {
+	if _, err := s.Label(context.Background(), capabilityport.LabelParams{
+		Set:        true,
+		Workspaces: []audit.Label{{WorkspaceID: "ws", Label: "Project"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := looked(t, s, nil); got.Status != audit.NotRetained {
@@ -135,11 +147,17 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 func TestTheCountsAWriterHasSavedStandWhereItSendsNone(t *testing.T) {
 	s, _, _ := composed(t)
 	ctx := context.Background()
-	if _, _, err := s.Label(ctx, true, []audit.Label{{WorkspaceID: "ws", Label: "Project"}}); err != nil {
+	if _, err := s.Label(ctx, capabilityport.LabelParams{
+		Set:        true,
+		Workspaces: []audit.Label{{WorkspaceID: "ws", Label: "Project"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	diagnosed(t, s, 1)
-	if _, err := s.Flush(ctx, writer, []byte(`{"writeFailures":0,"droppedEntries":1}`)); err != nil {
+	if _, err := s.Flush(ctx, capabilityport.FlushParams{
+		Writer:   writer,
+		Counters: []byte(`{"writeFailures":0,"droppedEntries":1}`),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := looked(t, s, nil); got.Status != audit.Incomplete {

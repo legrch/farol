@@ -54,7 +54,7 @@ func listed() browsesvc.ListResult {
 }
 
 // served is the desktop's method over owner, opened as boot does.
-func served(t *testing.T, owner Folders) envelope.Method {
+func served(t *testing.T, owner listings) envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)

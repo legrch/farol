@@ -20,7 +20,7 @@ func TestRetireKeepsAnUnknownOutcomeUnderItsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, open, _ := newRecords(t)
-	if _, _, err := open.AdmitEdit(context.Background(), repoport.EditParams{
+	if _, err := open.AdmitEdit(context.Background(), repoport.EditParams{
 		Operation: "edit",
 		Edit:      settingsEdit,
 	}); err != nil {

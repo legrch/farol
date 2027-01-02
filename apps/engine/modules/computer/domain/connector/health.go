@@ -98,8 +98,8 @@ func JudgeHealth(settings Settings, sample HealthSample) error {
 // TunnelObservation is a terminal observation of one tunnel process; nil while
 // nothing was seen.
 type TunnelObservation struct {
-	State             string `json:"state"`
-	RuntimeGeneration string `json:"runtimeGeneration"`
+	State             string
+	RuntimeGeneration string
 }
 
 // The states of a TunnelObservation.

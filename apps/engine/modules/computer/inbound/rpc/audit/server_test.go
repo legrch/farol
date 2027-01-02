@@ -47,7 +47,7 @@ func (m *memory) Read(repoport.ReadParams) audit.Read {
 	defer m.mu.Unlock()
 	return audit.Read{Entries: append([]audit.Entry(nil), m.entries...)}
 }
-func (m *memory) Mark(...string) (string, bool)         { return "", false }
+func (m *memory) Mark([]string) *string                 { return nil }
 func (m *memory) Labels() []audit.Label                 { return m.labels }
 func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
 func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {

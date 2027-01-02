@@ -182,8 +182,7 @@ func heldStore(held accessrepo.Root) accessrepo.Publication {
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.claimSet.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
-	return err
+	return s.claimSet.Claim(context.Background(), operation)
 }
 
 // publicationIdentity is the root identity a publication belongs to.

@@ -106,13 +106,16 @@ func (l launchOwners) fences(string) (chatclientport.ContextFences, error) {
 // ConnectorMembers admits connections to one slot under the shared fence. A launch
 // without a state directory has the owners of no root, which admit none.
 func ConnectorMembers(root capabilityport.LaunchRoot, gate *fencecap.Capability) socket.Sessions {
-	return lifecyclerpc.Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Deps{
+	return lifecyclerpc.Sessions(func() (lifecyclerpc.Membership, lifecyclerpc.Bind) {
+		member := lifecyclesvc.New(lifecyclesvc.Deps{
 			Gate:   &sync.Mutex{},
 			Root:   root,
 			Fence:  gate,
 			Timers: systemclock.System{},
 		})
+		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
+			return lifecyclesvc.For(member, run)
+		}
 	}, MemberCalls)
 }
 

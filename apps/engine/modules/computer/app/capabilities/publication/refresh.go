@@ -148,13 +148,16 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// policy revocation; the final publication gate below also protects live
 	// withdrawal, which does not itself change the Store revision.
 	if scope != nil {
-		err = s.store.WithSnapshot(ctx, scope.Seal.Participant.ParticipantID, func(snapshot authority.Snapshot) error {
-			if snapshot.Participant == nil || snapshot.Approval == nil ||
-				!authority.SameParticipantCeiling(*snapshot.Participant, scope.Seal.Participant) ||
-				!authority.SameApprovalPolicy(*snapshot.Approval, scope.Seal.Approval) {
-				return s.unavailable()
-			}
-			return s.withRenewalCurrent(ctx, scope, func() error { return nil })
+		err = s.store.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: scope.Seal.Participant.ParticipantID,
+			Inspect: func(snapshot authority.Snapshot) error {
+				if snapshot.Participant == nil || snapshot.Approval == nil ||
+					!authority.SameParticipantCeiling(*snapshot.Participant, scope.Seal.Participant) ||
+					!authority.SameApprovalPolicy(*snapshot.Approval, scope.Seal.Approval) {
+					return s.unavailable()
+				}
+				return s.withRenewalCurrent(ctx, scope, func() error { return nil })
+			},
 		})
 		if err != nil {
 			return err
@@ -171,19 +174,22 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return err
 	}
 	claimed = true
-	if err = s.store.UpdateApprovalWithPublication(ctx, repoport.ApprovalParams{
-		Revision: revision,
-		Approval: plan.Approval,
-	}, func(publish func() error) error {
-		return s.withRenewalCurrent(ctx, scope, func() error {
-			if s.known != record || !record.Renewable {
-				return s.unavailable()
-			}
-			if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
-				return s.unavailable()
-			}
-			return publish()
-		})
+	if err = s.store.UpdateApprovalWithPublication(ctx, repoport.UpdateApprovalWithPublicationParams{
+		Approval: repoport.ApprovalParams{
+			Revision: revision,
+			Approval: plan.Approval,
+		},
+		Publish: func(publish func() error) error {
+			return s.withRenewalCurrent(ctx, scope, func() error {
+				if s.known != record || !record.Renewable {
+					return s.unavailable()
+				}
+				if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
+					return s.unavailable()
+				}
+				return publish()
+			})
+		},
 	}); err != nil {
 		// The Store's classified pre-write or CAS refusal is known. Disk
 		// uncertainty or an unclassified result permanently fences the root,

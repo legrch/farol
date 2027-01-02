@@ -24,7 +24,7 @@ func TestRecoveryReservationHoldsTheLedger(t *testing.T) {
 	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Reserved || admission != nil || len(h.asked) != 0 {
 		t.Fatal("reserved ledger admitted an edit", refusal, err)
 	}
-	if _, err := h.ledger.releaseRecovery(ctx, releaseRecoveryCommand{Client: identity.ChatGPT}); err != nil {
+	if err := h.ledger.releaseRecovery(ctx, releaseRecoveryCommand{Client: identity.ChatGPT}); err != nil {
 		t.Fatal(err)
 	}
 	var state ledger.State

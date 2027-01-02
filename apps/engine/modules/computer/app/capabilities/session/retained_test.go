@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -45,12 +46,15 @@ func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
 	check := func(want bool) {
 		t.Helper()
 		calls := 0
-		err := r.WithSnapshot(t.Context(), "participant", func(v authority.Snapshot) error {
-			calls++
-			if !v.Participant.Grant.ExpiresAt.Equal(r.Deadline()) {
-				t.Fatal("renewed command")
-			}
-			return nil
+		err := r.WithSnapshot(t.Context(), repoport.WithSnapshotParams{
+			ParticipantID: "participant",
+			Inspect: func(v authority.Snapshot) error {
+				calls++
+				if !v.Participant.Grant.ExpiresAt.Equal(r.Deadline()) {
+					t.Fatal("renewed command")
+				}
+				return nil
+			},
 		})
 		if (err == nil) != want || (calls == 1) != want {
 			t.Fatal(want, calls, err)
@@ -276,7 +280,10 @@ func TestFailedTransportEndsFullCommandBeforeWithdrawalWait(t *testing.T) {
 			deadline: h.clock.Now().Add(time.Minute),
 		}
 		check := func() error {
-			return command.WithSnapshot(t.Context(), seal.ParticipantID, func(authority.Snapshot) error { return nil })
+			return command.WithSnapshot(t.Context(), repoport.WithSnapshotParams{
+				ParticipantID: seal.ParticipantID,
+				Inspect:       func(authority.Snapshot) error { return nil },
+			})
 		}
 		if err := check(); err != nil {
 			t.Fatal(err)

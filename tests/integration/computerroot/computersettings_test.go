@@ -383,7 +383,10 @@ func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(ac
 
 // UpdateApprovalWithPublication commits a renewal over the scripted status and
 // approval.
-func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
+func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	publish := params.Publish
+
 	return publish(func() error {
 		renewed := p.Approval.Clone()
 		s.approval = &renewed
@@ -632,7 +635,7 @@ type settingsScriptedNative struct {
 	failure error
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {

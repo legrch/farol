@@ -57,7 +57,9 @@ func (e *Execution) Binding() authority.Binding { return e.Bound }
 
 func (e *Execution) Deadline() time.Time { return e.Until }
 
-func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (e *Execution) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	if e.RawError != nil {
 		return e.RawError
 	}
@@ -269,12 +271,18 @@ func (e *Lease) Deadline() time.Time {
 	return e.Execution.Deadline()
 }
 
-func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(authority.Snapshot) error) error {
+func (e *Lease) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	p := params.ParticipantID
+	inspect := params.Inspect
+
 	e.Accesses++
 	if e.Closed {
 		return &domain.ProcessFailure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
 	}
-	return e.Execution.WithSnapshot(ctx, p, inspect)
+	return e.Execution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: p,
+		Inspect:       inspect,
+	})
 }
 
 type Workspace struct {
@@ -593,13 +601,12 @@ type Held[A Attempt] struct {
 	L *Ledger[A]
 }
 
-func (h Held[A]) Attempt(id string) (A, bool) {
-	var none A
+func (h Held[A]) Attempt(id string) *repoport.AttemptResult[A] {
 	r := h.L.Records[id]
 	if r == nil {
-		return none, false
+		return nil
 	}
-	return r.Attempt, true
+	return &repoport.AttemptResult[A]{Value: r.Attempt}
 }
 
 func (h Held[A]) Entry(id string) ledger.Entry {

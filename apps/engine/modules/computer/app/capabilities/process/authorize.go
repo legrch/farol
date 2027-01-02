@@ -11,7 +11,9 @@ import (
 // Authorize holds a full command's control to current, independent of the
 // original execution: inspect runs once under it. Full covers every folder. No
 // Workspace command uses this shortcut.
-func (c *Capability) Authorize(ctx context.Context, current capabilityport.ProcessReader, inspect func() error) error {
+func (c *Capability) Authorize(ctx context.Context, params capabilityport.AuthorizeParams) error {
+	current := params.Reader
+
 	scope, binding, deadline := current.ConnectorScope(), current.Binding(), current.Deadline()
 	if binding.OwnerID != scope.OwnerID || !scope.Valid() || deadline.After(c.d.Clock().Now().Add(authority.OrdinaryExecutionLifetime)) {
 		return fail("PROCESS_UNAVAILABLE", false)
@@ -26,5 +28,5 @@ func (c *Capability) Authorize(ctx context.Context, current capabilityport.Proce
 	return guard.withAuthority(ctx, process.Seal{
 		Full:  true,
 		Write: true,
-	}, inspect)
+	}, params.Inspect)
 }

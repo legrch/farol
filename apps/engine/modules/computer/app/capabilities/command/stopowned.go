@@ -34,24 +34,24 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 				}
 				return
 			}
-			p, _ := held.Attempt(operation)
+			record := held.Attempt(operation)
 			switch {
-			case !p.belongs(id, held.Entry(operation)) || ledger.StartBlocked(*held.State(), p.Client()) || p.cleaned():
+			case record == nil || !record.Value.belongs(id, held.Entry(operation)) || ledger.StartBlocked(*held.State(), record.Value.Client()) || record.Value.cleaned():
 				err = refuse("PROCESS_UNAVAILABLE")
-			case p.cancelling:
-				wait = p.cancelDone
-			case p.cancelUnknown || p.collectionErr != nil:
+			case record.Value.cancelling:
+				wait = record.Value.cancelDone
+			case record.Value.cancelUnknown || record.Value.collectionErr != nil:
 				err = uncertain()
-			case p.execution.Result != nil:
+			case record.Value.execution.Result != nil:
 				ended = true
-			case p.capturing:
-				ending, wait = p, p.collectionDone
-			case p.stopRequested:
+			case record.Value.capturing:
+				ending, wait = record.Value, record.Value.collectionDone
+			case record.Value.stopRequested:
 				return
 			case ctx.Err() != nil:
 				err = uncertain()
 			default:
-				claim = c.claim(held, operation, p)
+				claim = c.claim(held, operation, record.Value)
 			}
 		})
 		if wait != nil {

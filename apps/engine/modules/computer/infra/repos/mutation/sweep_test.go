@@ -195,7 +195,7 @@ func TestFreshStartMovesAnUnpublishedStageAside(t *testing.T) {
 		Bytes:        12,
 		AfterSHA256:  strings.Repeat("b", 64),
 	}
-	completed, err := mutation.Restore(s.prepared.Binding(), mutation.Completed, &receipt, nil)
+	completed, err := mutation.Rehydrate(s.prepared.Binding(), mutation.Completed, &receipt, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

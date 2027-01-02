@@ -63,7 +63,9 @@ func (p *starting) count(name string) (n int) {
 }
 
 // WithSnapshot reads no live participant: the next open admits a new one.
-func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (p *starting) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	if p.unreadable != nil {
 		return p.unreadable
 	}
@@ -138,7 +140,7 @@ func (p *starting) ValidEndpoint(connector.Endpoint) bool { return true }
 
 func (p *starting) ValidOpened(connector.Opened) bool { return true }
 
-func (p *starting) EncodeLaunch(connector.Opened, string) ([]byte, error) {
+func (p *starting) EncodeLaunch(clientport.EncodeLaunchParams) ([]byte, error) {
 	return []byte("launch"), nil
 }
 
@@ -239,8 +241,11 @@ func (t *startingTransport) Close(ctx context.Context) error {
 
 func (t *startingTransport) Retire() { t.p.did("endpoint retired") }
 
-func (t *startingTransport) PublishLaunch(context.Context, []byte) (string, string, error) {
-	return "/launch.json", strings.Repeat("d", 64), nil
+func (t *startingTransport) PublishLaunch(context.Context, []byte) (*clientport.PublishLaunchResult, error) {
+	return &clientport.PublishLaunchResult{
+		File:   "/launch.json",
+		Digest: strings.Repeat("d", 64),
+	}, nil
 }
 
 // repliedDigest digests a receipt as the desktop's wire spells it.

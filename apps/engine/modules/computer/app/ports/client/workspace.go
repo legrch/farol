@@ -21,7 +21,7 @@ type Descriptor struct {
 	ExactFilePaths []string
 }
 
-type ReadRequest struct {
+type ReadParams struct {
 	Workspace    Descriptor
 	RelativePath string
 	Range        *workspace.Range
@@ -41,7 +41,7 @@ type ReadResponse struct {
 	ApprovedPhysical workspace.Root
 }
 
-type ListRequest struct {
+type ListParams struct {
 	Workspace    Descriptor
 	RelativePath string
 }
@@ -79,10 +79,15 @@ type ListResponse struct {
 // browsing share. Inspect checks a selected physical directory without listing
 // its contents: it proves access and binding, not a stable directory snapshot.
 type Reader interface {
-	Read(context.Context, ReadRequest) (*ReadResponse, error)
-	List(context.Context, ListRequest) (*ListResponse, error)
-	Inspect(context.Context, ListRequest) (*DirectoryBinding, error)
-	Search(context.Context, SearchRequest) (*SearchResponse, error)
+	Read(context.Context, ReadParams) (*ReadResponse, error)
+	List(context.Context, ListParams) (*ListResponse, error)
+	Inspect(context.Context, ListParams) (*DirectoryBinding, error)
+	Search(context.Context, SearchParams) (*SearchResponse, error)
+}
+
+type BindReadDiagnosticParams struct {
+	Request  ReadParams
+	Snapshot ReadDiagnosticSnapshot
 }
 
 // Workspace is what the reads of a task ask of a workspace.
@@ -93,8 +98,13 @@ type Reader interface {
 // accessing the target; it must not retain it.
 type Workspace interface {
 	Reader
-	AuthorizeReadDiagnostic(context.Context, ReadRequest) error
-	BindReadDiagnostic(ReadRequest, ReadDiagnosticSnapshot) (string, error)
+	AuthorizeReadDiagnostic(context.Context, ReadParams) error
+	BindReadDiagnostic(BindReadDiagnosticParams) (string, error)
+}
+
+type GitMetadataParams struct {
+	Measured        workspace.Root
+	HistoryApproved bool
 }
 
 // Folders is what the owner's browsing asks of a workspace. GitMetadata reads
@@ -102,7 +112,7 @@ type Workspace interface {
 // that there is nothing to approve.
 type Folders interface {
 	Reader
-	GitMetadata(ctx context.Context, measured workspace.Root, historyApproved bool) (*authority.GitMetadata, error)
+	GitMetadata(context.Context, GitMetadataParams) (*authority.GitMetadata, error)
 }
 
 // Files is every read of one root. Only what composes a root holds it, and gives

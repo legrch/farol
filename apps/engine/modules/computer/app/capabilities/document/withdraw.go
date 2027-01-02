@@ -7,7 +7,6 @@ import (
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -45,7 +44,10 @@ type withdrawn struct {
 // Nothing is published either for more folders or excluded paths than an
 // approval holds, which an earlier version could save: asking to serve them
 // would end as unknown.
-func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured *settings.Controls) (bool, error) {
+func (w withdrawn) Publish(ctx context.Context, params peerport.PublishParams) (bool, error) {
+	saved := params.Saved
+	measured := params.Measured
+
 	d := w.documents
 	now := d.dependencies.Now()
 	derived, err := settings.Publishable(saved, now)
@@ -84,7 +86,10 @@ func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authorit
 	if approval.OwnerID != identity.OwnerID || approval.ComputerID != identity.ComputerID {
 		return nil, errApprovalInvalid
 	}
-	carried, err := d.dependencies.Tasks.Carry(ctx, facts, approval)
+	carried, err := d.dependencies.Tasks.Carry(ctx, peerport.CarryParams{
+		Facts:    facts,
+		Approval: approval,
+	})
 	if err != nil {
 		return nil, err
 	}

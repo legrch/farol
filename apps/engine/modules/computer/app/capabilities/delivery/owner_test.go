@@ -84,14 +84,14 @@ type outcomePort struct {
 	err         error
 }
 
-func (*outcomePort) Execute(context.Context, mutation.SettingsSelection, capabilityport.EditInput) (*mutation.Outcome, error) {
+func (*outcomePort) Execute(context.Context, capabilityport.SettingsEditsExecuteParams) (*mutation.Outcome, error) {
 	panic("observing a saved edit must never execute it")
 }
 
-func (o *outcomePort) Observe(_ context.Context, s mutation.SettingsSelection, r capabilityport.EditObservation) (*mutation.Outcome, error) {
+func (o *outcomePort) Observe(_ context.Context, params capabilityport.SettingsEditsObserveParams) (*mutation.Outcome, error) {
 	o.observes++
-	o.selected = s
-	o.observation = r
+	o.selected = params.Selected
+	o.observation = params.Observation
 	return o.out, o.err
 }
 

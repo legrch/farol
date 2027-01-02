@@ -67,7 +67,11 @@ func TestFinishKeepsTheEngineAndItsOutcome(t *testing.T) {
 		"held":    {held: true, want: true},
 	} {
 		l := newLedger()
-		begin(t, over(l), "op").Finish(heldEngine{held: tc.held}, failed, tc.settled)
+		begin(t, over(l), "op").Finish(capabilityport.WriteFinishParams{
+			Engine:  heldEngine{held: tc.held},
+			Err:     failed,
+			Settled: tc.settled,
+		})
 		if r := l.records["op"]; r.pending || r.settled != tc.want || r.failure != failed || r.attempt.Unran() || r.attempt.Earlier() != tc.held {
 			t.Fatal(name, r)
 		}

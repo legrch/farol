@@ -97,7 +97,7 @@ func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(ac
 	}, &a)
 }
 
-func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, repoport.UpdateApprovalWithPublicationParams) error {
 	return errors.New("unexpected renewal")
 }
 
@@ -249,10 +249,10 @@ type chatMutationNative struct {
 	files.Unasked
 	calls int
 	after func()
-	seen  clientport.MutationRequest
+	seen  clientport.MutateParams
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input clientport.MutateParams) (*mutation.Receipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -442,7 +442,7 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 // admittingChat is a controlled Chat owner that admits every preview.
 type admittingChat struct{}
 
-func (admittingChat) Admit(context.Context, intent.Binding, string) (peerport.IntentOwner, error) {
+func (admittingChat) Admit(context.Context, peerport.AdmitParams) (peerport.IntentOwner, error) {
 	return admittedOwner{}, nil
 }
 

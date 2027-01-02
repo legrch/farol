@@ -156,7 +156,7 @@ func TestTerminalStateCannotBeReopenedChangedOrRebound(t *testing.T) {
 		expectState(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 }
-func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testing.T) {
+func TestJournalRehydrateRejectsImpossibleStatesAndPreservesSchemaLimits(t *testing.T) {
 	r := receipt()
 	f := Failure{
 		Code:   "WORKSPACE_NOT_FOUND",
@@ -167,7 +167,7 @@ func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testin
 		r     *Receipt
 		f     *Failure
 	}{{Prepared, &r, nil}, {Completed, nil, nil}, {Completed, &r, &f}, {Failed, &r, &f}, {OutcomeUnknown, nil, &f}, {"invented", nil, nil}} {
-		out, err := Restore(binding(), v.phase, v.r, v.f)
+		out, err := Rehydrate(binding(), v.phase, v.r, v.f)
 		if out != nil {
 			t.Fatal("invalid state restored")
 		}
@@ -177,13 +177,13 @@ func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testin
 		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
 		Source: "task-grant",
 	}
-	out, err := Restore(binding(), OutcomeUnknown, nil, &wrong)
+	out, err := Rehydrate(binding(), OutcomeUnknown, nil, &wrong)
 	if out != nil {
 		t.Fatal("authority-sourced unknown")
 	}
 	expectState(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	wrong.Source = "native-workspace"
-	out, err = Restore(binding(), Failed, nil, &wrong)
+	out, err = Rehydrate(binding(), Failed, nil, &wrong)
 	if out != nil {
 		t.Fatal("unknown stored as deterministic failed")
 	}
@@ -192,7 +192,7 @@ func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testin
 	// as a canonical file target. Preserve that schema; native correlation is
 	// stricter and no restored receipt itself grants path access.
 	r.RelativePath = "../journal-metadata"
-	if out, err := Restore(binding(), Completed, &r, nil); err != nil || out == nil {
+	if out, err := Rehydrate(binding(), Completed, &r, nil); err != nil || out == nil {
 		t.Fatal("journal schema changed")
 	}
 	zero := State{}

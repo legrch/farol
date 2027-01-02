@@ -72,7 +72,7 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 			return s.shell, s.shellErr
 		},
 		ShellLimit: 8,
-		Profiles: func() *profilesvc.Service {
+		Profiles: func() Profiles {
 			return profilesvc.New(profilesvc.Deps{Profiles: profilerepo.Repo{},
 				Saved: func(string) (string, error) { return s.saved, s.savedErr }})
 		},

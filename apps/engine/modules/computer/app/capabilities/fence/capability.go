@@ -97,14 +97,14 @@ func released(err error, lock repoport.FenceLock) error {
 // told why.
 func (s *Capability) exclusive(ctx context.Context, why error) (repoport.FenceLock, error) {
 	defer s.clear(ctx, why)()
-	lock, busy, err := s.files.Admission(ctx, true)
+	admission, err := s.files.Admission(ctx, true)
 	if err != nil {
 		return nil, fence.Refused(err)
 	}
-	if busy {
+	if admission.Busy {
 		return nil, domain.ErrFenceBusy
 	}
-	return lock, nil
+	return admission.Lock, nil
 }
 
 // remove unlinks entries and makes the removals durable.
@@ -165,8 +165,8 @@ func (s *Capability) leave(gone *reader) {
 // clear ends the readers, telling them why, and waits for them to go. New ones
 // wait until the returned function is called.
 func (s *Capability) clear(ctx context.Context, why error) func() {
-	taking, done := s.files.Within(ctx, s.yield)
-	mine := &taker{taking}
+	bound := s.files.Within(ctx, s.yield)
+	mine := &taker{bound.Context}
 	s.turn <- struct{}{}
 	s.readers.takers[mine] = struct{}{}
 	var under []*reader
@@ -180,13 +180,13 @@ func (s *Capability) clear(ctx context.Context, why error) func() {
 	for _, each := range under {
 		select {
 		case <-each.gone:
-		case <-taking.Done():
+		case <-bound.Context.Done():
 		}
 	}
 	return func() {
 		s.turn <- struct{}{}
 		delete(s.readers.takers, mine)
 		<-s.turn
-		done()
+		bound.Cancel()
 	}
 }

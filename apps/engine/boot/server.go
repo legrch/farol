@@ -32,7 +32,7 @@ func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Laun
 	// ends; closing also joins the calls under way.
 	defer func() {
 		// A failed close joins the result and hides nothing that came before.
-		_, err := conduit.Close(context.Background(), tunnelsvc.CloseCommand{})
+		err := conduit.Close(context.Background(), tunnelsvc.CloseCommand{})
 		if err != nil {
 			result = errors.Join(result, err)
 		}

@@ -20,7 +20,7 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 		f.lease.p.Grant.Workspaces[0].Paths = []string{"/work/note.md"}
 		f.lease.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 		f.lease.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
-		f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+		f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 			d := r.Workspace
 			if d.FilePolicy != mode || d.Root != "/work" || d.ApprovedRoot != (workspace.Root{
 				Path:   "/work",

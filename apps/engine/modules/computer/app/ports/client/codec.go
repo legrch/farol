@@ -6,13 +6,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+type EncodeLaunchParams struct {
+	Opened        connector.Opened
+	LifecycleRoot string
+}
+
 // ConnectorCodec owns the host-edge shapes of an Open: whether a lifecycle
 // root is a valid profile path, whether an endpoint or the opened report
 // passes the wire schema, and the exact bytes of the original launch file.
 type ConnectorCodec interface {
 	ValidLifecycleRoot(string) bool
 	ValidEndpoint(connector.Endpoint) bool
-	EncodeLaunch(opened connector.Opened, lifecycleRoot string) ([]byte, error)
+	EncodeLaunch(EncodeLaunchParams) ([]byte, error)
 	ValidOpened(connector.Opened) bool
 }
 
@@ -28,8 +33,13 @@ type AuditCodec interface {
 	Size(process.AuditDetails) (int, error)
 }
 
+type ValidParams struct {
+	Name string
+	Raw  []byte
+}
+
 // Shapes knows the closed forms of the desktop wire by name.
 type Shapes interface {
 	// Valid says whether a JSON value has the named form.
-	Valid(name string, raw []byte) bool
+	Valid(ValidParams) bool
 }

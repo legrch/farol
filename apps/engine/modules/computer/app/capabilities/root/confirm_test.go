@@ -63,7 +63,7 @@ func (*opening) NewID() (string, error)                { return "id", nil }
 func (*opening) ValidLifecycleRoot(string) bool        { return true }
 func (*opening) ValidEndpoint(connector.Endpoint) bool { return true }
 func (*opening) ValidOpened(connector.Opened) bool     { return true }
-func (*opening) EncodeLaunch(connector.Opened, string) ([]byte, error) {
+func (*opening) EncodeLaunch(clientport.EncodeLaunchParams) ([]byte, error) {
 	return nil, nil
 }
 func (*opening) Guard(connector.Host, identity.Publication, uint64) (*Parts[methods], capabilityport.ConnectorRevocation) {

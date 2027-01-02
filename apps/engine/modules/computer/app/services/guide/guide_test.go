@@ -122,7 +122,7 @@ func TestOnlyAConfirmedOwnerStopReleasesALostStop(t *testing.T) {
 	if f.ask() != "running" {
 		t.Fatal("confirmed stop held")
 	}
-	if _, err := f.Close(context.Background(), CloseCommand{}); err != nil {
+	if err := f.Close(context.Background(), CloseCommand{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -919,7 +919,7 @@ func TestClosingAfterTheFullWriteKeepsItsOutcome(t *testing.T) {
 	f := full(t)
 	f.before = func(s access.Step) {
 		if s.Kind == "commands" {
-			_, _ = f.Close(context.Background(), CloseCommand{SealOnly: true})
+			_ = f.Close(context.Background(), CloseCommand{SealOnly: true})
 		}
 	}
 	f.ask()
@@ -959,7 +959,7 @@ type checked struct {
 	outcome connector.Outcome
 }
 
-func (c checked) Check(context.Context, capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+func (c checked) Check(context.Context, capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error) {
 	return &capabilityport.FolderCheckResult{Outcome: c.outcome}, nil
 }
 
@@ -1099,8 +1099,8 @@ func setup(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) NewlyAdded(id string, generation uint64) bool {
-	if !f.added || id != "one" || generation != 1 {
+func (f *fixture) NewlyAdded(params capabilityport.NewlyAddedParams) bool {
+	if !f.added || params.WorkspaceID != "one" || params.Generation != 1 {
 		return false
 	}
 	f.added = false
@@ -1162,7 +1162,7 @@ func (f *fixture) StartGuide(ctx context.Context, n uint64) capabilityport.Guide
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
 }
 
-func (f *fixture) Check(ctx context.Context, c capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+func (f *fixture) Check(ctx context.Context, c capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error) {
 	got := f.ApplyGuide(ctx, access.Step{
 		Kind:        "check",
 		WorkspaceID: c.WorkspaceID,

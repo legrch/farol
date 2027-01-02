@@ -9,6 +9,7 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -110,12 +111,18 @@ func (e *ownedExecutionDouble) Deadline() time.Time {
 	return e.startedExecution.Deadline()
 }
 
-func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(authority.Snapshot) error) error {
+func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	p := params.ParticipantID
+	inspect := params.Inspect
+
 	e.accesses++
 	if e.closed {
 		return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
 	}
-	return e.startedExecution.WithSnapshot(ctx, p, inspect)
+	return e.startedExecution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: p,
+		Inspect:       inspect,
+	})
 }
 
 type ownedFixture struct {

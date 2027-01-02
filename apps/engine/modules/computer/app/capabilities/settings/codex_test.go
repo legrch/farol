@@ -10,6 +10,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -154,9 +155,12 @@ type hung struct {
 	end chan struct{}
 }
 
-func (h hung) Check(context.Context, settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
+func (h hung) Check(context.Context, settings.CodexPick) (*peerport.CheckResult, error) {
 	<-h.end
-	return handing("/x/codex", chosenDigest), &settings.SchemaRefusal{Proof: "message"}, nil
+	return &peerport.CheckResult{
+		Found:   handing("/x/codex", chosenDigest),
+		Refused: &settings.SchemaRefusal{Proof: "message"},
+	}, nil
 }
 
 func TestAFileThatHangsEndsWithinTheBound(t *testing.T) {

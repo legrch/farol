@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -41,7 +42,11 @@ func TestASnapshotIsPagedUnderItsBoundAndAgreesWithItself(t *testing.T) {
 		store.entries[n].Target.RelativePath = &long
 	}
 	ctx := context.Background()
-	first, err := s.Snapshot(ctx, writer, "", "")
+	first, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: "",
+	})
 	if err != nil || first.Next == "" {
 		t.Fatal(first, err)
 	}
@@ -57,7 +62,11 @@ func TestASnapshotIsPagedUnderItsBoundAndAgreesWithItself(t *testing.T) {
 		}
 		// Later records do not move a page of an older read.
 		appended(t, s, entry(t, 1000+pages, nil))
-		if result, err = s.Snapshot(ctx, writer, "", result.Next); err != nil {
+		if result, err = s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  "",
+			Cursor: result.Next,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,15 +85,27 @@ func TestAPageNoLongerHeldIsRefused(t *testing.T) {
 	var revisions []string
 	for n := range heldLimit + 1 {
 		appended(t, s, entry(t, n+1, nil))
-		got, _ := s.Snapshot(ctx, "", "", "")
+		got, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: "",
+			Known:  "",
+			Cursor: "",
+		})
 		revisions = append(revisions, got.Revision)
 	}
 	for _, cursor := range []string{revisions[0] + ":1", revisions[4] + ":9", revisions[4] + ":x", "none:1"} {
-		if _, err := s.Snapshot(ctx, "", "", cursor); !errors.Is(err, errExpired) {
+		if _, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: "",
+			Known:  "",
+			Cursor: cursor,
+		}); !errors.Is(err, errExpired) {
 			t.Error(cursor, err)
 		}
 	}
-	if got, err := s.Snapshot(ctx, "", "", revisions[4]+":1"); err != nil || len(got.Entries) != 4 {
+	if got, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: "",
+		Known:  "",
+		Cursor: revisions[4] + ":1",
+	}); err != nil || len(got.Entries) != 4 {
 		t.Fatal(got, err)
 	}
 }
@@ -97,7 +118,11 @@ func TestTheReadersAndTheOwnersFilesAreNotCountedTwice(t *testing.T) {
 		"owner": {WriteFailures: 100},
 	}
 	s.own.WriteFailures = 1
-	got, _ := s.Snapshot(context.Background(), writer, "", "")
+	got, _ := s.Snapshot(context.Background(), capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: "",
+	})
 	if counters, ok := audit.ParseCounters(got.Counters); !ok || counters.WriteFailures != 3 {
 		t.Fatalf("%s %v", got.Counters, store.excluded)
 	}
@@ -113,7 +138,11 @@ func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
 	ask := func(by, known string) (*audit.Page, int) {
 		t.Helper()
 		before := store.reads
-		result, err := s.Snapshot(ctx, by, known, "")
+		result, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: by,
+			Known:  known,
+			Cursor: "",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,7 +169,10 @@ func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
 		{"an append", writer, func() { appended(t, s, entry(t, 2, nil)) }},
 		{"the log's own counts", writer, func() { s.count(audit.Counters{DroppedEntries: 1}) }},
 		{"the owner's index", writer, func() {
-			if _, _, err := s.Label(ctx, true, []audit.Label{{WorkspaceID: "workspace-1", Label: "one"}}); err != nil {
+			if _, err := s.Label(ctx, capabilityport.LabelParams{
+				Set:        true,
+				Workspaces: []audit.Label{{WorkspaceID: "workspace-1", Label: "one"}},
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -183,7 +215,11 @@ func TestAReadOfAChangingLogStandsForNoState(t *testing.T) {
 	appended(t, s, entry(t, 1, nil))
 	ask := func() {
 		t.Helper()
-		if _, err := s.Snapshot(ctx, writer, "", ""); err != nil {
+		if _, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  "",
+			Cursor: "",
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -217,7 +253,11 @@ type answered struct {
 func (r *reader) read(t *testing.T, s *Capability, lost bool) answered {
 	t.Helper()
 	ctx := context.Background()
-	page, err := s.Snapshot(ctx, writer, r.revision, "")
+	page, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  r.revision,
+		Cursor: "",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +274,11 @@ func (r *reader) read(t *testing.T, s *Capability, lost bool) answered {
 	parts := slices.Clone(page.Entries)
 	for page.Next != "" {
 		since := page.Since
-		if page, err = s.Snapshot(ctx, writer, "", page.Next); err != nil || page.Since != since {
+		if page, err = s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  "",
+			Cursor: page.Next,
+		}); err != nil || page.Since != since {
 			t.Fatal(err)
 		}
 		parts, out.pages = append(parts, page.Entries...), out.pages+1
@@ -273,7 +317,11 @@ func TestEveryAnswerTellsTheNamesItWasResolvedUnder(t *testing.T) {
 	appended(t, s, entry(t, 1, nil))
 	ctx := context.Background()
 	ask := func(known string) *audit.Page {
-		result, err := s.Snapshot(ctx, writer, known, "")
+		result, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  known,
+			Cursor: "",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,8 +333,11 @@ func TestEveryAnswerTellsTheNamesItWasResolvedUnder(t *testing.T) {
 	}
 	// Names that did not reach the disk are the ones resolved under.
 	store.failSave = true
-	told, saved, err := s.Label(ctx, true, []audit.Label{{WorkspaceID: "w9", Label: "Nine"}})
-	if err != nil || saved {
+	told, err := s.Label(ctx, capabilityport.LabelParams{
+		Set:        true,
+		Workspaces: []audit.Label{{WorkspaceID: "w9", Label: "Nine"}},
+	})
+	if err != nil || told.Saved {
 		t.Fatal(err, told)
 	}
 	want := audit.Names([]audit.Label{{WorkspaceID: "w9", Label: "Nine"}})
@@ -303,13 +354,25 @@ func TestAnUnchangedLogIsNotSentAgain(t *testing.T) {
 	s, store, _ := composed(t)
 	ctx := context.Background()
 	appended(t, s, entry(t, 1, nil))
-	first, _ := s.Snapshot(ctx, writer, "", "")
-	same, _ := s.Snapshot(ctx, writer, first.Revision, "")
+	first, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: "",
+	})
+	same, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  first.Revision,
+		Cursor: "",
+	})
 	if !same.Unchanged || len(same.Entries) != 0 || len(s.held) != 1 {
 		t.Fatal(same)
 	}
 	store.corrupt = 1
-	changed, _ := s.Snapshot(ctx, writer, first.Revision, "")
+	changed, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  first.Revision,
+		Cursor: "",
+	})
 	if changed.Unchanged || changed.Corrupt != 1 || changed.Revision == first.Revision {
 		t.Fatal(changed)
 	}
@@ -324,13 +387,21 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	window.read(t, s, false)
 	appended(t, s, entry(t, 6, nil))
 	ctx := context.Background()
-	next, err := s.Snapshot(ctx, writer, window.revision, "")
+	next, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  window.revision,
+		Cursor: "",
+	})
 	if err != nil || next.Since != window.revision || len(next.Entries) != 2 || string(next.Entries[0]) != "[0,5]" {
 		t.Fatal(err, next.Since, texts(next.Entries))
 	}
 	// An older revision than the one answered last is answered in full.
 	appended(t, s, entry(t, 7, nil))
-	if old, _ := s.Snapshot(ctx, writer, window.revision, ""); old.Since != "" || len(old.Entries) != 7 {
+	if old, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  window.revision,
+		Cursor: "",
+	}); old.Since != "" || len(old.Entries) != 7 {
 		t.Fatal("older", old.Since, len(old.Entries))
 	}
 	// So is a revision of another backend over the same log.
@@ -342,7 +413,11 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 		Generation: "other",
 		Gate:       &sync.Mutex{},
 	})
-	got, _ := other.Snapshot(ctx, writer, window.revision, "")
+	got, _ := other.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  window.revision,
+		Cursor: "",
+	})
 	if got.Unchanged || got.Since != "" || len(got.Entries) != 7 || got.Revision == window.revision {
 		t.Fatal("another backend", got.Unchanged, got.Since)
 	}
@@ -377,7 +452,11 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	// And a log of which no row stands.
 	store.entries = store.entries[:0]
 	appended(t, s, entry(t, 8, nil))
-	if all, _ := s.Snapshot(ctx, writer, window.revision, ""); all.Since != "" || len(all.Entries) != 1 {
+	if all, _ := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  window.revision,
+		Cursor: "",
+	}); all.Since != "" || len(all.Entries) != 1 {
 		t.Fatal("no row stands", all.Since)
 	}
 }
@@ -389,7 +468,11 @@ func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
 	ctx := context.Background()
 	appended(t, s, entry(t, 1, nil))
 	appended(t, s, entry(t, 2, nil))
-	base, err := s.Snapshot(ctx, writer, "", "")
+	base, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: "",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,13 +484,21 @@ func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
 	for n := range added {
 		store.entries[n+2].Target.RelativePath = &long
 	}
-	first, err := s.Snapshot(ctx, writer, base.Revision, "")
+	first, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  base.Revision,
+		Cursor: "",
+	})
 	if err != nil || first.Since != base.Revision || first.Next == "" {
 		t.Fatal(first, err)
 	}
 	another := func(n int) {
 		appended(t, s, entry(t, added+3+n, nil))
-		if _, err := s.Snapshot(ctx, writer, "", ""); err != nil {
+		if _, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  "",
+			Cursor: "",
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -417,12 +508,20 @@ func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
 	if slices.ContainsFunc(s.held, func(each audit.Held) bool { return each.Revision == base.Revision }) {
 		t.Fatal("the base is still held")
 	}
-	next, err := s.Snapshot(ctx, writer, "", first.Next)
+	next, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: first.Next,
+	})
 	if err != nil || next.Since != base.Revision || next.Revision != first.Revision || len(next.Entries) == 0 {
 		t.Fatal(next, err)
 	}
 	another(heldLimit)
-	if _, err := s.Snapshot(ctx, writer, "", first.Next); !errors.Is(err, errExpired) {
+	if _, err := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: writer,
+		Known:  "",
+		Cursor: first.Next,
+	}); !errors.Is(err, errExpired) {
 		t.Fatal(err)
 	}
 }
@@ -487,10 +586,13 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 				}
 			},
 			func() {
-				if _, _, err := s.Label(context.Background(), true, []audit.Label{{
-					WorkspaceID: "w",
-					Label:       strconv.Itoa(pick(3)),
-				}}); err != nil {
+				if _, err := s.Label(context.Background(), capabilityport.LabelParams{
+					Set: true,
+					Workspaces: []audit.Label{{
+						WorkspaceID: "w",
+						Label:       strconv.Itoa(pick(3)),
+					}},
+				}); err != nil {
 					t.Fatal(err)
 				}
 			},

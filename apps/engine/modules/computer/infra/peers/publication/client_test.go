@@ -49,11 +49,14 @@ func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 			SchemaSHA256:     "s",
 		},
 	}
-	out, err := Client{task: task}.Carry(t.Context(), &peerport.DocumentFacts{
-		Snapshot:  []byte("facts"),
-		NowMillis: 7,
-		Controls:  measured,
-	}, decision)
+	out, err := Client{task: task}.Carry(t.Context(), peerport.CarryParams{
+		Facts: &peerport.DocumentFacts{
+			Snapshot:  []byte("facts"),
+			NowMillis: 7,
+			Controls:  measured,
+		},
+		Approval: decision,
+	})
 	want := &sourcepeer.Facts{
 		Settings:  []byte("facts"),
 		NowMillis: 7,
@@ -71,10 +74,16 @@ func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approvalpeer.Project(decision)) {
 		t.Fatalf("%v %v %+v %+v", out, err, task.facts, task.approval)
 	}
-	if _, _ = (Client{task: task}).Carry(t.Context(), &peerport.DocumentFacts{}, decision); task.facts.Controls != nil {
+	if _, _ = (Client{task: task}).Carry(t.Context(), peerport.CarryParams{
+		Facts:    &peerport.DocumentFacts{},
+		Approval: decision,
+	}); task.facts.Controls != nil {
 		t.Fatal("a measurement was invented")
 	}
-	if _, _ = (Client{task: task}).Carry(t.Context(), nil, decision); task.facts != nil {
+	if _, _ = (Client{task: task}).Carry(t.Context(), peerport.CarryParams{
+		Facts:    nil,
+		Approval: decision,
+	}); task.facts != nil {
 		t.Fatal("facts were invented")
 	}
 }

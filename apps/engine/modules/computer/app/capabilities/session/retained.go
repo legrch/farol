@@ -4,6 +4,7 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -45,9 +46,12 @@ func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCo
 	}
 	r := *s.retained
 	live := false
-	if err := s.journal.WithSnapshot(ctx, r.Seal.ParticipantID, func(v authority.Snapshot) error {
-		live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.Seal)
-		return nil
+	if err := s.journal.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: r.Seal.ParticipantID,
+		Inspect: func(v authority.Snapshot) error {
+			live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.Seal)
+			return nil
+		},
 	}); err != nil {
 		return false, err
 	}

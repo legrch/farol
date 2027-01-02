@@ -262,7 +262,7 @@ type log struct {
 	closed  bool
 }
 
-func (j recorder) Open(context.Context, clientport.Member, identity.Binding) (clientport.MemberLog, error) {
+func (j recorder) Open(context.Context, clientport.LogOpenParams) (clientport.MemberLog, error) {
 	return j, nil
 }
 
@@ -281,14 +281,22 @@ func (j recorder) Close(context.Context) { j.log.closed = true }
 
 func (j recorder) Label(_ context.Context, id string) string { return j.labels[id] }
 
-func (j recorder) Flush(context.Context, time.Duration) (string, []byte, bool) {
+func (j recorder) Flush(context.Context, time.Duration) *clientport.FlushResult {
 	if j.log.unready {
-		return "", nil, false
+		return &clientport.FlushResult{
+			Writer:      "",
+			Diagnostics: nil,
+			OK:          false,
+		}
 	}
 	j.engine.mu.Lock()
 	defer j.engine.mu.Unlock()
 	if len(j.engine.exchanges) == 0 {
-		return "writer", []byte("{}"), true
+		return &clientport.FlushResult{
+			Writer:      "writer",
+			Diagnostics: []byte("{}"),
+			OK:          true,
+		}
 	}
 	decoded, _ := document.Decode([]byte(j.engine.exchanges[0].body))
 	writer := object(decoded).Text("writer")
@@ -296,7 +304,11 @@ func (j recorder) Flush(context.Context, time.Duration) (string, []byte, bool) {
 		writer = "1700000000000-ffffffff-0000-4000-9000-000000000000"
 	}
 	diagnostics, _ := object(decoded).Member("diagnostics")
-	return writer, document.Compact(diagnostics), true
+	return &clientport.FlushResult{
+		Writer:      writer,
+		Diagnostics: document.Compact(diagnostics),
+		OK:          true,
+	}
 }
 
 // gate passes work as the owner of a connection does. It remembers the effects
@@ -327,14 +339,25 @@ func (g *gate) Pass(ctx context.Context, work capabilityport.ToolWork) *document
 		status, code, failed = g.fail(g.named(work))
 	}
 	if failed {
-		answer = work.Fail(attempt, status, code)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  status,
+			Code:    code,
+		})
 	} else {
 		answer = work.Run(ctx, attempt)
 	}
 	if _, held := answer.Member("data"); g.engine.ended && !effect.Changes && !held && answer.Text("status") == "unknown" {
-		answer = work.Fail(attempt, "unavailable", answer.Text("code"))
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  "unavailable",
+			Code:    answer.Text("code"),
+		})
 	}
-	answer = work.Finish(ctx, attempt, answer)
+	answer = work.Finish(ctx, capabilityport.ToolFinishParams{
+		Attempt: attempt,
+		Answer:  answer,
+	})
 	switch answer.Text("status") {
 	case "refused", "unavailable", "unsupported":
 	default:
@@ -400,7 +423,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 		},
 		log: &log{},
 	}
-	registry, settle, err := New(Deps{
+	opened, err := New(Deps{
 		Client: identity.ChatGPT,
 		Shapes: connectorclient.Shapes{},
 		IDs:    &ids{},
@@ -415,8 +438,8 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.connection = registry.(*connection)
-	if settle(context.Background()); !s.log.closed {
+	s.connection = opened.Registry.(*connection)
+	if opened.Settle(context.Background()); !s.log.closed {
 		t.Fatal("settling does not close the log")
 	}
 	return s
@@ -425,7 +448,10 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 // call asks for a tool and compares its result with the recorded one.
 func (s session) call(t testing.TB, name string, arguments []byte, want any) {
 	t.Helper()
-	got, err := s.Call(context.Background(), name, arguments)
+	got, err := s.Call(context.Background(), capabilityport.CallParams{
+		Name:      name,
+		Arguments: arguments,
+	})
 	if err != nil {
 		t.Errorf("%s: %v", name, err)
 		return

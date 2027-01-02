@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
@@ -63,7 +64,10 @@ func (c *Call) Run() (result []byte, err error) {
 			c.session.release(c)
 		}
 	}()
-	return c.session.tools.Call(c.ctx, c.name, c.arguments)
+	return c.session.tools.Call(c.ctx, capabilityport.CallParams{
+		Name:      c.name,
+		Arguments: c.arguments,
+	})
 }
 
 // Cancel withdraws the call. One that has not started is refused; one that has

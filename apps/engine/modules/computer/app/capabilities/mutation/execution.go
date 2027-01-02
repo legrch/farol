@@ -131,7 +131,7 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 		_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, nil)
 		return err
 	}
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace:     descriptor,
 		Operation:     op.Clone(),
 		BeforePublish: errGuard,

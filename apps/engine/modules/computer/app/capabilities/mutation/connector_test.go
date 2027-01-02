@@ -9,6 +9,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -39,18 +40,20 @@ type connectorCurrentGuard struct {
 
 func (g *connectorCurrentGuard) Client() identity.Client { return identity.ChatGPT }
 
-func (g *connectorCurrentGuard) WithMutationObservation(_ context.Context, id mutation.Identity, workspace, path string, inspect func() error) error {
+func (g *connectorCurrentGuard) WithMutationObservation(_ context.Context, params capabilityport.WithMutationObservationParams) error {
+	id := params.Identity
+
 	g.t.Helper()
-	if id != g.owner.Identity() || workspace != "work" || path != "note.md" {
-		g.t.Fatalf("current read guard received wrong identity/target: %#v %q %q", id, workspace, path)
+	if id != g.owner.Identity() || params.WorkspaceID != "work" || params.RelativePath != "note.md" {
+		g.t.Fatalf("current read guard received wrong identity/target: %#v %q %q", id, params.WorkspaceID, params.RelativePath)
 	}
 	g.calls++
 	g.lease.inside = true
 	defer func() { g.lease.inside = false }()
 	if g.hook != nil {
-		return g.hook(g.calls, inspect)
+		return g.hook(g.calls, params.Inspect)
 	}
-	return inspect()
+	return params.Inspect()
 }
 
 func (f connectorFixture) current(t *testing.T) *connectorCurrentGuard {
@@ -98,7 +101,9 @@ func (removeTestDigest) Digest(clientport.MutationDigestInput) (string, error) {
 	return strings.Repeat("a", 64), nil
 }
 
-func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	l.calls++
 	l.inside = true
 	defer func() { l.inside = false }()
@@ -145,7 +150,10 @@ func TestConnectorObservationFinalFenceWinsAfterDiskLoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := observer.Observe(context.Background(), "work", "note.md")
+			out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if mode == "memory-only" {
 				if err != nil || out == nil || out.Publication != "memory_only" || out.Origin != f.selection.Origin {
 					t.Fatalf("final cache lost to loaded disk: %#v %v", out, err)
@@ -210,7 +218,10 @@ func TestConnectorObservationPreparedMissingCorruptAndCrossedRecords(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := observer.Observe(context.Background(), "work", "note.md")
+			out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if want == "" {
 				if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" || out.Receipt != nil || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || out.Origin != f.selection.Origin || f.store.record.Phase() != mutation.Prepared {
 					t.Fatalf("prepared became execution permission/tombstone: %#v %v", out, err)
@@ -232,7 +243,10 @@ func TestConnectorObservationPreparedMissingCorruptAndCrossedRecords(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := observer.Observe(context.Background(), "work", "../escape")
+	out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+		WorkspaceID:  "work",
+		RelativePath: "../escape",
+	})
 	if out != nil {
 		t.Fatal("invalid path disclosed")
 	}
@@ -282,7 +296,7 @@ func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := strings.Repeat("a", 64)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
@@ -318,7 +332,7 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.native.run = func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(context.Context, clientport.MutateParams) (*mutation.Receipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
 	}
 	request := command{
@@ -363,7 +377,10 @@ func TestConnectorMutationFullUint64ConnectorGenerationPreserved(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := observer.Observe(context.Background(), "work", "note.md")
+			out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if err != nil || out == nil || out.Origin != s.Origin || out.Origin.ConnectorGeneration != generation || f.store.record.Binding().Connector != s.Origin {
 				t.Fatalf("observer narrowed original connector generation: %#v %v", out, err)
 			}
@@ -390,7 +407,7 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 				case "after-admission":
 					f.store.admitHook = func() { change(f.lease) }
 				default:
-					f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+					f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 						if stage == "publication" {
 							change(f.lease)
 						}
@@ -561,7 +578,10 @@ func TestConnectorObservationAfterLeaseExpiryPreservesOriginalOrigin(t *testing.
 			}
 			leaseCalls := f.lease.calls
 			for i := 0; i < 2; i++ {
-				out, err = observer.Observe(context.Background(), "work", "note.md")
+				out, err = observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+					WorkspaceID:  "work",
+					RelativePath: "note.md",
+				})
 				if err != nil || out == nil || out.Origin != f.selection.Origin || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.AfterSHA256 != writtenHash {
 					t.Fatalf("metadata lost original origin/result: %#v %v", out, err)
 				}
@@ -590,9 +610,12 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 			}
 			switch mode {
 			case "pending":
-				f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+				f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 					f.store.record = connectorCompletedRecord(t, f)
-					out, err := observer.Observe(ctx, "work", "note.md")
+					out, err := observer.Observe(ctx, capabilityport.MutationObserveParams{
+						WorkspaceID:  "work",
+						RelativePath: "note.md",
+					})
 					if out != nil {
 						t.Fatal("pending result disclosed disk completion")
 					}
@@ -627,7 +650,10 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 			f.store.record = connectorCompletedRecord(t, f)
 			f.clock.now = f.lease.deadline
 			for i := 0; i < 2; i++ {
-				out, err = observer.Observe(context.Background(), "work", "note.md")
+				out, err = observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+					WorkspaceID:  "work",
+					RelativePath: "note.md",
+				})
 				if mode == "lost-admit" {
 					if out != nil {
 						t.Fatal("lost-admit fence upgraded from disk")
@@ -665,12 +691,18 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err = observer.Observe(context.Background(), "work", "note.md")
+			out, err = observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if err != nil || out == nil || out.Phase != "outcome_unknown" || f.store.record.Phase() != mutation.Prepared {
 				t.Fatal("prepared observer changed peer", err)
 			}
 			f.store.record = nil
-			out, err = observer.Observe(t.Context(), "work", "note.md")
+			out, err = observer.Observe(t.Context(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
 				t.Fatalf("lost prepared observation: %#v %v", out, err)
 			}
@@ -700,7 +732,10 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			}
 			// Simulate a peer's later disk completion, never this observer's Save.
 			f.store.record = terminal
-			out, err = observer.Observe(context.Background(), "work", "note.md")
+			out, err = observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if mode == "exact" {
 				if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin != f.selection.Origin {
 					t.Fatalf("exact peer completion lost: %#v %v", out, err)

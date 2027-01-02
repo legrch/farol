@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -18,6 +16,7 @@ import (
 	preparedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
 	previewcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"

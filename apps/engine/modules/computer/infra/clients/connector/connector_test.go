@@ -76,9 +76,9 @@ type product struct {
 }
 
 // member opens the membership of one connection as boot does.
-func member(membership lifecyclerpc.Membership) (map[string]envelope.Method, error) {
+func member(membership *lifecyclerpc.Server) (map[string]envelope.Method, error) {
 	connectServer := connect.NewServer()
-	lifecyclerpc.New(membership).Register(connectServer)
+	membership.Register(connectServer)
 	opened, err := rpc.Bind(connectServer, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
 		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
 	return lifecyclerpc.Methods(opened), err
@@ -130,14 +130,17 @@ func compose(t *testing.T) *product {
 		RuntimeId:           "runtime",
 		ConnectorGeneration: "1",
 	}
-	sessions := lifecyclerpc.Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Deps{
+	sessions := lifecyclerpc.Sessions(func() (lifecyclerpc.Membership, lifecyclerpc.Bind) {
+		member := lifecyclesvc.New(lifecyclesvc.Deps{
 			Gate:     &sync.Mutex{},
 			Root:     lifetime,
 			Fence:    raised,
 			Timers:   clock.System{},
 			Patience: 20 * time.Millisecond,
 		})
+		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
+			return lifecyclesvc.For(member, run)
+		}
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
 	started, err := connectorrpc.Listen(connectorrpc.Published(), sessions)(serving, binding, methods)
@@ -155,14 +158,18 @@ func compose(t *testing.T) *product {
 		}
 		p.listener.Retire()
 	})
-	data, err := Codec{}.EncodeLaunch(opened(p.listener.Endpoint()), root)
+	data, err := Codec{}.EncodeLaunch(clientport.EncodeLaunchParams{
+		Opened:        opened(p.listener.Endpoint()),
+		LifecycleRoot: root,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.file, p.digest, err = p.listener.PublishLaunch(ctx, data)
+	launch, err := p.listener.PublishLaunch(ctx, data)
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.file, p.digest = launch.File, launch.Digest
 	now, err := lifetime.Revision(ctx)
 	if err != nil {
 		t.Fatal(err)

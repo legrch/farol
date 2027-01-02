@@ -179,31 +179,31 @@ func TestMutationInjectedRefusalsBeforeAnyEffect(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		code   string
-		change func(*clientport.MutationRequest) context.Context
+		change func(*clientport.MutateParams) context.Context
 	}{
-		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
+		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutateParams) context.Context {
 			r.Operation = mutation.Write{
 				RelativePath: "nested/note.md",
 				Content:      "\xff",
 			}
 			return context.Background()
 		}},
-		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*clientport.MutationRequest) context.Context {
+		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*clientport.MutateParams) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx
 		}},
-		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *clientport.MutationRequest) context.Context {
+		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *clientport.MutateParams) context.Context {
 			for i := range 64 {
 				r.Workspace.WriteDeniedPaths = append(r.Workspace.WriteDeniedPaths, fmt.Sprintf("excluded-%d", i))
 			}
 			return context.Background()
 		}},
-		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
+		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutateParams) context.Context {
 			r.Workspace.ApprovedRoot.Inode = ""
 			return context.Background()
 		}},
-		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutationRequest) context.Context {
+		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *clientport.MutateParams) context.Context {
 			r.Workspace.ApprovedRoot.Path = "/other"
 			return context.Background()
 		}},

@@ -5,7 +5,6 @@ import (
 	"context"
 
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -29,7 +28,10 @@ func New(owner selector) Client {
 }
 
 // Carry gives Task the facts and Computer's projection of the approval.
-func (c Client) Carry(ctx context.Context, facts *peerport.DocumentFacts, decision authority.Approval) (any, error) {
+func (c Client) Carry(ctx context.Context, params peerport.CarryParams) (any, error) {
+	facts := params.Facts
+	decision := params.Approval
+
 	var said *sourcepeer.Facts
 	if facts != nil {
 		said = &sourcepeer.Facts{

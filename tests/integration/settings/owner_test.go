@@ -85,7 +85,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 		Writes:   ownerWrites(),
 	},
 		Claim: func(id string) error {
-			_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: id})
+			err := claims.Claim(context.Background(), id)
 			return err
 		},
 		Claims: claims}
@@ -148,10 +148,16 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
-	if _, err := absent.Edits().Execute(context.Background(), mutation.SettingsSelection{}, capabilityport.EditInput{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+		Selected: mutation.SettingsSelection{},
+		Input:    capabilityport.EditInput{},
+	}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Edits().Observe(context.Background(), mutation.SettingsSelection{}, capabilityport.EditObservation{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Observe(context.Background(), capabilityport.SettingsEditsObserveParams{
+		Selected:    mutation.SettingsSelection{},
+		Observation: capabilityport.EditObservation{},
+	}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
@@ -212,7 +218,11 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		PublishOperationID: "6",
 	}
 	// The authority answers no approval, so the engine opens nothing.
-	if out, err := m.Open(context.Background(), "op", 4, want); out != nil || err == nil || requested != want {
+	if out, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "op",
+		Generation:  4,
+		Publication: want,
+	}); out != nil || err == nil || requested != want {
 		t.Fatal("authority of an edit", out, requested, err)
 	}
 }
@@ -240,7 +250,7 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 }
 
 type exchangeStore struct {
-	repoport.DeliveryStore
+	repoport.Deliveries
 }
 
 // The edits read the write owners at each call: an owner that lost its digester
@@ -275,7 +285,10 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		},
 	}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), mutation.SettingsSelection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+		Selected: mutation.SettingsSelection{OperationID: "op"},
+		Input:    edit,
+	})
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}
@@ -292,20 +305,20 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := active.AdmitEdit(context.Background(), repoport.EditParams{
+	if admitted, err := active.AdmitEdit(context.Background(), repoport.EditParams{
 		Operation: "edit",
 		Edit:      ledger.Edit{},
-	}); refusal != ledger.Admitted || err != nil {
-		t.Fatal("an active owner admits no edit", refusal, err)
+	}); admitted.Refusal != ledger.Admitted || err != nil {
+		t.Fatal("an active owner admits no edit", admitted.Refusal, err)
 	}
 	if err := retired.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := retired.AdmitEdit(context.Background(), repoport.EditParams{
+	if admitted, err := retired.AdmitEdit(context.Background(), repoport.EditParams{
 		Operation: "edit",
 		Edit:      ledger.Edit{},
-	}); refusal != ledger.Frozen || err != nil {
-		t.Fatal("retirement left the ledger open", refusal, err)
+	}); admitted.Refusal != ledger.Frozen || err != nil {
+		t.Fatal("retirement left the ledger open", admitted.Refusal, err)
 	}
 	d = ownerDependencies(t)
 	d.Identity = func() authority.PublicationIdentity {

@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -50,11 +51,21 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	}
 	bindingID := owner.Identity()
 	// Even an in-memory refusal is observed only under current read authority.
-	if err := guard.WithMutationObservation(ctx, bindingID, request.WorkspaceID, request.RelativePath, func() error { return nil }); err != nil {
+	if err := guard.WithMutationObservation(ctx, capabilityport.WithMutationObservationParams{
+		Identity:     bindingID,
+		WorkspaceID:  request.WorkspaceID,
+		RelativePath: request.RelativePath,
+		Inspect:      func() error { return nil },
+	}); err != nil {
 		return nil, err
 	}
 	for observation := 0; observation < 2; observation++ {
-		found, err := c.d.Writes.Find(operation, request.WorkspaceID, request.RelativePath, guard.Client())
+		found, err := c.d.Writes.Find(capabilityport.WriteFindParams{
+			Operation: operation,
+			Workspace: request.WorkspaceID,
+			Path:      request.RelativePath,
+			Caller:    guard.Client(),
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +74,10 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 		var observer capabilityport.MutationObserver
 		switch {
 		case repeat:
-			observer, err = engines.Observer(owner, guard)
+			observer, err = engines.Observer(capabilityport.MutationEngineObserverParams{
+				Owner:   owner,
+				Current: guard,
+			})
 		case exists && engine == nil && err == nil:
 			return nil, mutation.InvalidRequest()
 		case exists && engine == nil:
@@ -71,12 +85,18 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 		case exists:
 			observer, err = engine.Observer(guard)
 		default:
-			observer, err = engines.Observer(owner, guard)
+			observer, err = engines.Observer(capabilityport.MutationEngineObserverParams{
+				Owner:   owner,
+				Current: guard,
+			})
 		}
 		if err != nil {
 			return nil, err
 		}
-		out, err := observer.Observe(ctx, request.WorkspaceID, request.RelativePath)
+		out, err := observer.Observe(ctx, capabilityport.MutationObserveParams{
+			WorkspaceID:  request.WorkspaceID,
+			RelativePath: request.RelativePath,
+		})
 		if err != nil {
 			out, err = nil, &domain.MutationBoundary{Err: err}
 		} else if out == nil {
@@ -84,9 +104,14 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 		}
 		if !exists {
 			appeared := false
-			checkErr := guard.WithMutationObservation(ctx, bindingID, request.WorkspaceID, request.RelativePath, func() error {
-				appeared = found.Appeared()
-				return nil
+			checkErr := guard.WithMutationObservation(ctx, capabilityport.WithMutationObservationParams{
+				Identity:     bindingID,
+				WorkspaceID:  request.WorkspaceID,
+				RelativePath: request.RelativePath,
+				Inspect: func() error {
+					appeared = found.Appeared()
+					return nil
+				},
 			})
 			if checkErr != nil {
 				return nil, checkErr
@@ -157,7 +182,12 @@ func (s *observation) Client() identity.Client { return s.client }
 
 // WithMutationObservation runs inspect once under the lease's current READ
 // authority for path in workspace.
-func (s *observation) WithMutationObservation(ctx context.Context, bindingID mutation.Identity, workspace, path string, inspect func() error) error {
+func (s *observation) WithMutationObservation(ctx context.Context, params capabilityport.WithMutationObservationParams) error {
+	bindingID := params.Identity
+	workspace := params.WorkspaceID
+	path := params.RelativePath
+	inspect := params.Inspect
+
 	if s == nil || s.lease == nil || s.clock == nil || s.valid == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
 		!mutation.ValidIdentity(bindingID) || bindingID.Scope != mutation.ScopeConnector || bindingID.OwnerID != s.owner ||
 		bindingID.ProfileID != s.profile || bindingID.ComputerID != s.computer || !s.valid(workspace) || !mutation.RelativePath(path) {
@@ -169,36 +199,39 @@ func (s *observation) WithMutationObservation(ctx context.Context, bindingID mut
 	}
 	calls := 0
 	var inspected error
-	err := s.lease.WithSnapshot(ctx, b.ParticipantID, func(snapshot authority.Snapshot) error {
-		calls++
-		reject := func(err error) error { inspected = err; return err }
-		if calls != 1 {
-			return reject(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"))
-		}
-		now := s.clock.Now()
-		if ctx.Err() != nil || !now.Before(s.lease.Deadline()) {
-			return reject(authority.Fail("AUTHORITY_EXPIRED", "task-grant"))
-		}
-		p, a := snapshot.Participant, snapshot.Approval
-		if p == nil || a == nil || p.ParticipantID != b.ParticipantID || p.Grant.ComputerID != s.computer || a.ComputerID != s.computer {
-			return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
-		}
-		scope, ok := authority.FindScope(p.Grant, workspace)
-		if !ok || !authority.CanonicalPath(scope.Root) {
-			return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
-		}
-		action := authority.Action{
-			Identity: b.Identity,
-			Operation: authority.Operation{
-				Kind:        authority.Read,
-				WorkspaceID: workspace,
-				Path:        strings.TrimSuffix(scope.Root, "/") + "/" + path,
-			},
-		}
-		if err := authority.AuthorizeComputer(p.Clone(), a.Clone(), action, now); err != nil {
-			return reject(err)
-		}
-		return reject(inspect())
+	err := s.lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: b.ParticipantID,
+		Inspect: func(snapshot authority.Snapshot) error {
+			calls++
+			reject := func(err error) error { inspected = err; return err }
+			if calls != 1 {
+				return reject(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"))
+			}
+			now := s.clock.Now()
+			if ctx.Err() != nil || !now.Before(s.lease.Deadline()) {
+				return reject(authority.Fail("AUTHORITY_EXPIRED", "task-grant"))
+			}
+			p, a := snapshot.Participant, snapshot.Approval
+			if p == nil || a == nil || p.ParticipantID != b.ParticipantID || p.Grant.ComputerID != s.computer || a.ComputerID != s.computer {
+				return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
+			}
+			scope, ok := authority.FindScope(p.Grant, workspace)
+			if !ok || !authority.CanonicalPath(scope.Root) {
+				return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
+			}
+			action := authority.Action{
+				Identity: b.Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Read,
+					WorkspaceID: workspace,
+					Path:        strings.TrimSuffix(scope.Root, "/") + "/" + path,
+				},
+			}
+			if err := authority.AuthorizeComputer(p.Clone(), a.Clone(), action, now); err != nil {
+				return reject(err)
+			}
+			return reject(inspect())
+		},
 	})
 	if err != nil {
 		return err

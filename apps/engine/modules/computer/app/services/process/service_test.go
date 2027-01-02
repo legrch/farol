@@ -164,7 +164,7 @@ func (h *connectorHarness) run(t *testing.T, operation string, full bool, child 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = started.Run(t.Context(), capabilityport.CommandRun{
+	_, err = started.Run(t.Context(), capabilityport.RunParams{
 		Process:   child,
 		Workspace: workspace,
 		KeepOpen:  full,
@@ -215,12 +215,16 @@ type spiedInput struct {
 	pipe *ended
 }
 
-func (i spiedInput) End(sent, known, closed bool) {
-	if sent {
+func (i spiedInput) End(params capabilityport.CommandEndParams) {
+	if params.Sent {
 		i.pipe.sent++
-		i.pipe.unknown, i.pipe.open = !known, known && !closed
+		i.pipe.unknown, i.pipe.open = !params.Known, params.Known && !params.Closed
 	}
-	i.CommandInput.End(sent, known, closed)
+	i.CommandInput.End(capabilityport.CommandEndParams{
+		Sent:   params.Sent,
+		Known:  params.Known,
+		Closed: params.Closed,
+	})
 }
 
 func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {

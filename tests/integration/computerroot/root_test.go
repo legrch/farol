@@ -16,8 +16,6 @@ import (
 	"strconv"
 	"sync"
 
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -31,6 +29,7 @@ import (
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -92,7 +91,7 @@ func (s *ComputerIngress) shared() accessrepo.Root {
 // claim is the claim function composition hands to the root's owners; it keeps
 // what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	err := s.operations.Claim(context.Background(), operation)
 	if err == nil {
 		s.claimLog.add(operation)
 	}
@@ -238,7 +237,10 @@ type publishing struct {
 // and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
 	prepare := func(ctx context.Context) (*publication.Prepared, error) {
-		carried, err := container.TaskCarrier(s.peer.ProfileId, nil).Carry(ctx, nil, in.Approval)
+		carried, err := container.TaskCarrier(s.peer.ProfileId, nil).Carry(ctx, peerport.CarryParams{
+			Facts:    nil,
+			Approval: in.Approval,
+		})
 		if err != nil {
 			return nil, err
 		}

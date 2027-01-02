@@ -6,10 +6,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
-// ConnectorHealthQuery carries detached observations, never authority or
+// ConnectorHealthObservation carries detached observations, never authority or
 // trusted owner-stop, recovery or reconnecting state. A nil Snapshot is an
 // unobserved snapshot.
-type ConnectorHealthQuery struct {
+type ConnectorHealthObservation struct {
 	ExpectedInstanceID string
 	Snapshot           *connection.Sample
 }
@@ -27,9 +27,9 @@ type ConnectorHealth struct {
 	LocalReady                 bool
 }
 
-// ConnectorPollingQuery carries numeric helper reports only, never
+// ConnectorPollingObservation carries numeric helper reports only, never
 // credentials, raw labels, URLs or an authority claim. Nil means unobserved.
-type ConnectorPollingQuery struct {
+type ConnectorPollingObservation struct {
 	Cycles            *uint64
 	Errors            *uint64
 	LastSuccessMillis *uint64
@@ -45,6 +45,21 @@ type ConnectorPolling struct {
 	AgeSeconds       *uint64
 }
 
+type ObserveHealthParams[A any] struct {
+	Attachment  A
+	Observation ConnectorHealthObservation
+}
+
+type ObservePollingParams[A any] struct {
+	Attachment  A
+	Observation ConnectorPollingObservation
+}
+
+type ObserveOwnerStoppedHealthParams[A any] struct {
+	Attachment         A
+	ExpectedInstanceID string
+}
+
 // ConnectorObserver asks one slot's participant owner, reached through the
 // slot's attachment A, for a detached observation. None of them publishes
 // authority, renews approval, verifies a connector or changes an unknown
@@ -52,10 +67,10 @@ type ConnectorPolling struct {
 //
 // ObserveOwnerStoppedHealth reads only the original retired owner of a
 // closed slot; the owner refuses it unless that owner confirmed the stop and
-// expectedInstanceID is its own host runtime. A closed origin whose
+// ExpectedInstanceID is its own host runtime. A closed origin whose
 // attachment holds no owner is refused with the Service's refusal.
 type ConnectorObserver[A any] interface {
-	ObserveHealth(context.Context, A, ConnectorHealthQuery) (*ConnectorHealth, error)
-	ObserveOwnerStoppedHealth(ctx context.Context, attachment A, expectedInstanceID string) (*ConnectorHealth, error)
-	ObservePolling(context.Context, A, ConnectorPollingQuery) (*ConnectorPolling, error)
+	ObserveHealth(context.Context, ObserveHealthParams[A]) (*ConnectorHealth, error)
+	ObserveOwnerStoppedHealth(context.Context, ObserveOwnerStoppedHealthParams[A]) (*ConnectorHealth, error)
+	ObservePolling(context.Context, ObservePollingParams[A]) (*ConnectorPolling, error)
 }

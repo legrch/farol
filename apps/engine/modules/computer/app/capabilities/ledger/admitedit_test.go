@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"testing"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -71,7 +70,7 @@ func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: "chat"}); err != nil {
+	if err := h.claims.Claim(context.Background(), "chat"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := other.admitSettingsEdit(context.Background(), "other", &record{pending: true}); err != nil {

@@ -59,7 +59,7 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result %+v; want %+v", got, want)
 	}
-	if h.observer.pollingQuery != (clientport.ConnectorPollingQuery{
+	if h.observer.pollingQuery != (clientport.ConnectorPollingObservation{
 		Cycles:            q.Cycles,
 		Errors:            q.Errors,
 		LastSuccessMillis: q.LastSuccessMillis,
@@ -71,7 +71,7 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 		t.Fatalf("a polling read changed state: %+v -> %+v", before, after)
 	}
 	// Absent samples stay absent.
-	if _, err := h.polling(pollingSample{Binding: h.binding}); err != nil || h.observer.pollingQuery != (clientport.ConnectorPollingQuery{}) {
+	if _, err := h.polling(pollingSample{Binding: h.binding}); err != nil || h.observer.pollingQuery != (clientport.ConnectorPollingObservation{}) {
 		t.Fatal("a missing sample was invented", err)
 	}
 }

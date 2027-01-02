@@ -5,16 +5,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // FenceRecovery is what the launch recovery of the execution fence left.
 type FenceRecovery struct {
-	Status string `json:"status"`
-	Code   string `json:"code,omitempty"`
-	Held   bool   `json:"held,omitempty"`
+	Status string
+	Code   string
+	Held   bool
 }
 
 // Refuses reports that nothing holds the connector's calls to the fence: no
@@ -28,15 +27,15 @@ func (f *FenceRecovery) Refuses() bool {
 type StartGate struct {
 	// OriginalStopClear is false while the owner's Stop restricts authority or
 	// could not be read.
-	OriginalStopClear bool `json:"originalStopClear"`
+	OriginalStopClear bool
 	// Unresolved: this process holds a tunnel effect of unknown outcome.
-	Unresolved bool `json:"unresolved,omitempty"`
+	Unresolved bool
 	// Withheld: nothing is served until the owner's next change.
-	Withheld bool `json:"withheld,omitempty"`
+	Withheld bool
 	// Fence is nil when no launch recovery could keep a record.
-	Fence   *FenceRecovery `json:"fence"`
-	Running bool           `json:"running,omitempty"`
-	Repair  bool           `json:"repair,omitempty"`
+	Fence   *FenceRecovery
+	Running bool
+	Repair  bool
 }
 
 // AdmitStart refuses a start before anything is stopped or written.
@@ -88,27 +87,27 @@ const (
 
 // StartFault is what that step reported.
 type StartFault struct {
-	Stage StartStage `json:"stage"`
+	Stage StartStage
 	// Code is the failure's own code, empty when it has none.
-	Code string `json:"code,omitempty"`
+	Code string
 	// Classified: the Go backend answered the open with its own failure.
-	Classified bool `json:"classified,omitempty"`
+	Classified bool
 	// Unknown: the step may have had its effect.
-	Unknown bool `json:"unknown,omitempty"`
+	Unknown bool
 	// Observed is the state a returned launch reported.
-	Observed RuntimeState `json:"observed,omitempty"`
+	Observed RuntimeState
 	// Withdrawn: admission or recovery was withdrawn while the launch ran.
-	Withdrawn bool `json:"withdrawn,omitempty"`
+	Withdrawn bool
 }
 
 // StartOutcome says what to record and answer. The zero value ends at the ready
 // runtime.
 type StartOutcome struct {
 	// Runtime is the observation to save, empty when nothing is recorded.
-	Runtime RuntimeState `json:"runtime,omitempty"`
+	Runtime RuntimeState
 	// Credential is the key record to save, empty when it is left alone.
-	Credential Credential              `json:"credential,omitempty"`
-	Refusal    domain.ConnectorRefusal `json:"refusal,omitempty"`
+	Credential Credential
+	Refusal    domain.ConnectorRefusal
 }
 
 // ClassifyStart classifies the end of a start step. An effect that may have
@@ -202,12 +201,12 @@ func FaultOf(e *domain.OpenError) StartFault {
 
 // Attempt names the coordinates of one connector start.
 type Attempt struct {
-	ConnectorGeneration  uint64 `json:"connectorGeneration"`
-	ComputerGeneration   uint64 `json:"computerGeneration"`
-	BuildID              string `json:"buildId"`
-	LaunchContractSHA256 string `json:"launchContractSha256"`
+	ConnectorGeneration  uint64
+	ComputerGeneration   uint64
+	BuildID              string
+	LaunchContractSHA256 string
 	// Phase is the step that failed.
-	Phase string `json:"phase"`
+	Phase string
 }
 
 // Generation is the runtime generation recorded for a start that never had one.

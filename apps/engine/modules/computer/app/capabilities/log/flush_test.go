@@ -28,8 +28,8 @@ func TestAFlushSaysWhetherAllIsStored(t *testing.T) {
 		// The pump is kept out, so that the flush itself sends the record.
 		j.pumping = true
 		j.record(numbered(1), true)
-		if _, _, got := j.Flush(context.Background(), time.Minute); got != test.want {
-			t.Errorf("%s: %v", name, got)
+		if flushed := j.Flush(context.Background(), time.Minute); flushed.OK != test.want {
+			t.Errorf("%s: %v", name, flushed.OK)
 		}
 	}
 }
@@ -39,7 +39,7 @@ func TestAFlushAsksAgainUntilItIsTaken(t *testing.T) {
 	o.scripted[methodFlush] = []reply{{status: "unavailable", code: "capability_unavailable"}}
 	j, timers, _ := opened(t, o)
 	stored := make(chan bool, 1)
-	go func() { _, _, got := j.Flush(context.Background(), time.Minute); stored <- got }()
+	go func() { flushed := j.Flush(context.Background(), time.Minute); stored <- flushed.OK }()
 	fire(t, timers, flushAgain)
 	if !<-stored || len(o.bodies(methodFlush)) != 2 {
 		t.Error(len(o.bodies(methodFlush)))

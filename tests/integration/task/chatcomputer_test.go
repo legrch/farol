@@ -541,7 +541,7 @@ func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(ac
 	}, &a)
 }
 
-func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, computerrepoport.ApprovalParams, func(func() error) error) error {
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, computerrepoport.UpdateApprovalWithPublicationParams) error {
 	return errors.New("unexpected renewal")
 }
 

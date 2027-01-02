@@ -17,7 +17,7 @@ import (
 // Store. It has no mutable state, registry, liveness cache or second
 // persistence mechanism.
 type Capability struct {
-	store     repoport.MemberStore
+	store     repoport.Participants
 	profileID string
 	clock     clock.Clock
 }
@@ -27,7 +27,7 @@ var _ capabilityport.ConnectorJournal = (*Capability)(nil)
 // Deps are what the participant is made of. ProfileID and Clock are those the
 // Store was opened with.
 type Deps struct {
-	Store     repoport.MemberStore
+	Store     repoport.Participants
 	ProfileID string
 	Clock     clock.Clock
 }

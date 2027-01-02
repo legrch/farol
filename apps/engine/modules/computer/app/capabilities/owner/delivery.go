@@ -7,7 +7,7 @@ import (
 )
 
 // Delivery composes recovery of saved outcomes over the mutation journal.
-func (o *Capability) Delivery(store repoport.DeliveryStore) (*deliverycap.Capability, error) {
+func (o *Capability) Delivery(store repoport.Deliveries) (*deliverycap.Capability, error) {
 	o = o.own()
 	id, _ := o.Held()
 	return deliverycap.New(deliverycap.DeliveryDeps{

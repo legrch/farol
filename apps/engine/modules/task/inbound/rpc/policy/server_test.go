@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
@@ -13,7 +15,6 @@ import (
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // composeService builds the real decoder, digester and service exactly as boot does.

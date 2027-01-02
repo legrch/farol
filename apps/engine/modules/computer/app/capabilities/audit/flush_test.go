@@ -6,18 +6,27 @@ import (
 	"sync"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 func TestAWritersCountersAreStoredAsItSendsThem(t *testing.T) {
 	s, store, _ := composed(t)
 	counters := []byte(`{"writeFailures":2,"droppedEntries":1}`)
-	_, saved, err := s.Append(context.Background(), writer, nil, counters, nil)
-	if err != nil || !saved || store.counters[writer].WriteFailures != 2 || store.appends != 0 {
-		t.Fatal(saved, err)
+	appended, err := s.Append(context.Background(), capabilityport.AppendParams{
+		Writer:   writer,
+		Items:    nil,
+		Counters: counters,
+		GivenUp:  nil,
+	})
+	if err != nil || !appended.Saved || store.counters[writer].WriteFailures != 2 || store.appends != 0 {
+		t.Fatal(appended, err)
 	}
 	store.failSave = true
-	if flushed, err := s.Flush(context.Background(), writer, counters); err != nil || flushed {
+	if flushed, err := s.Flush(context.Background(), capabilityport.FlushParams{
+		Writer:   writer,
+		Counters: counters,
+	}); err != nil || flushed {
 		t.Fatal(flushed, err)
 	}
 	store.failSave = false
@@ -25,11 +34,17 @@ func TestAWritersCountersAreStoredAsItSendsThem(t *testing.T) {
 		writer   string
 		counters []byte
 	}{{"../x", counters}, {writer, []byte("{")}} {
-		if flushed, _ := s.Flush(context.Background(), command.writer, command.counters); flushed {
+		if flushed, _ := s.Flush(context.Background(), capabilityport.FlushParams{
+			Writer:   command.writer,
+			Counters: command.counters,
+		}); flushed {
 			t.Error("stored", command)
 		}
 	}
-	if flushed, _ := s.Flush(context.Background(), "", nil); !flushed {
+	if flushed, _ := s.Flush(context.Background(), capabilityport.FlushParams{
+		Writer:   "",
+		Counters: nil,
+	}); !flushed {
 		t.Fatal("nothing to store failed")
 	}
 }
@@ -56,7 +71,10 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 				t.Fatal(got)
 			}
 			store.fail = false
-			if flushed, err := s.Flush(ctx, "", nil); err != nil || flushed {
+			if flushed, err := s.Flush(ctx, capabilityport.FlushParams{
+				Writer:   "",
+				Counters: nil,
+			}); err != nil || flushed {
 				t.Fatal("confirmed a count that is still owed", flushed, err)
 			}
 			store.failSave = false
@@ -64,7 +82,10 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 			if name != "the closing flush" && store.counters["owner"].UnrecordedUncertainEntries != 1 {
 				t.Fatal("still owed", store.counters)
 			}
-			if flushed, err := s.Flush(ctx, writer, []byte(`{"writeFailures":0}`)); err != nil || !flushed {
+			if flushed, err := s.Flush(ctx, capabilityport.FlushParams{
+				Writer:   writer,
+				Counters: []byte(`{"writeFailures":0}`),
+			}); err != nil || !flushed {
 				t.Fatal(flushed, err)
 			}
 			if got := store.counters["owner"]; got.WriteFailures != 1 || got.DroppedEntries != 1 || got.UnrecordedUncertainEntries != 1 {
@@ -77,7 +98,10 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 				Limits:     audit.Kept,
 				Gate:       &sync.Mutex{},
 			})
-			if _, _, err := restarted.Label(ctx, true, []audit.Label{{WorkspaceID: "ws", Label: "Project"}}); err != nil {
+			if _, err := restarted.Label(ctx, capabilityport.LabelParams{
+				Set:        true,
+				Workspaces: []audit.Label{{WorkspaceID: "ws", Label: "Project"}},
+			}); err != nil {
 				t.Fatal(err)
 			}
 			if got := looked(t, restarted, nil); got.Status != audit.Incomplete {

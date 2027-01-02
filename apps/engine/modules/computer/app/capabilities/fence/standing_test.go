@@ -14,12 +14,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (f *faults) Admission(ctx context.Context, exclusive bool) (repoport.FenceLock, bool, error) {
-	lock, busy, err := f.Repo.Admission(ctx, exclusive)
-	if lock != nil && f.admission != nil {
-		lock = broken{lock, f.admission}
+func (f *faults) Admission(ctx context.Context, exclusive bool) (*repoport.AdmissionResult, error) {
+	admission, err := f.Repo.Admission(ctx, exclusive)
+	if admission != nil && admission.Lock != nil && f.admission != nil {
+		admission.Lock = broken{admission.Lock, f.admission}
 	}
-	return lock, busy, err
+	return admission, err
 }
 
 // A record stands whatever it holds; a lock and an empty directory do not. What

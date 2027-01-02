@@ -7,18 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-
-	"golang.org/x/sys/unix"
-
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -51,7 +50,9 @@ func (o *publicationOwners) WithCurrent(_ context.Context, inspect func(*authori
 	a := o.approval.Clone()
 	return inspect(&a)
 }
-func (o *publicationOwners) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (o *publicationOwners) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	o.access.Lock()
 	defer o.access.Unlock()
 	o.execution.Lock()
@@ -249,12 +250,19 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 	})
 	// The settings write is an edit of texts: it makes no other change.
 	if route == "settings" {
-		s, err := engine.Open(context.Background(), "op", 7, identity.Publication{})
+		s, err := engine.Open(context.Background(), capabilityport.SettingsOpenParams{
+			Operation:   "op",
+			Generation:  7,
+			Publication: identity.Publication{},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m, f, o, j, func() error {
-			_, err := s.Execute(context.Background(), "work", op.(mutation.Edit))
+			_, err := s.Execute(context.Background(), capabilityport.SettingsExecutionExecuteParams{
+				Workspace: "work",
+				Edit:      op.(mutation.Edit),
+			})
 			return err
 		}
 	}
@@ -282,7 +290,10 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			Operation:           operation,
 		},
 	}
-	s, err := engine.Attempt(selection, o)
+	s, err := engine.Attempt(capabilityport.AttemptParams{
+		Selected: selection,
+		Lease:    o,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

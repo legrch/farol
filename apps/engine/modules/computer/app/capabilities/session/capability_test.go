@@ -111,8 +111,8 @@ func (t *transportDouble) Endpoint() connector.Endpoint { return t.endpoint }
 
 func (t *transportDouble) Retire() { t.calls.add("transport retire") }
 
-func (t *transportDouble) PublishLaunch(context.Context, []byte) (string, string, error) {
-	return "", "", errUnavailable
+func (t *transportDouble) PublishLaunch(context.Context, []byte) (*clientport.PublishLaunchResult, error) {
+	return nil, errUnavailable
 }
 
 type ownerDouble struct {
@@ -552,9 +552,9 @@ type observerDouble struct {
 	onStopped  func()
 	onPolling  func()
 
-	healthQuery     clientport.ConnectorHealthQuery
+	healthQuery     clientport.ConnectorHealthObservation
 	stoppedInstance string
-	pollingQuery    clientport.ConnectorPollingQuery
+	pollingQuery    clientport.ConnectorPollingObservation
 }
 
 func (o *observerDouble) step(format string, args ...any) {
@@ -566,7 +566,10 @@ func (o *observerDouble) step(format string, args ...any) {
 
 func millis(v uint64) *uint64 { return &v }
 
-func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
+func (o *observerDouble) ObserveHealth(_ context.Context, params clientport.ObserveHealthParams[parts]) (*clientport.ConnectorHealth, error) {
+	a := params.Attachment
+	q := params.Observation
+
 	o.step("observe health %s", a.name)
 	o.healthQuery = q
 	if o.healthErr != nil {
@@ -586,7 +589,10 @@ func (o *observerDouble) ObserveHealth(_ context.Context, a parts, q clientport.
 		NextRetryMillis:            millis(50),
 	}, nil
 }
-func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, expected string) (*clientport.ConnectorHealth, error) {
+func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, params clientport.ObserveOwnerStoppedHealthParams[parts]) (*clientport.ConnectorHealth, error) {
+	a := params.Attachment
+	expected := params.ExpectedInstanceID
+
 	o.step("observe stopped %s", a.name)
 	o.stoppedInstance = expected
 	if o.onStopped != nil {
@@ -605,7 +611,10 @@ func (o *observerDouble) ObserveOwnerStoppedHealth(_ context.Context, a parts, e
 		ValidUntilMillis: millis(20),
 	}, nil
 }
-func (o *observerDouble) ObservePolling(_ context.Context, a parts, q clientport.ConnectorPollingQuery) (*clientport.ConnectorPolling, error) {
+func (o *observerDouble) ObservePolling(_ context.Context, params clientport.ObservePollingParams[parts]) (*clientport.ConnectorPolling, error) {
+	a := params.Attachment
+	q := params.Observation
+
 	o.step("observe polling %s", a.name)
 	o.pollingQuery = q
 	if o.onPolling != nil {

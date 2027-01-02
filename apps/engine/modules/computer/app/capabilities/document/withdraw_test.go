@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -145,7 +146,10 @@ func TestDocumentsRefuseAPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 		tc.change(d)
-		done, err := publisher.Publish(t.Context(), kept(t, bound), nil)
+		done, err := publisher.Publish(t.Context(), peerport.PublishParams{
+			Saved:    kept(t, bound),
+			Measured: nil,
+		})
 		if done || err == nil || err.Error() != tc.want || len(d.facts) != tc.asked || len(d.updates) != 0 || len(d.claimed) != 1 || d.Served().Publication != nil {
 			t.Fatal(name, done, err, len(d.facts), d.claimed)
 		}

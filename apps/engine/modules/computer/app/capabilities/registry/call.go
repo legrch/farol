@@ -15,8 +15,10 @@ import (
 // an answer that is not ok, isError. arguments may be empty for none. An error
 // means that no tool was asked and that the caller owes a protocol error; every
 // failure of a tool itself is a result.
-func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
-	tool, ok := r.tools[name]
+func (r *connection) Call(ctx context.Context, params capabilityport.CallParams) ([]byte, error) {
+	arguments := params.Arguments
+
+	tool, ok := r.tools[params.Name]
 	if !ok {
 		return nil, capabilityport.ErrUnknownTool
 	}
@@ -31,7 +33,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	// The protocol's own reader leaves this one name out.
 	input = input.Without("__proto__")
 	if wrong := tool.Input.Check(input); wrong != "" {
-		text := codec.QuoteUTF16(nil, "Input validation error: Invalid arguments for tool "+name+": "+wrong)
+		text := codec.QuoteUTF16(nil, "Input validation error: Invalid arguments for tool "+params.Name+": "+wrong)
 		return []byte(`{"content":[{"type":"text","text":` + string(text) + `}],"isError":true}`), nil
 	}
 	input, _ = tool.Input.Clean(input).(*document.Object)

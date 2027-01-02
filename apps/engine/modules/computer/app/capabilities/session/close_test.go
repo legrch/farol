@@ -492,7 +492,7 @@ func TestCloseNamesTheLedgerHeldBeforeItWaits(t *testing.T) {
 }
 
 type gateStore struct {
-	repoport.PublicationStore
+	repoport.Publications
 }
 type gateCodec struct {
 	clientport.PublicationCodec
@@ -530,7 +530,7 @@ func busyGate(t *testing.T, h *harness) *sync.Mutex {
 
 // Pause the Store reply after the commit so publication can move the revision.
 type pausedStore struct {
-	repoport.MemberStore
+	repoport.Participants
 	revision      uint64
 	participantID string
 	approval      authority.Approval

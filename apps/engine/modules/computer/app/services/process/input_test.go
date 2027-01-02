@@ -78,7 +78,11 @@ func (h *connectorHarness) free(sequence uint32) bool {
 	if err != nil {
 		return false
 	}
-	write.End(false, false, false)
+	write.End(capabilityport.CommandEndParams{
+		Sent:   false,
+		Known:  false,
+		Closed: false,
+	})
 	return true
 }
 

@@ -17,7 +17,7 @@ type fileOwnerDouble struct {
 	lists      int
 	mutations  int
 	descriptor clientport.Descriptor
-	mutation   clientport.MutationRequest
+	mutation   clientport.MutateParams
 }
 
 type diagnosticPolicyDouble struct {
@@ -27,29 +27,29 @@ type diagnosticPolicyDouble struct {
 	err   error
 }
 
-func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
+func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, clientport.ReadParams) error {
 	d.calls++
 	return d.err
 }
 
-func (d *diagnosticPolicyDouble) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
+func (d *diagnosticPolicyDouble) BindReadDiagnostic(clientport.BindReadDiagnosticParams) (string, error) {
 	d.binds++
 	return "test-binding", d.err
 }
 
-func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	d.reads++
 	d.descriptor = r.Workspace
 	return &clientport.ReadResponse{Text: "synthetic"}, nil
 }
 
-func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	d.lists++
 	d.descriptor = r.Workspace
 	return &clientport.ListResponse{}, nil
 }
 
-func (d *fileOwnerDouble) Mutate(_ context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (d *fileOwnerDouble) Mutate(_ context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	d.mutations++
 	d.mutation = r
 	return &mutation.Receipt{}, nil
@@ -63,13 +63,13 @@ func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 		LegacyMutation: d,
 		RootMutation:   d,
 	}
-	if _, err := owners.Read(context.Background(), clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.Read(context.Background(), clientport.ReadParams{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown read policy accepted")
 	}
-	if _, err := owners.List(context.Background(), clientport.ListRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.List(context.Background(), clientport.ListParams{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown list policy accepted")
 	}
-	if _, err := owners.Mutate(context.Background(), clientport.MutationRequest{Workspace: clientport.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.Mutate(context.Background(), clientport.MutateParams{Workspace: clientport.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown mutation policy accepted")
 	}
 	if d.reads+d.lists+d.mutations != 0 {
@@ -86,27 +86,27 @@ type routedOwner struct {
 	ran []string
 }
 
-func (d *routedOwner) Inspect(context.Context, clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (d *routedOwner) Inspect(context.Context, clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	d.ran = append(d.ran, "inspect")
 	return nil, nil
 }
 
-func (d *routedOwner) Search(context.Context, clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (d *routedOwner) Search(context.Context, clientport.SearchParams) (*clientport.SearchResponse, error) {
 	d.ran = append(d.ran, "search")
 	return nil, nil
 }
 
-func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
+func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, clientport.ReadParams) error {
 	d.ran = append(d.ran, "authorize")
 	return nil
 }
 
-func (d *routedOwner) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
+func (d *routedOwner) BindReadDiagnostic(clientport.BindReadDiagnosticParams) (string, error) {
 	d.ran = append(d.ran, "bind")
 	return "", nil
 }
 
-func (d *routedOwner) Mutate(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
+func (d *routedOwner) Mutate(context.Context, clientport.MutateParams) (*mutation.Receipt, error) {
 	d.ran = append(d.ran, "mutate")
 	return nil, nil
 }

@@ -1,10 +1,10 @@
 package clock
 
 import (
-	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-
 	"testing"
 	"time"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 func TestAlarmRunsOnceAfterItsDelayAndAStoppedOneDoesNot(t *testing.T) {

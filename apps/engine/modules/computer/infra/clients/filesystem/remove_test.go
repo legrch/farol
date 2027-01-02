@@ -292,8 +292,8 @@ func (f *fakeMutationFS) unlink(parent int, name string, dir bool) error {
 	n.v.ctime++
 	return nil
 }
-func fakeRequest(op mutation.Operation) clientport.MutationRequest {
-	return clientport.MutationRequest{
+func fakeRequest(op mutation.Operation) clientport.MutateParams {
+	return clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID: "work",
 			Root:        "/work",

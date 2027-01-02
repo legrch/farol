@@ -94,9 +94,9 @@ func LaunchCalls(lifetime *lifecyclecap.Capability, gate *fencecap.Capability) i
 
 // MemberCalls opens the membership of one connection on a registry of its own, which
 // lives as long as the connection.
-func MemberCalls(membership lifecyclerpc.Membership) (map[string]envelope.Method, error) {
+func MemberCalls(membership *lifecyclerpc.Server) (map[string]envelope.Method, error) {
 	return invocation.Open(invocation.Group{
-		Register: func(server *connect.Server) { lifecyclerpc.New(membership).Register(server) },
+		Register: func(server *connect.Server) { membership.Register(server) },
 		Procedures: []string{
 			computerv1connect.MemberServiceJoinProcedure,
 			computerv1connect.MemberServiceLeaveProcedure,

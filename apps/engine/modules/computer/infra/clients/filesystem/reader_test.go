@@ -44,7 +44,7 @@ func TestSearchNativeStopsInsideALongLine(t *testing.T) {
 	w := New(d.Root + "-home")
 	w.searches = gate
 	began := time.Now()
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: "one.json",
 		Pattern:      "a.{0,1000}z",
@@ -71,7 +71,7 @@ func TestSearchNativeThatWaitedEndsWithItsLease(t *testing.T) {
 	gate.places <- struct{}{}
 	time.AfterFunc(time.Second, func() { <-gate.places })
 	began := time.Now()
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: "slow.txt",
 		Pattern:      "a.{0,1000}z",

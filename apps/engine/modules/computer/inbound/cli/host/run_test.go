@@ -10,11 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -91,12 +90,13 @@ func (o *output) Write(data []byte) (int, error) {
 func (*output) Close() error { panic("stdout was closed") }
 
 func execute(e *engine, out *output, args ...string) (int, string) {
-	command := New(runsvc.New(runsvc.Deps{
+	service := runsvc.New(runsvc.Deps{
 		Engines:  e,
 		Programs: programs{},
 		Timers:   clock.System{},
 		Now:      time.Now,
-	}))
+	})
+	command := New(func(diagnostics clientport.Diagnostics) runsvc.Host { return runsvc.For(service, diagnostics) })
 	var diagnostics bytes.Buffer
 	code := command.Run(args, nil, out, &diagnostics)
 	return code, diagnostics.String()
@@ -241,18 +241,18 @@ func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
 	out := stuck{make(chan struct{})}
 	defer close(out.released)
 	fail := func(code int, word string) int { t.Log(word); return code }
-	service := func(e *engine) *runsvc.Service {
-		return runsvc.New(runsvc.Deps{
+	service := func(e *engine) runsvc.Host {
+		return runsvc.For(runsvc.New(runsvc.Deps{
 			Engines: e,
 			Timers:  clock.System{},
-		})
+		}), nil)
 	}
-	if code := host(runsvc.For(service(&engine{gone: true}), nil), runsvc.StartCommand{}, context.Background(), out, fail); code != 1 {
+	if code := host(service(&engine{gone: true}), runsvc.StartCommand{}, context.Background(), out, fail); code != 1 {
 		t.Fatal("an engine that left:", code)
 	}
 	signalled, ask := context.WithCancel(context.Background())
 	e := &engine{greeted: func() { time.AfterFunc(50*time.Millisecond, ask) }}
-	if code := host(runsvc.For(service(e), nil), runsvc.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
+	if code := host(service(e), runsvc.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
 		t.Fatal("a signal:", code, e.closed)
 	}
 }

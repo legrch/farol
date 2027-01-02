@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -186,35 +187,38 @@ func fullSelection(lifetime context.Context, now clock.Clock, lookup func(contex
 		defer stop()
 		var snapshot authority.Snapshot
 		var root string
-		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
-			p, a := current.Participant, current.Approval
-			if p == nil || a == nil || snapshot.Participant != nil || p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
-				return ErrUnavailable
-			}
-			if in.WorkspaceID != "" {
-				folder, ok := authority.FindApproved(*a, in.WorkspaceID)
-				if !ok {
-					return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
+		err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: lease.Binding().ParticipantID,
+			Inspect: func(current authority.Snapshot) error {
+				p, a := current.Participant, current.Approval
+				if p == nil || a == nil || snapshot.Participant != nil || p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
+					return ErrUnavailable
 				}
-				root = folder.Root
-			}
-			action := authority.Action{
-				Identity: lease.Binding().Identity,
-				Operation: authority.Operation{
-					Kind:        authority.Shell,
-					WorkspaceID: in.WorkspaceID,
-					Write:       true,
-				},
-			}
-			if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
-				return err
-			}
-			participant, approval := p.Clone(), a.Clone()
-			snapshot = authority.Snapshot{
-				Participant: &participant,
-				Approval:    &approval,
-			}
-			return nil
+				if in.WorkspaceID != "" {
+					folder, ok := authority.FindApproved(*a, in.WorkspaceID)
+					if !ok {
+						return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
+					}
+					root = folder.Root
+				}
+				action := authority.Action{
+					Identity: lease.Binding().Identity,
+					Operation: authority.Operation{
+						Kind:        authority.Shell,
+						WorkspaceID: in.WorkspaceID,
+						Write:       true,
+					},
+				}
+				if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
+					return err
+				}
+				participant, approval := p.Clone(), a.Clone()
+				snapshot = authority.Snapshot{
+					Participant: &participant,
+					Approval:    &approval,
+				}
+				return nil
+			},
 		})
 		if err != nil {
 			return nil, nil, err

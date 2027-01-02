@@ -35,11 +35,10 @@ type Server struct {
 	check func(context.Context, identity.Execution) error
 }
 
-// New returns the server of slot. connector returns the write operations over
-// the root's current state.
-func New(connector func() *mutationsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error) *Server {
+// New returns the server of slot. Each request uses the current root state.
+func New(writes func() mutationsvc.Slotted, slot capabilityport.Slot, check func(context.Context, identity.Execution) error) *Server {
 	return &Server{
-		writes: func() mutationsvc.Slotted { return mutationsvc.For(connector(), slot) },
+		writes: writes,
 		slot:   slot,
 		check:  check,
 	}

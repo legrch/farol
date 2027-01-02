@@ -24,7 +24,10 @@ func (l *granted) Deadline() time.Time {
 
 func (l *granted) Binding() authority.Binding { return l.binding }
 
-func (l *granted) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *granted) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()
 	}

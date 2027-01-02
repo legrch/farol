@@ -369,13 +369,19 @@ func TestAnUnconfirmedStopBeforeTheCheckIsUnknown(t *testing.T) {
 
 // lossy loses the readback of the first renewal the Store writes.
 type lossy struct {
-	repoport.PublicationStore
+	repoport.Publications
 	written int
 	lost    int
 }
 
-func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
-	err := l.PublicationStore.UpdateApprovalWithPublication(ctx, p, publish)
+func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	publish := params.Publish
+
+	err := l.Publications.UpdateApprovalWithPublication(ctx, repoport.UpdateApprovalWithPublicationParams{
+		Approval: p,
+		Publish:  publish,
+	})
 	if err == nil {
 		l.written++
 	}
@@ -387,7 +393,7 @@ func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(repoport.App
 		l.lost++
 		return errors.New("SYNTHETIC_LOST_READBACK")
 	}
-	return l.PublicationStore.WithOwnerApproval(ctx, inspect)
+	return l.Publications.WithOwnerApproval(ctx, inspect)
 }
 
 type digested struct{}
@@ -418,7 +424,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = held.Close() })
-	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
+	store := &lossy{Publications: accessrepo.NewPublication(func() accessrepo.Held { return held })}
 	root, err := publicationcap.New(publicationcap.Deps{
 		Effects:    &sync.Mutex{},
 		Projection: &sync.RWMutex{},

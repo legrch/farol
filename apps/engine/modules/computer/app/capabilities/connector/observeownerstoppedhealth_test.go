@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Injected policy fixtures only: no endpoint, native drain or live attachment.
@@ -105,7 +107,10 @@ func TestOwnerStoppedHealthRejectsCrossedCancelledAndInvalidClock(t *testing.T) 
 
 func TestOwnerStoppedHealthNeedsAnOwner(t *testing.T) {
 	for _, parts := range []*slotOwner{nil, {}} {
-		if out, err := ownerSession().ObserveOwnerStoppedHealth(context.Background(), parts, "instance"); out != nil || err == nil {
+		if out, err := ownerSession().ObserveOwnerStoppedHealth(context.Background(), clientport.ObserveOwnerStoppedHealthParams[*slotOwner]{
+			Attachment:         parts,
+			ExpectedInstanceID: "instance",
+		}); out != nil || err == nil {
 			t.Fatal(out, err)
 		}
 	}

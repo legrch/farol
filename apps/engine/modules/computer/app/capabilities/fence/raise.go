@@ -30,11 +30,11 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 		return err
 	}
 	defer func() { err = released(err, lock) }()
-	names, _, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return fence.Refused(err)
 	}
-	for _, name := range names {
+	for _, name := range entries.Names {
 		if fence.Marked(name) {
 			return domain.ErrFenceShell
 		}

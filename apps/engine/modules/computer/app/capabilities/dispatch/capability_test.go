@@ -131,16 +131,19 @@ type tools struct {
 
 func (e tools) List() []byte { return []byte("the tools") }
 
-func (e tools) Call(ctx context.Context, _ string, arguments []byte) ([]byte, error) {
-	return e.call(ctx, arguments), nil
+func (e tools) Call(ctx context.Context, params capabilityport.CallParams) ([]byte, error) {
+	return e.call(ctx, params.Arguments), nil
 }
 
-func (e tools) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
+func (e tools) Open(_ context.Context, session capabilityport.ToolSession) (*capabilityport.ToolOpenResult, error) {
 	if e.fails == "tools" {
-		return nil, nil, errStep
+		return nil, errStep
 	}
 	e.session = session
-	return e, func(context.Context) { e.settled++ }, nil
+	return &capabilityport.ToolOpenResult{
+		Registry: e,
+		Settle:   func(context.Context) { e.settled++ },
+	}, nil
 }
 
 func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
@@ -221,8 +224,8 @@ func (w *work) Run(ctx context.Context, attempt capabilityport.ToolAttempt) *doc
 	return w.run(ctx, attempt)
 }
 
-func (w *work) Fail(_ capabilityport.ToolAttempt, status, code string) *document.Object {
-	return said(status, code)
+func (w *work) Fail(params capabilityport.FailParams) *document.Object {
+	return said(params.Status, params.Code)
 }
 
 func said(status, code string) *document.Object {
@@ -235,10 +238,10 @@ func said(status, code string) *document.Object {
 	})
 }
 
-func (w *work) Finish(_ context.Context, attempt capabilityport.ToolAttempt, answer *document.Object) *document.Object {
+func (w *work) Finish(_ context.Context, params capabilityport.ToolFinishParams) *document.Object {
 	w.finished++
-	w.resent = attempt.Resent
-	return answer
+	w.resent = params.Attempt.Resent
+	return params.Answer
 }
 
 func shown(answer *document.Object) []byte {

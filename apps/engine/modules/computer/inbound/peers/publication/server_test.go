@@ -19,7 +19,7 @@ import (
 // The publication service is real. Its Store acknowledges the one publication
 // these tests make.
 type unused struct {
-	repoport.PublicationStore
+	repoport.Publications
 	clientport.PublicationCodec
 }
 
@@ -347,7 +347,10 @@ func (r *renewed) WithOwnerApproval(_ context.Context, inspect func(repoport.App
 	}, &approval)
 }
 
-func (r *renewed) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
+func (r *renewed) UpdateApprovalWithPublication(_ context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	publish := params.Publish
+
 	return publish(func() error {
 		r.approval, r.revision = p.Approval, r.revision+1
 		return nil

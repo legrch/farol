@@ -54,7 +54,7 @@ func (m *memory) Read(repoport.ReadParams) audit.Read {
 	}
 }
 
-func (m *memory) Mark(...string) (string, bool) { return "", false }
+func (m *memory) Mark([]string) *string { return nil }
 
 func (m *memory) Labels() []audit.Label { return nil }
 

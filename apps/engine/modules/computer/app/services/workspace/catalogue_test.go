@@ -20,11 +20,11 @@ type discoveryNative struct {
 	files.Unasked
 	reads []string
 	lists []string
-	read  func(clientport.ReadRequest) (*clientport.ReadResponse, error)
-	list  func(clientport.ListRequest) (*clientport.ListResponse, error)
+	read  func(clientport.ReadParams) (*clientport.ReadResponse, error)
+	list  func(clientport.ListParams) (*clientport.ListResponse, error)
 }
 
-func (n *discoveryNative) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *discoveryNative) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("bootstrap issued a ranged read")
@@ -40,7 +40,7 @@ func (n *discoveryNative) Read(_ context.Context, r clientport.ReadRequest) (*cl
 		ApprovedPhysical: testWitness,
 	}, nil
 }
-func (n *discoveryNative) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *discoveryNative) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	n.lists = append(n.lists, r.Workspace.WorkspaceID+":"+r.RelativePath)
 	out := &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
@@ -57,7 +57,7 @@ func (n *discoveryNative) List(_ context.Context, r clientport.ListRequest) (*cl
 
 // Port double only: reuse injected binding/failure vectors. Native no-list
 // behavior and child churn are covered by the root composition witness.
-func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil || out == nil {
 		return nil, err
@@ -153,7 +153,7 @@ func twoWorkspaceCatalogue(t *testing.T) (fixtureService, *discoveryNative, Cata
 // keeps its verified root and the writable-by-others mark.
 func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &domain.AuthorityFailure{
 				Code:   "WORKSPACE_PATH_REFUSED",
@@ -193,7 +193,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 
 func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &domain.AuthorityFailure{
 				Code:   "WORKSPACE_PATH_REFUSED",
@@ -223,7 +223,7 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
 	calls := 0
-	n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			if calls++; calls == 1 {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
@@ -247,7 +247,7 @@ func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 func TestCatalogueOtherFailuresStillFailTheWholeCall(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_HELPER_FAILED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_INVALID_REQUEST"} {
 		s, n, r := twoWorkspaceCatalogue(t)
-		n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+		n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 			if q.Workspace.WorkspaceID == "second" {
 				return nil, authority.Fail(code, "native-workspace")
 			}
@@ -340,7 +340,7 @@ func TestEmptyCatalogueStillRequiresCurrentFinalAuthority(t *testing.T) {
 }
 func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 		if len(n.lists) == 2 {
 			return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 		}

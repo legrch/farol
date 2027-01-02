@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -82,7 +83,10 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	if s.shared != nil {
 		chat = s.shared
 	}
-	owner, err := chat.Admit(ctx, binding, cmd.Digest)
+	owner, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  cmd.Digest,
+	})
 	if err != nil || owner == nil || !s.deps.Root.Inactive(fence) || ctx.Err() != nil {
 		s.deps.Root.Poison()
 		return nil, errChatAdmissionUnknown

@@ -88,7 +88,8 @@ func TestReplaceWritesAPrivateFile(t *testing.T) {
 			written, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, yes)
+				Publish: yes,
+			})
 			if err != nil || written != "support.json" || content(t, target) != report {
 				t.Fatal(written, err)
 			}
@@ -114,7 +115,8 @@ func TestReplaceResolvesTheFolder(t *testing.T) {
 	if _, err := (Repo{}).Replace(context.Background(), repoport.ReplaceParams{
 		Target:  root + "/alias/../support.json",
 		Content: []byte(report),
-	}, yes); err != nil {
+		Publish: yes,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if content(t, filepath.Join(root, "real", "support.json")) != report {
@@ -159,7 +161,8 @@ func TestReplaceRefusesAnUnsafeTarget(t *testing.T) {
 			_, err = Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, yes)
+				Publish: yes,
+			})
 			refused(t, err, failure.Refused, codeUnsafe, root)
 			after, err := os.Lstat(target)
 			if err != nil || after.Mode() != mode.Mode() || !slices.Equal(names(t, root), before) {
@@ -176,14 +179,16 @@ func TestReplaceRefusesABadTargetOrFolder(t *testing.T) {
 		_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 			Target:  target,
 			Content: []byte(report),
-		}, yes)
+			Publish: yes,
+		})
 		refused(t, err, failure.Refused, codeUnsafe, root)
 	}
 	for _, target := range []string{filepath.Join(root, "missing", "support.json"), filepath.Join(root, "file", "support.json")} {
 		_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 			Target:  target,
 			Content: []byte(report),
-		}, yes)
+			Publish: yes,
+		})
 		refused(t, err, failure.Refused, codeFailed, root)
 	}
 }
@@ -201,7 +206,8 @@ func TestReplaceRefusesAnotherUsersFolder(t *testing.T) {
 	_, err = Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 		Target:  "/usr/farol-support-test.json",
 		Content: []byte(report),
-	}, yes)
+		Publish: yes,
+	})
 	refused(t, err, failure.Refused, codeUnsafe, "/usr")
 }
 
@@ -223,7 +229,8 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, yes)
+				Publish: yes,
+			})
 			kind, code, want := failure.Refused, codeFailed, old
 			switch step {
 			case "rename":
@@ -252,7 +259,8 @@ func TestReplaceStopsForACallerThatLeft(t *testing.T) {
 	_, err := Repo{}.Replace(ended, repoport.ReplaceParams{
 		Target:  target,
 		Content: []byte(report),
-	}, yes)
+		Publish: yes,
+	})
 	refused(t, err, failure.Refused, codeFailed, root)
 	if len(names(t, root)) != 0 {
 		t.Fatal(names(t, root))
@@ -297,7 +305,8 @@ func TestReplaceRefusesAChangeUnderIt(t *testing.T) {
 			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, yes)
+				Publish: yes,
+			})
 			refused(t, err, failure.Refused, codeUnsafe, root)
 			for _, directory := range []string{chosen, chosen + ".moved"} {
 				entries, err := os.ReadDir(directory)
@@ -332,12 +341,13 @@ func TestReplaceAsksBeforeItPutsTheFileInPlace(t *testing.T) {
 			_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, func() bool {
-				asked++
-				if content(t, target) != old || len(names(t, root)) != 2 {
-					t.Fatal("asked too early or too late", names(t, root))
-				}
-				return may
+				Publish: func() bool {
+					asked++
+					if content(t, target) != old || len(names(t, root)) != 2 {
+						t.Fatal("asked too early or too late", names(t, root))
+					}
+					return may
+				},
 			})
 			want := report
 			if !may {
@@ -376,9 +386,10 @@ func TestReplaceRemovesTheStagedFileWhenAStalledStepReturns(t *testing.T) {
 			_, err := file.Replace(left, repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, func() bool {
-				t.Fatal("asked after the caller left")
-				return false
+				Publish: func() bool {
+					t.Fatal("asked after the caller left")
+					return false
+				},
 			})
 			refused(t, err, failure.Refused, codeFailed, root)
 			if content(t, target) != old || !slices.Equal(names(t, root), []string{"support.json"}) ||
@@ -431,7 +442,8 @@ func TestReplaceFallsBackToAnOrdinarySync(t *testing.T) {
 			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
 				Target:  target,
 				Content: []byte(report),
-			}, yes)
+				Publish: yes,
+			})
 			if c.code == "" {
 				if err != nil {
 					t.Fatal(err)

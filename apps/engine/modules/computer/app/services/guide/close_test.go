@@ -36,7 +36,10 @@ func TestCloseJoinsDispatchedStepAndAdmitsNoMore(t *testing.T) {
 	if got.State != "running" || got.Step != "access" {
 		t.Fatal(got)
 	}
-	go func() { _, _ = f.Close(context.Background(), CloseCommand{}); close(joined) }()
+	go func() {
+		_ = f.Close(context.Background(), CloseCommand{})
+		close(joined)
+	}()
 	for {
 		f.mu.Lock()
 		closing := f.closed
@@ -72,7 +75,10 @@ func TestSealLetsConnectionWithdrawStartBeforeJoin(t *testing.T) {
 	<-started
 	ctx := context.Background()
 	sealed := make(chan struct{})
-	go func() { _, _ = f.Close(ctx, CloseCommand{SealOnly: true}); close(sealed) }()
+	go func() {
+		_ = f.Close(ctx, CloseCommand{SealOnly: true})
+		close(sealed)
+	}()
 	select {
 	case <-sealed:
 	case <-time.After(3 * time.Second):
@@ -84,7 +90,7 @@ func TestSealLetsConnectionWithdrawStartBeforeJoin(t *testing.T) {
 		t.Fatal("sealed guide admitted work")
 	}
 	close(withdraw)
-	_, _ = f.Close(ctx, CloseCommand{})
+	_ = f.Close(ctx, CloseCommand{})
 	if f.active != nil || f.results["first"].answer.Reconnected {
 		t.Fatal("start not joined")
 	}

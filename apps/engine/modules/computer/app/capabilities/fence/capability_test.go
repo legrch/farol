@@ -284,7 +284,7 @@ func hold(fileRepo *fencerepo.Repo) int {
 	if _, err := fileRepo.Mutation(ctx, 0); err != nil {
 		return 3
 	}
-	if _, busy, err := fileRepo.Admission(ctx, true); err != nil || busy {
+	if admission, err := fileRepo.Admission(ctx, true); err != nil || admission.Busy {
 		return 4
 	}
 	_, _ = os.Stdout.WriteString("held\n")

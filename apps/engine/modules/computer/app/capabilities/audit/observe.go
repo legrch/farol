@@ -22,17 +22,17 @@ func (c *Capability) Observe(ctx context.Context) (recorded string, err error) {
 	if !due {
 		return "", nil
 	}
-	fact, found := c.Ends.ProcessEnd(ctx, reference)
-	if !found {
+	fact := c.Ends.ProcessEnd(ctx, reference)
+	if fact == nil {
 		return "", nil
 	}
-	settled := fact
+	settled := *fact
 	settled.Damaged = false
 	if ctx.Err() != nil || !audit.Admissible(reference, settled) {
 		c.observed(reference, "", "")
 		return "", nil
 	}
-	result := c.record(reference, fact)
+	result := c.record(reference, *fact)
 	c.observed(reference, audit.SourceOf(fact.Client), result)
 	return result, nil
 }

@@ -77,9 +77,12 @@ func (s *owner) reconcile(ctx context.Context, pending delivery.Pending) (*attem
 		s.attempts[pending.OperationID] = a
 	}
 	if a.result == nil || a.result.Phase == "prepared" {
-		out, callErr := s.outcomes.Observe(ctx, s.selection(pending), capabilityport.EditObservation{
-			WorkspaceID:  pending.WorkspaceID,
-			RelativePath: pending.RelativePath,
+		out, callErr := s.outcomes.Observe(ctx, capabilityport.SettingsEditsObserveParams{
+			Selected: s.selection(pending),
+			Observation: capabilityport.EditObservation{
+				WorkspaceID:  pending.WorkspaceID,
+				RelativePath: pending.RelativePath,
+			},
 		})
 		if callErr != nil || out == nil {
 			out = pending.Unknown()

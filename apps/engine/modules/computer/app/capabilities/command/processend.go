@@ -17,9 +17,9 @@ type auditQuery struct {
 
 // ProcessEnd is how one process of this lifetime ended, for the operations log.
 // It answers false for an end this owner has not observed.
-func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.Fact, bool) {
+func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) *audit.Fact {
 	if r.d.Lifetime.Err() != nil {
-		return audit.Fact{}, false
+		return nil
 	}
 	c, _ := r.read()
 	query := auditQuery{
@@ -29,10 +29,11 @@ func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) 
 	}
 	end, observed := c.audit(query)
 	if !observed {
-		return audit.Fact{}, false
+		return nil
 	}
 	details, available := c.details(ctx, query)
-	return audit.TerminalFact(end, details, available), true
+	value := audit.TerminalFact(end, details, available)
+	return &value
 }
 
 // audit reads only an original, acknowledged publication owned by this
@@ -59,15 +60,15 @@ func (c *call) published(q auditQuery) (*process.Completion, *Attempt, *released
 	var p *Attempt
 	var kept *released
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		attempt, _ := held.Attempt(q.OperationID)
-		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(q.OperationID) {
+		record := held.Attempt(q.OperationID)
+		if record == nil || record.Value == nil || record.Value.execution.Publication == "" || !record.Value.execution.Original(q.OperationID) {
 			return
 		}
-		r := attempt.execution.Result
+		r := record.Value.execution.Result
 		if r.Scope.Host.BuildID != q.BuildID || r.Scope.Host.RuntimeID != q.RuntimeID {
 			return
 		}
-		result, p, kept = r, attempt, attempt.released
+		result, p, kept = r, record.Value, record.Value.released
 	})
 	return result, p, kept
 }

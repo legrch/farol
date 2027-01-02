@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -195,12 +196,16 @@ type ends struct {
 	then  func()
 }
 
-func (e *ends) ProcessEnd(context.Context, audit.Reference) (audit.Fact, bool) {
+func (e *ends) ProcessEnd(context.Context, audit.Reference) *audit.Fact {
 	e.reads++
 	if e.then != nil {
 		e.then()
 	}
-	return e.fact, e.found
+	if !e.found {
+		return nil
+	}
+	value := e.fact
+	return &value
 }
 
 func observe(t *testing.T, s *Capability, ctx context.Context) string {
@@ -349,9 +354,14 @@ func TestOnlyTheObserverCanAppendAnEnd(t *testing.T) {
 			"operationRef": process,
 			"subjectRef":   nil,
 		})
-		answers, _, err := s.Append(t.Context(), writer, []audit.Item{{Client: sender, Event: forged}}, nil, nil)
-		if err != nil || len(answers) != 1 || answers[0] != audit.AppendRefused {
-			t.Error("a sender supplied a process end", answers, err)
+		appended, err := s.Append(t.Context(), capabilityport.AppendParams{
+			Writer:   writer,
+			Items:    []audit.Item{{Client: sender, Event: forged}},
+			Counters: nil,
+			GivenUp:  nil,
+		})
+		if err != nil || len(appended.Entries) != 1 || appended.Entries[0] != audit.AppendRefused {
+			t.Error("a sender supplied a process end", appended, err)
 		}
 	}
 	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "ChatGPT" {

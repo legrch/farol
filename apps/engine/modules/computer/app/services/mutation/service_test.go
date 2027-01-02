@@ -45,7 +45,10 @@ func (l *testLease) Binding() authority.Binding { return l.binding }
 
 func (l *testLease) Deadline() time.Time { return l.deadline }
 
-func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *testLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	l.calls++
 	if l.hook != nil {
 		l.hook(l.calls)
@@ -140,10 +143,10 @@ func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error)
+	run   func(context.Context, clientport.MutateParams) (*mutation.Receipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}

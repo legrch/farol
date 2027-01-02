@@ -25,7 +25,7 @@ type verificationFailedNative struct {
 	code string
 }
 
-func (n *verificationFailedNative) Inspect(ctx context.Context, request clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *verificationFailedNative) Inspect(ctx context.Context, request clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	if !n.fail {
 		return n.Settings.Inspect(ctx, request)
 	}

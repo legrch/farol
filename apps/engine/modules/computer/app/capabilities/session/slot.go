@@ -242,31 +242,37 @@ func (p SlotPort[A]) Background(lease capabilityport.Execution) capabilityport.E
 func (r running) Binding() authority.Binding { return r.binding }
 func (r running) Deadline() time.Time        { return r.deadline }
 
-func (r running) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (r running) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	b := r.owner
 	denied := authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	if id != r.binding.ParticipantID || inspect == nil {
 		return denied
 	}
-	return b.journal.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
-		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, b.seal) || !authority.SameApprovalPolicy(*v.Approval, b.approval) {
-			return denied
-		}
-		return b.guard.WithConnectorCurrent(ctx, b.host, func(current bool) error {
-			now := b.clock.Now()
-			if !current || ctx.Err() != nil {
+	return b.journal.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect: func(v authority.Snapshot) error {
+			if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, b.seal) || !authority.SameApprovalPolicy(*v.Approval, b.approval) {
 				return denied
 			}
-			if !now.Before(r.deadline) || !now.Before(v.Approval.ExpiresAt) {
-				return authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-			}
-			// The admitted lease, not the outer publication, fixes execution time.
-			participant := b.seal.Clone()
-			participant.Grant.ExpiresAt = r.deadline
-			return inspect(authority.Snapshot{
-				Participant: &participant,
-				Approval:    v.Approval,
+			return b.guard.WithConnectorCurrent(ctx, b.host, func(current bool) error {
+				now := b.clock.Now()
+				if !current || ctx.Err() != nil {
+					return denied
+				}
+				if !now.Before(r.deadline) || !now.Before(v.Approval.ExpiresAt) {
+					return authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+				}
+				// The admitted lease, not the outer publication, fixes execution time.
+				participant := b.seal.Clone()
+				participant.Grant.ExpiresAt = r.deadline
+				return inspect(authority.Snapshot{
+					Participant: &participant,
+					Approval:    v.Approval,
+				})
 			})
-		})
+		},
 	})
 }

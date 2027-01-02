@@ -323,7 +323,12 @@ func (f *watchdogFixture) scope() process.ConnectorScope {
 // read reads the live child under the command's own lease.
 func (f *watchdogFixture) read(handle string) (*process.Reading, error) {
 	reader := watchdogReader{f}
-	return f.route.Read(context.Background(), reader, reader, handle, process.Window{})
+	return f.route.Read(context.Background(), capabilityport.ProcessReadParams{
+		Reader:    reader,
+		Workspace: reader,
+		Handle:    handle,
+		Window:    process.Window{},
+	})
 }
 
 // watchdogReader is the command's own lease with READ added to what it allows.
@@ -345,18 +350,24 @@ func (r watchdogReader) ConnectorScope() process.ReadScope {
 		ComputerGeneration: s.ComputerGeneration,
 	}
 }
-func (r watchdogReader) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	return r.f.lease.WithSnapshot(ctx, id, func(snapshot authority.Snapshot) error {
-		if snapshot.Participant == nil || snapshot.Approval == nil {
-			return inspect(snapshot)
-		}
-		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
-		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
-		a.Capabilities = append(a.Capabilities, authority.Read)
-		return inspect(authority.Snapshot{
-			Participant: &p,
-			Approval:    &a,
-		})
+func (r watchdogReader) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
+	return r.f.lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect: func(snapshot authority.Snapshot) error {
+			if snapshot.Participant == nil || snapshot.Approval == nil {
+				return inspect(snapshot)
+			}
+			p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
+			p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
+			a.Capabilities = append(a.Capabilities, authority.Read)
+			return inspect(authority.Snapshot{
+				Participant: &p,
+				Approval:    &a,
+			})
+		},
 	})
 }
 func (r watchdogReader) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
@@ -975,7 +986,10 @@ type watchdogLease struct {
 
 func (e *watchdogLease) Binding() authority.Binding { return e.binding }
 func (e *watchdogLease) Deadline() time.Time        { return e.deadline }
-func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (e *watchdogLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	if id != e.binding.ParticipantID {

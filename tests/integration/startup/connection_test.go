@@ -51,7 +51,7 @@ func beginOn(t *testing.T, launch nativeLaunch) *session {
 		if err := runtime.Close(); err != nil {
 			t.Error(err)
 		}
-		if _, err := link.Close(context.Background(), tunnelsvc.CloseCommand{}); err != nil {
+		if err := link.Close(context.Background(), tunnelsvc.CloseCommand{}); err != nil {
 			t.Error(err)
 		}
 	})

@@ -345,7 +345,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	}
 	_, s := over("ready")
 	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: folderA})
-	_, _ = s.Check(ended, capabilityport.FolderCheckCommand{WorkspaceID: folderA})
+	_, _ = s.Check(ended, capabilityport.FolderCheckParams{WorkspaceID: folderA})
 	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
@@ -442,7 +442,7 @@ func (w *world) onMeasurement(entered, mounted chan struct{}) {
 }
 
 func checkOf(t *testing.T, s *Capability) connector.Outcome {
-	return must[*capabilityport.FolderCheckResult](t)(s.Check(context.Background(), capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome
+	return must[*capabilityport.FolderCheckResult](t)(s.Check(context.Background(), capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome
 }
 
 func verifyOf(t *testing.T, s *Capability) connector.Outcome {

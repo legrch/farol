@@ -130,7 +130,10 @@ func (h *harness) dependencies() Deps {
 
 func (h *harness) Now() time.Time { return h.now }
 
-func (h *harness) WithSnapshot(_ context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (h *harness) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	h.participants = append(h.participants, participant)
 	if h.onSnapshot != nil {
 		h.onSnapshot()
@@ -171,7 +174,10 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repoport.A
 	return inspect(status, approval)
 }
 
-func (h *harness) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
+func (h *harness) UpdateApprovalWithPublication(_ context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	publish := params.Publish
+
 	h.renewed = append(h.renewed, p.Approval)
 	if err := publish(func() error { h.published++; return nil }); err != nil {
 		if h.preRefusal != nil {

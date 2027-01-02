@@ -18,8 +18,20 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	expect(t, picked.Outcome, connector.RecordDone, "")
 	first := must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID}))
 	expect(t, first.Outcome(), connector.RecordDone, "")
-	if s.NewlyAdded(folderA, s.addedGeneration) || s.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) ||
-		!s.NewlyAdded(first.WorkspaceID, s.addedGeneration) || s.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+	if s.NewlyAdded(capabilityport.NewlyAddedParams{
+		WorkspaceID: folderA,
+		Generation:  s.addedGeneration,
+	}) || s.NewlyAdded(capabilityport.NewlyAddedParams{
+		WorkspaceID: first.WorkspaceID,
+		Generation:  s.addedGeneration + 1,
+	}) ||
+		!s.NewlyAdded(capabilityport.NewlyAddedParams{
+			WorkspaceID: first.WorkspaceID,
+			Generation:  s.addedGeneration,
+		}) || s.NewlyAdded(capabilityport.NewlyAddedParams{
+		WorkspaceID: first.WorkspaceID,
+		Generation:  s.addedGeneration,
+	}) {
 		t.Fatal("addition did not bind one guide")
 	}
 	if first.WorkspaceID == "" {
@@ -40,7 +52,10 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	// A second pick of an abandoned addition does not take that one up.
 	s.addedID = first.WorkspaceID
 	must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)}))
-	if s.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+	if s.NewlyAdded(capabilityport.NewlyAddedParams{
+		WorkspaceID: first.WorkspaceID,
+		Generation:  s.addedGeneration,
+	}) {
 		t.Fatal("the second pick inherits the first addition")
 	}
 	w.disk[added] = authority.RootIdentity{

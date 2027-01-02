@@ -3,6 +3,8 @@ package operations
 import (
 	"context"
 	"time"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // drainBound is how long the closing flush waits for the background turn: the
@@ -20,7 +22,10 @@ func (c *Capability) Drain(ctx context.Context, writer string, counters []byte) 
 		// flush back.
 		c.Log.Lost(c.calls.owed())
 		_, _ = c.Log.Stop(ctx)
-		saved, err := c.Log.Flush(ctx, writer, counters)
+		saved, err := c.Log.Flush(ctx, capabilityport.FlushParams{
+			Writer:   writer,
+			Counters: counters,
+		})
 		return &saved, err
 	})
 	if err != nil {

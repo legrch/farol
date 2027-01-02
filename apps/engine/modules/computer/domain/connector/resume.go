@@ -9,33 +9,33 @@ import (
 
 // Launch is what the desktop knows about the run that is starting.
 type Launch struct {
-	Environment      string `json:"environment"`
-	BuildEnvironment string `json:"buildEnvironment"`
-	PreviousRunClean bool   `json:"previousRunClean"`
+	Environment      string
+	BuildEnvironment string
+	PreviousRunClean bool
 	// Successor: this core takes the place of one that was lost in this run of
 	// the app, and whose end was seen.
-	Successor bool `json:"successor"`
+	Successor bool
 	// Checked is set once the folder of an unknown file outcome has passed its
 	// check in this resume.
-	Checked *Checked `json:"checked"`
+	Checked *Checked
 }
 
 // Checked is what that check leaves to the resume.
 type Checked struct {
 	// Restore: a running connector was stopped for the check, so this session
 	// owes it back even where the previous run did not end cleanly.
-	Restore bool `json:"restore"`
+	Restore bool
 }
 
 // Restorable is one saved document as a resume reads it.
 type Restorable struct {
-	Settings Settings `json:"settings"`
+	Settings Settings
 	// TaskRoute: a Codex task route is selected.
-	TaskRoute bool `json:"taskRoute"`
+	TaskRoute bool
 	// PendingEdit: a workspace edit is not yet delivered.
-	PendingEdit       bool                  `json:"pendingEdit"`
-	ComputerReachable snapshot.Reachability `json:"computerReachable"`
-	ComputerUnknown   bool                  `json:"computerUnknown"`
+	PendingEdit       bool
+	ComputerReachable snapshot.Reachability
+	ComputerUnknown   bool
 }
 
 // ShouldResume admits one resume of a Computer-only route that was ready, or

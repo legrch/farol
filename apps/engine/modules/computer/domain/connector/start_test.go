@@ -8,10 +8,10 @@ import (
 
 func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "admit", func(t *testing.T, input struct {
-		Settings Settings  `json:"settings"`
-		Gate     StartGate `json:"gate"`
+		Settings Settings     `json:"settings"`
+		Gate     startGateRow `json:"gate"`
 	}) any {
-		err := AdmitStart(input.Settings, input.Gate)
+		err := AdmitStart(input.Settings, input.Gate.gate())
 		if err == nil {
 			err = AdmitLaunch(input.Settings)
 		}
@@ -47,10 +47,10 @@ func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
 
 func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "fault", func(t *testing.T, input struct {
-		Settings Settings   `json:"settings"`
-		Fault    StartFault `json:"fault"`
+		Settings Settings      `json:"settings"`
+		Fault    startFaultRow `json:"fault"`
 	}) any {
-		return ClassifyStart(input.Fault)
+		return startOutcomeRow(ClassifyStart(StartFault(input.Fault)))
 	})
 }
 
@@ -111,8 +111,8 @@ func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
 }
 
 func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
-	answers(t, "attempt", func(t *testing.T, input Attempt) any {
-		return map[string]any{"generation": input.Generation()}
+	answers(t, "attempt", func(t *testing.T, input attemptRow) any {
+		return map[string]any{"generation": Attempt(input).Generation()}
 	})
 	answers(t, "lostOpen", func(t *testing.T, input struct {
 		RequestID   string `json:"requestId"`

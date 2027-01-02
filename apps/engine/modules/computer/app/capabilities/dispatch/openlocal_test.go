@@ -186,7 +186,7 @@ type journals struct {
 	opened []*journal
 }
 
-func (j *journals) Open(context.Context, clientport.Member, identity.Binding) (clientport.MemberLog, error) {
+func (j *journals) Open(context.Context, clientport.LogOpenParams) (clientport.MemberLog, error) {
 	log := &journal{}
 	j.opened = append(j.opened, log)
 	return log, nil

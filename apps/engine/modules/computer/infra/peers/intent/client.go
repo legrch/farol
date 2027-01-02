@@ -55,7 +55,10 @@ func New(f *conversationpeer.Server, retain Retain, gate func() conversationpeer
 }
 
 // Admit admits one bare preview.
-func (c *Client) Admit(ctx context.Context, binding intent.Binding, digest string) (peerport.IntentOwner, error) {
+func (c *Client) Admit(ctx context.Context, params peerport.AdmitParams) (peerport.IntentOwner, error) {
+	binding := params.Binding
+	digest := params.Digest
+
 	b := chatBinding(binding)
 	actual, err := c.facade.AdmitReadIntent(ctx, b, digest)
 	if err != nil || actual == nil {

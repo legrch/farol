@@ -79,7 +79,7 @@ func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
 			t.Fatal(step)
 		}
 	}
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: ".",
 		Pattern:      "hit",
@@ -133,7 +133,7 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(path, mode[1]) })
 	}
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: ".",
 		Pattern:      "hit",
@@ -150,7 +150,7 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 	}
 	// What the request names itself is still refused.
 	for _, name := range []string{"closed", "listed", "locked.md"} {
-		_, err := w.Search(context.Background(), clientport.SearchRequest{
+		_, err := w.Search(context.Background(), clientport.SearchParams{
 			Workspace:    d,
 			RelativePath: name,
 			Pattern:      "hit",
@@ -209,7 +209,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			d, w := tree(t)
 			onRead(w, test.read, func() { test.change(t, d) })
-			out, err := w.Search(context.Background(), clientport.SearchRequest{
+			out, err := w.Search(context.Background(), clientport.SearchParams{
 				Workspace:    d,
 				RelativePath: ".",
 				Pattern:      "hit",
@@ -231,7 +231,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		for _, selected := range []string{".", "logs"} {
 			d, w := tree(t)
 			onRead(w, 1, func() { put(t, d, filepath.Join(selected, "new.md"), []byte("hit")) })
-			out, err := w.Search(context.Background(), clientport.SearchRequest{
+			out, err := w.Search(context.Background(), clientport.SearchParams{
 				Workspace:    d,
 				RelativePath: selected,
 				Pattern:      "hit",
@@ -247,7 +247,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		d, w := tree(t)
 		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
 		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
-		out, err := w.Search(context.Background(), clientport.SearchRequest{
+		out, err := w.Search(context.Background(), clientport.SearchParams{
 			Workspace:    d,
 			RelativePath: ".",
 			Pattern:      "hit",
@@ -267,7 +267,7 @@ func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
 			d := fixture(t)
 			put(t, d, test.name, []byte("hit"))
 			d.DeniedPaths = []string{test.deny}
-			out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+			out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchParams{
 				Workspace:    d,
 				RelativePath: ".",
 				Pattern:      "hit",
@@ -292,7 +292,7 @@ func TestSearchNativeDenialAliasesAndDirectorySwap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: "sub",
 		Pattern:      "hit",

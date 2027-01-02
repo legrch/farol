@@ -20,7 +20,7 @@ type lostMutationReceipt struct {
 	*chatMutationNative
 }
 
-func (n lostMutationReceipt) Mutate(ctx context.Context, in clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n lostMutationReceipt) Mutate(ctx context.Context, in clientport.MutateParams) (*mutation.Receipt, error) {
 	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
 		return nil, err
 	}

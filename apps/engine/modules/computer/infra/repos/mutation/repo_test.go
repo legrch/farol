@@ -207,7 +207,10 @@ type cpuLease struct {
 
 func (l *cpuLease) Binding() authority.Binding { return l.binding }
 func (l *cpuLease) Deadline() time.Time        { return l.deadline }
-func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *cpuLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	if id != l.binding.ParticipantID {
 		return errors.New("crossed CPU fixture")
 	}
@@ -225,7 +228,7 @@ type cpuNative struct {
 	calls int
 }
 
-func (n *cpuNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *cpuNative) Mutate(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native receipt fixture inside owner callback")
 	}
@@ -347,7 +350,10 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 	}
 	// restart is another engine of the same attempt over the same journal.
 	restart := func() func() (*mutation.ConnectorOutcome, error) {
-		attempt, err := engine.Attempt(selected, lease)
+		attempt, err := engine.Attempt(capabilityport.AttemptParams{
+			Selected: selected,
+			Lease:    lease,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

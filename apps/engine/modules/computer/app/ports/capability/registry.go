@@ -20,13 +20,18 @@ var (
 // of it began.
 const CodeUnstarted = "computer_mcp_aborted_before_dispatch"
 
+type ToolOpenResult struct {
+	Registry ToolRegistry
+	Settle   func(context.Context)
+}
+
 // ToolEntry opens the tools of one connector connection that has joined.
 type ToolEntry interface {
 	// Open must not make a call that changes anything. A failure ends the
-	// process before it has served anybody. settle finishes what the tools keep
+	// process before it has served anybody. Settle finishes what the tools keep
 	// beside the engine: it is called once, before the connection leaves, and is
 	// bounded by its context.
-	Open(context.Context, ToolSession) (registry ToolRegistry, settle func(context.Context), err error)
+	Open(context.Context, ToolSession) (*ToolOpenResult, error)
 }
 
 // ToolSession is what the tools of one connection are about.
@@ -38,17 +43,22 @@ type ToolSession struct {
 	Gate   ToolGate
 }
 
+type CallParams struct {
+	Name      string
+	Arguments []byte
+}
+
 // ToolRegistry is the tools of one connection. Every JSON document of it is
 // spelled as JSON.stringify spells it, because a client sees its bytes.
 type ToolRegistry interface {
 	// List is the result of tools/list as JSON.
 	List() []byte
-	// Call is the result of tools/call as JSON; arguments is a JSON object, or
+	// Call is the result of tools/call as JSON; Arguments is a JSON object, or
 	// empty for none. It may run concurrently with every other call. All work
 	// goes through the gate, under the context given here, which ends when the
 	// client cancels. ErrUnknownTool and ErrArguments mean that no tool was asked;
 	// every failure of a tool itself is a result.
-	Call(ctx context.Context, name string, arguments []byte) ([]byte, error)
+	Call(context.Context, CallParams) ([]byte, error)
 }
 
 // ToolGate decides whether a call may start and what its outcome counts as. The
@@ -56,6 +66,17 @@ type ToolRegistry interface {
 type ToolGate interface {
 	// Pass runs the work of one call once and returns its last answer.
 	Pass(context.Context, ToolWork) *document.Object
+}
+
+type FailParams struct {
+	Attempt ToolAttempt
+	Status  string
+	Code    string
+}
+
+type ToolFinishParams struct {
+	Attempt ToolAttempt
+	Answer  *document.Object
 }
 
 // ToolWork is the work of one call whose arguments are sound. An answer is the
@@ -69,11 +90,11 @@ type ToolWork interface {
 	// Over.
 	Run(context.Context, ToolAttempt) *document.Object
 	// Fail is the answer without an outcome of the engine.
-	Fail(attempt ToolAttempt, status, code string) *document.Object
+	Fail(FailParams) *document.Object
 	// Finish takes the final answer and gives it its last words. It is called
 	// exactly once, also for work that never ran and for work that a closing
 	// process answered while Run was still under way.
-	Finish(context.Context, ToolAttempt, *document.Object) *document.Object
+	Finish(context.Context, ToolFinishParams) *document.Object
 }
 
 // ToolEffect is what a call may leave behind.

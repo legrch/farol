@@ -130,7 +130,10 @@ func (s *Capability) carried(controls *settings.Controls) {
 // turn.
 func (s *Capability) publishing(ctx context.Context, publisher peerport.DocumentPublisher, saved *document.Object) error {
 	controls := s.offered()
-	acknowledged, err := publisher.Publish(ctx, saved, controls)
+	acknowledged, err := publisher.Publish(ctx, peerport.PublishParams{
+		Saved:    saved,
+		Measured: controls,
+	})
 	if err == nil && acknowledged {
 		s.carried(controls)
 	}
@@ -141,7 +144,10 @@ func (s *Capability) publishing(ctx context.Context, publisher peerport.Document
 // nothing is withdrawn for it. The caller holds the turn.
 func (s *Capability) amending(ctx context.Context) error {
 	controls := s.offered()
-	amended, err := s.authority.Amend(ctx, s.floored(s.current()), controls)
+	amended, err := s.authority.Amend(ctx, peerport.AmendParams{
+		Saved:    s.floored(s.current()),
+		Measured: controls,
+	})
 	if err == nil && amended {
 		s.carried(controls)
 	}

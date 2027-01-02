@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
-func (c *Capability) ObserveHealth(ctx context.Context, query clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
+func (c *Capability) ObserveHealth(ctx context.Context, query clientport.ConnectorHealthObservation) (*clientport.ConnectorHealth, error) {
 	if ctx == nil || c == nil || c.clock == nil {
 		return nil, failure()
 	}
@@ -45,6 +45,9 @@ func (c *Capability) ObserveHealth(ctx context.Context, query clientport.Connect
 }
 
 // ObserveHealth is the owner's health observation of one slot.
-func (s Session[A]) ObserveHealth(ctx context.Context, attachment A, query clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
+func (s Session[A]) ObserveHealth(ctx context.Context, params clientport.ObserveHealthParams[A]) (*clientport.ConnectorHealth, error) {
+	attachment := params.Attachment
+	query := params.Observation
+
 	return s.owner(attachment).ObserveHealth(ctx, query)
 }

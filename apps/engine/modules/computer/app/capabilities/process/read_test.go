@@ -11,6 +11,7 @@ import (
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -221,9 +222,15 @@ type connectorLateDeniedDouble struct {
 	calls int
 }
 
-func (d *connectorLateDeniedDouble) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (d *connectorLateDeniedDouble) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	d.calls++
-	if err := d.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
+	if err := d.startedExecution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	}); err != nil {
 		return err
 	}
 	if d.calls == 4 {

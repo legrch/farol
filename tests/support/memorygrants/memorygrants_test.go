@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -26,19 +27,22 @@ func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.
 	p.Grant.Capabilities[0] = authority.Shell
 	a.Capabilities[0] = authority.Shell
 	requested, revoked := make(chan struct{}), make(chan struct{})
-	err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
-		if snapshot.Participant.Grant.Capabilities[0] != authority.Read || snapshot.Approval.Capabilities[0] != authority.Read {
-			t.Fatal("input alias changed snapshot")
-		}
-		go func() { close(requested); r.RevokeParticipant("participant"); close(revoked) }()
-		<-requested
-		select {
-		case <-revoked:
-			t.Fatal("revocation crossed disclosure guard")
-		case <-time.After(10 * time.Millisecond):
-		}
-		snapshot.Approval.Capabilities[0] = authority.Shell
-		return nil
+	err := r.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "participant",
+		Inspect: func(snapshot authority.Snapshot) error {
+			if snapshot.Participant.Grant.Capabilities[0] != authority.Read || snapshot.Approval.Capabilities[0] != authority.Read {
+				t.Fatal("input alias changed snapshot")
+			}
+			go func() { close(requested); r.RevokeParticipant("participant"); close(revoked) }()
+			<-requested
+			select {
+			case <-revoked:
+				t.Fatal("revocation crossed disclosure guard")
+			case <-time.After(10 * time.Millisecond):
+			}
+			snapshot.Approval.Capabilities[0] = authority.Shell
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -49,20 +53,26 @@ func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.
 		t.Fatal("revocation never completed")
 	}
 	r.PutParticipant(p)
-	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
-		if snapshot.Approval.Capabilities[0] != authority.Read {
-			t.Fatal("output alias changed approval")
-		}
-		return nil
+	if err := r.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "participant",
+		Inspect: func(snapshot authority.Snapshot) error {
+			if snapshot.Approval.Capabilities[0] != authority.Read {
+				t.Fatal("output alias changed approval")
+			}
+			return nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	r.RevokeApproval("computer")
-	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
-		if snapshot.Approval != nil {
-			t.Fatal("revoked approval still visible")
-		}
-		return nil
+	if err := r.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "participant",
+		Inspect: func(snapshot authority.Snapshot) error {
+			if snapshot.Approval != nil {
+				t.Fatal("revoked approval still visible")
+			}
+			return nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

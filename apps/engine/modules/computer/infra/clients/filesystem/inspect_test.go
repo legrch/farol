@@ -14,7 +14,7 @@ func TestInspectAcceptsChangingChildrenWithoutListingThem(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "new-child", []byte("changed during inspection")) }
-	result, err := w.Inspect(context.Background(), clientport.ListRequest{
+	result, err := w.Inspect(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
 	})
@@ -44,7 +44,7 @@ func TestInspectRejectsDirectoryReplacement(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			out, err := w.Inspect(context.Background(), clientport.ListRequest{
+			out, err := w.Inspect(context.Background(), clientport.ListParams{
 				Workspace:    d,
 				RelativePath: relative,
 			})
@@ -67,7 +67,7 @@ func TestInspectRejectsSymlinkDeniedPathAndCancellation(t *testing.T) {
 	for _, relative := range []string{"link", "../outside", "child"} {
 		selected := d
 		selected.DeniedPaths = []string{"child"}
-		out, err := New(d.Root+"-home").Inspect(context.Background(), clientport.ListRequest{
+		out, err := New(d.Root+"-home").Inspect(context.Background(), clientport.ListParams{
 			Workspace:    selected,
 			RelativePath: relative,
 		})
@@ -77,7 +77,7 @@ func TestInspectRejectsSymlinkDeniedPathAndCancellation(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := New(d.Root+"-home").Inspect(ctx, clientport.ListRequest{
+	out, err := New(d.Root+"-home").Inspect(ctx, clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
 	})
@@ -95,7 +95,7 @@ func TestInspectRejectsAccessBoundaryChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Inspect(context.Background(), clientport.ListRequest{
+	out, err := w.Inspect(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
 	})

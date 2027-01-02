@@ -15,12 +15,12 @@ type searchFileOwnerDouble struct {
 	fileOwnerDouble
 	calls    int
 	ctx      context.Context
-	request  clientport.SearchRequest
+	request  clientport.SearchParams
 	response *clientport.SearchResponse
 	err      error
 }
 
-func (d *searchFileOwnerDouble) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (d *searchFileOwnerDouble) Search(ctx context.Context, request clientport.SearchParams) (*clientport.SearchResponse, error) {
 	d.calls++
 	d.ctx, d.request = ctx, request
 	return d.response, d.err
@@ -40,7 +40,7 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			request := clientport.SearchRequest{
+			request := clientport.SearchParams{
 				Workspace: clientport.Descriptor{
 					FilePolicy: policy,
 					Root:       "/synthetic/work",
@@ -74,7 +74,7 @@ func TestPoliciesSearchRefusesUnknownPolicy(t *testing.T) {
 		LegacyRead: unused,
 		RootRead:   unused,
 	}
-	if _, err := owners.Search(context.Background(), clientport.SearchRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil || unused.calls != 0 {
+	if _, err := owners.Search(context.Background(), clientport.SearchParams{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil || unused.calls != 0 {
 		t.Fatal("unknown policy accepted", err, unused.calls)
 	}
 }
@@ -82,8 +82,8 @@ func TestPoliciesSearchRefusesUnknownPolicy(t *testing.T) {
 func TestSearchRoutesByFilePolicy(t *testing.T) {
 	ctx := context.Background()
 
-	search := func(p authority.FilePolicy) clientport.SearchRequest {
-		return clientport.SearchRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
+	search := func(p authority.FilePolicy) clientport.SearchParams {
+		return clientport.SearchParams{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
 
 	checkPolicy(t, "search", func(o *Client, p authority.FilePolicy) error {

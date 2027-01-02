@@ -6,7 +6,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (w *Client) AuthorizeReadDiagnostic(ctx context.Context, request clientport.ReadRequest) error {
+func (w *Client) AuthorizeReadDiagnostic(ctx context.Context, request clientport.ReadParams) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}

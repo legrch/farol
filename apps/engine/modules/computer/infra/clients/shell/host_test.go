@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -118,7 +119,9 @@ func (a admitted) Binding() authority.Binding {
 		ParticipantID: a.snapshot.Participant.ParticipantID,
 	}
 }
-func (a admitted) WithSnapshot(ctx context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (a admitted) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	if a.ceiling != nil {
 		switch {
 		case ctx.Err() != nil:

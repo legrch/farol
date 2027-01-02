@@ -16,11 +16,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chatdomain "github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -938,13 +937,25 @@ type askedTurn struct {
 	asked func(func() bool) bool
 }
 
-func (c askedChat) Admit(ctx context.Context, binding intent.Binding, digest string) (peerport.IntentOwner, error) {
-	owner, err := c.IntentChat.Admit(ctx, binding, digest)
+func (c askedChat) Admit(ctx context.Context, params peerport.AdmitParams) (peerport.IntentOwner, error) {
+	binding := params.Binding
+	digest := params.Digest
+
+	owner, err := c.IntentChat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  digest,
+	})
 	return askedOwner{owner, c.asked}, err
 }
 
-func (o askedOwner) Promote(ctx context.Context, in intent.Promotion, authorize func(context.Context, peerport.IntentSend) error) (peerport.IntentTurn, error) {
-	running, err := o.IntentOwner.Promote(ctx, in, authorize)
+func (o askedOwner) Promote(ctx context.Context, params peerport.PromoteParams) (peerport.IntentTurn, error) {
+	in := params.Promotion
+	authorize := params.Authorize
+
+	running, err := o.IntentOwner.Promote(ctx, peerport.PromoteParams{
+		Promotion: in,
+		Authorize: authorize,
+	})
 	if running == nil {
 		return nil, err
 	}
@@ -1371,7 +1382,10 @@ type readCatalogue struct {
 	profiles []selection.BrowserProfile
 }
 
-func (c readCatalogue) Resolve(requested intent.Request, account string) (*intent.Capture, error) {
+func (c readCatalogue) Resolve(params peerport.ResolveParams) (*intent.Capture, error) {
+	requested := params.Request
+	account := params.Account
+
 	out, err := selectioncap.New().Resolve(capabilityport.ResolveParams{
 		Policy: c.policy,
 		Requested: selection.ModelRequest{
@@ -1475,7 +1489,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 }
 
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
-	if _, err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{
+	if err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{
 		OperationID: operation,
 		Receipt:     in.Admission,
 	}); err != nil {

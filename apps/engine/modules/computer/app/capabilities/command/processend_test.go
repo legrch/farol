@@ -71,18 +71,18 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 		BuildID:     host.BuildID,
 		RuntimeID:   host.RuntimeID,
 	}
-	if fact, observed := root.ProcessEnd(context.Background(), reference); !observed || fact.OperationID != "operation" || fact.BuildID != host.BuildID || fact.RuntimeID != host.RuntimeID || fact.Details == nil || fact.Damaged {
-		t.Fatal("the end", fact, observed)
+	if fact := root.ProcessEnd(context.Background(), reference); fact == nil || fact.OperationID != "operation" || fact.BuildID != host.BuildID || fact.RuntimeID != host.RuntimeID || fact.Details == nil || fact.Damaged {
+		t.Fatal("the end", fact)
 	}
 	reference.OperationID = "other"
-	if _, observed := root.ProcessEnd(context.Background(), reference); observed {
+	if fact := root.ProcessEnd(context.Background(), reference); fact != nil {
 		t.Fatal("an end nobody observed")
 	}
 	reference.OperationID = "operation"
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	root.d.Lifetime = ended
-	if _, observed := root.ProcessEnd(context.Background(), reference); observed {
+	if fact := root.ProcessEnd(context.Background(), reference); fact != nil {
 		t.Fatal("read after the lifetime")
 	}
 }

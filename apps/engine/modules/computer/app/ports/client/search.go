@@ -5,7 +5,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type SearchRequest struct {
+type SearchParams struct {
 	Workspace    Descriptor
 	RelativePath string
 	Pattern      string

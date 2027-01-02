@@ -35,7 +35,10 @@ func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repoport.App
 	return s.updateApproval(ctx, p.Revision, p.Approval, func(publish func() error) error { return publish() })
 }
 
-func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, withPublication func(func() error) error) error {
+func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	withPublication := params.Publish
+
 	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }
 
@@ -240,7 +243,10 @@ func TestComputerRenewalKeepsExistingExecutionDeadline(t *testing.T) {
 	if !old.Deadline().Equal(deadline) {
 		t.Fatal("old deadline extended")
 	}
-	if err := old.WithSnapshot(context.Background(), old.Binding().ParticipantID, func(authority.Snapshot) error { t.Fatal("old lease disclosed"); return nil }); err == nil {
+	if err := old.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: old.Binding().ParticipantID,
+		Inspect:       func(authority.Snapshot) error { t.Fatal("old lease disclosed"); return nil },
+	}); err == nil {
 		t.Fatal("expired old lease renewed")
 	}
 }
@@ -699,9 +705,15 @@ func (s *renewalDeadlineStore) WithOwnerApproval(ctx context.Context, inspect fu
 	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
 }
 
-func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
+func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context, params repoport.UpdateApprovalWithPublicationParams) error {
+	p := params.Approval
+	publish := params.Publish
+
 	s.writes = append(s.writes, s.remaining(ctx))
-	return s.renewalStoreFixture.UpdateApprovalWithPublication(ctx, p, publish)
+	return s.renewalStoreFixture.UpdateApprovalWithPublication(ctx, repoport.UpdateApprovalWithPublicationParams{
+		Approval: p,
+		Publish:  publish,
+	})
 }
 
 // P10b pin. The proactive poll bounds its whole renewal to five seconds, a
@@ -747,11 +759,14 @@ func TestOwnerRefreshPreservesParticipantRevocation(t *testing.T) {
 	if err := s.RefreshApproval(t.Context()); err != nil || store.updates != 1 || s.root.known().RefreshCount != 1 {
 		t.Fatal("owner refresh failed", err, store.updates)
 	}
-	if err := store.Grants.WithSnapshot(t.Context(), out.Execution.ParticipantId, func(snapshot authority.Snapshot) error {
-		if snapshot.Participant != nil {
-			t.Fatal("participant restored by approval publication")
-		}
-		return nil
+	if err := store.Grants.WithSnapshot(t.Context(), repoport.WithSnapshotParams{
+		ParticipantID: out.Execution.ParticipantId,
+		Inspect: func(snapshot authority.Snapshot) error {
+			if snapshot.Participant != nil {
+				t.Fatal("participant restored by approval publication")
+			}
+			return nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

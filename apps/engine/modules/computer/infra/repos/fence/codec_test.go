@@ -40,12 +40,12 @@ func TestARecordIsWrittenAsTheTypeScriptWritesIt(t *testing.T) {
 	if err != nil || string(raw) != want {
 		t.Fatalf("%q %v", raw, err)
 	}
-	read, entry := repo.Inspect(fence.Name("a</>\u2028"))
-	if entry != fence.Raised || read != record("a</>\u2028") {
-		t.Fatal(read, entry)
+	inspection := repo.Inspect(fence.Name("a</>\u2028"))
+	if inspection.Entry != fence.Raised || inspection.Record != record("a</>\u2028") {
+		t.Fatal(inspection.Record, inspection.Entry)
 	}
-	if _, entry := repo.Inspect("absent"); entry != fence.Gone {
-		t.Fatal(entry)
+	if inspection := repo.Inspect("absent"); inspection.Entry != fence.Gone {
+		t.Fatal(inspection.Entry)
 	}
 }
 
@@ -76,8 +76,8 @@ func TestARecordThatMayHaveLandedIsUnknown(t *testing.T) {
 		if !errors.Is(err, refused) || failure.Of(err) != step.kind {
 			t.Fatal(step.name, err, failure.Of(err))
 		}
-		if _, entry := repo.Inspect(fence.Name("op")); entry != step.entry {
-			t.Fatal(step.name, entry)
+		if inspection := repo.Inspect(fence.Name("op")); inspection.Entry != step.entry {
+			t.Fatal(step.name, inspection.Entry)
 		}
 	}
 	repo := fixture(t)
@@ -106,19 +106,19 @@ func TestLoadFollowsALinkAndInspectDoesNot(t *testing.T) {
 	if err := os.Symlink("../elsewhere", filepath.Join(repo.directory, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if _, entry := repo.Inspect("link"); entry != fence.Unreadable {
-		t.Fatal(entry)
+	if inspection := repo.Inspect("link"); inspection.Entry != fence.Unreadable {
+		t.Fatal(inspection.Entry)
 	}
-	if got, ok := repo.Load("link"); !ok || got != record("op") {
-		t.Fatal(got, ok)
+	if loaded := repo.Load("link"); loaded == nil || *loaded != record("op") {
+		t.Fatal(loaded)
 	}
 	if err := unix.Mkfifo(filepath.Join(repo.directory, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := repo.Load("pipe"); ok {
+	if record := repo.Load("pipe"); record != nil {
 		t.Fatal("read a pipe")
 	}
-	if _, entry := repo.Inspect("pipe"); entry != fence.Unreadable {
-		t.Fatal(entry)
+	if inspection := repo.Inspect("pipe"); inspection.Entry != fence.Unreadable {
+		t.Fatal(inspection.Entry)
 	}
 }

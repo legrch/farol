@@ -24,10 +24,13 @@ func (s *Capability[A]) Polling(ctx context.Context, binding identity.Binding, c
 	if slot == nil || !slot.observable(binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObservePolling(ctx, slot.attachment, clientport.ConnectorPollingQuery{
-		Cycles:            cycles,
-		Errors:            failures,
-		LastSuccessMillis: lastSuccessMillis,
+	observed, err := s.observer.ObservePolling(ctx, clientport.ObservePollingParams[A]{
+		Attachment: slot.attachment,
+		Observation: clientport.ConnectorPollingObservation{
+			Cycles:            cycles,
+			Errors:            failures,
+			LastSuccessMillis: lastSuccessMillis,
+		},
 	})
 	if err != nil {
 		return nil, err

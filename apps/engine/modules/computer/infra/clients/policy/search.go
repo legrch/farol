@@ -6,7 +6,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (o *Client) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (o *Client) Search(ctx context.Context, request clientport.SearchParams) (*clientport.SearchResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

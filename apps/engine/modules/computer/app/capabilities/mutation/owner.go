@@ -72,8 +72,8 @@ func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection,
 }
 
 // Execute implements capability.SettingsExecution.
-func (s *ownerService) Execute(ctx context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error) {
-	return settingsOutcome(s.execute(ctx, workspace, edit))
+func (s *ownerService) Execute(ctx context.Context, params capabilityport.SettingsExecutionExecuteParams) (*mutation.Outcome, error) {
+	return settingsOutcome(s.execute(ctx, params.Workspace, params.Edit))
 }
 
 func (s *ownerService) execute(ctx context.Context, workspace string, op mutation.Operation) (*mutation.Outcome, error) {
@@ -171,7 +171,7 @@ func (s *ownerObserver) observe(ctx context.Context, q repoport.SettingsObservat
 
 func observeOwnerRecord(selected mutation.SettingsSelection, q repoport.SettingsObservation, record *mutation.State, publication string) (*mutation.Outcome, error) {
 	binding := record.Binding()
-	if _, err := mutation.Restore(binding, record.Phase(), record.Receipt(), record.Failure()); err != nil {
+	if _, err := mutation.Rehydrate(binding, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 		return nil, storeUnavailable()
 	}
 	if binding.Identity != selected.Identity() || binding.ComputerGeneration != selected.ComputerGeneration || binding.WorkspaceID != q.Workspace || binding.RelativePath != q.Path {

@@ -10,7 +10,7 @@ import (
 func TestDiagnosticPolicyChecksScopeWithoutOpeningTarget(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	request := clientport.ReadRequest{
+	request := clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "missing.md",
 	}

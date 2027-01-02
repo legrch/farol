@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 var errAccountUnavailable = errors.New("chat_account_unavailable")
@@ -24,7 +22,11 @@ type account struct {
 }
 
 // Approve grants the observed principal; a policy refusal stays known.
-func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen peerport.IntentObservation) error {
+func (a *account) Approve(ctx context.Context, params peerport.ApproveParams) error {
+	approvalID := params.ApprovalID
+	revision := params.Revision
+	seen := params.Seen
+
 	grant, err := a.owner.Approve(ctx, approvalID, revision, conversationpeer.AccountSnapshot{
 		State:            seen.State,
 		Source:           seen.Source,

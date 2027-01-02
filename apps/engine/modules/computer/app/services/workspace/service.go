@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -161,30 +162,33 @@ func (s leased) caller(workspaceID, relativePath string) caller {
 
 func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*authority.Participant, *authority.Approval) error) error {
 	called := false
-	err := s.access.WithSnapshot(ctx, caller.participantID, func(snapshot authority.Snapshot) error {
-		if called {
-			return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-		}
-		called = true
-		if err := cancelled(ctx); err != nil {
-			return err
-		}
-		if snapshot.Participant == nil || snapshot.Participant.ParticipantID != caller.participantID {
-			return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
-		}
-		p := *snapshot.Participant
-		p.Grant = snapshot.Participant.Grant.Clone()
-		if err := authority.AuthorizeIdentity(p, caller.identity); err != nil {
-			return err
-		}
-		if snapshot.Approval == nil {
-			return authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy")
-		}
-		a := *snapshot.Approval
-		a.Workspaces = slices.Clone(a.Workspaces)
-		a.ExcludedPaths = slices.Clone(a.ExcludedPaths)
-		a.Capabilities = slices.Clone(a.Capabilities)
-		return inspect(&p, &a)
+	err := s.access.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: caller.participantID,
+		Inspect: func(snapshot authority.Snapshot) error {
+			if called {
+				return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+			}
+			called = true
+			if err := cancelled(ctx); err != nil {
+				return err
+			}
+			if snapshot.Participant == nil || snapshot.Participant.ParticipantID != caller.participantID {
+				return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
+			}
+			p := *snapshot.Participant
+			p.Grant = snapshot.Participant.Grant.Clone()
+			if err := authority.AuthorizeIdentity(p, caller.identity); err != nil {
+				return err
+			}
+			if snapshot.Approval == nil {
+				return authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy")
+			}
+			a := *snapshot.Approval
+			a.Workspaces = slices.Clone(a.Workspaces)
+			a.ExcludedPaths = slices.Clone(a.ExcludedPaths)
+			a.Capabilities = slices.Clone(a.Capabilities)
+			return inspect(&p, &a)
+		},
 	})
 	if err != nil {
 		var classified *domain.AuthorityFailure
@@ -325,7 +329,7 @@ func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	native := clientport.ReadRequest{
+	native := clientport.ReadParams{
 		Workspace:    cloneDescriptor(admitted.descriptor),
 		RelativePath: q.RelativePath,
 	}
@@ -407,11 +411,12 @@ func nativeReadFailure(err error) error {
 }
 
 func (s leased) readDiagnosticBinding(c caller, a admission) (string, error) {
-	binding, err := s.workspace.BindReadDiagnostic(clientport.ReadRequest{
-		Workspace:    cloneDescriptor(a.descriptor),
-		RelativePath: c.relativePath,
-	},
-		clientport.ReadDiagnosticSnapshot{
+	binding, err := s.workspace.BindReadDiagnostic(clientport.BindReadDiagnosticParams{
+		Request: clientport.ReadParams{
+			Workspace:    cloneDescriptor(a.descriptor),
+			RelativePath: c.relativePath,
+		},
+		Snapshot: clientport.ReadDiagnosticSnapshot{
 			WorkspaceID:        c.workspaceID,
 			RelativePath:       c.relativePath,
 			AuthorityID:        a.authorityID,
@@ -421,7 +426,8 @@ func (s leased) readDiagnosticBinding(c caller, a admission) (string, error) {
 			ComputerGeneration: a.computerGeneration,
 			Mode:               a.mode,
 			Descriptor:         cloneDescriptor(a.descriptor),
-		})
+		},
+	})
 	if err != nil || !digest.Valid(binding) {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
@@ -521,7 +527,7 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	if err != nil {
 		return nil, err
 	}
-	checked, err := s.workspace.Inspect(ctx, clientport.ListRequest{
+	checked, err := s.workspace.Inspect(ctx, clientport.ListParams{
 		Workspace:    cloneDescriptor(admitted.descriptor),
 		RelativePath: relativePath,
 	})

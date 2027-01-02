@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"testing"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -158,15 +157,15 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if refusal, err := records.CheckEdit(ctx); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+	admitted, err := records.AdmitEdit(ctx, repoport.EditParams{
 		Operation: "edit",
 		Edit:      settingsEdit,
 	})
-	if refusal != ledger.Admitted || err != nil || admission == nil {
-		t.Fatal(refusal, admission, err)
+	if admitted.Refusal != ledger.Admitted || err != nil || admitted.Admission == nil {
+		t.Fatal(admitted.Refusal, admitted.Admission, err)
 	}
 	// The edit claims in the ledger's own claim set, not through the views.
-	if _, err := h.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: "edit"}); err == nil || len(*viewed) != 0 {
+	if err := h.claims.Claim(ctx, "edit"); err == nil || len(*viewed) != 0 {
 		t.Fatal("edit did not claim in the claim set", *viewed)
 	}
 	if record, err := records.ReadEdit(ctx, repoport.EditParams{
@@ -176,11 +175,11 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 		t.Fatal("pending edit", record, err)
 	}
 	observer, failure := &retainedObserver{}, errors.New("kept")
-	admission.Finish(ctx, repoport.SettingsFinishParams{
+	admitted.Admission.Finish(ctx, repoport.SettingsFinishParams{
 		Outcome:  ledger.Outcome{Failure: failure},
 		Observer: observer,
 	})
-	admission.Finish(ctx, repoport.SettingsFinishParams{
+	admitted.Admission.Finish(ctx, repoport.SettingsFinishParams{
 		Outcome:  ledger.Outcome{Settled: true},
 		Observer: nil,
 	})
@@ -214,26 +213,26 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	}); err != nil || !recordOf(records, "edit").Settled {
 		t.Fatal("exact identity did not settle", err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+	if admitted, err := records.AdmitEdit(ctx, repoport.EditParams{
 		Operation: "edit",
 		Edit:      settingsEdit,
-	}); refusal == ledger.Admitted || admission != nil || err != nil {
-		t.Fatal("consumed ID admitted again", refusal, err)
+	}); admitted.Refusal == ledger.Admitted || admitted.Admission != nil || err != nil {
+		t.Fatal("consumed ID admitted again", admitted.Refusal, err)
 	}
 }
 
 func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 	h, records, _ := newRecords(t)
 	ctx := context.Background()
-	if _, err := h.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: "edit"}); err != nil {
+	if err := h.claims.Claim(ctx, "edit"); err != nil {
 		t.Fatal(err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+	admitted, err := records.AdmitEdit(ctx, repoport.EditParams{
 		Operation: "edit",
 		Edit:      settingsEdit,
 	})
-	if err == nil || admission != nil || refusal == ledger.Admitted {
-		t.Fatal("refused claim admitted", refusal, admission, err)
+	if err == nil || admitted.Admission != nil || admitted.Refusal == ledger.Admitted {
+		t.Fatal("refused claim admitted", admitted.Refusal, admitted.Admission, err)
 	}
 	stored := recordOf(records, "edit")
 	if stored == nil || !stored.Settled || stored.Failure != err {
@@ -266,11 +265,11 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	if out, err := records.Freeze(ctx, FreezeCommand{Unknown: unknown}); err != nil || out.Retired != unknown {
 		t.Fatal(out, err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, repoport.EditParams{
+	if admitted, err := records.AdmitEdit(ctx, repoport.EditParams{
 		Operation: "late",
 		Edit:      settingsEdit,
-	}); refusal == ledger.Admitted || admission != nil || err != nil {
-		t.Fatal("frozen ledger admitted", refusal, err)
+	}); admitted.Refusal == ledger.Admitted || admitted.Admission != nil || err != nil {
+		t.Fatal("frozen ledger admitted", admitted.Refusal, err)
 	}
 }
 
@@ -281,8 +280,8 @@ func mutate(t *testing.T, view repoport.Ledger[*fileAttempt], id string, attempt
 		OperationID: id,
 		Attempt:     attempt,
 		Decide: func(h repoport.LedgerHeld[*fileAttempt]) ledger.Refusal {
-			_, exists := h.Attempt(id)
-			return ledger.AdmitConnectorMutation(*h.State(), attempt.Client(), exists, h.Len())
+			existing := h.Attempt(id)
+			return ledger.AdmitConnectorMutation(*h.State(), attempt.Client(), existing != nil, h.Len())
 		},
 	})
 	if err != nil {
@@ -328,16 +327,16 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 			t.Error("resident", h.Len())
 		}
 		for _, id := range []string{"refused", "ran"} {
-			attempt, ok := h.Attempt(id)
-			if e := h.Entry(id); !ok || attempt != nil || !e.Rested || !e.Earlier || e.Phase != ledger.Settled {
-				t.Error(id, attempt, e)
+			record := h.Attempt(id)
+			if e := h.Entry(id); record == nil || record.Value != nil || !e.Rested || !e.Earlier || e.Phase != ledger.Settled {
+				t.Error(id, record, e)
 			}
 		}
 		// Only the refusal that the journal cannot tell is kept.
 		if !errors.Is(h.Failure("refused"), refused) || h.Failure("ran") != nil {
 			t.Error("kept failure", h.Failure("refused"), h.Failure("ran"))
 		}
-		if attempt, _ := h.Attempt("unknown"); attempt == nil || h.Entry("unknown").Rested {
+		if record := h.Attempt("unknown"); record == nil || record.Value == nil || h.Entry("unknown").Rested {
 			t.Error("rested unknown")
 		}
 	})

@@ -51,16 +51,16 @@ func wait(ctx context.Context, d time.Duration) error {
 // Admission takes the shared or the exclusive lock on the admission file. The
 // lock belongs to this descriptor, so two holders in one process exclude each
 // other too, and the kernel drops it when its holder dies.
-func (r *Repo) Admission(ctx context.Context, exclusive bool) (repoport.FenceLock, bool, error) {
+func (r *Repo) Admission(ctx context.Context, exclusive bool) (*repoport.AdmissionResult, error) {
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	var named unix.Stat_t
 	if err := unix.Lstat(r.directory, &named); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(named) {
-		return nil, false, domain.ErrFenceLock
+		return nil, domain.ErrFenceLock
 	}
 	how := unix.LOCK_SH
 	if exclusive {
@@ -70,22 +70,28 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repoport.FenceLoc
 		fd, err := r.take(how)
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			if attempt == attempts {
-				return nil, true, nil
+				return &repoport.AdmissionResult{
+					Lock: nil,
+					Busy: true,
+				}, nil
 			}
 			if err := wait(ctx, pause); err != nil {
-				return nil, false, err
+				return nil, err
 			}
 			continue
 		}
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		if !regular(fd) {
-			return nil, false, errors.Join(domain.ErrFenceLock, unix.Close(fd))
+			return nil, errors.Join(domain.ErrFenceLock, unix.Close(fd))
 		}
 		// The lease closes over the bare descriptor: nothing that the collector
 		// finalizes may own the lock.
-		return &lease{release: func() error { return unix.Close(fd) }}, false, nil
+		return &repoport.AdmissionResult{
+			Lock: &lease{release: func() error { return unix.Close(fd) }},
+			Busy: false,
+		}, nil
 	}
 }
 
@@ -115,8 +121,12 @@ func takeAt(dir, how int) (int, error) {
 }
 
 // Within is the clock of the fence's owner.
-func (r *Repo) Within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, limit)
+func (r *Repo) Within(ctx context.Context, limit time.Duration) *repoport.WithinResult {
+	bounded, cancel := context.WithTimeout(ctx, limit)
+	return &repoport.WithinResult{
+		Context: bounded,
+		Cancel:  cancel,
+	}
 }
 
 // Held says whether the mutation directory stands.

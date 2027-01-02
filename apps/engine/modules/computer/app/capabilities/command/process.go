@@ -86,7 +86,11 @@ func original(held repoport.LedgerHeld[*Attempt], operation string) (*Attempt, b
 	if held.Entry(operation).Earlier {
 		return nil, false
 	}
-	return held.Attempt(operation)
+	record := held.Attempt(operation)
+	if record == nil {
+		return nil, false
+	}
+	return record.Value, true
 }
 
 // Client is fixed before the attempt enters the ledger.

@@ -17,25 +17,42 @@ type MutationOwners struct {
 	Digester   clientport.MutationDigester
 }
 
+type WithMutationObservationParams struct {
+	Identity     mutation.Identity
+	WorkspaceID  string
+	RelativePath string
+	Inspect      func() error
+}
+
 // CurrentMutationObservation authorizes metadata disclosure under the current
 // authenticated connector, its original ceiling and current Computer policy.
 // The stable profile identity comes from trusted composition. This port grants
 // no execution, admission or lease renewal. It must check read access to the
-// exact workspace/path and invoke inspect synchronously exactly once, serialized
-// against connector withdrawal and policy changes. Entry and inspect perform no
+// exact workspace/path and invoke Inspect synchronously exactly once, serialized
+// against connector withdrawal and policy changes. Entry and Inspect perform no
 // native IO and must not reenter those owners. Repository IO happens outside it.
 type CurrentMutationObservation interface {
 	Client() identity.Client
-	WithMutationObservation(context.Context, mutation.Identity, string, string, func() error) error
+	WithMutationObservation(context.Context, WithMutationObservationParams) error
+}
+
+type AttemptParams struct {
+	Selected mutation.Selection
+	Lease    Execution
+}
+
+type MutationEngineObserverParams struct {
+	Owner   mutation.Owner
+	Current CurrentMutationObservation
 }
 
 // MutationEngine is the engine of one edit, as the connector's writes ask it.
 type MutationEngine interface {
 	// Attempt is the engine of the one attempt of the selected operation under
 	// the lease. It neither admits it nor runs anything.
-	Attempt(selected mutation.Selection, lease Execution) (MutationAttempt, error)
+	Attempt(AttemptParams) (MutationAttempt, error)
 	// Observer reads an operation this lifetime retains no attempt of.
-	Observer(owner mutation.Owner, current CurrentMutationObservation) (MutationObserver, error)
+	Observer(MutationEngineObserverParams) (MutationObserver, error)
 }
 
 // MutationAttempt is the one selected engine of a connector's edit.
@@ -50,8 +67,13 @@ type MutationAttempt interface {
 	Observer(CurrentMutationObservation) (MutationObserver, error)
 }
 
+type MutationObserveParams struct {
+	WorkspaceID  string
+	RelativePath string
+}
+
 // MutationObserver reads the outcome of one original connector edit. It never
 // repeats the effect.
 type MutationObserver interface {
-	Observe(ctx context.Context, workspaceID, relativePath string) (*mutation.ConnectorOutcome, error)
+	Observe(context.Context, MutationObserveParams) (*mutation.ConnectorOutcome, error)
 }

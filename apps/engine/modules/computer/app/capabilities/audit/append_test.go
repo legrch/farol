@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -15,8 +16,13 @@ func TestAnAnswerGivenUpDuringTheWriteLeavesTheCountToItsWriter(t *testing.T) {
 	store.fail = true
 	items := []audit.Item{{Event: entry(t, 1, map[string]any{"outcome": "pending"})}}
 	givenUp := func() bool { return store.appends == 1 }
-	if answers, _, err := s.Append(context.Background(), writer, items, nil, givenUp); err != nil || answers[0] != audit.AppendUnknown || len(store.counters) != 0 {
-		t.Fatal(answers, err, store.counters)
+	if appended, err := s.Append(context.Background(), capabilityport.AppendParams{
+		Writer:   writer,
+		Items:    items,
+		Counters: nil,
+		GivenUp:  givenUp,
+	}); err != nil || appended.Entries[0] != audit.AppendUnknown || len(store.counters) != 0 {
+		t.Fatal(appended, err, store.counters)
 	}
 }
 
@@ -34,7 +40,12 @@ func TestABatchAsksWhoCountsItAfterItsLastWait(t *testing.T) {
 			saves = store.saves
 			return givenUp
 		}
-		if _, _, err := s.Append(context.Background(), writer, items, nil, stalled); err != nil || saves != 1 || store.saves != saves {
+		if _, err := s.Append(context.Background(), capabilityport.AppendParams{
+			Writer:   writer,
+			Items:    items,
+			Counters: nil,
+			GivenUp:  stalled,
+		}); err != nil || saves != 1 || store.saves != saves {
 			t.Fatal(err, saves, store.saves)
 		}
 		if _, err := s.Observe(context.Background()); err != nil {

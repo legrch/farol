@@ -18,7 +18,7 @@ import (
 
 func editNote(t *testing.T, d clientport.Descriptor) error {
 	t.Helper()
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,
@@ -178,7 +178,7 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 	d, path := noteFixture(t)
 	addEntry(t, d.Root, "everyone allow read,file_inherit,directory_inherit")
 	staged := 0
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,
@@ -218,7 +218,7 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 	if got := accessListOf(t, path); got != nil {
 		t.Fatalf("inherited access list: %x", got)
 	}
-	created := clientport.MutationRequest{
+	created := clientport.MutateParams{
 		Workspace: request.Workspace,
 		Operation: mutation.Write{
 			RelativePath: "new.md",

@@ -28,20 +28,29 @@ func classOf(name string, method envelope.Method) lifecyclesvc.Class {
 	return class
 }
 
+// Membership lives until the last call on the connection returns.
+type Membership interface {
+	membership
+	End(context.Context, lifecyclesvc.EndCommand) error
+}
+
+// Bind attaches one call to the membership of its connection.
+type Bind func(func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving
+
 // Sessions makes the method set of one connection over the shared one, and what
 // runs once every call of that connection has returned. connect makes the
 // connection's membership, and open opens the methods of its server.
-func Sessions(connect func() *lifecyclesvc.Service, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
+func Sessions(connect func() (Membership, Bind), open func(*Server) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	return func(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
-		member := connect()
-		own, err := open(member)
+		member, bind := connect()
+		own, err := open(New(member))
 		if err != nil {
 			// Nobody could join, so nothing is served.
 			return nil, closing(member)
 		}
 		methods := maps.Clone(shared)
 		for name, method := range methods {
-			method.Handle = guarded(member, classOf(name, method), method.Handle)
+			method.Handle = guarded(bind, classOf(name, method), method.Handle)
 			methods[name] = method
 		}
 		maps.Copy(methods, own)
@@ -50,17 +59,19 @@ func Sessions(connect func() *lifecyclesvc.Service, open func(Membership) (map[s
 }
 
 // closing is what runs once every call of the member's connection has returned.
-func closing(member *lifecyclesvc.Service) func() {
-	return func() { _, _ = member.End(context.Background(), lifecyclesvc.EndCommand{}) }
+func closing(member Membership) func() {
+	return func() {
+		_ = member.End(context.Background(), lifecyclesvc.EndCommand{})
+	}
 }
 
 type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error)
 
 // guarded runs a call as the membership serves its class, and answers what the
 // membership refused.
-func guarded(member *lifecyclesvc.Service, class lifecyclesvc.Class, next handler) handler {
+func guarded(bind Bind, class lifecyclesvc.Class, next handler) handler {
 	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
-		serving := lifecyclesvc.For(member, func(ctx context.Context, under lifecyclesvc.Under) {
+		serving := bind(func(ctx context.Context, under lifecyclesvc.Under) {
 			if under.Stands != nil {
 				ctx = envelope.WithStop(ctx, under.Stands)
 			}
@@ -69,7 +80,7 @@ func guarded(member *lifecyclesvc.Service, class lifecyclesvc.Class, next handle
 			}
 			out, failed = next(ctx, r)
 		})
-		if _, err := serving.Serve(ctx, lifecyclesvc.ServeCommand{
+		if err := serving.Serve(ctx, lifecyclesvc.ServeCommand{
 			Class:       class,
 			SaysOutcome: r.OperationID != "",
 		}); err != nil {

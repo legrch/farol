@@ -6,11 +6,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Open starts the log of a connection and asks for the names of the workspaces.
-func (e *Capability) Open(ctx context.Context, member clientport.Member, binding identity.Binding) (clientport.MemberLog, error) {
+func (e *Capability) Open(ctx context.Context, params clientport.LogOpenParams) (clientport.MemberLog, error) {
+	member := params.Member
+	binding := params.Binding
+
 	id, err := e.dependencies.IDs.NewID()
 	if err != nil {
 		return nil, err

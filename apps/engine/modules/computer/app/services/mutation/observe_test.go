@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -214,9 +215,19 @@ func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	} {
 		foreign := id
 		change(&foreign)
-		requireCode(t, out.WithMutationObservation(context.Background(), foreign, "work", "note.md", inspect), "COMPUTER_INVALID_REQUEST")
+		requireCode(t, out.WithMutationObservation(context.Background(), capabilityport.WithMutationObservationParams{
+			Identity:     foreign,
+			WorkspaceID:  "work",
+			RelativePath: "note.md",
+			Inspect:      inspect,
+		}), "COMPUTER_INVALID_REQUEST")
 	}
-	requireCode(t, out.WithMutationObservation(context.Background(), id, "work", "../x", inspect), "COMPUTER_INVALID_REQUEST")
+	requireCode(t, out.WithMutationObservation(context.Background(), capabilityport.WithMutationObservationParams{
+		Identity:     id,
+		WorkspaceID:  "work",
+		RelativePath: "../x",
+		Inspect:      inspect,
+	}), "COMPUTER_INVALID_REQUEST")
 	if called {
 		t.Fatal("refused observation inspected")
 	}

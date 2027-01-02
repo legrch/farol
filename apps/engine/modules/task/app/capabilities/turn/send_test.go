@@ -8,14 +8,13 @@ import (
 	"sync"
 	"testing"
 
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestTerminalEvidenceSurvivesLaterFollowUp(t *testing.T) {

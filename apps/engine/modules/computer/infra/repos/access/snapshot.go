@@ -3,10 +3,14 @@ package access
 import (
 	"context"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-func (s *Repo) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (s *Repo) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.check(ctx); err != nil {

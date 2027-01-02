@@ -30,7 +30,7 @@ func TestSearchNativeGitIsSearchedLast(t *testing.T) {
 	}
 	search := func(selected, want string, limited, scanned bool) {
 		t.Helper()
-		out, err := w.Search(context.Background(), clientport.SearchRequest{
+		out, err := w.Search(context.Background(), clientport.SearchParams{
 			Workspace:    d,
 			RelativePath: selected,
 			Pattern:      "hit",
@@ -48,7 +48,7 @@ func TestSearchNativeGitIsSearchedLast(t *testing.T) {
 	search(".", "repo/src.md,z.md,repo/.GIT/notes", false, true)
 	w.afterRead = nil
 	put(t, d, ".git/notes", []byte(strings.Repeat("hit\n", searchMatches+20)))
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: ".",
 		Pattern:      "hit",

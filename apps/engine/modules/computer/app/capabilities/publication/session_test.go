@@ -19,7 +19,7 @@ import (
 
 // renewalStore reaches a refresh's currentness check and records its bound.
 type renewalStore struct {
-	repoport.PublicationStore
+	repoport.Publications
 	bound time.Duration
 }
 
@@ -50,7 +50,7 @@ type renewalClock struct{}
 
 func (renewalClock) Now() time.Time { return time.Now() }
 
-func renewalRoot(t *testing.T, store repoport.PublicationStore) (*Capability, *sync.Mutex) {
+func renewalRoot(t *testing.T, store repoport.Publications) (*Capability, *sync.Mutex) {
 	t.Helper()
 	effects := &sync.Mutex{}
 	s, err := New(Deps{

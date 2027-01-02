@@ -9,6 +9,7 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -181,7 +182,7 @@ func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 
 func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		f.lease.a.Generation++
 		return nil, r.BeforePublish(ctx)
 	}
@@ -190,7 +191,7 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		t.Fatalf("guard bypass %#v %v", out, err)
 	}
 	f = newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
@@ -246,7 +247,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 	for _, name := range []string{"unknown", "malformed", "refused", "hash", "another text", "another size"} {
 		t.Run(name, func(t *testing.T) {
 			f := newExecutionFixture(t)
-			f.native.run = func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
+			f.native.run = func(context.Context, clientport.MutateParams) (*mutation.Receipt, error) {
 				switch name {
 				case "unknown":
 					return nil, errors.New("lost receipt")
@@ -305,7 +306,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		_, err := execute(ctx, f.service, f.request)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		out, err := execute(ctx, f.restart(t), f.request)
@@ -345,7 +346,9 @@ type callbackLease struct {
 	mode string
 }
 
-func (l callbackLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (l callbackLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	p, a := l.p.Clone(), l.a.Clone()
 	snapshot := authority.Snapshot{
 		Participant: &p,
@@ -406,7 +409,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 	for _, both := range []bool{false, true} {
 		f := newExecutionFixture(t)
-		f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+		f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 			f.lease.a.FilePolicy = authority.RootScopedFiles
 			if both {
 				f.lease.p.Grant.FilePolicy = authority.RootScopedFiles

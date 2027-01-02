@@ -1,9 +1,9 @@
 package task
 
 import (
-	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-
 	"context"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // CancelCommand gives a task up: before its Send, after it, or one that is no

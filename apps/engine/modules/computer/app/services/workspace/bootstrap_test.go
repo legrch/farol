@@ -71,7 +71,7 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_A_FILE", "WORKSPACE_NOT_TEXT", "AUTHORITY_EXPIRED", "AUTHORITY_TASK_MISMATCH", "WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(clientport.ReadRequest) (*clientport.ReadResponse, error) {
+			n.read = func(clientport.ReadParams) (*clientport.ReadResponse, error) {
 				return nil, authority.Fail(code, "native-workspace")
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
@@ -104,7 +104,7 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 		func(r *clientport.ReadResponse) { r.Page = &workspace.Page{} }, func(r *clientport.ReadResponse) { r.SHA256 = "" }, func(r *clientport.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *clientport.ReadResponse) { r.Bytes = 7 }, func(r *clientport.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *clientport.ReadResponse) { r.Bytes = 256*1024 + 1 },
 	} {
 		s, _, _, n, _, _ := discoveryFixture(t)
-		n.read = func(clientport.ReadRequest) (*clientport.ReadResponse, error) {
+		n.read = func(clientport.ReadParams) (*clientport.ReadResponse, error) {
 			out := &clientport.ReadResponse{
 				Text:             "rules",
 				Bytes:            5,
@@ -124,7 +124,7 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 }
 func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) {
 	s, _, _, n, _, _ := discoveryFixture(t)
-	n.read = func(q clientport.ReadRequest) (*clientport.ReadResponse, error) {
+	n.read = func(q clientport.ReadParams) (*clientport.ReadResponse, error) {
 		text := strings.Repeat("x", 65533)
 		bytes := uint64(65536)
 		if q.RelativePath != "AGENTS.md" {
@@ -157,7 +157,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	for _, kind := range []string{"text", "raw bytes", "missing", "unavailable"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(clientport.ReadRequest) (*clientport.ReadResponse, error) {
+			n.read = func(clientport.ReadParams) (*clientport.ReadResponse, error) {
 				v := &clientport.ReadResponse{
 					Text:             "rules",
 					Bytes:            5,
@@ -188,7 +188,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	}
 	// TS compares the projected instruction, not SHA256. Preserve that limit.
 	s, _, _, n, _, _ := discoveryFixture(t)
-	n.read = func(clientport.ReadRequest) (*clientport.ReadResponse, error) {
+	n.read = func(clientport.ReadParams) (*clientport.ReadResponse, error) {
 		digest := "a"
 		if len(n.reads) == 2 {
 			digest = "b"
@@ -287,7 +287,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(clientport.ReadRequest) (*clientport.ReadResponse, error) {
+			n.read = func(clientport.ReadParams) (*clientport.ReadResponse, error) {
 				v := &clientport.ReadResponse{
 					Text:             "rules",
 					Bytes:            5,
@@ -306,7 +306,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 				return v, nil
 			}
 			if kind == "final-ancestor" {
-				n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+				n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 					b := &clientport.DirectoryBinding{
 						RelativePath:     q.RelativePath,
 						Root:             q.Workspace.Root,
@@ -345,7 +345,7 @@ func inspected(t *testing.T) (fixtureService, *authorities, *approvals, *discove
 		ApprovedPhysical: testWitness,
 	}
 	binding.RelativePath = "."
-	n.list = func(clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(clientport.ListParams) (*clientport.ListResponse, error) {
 		return &clientport.ListResponse{Binding: binding}, nil
 	}
 	return s, p, a, n, binding
@@ -360,8 +360,8 @@ func TestContextUsesCheckedDirectoryWithoutDisclosingItsEntries(t *testing.T) {
 		RestrictionSource: authority.OwnerRestrictionSource,
 	}}
 	binding.Root, binding.RelativePath = "/work/src", "nested"
-	var asked clientport.ListRequest
-	n.list = func(q clientport.ListRequest) (*clientport.ListResponse, error) {
+	var asked clientport.ListParams
+	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
 		asked = q
 		return &clientport.ListResponse{
 			Binding:   binding,
@@ -433,7 +433,7 @@ func TestContextDiscardsCheckedRootAfterAuthorityChanges(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, binding := inspected(t)
-			n.list = func(clientport.ListRequest) (*clientport.ListResponse, error) {
+			n.list = func(clientport.ListParams) (*clientport.ListResponse, error) {
 				test.change(p, a)
 				return &clientport.ListResponse{Binding: binding}, nil
 			}
@@ -450,7 +450,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "WORKSPACE_PATH_REFUSED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _ := inspected(t)
-			n.list = func(clientport.ListRequest) (*clientport.ListResponse, error) {
+			n.list = func(clientport.ListParams) (*clientport.ListResponse, error) {
 				return nil, &domain.AuthorityFailure{
 					Code:   code,
 					Source: "private-native-setting",
@@ -473,7 +473,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 	}
 	s, _, _, n, binding := inspected(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	n.list = func(clientport.ListRequest) (*clientport.ListResponse, error) {
+	n.list = func(clientport.ListParams) (*clientport.ListResponse, error) {
 		cancel()
 		return &clientport.ListResponse{Binding: binding}, nil
 	}
@@ -503,7 +503,7 @@ func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, _, _, n, binding := inspected(t)
-			n.list = func(clientport.ListRequest) (*clientport.ListResponse, error) {
+			n.list = func(clientport.ListParams) (*clientport.ListResponse, error) {
 				if test.change == nil {
 					return nil, nil
 				}
@@ -558,15 +558,15 @@ func contextContractBinding(relative string) *clientport.DirectoryBinding {
 		WritableByOthers: true,
 	}
 }
-func (n *contextContractNative) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *contextContractNative) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	n.lists++
 	return &clientport.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
 }
-func (n *contextContractNative) Inspect(_ context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *contextContractNative) Inspect(_ context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	n.inspections++
 	return contextContractBinding(r.RelativePath), n.err
 }
-func (n *contextContractNative) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *contextContractNative) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	if n.readErr != nil {
 		return nil, n.readErr
 	}

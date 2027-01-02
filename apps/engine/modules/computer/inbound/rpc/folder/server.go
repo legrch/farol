@@ -24,31 +24,33 @@ import (
 type Approved interface {
 	Discard(context.Context, foldercap.DiscardCommand) (*foldercap.DiscardResult, error)
 	Pick(context.Context, foldercap.PickCommand) (*foldercap.PickResult, error)
-	Check(context.Context, capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error)
+	Check(context.Context, capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error)
 }
 
-// Commands is the folder owner as the desktop reaches it.
-type Commands interface {
+// folders are the folder owner as the desktop reaches it.
+type folders interface {
 	Observe(context.Context, foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error)
 	Acknowledge(context.Context, foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error)
 }
 
-var (
-	_ Approved = (*foldercap.Capability)(nil)
-	_ Commands = (*foldersvc.Service)(nil)
-)
+var _ Approved = (*foldercap.Capability)(nil)
+
+type guide interface {
+	Guide(context.Context, guidesvc.GuideCommand) (*guidesvc.GuideResult, error)
+	Observe(context.Context, guidesvc.ObserveCommand) (*guidesvc.ObserveResult, error)
+}
 
 // Server holds the owners of the folders.
 type Server struct {
 	approved Approved
-	folders  Commands
+	folders  folders
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
-	guide *guidesvc.Service
+	guide guide
 }
 
 // New returns the server over the owners, whose answers carry what state reads.
-func New(approved Approved, folders Commands, state func(context.Context) (*computerv1.SettingsState, error), guided *guidesvc.Service) *Server {
+func New(approved Approved, folders folders, state func(context.Context) (*computerv1.SettingsState, error), guided guide) *Server {
 	return &Server{
 		approved: approved,
 		folders:  folders,

@@ -63,7 +63,9 @@ func (f Repo) at(name string) error {
 }
 
 // Replace puts content at target with mode 0600 and answers its name.
-func (f Repo) Replace(ctx context.Context, p repoport.ReplaceParams, publish func() bool) (string, error) {
+func (f Repo) Replace(ctx context.Context, p repoport.ReplaceParams) (string, error) {
+	publish := p.Publish
+
 	// The folder is taken as written, not cleaned: ".." after a link means the
 	// link's parent.
 	folder, name := filepath.Split(p.Target)

@@ -125,7 +125,10 @@ func opened(t *testing.T, o *owner) (*recorder, *fake.Timers, *names) {
 		Clock:       fake.Clock{At: began},
 		WithTimeout: context.WithTimeout,
 	})
-	j, err := entry.Open(context.Background(), o, bound)
+	j, err := entry.Open(context.Background(), clientport.LogOpenParams{
+		Member:  o,
+		Binding: bound,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

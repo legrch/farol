@@ -70,7 +70,7 @@ func TestSearchNativeHoldsAFileOnce(t *testing.T) {
 	put(t, d, "long.md", []byte(strings.Repeat("a", searchFileBytes-4)+"hit\n"))
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	out, err := w.Search(context.Background(), clientport.SearchRequest{
+	out, err := w.Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: "long.md",
 		Pattern:      "hit",
@@ -102,7 +102,7 @@ func TestSearchNativeOutputByteBudget(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nested, long), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: ".",
 		Pattern:      "hit",
@@ -192,7 +192,7 @@ func TestSearchNativeHardLinkedFileIsAGap(t *testing.T) {
 	if err := os.Link(filepath.Join(d.Root, "hard.md"), filepath.Join(d.Root, "hard2.md")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchParams{
 		Workspace:    d,
 		RelativePath: ".",
 		Pattern:      "hit",

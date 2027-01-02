@@ -78,21 +78,27 @@ func (r *Repo) change(step func(dir int) (bool, error)) error {
 	return err
 }
 
-func (r *Repo) Entries() ([]string, bool, error) {
+func (r *Repo) Entries() (*repoport.EntriesResult, error) {
 	dir, err := r.open()
 	if errors.Is(err, unix.ENOENT) {
-		return nil, false, nil
+		return &repoport.EntriesResult{
+			Names:   nil,
+			Present: false,
+		}, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	file := os.NewFile(uintptr(dir), r.directory)
 	names, err := file.Readdirnames(-1)
 	if err = errors.Join(err, file.Close()); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	slices.Sort(names)
-	return names, true, nil
+	return &repoport.EntriesResult{
+		Names:   names,
+		Present: true,
+	}, nil
 }
 
 func (r *Repo) Remove(name string) (bool, error) {

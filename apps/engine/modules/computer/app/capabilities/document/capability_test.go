@@ -59,7 +59,7 @@ type selection struct {
 // root is what the publication owner of a test is composed over: a Store that
 // confirms each approval, the receipt's codec and a claim set.
 type root struct {
-	repoport.PublicationStore
+	repoport.Publications
 	identity   authority.PublicationIdentity
 	status     repoport.ApprovalStatus
 	statusErr  error
@@ -137,7 +137,10 @@ type stuckRoot struct {
 
 func (stuckRoot) Withdraw() (uint64, error) { return 0, errUnavailable }
 
-func (d *documented) Carry(_ context.Context, facts *peerport.DocumentFacts, approval authority.Approval) (any, error) {
+func (d *documented) Carry(_ context.Context, params peerport.CarryParams) (any, error) {
+	facts := params.Facts
+	approval := params.Approval
+
 	d.facts, d.approvals = append(d.facts, facts), append(d.approvals, approval)
 	d.served = append(d.served, d.Served().Kind)
 	if d.fails != nil {
@@ -196,7 +199,10 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 	if d.Served().Kind != settings.ServedNone || d.state(t).Active {
 		t.Fatal("a withdrawn approval is still served")
 	}
-	return publisher.Publish(t.Context(), saved, measured)
+	return publisher.Publish(t.Context(), peerport.PublishParams{
+		Saved:    saved,
+		Measured: measured,
+	})
 }
 
 func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
@@ -213,11 +219,17 @@ func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
 		t.Fatal(done, err, wakes)
 	}
 	d.fails = errors.New("unavailable")
-	if done, err := d.Amend(t.Context(), saved, nil); done || err == nil || wakes != 1 {
+	if done, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved,
+		Measured: nil,
+	}); done || err == nil || wakes != 1 {
 		t.Fatal(done, err, wakes)
 	}
 	d.fails = nil
-	if done, err := d.Amend(t.Context(), saved, &settings.Controls{ExecutableSHA256: "x"}); !done || err != nil || wakes != 2 {
+	if done, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved,
+		Measured: &settings.Controls{ExecutableSHA256: "x"},
+	}); !done || err != nil || wakes != 2 {
 		t.Fatal(done, err, wakes)
 	}
 	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 3 {

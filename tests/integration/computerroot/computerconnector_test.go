@@ -289,16 +289,19 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in compu
 
 func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
 	var out computercapabilityport.ConnectorPublication
-	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v authority.Snapshot) error {
-		if v.Participant == nil || v.Approval == nil {
-			return errors.New("fixture participant not live")
-		}
-		out = computercapabilityport.ConnectorPublication{
-			Revision:    j.revision,
-			Participant: v.Participant.Clone(),
-			Approval:    v.Approval.Clone(),
-		}
-		return nil
+	err := j.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: in.Participant.ParticipantID,
+		Inspect: func(v authority.Snapshot) error {
+			if v.Participant == nil || v.Approval == nil {
+				return errors.New("fixture participant not live")
+			}
+			out = computercapabilityport.ConnectorPublication{
+				Revision:    j.revision,
+				Participant: v.Participant.Clone(),
+				Approval:    v.Approval.Clone(),
+			}
+			return nil
+		},
 	})
 	return out, err
 }
@@ -559,13 +562,16 @@ func (e *connectorEndpointFixture) opened(t *testing.T) connector.Opened {
 	return mapping.OpenedFromWire(*e.current(t))
 }
 
-func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
+func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
 	e.published = append([]byte(nil), data...)
 	digest := sha256.Sum256(data)
 	if e.afterPublish != nil && e.publishErr == nil {
 		e.afterPublish(e.published)
 	}
-	return filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"), hex.EncodeToString(digest[:]), e.publishErr
+	return &clientport.PublishLaunchResult{
+		File:   filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"),
+		Digest: hex.EncodeToString(digest[:]),
+	}, e.publishErr
 }
 
 // connectorUnadmittedReaders calls handler from its own goroutine, at least
@@ -1661,7 +1667,7 @@ type serialMutationNative struct {
 	*chatMutationNative
 }
 
-func (n *serialMutationNative) Mutate(ctx context.Context, input clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *serialMutationNative) Mutate(ctx context.Context, input clientport.MutateParams) (*mutation.Receipt, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.chatMutationNative.Mutate(ctx, input)

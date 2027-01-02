@@ -32,7 +32,10 @@ func TestProducersDiscoverGitAlike(t *testing.T) {
 		"one policy":    &filesystemclient.Client{},
 		"both policies": &Client{},
 	} {
-		got, err := folders.GitMetadata(context.Background(), measured, true)
+		got, err := folders.GitMetadata(context.Background(), clientport.GitMetadataParams{
+			Measured:        measured,
+			HistoryApproved: true,
+		})
 		if err != nil || got == nil || *got != want {
 			t.Fatal(name, got, err)
 		}

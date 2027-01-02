@@ -4,21 +4,20 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Open implements capability.SettingsEngine.
-func (c *Capability) Open(ctx context.Context, operation string, generation uint64, publication identity.Publication) (capabilityport.SettingsExecution, error) {
+func (c *Capability) Open(ctx context.Context, params capabilityport.SettingsOpenParams) (capabilityport.SettingsExecution, error) {
 	id := c.d.Identity()
 	selected := mutation.SettingsSelection{
-		OperationID:        operation,
+		OperationID:        params.Operation,
 		OwnerID:            id.OwnerID,
 		ProfileID:          id.ProfileID,
 		ComputerID:         id.ComputerID,
-		ComputerGeneration: generation,
+		ComputerGeneration: params.Generation,
 	}
-	current, err := c.d.Authority(ctx, publication)
+	current, err := c.d.Authority(ctx, params.Publication)
 	if err != nil {
 		return nil, err
 	}

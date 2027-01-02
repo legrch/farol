@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -883,7 +884,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 		})
 	}
 	s, _, _, _ := observeMutationFixture(t)
-	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), &connectorParts{}, "runtime"); out != nil || err == nil {
+	if out, err := s.ObserveOwnerStoppedHealth(context.Background(), clientport.ObserveOwnerStoppedHealthParams[*connectorParts]{
+		Attachment:         &connectorParts{},
+		ExpectedInstanceID: "runtime",
+	}); out != nil || err == nil {
 		t.Fatal("an origin without an owner answered stopped", out, err)
 	}
 }

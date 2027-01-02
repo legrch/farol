@@ -6,6 +6,7 @@ import (
 	"context"
 	"sync"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -44,7 +45,10 @@ func (r *Grants) RevokeApproval(id string) {
 	delete(r.approvals, id)
 }
 
-func (r *Grants) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (r *Grants) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	r.mutex.RLock()
 	defer r.mutex.RUnlock()
 	if ctx.Err() != nil {

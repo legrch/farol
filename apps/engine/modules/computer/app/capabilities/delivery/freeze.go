@@ -61,9 +61,12 @@ func (s *owner) freeze(ctx context.Context) error {
 func (s *owner) reread(ctx context.Context) {
 	for _, a := range s.attempts {
 		if a.uncertain {
-			_, _ = s.outcomes.Observe(ctx, s.selection(a.binding), capabilityport.EditObservation{
-				WorkspaceID:  a.binding.WorkspaceID,
-				RelativePath: a.binding.RelativePath,
+			_, _ = s.outcomes.Observe(ctx, capabilityport.SettingsEditsObserveParams{
+				Selected: s.selection(a.binding),
+				Observation: capabilityport.EditObservation{
+					WorkspaceID:  a.binding.WorkspaceID,
+					RelativePath: a.binding.RelativePath,
+				},
 			})
 		}
 	}

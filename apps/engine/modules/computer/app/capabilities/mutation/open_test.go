@@ -23,13 +23,21 @@ func TestSettingsOpensUnderTheRequestedPublication(t *testing.T) {
 		asked = publication
 		return nil, refusal
 	}
-	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err != refusal || asked != want {
+	if out, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "op",
+		Generation:  3,
+		Publication: want,
+	}); out != nil || err != refusal || asked != want {
 		t.Fatal(out, err, asked)
 	}
 	m.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return nil, nil
 	}
-	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err == nil {
+	if out, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "op",
+		Generation:  3,
+		Publication: want,
+	}); out != nil || err == nil {
 		t.Fatal("an engine without an approval", out, err)
 	}
 }

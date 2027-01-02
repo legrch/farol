@@ -36,7 +36,10 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := c.d.Commands.Find(q.OperationID, lease)
+	found, err := c.d.Commands.Find(capabilityport.CommandFindParams{
+		Operation: q.OperationID,
+		Reader:    lease,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +49,12 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	case found.Stored != nil:
 		return c.stored(ctx, found, q)
 	}
-	return observed(found.Process.Read(ctx, found.Reader, found.Workspace, q.Handle, q.Window))
+	return observed(found.Process.Read(ctx, capabilityport.ProcessReadParams{
+		Reader:    found.Reader,
+		Workspace: found.Workspace,
+		Handle:    q.Handle,
+		Window:    q.Window,
+	}))
 }
 
 // cold looks up a stored result. It belongs only to an already admitted
@@ -103,11 +111,19 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 			return nil, refuse("PROCESS_UNAVAILABLE")
 		}
 	}
-	reader, err := c.d.Engine.Retained(*result, result.State(), current, workspace)
+	reader, err := c.d.Engine.Retained(capabilityport.ProcessRetainedParams{
+		Result:    *result,
+		State:     result.State(),
+		Reader:    current,
+		Workspace: workspace,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return observed(reader.Read(ctx, q.Handle, q.Window))
+	return observed(reader.Read(ctx, capabilityport.RetainedProcessReadParams{
+		Handle: q.Handle,
+		Window: q.Window,
+	}))
 }
 
 // stored reads a released command from the store under the same READ
@@ -123,12 +139,20 @@ func (c *Service) stored(ctx context.Context, found *capabilityport.FoundCommand
 	if err := current.Check(ctx); err != nil {
 		return nil, err
 	}
-	reader, err := c.d.Engine.Retained(facts, kept.State, current, workspace)
+	reader, err := c.d.Engine.Retained(capabilityport.ProcessRetainedParams{
+		Result:    facts,
+		State:     kept.State,
+		Reader:    current,
+		Workspace: workspace,
+	})
 	if err != nil {
 		return nil, err
 	}
 	// A request that names no part of this result does not reach the store.
-	window, err := reader.Select(q.Handle, q.Window)
+	window, err := reader.Select(capabilityport.SelectParams{
+		Handle: q.Handle,
+		Window: q.Window,
+	})
 	if err != nil {
 		return nil, process.Refused(err)
 	}
@@ -158,7 +182,11 @@ func (c *Service) stored(ctx context.Context, found *capabilityport.FoundCommand
 	if !outHeld || !errsHeld {
 		return nil, uncertain()
 	}
-	return observed(reader.Answer(ctx, window, out, errs))
+	return observed(reader.Answer(ctx, capabilityport.AnswerParams{
+		Window: window,
+		Stdout: out,
+		Stderr: errs,
+	}))
 }
 
 // observed maps one engine read to its answer. Facts that do not

@@ -14,21 +14,19 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Folders reads an approved folder under the publication its caller holds.
-type Folders interface {
+// listings reads an approved folder under the publication its caller holds.
+type listings interface {
 	List(context.Context, browsesvc.ListCommand) (*browsesvc.ListResult, error)
 }
 
-var _ Folders = (*browsesvc.Service)(nil)
-
 // Server holds the one owner of the listing.
 type Server struct {
-	folders Folders
+	listings listings
 }
 
-// New returns the server over folders.
-func New(folders Folders) *Server {
-	return &Server{folders: folders}
+// New returns the server over listings.
+func New(listings listings) *Server {
+	return &Server{listings: listings}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

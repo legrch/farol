@@ -20,23 +20,21 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Membership is that of the server's connection.
-type Membership interface {
-	Admit(context.Context, lifecyclesvc.AdmitCommand) (*lifecyclesvc.AdmitResult, error)
-	Depart(context.Context, lifecyclesvc.DepartCommand) (*lifecyclesvc.DepartResult, error)
+// membership is that of the server's connection.
+type membership interface {
+	Admit(context.Context, lifecyclesvc.AdmitCommand) error
+	Depart(context.Context, lifecyclesvc.DepartCommand) error
 	Watch(context.Context, lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error)
 }
 
-var _ Membership = (*lifecyclesvc.Service)(nil)
-
 // Server holds the membership of one connection.
 type Server struct {
-	membership Membership
+	member membership
 }
 
 // New returns the server of the connection that has membership.
-func New(membership Membership) *Server {
-	return &Server{membership: membership}
+func New(member membership) *Server {
+	return &Server{member: member}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

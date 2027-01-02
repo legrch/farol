@@ -5,6 +5,7 @@
 package launchroot
 
 import (
+	"context"
 	"path/filepath"
 	"sync"
 	"time"
@@ -67,13 +68,16 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 	if err != nil {
 		return refused(err)
 	}
-	members := lifecyclerpc.Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Deps{
+	members := lifecyclerpc.Sessions(func() (lifecyclerpc.Membership, lifecyclerpc.Bind) {
+		member := lifecyclesvc.New(lifecyclesvc.Deps{
 			Gate:   &sync.Mutex{},
 			Root:   lifetime,
 			Fence:  held,
 			Timers: systemclock.System{},
 		})
+		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
+			return lifecyclesvc.For(member, run)
+		}
 	}, container.MemberCalls)
 	asked, err := invocation.Open(container.LaunchCalls(lifetime, held))
 	return lifetime, members, asked, err

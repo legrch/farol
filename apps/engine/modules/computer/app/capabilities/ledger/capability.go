@@ -18,7 +18,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // errDependencies reports an owner constructed without a required port.
@@ -30,7 +30,7 @@ var errDependencies = errors.New("operation: missing dependency")
 type Deps struct {
 	// Gate is one non-recursive lock. Lock blocks until it is held; Unlock releases exactly one held Lock.
 	Gate   gate.Gate
-	Claims *claimcap.Capability
+	Claims capabilityport.Claims
 	Ready  func() bool
 }
 

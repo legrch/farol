@@ -28,8 +28,8 @@ func (r *Capability) Begin(ctx context.Context, cmd capabilityport.CommandAttemp
 		OperationID: operation,
 		Attempt:     attempt,
 		Decide: func(held repoport.LedgerHeld[*Attempt]) ledger.Refusal {
-			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), client, held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
+			record := held.Attempt(operation)
+			return ledger.AdmitConnectorProcess(*held.State(), client, held.Entries(), record != nil, held.Len(), attempt.participant, attempt.full)
 		},
 	})
 	switch {

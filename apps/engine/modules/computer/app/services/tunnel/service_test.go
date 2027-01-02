@@ -171,7 +171,7 @@ func (s *served) judgedBy(by capabilityport.TunnelJudge) {
 }
 
 func (s *served) close() error {
-	_, err := s.Close(context.Background(), CloseCommand{})
+	err := s.Close(context.Background(), CloseCommand{})
 	return err
 }
 

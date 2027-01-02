@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -10,7 +11,7 @@ import (
 // its settled entries, what nobody could record and whether the read lost
 // anything, without the stored counts of writer, whose owner holds newer ones.
 // It keeps no page and never prunes.
-func (c *Capability) Retained(ctx context.Context, writer string, labels []audit.Label) (audit.Read, error) {
+func (c *Capability) Retained(ctx context.Context, params capabilityport.RetainedParams) (audit.Read, error) {
 	if err := c.open(); err != nil {
 		return audit.Read{}, err
 	}
@@ -19,5 +20,5 @@ func (c *Capability) Retained(ctx context.Context, writer string, labels []audit
 	}
 	c.Gate.Lock()
 	defer c.Gate.Unlock()
-	return c.read(labels, writer), nil
+	return c.read(params.Labels, params.Writer), nil
 }

@@ -150,9 +150,12 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	return &opened, nil
 }
 
-func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
+func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
 	digest := sha256.Sum256(data)
-	return filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"), hex.EncodeToString(digest[:]), nil
+	return &clientport.PublishLaunchResult{
+		File:   filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"),
+		Digest: hex.EncodeToString(digest[:]),
+	}, nil
 }
 
 func (e *connectorEndpointFixture) Endpoint() connector.Endpoint {

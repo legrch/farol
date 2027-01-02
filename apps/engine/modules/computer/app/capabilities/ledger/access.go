@@ -116,13 +116,12 @@ func (h *held[P, A]) record(id string) (P, bool) {
 	return r, r != missing
 }
 
-func (h *held[P, A]) Attempt(id string) (A, bool) {
+func (h *held[P, A]) Attempt(id string) *repoport.AttemptResult[A] {
 	r, ok := h.record(id)
 	if !ok {
-		var none A
-		return none, false
+		return nil
 	}
-	return h.v.a.Attempt(r), true
+	return &repoport.AttemptResult[A]{Value: h.v.a.Attempt(r)}
 }
 
 func (h *held[P, A]) Entry(id string) ledger.Entry {
