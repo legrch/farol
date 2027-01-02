@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -59,7 +60,7 @@ func TestCommandChoices(t *testing.T) {
 				computer.FilePolicy = policy
 				g := choices()
 				g.Commands = row.chosen
-				got, ok := Approve(g, computer, map[string]bool{firstID: evidence, otherID: true})
+				got, ok := Approve(g, computer, map[string]bool{firstID: evidence, secondID: evidence})
 				shell := row.shell && evidence && policy == authority.RootScopedFiles
 				commands := authority.NoCommands
 				caps := []authority.Capability{authority.List, authority.Read, authority.Search}
@@ -68,7 +69,7 @@ func TestCommandChoices(t *testing.T) {
 					caps = append(caps, authority.Shell)
 				}
 				if !ok || got.Commands != commands || got.Network != authority.NoNetwork || !slices.Equal(got.Capabilities, caps) ||
-					len(got.Workspaces) != 2 || got.Workspaces[0].ShellVerified || got.Workspaces[1].ShellVerified != shell {
+					len(got.Workspaces) != 2 || got.Workspaces[0].ShellVerified != shell || got.Workspaces[1].ShellVerified != shell {
 					t.Errorf("computer=%s choice=%s policy=%q sandbox=%t: %+v", row.computer, row.chosen, policy, evidence, got)
 				}
 			}
@@ -80,12 +81,11 @@ func TestChosenFoldersAndEvidence(t *testing.T) {
 	computer := computerApproval()
 	before := computer.Clone()
 	g := choices()
-	sandboxed := map[string]bool{firstID: true}
+	sandboxed := map[string]bool{firstID: true, secondID: true}
 	got, ok := Approve(g, computer, sandboxed)
 	want := before.Clone()
 	want.Workspaces = want.Workspaces[:2]
 	want.Workspaces[0].GitHistoryApproved = false
-	want.Workspaces[0].ShellVerified = false
 	want.Workspaces[0].Access = authority.ReadAccess
 	want.ExcludedPaths = []authority.Exclusion{before.ExcludedPaths[0], before.ExcludedPaths[2]}
 	want.Network = authority.NoNetwork
@@ -98,7 +98,7 @@ func TestChosenFoldersAndEvidence(t *testing.T) {
 	got.Workspaces[0].Root = "changed"
 	got.ExcludedPaths[0].Path = "changed"
 	got.Capabilities[0] = authority.Verify
-	if !reflect.DeepEqual(computer, before) || !reflect.DeepEqual(g, choices()) || !reflect.DeepEqual(sandboxed, map[string]bool{firstID: true}) {
+	if !reflect.DeepEqual(computer, before) || !reflect.DeepEqual(g, choices()) || !reflect.DeepEqual(sandboxed, map[string]bool{firstID: true, secondID: true}) {
 		t.Fatal("inputs changed")
 	}
 	g.Folders[1].Access = authority.WriteAccess
@@ -130,11 +130,93 @@ func TestRefuseAbsentOrInvalidChoices(t *testing.T) {
 	}
 }
 
+func TestCommandsRequireProofForBothFolders(t *testing.T) {
+	computer := computerApproval()
+	computer.ExcludedPaths = nil
+	for _, id := range []string{firstID, secondID} {
+		got, ok := Approve(choices(), computer, map[string]bool{id: true})
+		if !ok || len(got.Workspaces) != 2 || got.Commands != authority.NoCommands ||
+			slices.Contains(got.Capabilities, authority.Shell) || got.Workspaces[0].ShellVerified || got.Workspaces[1].ShellVerified {
+			t.Errorf("only %s proven: %+v", id, got)
+		}
+	}
+}
+
+func TestExclusionsOfUnselectedFolders(t *testing.T) {
+	for _, row := range []struct {
+		path string
+		want string
+	}{
+		{"/other/second/private", "/other/second/private"},
+		{"/OTHER/SÉCOND/private", "/other/second/private"},
+		{"/other/SECOND", "/other/second"},
+		{"/OTHER", "/other/second"},
+		{"/other/secondly", ""},
+	} {
+		computer := computerApproval()
+		computer.Workspaces[0].Root = "/other/second"
+		computer.ExcludedPaths = []authority.Exclusion{{WorkspaceID: otherID, Path: row.path, RestrictionSource: authority.ComputerApprovalSource}}
+		got, ok := Approve(choices(), computer, map[string]bool{firstID: true, secondID: true})
+		shell := row.want == ""
+		if !ok || len(got.Workspaces) != 2 || (got.Commands == authority.WorkspaceCommands) != shell ||
+			slices.Contains(got.Capabilities, authority.Shell) != shell || got.Workspaces[0].ShellVerified != shell || got.Workspaces[1].ShellVerified != shell {
+			t.Errorf("commands with exclusion %q: %+v", row.path, got)
+		}
+		var want []authority.Exclusion
+		if !shell {
+			want = []authority.Exclusion{{WorkspaceID: secondID, Path: row.want, RestrictionSource: authority.ComputerApprovalSource}}
+		}
+		if !slices.Equal(got.ExcludedPaths, want) {
+			t.Errorf("exclusion %q: got %v, want %v", row.path, got.ExcludedPaths, want)
+		}
+	}
+}
+
+func TestReadUnderExcludedFolder(t *testing.T) {
+	computer := computerApproval()
+	computer.Workspaces[0].Root = "/other/second"
+	computer.ExcludedPaths = []authority.Exclusion{
+		{WorkspaceID: otherID, Path: "/other/SECOND/private"},
+		{WorkspaceID: secondID, Path: "/other/second/private"},
+		{WorkspaceID: otherID, Path: "/other/SECOND/hidden"},
+	}
+	got, ok := Approve(choices(), computer, map[string]bool{firstID: true, secondID: true})
+	if !ok {
+		t.Fatal("no approval")
+	}
+	policy, ok := authority.ReadOnly(got, []string{secondID}, func(id string) bool {
+		return id == secondID
+	})
+	if !ok {
+		t.Fatal("no read policy")
+	}
+	now := time.Unix(900, 0)
+	grant, err := authority.Derive(got, authority.Admission{
+		Identity: authority.Identity{OwnerID: got.OwnerID}, ComputerID: got.ComputerID, ComputerGeneration: got.Generation, Policy: policy,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	if err != nil {
+		t.Fatal(err)
+	}
+	action := authority.Action{Identity: grant.Identity, Operation: authority.Operation{Kind: authority.Read, WorkspaceID: secondID, Path: "/other/second/file"}}
+	if err := authority.AuthorizeComputer(*participant, got, action, now); err != nil {
+		t.Fatal(err)
+	}
+	action.Operation.Path = "/other/second/hidden/file"
+	err = authority.AuthorizeComputer(*participant, got, action, now)
+	if refusal, ok := err.(*domain.AuthorityFailure); !ok || !refusal.Excluded {
+		t.Fatalf("expected the unselected folder's exclusion to refuse the read, got %v", err)
+	}
+}
+
 func TestRestrictedParticipantUnderFullComputer(t *testing.T) {
 	computer := computerApproval()
 	g := choices()
 	g.Folders = append(g.Folders, Folder{otherID, authority.WriteAccess})
-	got, ok := Approve(g, computer, map[string]bool{secondID: true})
+	got, ok := Approve(g, computer, map[string]bool{firstID: true, secondID: true, otherID: true})
 	if !ok {
 		t.Fatal("no approval")
 	}
