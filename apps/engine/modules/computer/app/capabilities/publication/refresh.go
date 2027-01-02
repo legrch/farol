@@ -21,7 +21,7 @@ type refreshCommand struct{ Bound time.Duration }
 // nothing, and a later poll may renew.
 type refreshResult struct{ NotAttempted bool }
 
-// readbackBound bounds the independent readback of one acknowledged renewal.
+// readbackBound limits an independent renewal readback or participant withdrawal.
 const readbackBound = 5 * time.Second
 
 // Refresh renews the owner's publication independently of connector slots.
@@ -177,7 +177,8 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return err
 	}
 	// The Store acknowledged this one effect. Read it back independently of
-	// caller and connector cancellation; withdrawal still denies all new work.
+	// caller and connector cancellation. A withdrawal past the gate wait
+	// can advance the revision again without changing the renewed approval.
 	readback, stop := s.bound(context.WithoutCancel(ctx), readbackBound)
 	defer stop()
 	err = s.store.WithOwnerApproval(readback, func(status repo.ApprovalStatus, current *authority.Approval) error {
@@ -185,7 +186,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		defer s.fence.Unlock()
 		s.state.Lock()
 		defer s.state.Unlock()
-		if readback.Err() != nil || s.known != record || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
+		if readback.Err() != nil || s.known != record || current == nil || !status.ApprovalPresent || status.Revision <= revision ||
 			status.Generation != record.Approval.Generation ||
 			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) ||
 			!record.Renewed(*current) {

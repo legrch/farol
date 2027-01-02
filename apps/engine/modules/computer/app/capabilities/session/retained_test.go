@@ -1,9 +1,11 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -220,6 +222,53 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		}
 		if log := h.calls.take(); !slices.Contains(log, "resume*") || slices.Contains(log, "publish*") || slices.Contains(log, "withdraw retained id-4") {
 			t.Fatal(log)
+		}
+	})
+}
+
+type commandGuard struct{ closed bool }
+
+func (g *commandGuard) Close() { g.closed = true }
+
+func (g *commandGuard) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
+	return inspect(!g.closed)
+}
+
+func TestFailedTransportEndsFullCommandBeforeWithdrawalWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		slot := h.open("first")
+		approval := h.ports.approval.Clone()
+		approval.Commands = authority.FullCommands
+		seal := slot.participant.Seal.Clone()
+		seal.Grant.Commands = authority.FullCommands
+		guard := &commandGuard{}
+		slot.participant.background = &background{seal: seal, approval: approval, guard: guard, revoke: guard, clock: h.clock,
+			journal: backgroundStore{authority.Snapshot{Participant: &seal, Approval: &approval}}}
+		command := running{owner: slot.participant.background, binding: authority.Binding{ParticipantID: seal.ParticipantID}, deadline: h.clock.Now().Add(time.Minute)}
+		check := func() error {
+			return command.WithSnapshot(t.Context(), seal.ParticipantID, func(authority.Snapshot) error { return nil })
+		}
+		if err := check(); err != nil {
+			t.Fatal(err)
+		}
+		h.transport.closeErr = errors.New("transport failed")
+		effects := busyGate(t, h)
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.close("close", nil)
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatal("close finished before the gate wait", err)
+		default:
+		}
+		during := check()
+		effects.Unlock()
+		if err := <-done; !errors.Is(err, h.transport.closeErr) || during == nil {
+			t.Fatal("command kept its lease while withdrawal waited", during, err)
 		}
 	})
 }

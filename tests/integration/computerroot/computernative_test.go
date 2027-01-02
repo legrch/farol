@@ -175,7 +175,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		t.Fatal(churnErr)
 	}
 
-	if err := store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: 2, ParticipantID: binding.ParticipantID}); err != nil {
+	if err := store.RevokeParticipant(ctx, binding.ParticipantID); err != nil {
 		t.Fatal(err)
 	}
 	out = computerInvoke(t, methods["computer.workspace.read"], read)

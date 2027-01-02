@@ -212,25 +212,19 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 	if slot.transport != nil {
 		failures = append(failures, slot.transport.Close(ctx))
 	}
-	released := false
-	if slot.owner != nil {
-		switch {
-		case originalStopParent != "":
-			failures = append(failures, s.gate.HoldWithdrawal(ctx, func() error {
-				return slot.owner.WithdrawOriginalStop(ctx, originalStopParent)
-			}))
-		// Release only when every earlier close step acknowledged; otherwise
-		// the one durable revocation attempt below is kept, as before.
-		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
-			released = true
-		default:
-			failures = append(failures, s.gate.HoldWithdrawal(ctx, func() error {
-				return slot.owner.Withdraw(ctx)
-			}))
-		}
-	}
+	// Only a clean release keeps background commands alive for reconnect.
+	released := retain && originalStopParent == "" && slot.owner != nil && slot.participant != nil &&
+		errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil
 	if retain && !released && slot.participant != nil {
 		slot.participant.background.close()
+	}
+	if slot.owner != nil && !released {
+		failures = append(failures, s.gate.HoldWithdrawal(ctx, func(own context.Context) error {
+			if originalStopParent != "" {
+				return slot.owner.WithdrawOriginalStop(own, originalStopParent)
+			}
+			return slot.owner.Withdraw(own)
+		}))
 	}
 	slot.closeErr = errors.Join(failures...)
 	if slot.closeErr == nil {

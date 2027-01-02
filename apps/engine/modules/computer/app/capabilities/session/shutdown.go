@@ -19,8 +19,8 @@ func (s *Capability[A]) Shutdown(ctx context.Context) error {
 	err := s.closeSlot(ctx, "", false)
 	if r := s.retained; r != nil {
 		if r.revokeErr == nil {
-			r.revokeErr = s.gate.HoldWithdrawal(ctx, func() error {
-				return s.root.WithdrawConnector(ctx, r.Seal.ParticipantID)
+			r.revokeErr = s.gate.HoldWithdrawal(ctx, func(own context.Context) error {
+				return s.root.WithdrawConnector(own, r.Seal.ParticipantID)
 			})
 			if r.revokeErr == nil {
 				s.retained = nil

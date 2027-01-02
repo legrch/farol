@@ -15,7 +15,7 @@ type Held interface {
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, repo.ApprovalParams) error
 	Admit(context.Context, repo.ParticipantParams) (*authority.Participant, error)
-	RevokeParticipant(context.Context, repo.RevokeParticipantParams) error
+	RevokeParticipant(context.Context, string) error
 	WithdrawOriginalStopParticipant(context.Context, repo.WithdrawOriginalStopParticipantParams) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
 	UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error
@@ -52,9 +52,9 @@ func (p Publication) Admit(ctx context.Context, params repo.ParticipantParams) (
 	return p.held().Admit(ctx, params)
 }
 
-// RevokeParticipant revokes one participant at revision.
-func (p Publication) RevokeParticipant(ctx context.Context, params repo.RevokeParticipantParams) error {
-	return p.held().RevokeParticipant(ctx, params)
+// RevokeParticipant revokes and confirms one participant.
+func (p Publication) RevokeParticipant(ctx context.Context, id string) error {
+	return p.held().RevokeParticipant(ctx, id)
 }
 
 // WithdrawOriginalStopParticipant withdraws the participant of one original Stop.

@@ -40,8 +40,10 @@ func (*opening) RefreshApproval(context.Context) error { return nil }
 func (*opening) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1})
 }
-func (*opening) HoldPublication(run func() error) error                   { return run() }
-func (*opening) HoldWithdrawal(_ context.Context, run func() error) error { return run() }
+func (*opening) HoldPublication(run func() error) error { return run() }
+func (*opening) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return run(context.WithoutCancel(ctx))
+}
 func (*opening) Identity() client.ConnectorIdentity {
 	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend"}
 }

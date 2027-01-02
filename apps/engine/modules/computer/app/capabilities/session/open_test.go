@@ -114,8 +114,8 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	return fn()
 }
 
-func (p *openPorts) HoldWithdrawal(_ context.Context, run func() error) error {
-	return p.HoldPublication(run)
+func (p *openPorts) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return p.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
 }
 
 func (p *openPorts) Identity() client.ConnectorIdentity { return p.identity }

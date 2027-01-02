@@ -69,7 +69,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 		change     func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -233,7 +233,7 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 		change     func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -510,7 +510,7 @@ func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) 
 	if len(store.current.Participants) != participants || snapshot(t, store, "participant-299").Participant == nil || snapshot(t, store, "participant-298").Participant != nil {
 		t.Fatal("larger snapshot misread")
 	}
-	if err = store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, store).Revision, ParticipantID: "participant-299"}); err != nil {
+	if err = store.RevokeParticipant(context.Background(), "participant-299"); err != nil {
 		t.Fatal("revocation blocked above the write bound", err)
 	}
 	if err = store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, store).Revision, Approval: f.approval}); err != nil {
@@ -597,7 +597,7 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 	t.Cleanup(func() { store.Close() })
 	// Through revision numbers of one digit more than the snapshot's own.
 	for i := range 10 {
-		if err = store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, store).Revision, ParticipantID: fmt.Sprintf("participant-%d", i)}); err != nil {
+		if err = store.RevokeParticipant(ctx, fmt.Sprintf("participant-%d", i)); err != nil {
 			t.Fatal("revocation blocked above the byte bound", err)
 		}
 	}

@@ -35,16 +35,20 @@ func (s Session[A]) HoldPublication(run func() error) error {
 // HoldWithdrawal keeps publication, admission and renewal out until run has read
 // its withdrawal back. A wait past the limit gives up the gate and not the
 // withdrawal, which then may answer unknown. Its caller's end shortens nothing.
-func (s Session[A]) HoldWithdrawal(ctx context.Context, run func() error) error {
+func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	if ctx == nil || run == nil {
 		return s.Publications.unavailable()
 	}
-	limited, stop := s.Publications.bound(context.WithoutCancel(ctx), admissionLimit)
-	defer stop()
-	if s.Publications.enter(limited, s.Publications.effects, true) {
+	parent := context.WithoutCancel(ctx)
+	limited, stop := s.Publications.bound(parent, admissionLimit)
+	held := s.Publications.enter(limited, s.Publications.effects, true)
+	stop()
+	if held {
 		defer s.Publications.effects.Unlock()
 	}
-	return run()
+	own, done := s.Publications.bound(parent, readbackBound)
+	defer done()
+	return run(own)
 }
 
 // SettingsCurrent refuses a publication without current Settings authority.

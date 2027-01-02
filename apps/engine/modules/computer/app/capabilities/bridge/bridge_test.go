@@ -100,7 +100,9 @@ func (p *starting) WithApproval(_ context.Context, _ identity.Publication, inspe
 
 func (p *starting) HoldPublication(fn func() error) error { return fn() }
 
-func (p *starting) HoldWithdrawal(_ context.Context, fn func() error) error { return fn() }
+func (p *starting) HoldWithdrawal(ctx context.Context, fn func(context.Context) error) error {
+	return fn(context.WithoutCancel(ctx))
+}
 
 func (p *starting) Identity() client.ConnectorIdentity {
 	return client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}

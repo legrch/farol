@@ -120,16 +120,6 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 		"known refusal": {edit: func(h *harness) { h.renewErr = known }, want: known},
 		"unknown":       {edit: func(h *harness) { h.renewErr = errUnknownIO }, want: errUnknownIO, poison: true},
 		"unclassified":  {edit: func(h *harness) { h.renewErr = errStatus }, want: errStatus, poison: true},
-		"readback": {edit: func(h *harness) {
-			owner := h.owner
-			h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
-				status, a := owner(read)
-				if read == 2 {
-					status.Revision = 6
-				}
-				return status, a
-			}
-		}, want: errUnavailable, poison: true},
 		"replaced record": {edit: func(h *harness) {
 			h.afterRenew = func() {
 				h.svc.known = &publication.Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval}
@@ -144,6 +134,22 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 				t.Fatal(err, h.svc.unknown, h.claimed)
 			}
 		})
+	}
+}
+
+// A participant withdrawal can advance the revision after the renewal commits.
+func TestRefreshConfirmsTheSameApprovalAtALaterRevision(t *testing.T) {
+	h := renewable(t)
+	owner := h.owner
+	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
+		status, a := owner(read)
+		if read == 2 {
+			status.Revision++
+		}
+		return status, a
+	}
+	if err := h.svc.Refresh(t.Context()); err != nil || h.svc.unknown || h.svc.known.RefreshCount != 1 {
+		t.Fatal(err, h.svc.unknown, h.svc.known.RefreshCount)
 	}
 }
 
@@ -321,13 +327,13 @@ func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 		approval *authority.Approval
 	}
 	for name, edit := range map[string]func(*harness, *read){
-		"absent":     func(_ *harness, r *read) { r.status.ApprovalPresent = false },
-		"no value":   func(_ *harness, r *read) { r.approval = nil },
-		"revision":   func(_ *harness, r *read) { r.status.Revision = 4 },
-		"generation": func(_ *harness, r *read) { r.status.Generation = 4 },
-		"policy":     func(_ *harness, r *read) { r.approval.Commands = authority.WorkspaceCommands },
-		"expiry":     func(_ *harness, r *read) { r.approval.ExpiresAt = r.approval.ExpiresAt.Add(time.Millisecond) },
-		"count":      func(h *harness, _ *read) { h.svc.known.RefreshCount = ^uint64(0) },
+		"absent":         func(_ *harness, r *read) { r.status.ApprovalPresent = false },
+		"no value":       func(_ *harness, r *read) { r.approval = nil },
+		"stale revision": func(_ *harness, r *read) { r.status.Revision = 4 },
+		"generation":     func(_ *harness, r *read) { r.status.Generation = 4 },
+		"policy":         func(_ *harness, r *read) { r.approval.Commands = authority.WorkspaceCommands },
+		"expiry":         func(_ *harness, r *read) { r.approval.ExpiresAt = r.approval.ExpiresAt.Add(time.Millisecond) },
+		"count":          func(h *harness, _ *read) { h.svc.known.RefreshCount = ^uint64(0) },
 		"ended": func(h *harness, _ *read) {
 			h.onOwner = func(ctx context.Context) {
 				if h.ownerReads == 2 {
@@ -344,6 +350,7 @@ func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 				status, approval := owner(n)
 				r := read{status, approval}
 				if n == 2 {
+					r.status.Revision++
 					edit(h, &r)
 				}
 				return r.status, r.approval

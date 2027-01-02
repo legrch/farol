@@ -30,9 +30,8 @@ type memberStore struct {
 	admitErr, revokeErr, stopErr error
 	// ownerErr, statusErr and snapshotErr fail the read with that number, from 1.
 	ownerErr, statusErr, snapshotErr map[int]error
-	// admitted and revoked run after the write took effect.
+	// admitted runs after the write took effect.
 	admitted func(*memberStore, *authority.Participant) *authority.Participant
-	revoked  func(*memberStore)
 }
 
 var _ repo.MemberStore = (*memberStore)(nil)
@@ -92,18 +91,15 @@ func (s *memberStore) Admit(_ context.Context, params repo.ParticipantParams) (*
 	return &p, nil
 }
 
-func (s *memberStore) RevokeParticipant(_ context.Context, p repo.RevokeParticipantParams) error {
+func (s *memberStore) RevokeParticipant(_ context.Context, id string) error {
 	s.calls = append(s.calls, "revoke")
 	if s.revokeErr != nil {
 		return s.revokeErr
 	}
-	if p.Revision != s.revision {
-		return errors.New("changed revision")
+	if s.live == nil || id != s.live.ParticipantID {
+		return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "participant")
 	}
 	s.live, s.revision = nil, s.revision+1
-	if s.revoked != nil {
-		s.revoked(s)
-	}
 	return nil
 }
 

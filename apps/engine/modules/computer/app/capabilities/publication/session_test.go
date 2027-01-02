@@ -194,7 +194,10 @@ func TestHoldWithdrawalWaitsForTheEffectsGate(t *testing.T) {
 	cancel()
 	held, done := false, make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func() error { held = mutexHeld(&h.effects); return nil })
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
+			held = mutexHeld(&h.effects)
+			return ctx.Err()
+		})
 	}()
 	if bound, retry := <-h.timers.armed, <-h.timers.armed; bound != admissionLimit || retry != gateRetry {
 		t.Fatal(bound, retry)
@@ -214,11 +217,19 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	h.effects.Lock()
 	refused, done := errors.New("refused"), make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func() error { return refused })
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return refused
+		})
 	}()
 	<-h.timers.armed
 	<-h.timers.armed
 	h.timers.expireFirst()
+	if bound := <-h.timers.armed; bound != readbackBound {
+		t.Fatal("withdrawal bound", bound)
+	}
 	if err := <-done; !errors.Is(err, refused) || !mutexHeld(&h.effects) {
 		t.Fatal(err)
 	}

@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -42,56 +41,33 @@ func (s *Capability[A]) Settle(ctx context.Context, clientGone bool) error {
 	return nil
 }
 
-// revocationBound is the time a Settle gives the journal to read, revoke and
-// read back: the wait for the endpoint may have used up its caller's bound.
-const revocationBound = 3 * time.Second
-
 // abandon lets go of a slot whose Close did not come to its end, as Settle says.
 func (s *Capability[A]) abandon(ctx context.Context, slot *Slot[A]) error {
 	if err := slot.quiet(ctx); err != nil {
 		return err
 	}
-	return s.gate.HoldWithdrawal(ctx, func() error {
-		return s.reconcile(ctx, slot.participantID)
+	return s.gate.HoldWithdrawal(ctx, func(own context.Context) error {
+		return s.reconcile(own, slot.participantID)
 	})
 }
 
 // Keep publication out until the journal confirms the withdrawal.
 func (s *Capability[A]) reconcile(ctx context.Context, id string) error {
-	own, done := s.ofItsOwn(ctx, revocationBound)
-	defer done()
-	live, err := s.participates(own, id)
+	live, err := s.participates(ctx, id)
 	if err != nil {
 		return err
 	}
 	var revoked error
 	if live {
 		// The read back alone says how it went.
-		revoked = s.root.WithdrawConnector(own, id)
-		live, err = s.participates(own, id)
+		revoked = s.root.WithdrawConnector(ctx, id)
+		live, err = s.participates(ctx, id)
 	}
 	if err != nil || live {
 		return errors.Join(revoked, err, s.unavailable())
 	}
 	s.current = nil
 	return nil
-}
-
-// ofItsOwn is a context which the caller's end does not end, for the time given.
-func (s *Capability[A]) ofItsOwn(ctx context.Context, limit time.Duration) (context.Context, func()) {
-	own, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	expired, stop := s.timers.Timer(limit)
-	go func() {
-		select {
-		case <-expired:
-			cancel()
-		case <-own.Done():
-		}
-	}()
-	return own, func() {
-		stop()
-		cancel()
-	}
 }
 
 // participates reads whether the journal holds a live participant of that ID.

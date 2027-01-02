@@ -304,7 +304,7 @@ func TestComputerRenewalUnknownCommitNeverRetry(t *testing.T) {
 			case "lost-ack":
 				store.commitFailure = &access.CommitFailure{Unknown: true}
 			case "readback-mismatch":
-				store.afterUpdate = func() { store.revision++ }
+				store.afterUpdate = func() { store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Millisecond) }
 			}
 			if err := s.root.refreshCurrentApproval(ctx); err == nil {
 				t.Fatal("uncertain commit accepted")

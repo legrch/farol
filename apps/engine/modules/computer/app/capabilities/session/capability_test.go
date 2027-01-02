@@ -60,8 +60,8 @@ func (g *publicationGate) HoldPublication(run func() error) error {
 	return run()
 }
 
-func (g *publicationGate) HoldWithdrawal(_ context.Context, run func() error) error {
-	return g.HoldPublication(run)
+func (g *publicationGate) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
+	return g.HoldPublication(func() error { return run(context.WithoutCancel(ctx)) })
 }
 
 type parts struct{ name string }
@@ -115,15 +115,25 @@ func (t *transportDouble) PublishLaunch(context.Context, []byte) (string, string
 
 type ownerDouble struct {
 	calls      *calls
+	onRevoke   func(context.Context) error
 	releaseErr error
 	confirmErr error
 	stopErr    error
 }
 
-func (o *ownerDouble) Withdraw(context.Context) error { o.calls.add("owner withdraw"); return nil }
+func (o *ownerDouble) Withdraw(ctx context.Context) error {
+	o.calls.add("owner withdraw")
+	if o.onRevoke != nil {
+		return o.onRevoke(ctx)
+	}
+	return nil
+}
 
-func (o *ownerDouble) WithdrawOriginalStop(_ context.Context, parent string) error {
+func (o *ownerDouble) WithdrawOriginalStop(ctx context.Context, parent string) error {
 	o.calls.add("owner withdraw stop %s", parent)
+	if o.onRevoke != nil {
+		return o.onRevoke(ctx)
+	}
 	return o.stopErr
 }
 

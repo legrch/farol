@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -214,30 +215,19 @@ func TestSettleRevokesUnderABoundOfItsOwn(t *testing.T) {
 		return h, ctx
 	}
 
-	h, ctx := unfinished(t)
-	if err := h.service.Settle(ctx, false); err != nil || h.service.current != nil {
-		t.Fatal(err, h.calls.take())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h, ctx := unfinished(t)
+		busyGate(t, h).Unlock()
+		if err := h.service.Settle(ctx, false); err != nil || h.service.current != nil {
+			t.Fatal(err, h.calls.take())
+		}
 
-	h, ctx = unfinished(t)
-	h.root.hangs = true
-	before := len(h.ports.timers.Durations())
-	settled := make(chan error, 1)
-	go func() {
-		err := h.service.Settle(ctx, false)
-		settled <- err
-	}()
-	for deadline := time.Now().Add(5 * time.Second); !h.ports.timers.Fire(before, time.UnixMilli(1)); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the revocation has no bound")
+		h, ctx = unfinished(t)
+		busyGate(t, h).Unlock()
+		h.root.hangs = true
+		start := time.Now()
+		if err := h.service.Settle(ctx, false); err == nil || h.service.current == nil || time.Since(start) != 5*time.Second {
+			t.Fatal(err, time.Since(start))
 		}
-	}
-	select {
-	case err := <-settled:
-		if err == nil || h.service.current == nil || h.ports.timers.Durations()[before] != 3*time.Second {
-			t.Fatal(err, h.ports.timers.Durations())
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the bound did not end the revocation")
-	}
+	})
 }
