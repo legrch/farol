@@ -1,5 +1,4 @@
 import { isCompactShell } from "../../ipc/shell/geometry";
-import { parseNavigationShortcuts } from "../../ipc/shell/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
 import { ConnectionGuide } from "./ConnectionGuide";
 import { createRoot } from "react-dom/client";
@@ -7,7 +6,12 @@ import { Services } from "../shell/Services";
 import { WindowController } from "./controller";
 import { Shell } from "../shell/Shell";
 import type { PreloadApi } from "../contract/preload";
-import type { Appearance } from "../contract/snapshot";
+import {
+  keepAppearance,
+  keepShortcuts,
+  restoreAppearance,
+  restoreShortcuts,
+} from "./stored";
 // Only the fixed local shell document may enter the read-only guide mode.
 function isGuideDocument(url: URL): boolean {
   return (
@@ -47,49 +51,14 @@ function startGuide(): void {
 
 function startApplication(): void {
   const api = (window as unknown as { farol: PreloadApi }).farol;
+  const storage = () => localStorage;
   const controller = new WindowController(
     api,
-    (value) => {
-      try {
-        localStorage.setItem("farol.appearance.v1", JSON.stringify(value));
-      } catch {
-        /* Preference persistence does not grant authority. */
-      }
-    },
-    (value) => {
-      try {
-        localStorage.setItem(
-          "farol.navigation-shortcuts.v1",
-          JSON.stringify(value),
-        );
-      } catch {
-        /* Retain active preference. */
-      }
-    },
+    (value) => keepAppearance(storage, value),
+    (value) => keepShortcuts(storage, value),
     () => isCompactShell(window.innerWidth),
   );
-  try {
-    const stored: unknown = JSON.parse(
-      localStorage.getItem("farol.appearance.v1") ?? "null",
-    );
-    if (
-      stored &&
-      typeof stored === "object" &&
-      "theme" in stored &&
-      "accent" in stored &&
-      "font" in stored &&
-      ["light", "graphite", "system"].includes(String(stored.theme)) &&
-      ["iris", "cobalt", "amber"].includes(String(stored.accent)) &&
-      ["geist", "system"].includes(String(stored.font))
-    )
-      controller.appearance({
-        theme: stored.theme as Appearance["theme"],
-        accent: stored.accent as Appearance["accent"],
-        font: stored.font as Appearance["font"],
-      });
-  } catch {
-    /* Retain valid defaults. */
-  }
+  restoreAppearance(storage, (value) => controller.appearance(value));
   const host = document.getElementById("root");
   if (!host) throw new Error("RENDERER_ROOT_MISSING");
   const root = createRoot(host);
@@ -100,18 +69,11 @@ function startApplication(): void {
       </Services>
     </StrictMode>,
   );
-  void controller.start().then(async () => {
-    try {
-      const stored = parseNavigationShortcuts(
-        JSON.parse(
-          localStorage.getItem("farol.navigation-shortcuts.v1") ?? "null",
-        ),
-      );
-      if (stored) await controller.shortcuts(stored);
-    } catch {
-      /* Invalid preferences do not activate shortcuts. */
-    }
-  });
+  void controller
+    .start()
+    .then(() =>
+      restoreShortcuts(storage, (value) => controller.shortcuts(value)),
+    );
   window.addEventListener(
     "pagehide",
     () => {
