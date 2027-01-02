@@ -5,7 +5,9 @@ Start with the ZIP and `farol-release.json` from the
 Use the directory that holds both files. The tool requires the pinned Developer
 ID team, a notarized format 2 release and its signed package metadata. The feed
 URL and key come from the packaged `Info.plist`, as Sparkle reads them, and the
-build identity, manifest and release must name one build. The
+build identity, manifest and release must name one build. `make` refuses a
+package whose key or feed URL differs from the ones pinned in
+`tooling/signing-policy.mjs`, before it asks for the private key. The
 archive producer owns the Apple signature and ticket checks. The feed commands
 run offline with Node and the system Python 3 ZIP and plist readers.
 
@@ -25,9 +27,13 @@ and the output path pass. The corresponding public key is the base64 encoding of
 the 32 raw bytes configured when [building with Sparkle](sparkle.md), and it
 must match the one in the packaged app.
 
+Write the feed into the release directory. A signed release has four files:
+the ZIP, `farol-release.json`, `SHA256SUMS` and `appcast.xml`. Run
+`node tooling/verify-release-assets.mjs /absolute/release` after `make`.
+
 ```sh
-node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=keychain --out=/absolute/appcast.xml
-node tooling/appcast.mjs check --release=/absolute/release --appcast=/absolute/appcast.xml --public-key="$PUBLIC_ED_KEY"
+node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=keychain --out=/absolute/release/appcast.xml
+node tooling/appcast.mjs check --release=/absolute/release --appcast=/absolute/release/appcast.xml --public-key="$PUBLIC_ED_KEY"
 ```
 
 Use `--previous=none` only for the first feed. For every later release, supply

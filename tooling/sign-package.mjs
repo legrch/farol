@@ -19,6 +19,7 @@ import { verifiedSignature } from "./code-signature.mjs";
 import { holdFileLock } from "./file-lock.mjs";
 import { verifyGoCoreArtifact } from "./go-core-artifact.mjs";
 import { isDeclaredLauncher } from "./native-launcher.mjs";
+import { pinnedUpdates } from "./release-assets.mjs";
 import {
   SCRATCH,
   forgetSubmission,
@@ -104,7 +105,7 @@ async function exists(target) {
  * pins that signing makes unreadable. What it returns is the raw side of all
  * that follows: nothing reads the package a second time.
  */
-async function readUnsigned(directory, candidate, vendor, treeSha256) {
+async function readUnsigned(directory, candidate, vendor, treeSha256, updates) {
   const app = path.join(directory, "Farol.app");
   const artifact = await readJSON(path.join(directory, "artifact.json"));
   requireValue(
@@ -155,7 +156,16 @@ async function readUnsigned(directory, candidate, vendor, treeSha256) {
     "SIGNING_NATIVE_LAUNCHER_REQUIRED",
   );
   requireValue(manifest.updates, "SIGNING_UPDATES_REQUIRED");
+  // The check below holds Info.plist to these two values.
   await verifyUpdates(app, manifest, false, treeSha256);
+  requireValue(
+    manifest.updates.publicEdKey === updates.publicEdKey,
+    "SIGNING_UPDATES_KEY_MISMATCH",
+  );
+  requireValue(
+    manifest.updates.feedUrl === updates.feedUrl,
+    "SIGNING_UPDATES_FEED_MISMATCH",
+  );
   await verifyGoCoreArtifact(
     path.join(app, RESOURCES),
     manifest.core,
@@ -362,6 +372,7 @@ export async function signPackage(options) {
     identity,
     notaryProfile,
     team = SIGNING_TEAM_ID,
+    updates = pinnedUpdates(),
     run = toolRunner(),
   } = options;
   pinnedTeam(team);
@@ -378,6 +389,7 @@ export async function signPackage(options) {
     return await signAlone({
       ...options,
       team,
+      updates,
       run,
       profile: notaryProfile,
       vendor: options.vendor ?? (await VENDOR()),
@@ -451,6 +463,7 @@ async function signIn(options) {
     checkout,
     alone,
     treeSha256,
+    updates,
   } = options;
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
   const source = await readUnsigned(
@@ -458,6 +471,7 @@ async function signIn(options) {
     options.candidate,
     options.vendor,
     treeSha256,
+    updates,
   );
   const assertSource = async () =>
     assertExactSourceIdentity(await checkout(), source.artifact);

@@ -491,6 +491,30 @@ test("isolated installation orders checks, placement and launch without GUI scri
   });
 });
 
+test("a release that also lists and holds appcast.xml installs", () => {
+  isolatedInstall("with-feed", (result, root) => {
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Selected Farol 1\.2\.3/);
+    assert.match(result.stdout, /Installed and opened: Farol 1\.2\.3/);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), [
+      "Farol.app",
+    ]);
+  });
+});
+
+test("without the Command Line Tools the installer stops before Python", () => {
+  isolatedInstall("no-command-line-tools", (result, root, log) => {
+    assert.equal(result.status, 1);
+    assert.equal(
+      result.stderr.trim(),
+      'ERROR: This command needs Apple\'s Command Line Tools. Install them with "xcode-select --install", or download Farol by hand: https://github.com/legrch/farol/releases/latest',
+    );
+    assert.equal(result.stdout, "");
+    assert.equal(log, "");
+    assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
+  });
+});
+
 test("isolated failed signature leaves the slot empty", () => {
   isolatedInstall("bad-signature", (result, root, log) => {
     assert.notEqual(result.status, 0);
@@ -1165,6 +1189,7 @@ const fs = require('fs'), path = require('path');
 const root = process.env.FIXTURE_ROOT, cmd = path.basename(process.argv[1]), args = process.argv.slice(2);
 const log = x => fs.appendFileSync(path.join(root, 'log'), x + '\n');
 if (cmd === 'uname') { console.log(args[0] === '-s' ? 'Darwin' : 'arm64'); }
+else if (cmd === 'xcode-select') { process.exit(process.env.SCENARIO === 'no-command-line-tools' ? 1 : 0); }
 else if (cmd === 'curl') { if (process.env.REPLACING) log('download'); const dest = args[args.indexOf('--output')+1]; fs.copyFileSync(path.join(root, path.basename(dest)), dest); }
 else if (cmd === 'PlistBuddy') { const key = args[1]; if (key.endsWith(':CFBundleVersion')) { console.log('123'); process.exit(0); } console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
 else if (cmd === 'codesign' && args[0] === '-d' && args.at(-1) === path.join(root, 'Applications/Farol.app')) {
@@ -1279,6 +1304,7 @@ else process.exit(2);
     );
     for (const command of [
       "uname",
+      "xcode-select",
       "curl",
       "PlistBuddy",
       "codesign",
@@ -1322,7 +1348,14 @@ else process.exit(2);
 time = Clock()
 def confirm_launch(rows):`,
     );
-    for (const command of ["uname", "curl", "codesign", "ditto", "open"])
+    for (const command of [
+      "uname",
+      "xcode-select",
+      "curl",
+      "codesign",
+      "ditto",
+      "open",
+    ])
       copy = copy.replaceAll(
         `/usr/bin/${command}`,
         path.join(root, "bin", command),
@@ -1446,12 +1479,23 @@ if os.environ['SCENARIO'] == 'unclear':
         /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\n\}\nlaunch_failed)/,
         "$1os.kill(os.getpid(), 9)\n$2",
       );
+    if (scenario === "with-feed") {
+      // What a signed release lists and holds beside the three installed files.
+      const listed = release("1.2.3");
+      listed.assets.push({ name: "appcast.xml", state: "uploaded", size: 100 });
+      writeFileSync(path.join(root, "releases.json"), JSON.stringify([listed]));
+      writeFileSync(path.join(root, "appcast.xml"), "<rss/>");
+    }
     const copyPath = path.join(root, "isolated-installer.sh");
     writeFileSync(copyPath, copy);
     const before = replacement ? installedCopy(root) : null;
     const result = spawnSync(
       "/bin/sh",
-      [copyPath, ...(replacement ? ["--replace"] : []), "1.2.3"],
+      [
+        copyPath,
+        ...(replacement ? ["--replace"] : []),
+        scenario === "with-feed" ? "latest" : "1.2.3",
+      ],
       {
         encoding: "utf8",
         env: {

@@ -268,6 +268,7 @@ const stage = (signer, options = {}) =>
     notaryProfile: "farol-notary",
     treeSha256,
     team: TEAM,
+    updates: feed,
     vendor,
     candidate,
     checkout: async () => checkout,
@@ -1130,6 +1131,27 @@ describe("the unsigned package that is to be signed", () => {
     const signer = scriptedSigner();
     await refused(signer, code);
     expect(signer.count("notarytool", "submit")).toBe(0);
+  });
+});
+
+describe("the updates of a package that is to be signed", () => {
+  const other = Buffer.alloc(32, 2).toString("base64");
+  it.each([
+    ["SIGNING_UPDATES_KEY_MISMATCH", "the pinned ones", { updates: undefined }],
+    [
+      "SIGNING_UPDATES_KEY_MISMATCH",
+      "another key",
+      { updates: { ...feed, publicEdKey: other } },
+    ],
+    [
+      "SIGNING_UPDATES_FEED_MISMATCH",
+      "another feed",
+      { updates: { ...feed, feedUrl: feed.feedUrl + "x" } },
+    ],
+  ])("is refused before any signature: %s, %s", async (code, _, options) => {
+    const signer = scriptedSigner();
+    await refused(signer, code, options);
+    expect(signer.calls).toEqual([]);
   });
 });
 

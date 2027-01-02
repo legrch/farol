@@ -21,10 +21,13 @@ import {
 import { signArchive, signFeed, verifyFeed } from "./sparkle-signature.mjs";
 import {
   archiveName,
+  feedLimit,
+  feedName,
+  pinnedUpdates,
+  regular,
   releaseRepository,
   signedRelease,
-  regular,
-} from "./verify-release-assets.mjs";
+} from "./release-assets.mjs";
 
 function requireValue(ok, code) {
   if (!ok) throw new Error(code);
@@ -238,12 +241,12 @@ function validateVersion({ version, buildVersion }) {
   assertAboveLastUnsigned({ version, buildVersion });
 }
 
-function readRelease(directory) {
+function readRelease(directory, team) {
   const file = path.join(directory, "farol-release.json");
   regular(file, 16384);
   const release = JSON.parse(fs.readFileSync(file, "utf8"));
   requireValue(
-    release && signedRelease(release),
+    release && signedRelease(release, team),
     "APPCAST_SIGNED_RELEASE_REQUIRED",
   );
   validateVersion(release);
@@ -288,6 +291,19 @@ function requirePackageKey(release, key) {
   requireValue(
     raw.toString("base64") === release.publicEdKey,
     "APPCAST_PACKAGE_KEY_MISMATCH",
+  );
+}
+
+// Installed copies ask one address and take one key, and no later feed can
+// reach a copy that was released with others.
+function requirePinnedUpdates(release, updates) {
+  requireValue(
+    release.publicEdKey === updates.publicEdKey,
+    "APPCAST_PACKAGE_KEY_MISMATCH",
+  );
+  requireValue(
+    release.feedUrl === updates.feedUrl,
+    "APPCAST_PACKAGE_FEED_MISMATCH",
   );
 }
 
@@ -374,13 +390,31 @@ function check(text, release, key) {
 
 function feedFile(file) {
   const info = fs.lstatSync(file);
-  requireValue(info.isFile() && info.size <= 16384, "APPCAST_FILE_INVALID");
+  requireValue(info.isFile() && info.size <= feedLimit, "APPCAST_FILE_INVALID");
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
     fs.readFileSync(file),
   );
 }
 
-export function appcast([command, ...args]) {
+/** The check of a signed release directory: its feed, against its package and
+ * the pinned updates. */
+export function verifyReleaseFeed(
+  directory,
+  { team, updates = pinnedUpdates() },
+) {
+  const release = readRelease(directory, team);
+  requirePinnedUpdates(release, updates);
+  check(
+    feedFile(path.join(directory, feedName)),
+    release,
+    publicKey(updates.publicEdKey),
+  );
+}
+
+export function appcast(
+  [command, ...args],
+  { updates = pinnedUpdates() } = {},
+) {
   const names =
     command === "make"
       ? ["release", "previous", "key", "out"]
@@ -408,6 +442,7 @@ export function appcast([command, ...args]) {
     );
     release = readRelease(values.release);
     const packaged = publicKey(release.publicEdKey);
+    requirePinnedUpdates(release, updates);
     if (values.previous !== "none") {
       const previous = readFeed(feedFile(values.previous), packaged);
       try {

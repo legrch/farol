@@ -1,5 +1,3 @@
-import { assertAboveLastUnsigned, SIGNING_TEAM_ID } from "./signing-policy.mjs";
-import { productName } from "./harness-identity.ts";
 // Check only the public handoff. The existing archive producer owns package
 // authentication, extraction and physical identity verification.
 import { createHash } from "node:crypto";
@@ -7,39 +5,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-
-export function regular(file, maximum) {
-  const info = fs.lstatSync(file);
-  if (
-    !info.isFile() ||
-    info.nlink !== 1 ||
-    info.size <= 0 ||
-    info.size > maximum
-  )
-    throw Error("RELEASE_ASSET_FILE_INVALID");
-  return info;
-}
-
-export const releaseRepository = "legrch/farol";
-
-export function archiveName(version) {
-  return `${productName}-${version}-darwin-arm64.zip`;
-}
-
-export function signedRelease(manifest, team = SIGNING_TEAM_ID) {
-  return (
-    manifest.schema === "farol.github-release/2" &&
-    manifest.signing === "developer-id" &&
-    manifest.notarized === true &&
-    typeof team === "string" &&
-    /^[A-Z0-9]{10}$/u.test(team) &&
-    manifest.teamId === team
-  );
-}
+import { verifyReleaseFeed } from "./appcast.mjs";
+import {
+  archiveName,
+  feedName,
+  pinnedUpdates,
+  regular,
+  releaseAssets,
+  releaseRepository,
+  signedRelease,
+} from "./release-assets.mjs";
+import { assertAboveLastUnsigned, SIGNING_TEAM_ID } from "./signing-policy.mjs";
 
 export async function verifyReleaseAssets(
   directory,
-  { version, head, team = SIGNING_TEAM_ID },
+  { version, head, team = SIGNING_TEAM_ID, updates = pinnedUpdates() },
 ) {
   const manifestPath = path.join(directory, "farol-release.json");
   regular(manifestPath, 16384);
@@ -70,11 +50,12 @@ export async function verifyReleaseAssets(
     .readdirSync(directory)
     .filter((name) => name !== "private")
     .sort();
-  if (
-    JSON.stringify(entries) !==
-    JSON.stringify([archive, "SHA256SUMS", "farol-release.json"].sort())
-  )
+  if (signed && !entries.includes(feedName))
+    throw Error("RELEASE_FEED_REQUIRED");
+  const assets = releaseAssets(version, signed);
+  if (JSON.stringify(entries) !== JSON.stringify([...assets.keys()].sort()))
     throw Error("RELEASE_ASSET_SET_INVALID");
+  if (signed) regular(path.join(directory, feedName), assets.get(feedName));
   regular(path.join(directory, "SHA256SUMS"), 1024);
   const sums = fs.readFileSync(path.join(directory, "SHA256SUMS"), "utf8");
   if (sums !== `${manifest.archiveSha256}  ${archive}\n`)
@@ -88,7 +69,9 @@ export async function verifyReleaseAssets(
     hash.update(chunk);
   if (hash.digest("hex") !== manifest.archiveSha256)
     throw Error("RELEASE_ARCHIVE_DIGEST_INVALID");
-  return [archive, "farol-release.json", "SHA256SUMS"];
+  // Last: it reads the package in the archive whose digest now holds.
+  if (signed) verifyReleaseFeed(directory, { team, updates });
+  return [...assets.keys()];
 }
 
 if (

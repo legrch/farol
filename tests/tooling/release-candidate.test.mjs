@@ -3,7 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { appcast } from "../../tooling/appcast.mjs";
 import { productName } from "../../tooling/harness-identity.ts";
+import {
+  SIGNING_TEAM_ID,
+  UPDATE_FEED_URL,
+  UPDATE_PUBLIC_ED25519,
+} from "../../tooling/signing-policy.mjs";
+import { writeSignedRelease } from "../support/signed-release.mjs";
 import {
   candidateIdentity,
   validateCandidate,
@@ -13,7 +20,24 @@ import {
   githubApi,
 } from "../../tooling/release-candidate.mjs";
 
+// The pinned update key is the product's: a test signs with a key of its own.
+const updateKey = await vi.hoisted(async () => {
+  const { generateKeyPairSync } = await import("node:crypto");
+  return generateKeyPairSync("ed25519");
+});
+vi.mock("../../tooling/signing-policy.mjs", async (importOriginal) => ({
+  ...(await importOriginal()),
+  UPDATE_PUBLIC_ED25519: Buffer.from(
+    updateKey.publicKey.export({ format: "jwk" }).x,
+    "base64url",
+  ).toString("base64"),
+}));
+
 const head = "a".repeat(40);
+const stable = {
+  version: "1.0.0",
+  farolRelease: { updateChannel: "github-stable", buildVersion: "100" },
+};
 const version = "0.2.8-owner.beta.10";
 const document = {
   version,
@@ -27,7 +51,48 @@ afterEach(() => {
 });
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const shellRecord = (id) => JSON.stringify({ id });
-function fixture(selectedDocument = document) {
+// The four files of a signed stable release, with a feed that the tool made.
+function signedFiles(root) {
+  const directory = path.join(root, "release");
+  fs.mkdirSync(directory);
+  const updates = {
+    publicEdKey: UPDATE_PUBLIC_ED25519,
+    feedUrl: UPDATE_FEED_URL,
+  };
+  const manifest = writeSignedRelease(directory, {
+    ...updates,
+    version: stable.version,
+    buildVersion: stable.farolRelease.buildVersion,
+    teamId: SIGNING_TEAM_ID,
+    sourceCommit: head,
+  });
+  fs.writeFileSync(
+    path.join(directory, "SHA256SUMS"),
+    `${manifest.archiveSha256}  ${manifest.archiveName}\n`,
+  );
+  const key = path.join(root, "update.pem");
+  fs.writeFileSync(
+    key,
+    updateKey.privateKey.export({ format: "pem", type: "pkcs8" }),
+    { mode: 0o600 },
+  );
+  appcast([
+    "make",
+    "--release=" + directory,
+    "--previous=none",
+    "--key=" + key,
+    "--out=" + path.join(directory, "appcast.xml"),
+  ]);
+  return new Map(
+    [
+      manifest.archiveName,
+      "SHA256SUMS",
+      "farol-release.json",
+      "appcast.xml",
+    ].map((name) => [name, fs.readFileSync(path.join(directory, name))]),
+  );
+}
+function fixture(selectedDocument = document, { signed = false } = {}) {
   const { version } = selectedDocument;
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "farol-candidate-")),
@@ -38,7 +103,7 @@ function fixture(selectedDocument = document) {
   // verifier. These are not native, hosted Actions or qualification evidence.
   const bytes = Buffer.from("synthetic archive");
   const archiveName = `${productName}-${version}-darwin-arm64.zip`;
-  const files = new Map([
+  const unsigned = new Map([
     [archiveName, bytes],
     ["SHA256SUMS", Buffer.from(`${hash(bytes)}  ${archiveName}\n`)],
     [
@@ -61,6 +126,7 @@ function fixture(selectedDocument = document) {
       ),
     ],
   ]);
+  const files = signed ? signedFiles(root) : unsigned;
   const repo = { id: 10, full_name: "legrch/farol" };
   const run = {
     id: 100,
@@ -212,6 +278,101 @@ function fixture(selectedDocument = document) {
     fetchImpl,
   };
 }
+
+describe("the update feed of a draft", () => {
+  const feed = (fields = {}) => ({
+    id: 203,
+    name: "appcast.xml",
+    size: 100,
+    state: "uploaded",
+    ...fields,
+  });
+  it("publishes a signed stable release with its four assets", async () => {
+    const f = fixture(stable, { signed: true });
+    await publishCandidate(f.options);
+    expect(f.requests).toHaveLength(4);
+    expect(fs.readFileSync(path.join(f.directory, "appcast.xml"))).toEqual(
+      f.files.get("appcast.xml"),
+    );
+    expect(f.effects).toEqual([
+      {
+        endpoint: `${f.base}/releases/300`,
+        method: "PATCH",
+        body: { draft: false, prerelease: false, make_latest: "true" },
+      },
+    ]);
+  });
+  it("refuses a signed release whose draft has no feed", async () => {
+    const f = fixture(stable, { signed: true });
+    f.assets.pop();
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      "RELEASE_FEED_REQUIRED",
+    );
+    expect(f.effects).toEqual([]);
+  });
+  it("refuses a feed beside an unsigned release", async () => {
+    const f = fixture(stable);
+    const bytes = Buffer.from("<rss/>");
+    f.files.set("appcast.xml", bytes);
+    f.assets.push(feed({ size: bytes.length }));
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      "RELEASE_ASSET_SET_INVALID",
+    );
+    expect(f.effects).toEqual([]);
+  });
+  it.each([
+    ["a feed in a prerelease", document, feed(), "ASSET_SET_INVALID"],
+    [
+      "another fourth file",
+      stable,
+      feed({ name: "feed.xml" }),
+      "ASSET_SET_INVALID",
+    ],
+    [
+      "a feed over its limit",
+      stable,
+      feed({ size: 16385 }),
+      "ASSET_IDENTITY_INVALID",
+    ],
+  ])("refuses %s before a download", async (_, selected, extra, code) => {
+    const f = fixture(selected);
+    f.assets.push(extra);
+    await expect(publishCandidate(f.options)).rejects.toThrow(code);
+    expect(f.requests).toEqual([]);
+    expect(f.effects).toEqual([]);
+  });
+  it("refuses three assets in which the feed replaces a required file", async () => {
+    const f = fixture(stable);
+    f.assets.splice(2, 1, feed());
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      "ASSET_SET_INVALID",
+    );
+    expect(f.requests).toEqual([]);
+  });
+  it("refuses a feed that changed after the download", async () => {
+    const f = fixture(stable, { signed: true });
+    const { download } = f.options;
+    f.options.download = async (...args) => {
+      await download(...args);
+      f.assets.find((asset) => asset.name === "appcast.xml").id = 999;
+    };
+    await expect(publishCandidate(f.options)).rejects.toThrow("DRAFT_CHANGED");
+    expect(f.effects).toEqual([]);
+  });
+  it("treats a published answer without the feed as unknown", async () => {
+    const f = fixture(stable, { signed: true });
+    const { api } = f.options;
+    f.options.api = async (endpoint, options) => {
+      const answer = await api(endpoint, options);
+      return options?.body
+        ? { ...answer, assets: answer.assets.slice(0, 3) }
+        : answer;
+    };
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      "PUBLICATION_RESPONSE_UNKNOWN",
+    );
+  });
+});
 
 describe("private qualified draft publication (mocked HTTP only)", () => {
   it("downloads only pinned IDs and PATCHes the same draft once after all checks", async () => {

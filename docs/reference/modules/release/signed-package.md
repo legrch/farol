@@ -200,7 +200,7 @@ release until the guest can be told a team and a notarization **[part 2]**.
 | --------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `tooling/verify-package-content.mjs`                            | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents | `PACKAGE_SIGNING_IDENTITY_INVALID` |
 | `tooling/prepare-release-archive.py` `read_artifact`, `prepare` | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                 | `RELEASE_IDENTITY_INVALID`         |
-| `tooling/verify-release-assets.mjs`                             | `signing: unsigned`                                             | format 2 with the pinned team                                                                             | `RELEASE_ASSET_IDENTITY_INVALID`   |
+| `tooling/verify-release-assets.mjs`                             | `signing: unsigned`                                             | format 2 with the pinned team, the four files, the signed feed, the pinned update key and feed URL        | `RELEASE_ASSET_IDENTITY_INVALID`   |
 | `tooling/vm_app_service.py` `farol_release_policy`              | exact script launcher, explicitly unsigned app                  | refused **[part 2]**                                                                                      | `APP_PAYLOAD_INCOMPATIBLE`         |
 | `scripts/install-release.sh`                                    | backend and Electron valid, app unsigned                        | policy check with the team in the script, notarization asked from Apple, on the download and on the copy  | stops, `/Applications` untouched   |
 
@@ -230,7 +230,8 @@ and the profiling prompt are disabled. A failed signed feed expires immediately.
 The patched framework itself demands an install request and an atomic replacement.
 
 The unsigned build manifest stores the feed, key, pins and file inventory under
-`updates`. Signing checks those bytes before invoking Apple tools. It keeps
+`updates`. Signing checks those bytes before invoking Apple tools, and refuses a
+key or feed URL other than the ones pinned in `tooling/signing-policy.mjs`. It keeps
 `rawUpdates` for recovering the input manifest and rewrites `updates` with the
 signed programs and seals before signing the outer app. Both copies checked by
 the installer have to meet the same three Sparkle requirements. The VM guest
@@ -284,7 +285,10 @@ only that one: ad hoc, linker-signed, no team, no sealed resources.
    only the owner approves;
 3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`;
 4. delete the temporary keychain, also after a failure;
-5. `prepare-release-archive.py` and `verify-release-assets.mjs` for format 2.
+5. `prepare-release-archive.py`, then `appcast.mjs make` with
+   `--out=<release directory>/appcast.xml`, then `verify-release-assets.mjs`.
+   A signed release has four assets: the ZIP, `farol-release.json`,
+   `SHA256SUMS` and `appcast.xml`.
 
 A lost or pending notary answer ends the job. No job makes a new submission until the
 owner has looked up the first one.

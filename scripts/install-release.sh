@@ -340,6 +340,8 @@ fi
 version=$1
 [ "$(/usr/bin/uname -s)" = Darwin ] || fail 'macOS is required'
 [ "$(/usr/bin/uname -m)" = arm64 ] || fail 'Apple silicon is required'
+# Without the Command Line Tools, /usr/bin/python3 only opens an install dialog.
+/usr/bin/xcode-select -p >/dev/null 2>&1 || fail "This command needs Apple's Command Line Tools. Install them with \"xcode-select --install\", or download Farol by hand: https://github.com/legrch/farol/releases/latest"
 installed=/Applications/Farol.app
 if [ -e "$installed" ] || [ -L "$installed" ]; then
   [ "$replace" = yes ] || fail 'Farol is already installed. To replace it, quit Farol and run this command with --replace before the version; your data stays.'

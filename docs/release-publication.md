@@ -119,14 +119,39 @@ The preparation gates are:
    and its original terminal is awaited. No temporary capture file can grow
    without a bound.
 6. Recheck the source, candidate and archive identities before making the three
-   public assets available at the output root. Derive release identity from the
+   files of the producer available at the output root. Derive release identity from the
    physical verifier result, not only from candidate claims.
 
-Exactly these three output-root files are intended for deliberate publication:
+The producer writes these three files at the output root:
 
 - `Farol-<version>-darwin-arm64.zip`
 - `farol-release.json`
 - `SHA256SUMS`
+
+An unsigned release has exactly these three. A signed release has one more,
+`appcast.xml`, the [update feed](development/appcast.md) that installed copies
+read at `releases/latest/download/appcast.xml`. Only these files are intended
+for deliberate publication.
+
+For a signed release, go on in this order:
+
+1. Run `prepare-release-archive.py` as above.
+2. Make the feed in the same directory.
+
+   ```sh
+   node tooling/appcast.mjs make --release=<release directory> \
+     --previous=<previous appcast.xml, or none> --key=keychain \
+     --out=<release directory>/appcast.xml
+   ```
+
+3. Check the four files.
+
+   ```sh
+   node tooling/verify-release-assets.mjs <release directory>
+   ```
+
+The check refuses a signed release without the feed with
+`RELEASE_FEED_REQUIRED`, and it refuses a feed beside an unsigned release.
 
 The manifest uses `farol.github-release/1` for unsigned packages and
 `farol.github-release/2` for signed, notarized packages with a verified `teamId`.
@@ -141,7 +166,7 @@ Keep the entire output directory private. `<output>/private/` contains the
 restored app, original artifact with its local path,
 source-before/source-after observations, source verifier output, core projection,
 and extraction/physical verification records. Uploading the directory recursively
-would disclose private evidence: select only the three named public files after
+would disclose private evidence: select only the named public files after
 Lead's acceptance and explicit publication decision. CLI stdout/stderr are also
 private diagnostic output, not release assets.
 
@@ -170,7 +195,7 @@ publication contract.
 
 The hosted build is source/package evidence. A `v*` push or an explicit
 `workflow_dispatch` with `action: prepare` runs the same full `task ci`, clean
-`task package`, offline three-asset preparation and `verifyReleaseAssets` gates.
+`task package`, offline asset preparation and `verifyReleaseAssets` gates.
 The exact version and channel come from `package.json`: ordinary semantic
 versions select `github-stable`; `-owner.beta.N` versions select
 `github-owner-beta`. The private draft and final publication must have the
@@ -197,8 +222,8 @@ These are operator instructions for Root/Lead after the actual owner gates.
 This source change performs no staging, tag push, dispatch or publication.
 
 1. Freeze the exact clean accepted-main source/version. Build locally with
-   `task package`, prepare the three assets using the offline producer above,
-   and qualify those exact local bytes through CP1/CP2, native/package,
+   `task package`, prepare the assets using the offline producer above (for a
+   signed release, then make and check the feed), and qualify those exact local bytes through CP1/CP2, native/package,
    installed/live and owner gates. Retain all private receipts separately.
    Source review or a manifest digest alone cannot close these gates.
 2. After those gates and the actual owner decision, create and push the exact
@@ -207,11 +232,11 @@ This source change performs no staging, tag push, dispatch or publication.
    actual tag-triggered workflow run through successful full CI/package
    completion (`build: success`, `publish: skipped`); a prepare dispatch is not a
    substitute. Retain its exact run ID and current attempt.
-3. Stage **only** the three qualified local files with the normal operator
+3. Stage **only** the qualified local files with the normal operator
    command below. First reconcile any existing release/draft; there is no
    overwrite, clobber, asset replacement or public-upload fallback. The draft
    must stay unpublished with the version's matching prerelease flag. Preserve its immutable release ID and
-   the three uploaded asset IDs, names and sizes. Never include `private/` or
+   the uploaded asset IDs, names and sizes. Never include `private/` or
    recursively upload the output directory.
 
    This example is for an owner-beta candidate. For an ordinary stable version,
@@ -227,6 +252,10 @@ This source change performs no staging, tag push, dispatch or publication.
      "<qualified-output>/farol-release.json" \
      "<qualified-output>/SHA256SUMS"
    ```
+
+   A signed release is a stable one. Use a title and notes that say so, omit
+   `--prerelease`, and name `"<qualified-output>/appcast.xml"` as the fourth
+   file.
 
 4. Hash the unmodified qualified local `farol-release.json` with SHA256. After
    the tag build succeeds and the staged draft identities are verified, select
@@ -252,8 +281,10 @@ refuse. Incomplete job or release listings fail closed.
 The exact remote tag must already be annotated, name this version and point
 directly to this source commit. The supplied release ID must identify the
 unpublished private draft for that tag with the matching `prerelease` flag,
-`published_at: null` and exactly three uploaded assets with unique immutable
-IDs, expected names and bounded sizes. The separate asset listing must agree.
+`published_at: null` and three or four uploaded assets with unique immutable
+IDs, expected names and bounded sizes. The fourth can only be the `appcast.xml`
+of a stable release. After the download, the manifest says which set is right:
+four files for a signed release, three for an unsigned one. The separate asset listing must agree.
 An existing public release, another same-tag draft, extra/private file, missing
 asset or tag mismatch refuses. Authenticated release listing must contain fewer
 than 100 entries; larger listings require Lead reconciliation rather than an
@@ -266,7 +297,7 @@ URLs with credentials, explicit ports or fragments refuse. Authorization is
 never forwarded to the redirected host. Each asset has a 120-second deadline,
 byte reads are bounded to metadata size plus one sentinel byte, and output can
 never exceed that size or the contract maximum (ZIP 2 GiB, manifest 16 KiB,
-checksums 1 KiB). A new physical directory and exclusive no-follow ordinary
+checksums 1 KiB, feed 16 KiB). A new physical directory and exclusive no-follow ordinary
 files prevent reuse or overwrite. Partial output remains private failed output.
 
 It then binds the supplied manifest SHA256 and calls the existing
