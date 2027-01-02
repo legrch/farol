@@ -8,7 +8,7 @@ import (
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	holdclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/hold"
 )
 
 // world is the desktop as a hold asks it, beside the real slot.
@@ -25,7 +25,7 @@ func open(t *testing.T) (*Service, *world) {
 	return New(Deps{
 		Desktop: w,
 		Slot:    slotcap.New(&sync.Mutex{}),
-		Timers:  connectorclient.Holds{},
+		Timers:  holdclient.Client{},
 		IDs:     freshIDs(func() string { ids++; return fmt.Sprintf("id-%d", ids) }),
 	}), w
 }

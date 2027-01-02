@@ -20,7 +20,7 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	holdclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/hold"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -261,7 +261,7 @@ func holds(targetSlot *slotcap.Capability) (reservations, *reservationcap.Capabi
 	return authoritysvc.New(authoritysvc.Deps{
 		Desktop: still{},
 		Slot:    targetSlot,
-		Timers:  connectorclient.Holds{},
+		Timers:  holdclient.Client{},
 		IDs:     freshIDs(func() string { ids++; return "hold-" + strconv.Itoa(ids) }),
 	}), held
 }

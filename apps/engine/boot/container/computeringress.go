@@ -23,7 +23,7 @@ import (
 	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -149,7 +149,7 @@ func ComputerPublication(held accessrepo.Root) (root *publicationcap.Capability,
 		State:      held.State,
 		Claims:     builder,
 		Store:      heldStore(held),
-		Codec:      connectorclient.Digest{},
+		Codec:      digestclient.Client{},
 		Identity:   held,
 		Clock:      held,
 		Timers:     systemclock.System{},

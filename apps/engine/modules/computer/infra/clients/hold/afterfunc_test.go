@@ -1,4 +1,4 @@
-package connector
+package hold
 
 import (
 	"context"
@@ -11,7 +11,7 @@ func TestTheConnectionReleasesOnlyTheHoldStillNamed(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	released := make(chan struct{})
-	timers := Holds{}
+	timers := Client{}
 	stop := timers.AfterFunc(ctx, clientport.AfterFuncParams{Release: func() { t.Error("released a forgotten hold") }})
 	if !stop() {
 		t.Fatal("lost the hold before cancellation")

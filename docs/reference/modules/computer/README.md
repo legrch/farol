@@ -112,9 +112,9 @@ One-shot commands over a profile (recovery, slot and helper commands) still name
 it with `--profile`, `--profile-root`, `--profile-device` and `--profile-inode`.
 
 The application names what a digest or a size means and its adapter encodes the
-bytes: `infra/clients/connector` digests the receipts a slot discloses and the
+bytes: `infra/clients/digest` digests the receipts a slot discloses and the
 receipt of a close, `infra/clients/filesystem` binds a read diagnostic and measures a
-mutation request. `infra/clients/connector` also measures the audit details of a command,
+mutation request. `infra/clients/audit` measures the audit details of a command,
 which `domain/output` holds against its entry limit.
 
 `inbound/peers/publication` is the one value per root through which a neighbor

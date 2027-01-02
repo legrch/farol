@@ -1,4 +1,4 @@
-package connector
+package digest
 
 import (
 	"testing"
@@ -56,14 +56,14 @@ func TestApprovalDigestIsByteStable(t *testing.T) {
 			"e16fef91e7901d0b6b783c7a921366b869aa86966caacf0d418d2747c068e1ca"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := Digest{}.ApprovalDigest(tc.approval)
+			got, err := Client{}.ApprovalDigest(tc.approval)
 			if err != nil || got != tc.digest {
 				t.Fatal(got, err)
 			}
 		})
 	}
 	// The one value the encoding refuses reports its error and no digest.
-	if got, err := (Digest{}).ApprovalDigest(authority.Approval{ExpiresAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}); err == nil || got != "" {
+	if got, err := (Client{}).ApprovalDigest(authority.Approval{ExpiresAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}); err == nil || got != "" {
 		t.Fatal(got, err)
 	}
 }

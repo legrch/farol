@@ -1,16 +1,16 @@
-package connector
+package digest
 
 import (
 	"encoding/json"
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	digestdomain "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 func TestDigestRefusesARecordThatJSONCannotEncode(t *testing.T) {
 	got, err := digested("record")
-	if err != nil || got != digest.Of([]byte(`"record"`)) {
+	if err != nil || got != digestdomain.Of([]byte(`"record"`)) {
 		t.Fatal(got, err)
 	}
 	var unsupported *json.UnsupportedTypeError

@@ -1,4 +1,4 @@
-package connector
+package digest
 
 import (
 	"crypto/sha256"
@@ -51,13 +51,13 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 			if got := text(t, closeOf(tc.receipt)); got != want {
 				t.Fatal(got, want)
 			}
-			if got, err := (Digest{}).CloseDigest(tc.receipt); err != nil || got != sumOf(want) {
+			if got, err := (Client{}).CloseDigest(tc.receipt); err != nil || got != sumOf(want) {
 				t.Fatal(got, err)
 			}
 		}
 	}
 	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
-	got, err := (Digest{}).CloseDigest(connector.CloseReceipt{
+	got, err := (Client{}).CloseDigest(connector.CloseReceipt{
 		Recovery: settled,
 		Binding: identity.Binding{
 			BuildID:             "build",

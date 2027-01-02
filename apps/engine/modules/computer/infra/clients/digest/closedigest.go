@@ -1,4 +1,4 @@
-package connector
+package digest
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
@@ -10,7 +10,7 @@ type closeRecord struct {
 
 // CloseDigest digests the receipt of one close: a receipt is of a close that
 // was made.
-func (Digest) CloseDigest(r connector.CloseReceipt) (string, error) {
+func (Client) CloseDigest(r connector.CloseReceipt) (string, error) {
 	return digested(closeOf(r))
 }
 

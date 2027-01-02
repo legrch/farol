@@ -1,10 +1,12 @@
-package connector
+// Package audit writes the details that the audit log keeps of a process, and
+// measures them.
+package audit
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
-// AuditCodec owns the encoded form of the audit details a process keeps;
-// the application bounds one audit entry by its length.
-type AuditCodec struct{}
+// Codec owns the encoded form of the details of a process. The application
+// bounds one entry of the log by its length.
+type Codec struct{}
 
 type auditExcerpt struct {
 	State  string `json:"state"`

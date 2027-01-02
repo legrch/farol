@@ -35,7 +35,8 @@ import (
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/host"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/tunnel"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
+	holdclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/hold"
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	computercontinuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -105,7 +106,7 @@ func (a *authorityArea) compose() {
 		Publication:   r.computer().ingress.root,
 		LifecycleRoot: lifecyclerepo.Root(a.directory),
 		IDs:           profilerepo.Repo{},
-		Digests:       connectorclient.Digest{},
+		Digests:       digestclient.Client{},
 		Deadlines:     systemclock.System{},
 		Closes:        new(sync.Mutex),
 		State:         new(sync.Mutex),
@@ -142,7 +143,7 @@ func (a *authorityArea) compose() {
 		IDs:         profilerepo.Repo{},
 	}))
 	a.holds = authoritysvc.New(complete(authoritysvc.Deps{
-		Timers:  connectorclient.Holds{},
+		Timers:  holdclient.Client{},
 		Desktop: a.facts,
 		Slot:    a.slot,
 		IDs:     profilerepo.Repo{},

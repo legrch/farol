@@ -29,7 +29,9 @@ import (
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	auditclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/audit"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	observationclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/observation"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
@@ -181,7 +183,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Clock:        c,
 		Claim:        c.claims,
 		Edits:        c.edits,
-		Gate:         connectorclient.Guards{},
+		Gate:         lockclient.Client{},
 		Sessions:     c,
 		Deadlines:    systemclock.System{},
 	}))
@@ -232,8 +234,8 @@ func (c *ConnectorParts) Commands() *commandcap.Capability {
 			Clock:    c,
 			Timers:   systemclock.System{},
 			Lifetime: c.Backend(),
-			Filter:   connectorclient.Audit(c.AuditFilter),
-			Codec:    connectorclient.AuditCodec{},
+			Filter:   auditclient.Mask(c.AuditFilter),
+			Codec:    auditclient.Codec{},
 			Slots:    c.auditSlots,
 		}))
 	})
@@ -255,12 +257,12 @@ func (c *ConnectorParts) Writes() *mutationsvc.Service {
 func (c *Connector) Runs() *processsvc.Service {
 	return processsvc.New(complete(processsvc.Deps{
 		Commands: c.Commands(),
-		Engine: processcap.New(complete(processcap.Deps{Gate: connectorclient.Locks{},
+		Engine: processcap.New(complete(processcap.Deps{Gate: lockclient.Client{},
 			Clock: c})),
 		Identity: c.identify,
 		Claim:    c.claims,
 		Observe:  c.Observe,
-		Filter:   connectorclient.Audit(c.AuditFilter),
+		Filter:   auditclient.Mask(c.AuditFilter),
 		Timers:   systemclock.System{},
 		Slots:    c.auditSlots,
 	}))

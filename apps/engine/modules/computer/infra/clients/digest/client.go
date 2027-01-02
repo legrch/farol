@@ -1,21 +1,23 @@
-package connector
+// Package digest makes the digests of the connector's records and publications.
+package digest
 
 import (
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	digestdomain "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Digest makes the digests of the connector's evidence and of a published
-// approval. The desktop and a stored journal compare them across versions, so the records below are frozen
-// here, apart from the generated wire: the same members, in the same order.
-type Digest struct{}
+// Client makes the digests of the connector's evidence and of a published
+// approval. The desktop and a stored journal compare them across versions, so
+// the records below are frozen here, apart from the generated wire: the same
+// members, in the same order.
+type Client struct{}
 
 var (
-	_ capabilityport.CloseDigester = Digest{}
-	_ clientport.PublicationCodec  = Digest{}
+	_ capabilityport.CloseDigester = Client{}
+	_ clientport.PublicationCodec  = Client{}
 )
 
 type bindingRecord struct {
@@ -32,5 +34,5 @@ func digested(record any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return digest.Of(raw), nil
+	return digestdomain.Of(raw), nil
 }
