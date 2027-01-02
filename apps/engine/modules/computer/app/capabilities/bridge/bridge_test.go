@@ -233,7 +233,8 @@ func started(t *testing.T) (*Capability, *starting) {
 	p := &starting{now: time.Unix(1900000000, 0)}
 	lifetime, cancel := context.WithCancel(context.Background())
 	var now clock.Clock = p
-	service, err := session.New(session.Deps[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	service, err := session.New(session.Deps[struct{}]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: now, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
 		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {

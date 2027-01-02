@@ -103,7 +103,8 @@ func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, conn
 	d.Sessions = func() *session.Capability[*Parts[methods]] { return sessions }
 	c, o := New(d), &opening{}
 	var err error
-	sessions, err = session.New(session.Deps[*Parts[methods]]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	sessions, err = session.New(session.Deps[*Parts[methods]]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: testClock{}, Timers: &fake.Timers{}, Root: rooted{c, o}, Unavailable: func() error { return context.Canceled },
 		Settings: o, Gate: o, Home: o, IDs: o, Codec: o, Parts: o, Journal: c, Observer: o})
 	if err != nil {

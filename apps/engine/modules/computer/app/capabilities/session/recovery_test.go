@@ -19,6 +19,35 @@ func (h *harness) recoveryOrigin() client.ConnectorRecoveryOrigin {
 	return h.service.closed.recovery()
 }
 
+func TestRecoveryReservationBelongsToTheSessionClient(t *testing.T) {
+	original := newHarness(t)
+	local := newHarnessWith(t, localSession)
+	local.ports.ledger = original.ports.ledger
+	origin := original.recoveryOrigin()
+	local.closeForRecovery()
+	ctx := t.Context()
+	if err := original.service.reserveRecovery(ctx, origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("another client used the reservation", err)
+	}
+	if _, err := local.openWith(local.recoveryCommand()); !errors.Is(err, errUnavailable) {
+		t.Fatal("another client opened over the reservation", err)
+	}
+	if err := original.service.recheckRecovery(ctx, origin); err != nil {
+		t.Fatal("the original reservation was lost", err)
+	}
+	original.ports.ledger.ReleaseRecovery(identity.ChatGPT)
+	local.closeForRecovery()
+	if _, err := local.openWith(local.recoveryCommand()); err != nil {
+		t.Fatal(err)
+	}
+	if original.ports.ledger.reserved != "" {
+		t.Fatal("the local session left its reservation behind")
+	}
+}
+
 // A recovery's steps read the consent under its hold and only then ask the
 // ledger. None of them takes the publication gate.
 func TestRecoveryStepsReadConsentBeforeTheLedger(t *testing.T) {

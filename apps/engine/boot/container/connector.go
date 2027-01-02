@@ -152,7 +152,8 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 		Sessions:    func() *session.Capability[*root.Parts[map[string]envelope.Method]] { return c.Service },
 		WithTimeout: context.WithTimeout})
 	var err error
-	c.Service, err = session.New(session.Deps[*root.Parts[map[string]envelope.Method]]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
+	c.Service, err = session.New(session.Deps[*root.Parts[map[string]envelope.Method]]{Client: identity.ChatGPT, Policy: connector.LaunchPolicy,
+		Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: timers, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspace.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorclient.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})

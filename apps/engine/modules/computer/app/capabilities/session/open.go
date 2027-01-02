@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-// Open opens the one connector slot of this backend lifetime.
+// Open opens this client's slot. Without a policy it refuses before admission.
 //
 // Before the first possible participant publication every failure is a
 // refusal, told as UnpublishedError: the admitted attempt first retires the
@@ -53,6 +53,9 @@ func (e *limited) Unwrap() error { return e.cause }
 func (e *limited) Code() string { return capability.CodeStartLimit }
 
 func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, published *bool) (connector.Opened, error) {
+	if s.policy == nil {
+		return connector.Opened{}, s.unavailable()
+	}
 	if err := s.enter(ctx); err != nil {
 		return connector.Opened{}, err
 	}
@@ -129,14 +132,14 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 			return connector.Opened{}, err
 		}
 		// The exact ledger the Close named stays the owner.
-		defer origin.ledger.ReleaseRecovery(identity.ChatGPT)
+		defer origin.ledger.ReleaseRecovery(s.client)
 	}
 	generation, valid := connector.ParseGeneration(cmd.ConnectorGeneration)
 	if !valid {
 		return connector.Opened{}, s.unavailable()
 	}
 	id := s.home.Identity()
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
+	host := connector.Host{Client: s.client, ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
 		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
 	ids := make([]string, 5)
@@ -147,7 +150,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		}
 	}
 	composition := s.home.Composition()
-	policy, ownership := connector.LaunchPolicy(approval, composition.Write, composition.Shell)
+	policy, ownership := s.policy(approval, composition.Write, composition.Shell)
 	launch := capability.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: approval.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1},
 			AuthorityID: ids[2], ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: policy},
