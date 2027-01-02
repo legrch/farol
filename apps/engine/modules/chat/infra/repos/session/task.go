@@ -6,16 +6,17 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	taskUnsafe   = Code("CONTEXT_TASK_DIRECTORY_UNSAFE")
-	taskRetained = Code("CONTEXT_PUBLICATION_TASK_RETAINED")
+	taskUnsafe   = document.Code("CONTEXT_TASK_DIRECTORY_UNSAFE")
+	taskRetained = document.Code("CONTEXT_PUBLICATION_TASK_RETAINED")
 )
 
 // ListTasks lists every task directory by the binding its session names. One whose
 // session cannot say is unreadable: its owner is unknown.
-func (s *Repo) ListTasks(ctx context.Context) ([]TaskBinding, error) {
+func (s *Repo) ListTasks(ctx context.Context) ([]session.TaskBinding, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}
@@ -26,23 +27,23 @@ func (s *Repo) ListTasks(ctx context.Context) ([]TaskBinding, error) {
 	if err != nil {
 		return nil, err
 	}
-	var listed []TaskBinding
+	var listed []session.TaskBinding
 	for _, name := range entries {
-		if !hexadecimal(name, keyLength) {
+		if !document.Hexadecimal(name, keyLength) {
 			continue
 		}
 		stored, found, err := s.read(s.layout.Tasks()+"/"+name+"/session.json", s.limits.SessionClass())
 		switch {
 		case err != nil:
-			listed = append(listed, TaskBinding{Key: name})
+			listed = append(listed, session.TaskBinding{Key: name})
 		case !found:
 			asked, err := names(attemptsIn(s.layout.Tasks() + "/" + name))
-			listed = append(listed, TaskBinding{
+			listed = append(listed, session.TaskBinding{
 				Key:      name,
 				Unstored: err == nil && len(asked) == 0,
 			})
 		default:
-			listed = append(listed, DecodeTaskBinding(stored.Value, name))
+			listed = append(listed, document.DecodeTaskBinding(stored.Value, name))
 		}
 	}
 	return listed, nil

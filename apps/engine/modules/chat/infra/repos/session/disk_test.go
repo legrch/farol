@@ -13,10 +13,12 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
-	"golang.org/x/sys/unix"
 )
 
 func must[T any](value T, err error) func(*testing.T) T {
@@ -120,17 +122,17 @@ func arrange(t *testing.T, file, text, shape string) {
 }
 
 func TestFileRows(t *testing.T) {
-	record := rows(t, "record")
+	record := retained.Rows(t, "record")
 	text := map[string]string{}
-	for _, row := range section(t, record, "writes") {
-		if kind := str(row["kind"]); text[kind] == "" {
-			text[kind] = str(row["record"])
+	for _, row := range retained.Section(t, record, "writes") {
+		if kind := retained.Text(row["kind"]); text[kind] == "" {
+			text[kind] = retained.Text(row["record"])
 		}
 	}
 	// The original has no writer: its record is laid from the tree's input.
-	text["source"] = string(retained.Original(looseOriginal(parsed(t, section(t, rows(t, "tree"), "inputs")[0]["source"]))))
-	for _, row := range section(t, rows(t, "file"), "files") {
-		kind, shape := str(row["kind"]), str(row["shape"])
+	text["source"] = string(retained.Original(retained.LooseOriginal(retained.Parsed(t, retained.Section(t, retained.Rows(t, "tree"), "inputs")[0]["source"]))))
+	for _, row := range retained.Section(t, retained.Rows(t, "file"), "files") {
+		kind, shape := retained.Text(row["kind"]), retained.Text(row["shape"])
 		t.Run(kind+"-"+shape, func(t *testing.T) {
 			file := filepath.Join(root(t), "record.json")
 			if kind == "session" {
@@ -162,7 +164,7 @@ func TestFileRows(t *testing.T) {
 					t.Errorf("read %q", stored.Data)
 				}
 			}
-			if verdict != str(row["verdict"]) {
+			if verdict != retained.Text(row["verdict"]) {
 				t.Errorf("%s want %s", verdict, row["verdict"])
 			}
 			left := []string{}
@@ -173,7 +175,7 @@ func TestFileRows(t *testing.T) {
 			}
 			var want []string
 			for _, name := range row["left"].([]any) {
-				want = append(want, str(name))
+				want = append(want, retained.Text(name))
 			}
 			if !slices.Equal(left, want) {
 				t.Errorf("left %v want %v", left, want)
@@ -439,7 +441,7 @@ func TestATakenNameIsRefusedOnlyForAnotherRecord(t *testing.T) {
 }
 
 func TestWriteBoundsChecksAndExclusivity(t *testing.T) {
-	refusal := Code("CONTEXT_ADMISSION_LEASE_MISMATCH")
+	refusal := document.Code("CONTEXT_ADMISSION_LEASE_MISMATCH")
 	for name, w := range writers {
 		directory := root(t)
 		file := filepath.Join(directory, "record.json")
@@ -518,9 +520,9 @@ type entry struct {
 func expected(t *testing.T) []entry {
 	t.Helper()
 	var out []entry
-	for _, row := range section(t, rows(t, "tree"), "entries") {
+	for _, row := range retained.Section(t, retained.Rows(t, "tree"), "entries") {
 		_, file := row["text"]
-		out = append(out, entry{str(row["path"]), str(row["text"]), os.FileMode(row["mode"].(float64)), !file})
+		out = append(out, entry{retained.Text(row["path"]), retained.Text(row["text"]), os.FileMode(row["mode"].(float64)), !file})
 	}
 	return out
 }
@@ -554,9 +556,86 @@ func snapshot(t *testing.T, directory string) []entry {
 	return out
 }
 
+// rewritten reads a record of each kind and spells what it read again.
+var rewritten = map[string]func(any, session.Binding) ([]byte, error){
+	"session": func(v any, b session.Binding) ([]byte, error) {
+		s, err := document.DecodeSession(v, b)
+		if err != nil {
+			return nil, err
+		}
+		return document.EncodeSession(s)
+	},
+	"checkpoint": func(v any, b session.Binding) ([]byte, error) {
+		e, err := document.DecodeCheckpoint(v, b, Defaults().Content)
+		if err != nil {
+			return nil, err
+		}
+		return document.EncodeCheckpoint(e, Defaults().Content)
+	},
+	"source": func(v any, b session.Binding) ([]byte, error) {
+		o, err := document.DecodeOriginal(v, b)
+		if err != nil {
+			return nil, err
+		}
+		return retained.Original(o), nil
+	},
+	"summary": func(v any, b session.Binding) ([]byte, error) {
+		s, err := document.DecodeSummary(v, b, Defaults().Content)
+		if err != nil {
+			return nil, err
+		}
+		return retained.Summary(s), nil
+	},
+	"attempt": func(v any, b session.Binding) ([]byte, error) {
+		a, err := document.DecodeAttempt(v, b)
+		if err != nil {
+			return nil, err
+		}
+		return retained.Attempt(a), nil
+	},
+	"retirement": func(v any, b session.Binding) ([]byte, error) {
+		r, err := document.DecodeRetirement(v, b)
+		if err != nil {
+			return nil, err
+		}
+		return retained.Retirement(r), nil
+	},
+	"admission": func(v any, _ session.Binding) ([]byte, error) {
+		a, err := document.DecodeAdmission(v)
+		if err != nil {
+			return nil, err
+		}
+		return document.EncodeAdmission(a)
+	},
+	"lease": func(v any, _ session.Binding) ([]byte, error) {
+		l, err := document.DecodeLease(v)
+		if err != nil {
+			return nil, err
+		}
+		return document.EncodeLease(l)
+	},
+	"completion": func(v any, b session.Binding) ([]byte, error) {
+		c, err := document.DecodeCompletion(v, b, "operation-1")
+		if err != nil {
+			return nil, err
+		}
+		return document.EncodeCompletion(c)
+	},
+	"publication": func(v any, b session.Binding) ([]byte, error) {
+		p, sum, err := document.DecodePublication(v, b, Defaults().Content)
+		if err != nil {
+			return nil, err
+		}
+		if document.Digest(p.Value()) != sum {
+			return nil, document.Code("digest changed")
+		}
+		return retained.Publication(p.Value()), nil
+	},
+}
+
 // Go reads the tree TypeScript wrote and writes every record back unchanged.
 func TestRewritesTheTypeScriptTreeUnchanged(t *testing.T) {
-	directory, binding, limits := root(t), recordBinding(t), Defaults()
+	directory, binding, limits := root(t), retained.RecordBinding(t), Defaults()
 	for _, e := range expected(t) {
 		path := filepath.Join(directory, e.path)
 		if e.directory {
@@ -600,21 +679,21 @@ func TestRewritesTheTypeScriptTreeUnchanged(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("%s: %v %v", e.path, found, err)
 		}
-		data, err := decoders[kind](stored.Value, binding)
+		data, err := rewritten[kind](stored.Value, binding)
 		check(t, err)
 		check(t, Disk{}.Replace(path, class, data, nil))
 	}
 	// The lock is released in the tree, so it is the one kind left over.
-	if len(seen) != len(decoders)-1 {
+	if len(seen) != len(rewritten)-1 {
 		t.Errorf("tree holds %v", seen)
 	}
 	if got := snapshot(t, directory); !slices.Equal(got, expected(t)) {
 		t.Errorf("rewritten:\n%v\nwant\n%v", got, expected(t))
 	}
-	lock := str(rows(t, "tree")["locks"].([]any)[0])
-	lease, err := DecodeLease(parsed(t, lock))
+	lock := retained.Text(retained.Rows(t, "tree")["locks"].([]any)[0])
+	lease, err := document.DecodeLease(retained.Parsed(t, lock))
 	check(t, err)
-	if again := must(EncodeLease(lease))(t); string(again) != lock {
+	if again := must(document.EncodeLease(lease))(t); string(again) != lock {
 		t.Errorf("lease %s", again)
 	}
 }
@@ -622,10 +701,10 @@ func TestRewritesTheTypeScriptTreeUnchanged(t *testing.T) {
 // Go performs the calls the TypeScript test made and leaves the same bytes, so
 // TypeScript reads what Go wrote.
 func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
-	document := rows(t, "tree")
-	inputs := section(t, document, "inputs")[0]
-	sessions := document["sessions"].([]any)
-	binding := recordBinding(t)
+	tree := retained.Rows(t, "tree")
+	inputs := retained.Section(t, tree, "inputs")[0]
+	sessions := tree["sessions"].([]any)
+	binding := retained.RecordBinding(t)
 	request, ok := session.ReadRequest(inputs["request"])
 	if !ok {
 		t.Fatal("request")
@@ -638,7 +717,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 	in(layout.Tasks())
 	in(layout.Task(binding))
-	value := func(name string) any { return parsed(t, inputs[name]) }
+	value := func(name string) any { return retained.Parsed(t, inputs[name]) }
 
 	current := session.New(binding)
 	saved := 0
@@ -646,19 +725,23 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 		t.Helper()
 		check(t, err)
 		current = next
-		data := must(EncodeSession(current))(t)
+		data := must(document.EncodeSession(current))(t)
 		check(t, disk.Replace(layout.Session(binding), limits.SessionClass(), data, nil))
-		if string(data) != str(sessions[saved]) {
+		if string(data) != retained.Text(sessions[saved]) {
 			t.Fatalf("save %d: %s want %s", saved, data, sessions[saved])
 		}
 		saved++
 	}
 	save(current, nil)
 
-	lockPath := must(layout.Lease(BindingKey(binding)))(t)
-	lease := must(EncodeLease(Lease{4242, strings.Repeat("a", 32), strings.Repeat("0", 32)}))(t)
+	lockPath := must(layout.Lease(document.BindingKey(binding)))(t)
+	lease := must(document.EncodeLease(document.Lease{
+		ProcessID:         4242,
+		ProcessInstanceID: strings.Repeat("a", 32),
+		Token:             strings.Repeat("0", 32),
+	}))(t)
 	check(t, disk.Create(lockPath, limits.LeaseClass(), lease, nil))
-	if string(lease) != str(document["locks"].([]any)[0]) {
+	if string(lease) != retained.Text(tree["locks"].([]any)[0]) {
 		t.Errorf("lease %s", lease)
 	}
 	in(layout.Epochs(binding))
@@ -670,9 +753,9 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 	for _, path := range []string{
 		filepath.Join(layout.Epochs(binding), "1.json"),
-		filepath.Join(layout.Boundaries(binding), BoundaryKey(request.Source, request.SourceBoundary)+".json"),
+		filepath.Join(layout.Boundaries(binding), document.BoundaryKey(request.Source, request.SourceBoundary)+".json"),
 	} {
-		check(t, disk.Create(path, limits.AdmissionClass(), must(EncodeAdmission(admission))(t), nil))
+		check(t, disk.Create(path, limits.AdmissionClass(), must(document.EncodeAdmission(admission))(t), nil))
 	}
 	save(retained.Begun(current, request), nil)
 	save(current.RequestCheckpoint())
@@ -681,51 +764,58 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	attempt := looseAttempt(value("attempt"))
 	check(t, disk.Replace(Keyed(in(layout.Attempts(binding)), attempt.OperationID), limits.AttemptClass(),
 		retained.Attempt(attempt), nil))
-	original := looseOriginal(value("source"))
+	original := retained.LooseOriginal(value("source"))
 	check(t, disk.Create(Keyed(in(layout.Originals(binding)), original.OperationID), limits.OriginalClass(),
 		retained.Original(original), nil))
 	summary := looseSummary(t, value("summary"))
 	check(t, disk.Replace(Keyed(in(layout.Summaries(binding)), summary.OperationID), limits.SummaryClass(),
 		retained.Summary(summary), nil))
 
-	m := members(inputs["metadata"])
+	m := retained.Members(inputs["metadata"])
 	envelope := must(session.NewEnvelope(current, summary.Content, session.Metadata{
-		CheckpointID:        str(m["checkpointId"]),
-		ProviderOperationID: str(m["providerOperationId"]),
-		ParentCheckpointID:  optional(m["parentCheckpointId"]),
-		SourceCursor:        str(m["sourceCursor"]),
+		CheckpointID:        retained.Text(m["checkpointId"]),
+		ProviderOperationID: retained.Text(m["providerOperationId"]),
+		ParentCheckpointID:  retained.Optional(m["parentCheckpointId"]),
+		SourceCursor:        retained.Text(m["sourceCursor"]),
 		CreatedAt:           m["createdAt"].(float64),
 	}))(t)
-	if got := string(session.Encode(envelope.Value())); got != str(inputs["envelope"]) {
+	if got := string(session.Encode(envelope.Value())); got != retained.Text(inputs["envelope"]) {
 		t.Fatalf("envelope %s", got)
 	}
 	save(current.RecordValidatedCheckpoint(envelope.Identity()))
 
 	checkpoints := in(layout.Checkpoints(binding))
-	intent, _ := publicationRecord(t, Publication{envelope, Expected{
-		Source:       original,
-		SourceSHA256: Digest(originalValue(original)),
-		SourceEpoch:  1,
-		Policy:       Policy{limits},
-	}})
+	intent := retained.Publication(document.Publication{
+		Checkpoint: envelope,
+		Expected: document.Expected{
+			Source:       original,
+			SourceSHA256: document.Digest(retained.OriginalValue(original)),
+			SourceEpoch:  1,
+			Policy:       document.Policy(limits),
+		},
+	}.Value())
 	check(t, disk.Create(layout.Publication(binding, envelope.OperationID), limits.PublicationClass(), intent, nil))
 	check(t, disk.Create(Keyed(checkpoints, envelope.CheckpointID), limits.CheckpointClass(),
-		must(EncodeCheckpoint(envelope, limits.Content))(t), nil))
+		must(document.EncodeCheckpoint(envelope, limits.Content))(t), nil))
 	save(current.MarkCheckpointStored())
 	save(retained.Offered(current), nil)
 	save(retained.Confirmed(current, "host-ref-1"), nil)
 	save(current.MarkOldEpochRetired())
-	retirement := looseRetirement(value("retirement"))
-	check(t, disk.Replace(layout.Retirement(binding), limits.RetirementClass(), must(EncodeRetirement(retirement))(t), nil))
+	retirement := retained.LooseRetirement(value("retirement"))
+	check(t, disk.Replace(layout.Retirement(binding), limits.RetirementClass(), retained.Retirement(retirement), nil))
 	save(current.ActivateNextEpoch())
 	check(t, disk.Create(layout.Completion(binding, request.OperationID), limits.CompletionClass(),
-		must(EncodeCompletion(Completion{admission, envelope.CheckpointID, Digest(envelope.Value())}))(t), nil))
+		must(document.EncodeCompletion(document.Completion{
+			Admission:        admission,
+			CheckpointID:     envelope.CheckpointID,
+			CheckpointSHA256: document.Digest(envelope.Value()),
+		}))(t), nil))
 
 	second := envelope
 	second.CheckpointID, second.CreatedAt = "checkpoint-2", 1_790_000_000_001
-	attached := must(session.AttachSummarizer(second, members(value("summarized"))["summarizer"], limits.Content))(t)
+	attached := must(session.AttachSummarizer(second, retained.Members(value("summarized"))["summarizer"], limits.Content))(t)
 	check(t, disk.Create(Keyed(checkpoints, attached.CheckpointID), limits.CheckpointClass(),
-		must(EncodeCheckpoint(attached, limits.Content))(t), nil))
+		must(document.EncodeCheckpoint(attached, limits.Content))(t), nil))
 	check(t, os.Remove(lockPath))
 
 	if saved != len(sessions) {
@@ -743,28 +833,28 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 }
 
-func looseAttempt(value any) Attempt {
-	f := members(value)
-	return Attempt{
-		OperationID:     str(f["operationId"]),
-		Binding:         looseBinding(f["binding"]),
-		Source:          session.Source(str(f["source"])),
-		SourceBoundary:  str(f["sourceBoundary"]),
-		Phase:           Progress(str(f["phase"])),
-		ConversationURL: optional(f["conversationUrl"]),
-		TurnUserID:      optional(f["turnUserId"]),
-		TurnAssistantID: optional(f["turnAssistantId"]),
+func looseAttempt(value any) session.Attempt {
+	f := retained.Members(value)
+	return session.Attempt{
+		OperationID:     retained.Text(f["operationId"]),
+		Binding:         retained.LooseBinding(f["binding"]),
+		Source:          session.Source(retained.Text(f["source"])),
+		SourceBoundary:  retained.Text(f["sourceBoundary"]),
+		Phase:           session.Progress(retained.Text(f["phase"])),
+		ConversationURL: retained.Optional(f["conversationUrl"]),
+		TurnUserID:      retained.Optional(f["turnUserId"]),
+		TurnAssistantID: retained.Optional(f["turnAssistantId"]),
 	}
 }
 
-func looseSummary(t *testing.T, value any) Summary {
+func looseSummary(t *testing.T, value any) session.Summary {
 	t.Helper()
-	f := members(value)
-	return Summary{
-		OperationID:         str(f["operationId"]),
-		Binding:             looseBinding(f["binding"]),
-		ProviderOperationID: str(f["providerOperationId"]),
-		SourceCursor:        str(f["sourceCursor"]),
-		Content:             looseContent(t, f["content"]),
+	f := retained.Members(value)
+	return session.Summary{
+		OperationID:         retained.Text(f["operationId"]),
+		Binding:             retained.LooseBinding(f["binding"]),
+		ProviderOperationID: retained.Text(f["providerOperationId"]),
+		SourceCursor:        retained.Text(f["sourceCursor"]),
+		Content:             retained.LooseContent(t, f["content"]),
 	}
 }

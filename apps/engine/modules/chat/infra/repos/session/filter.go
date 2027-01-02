@@ -5,6 +5,8 @@ package session
 import (
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const keyLength = 64
@@ -12,7 +14,7 @@ const keyLength = 64
 // keyed is a checkpoint, summary or attempt named by its key.
 func keyed(name string) bool {
 	key, ok := strings.CutSuffix(name, ".json")
-	return ok && hexadecimal(key, keyLength)
+	return ok && document.Hexadecimal(key, keyLength)
 }
 
 // prefixed is a publication or completion record.

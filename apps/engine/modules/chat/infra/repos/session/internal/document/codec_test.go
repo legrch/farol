@@ -1,7 +1,6 @@
-package session
+package document
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -10,75 +9,64 @@ import (
 	"github.com/legrch/farol/tests/support/retained"
 )
 
-const contentBudget = 256 * 1024
+const contentBudget = retained.ContentBudget
 
-// The rows were recorded from the TypeScript store this one replaced, and are
-// frozen: an old profile holds what they hold. They hold lone surrogates, so
-// the domain's Parse reads them.
-func rows(t *testing.T, name string) map[string]any {
+var (
+	binding = session.Binding{
+		OwnerID:           "owner-1",
+		TaskID:            "task-1",
+		HostThreadID:      "thread-1",
+		SessionID:         "session-1",
+		ProviderProfileID: "profile-1",
+		ModelID:           "model-1",
+		Mode:              "standard",
+	}
+	asked = session.Request{
+		OperationID:    "operation-1",
+		Source:         session.RetainedAgent,
+		SourceBoundary: "boundary-1",
+	}
+)
+
+func otherBinding(task string) session.Binding {
+	other := binding
+	other.TaskID, other.SessionID = task, "session-"+task
+	return other
+}
+
+func must[T any](value T, err error) func(*testing.T) T {
+	return func(t *testing.T) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+}
+
+func content(goal string) session.Content {
+	return session.Content{
+		Goal:         goal,
+		NextSafeStep: "continue",
+	}
+}
+
+// loose is a checkpoint of b as one compaction made it.
+func loose(t *testing.T, b session.Binding, id string, at float64) session.Envelope {
 	t.Helper()
-	data, err := os.ReadFile("../../../../../../../tests/fixtures/context-" + name + "-rows.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, ok := codec.Parse(data)
-	if !ok {
-		t.Fatalf("%s rows do not parse", name)
-	}
-	return members(value)
-}
-
-func members(value any) map[string]any {
-	out := map[string]any{}
-	object, _ := value.(codec.Object)
-	for _, member := range object {
-		out[member.Name] = member.Value
-	}
-	return out
-}
-
-func section(t *testing.T, document map[string]any, name string) []map[string]any {
-	t.Helper()
-	list, _ := document[name].([]any)
-	if len(list) == 0 {
-		t.Fatalf("no %s rows", name)
-	}
-	out := make([]map[string]any, len(list))
-	for i, row := range list {
-		out[i] = members(row)
-	}
-	return out
-}
-
-func str(value any) string {
-	s, _ := value.(string)
-	return s
-}
-
-func optional(value any) *string {
-	if s, ok := value.(string); ok {
-		return &s
-	}
-	return nil
-}
-
-func parsed(t *testing.T, text any) any {
-	t.Helper()
-	value, ok := codec.Parse([]byte(str(text)))
-	if !ok {
-		t.Fatalf("row input does not parse: %.200v", text)
-	}
-	return value
-}
-
-// recordBinding is the binding the rows were written for.
-func recordBinding(t *testing.T) session.Binding {
-	t.Helper()
-	binding, ok := session.ReadBinding(section(t, rows(t, "tree"), "inputs")[0]["binding"])
-	if !ok {
-		t.Fatal("binding")
-	}
-	return binding
+	requested := must(retained.Begun(session.New(b), session.Request{
+		OperationID:    "operation-" + id,
+		Source:         session.RetainedAgent,
+		SourceBoundary: "message-" + id,
+	}).RequestCheckpoint())(t)
+	out := must(session.NewEnvelope(requested, content("goal of "+id), session.Metadata{
+		CheckpointID:        id,
+		ProviderOperationID: "provider-" + id,
+		ParentCheckpointID:  requested.LastCheckpointID(),
+		SourceCursor:        "cursor-" + id,
+		CreatedAt:           at,
+	}))(t)
+	return must(session.ValidateEnvelope(out.Value(), contentBudget))(t)
 }
 
 // decoders reads a value of each kind and spells what it read again.
@@ -97,15 +85,15 @@ var decoders = map[string]func(any, session.Binding) ([]byte, error){
 
 func verdict(t *testing.T, name string, row map[string]any, data []byte, err error) {
 	t.Helper()
-	if code := str(row["code"]); code != "" || err != nil {
+	if code := retained.Text(row["code"]); code != "" || err != nil {
 		if err == nil || err.Error() != code {
 			t.Errorf("%s: %v want %q", name, err, code)
 		}
 		return
 	}
-	want := str(row["record"])
+	want := retained.Text(row["record"])
 	if row["same"] == true {
-		want = str(row["input"]) + "\n"
+		want = retained.Text(row["input"]) + "\n"
 	}
 	if string(data) != want {
 		t.Errorf("%s:\n%s\nwant %s", name, data, want)
@@ -113,18 +101,18 @@ func verdict(t *testing.T, name string, row map[string]any, data []byte, err err
 }
 
 func TestDecodingRows(t *testing.T) {
-	binding := recordBinding(t)
+	binding := retained.RecordBinding(t)
 	covered := map[string]bool{}
-	for _, group := range section(t, rows(t, "record"), "decoded") {
-		kind := str(group["kind"])
+	for _, group := range retained.Section(t, retained.Rows(t, "record"), "decoded") {
+		kind := retained.Text(group["kind"])
 		decode := decoders[kind]
 		if decode == nil {
 			t.Fatalf("no decoder for %s", kind)
 		}
 		covered[kind] = true
-		for _, row := range section(t, group, "cases") {
-			data, err := decode(parsed(t, row["input"]), binding)
-			input := str(row["input"])
+		for _, row := range retained.Section(t, group, "cases") {
+			data, err := decode(retained.Parsed(t, row["input"]), binding)
+			input := retained.Text(row["input"])
 			verdict(t, kind+" "+input[:min(len(input), 400)], row, data, err)
 		}
 	}
@@ -133,58 +121,27 @@ func TestDecodingRows(t *testing.T) {
 	}
 }
 
-func looseBinding(value any) session.Binding {
-	f := members(value)
-	return session.Binding{
-		OwnerID:           str(f["ownerId"]),
-		TaskID:            str(f["taskId"]),
-		HostThreadID:      str(f["hostThreadId"]),
-		SessionID:         str(f["sessionId"]),
-		ProviderProfileID: str(f["providerProfileId"]),
-		ModelID:           str(f["modelId"]),
-		Mode:              str(f["mode"]),
-	}
-}
-
 func number(value any) int64 {
 	f, _ := value.(float64)
 	return int64(f)
 }
 
-func looseContent(t *testing.T, value any) session.Content {
-	t.Helper()
-	f := members(value)
-	out := codec.Object{}
-	for _, member := range value.(codec.Object) {
-		if member.Name == "goal" {
-			member.Value = "placeholder"
-		}
-		out = append(out, member)
-	}
-	content, err := session.ValidateContent(out, contentBudget)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content.Goal = str(f["goal"])
-	return content
-}
-
 // What each write of the TypeScript store puts on disk, or why it refuses.
 func TestWritingRows(t *testing.T) {
 	refused, written := 0, 0
-	for i, row := range section(t, rows(t, "record"), "writes") {
-		value := parsed(t, row["value"])
-		input := str(row["value"])
-		name := str(row["kind"]) + " " + string(session.Encode(float64(i))) + " " + input[:min(len(input), 300)]
+	for i, row := range retained.Section(t, retained.Rows(t, "record"), "writes") {
+		value := retained.Parsed(t, row["value"])
+		input := retained.Text(row["value"])
+		name := retained.Text(row["kind"]) + " " + string(session.Encode(float64(i))) + " " + input[:min(len(input), 300)]
 		var data []byte
 		var err error
-		switch kind := str(row["kind"]); kind {
+		switch kind := retained.Text(row["kind"]); kind {
 		case "session":
 			// No session holds a value that the record schema refuses.
 			held, ok := session.Read(value)
 			if !ok {
 				refused++
-				if str(row["code"]) == "" {
+				if retained.Text(row["code"]) == "" {
 					t.Errorf("%s: not read, and the row expects a record", name)
 				}
 				continue
@@ -194,7 +151,7 @@ func TestWritingRows(t *testing.T) {
 		case "checkpoint":
 			data, err = EncodeCheckpoint(looseEnvelope(t, value), contentBudget)
 		case "retirement":
-			data, err = EncodeRetirement(looseRetirement(value))
+			data, err = EncodeRetirement(retained.LooseRetirement(value))
 		default:
 			t.Fatalf("no writer for %s", kind)
 		}
@@ -216,7 +173,7 @@ func TestFaultTellsALaterSchemaFromDamage(t *testing.T) {
 		`"schemaVersion"`:        "X_CORRUPT",
 		`null`:                   "X_CORRUPT",
 	} {
-		if got := fault(parsed(t, text), "X"); got != want {
+		if got := fault(retained.Parsed(t, text), "X"); got != want {
 			t.Errorf("%s: %v", text, got)
 		}
 	}
@@ -241,17 +198,7 @@ func roundTripRetirement(v any, b session.Binding) ([]byte, error) {
 	return EncodeRetirement(r)
 }
 
-func looseRetirement(value any) Retirement {
-	f := members(value)
-	return Retirement{
-		OperationID:  str(f["operationId"]),
-		Binding:      looseBinding(f["binding"]),
-		Epoch:        number(f["epoch"]),
-		SourceCursor: str(f["sourceCursor"]),
-	}
-}
-
-func retirementValue(r Retirement) codec.Object {
+func retirementValue(r session.Retirement) codec.Object {
 	return codec.Object{
 		{
 			Name:  "schemaVersion",
@@ -275,12 +222,12 @@ func retirementValue(r Retirement) codec.Object {
 }
 
 // EncodeRetirement writes the record as the versions that stored it did.
-func EncodeRetirement(retirement Retirement) ([]byte, error) {
+func EncodeRetirement(retirement session.Retirement) ([]byte, error) {
 	read, ok := readRetirement(retirementValue(retirement))
 	if !ok {
-		return nil, Code(retirementCode + "_INVALID")
+		return nil, Code(RetirementCode + "_INVALID")
 	}
-	return body(retirementCode, retirementKind, "retirement", retirementValue(read))
+	return body(RetirementCode, retirementKind, "retirement", retirementValue(read))
 }
 
 func roundTripSummary(v any, b session.Binding) ([]byte, error) {
@@ -309,27 +256,27 @@ func roundTripCheckpoint(v any, b session.Binding) ([]byte, error) {
 
 func looseEnvelope(t *testing.T, value any) session.Envelope {
 	t.Helper()
-	f := members(value)
-	p := members(f["provider"])
+	f := retained.Members(value)
+	p := retained.Members(f["provider"])
 	created, _ := f["createdAt"].(float64)
 	return session.Envelope{
 		SchemaVersion:       1,
-		CheckpointID:        str(f["checkpointId"]),
-		OperationID:         str(f["operationId"]),
-		ProviderOperationID: str(f["providerOperationId"]),
-		Binding:             looseBinding(f["binding"]),
+		CheckpointID:        retained.Text(f["checkpointId"]),
+		OperationID:         retained.Text(f["operationId"]),
+		ProviderOperationID: retained.Text(f["providerOperationId"]),
+		Binding:             retained.LooseBinding(f["binding"]),
 		Epoch:               number(f["epoch"]),
-		Source:              session.Source(str(f["source"])),
-		SourceBoundary:      str(f["sourceBoundary"]),
-		SourceCursor:        str(f["sourceCursor"]),
-		ParentCheckpointID:  optional(f["parentCheckpointId"]),
+		Source:              session.Source(retained.Text(f["source"])),
+		SourceBoundary:      retained.Text(f["sourceBoundary"]),
+		SourceCursor:        retained.Text(f["sourceCursor"]),
+		ParentCheckpointID:  retained.Optional(f["parentCheckpointId"]),
 		Provider: session.Provider{
-			ProfileID: str(p["profileId"]),
-			ModelID:   str(p["modelId"]),
-			Mode:      str(p["mode"]),
+			ProfileID: retained.Text(p["profileId"]),
+			ModelID:   retained.Text(p["modelId"]),
+			Mode:      retained.Text(p["mode"]),
 		},
 		CreatedAt: created,
-		Content:   looseContent(t, f["content"]),
+		Content:   retained.LooseContent(t, f["content"]),
 	}
 }
 

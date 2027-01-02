@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -6,7 +6,7 @@ import (
 
 const (
 	checkpointKind     = "context_checkpoint"
-	checkpointCode     = "CHECKPOINT_STATE"
+	CheckpointCode     = "CHECKPOINT_STATE"
 	checkpointMismatch = Code("CHECKPOINT_BINDING_MISMATCH")
 )
 
@@ -15,13 +15,13 @@ func EncodeCheckpoint(envelope session.Envelope, maximumContent int) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	return body(checkpointCode, checkpointKind, "checkpoint", valid.Value())
+	return body(CheckpointCode, checkpointKind, "checkpoint", valid.Value())
 }
 
 func DecodeCheckpoint(value any, binding session.Binding, maximumContent int) (session.Envelope, error) {
 	f, ok := wrapped(value, checkpointKind, "checkpoint")
 	if !ok {
-		return session.Envelope{}, fault(value, checkpointCode)
+		return session.Envelope{}, fault(value, CheckpointCode)
 	}
 	envelope, err := session.ValidateEnvelope(f["checkpoint"], maximumContent)
 	if err != nil {

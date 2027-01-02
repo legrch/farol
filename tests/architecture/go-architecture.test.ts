@@ -5924,6 +5924,9 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     ["a file directly in peers", `${infra}/peers`],
     ["a file directly in repos", `${infra}/repos`],
     ["a folder two levels below clients", `${infra}/clients/browser/frame`],
+    ["files directly in internal", `${infra}/clients/browser/internal`],
+    ["a folder below a helper", `${infra}/repos/session/internal/codec/part`],
+    ["a helper below a peer", `${infra}/peers/computer/internal/codec`],
   ])("refuses %s", (_name, directory) => {
     const file = `${directory}/policy.go`;
     denied(
@@ -5967,6 +5970,8 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     `${infra}/clients/browser`,
     `${infra}/peers/computer`,
     `${infra}/repos/session`,
+    `${infra}/repos/session/internal/document`,
+    `${infra}/clients/browser/internal/frame`,
     "apps/engine/modules/computer/infra/clients/process",
   ])("admits %s", (directory) => {
     const result = check({

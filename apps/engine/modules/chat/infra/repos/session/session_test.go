@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -127,7 +128,7 @@ func TestCompletingAnEpochRecordsItsProof(t *testing.T) {
 		t.Fatalf("%v", proofs)
 	}
 	text := files(t, s.layout.Root)[proofs[0]]
-	if !strings.Contains(text, `"checkpointId":"checkpoint-1"`) || !strings.Contains(text, Digest(f.checkpoint.Value())) {
+	if !strings.Contains(text, `"checkpointId":"checkpoint-1"`) || !strings.Contains(text, document.Digest(f.checkpoint.Value())) {
 		t.Errorf("%s", text)
 	}
 	// Saving the same step again finds the same proof.
@@ -159,12 +160,16 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 		"no checkpoint": {func(f *flight) { check(t, removeAll(Keyed(f.s.layout.Checkpoints(binding), "checkpoint-1"))) }, "CONTEXT_COMPLETION_CHECKPOINT_MISMATCH"},
 		"no admission":  {func(f *flight) { check(t, removeAll(f.s.layout.Epochs(binding))) }, "CONTEXT_COMPLETION_ADMISSION_MISMATCH"},
 		"another proof": {func(f *flight) {
-			other := Completion{session.Admission{
-				Binding:     binding,
-				SourceEpoch: 1,
-				Request:     numbered(1),
-			}, "x", Digest(nil)}
-			data, err := EncodeCompletion(other)
+			other := document.Completion{
+				Admission: session.Admission{
+					Binding:     binding,
+					SourceEpoch: 1,
+					Request:     numbered(1),
+				},
+				CheckpointID:     "x",
+				CheckpointSHA256: document.Digest(nil),
+			}
+			data, err := document.EncodeCompletion(other)
 			check(t, err)
 			put(t, f.s.layout.Completion(binding, "operation-1"), string(data), 0o600)
 		}, "CONTEXT_COMPLETION_CONFLICT"},

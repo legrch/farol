@@ -9,38 +9,39 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
 const (
 	leaseAttempts = 8
 
-	leaseMismatch  = Code("CONTEXT_ADMISSION_LEASE_MISMATCH")
-	leaseMissing   = Code("CONTEXT_ADMISSION_LEASE_MISSING")
-	leaseRequired  = Code("CONTEXT_ADMISSION_LEASE_REQUIRED")
-	leaseUnsafe    = Code(leaseCode + "_UNSAFE")
-	leaseCorrupt   = Code(leaseCode + "_CORRUPT")
-	ownerAmbiguous = Code("CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
-	contention     = Code("CONTEXT_ADMISSION_CONTENTION")
+	leaseMismatch  = document.Code("CONTEXT_ADMISSION_LEASE_MISMATCH")
+	leaseMissing   = document.Code("CONTEXT_ADMISSION_LEASE_MISSING")
+	leaseRequired  = document.Code("CONTEXT_ADMISSION_LEASE_REQUIRED")
+	leaseUnsafe    = document.Code(document.LeaseCode + "_UNSAFE")
+	leaseCorrupt   = document.Code(document.LeaseCode + "_CORRUPT")
+	ownerAmbiguous = document.Code("CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
+	contention     = document.Code("CONTEXT_ADMISSION_CONTENTION")
 )
 
-func (s *Repo) readLease(path string) (Lease, []byte, bool, error) {
+func (s *Repo) readLease(path string) (document.Lease, []byte, bool, error) {
 	stored, found, err := s.read(path, s.limits.LeaseClass())
 	if err != nil || !found {
-		return Lease{}, nil, false, err
+		return document.Lease{}, nil, false, err
 	}
-	lease, err := DecodeLease(stored.Value)
+	lease, err := document.DecodeLease(stored.Value)
 	if err != nil {
-		return Lease{}, nil, false, refused(err)
+		return document.Lease{}, nil, false, refused(err)
 	}
 	return lease, stored.Data, true, nil
 }
 
 // held reads the lease of a session without requiring one.
-func (s *Repo) held(binding session.Binding) (Lease, bool, error) {
-	path, err := s.layout.Lease(BindingKey(binding))
+func (s *Repo) held(binding session.Binding) (document.Lease, bool, error) {
+	path, err := s.layout.Lease(document.BindingKey(binding))
 	if err != nil {
-		return Lease{}, false, refused(err)
+		return document.Lease{}, false, refused(err)
 	}
 	lease, _, found, err := s.readLease(path)
 	return lease, found, err
@@ -49,7 +50,7 @@ func (s *Repo) held(binding session.Binding) (Lease, bool, error) {
 // assert refuses a write that the lease of its session does not admit: none is
 // needed while there is none.
 func (s *Repo) assert(binding session.Binding, grant *session.Grant) error {
-	if grant != nil && grant.SessionKey != BindingKey(binding) {
+	if grant != nil && grant.SessionKey != document.BindingKey(binding) {
 		return refused(leaseMismatch)
 	}
 	lease, found, err := s.held(binding)
@@ -77,7 +78,7 @@ func (s *Repo) assert(binding session.Binding, grant *session.Grant) error {
 // is by name, so without it a slow reclaimer in another process could remove
 // the lease of its successor. The TypeScript store does not take this lock.
 func (s *Repo) acquire(ctx context.Context, binding session.Binding) (*session.Grant, error) {
-	key := BindingKey(binding)
+	key := document.BindingKey(binding)
 	path, err := s.layout.Lease(key)
 	if err != nil {
 		return nil, refused(err)
@@ -92,7 +93,11 @@ func (s *Repo) acquire(ctx context.Context, binding session.Binding) (*session.G
 		if err != nil {
 			return nil, refused(err)
 		}
-		data, err := EncodeLease(Lease{s.processID, s.instance, token})
+		data, err := document.EncodeLease(document.Lease{
+			ProcessID:         s.processID,
+			ProcessInstanceID: s.instance,
+			Token:             token,
+		})
 		if err != nil {
 			return nil, refused(err)
 		}

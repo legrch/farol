@@ -7,13 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	checkpointIDInvalid  = Code("CHECKPOINT_ID_INVALID")
-	checkpointIDMismatch = Code("CHECKPOINT_ID_MISMATCH")
-	checkpointConflict   = Code("CHECKPOINT_ID_CONFLICT")
-	checkpointPublished  = Code("CONTEXT_PUBLICATION_CHECKPOINT_RETAINED")
+	checkpointIDInvalid  = document.Code("CHECKPOINT_ID_INVALID")
+	checkpointIDMismatch = document.Code("CHECKPOINT_ID_MISMATCH")
+	checkpointConflict   = document.Code("CHECKPOINT_ID_CONFLICT")
+	checkpointPublished  = document.Code("CONTEXT_PUBLICATION_CHECKPOINT_RETAINED")
 )
 
 type envelopeValue interface {
@@ -39,7 +40,7 @@ func (s *Repo) checkpoint(binding session.Binding, id string) (session.Envelope,
 
 func (s *Repo) checkpointFile(path string, binding session.Binding) (session.Envelope, bool, error) {
 	return record(s, path, s.limits.CheckpointClass(), func(value any) (session.Envelope, error) {
-		return DecodeCheckpoint(value, binding, s.limits.Content)
+		return document.DecodeCheckpoint(value, binding, s.limits.Content)
 	})
 }
 
@@ -130,7 +131,7 @@ func (s *Repo) DeleteCheckpoint(ctx context.Context, p repoport.DeleteCheckpoint
 // createCheckpoint writes a checkpoint, and accepts the same one written by
 // another.
 func (s *Repo) createCheckpoint(path string, envelope session.Envelope) error {
-	data, err := EncodeCheckpoint(envelope, s.limits.Content)
+	data, err := document.EncodeCheckpoint(envelope, s.limits.Content)
 	if err != nil {
 		return refused(err)
 	}

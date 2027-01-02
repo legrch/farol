@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -7,7 +7,7 @@ import (
 
 const (
 	admissionKind = "context_admission"
-	admissionCode = "CONTEXT_ADMISSION"
+	AdmissionCode = "CONTEXT_ADMISSION"
 )
 
 func admissionValue(a session.Admission) codec.Object {
@@ -42,7 +42,7 @@ func readAdmission(value any) (session.Admission, bool) {
 // EncodeAdmission checks nothing: TypeScript writes the admission it was asked
 // for, and the session's own rules refuse an invalid request before it.
 func EncodeAdmission(admission session.Admission) ([]byte, error) {
-	return body(admissionCode, admissionKind, "admission", admissionValue(admission))
+	return body(AdmissionCode, admissionKind, "admission", admissionValue(admission))
 }
 
 func DecodeAdmission(value any) (session.Admission, error) {
@@ -52,7 +52,7 @@ func DecodeAdmission(value any) (session.Admission, error) {
 		a, ok = readAdmission(f["admission"])
 	}
 	if !ok {
-		return session.Admission{}, fault(value, admissionCode)
+		return session.Admission{}, fault(value, AdmissionCode)
 	}
 	return a, nil
 }

@@ -1,3 +1,6 @@
+// Package session is the private context store as TypeScript lays it: the
+// directory layout, bounded read and atomic write of its records, and the
+// operations that combine them.
 package session
 
 // The operations that combine records. Each is done, or its error says by
@@ -16,11 +19,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
 const (
-	rootNotAbsolute = Code("CONTEXT_STATE_ROOT_NOT_ABSOLUTE")
+	rootNotAbsolute = document.Code("CONTEXT_STATE_ROOT_NOT_ABSOLUTE")
 	identifierBytes = 16
 	// patience: the lock is held for a few reads and the two syncs of a lease.
 	patience = 2 * time.Second

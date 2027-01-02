@@ -1,10 +1,12 @@
 //go:build darwin || linux
 
-package session
+package document
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/tests/support/retained"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -19,15 +21,15 @@ func TestCompletionMustNameTheAdmittedOperation(t *testing.T) {
 		CheckpointID:     "second",
 		CheckpointSHA256: strings.Repeat("a", 64),
 	}
-	value := parsed(t, string(must(EncodeCompletion(c))(t)))
+	value := retained.Parsed(t, string(must(EncodeCompletion(c))(t)))
 	if got, err := DecodeCompletion(value, binding, asked.OperationID); err != nil || got != c {
 		t.Fatal(got, err)
 	}
-	if _, err := DecodeCompletion(value, binding, "another"); err != completionMismatch {
+	if _, err := DecodeCompletion(value, binding, "another"); err != CompletionMismatch {
 		t.Fatal(err)
 	}
 	c.CheckpointSHA256 = "short"
-	value = parsed(t, string(must(EncodeCompletion(c))(t)))
+	value = retained.Parsed(t, string(must(EncodeCompletion(c))(t)))
 	if _, err := DecodeCompletion(value, binding, asked.OperationID); err != Code("CONTEXT_COMPLETION_CORRUPT") {
 		t.Fatal(err)
 	}

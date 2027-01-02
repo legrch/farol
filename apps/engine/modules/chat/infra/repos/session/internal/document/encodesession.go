@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -6,20 +6,17 @@ import (
 
 const (
 	sessionKind           = "context_session"
-	sessionCode           = "CONTEXT_STATE"
+	SessionCode           = "CONTEXT_STATE"
 	stateIdentityMismatch = Code("CONTEXT_STATE_IDENTITY_MISMATCH")
 )
-
-// TaskBinding is a task directory read this way.
-type TaskBinding = session.TaskBinding
 
 // EncodeSession refuses a session its record schema would not read back.
 func EncodeSession(s session.Session) ([]byte, error) {
 	read, ok := session.Read(s.Value())
 	if !ok {
-		return nil, Code(sessionCode + "_INVALID")
+		return nil, Code(SessionCode + "_INVALID")
 	}
-	return body(sessionCode, sessionKind, "session", read.Value())
+	return body(SessionCode, sessionKind, "session", read.Value())
 }
 
 // DecodeSession accepts the session of the same context, whatever provider
@@ -27,7 +24,7 @@ func EncodeSession(s session.Session) ([]byte, error) {
 func DecodeSession(value any, binding session.Binding) (session.Session, error) {
 	s, ok := stored(value)
 	if !ok {
-		return session.Session{}, fault(value, sessionCode)
+		return session.Session{}, fault(value, SessionCode)
 	}
 	if !s.Binding().SameSession(binding) {
 		return session.Session{}, stateIdentityMismatch
@@ -44,12 +41,12 @@ func stored(value any) (session.Session, bool) {
 }
 
 // DecodeTaskBinding lists the task directory named key by its session record.
-func DecodeTaskBinding(value any, key string) TaskBinding {
+func DecodeTaskBinding(value any, key string) session.TaskBinding {
 	s, ok := stored(value)
 	if !ok || BindingKey(s.Binding()) != key {
-		return TaskBinding{Key: key}
+		return session.TaskBinding{Key: key}
 	}
-	return TaskBinding{
+	return session.TaskBinding{
 		Readable: true,
 		Binding:  s.Binding(),
 	}

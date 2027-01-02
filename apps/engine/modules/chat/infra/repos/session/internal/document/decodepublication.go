@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -8,8 +8,8 @@ import (
 
 const (
 	publicationKind    = "context_checkpoint_publication"
-	publicationCode    = "CONTEXT_PUBLICATION"
-	publicationBinding = Code("CONTEXT_PUBLICATION_BINDING_MISMATCH")
+	PublicationCode    = "CONTEXT_PUBLICATION"
+	PublicationBinding = Code("CONTEXT_PUBLICATION_BINDING_MISMATCH")
 	publicationSource  = Code("CONTEXT_PUBLICATION_SOURCE_MISMATCH")
 	publicationDigest  = Code("CONTEXT_PUBLICATION_DIGEST_MISMATCH")
 	publicationInvalid = Code("CONTEXT_PUBLICATION_INVALID")
@@ -111,14 +111,14 @@ func DecodePublication(value any, binding session.Binding, maximumContent int) (
 		ok = ok && digest.Valid(sum)
 	}
 	if !ok {
-		return Publication{}, "", fault(value, publicationCode)
+		return Publication{}, "", fault(value, PublicationCode)
 	}
 	request, err := p.check(maximumContent)
 	if err != nil {
 		return Publication{}, "", err
 	}
 	if request.Checkpoint.Binding != binding {
-		return Publication{}, "", publicationBinding
+		return Publication{}, "", PublicationBinding
 	}
 	if Digest(request.Value()) != sum {
 		return Publication{}, "", publicationDigest

@@ -3916,17 +3916,22 @@ function serviceReports(files, report, note) {
 }
 
 // Whether a folder may hold files of a module's infra: a folder of one adapter,
-// or a folder below it for what no Go file is.
+// what only helps a client or a repository in internal/<word> below it, or any
+// folder below it for what no Go file is.
 const infraFolder = (held, below) => {
   const [top, , layer, kind, ...rest] = held.split("/");
   return (
     top !== "modules" ||
     layer !== "infra" ||
-    (infraKinds.has(kind) && (below ? rest.length > 0 : rest.length === 1))
+    (infraKinds.has(kind) &&
+      (below
+        ? rest.length > 0
+        : rest.length === 1 ||
+          (kind !== "peers" && rest.length === 3 && rest[1] === "internal")))
   );
 };
 const infraShape =
-  "infra holds only clients/<name>, peers/<name> and repos/<name>";
+  "infra holds only clients/<name>, peers/<name> and repos/<name>, and internal/<word> below a client or a repository";
 
 // ADR-0002: an imported package of a module is called by its own name and the
 // role of the folder it lies in, always and not only in a collision. A package

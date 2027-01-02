@@ -5,13 +5,14 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	sourceIDInvalid   = Code("CONTEXT_SOURCE_ID_INVALID")
-	sourceIDMismatch  = Code("CONTEXT_SOURCE_ID_MISMATCH")
-	summaryIDInvalid  = Code("CONTEXT_SUMMARY_ID_INVALID")
-	summaryIDMismatch = Code("CONTEXT_SUMMARY_ID_MISMATCH")
+	sourceIDInvalid   = document.Code("CONTEXT_SOURCE_ID_INVALID")
+	sourceIDMismatch  = document.Code("CONTEXT_SOURCE_ID_MISMATCH")
+	summaryIDInvalid  = document.Code("CONTEXT_SUMMARY_ID_INVALID")
+	summaryIDMismatch = document.Code("CONTEXT_SUMMARY_ID_MISMATCH")
 )
 
 // FindOriginal reads the original history of an operation.
@@ -39,7 +40,7 @@ func (s *Repo) original(binding session.Binding, operationID string) (session.Or
 
 func (s *Repo) originalFile(path string, binding session.Binding) (session.Original, bool, error) {
 	return record(s, path, s.limits.OriginalClass(), func(value any) (session.Original, error) {
-		return DecodeOriginal(value, binding)
+		return document.DecodeOriginal(value, binding)
 	})
 }
 
@@ -61,9 +62,9 @@ func (s *Repo) FindSummary(ctx context.Context, p repoport.TraceParams) (*sessio
 	return &summary, err
 }
 
-func (s *Repo) summary(path string, binding session.Binding) (Summary, bool, error) {
-	return record(s, path, s.limits.SummaryClass(), func(value any) (Summary, error) {
-		return DecodeSummary(value, binding, s.limits.Content)
+func (s *Repo) summary(path string, binding session.Binding) (session.Summary, bool, error) {
+	return record(s, path, s.limits.SummaryClass(), func(value any) (session.Summary, error) {
+		return document.DecodeSummary(value, binding, s.limits.Content)
 	})
 }
 

@@ -1,23 +1,24 @@
 //go:build darwin || linux
 
-package session
+package document
 
 import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestDecodeSummaryChecksTheBindingBeforeTheContentBudget(t *testing.T) {
-	s := Summary{
+	s := session.Summary{
 		OperationID:         "op",
 		Binding:             binding,
 		ProviderOperationID: "provider",
 		SourceCursor:        "next",
 		Content:             content("  next goal  "),
 	}
-	value := parsed(t, string(retained.Summary(s)))
+	value := retained.Parsed(t, string(retained.Summary(s)))
 	if got, err := DecodeSummary(value, binding, contentBudget); err != nil || got.Content.Goal != "next goal" {
 		t.Fatal(got, err)
 	}
