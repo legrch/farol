@@ -41,9 +41,9 @@ var (
 )
 
 // methodsOf are the desktop methods of a connection's server, opened as boot does.
-func methodsOf(membership Membership) (map[string]envelope.Method, error) {
+func methodsOf(member *Server) (map[string]envelope.Method, error) {
 	server := connect.NewServer()
-	New(membership).Register(server)
+	member.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
 		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
 	return Methods(opened), err
@@ -60,14 +60,17 @@ type owners struct {
 // Session ends with the test where the test does not end it.
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
-	methods, end := Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Deps{
+	methods, end := Sessions(func() (Membership, Bind) {
+		member := lifecyclesvc.New(lifecyclesvc.Deps{
 			Gate:     &sync.Mutex{},
 			Root:     o.lifetime,
 			Fence:    o.fence,
 			Timers:   clock.System{},
 			Patience: o.patience,
 		})
+		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
+			return lifecyclesvc.For(member, run)
+		}
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end
@@ -276,21 +279,21 @@ func (a *asked) ask(command any) error {
 	return a.err
 }
 
-func (a *asked) Admit(_ context.Context, c lifecyclesvc.AdmitCommand) (*lifecyclesvc.AdmitResult, error) {
-	return &lifecyclesvc.AdmitResult{}, a.ask(c)
+func (a *asked) Admit(_ context.Context, c lifecyclesvc.AdmitCommand) error {
+	return a.ask(c)
 }
 
-func (a *asked) Depart(_ context.Context, c lifecyclesvc.DepartCommand) (*lifecyclesvc.DepartResult, error) {
-	return &lifecyclesvc.DepartResult{}, a.ask(c)
+func (a *asked) Depart(_ context.Context, c lifecyclesvc.DepartCommand) error {
+	return a.ask(c)
 }
 
 func (a *asked) Watch(_ context.Context, q lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error) {
 	return &lifecyclesvc.WatchResult{Stopping: a.stands}, a.ask(q)
 }
 
-func served(t *testing.T, membership Membership) map[string]envelope.Method {
+func served(t *testing.T, member membership) map[string]envelope.Method {
 	t.Helper()
-	methods, err := methodsOf(membership)
+	methods, err := methodsOf(New(member))
 	if err != nil {
 		t.Fatal(err)
 	}

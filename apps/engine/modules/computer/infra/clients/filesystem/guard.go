@@ -12,7 +12,7 @@ import (
 // A malformed/late guard cannot replay the publication callback or turn a lost
 // acknowledgement into a clean refusal. The mutex also closes callbacks retained
 // past return; it is attempt-local, never a second authority owner.
-func withMutationPublication(ctx context.Context, request clientport.MutationRequest, walk *mutationWalk, publish func() error) (bool, error) {
+func withMutationPublication(ctx context.Context, request clientport.MutateParams, walk *mutationWalk, publish func() error) (bool, error) {
 	if request.WithPublication == nil {
 		return false, refusal("WORKSPACE_PATH_REFUSED")
 	}

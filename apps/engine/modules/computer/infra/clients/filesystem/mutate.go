@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-func (m *Mutable) Mutate(ctx context.Context, request clientport.MutationRequest) (receipt *mutation.Receipt, err error) {
+func (m *Mutable) Mutate(ctx context.Context, request clientport.MutateParams) (receipt *mutation.Receipt, err error) {
 	if m == nil || m.fs == nil {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}

@@ -18,12 +18,12 @@ func TestAFlushIsBounded(t *testing.T) {
 	j.record(numbered(1), true)
 	o.arrive(t, methodAppend)
 	end()
-	if _, _, stored := j.Flush(context.Background(), time.Minute); stored {
+	if flushed := j.Flush(context.Background(), time.Minute); flushed.OK {
 		t.Error("stored")
 	}
 	close(hold)
 	j.deps.WithTimeout = context.WithTimeout
-	if _, counts, stored := j.Flush(context.Background(), time.Minute); !stored || len(o.bodies(methodAppend)) != 1 || !strings.Contains(string(counts), `"droppedEntries":0`) {
-		t.Errorf("%s", counts)
+	if flushed := j.Flush(context.Background(), time.Minute); !flushed.OK || len(o.bodies(methodAppend)) != 1 || !strings.Contains(string(flushed.Diagnostics), `"droppedEntries":0`) {
+		t.Errorf("%s", flushed.Diagnostics)
 	}
 }

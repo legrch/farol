@@ -454,7 +454,7 @@ func TestConnectorV3ExactOriginRequiredForTransitionAndRecovery(t *testing.T) {
 		{Prepared, nil, nil}, {Completed, &r, nil}, {Failed, nil, &failed}, {OutcomeUnknown, nil, &unknown},
 	} {
 		t.Run(string(v.phase), func(t *testing.T) {
-			state, err := Restore(b, v.phase, v.receipt, v.failure)
+			state, err := Rehydrate(b, v.phase, v.receipt, v.failure)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -557,7 +557,7 @@ func TestConnectorV3CompletedReceiptMatchesOriginAndTarget(t *testing.T) {
 					t.Fatal("mismatched receipt completed")
 				}
 				expectState(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
-				out, err = Restore(b, Completed, &bad, nil)
+				out, err = Rehydrate(b, Completed, &bad, nil)
 				if out != nil {
 					t.Fatal("mismatched receipt restored")
 				}
@@ -715,7 +715,7 @@ func TestOwnerStateAllPhasesRejectRebindingAndReopening(t *testing.T) {
 		failure *Failure
 	}{{Prepared, nil, nil}, {Completed, &r, nil}, {Failed, nil, &failed}, {OutcomeUnknown, nil, &unknown}} {
 		t.Run(string(v.phase), func(t *testing.T) {
-			state, err := Restore(b, v.phase, v.receipt, v.failure)
+			state, err := Rehydrate(b, v.phase, v.receipt, v.failure)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -737,7 +737,7 @@ func TestOwnerStateAllPhasesRejectRebindingAndReopening(t *testing.T) {
 			} {
 				changed := b
 				change(&changed)
-				next, err := Restore(changed, v.phase, v.receipt, v.failure)
+				next, err := Rehydrate(changed, v.phase, v.receipt, v.failure)
 				if err != nil {
 					t.Fatal(err)
 				}

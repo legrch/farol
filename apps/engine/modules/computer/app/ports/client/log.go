@@ -8,9 +8,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
+type LogOpenParams struct {
+	Member  Member
+	Binding identity.Binding
+}
+
 // LogEntry opens the operations log of one connection that has joined.
 type LogEntry interface {
-	Open(context.Context, Member, identity.Binding) (MemberLog, error)
+	Open(context.Context, LogOpenParams) (MemberLog, error)
+}
+
+type FlushResult struct {
+	Writer      string
+	Diagnostics []byte
+	OK          bool
 }
 
 // MemberLog is what the calls of a connector need of the operations log
@@ -23,9 +34,9 @@ type MemberLog interface {
 	// empty for a workspace without one.
 	Label(ctx context.Context, workspaceID string) string
 	// Flush has the log owner store every record of this process, and gives the
-	// writer it is kept under and its counts as JSON. It is false where that is
+	// writer it is kept under and its counts as JSON. OK is false where that is
 	// not confirmed in time: no view that misses a record may prove anything.
-	Flush(ctx context.Context, within time.Duration) (writer string, diagnostics []byte, ok bool)
+	Flush(ctx context.Context, within time.Duration) *FlushResult
 	// Close stores what is left, as far as its context lasts. What is recorded
 	// later is lost.
 	Close(context.Context)

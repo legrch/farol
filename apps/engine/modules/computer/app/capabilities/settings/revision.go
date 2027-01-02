@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -39,7 +40,10 @@ func (s *Capability) moves(ctx context.Context, before, candidate, original *doc
 	if s.deps.Tasks == nil {
 		return false, errTasks
 	}
-	changed, err := s.deps.Tasks.Changed(ctx, before, candidate)
+	changed, err := s.deps.Tasks.Changed(ctx, peerport.ChangedParams{
+		Before: before,
+		After:  candidate,
+	})
 	if err != nil {
 		return false, err
 	}

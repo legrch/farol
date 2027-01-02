@@ -1,6 +1,10 @@
 package connector
 
-import "testing"
+import (
+	"testing"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
 
 // A form of the wire is judged with its required and its unknown members.
 func TestShapes(t *testing.T) {
@@ -13,7 +17,10 @@ func TestShapes(t *testing.T) {
 		{"id", `"a"`, true}, {"id", `""`, false}, {"id", `1`, false}, {"NoSuchForm", `{}`, false}, {"id", `{`, false},
 		{"TaskHandoffResultRequest", `{}`, false}, {"TaskHandoffResultRequest", request, false},
 	} {
-		if got := (Shapes{}).Valid(test.name, []byte(test.raw)); got != test.want {
+		if got := (Shapes{}).Valid(clientport.ValidParams{
+			Name: test.name,
+			Raw:  []byte(test.raw),
+		}); got != test.want {
 			t.Errorf("%s %s: %v", test.name, test.raw, got)
 		}
 	}

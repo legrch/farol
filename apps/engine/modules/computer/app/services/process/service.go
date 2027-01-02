@@ -149,7 +149,10 @@ func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
 	if on.slot.Commands() != authority.FullCommands {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
-	return on.c.d.Engine.Authorize(ctx, lease, inspect)
+	return on.c.d.Engine.Authorize(ctx, capabilityport.AuthorizeParams{
+		Reader:  lease,
+		Inspect: inspect,
+	})
 }
 
 // current refuses with stale unless the slot's host guard is still current.

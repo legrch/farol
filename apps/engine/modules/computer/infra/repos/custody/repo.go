@@ -231,7 +231,7 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 	// A copy that stays is tried again by the next look. It does not keep the
 	// owner from replacing a key.
 	_ = f.Sweep()
-	before, held, unread := f.Digest()
+	before, unread := f.Digest()
 	made, err := id.Random{}.New()
 	if err != nil {
 		return err
@@ -253,15 +253,15 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 		return nil
 	}
 	unsure = true
-	switch now, stored, failed := f.Digest(); {
+	switch now, failed := f.Digest(); {
 	case failed != nil:
-	case stored && now == value.Digest():
+	case now != nil && *now == value.Digest():
 		// Whoever put these bytes there is taken to have synced them: Store syncs
 		// its own before the rename.
 		if f.synced(f.root) == nil {
 			return nil
 		}
-	case unread == nil && stored == held && now == before:
+	case unread == nil && (now == nil) == (before == nil) && (now == nil || *now == *before):
 		unsure = false
 	}
 	return err

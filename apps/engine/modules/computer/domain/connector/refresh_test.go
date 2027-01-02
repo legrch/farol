@@ -6,8 +6,8 @@ import (
 )
 
 func TestOwnRefreshAnswersLikeTheDesktop(t *testing.T) {
-	answers(t, "refresh", func(t *testing.T, input Refresh) any {
-		return map[string]any{"own": input.Own()}
+	answers(t, "refresh", func(t *testing.T, input refreshRow) any {
+		return map[string]any{"own": input.refresh().Own()}
 	})
 }
 

@@ -152,7 +152,10 @@ func (w *world) Fence() {
 	}
 }
 
-func (w *world) Amend(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {
+func (w *world) Amend(_ context.Context, params peerport.AmendParams) (bool, error) {
+	d := params.Saved
+	measured := params.Measured
+
 	w.asked = append(w.asked, "amend")
 	w.published, w.carried = d, measured
 	return !w.gone, errors.Join(w.publish, w.amend)
@@ -201,7 +204,10 @@ func (w *world) Served() settings.Served {
 	}
 }
 
-func (w *world) Publish(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {
+func (w *world) Publish(_ context.Context, params peerport.PublishParams) (bool, error) {
+	d := params.Saved
+	measured := params.Measured
+
 	w.publications++
 	w.asked = append(w.asked, "publish")
 	w.published, w.carried = d, measured
@@ -209,7 +215,7 @@ func (w *world) Publish(_ context.Context, d *document.Object, measured *setting
 	return w.served, w.publish
 }
 
-func (w *world) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+func (w *world) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return w.moved, w.tasks
 }
 

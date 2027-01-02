@@ -11,7 +11,6 @@ package conversation
 
 import (
 	"context"
-
 	"errors"
 
 	"connectrpc.com/connect/v2"

@@ -40,7 +40,7 @@ func (s *wholeStore) WithOwnerApproval(_ context.Context, inspect func(Status, *
 		ApprovalPresent: true,
 	}, &authority.Approval{OwnerID: "owner"})
 }
-func (s *wholeStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
+func (s *wholeStore) UpdateApprovalWithPublication(context.Context, repoport.UpdateApprovalWithPublicationParams) error {
 	s.reached = append(s.reached, "renew")
 	return s.failure
 }
@@ -74,10 +74,13 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	}); err != refused {
 		t.Fatal(err)
 	}
-	if err := held.UpdateApprovalWithPublication(ctx, repoport.ApprovalParams{
-		Revision: 1,
-		Approval: authority.Approval{},
-	}, nil); err != failure {
+	if err := held.UpdateApprovalWithPublication(ctx, repoport.UpdateApprovalWithPublicationParams{
+		Approval: repoport.ApprovalParams{
+			Revision: 1,
+			Approval: authority.Approval{},
+		},
+		Publish: nil,
+	}); err != failure {
 		t.Fatal(err)
 	}
 	if got, err := held.Admit(ctx, repoport.ParticipantParams{

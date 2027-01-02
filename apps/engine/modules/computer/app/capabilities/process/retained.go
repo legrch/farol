@@ -17,17 +17,17 @@ import (
 // workspace/root/physical identity/cwd stay fixed. Current
 // session/task/epoch/participant/turn and host/build/generations may differ
 // only under the existing current READ owner's coherent authority.
-func (c *Capability) Retained(result process.Completion, state process.State, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace) (capabilityport.RetainedProcess, error) {
-	result = result.Clone()
-	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, current, workspace, c.d.Clock())
+func (c *Capability) Retained(params capabilityport.ProcessRetainedParams) (capabilityport.RetainedProcess, error) {
+	result := params.Result.Clone()
+	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, params.Reader, params.Workspace, c.d.Clock())
 	if err != nil {
 		return nil, err
 	}
 	return &retained{
 		result:    result,
-		state:     state,
+		state:     params.State,
 		current:   guard,
-		workspace: workspace,
+		workspace: params.Workspace,
 	}, nil
 }
 
@@ -45,30 +45,37 @@ type retained struct {
 // result held whole, after current READ preflight, fresh physical observation
 // outside owner gates, and current-authority recheck before disclosure. It never
 // consults native state.
-func (o *retained) Read(ctx context.Context, handle string, asked process.Window) (*process.Reading, error) {
+func (o *retained) Read(ctx context.Context, params capabilityport.RetainedProcessReadParams) (*process.Reading, error) {
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	window, err := o.Select(handle, asked)
+	window, err := o.Select(capabilityport.SelectParams{
+		Handle: params.Handle,
+		Window: params.Window,
+	})
 	if err != nil {
 		return nil, err
 	}
 	stdout, stderr := o.result.Observation.Slice(window)
-	return o.Answer(ctx, window, stdout, stderr)
+	return o.Answer(ctx, capabilityport.AnswerParams{
+		Window: window,
+		Stdout: stdout,
+		Stderr: stderr,
+	})
 }
 
 // Select refuses a request that names no part of this result, and answers the
 // window in the positions of its bytes.
-func (o *retained) Select(handle string, asked process.Window) (process.Window, error) {
+func (o *retained) Select(params capabilityport.SelectParams) (process.Window, error) {
 	var none process.Window
 	observed := o.result.Observation
-	if handle == "" || handle != observed.Handle {
+	if params.Handle == "" || params.Handle != observed.Handle {
 		return none, fail("PROCESS_HANDLE_MISMATCH", false)
 	}
-	if !asked.Valid(o.result.Intent.Seal.Full) {
+	if !params.Window.Valid(o.result.Intent.Seal.Full) {
 		return none, fail("PROCESS_INPUT_INVALID", false)
 	}
-	window := asked.Relative(observed)
+	window := params.Window.Relative(observed)
 	if window.StdoutOffset > observed.StdoutBytes || window.StderrOffset > observed.StderrBytes {
 		return none, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -77,7 +84,11 @@ func (o *retained) Select(handle string, asked process.Window) (process.Window, 
 
 // Answer discloses one selected window of each stream under the current
 // authority.
-func (o *retained) Answer(ctx context.Context, window process.Window, stdout, stderr []byte) (*process.Reading, error) {
+func (o *retained) Answer(ctx context.Context, params capabilityport.AnswerParams) (*process.Reading, error) {
+	window := params.Window
+	stdout := params.Stdout
+	stderr := params.Stderr
+
 	var response *process.Reading
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
 		out := o.result.Observation

@@ -16,7 +16,7 @@ var observing = invocation.Call[wire.Empty, *computerv1.MemberState]{
 
 // Observe is the waiting read by which a Stop reaches the member.
 func (s *Server) Observe(ctx context.Context, _ *computerv1.MemberObserveRequest) (*computerv1.MemberState, error) {
-	now, err := s.membership.Watch(ctx, lifecyclesvc.WatchQuery{})
+	now, err := s.member.Watch(ctx, lifecyclesvc.WatchQuery{})
 	if err != nil {
 		return nil, err
 	}

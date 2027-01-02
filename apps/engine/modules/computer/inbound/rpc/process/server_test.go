@@ -72,15 +72,16 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *processsvc.Service {
+	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+		t.Fatal("a command was prepared")
+		return nil, nil, nil
+	}
+	New(func() processsvc.Slotted {
 		r.built++
-		return processsvc.New(processsvc.Deps{Valid: envelope.ValidID})
+		return processsvc.For(processsvc.New(processsvc.Deps{Valid: envelope.ValidID}), slot, selected)
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
-	}, func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-		t.Fatal("a command was prepared")
-		return nil, nil, nil
 	}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ProcessServiceStartProcedure,
 		computerv1connect.ProcessServiceListProcedure, computerv1connect.ProcessServiceInputProcedure, computerv1connect.ProcessServiceReadProcedure, computerv1connect.ProcessServiceCancelProcedure)

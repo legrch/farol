@@ -25,22 +25,38 @@ type SettingsRecord interface {
 	Record(context.Context, request.Change) connector.Recorded
 }
 
+type SettingsOpenParams struct {
+	Operation   string
+	Generation  uint64
+	Publication identity.Publication
+}
+
+type ReaderParams struct {
+	Operation  string
+	Generation uint64
+}
+
 // SettingsEngine is the owner engine of the edits, over the owner's journal and
 // native writer as they are when it is asked.
 type SettingsEngine interface {
 	// Open selects the engine of the one attempt of operation under the current
 	// approval of the publication. It performs no native effect.
-	Open(ctx context.Context, operation string, generation uint64, publication identity.Publication) (SettingsExecution, error)
+	Open(context.Context, SettingsOpenParams) (SettingsExecution, error)
 	// Reader reads one original edit this lifetime keeps no record of, from the
 	// journal alone. It needs no current write authority.
-	Reader(operation string, generation uint64) (repoport.SettingsObserver, error)
+	Reader(ReaderParams) (repoport.SettingsObserver, error)
+}
+
+type SettingsExecutionExecuteParams struct {
+	Workspace string
+	Edit      mutation.Edit
 }
 
 // SettingsExecution is the one selected owner engine of an edit. Observer
 // reads what the engine retained once executed. Neither holds any of the edit's
 // text, because the record keeps the observer for the backend lifetime.
 type SettingsExecution interface {
-	Execute(ctx context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error)
+	Execute(context.Context, SettingsExecutionExecuteParams) (*mutation.Outcome, error)
 	Observer() repoport.SettingsObserver
 }
 

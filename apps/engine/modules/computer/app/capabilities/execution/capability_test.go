@@ -165,7 +165,10 @@ func lease(t *testing.T, f fixture, kind authority.Capability) *granted {
 }
 
 func observe(l *granted) error {
-	return l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil })
+	return l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect:       func(authority.Snapshot) error { return nil },
+	})
 }
 
 func emptyFixture(t *testing.T) fixture {
@@ -220,7 +223,10 @@ func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 		f.clock.advance(2 * time.Second)
 	}
 	var stored time.Time
-	err := f.access.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error { stored = v.Participant.Grant.ExpiresAt; return nil })
+	err := f.access.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect:       func(v authority.Snapshot) error { stored = v.Participant.Grant.ExpiresAt; return nil },
+	})
 	if err != nil || !stored.Equal(before) {
 		t.Fatal("durable participant TTL changed")
 	}
@@ -428,10 +434,13 @@ func TestSnapshotsAndCeilingInputsCannotMutateLease(t *testing.T) {
 	f.ceiling.Approval.Workspaces[0].Root = "/other"
 	p := l.fixed.Participant()
 	p.Grant.Capabilities[0] = authority.Write
-	if err := l.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
-		v.Participant.Grant.Workspaces[0].Root = "/other"
-		v.Approval.Workspaces[0].Root = "/other"
-		return nil
+	if err := l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect: func(v authority.Snapshot) error {
+			v.Participant.Grant.Workspaces[0].Root = "/other"
+			v.Approval.Workspaces[0].Root = "/other"
+			return nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +458,7 @@ type native struct {
 	reads int
 }
 
-func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads++
 	if n.hook != nil {
 		n.hook()
@@ -460,7 +469,7 @@ func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientpor
 	}, nil
 }
 
-func (n *native) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *native) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	return &clientport.ListResponse{Entries: []string{"README.md"}}, nil
 }
 
@@ -529,7 +538,10 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 	}
 	refused(t, err, "AUTHORITY_TASK_MISMATCH")
 	var l *granted
-	refused(t, l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	refused(t, l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect:       func(authority.Snapshot) error { return nil },
+	}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 }
 
 func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
@@ -567,7 +579,10 @@ func (f taskFunc) WithCurrent(ctx context.Context, inspect func(*authority.Bindi
 
 type accessFunc func(context.Context, string, func(authority.Snapshot) error) error
 
-func (f accessFunc) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (f accessFunc) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	return f(ctx, id, inspect)
 }
 
@@ -596,8 +611,14 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		{"access double", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
-				_ = f.access.WithSnapshot(ctx, id, cb)
-				_ = f.access.WithSnapshot(ctx, id, cb)
+				_ = f.access.WithSnapshot(ctx, repoport.WithSnapshotParams{
+					ParticipantID: id,
+					Inspect:       cb,
+				})
+				_ = f.access.WithSnapshot(ctx, repoport.WithSnapshotParams{
+					ParticipantID: id,
+					Inspect:       cb,
+				})
 				return nil
 			})
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
@@ -640,7 +661,10 @@ func TestDisclosureCallbackSerializesBothCurrentOwners(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
 	go func() {
-		finished <- l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { close(entered); <-release; return nil })
+		finished <- l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+			ParticipantID: "main",
+			Inspect:       func(authority.Snapshot) error { close(entered); <-release; return nil },
+		})
 	}()
 	<-entered
 	taskStarted, taskDone, accessStarted, accessDone := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -688,10 +712,13 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 		if taskCallback {
 			t.Fatal("native access qualification under task gate")
 		}
-		return f.access.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
-			accessCallback = true
-			defer func() { accessCallback = false }()
-			return cb(v)
+		return f.access.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: id,
+			Inspect: func(v authority.Snapshot) error {
+				accessCallback = true
+				defer func() { accessCallback = false }()
+				return cb(v)
+			},
 		})
 	})
 	tasks := taskFunc(func(ctx context.Context, cb func(*authority.Binding) error) error {
@@ -710,11 +737,14 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error {
-		if !accessCallback || !taskCallback {
-			t.Fatal("owners released before disclosure")
-		}
-		return nil
+	err = l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect: func(authority.Snapshot) error {
+			if !accessCallback || !taskCallback {
+				t.Fatal("owners released before disclosure")
+			}
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

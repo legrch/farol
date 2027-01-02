@@ -112,9 +112,13 @@ func (f *fake) Record(_ context.Context, change request.Change) connector.Record
 
 func (f *fake) Stored() (bool, error) { return f.stored, f.statusErr }
 func (f *fake) Sweep() error          { f.swept++; return f.sweepErr }
-func (f *fake) Digest() (string, bool, error) {
+func (f *fake) Digest() (*string, error) {
 	f.calls = append(f.calls, "digest")
-	return connector.NewSecret(f.key).Digest(), f.stored, f.statusErr
+	if f.statusErr != nil || !f.stored {
+		return nil, f.statusErr
+	}
+	value := connector.NewSecret(f.key).Digest()
+	return &value, nil
 }
 func (f *fake) Store(value connector.Secret) error {
 	f.calls = append(f.calls, "store")

@@ -6,10 +6,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// MemberStore is the access Store as the owner of the connector's participant
+// Participants is the access Store as the owner of the connector's participant
 // uses it. RevokeParticipant commits and confirms under one Store lock;
 // WithdrawOriginalStopParticipant is bound to its original Stop.
-type MemberStore interface {
+type Participants interface {
 	AccessRepository
 	Status(context.Context) (ApprovalStatus, error)
 	Admit(context.Context, ParticipantParams) (*authority.Participant, error)

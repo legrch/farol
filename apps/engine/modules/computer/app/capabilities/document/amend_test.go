@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -14,7 +15,10 @@ import (
 func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 	d := newDocumented(t)
 	saved, measured := kept(t, ""), &settings.Controls{ExecutableSHA256: "x"}
-	if amended, err := d.Amend(t.Context(), saved, measured); err != nil || amended || len(d.facts) != 0 {
+	if amended, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved,
+		Measured: measured,
+	}); err != nil || amended || len(d.facts) != 0 {
 		t.Fatal("nothing is served", amended, err, len(d.facts))
 	}
 	if done, err := d.publish(t, saved, nil); !done || err != nil {
@@ -22,12 +26,18 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 	}
 	before, claimed := d.Served(), len(d.claimed)
 	d.at, d.fails = time.UnixMilli(2000), errors.New("lost")
-	if amended, err := d.Amend(t.Context(), saved, measured); !errors.Is(err, d.fails) || amended {
+	if amended, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved,
+		Measured: measured,
+	}); !errors.Is(err, d.fails) || amended {
 		t.Fatal("a failed amendment", err)
 	}
 	d.fails = nil
 	// Writes that moved nothing left it serving a later revision of the document.
-	if amended, err := d.Amend(t.Context(), saved.With("revision", 5), measured); err != nil || !amended {
+	if amended, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved.With("revision", 5),
+		Measured: measured,
+	}); err != nil || !amended {
 		t.Fatal("an amendment", amended, err)
 	}
 	last := d.facts[len(d.facts)-1]
@@ -38,7 +48,10 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 	if _, err := d.owner.Withdraw(); err != nil {
 		t.Fatal(err)
 	}
-	if amended, err := d.Amend(t.Context(), saved, measured); err != nil || amended {
+	if amended, err := d.Amend(t.Context(), peerport.AmendParams{
+		Saved:    saved,
+		Measured: measured,
+	}); err != nil || amended {
 		t.Fatal("a publication that is gone", err)
 	}
 }

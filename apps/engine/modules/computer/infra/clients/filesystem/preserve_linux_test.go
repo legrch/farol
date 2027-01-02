@@ -33,7 +33,7 @@ func editNote(d clientport.Descriptor) error {
 }
 
 func mutateNote(d clientport.Descriptor, operation mutation.Operation) error {
-	request := clientport.MutationRequest{
+	request := clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,

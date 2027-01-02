@@ -15,8 +15,8 @@ var CredentialKept = errors.New("connector key not replaced")
 type CredentialFile interface {
 	// Stored reports whether a key is saved.
 	Stored() (bool, error)
-	// Digest identifies the saved key; it is false where none is saved.
-	Digest() (string, bool, error)
+	// Digest identifies the saved key; it is nil where none is saved.
+	Digest() (*string, error)
 	// Store replaces the key, and removes what an earlier one left beside it. A
 	// failure is settled by what the file then holds, where that proves it.
 	Store(connector.Secret) error

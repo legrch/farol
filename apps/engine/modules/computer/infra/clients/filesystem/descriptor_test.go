@@ -55,7 +55,7 @@ func TestReadPathRefusalReportsSafeReason(t *testing.T) {
 				// root that another user owns is the unsafe one.
 				d = foreignOwnedRoot(t)
 			}
-			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 				Workspace:    d,
 				RelativePath: name,
 			})
@@ -83,7 +83,7 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 	if err := os.Symlink("note.md", filepath.Join(d.Root, "link.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "link.md",
 	})
@@ -91,7 +91,7 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 	if err := os.Link(filepath.Join(d.Root, "note.md"), filepath.Join(d.Root, "hard.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "hard.md",
 	})
@@ -99,7 +99,7 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 	if err := unix.Mkfifo(filepath.Join(d.Root, "fifo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "fifo",
 	})
@@ -127,7 +127,7 @@ func TestReadStaysInTheFolderItOpened(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	request := clientport.ReadRequest{
+	request := clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "stable/nested/value.txt",
 	}
@@ -151,7 +151,7 @@ func TestReadRefusesAFileThatGainsAName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), clientport.ReadRequest{
+	out, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})

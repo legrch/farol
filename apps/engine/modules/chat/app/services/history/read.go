@@ -3,11 +3,10 @@ package history
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )

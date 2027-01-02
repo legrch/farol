@@ -80,7 +80,11 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	}
 	lease, err := on.slot.Admit(ctx, authority.Write)
 	if err != nil {
-		attempt.Finish(nil, err, true)
+		attempt.Finish(capabilityport.WriteFinishParams{
+			Engine:  nil,
+			Err:     err,
+			Settled: true,
+		})
 		return nil, err
 	}
 	b := lease.Binding()
@@ -108,9 +112,16 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 			Operation:           edit.Kind(),
 		},
 	}
-	engine, err := engines.Attempt(selected, lease)
+	engine, err := engines.Attempt(capabilityport.AttemptParams{
+		Selected: selected,
+		Lease:    lease,
+	})
 	if err != nil {
-		attempt.Finish(nil, err, true)
+		attempt.Finish(capabilityport.WriteFinishParams{
+			Engine:  nil,
+			Err:     err,
+			Settled: true,
+		})
 		return nil, err
 	}
 	if err := engine.Check(ctx, edit); err != nil {
@@ -118,7 +129,11 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
 		err = &domain.MutationBoundary{Err: err}
-		attempt.Finish(nil, err, true)
+		attempt.Finish(capabilityport.WriteFinishParams{
+			Engine:  nil,
+			Err:     err,
+			Settled: true,
+		})
 		return nil, err
 	}
 	out, err := engine.Execute(ctx, edit)
@@ -127,7 +142,11 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	} else if err != nil {
 		err = &domain.MutationBoundary{Err: err}
 	}
-	attempt.Finish(engine, err, settled(out, err))
+	attempt.Finish(capabilityport.WriteFinishParams{
+		Engine:  engine,
+		Err:     err,
+		Settled: settled(out, err),
+	})
 	if err != nil {
 		return nil, &Unsettled{Cause: err}
 	}

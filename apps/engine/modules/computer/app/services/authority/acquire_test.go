@@ -23,7 +23,7 @@ func acquire(t *testing.T, s *Service, connection context.Context) *AcquireResul
 
 func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 	t.Helper()
-	if _, err := s.Release(context.Background(), ReleaseCommand{
+	if err := s.Release(context.Background(), ReleaseCommand{
 		ID:         id,
 		Connection: connection,
 	}); err != nil {

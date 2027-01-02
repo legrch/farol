@@ -15,6 +15,7 @@ import (
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -80,7 +81,10 @@ type journal struct {
 	inSnapshot   atomic.Bool
 }
 
-func (j *journal) WithSnapshot(_ context.Context, id string, cb func(authority.Snapshot) error) error {
+func (j *journal) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	cb := params.Inspect
+
 	j.gate.Lock()
 	defer j.gate.Unlock()
 	j.inSnapshot.Store(true)
@@ -353,7 +357,10 @@ func lease(t *testing.T, s *executioncap.Capability) capabilityport.Execution {
 	return l
 }
 func observe(l capabilityport.Execution) error {
-	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
+	return l.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: l.Binding().ParticipantID,
+		Inspect:       func(authority.Snapshot) error { return nil },
+	})
 }
 
 func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
@@ -583,7 +590,7 @@ type reader struct {
 	reads int
 }
 
-func (r *reader) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (r *reader) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	r.reads++
 	if r.hook != nil {
 		r.hook()
@@ -593,7 +600,7 @@ func (r *reader) Read(context.Context, clientport.ReadRequest) (*clientport.Read
 		Bytes: 14,
 	}, nil
 }
-func (*reader) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (*reader) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	return nil, errors.New("unused fixture")
 }
 func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
@@ -639,7 +646,10 @@ func TestAccessBeforeOwnerGateAndDisclosureSerializesWithdrawal(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
 	go func() {
-		finished <- l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { close(entered); <-release; return nil })
+		finished <- l.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: l.Binding().ParticipantID,
+			Inspect:       func(authority.Snapshot) error { close(entered); <-release; return nil },
+		})
 	}()
 	<-entered
 	started, done := make(chan struct{}), make(chan error, 1)

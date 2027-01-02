@@ -25,15 +25,15 @@ import (
 type alone struct{}
 
 func (alone) Withdraw(context.Context) (peerport.DocumentPublisher, error) { return alone{}, nil }
-func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (alone) Publish(context.Context, peerport.PublishParams) (bool, error) {
 	return true, nil
 }
 func (alone) Served() settings.Served { return settings.Served{Kind: settings.ServedNone} }
-func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (alone) Amend(context.Context, peerport.AmendParams) (bool, error) {
 	return false, nil
 }
 func (alone) Hold(context.Context) error { return nil }
-func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+func (alone) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return false, nil
 }
 

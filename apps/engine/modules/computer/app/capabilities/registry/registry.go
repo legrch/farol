@@ -35,5 +35,8 @@ func pair(key string, value any) document.Pair {
 
 // valid asks the wire about a value.
 func (r *connection) valid(name string, value any) bool {
-	return r.deps.Shapes.Valid(name, document.Compact(value))
+	return r.deps.Shapes.Valid(clientport.ValidParams{
+		Name: name,
+		Raw:  document.Compact(value),
+	})
 }

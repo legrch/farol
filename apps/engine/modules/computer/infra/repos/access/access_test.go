@@ -93,7 +93,7 @@ type nativePublicationBoundary struct {
 	waitBeforeNext bool
 }
 
-func (n *nativePublicationBoundary) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *nativePublicationBoundary) Mutate(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	n.calls++
 	guard := r.WithPublication
 	r.WithPublication = func(ctx context.Context, publish func() error) error {
@@ -202,12 +202,19 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 				})
 				var execute func() error
 				if route == "settings" {
-					s, err := engine.Open(ctx, "op", 3, identity.Publication{})
+					s, err := engine.Open(ctx, capabilityport.SettingsOpenParams{
+						Operation:   "op",
+						Generation:  3,
+						Publication: identity.Publication{},
+					})
 					if err != nil {
 						t.Fatal(err)
 					}
 					execute = func() error {
-						_, err := s.Execute(ctx, "work", op.(mutation.Edit))
+						_, err := s.Execute(ctx, capabilityport.SettingsExecutionExecuteParams{
+							Workspace: "work",
+							Edit:      op.(mutation.Edit),
+						})
 						return err
 					}
 				} else {
@@ -252,7 +259,10 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 							Operation:           operation,
 						},
 					}
-					s, err := engine.Attempt(selected, lease)
+					s, err := engine.Attempt(capabilityport.AttemptParams{
+						Selected: selected,
+						Lease:    lease,
+					})
 					if err != nil {
 						t.Fatal(err)
 					}

@@ -11,12 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -204,7 +203,10 @@ type chatFake struct {
 	name string
 }
 
-func (c chatFake) Admit(_ context.Context, b intent.Binding, digest string) (peerport.IntentOwner, error) {
+func (c chatFake) Admit(_ context.Context, params peerport.AdmitParams) (peerport.IntentOwner, error) {
+	b := params.Binding
+	digest := params.Digest
+
 	if err := c.w.at(c.name + "-admit"); err != nil {
 		return nil, err
 	}
@@ -260,7 +262,10 @@ func (o *ownerFake) Account(now peerport.IntentClock) (peerport.IntentAccount, e
 	return &accountFake{w: o.w}, nil
 }
 
-func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize func(context.Context, peerport.IntentSend) error) (peerport.IntentTurn, error) {
+func (o *ownerFake) Promote(_ context.Context, params peerport.PromoteParams) (peerport.IntentTurn, error) {
+	in := params.Promotion
+	authorize := params.Authorize
+
 	if err := o.w.at("chat-promote"); err != nil {
 		return nil, err
 	}
@@ -268,7 +273,10 @@ func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize fu
 	return o, nil
 }
 
-func (o *ownerFake) Retain(_ context.Context, id string, before func(context.Context) error) (intent.Handle, error) {
+func (o *ownerFake) Retain(_ context.Context, params peerport.RetainParams) (intent.Handle, error) {
+	id := params.ID
+	before := params.BeforeSend
+
 	err := o.w.at("retain")
 	o.before = before
 	if o.registered != nil {
@@ -305,7 +313,11 @@ type accountFake struct {
 	id       string
 }
 
-func (a *accountFake) Approve(_ context.Context, id string, revision uint64, seen peerport.IntentObservation) error {
+func (a *accountFake) Approve(_ context.Context, params peerport.ApproveParams) error {
+	id := params.ApprovalID
+	revision := params.Revision
+	seen := params.Seen
+
 	if err := a.w.at("approve-" + strconv.FormatUint(revision, 10)); err != nil {
 		return err
 	}
@@ -346,7 +358,10 @@ func (l leaseFake) Binding() authority.Binding { return l.binding }
 
 func (l leaseFake) Deadline() time.Time { return l.w.now }
 
-func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (l leaseFake) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	if err := l.w.at("access"); err != nil {
 		return err
 	}
@@ -385,7 +400,7 @@ func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capab
 
 type accessFake struct{}
 
-func (accessFake) WithSnapshot(context.Context, string, func(authority.Snapshot) error) error {
+func (accessFake) WithSnapshot(context.Context, repoport.WithSnapshotParams) error {
 	return errors.New("the issuer reads access")
 }
 
@@ -605,7 +620,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err != nil || w.logged("attached-admit") != 1 {
 		t.Fatal(err, w.log)
 	}
-	if _, err = late.Withdraw(ctx, WithdrawCommand{
+	if err = late.Withdraw(ctx, WithdrawCommand{
 		OperationID: "w",
 		Receipt:     out.Receipt,
 	}); outcome(err) != "read_intent_unavailable" {
@@ -655,7 +670,7 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 	for name, change := range changes {
 		crossed := receipt
 		change(&crossed)
-		if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+		if err := w.service.Withdraw(ctx, WithdrawCommand{
 			OperationID: "w",
 			Receipt:     crossed,
 		}); outcome(err) != "read_intent_not_owned" {
@@ -666,7 +681,7 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 		t.Fatal("unowned receipt claimed")
 	}
 	w.unknown = true
-	if _, err := w.service.Withdraw(ctx, WithdrawCommand{
+	if err := w.service.Withdraw(ctx, WithdrawCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); outcome(err) != "read_intent_unavailable" {

@@ -39,7 +39,13 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		return nil, err
 	}
 	sent, known := false, false
-	defer func() { write.End(sent, known, cmd.Close) }()
+	defer func() {
+		write.End(capabilityport.CommandEndParams{
+			Sent:   sent,
+			Known:  known,
+			Closed: cmd.Close,
+		})
+	}()
 	if err := on.fullAccess(ctx, nil); err != nil {
 		return nil, err
 	}

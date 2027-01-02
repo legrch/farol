@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -45,7 +46,10 @@ func TestConnectorObservationCallbackMustSettleOnce(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				out, err := observer.Observe(ctx, "work", "note.md")
+				out, err := observer.Observe(ctx, capabilityport.MutationObserveParams{
+					WorkspaceID:  "work",
+					RelativePath: "note.md",
+				})
 				if out != nil {
 					t.Fatal("unsettled guard disclosed metadata")
 				}
@@ -68,7 +72,10 @@ func TestConnectorObservationCallbackMustSettleOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := observer.Observe(context.Background(), "work", "note.md")
+	out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	if out != nil {
 		t.Fatal("swallowed missing-record rejection disclosed")
 	}
@@ -97,7 +104,10 @@ func TestConnectorObservationPreflightAndFinalAuthorityRevocation(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := observer.Observe(context.Background(), "work", "note.md")
+			out, err := observer.Observe(context.Background(), capabilityport.MutationObserveParams{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if out != nil {
 				t.Fatal("revoked read disclosed metadata")
 			}

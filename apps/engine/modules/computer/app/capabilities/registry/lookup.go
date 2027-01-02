@@ -18,18 +18,18 @@ func (a *attempt) diagnostic(ctx context.Context) *document.Object {
 	unavailable := found(pair("lookup", "unavailable"))
 	deps := a.registry.deps
 	until := deps.Clock.Now().Add(lookupTime)
-	writer, counts, ok := a.registry.log.Flush(ctx, lookupTime)
-	if !ok {
+	flushed := a.registry.log.Flush(ctx, lookupTime)
+	if !flushed.OK {
 		return found(pair("lookup", "incomplete"))
 	}
-	diagnostics, err := document.Decode(counts)
+	diagnostics, err := document.Decode(flushed.Diagnostics)
 	id, unnamed := deps.IDs.NewID()
 	if err != nil || unnamed != nil {
 		return unavailable
 	}
 	subject := a.input.Text("requestId")
 	body := document.New(
-		pair("writer", writer), pair("diagnostics", diagnostics), pair("requestId", subject),
+		pair("writer", flushed.Writer), pair("diagnostics", diagnostics), pair("requestId", subject),
 		pair("read", joined(a.registry.execution.With("callId", id), a.input.Without("requestId"))),
 	)
 	reply, fault := a.send(ctx, a.tool.Method, "", body)

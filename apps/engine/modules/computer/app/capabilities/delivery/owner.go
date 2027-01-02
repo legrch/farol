@@ -77,7 +77,7 @@ type attempt struct {
 // owner holds the attempts of one lifetime.
 type owner struct {
 	identity         delivery.Identity
-	store            repoport.DeliveryStore
+	store            repoport.Deliveries
 	outcomes         capabilityport.SettingsEdits
 	attempts         map[string]*attempt
 	publicationFence bool
@@ -87,7 +87,7 @@ type owner struct {
 // newOwner injects all identity, storage, and outcome sources. The owner has
 // no lock: the delivery calls it under its Gate alone.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func newOwner(identity delivery.Identity, store repoport.DeliveryStore, outcomes capabilityport.SettingsEdits) (*owner, error) {
+func newOwner(identity delivery.Identity, store repoport.Deliveries, outcomes capabilityport.SettingsEdits) (*owner, error) {
 	if !identity.Valid() || store == nil || outcomes == nil {
 		return nil, errInvalid
 	}

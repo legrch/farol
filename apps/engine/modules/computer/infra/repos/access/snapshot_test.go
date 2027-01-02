@@ -62,7 +62,10 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 	first := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.Read)
 	s := restored(t, f)
 	f.clock.ms.Add(2000)
-	failCode(t, first.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	failCode(t, first.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "main",
+		Inspect:       func(authority.Snapshot) error { return nil },
+	}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	issuer := issuerLeases(t, s, f, ceiling, tasks)
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	tasks.binding = nil
@@ -80,42 +83,45 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 			approve(t, f)
 			admit(t, f)
 			started, done := make(chan struct{}), make(chan error, 1)
-			err := f.store.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
-				go func() {
-					close(started)
-					var err error
-					switch kind {
-					case "approval":
-						a := approval(f.approval)
-						a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
-						err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
-							Revision: 2,
-							Approval: a,
-						})
-					case "approval-revoke":
-						err = f.store.RevokeApproval(context.Background(), 2)
-					case "participant":
-						id := f.participant
-						id.ParticipantID = "next"
-						_, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
-							Revision:    2,
-							Admission:   f.admission,
-							Participant: id,
-						})
-					case "participant-revoke":
-						err = f.store.RevokeParticipant(context.Background(), "main")
+			err := f.store.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+				ParticipantID: "main",
+				Inspect: func(v authority.Snapshot) error {
+					go func() {
+						close(started)
+						var err error
+						switch kind {
+						case "approval":
+							a := approval(f.approval)
+							a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
+							err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+								Revision: 2,
+								Approval: a,
+							})
+						case "approval-revoke":
+							err = f.store.RevokeApproval(context.Background(), 2)
+						case "participant":
+							id := f.participant
+							id.ParticipantID = "next"
+							_, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+								Revision:    2,
+								Admission:   f.admission,
+								Participant: id,
+							})
+						case "participant-revoke":
+							err = f.store.RevokeParticipant(context.Background(), "main")
+						}
+						done <- err
+					}()
+					<-started
+					select {
+					case err := <-done:
+						t.Fatalf("mutation crossed disclosure callback: %v", err)
+					case <-time.After(10 * time.Millisecond):
 					}
-					done <- err
-				}()
-				<-started
-				select {
-				case err := <-done:
-					t.Fatalf("mutation crossed disclosure callback: %v", err)
-				case <-time.After(10 * time.Millisecond):
-				}
-				v.Participant.Grant.Capabilities[0] = authority.Shell
-				v.Approval.Workspaces[0].Root = f.home
-				return nil
+					v.Participant.Grant.Capabilities[0] = authority.Shell
+					v.Approval.Workspaces[0].Root = f.home
+					return nil
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -205,7 +211,10 @@ func TestPrivateNativeStateRefusesUnsafeFilesAndExternalChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := 0
-			err = f.store.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called++; return nil })
+			err = f.store.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+				ParticipantID: "main",
+				Inspect:       func(authority.Snapshot) error { called++; return nil },
+			})
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			if called != 0 || OutcomeUnknown(err) {
 				t.Fatal("unsafe source became missing authority or disclosed state")

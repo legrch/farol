@@ -45,6 +45,18 @@ func transportOf(binding wire.ComputerConnectorBinding, listening Listening) tra
 	}
 }
 
+// PublishLaunch preserves the file and digest when the listener reports them beside a failure.
+func (t transport) PublishLaunch(ctx context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
+	file, digest, err := t.Listening.PublishLaunch(ctx, data)
+	if err != nil && file == "" && digest == "" {
+		return nil, err
+	}
+	return &clientport.PublishLaunchResult{
+		File:   file,
+		Digest: digest,
+	}, err
+}
+
 // Endpoint of a failed start is the zero endpoint, which no Open accepts.
 func (t transport) Endpoint() connector.Endpoint {
 	path, token := t.Address()

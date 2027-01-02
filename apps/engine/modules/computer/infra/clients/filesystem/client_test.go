@@ -28,7 +28,7 @@ func TestContextBindingComesFromCheckedRootAndSelectedDirectory(t *testing.T) {
 	}
 	approved := d.ApprovedRoot
 	d.Root = filepath.Join(d.Root, "scope")
-	out, err := New(d.Root+"-home").List(context.Background(), clientport.ListRequest{
+	out, err := New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: "selected",
 	})
@@ -38,7 +38,7 @@ func TestContextBindingComesFromCheckedRootAndSelectedDirectory(t *testing.T) {
 	if out.Binding.RelativePath != "selected" || out.Binding.Root != d.Root || out.Binding.ApprovedRoot != approved || len(out.Entries) != 0 {
 		t.Fatalf("lost opened ancestor/narrowed root: %#v", out)
 	}
-	_, err = New(d.Root+"-home").List(context.Background(), clientport.ListRequest{
+	_, err = New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: "missing",
 	})
@@ -46,7 +46,7 @@ func TestContextBindingComesFromCheckedRootAndSelectedDirectory(t *testing.T) {
 	if err := os.Symlink("selected", filepath.Join(d.Root, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	out, err = New(d.Root+"-home").List(context.Background(), clientport.ListRequest{
+	out, err = New(d.Root+"-home").List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: "alias",
 	})
@@ -88,7 +88,7 @@ func TestContextBindingIsDiscardedForNativeRacesAndReplacement(t *testing.T) {
 					put(t, d, "new.md", []byte("change"))
 				}
 			}
-			out, err := w.List(context.Background(), clientport.ListRequest{
+			out, err := w.List(context.Background(), clientport.ListParams{
 				Workspace:    d,
 				RelativePath: test.relative,
 			})
@@ -276,8 +276,8 @@ func repositoryConfigNativeFixture(t *testing.T) (clientport.Descriptor, string,
 	return d, home, repo
 }
 
-func repositoryConfigNativeMutation(d clientport.Descriptor, op mutation.Operation) clientport.MutationRequest {
-	return clientport.MutationRequest{
+func repositoryConfigNativeMutation(d clientport.Descriptor, op mutation.Operation) clientport.MutateParams {
+	return clientport.MutateParams{
 		Workspace: clientport.MutationDescriptor{
 			WorkspaceID:  d.WorkspaceID,
 			Root:         d.Root,
@@ -293,7 +293,7 @@ func repositoryConfigNativeMutation(d clientport.Descriptor, op mutation.Operati
 func repositoryConfigNativeRefused(t *testing.T, home string, d clientport.Descriptor, path string) {
 	t.Helper()
 	w, m := New(home), newMutable(t, home)
-	read, err := w.Read(context.Background(), clientport.ReadRequest{
+	read, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: path,
 	})
@@ -334,7 +334,7 @@ func TestRepositoryConfigNativeHomeExclusionsAndAliases(t *testing.T) {
 			target.DeniedPaths = []string{".NPMRC"}
 		}
 		repositoryConfigNativeRefused(t, home, target, selected.path)
-		searched, err := New(home).Search(context.Background(), clientport.SearchRequest{
+		searched, err := New(home).Search(context.Background(), clientport.SearchParams{
 			Workspace:    target,
 			RelativePath: selected.path,
 			Pattern:      "synthetic-marker",
@@ -343,7 +343,7 @@ func TestRepositoryConfigNativeHomeExclusionsAndAliases(t *testing.T) {
 			t.Fatal("refused config search disclosed response")
 		}
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-		listed, err := New(home).List(context.Background(), clientport.ListRequest{
+		listed, err := New(home).List(context.Background(), clientport.ListParams{
 			Workspace:    target,
 			RelativePath: ".",
 		})
@@ -353,7 +353,7 @@ func TestRepositoryConfigNativeHomeExclusionsAndAliases(t *testing.T) {
 	}
 	target := d
 	target.Root = filepath.Join(home, ".npmrc")
-	_, err := New(home).List(context.Background(), clientport.ListRequest{
+	_, err := New(home).List(context.Background(), clientport.ListParams{
 		Workspace:    target,
 		RelativePath: ".",
 	})
@@ -399,7 +399,7 @@ func TestRepositoryConfigNativeLinksAndRootReplacement(t *testing.T) {
 	}
 	// The replacement directory at the approved path is the workspace now;
 	// it has no .npmrc, and the retained original is never reached.
-	_, err := New(home).Read(context.Background(), clientport.ReadRequest{
+	_, err := New(home).Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: ".npmrc",
 	})
@@ -417,7 +417,7 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 	}
 	for _, name := range []string{".env", ".npmrc", ".git-credentials", ".netrc"} {
 		put(t, d, name, []byte("SYNTHETIC_OWNER_APPROVED\n"))
-		got, err := w.Read(context.Background(), clientport.ReadRequest{
+		got, err := w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: name,
 		})
@@ -425,7 +425,7 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	listed, err := w.List(context.Background(), clientport.ListRequest{
+	listed, err := w.List(context.Background(), clientport.ListParams{
 		Workspace:    d,
 		RelativePath: ".",
 	})
@@ -442,7 +442,7 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 			t.Fatal(err)
 		}
 		put(t, d, dir+"/fixture", []byte("SYNTHETIC\n"))
-		if _, err := w.Read(context.Background(), clientport.ReadRequest{
+		if _, err := w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: dir + "/fixture",
 		}); err != nil {
@@ -452,7 +452,7 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 	// Existing persisted callers do not silently acquire the new semantics.
 	legacy := d
 	legacy.FilePolicy = authority.LegacyProtectedFiles
-	_, err = New(d.Root).Read(context.Background(), clientport.ReadRequest{
+	_, err = New(d.Root).Read(context.Background(), clientport.ReadParams{
 		Workspace:    legacy,
 		RelativePath: ".env",
 	})
@@ -468,14 +468,14 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 	}
 	put(t, d, ".env", []byte("SYNTHETIC\n"))
 	d.DeniedPaths = []string{".env"}
-	_, err = w.Read(context.Background(), clientport.ReadRequest{
+	_, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: ".env",
 	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	d.DeniedPaths = nil
 	d.ExactFilePaths = []string{"other"}
-	if _, err = w.Read(context.Background(), clientport.ReadRequest{
+	if _, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: ".env",
 	}); err == nil {
@@ -483,7 +483,7 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 	}
 	d.ExactFilePaths = nil
 	for _, name := range []string{"../outside", "/outside", "nested/../.env"} {
-		if _, err = w.Read(context.Background(), clientport.ReadRequest{
+		if _, err = w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: name,
 		}); err == nil {
@@ -493,7 +493,7 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 	if err := os.Symlink(".env", filepath.Join(d.Root, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = w.Read(context.Background(), clientport.ReadRequest{
+	if _, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "link",
 	}); err == nil {
@@ -501,7 +501,7 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 	}
 	// A stale saved pair is diagnostic only; links stay refused above.
 	d.ApprovedRoot.Inode = "0"
-	if _, err = w.Read(context.Background(), clientport.ReadRequest{
+	if _, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: ".env",
 	}); err != nil {

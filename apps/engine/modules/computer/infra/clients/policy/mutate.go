@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-func (o *Client) Mutate(ctx context.Context, request clientport.MutationRequest) (*mutation.Receipt, error) {
+func (o *Client) Mutate(ctx context.Context, request clientport.MutateParams) (*mutation.Receipt, error) {
 	selected, err := o.writer(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

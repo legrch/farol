@@ -9,6 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+type CommandFindParams struct {
+	Operation string
+	Reader    ProcessReader
+}
+
+type ControlParams struct {
+	Operation string
+	Handle    string
+	Slot      Slot
+}
+
 // Commands are the attempts of the connector's commands on the root's operation
 // ledger, as the connector's processes use them. Each method reads the ledger
 // once, and what it answers keeps that ledger and its journal.
@@ -19,11 +30,11 @@ type Commands interface {
 	// Begin admits one attempt and claims its operation ID. A refused claim
 	// finishes the attempt before the start.
 	Begin(context.Context, CommandAttempt) (StartedCommand, error)
-	// Find is the operation as one look at the ledger answers it to reader.
-	Find(operation string, reader ProcessReader) (*FoundCommand, error)
-	// Control claims the cancellation of the operation for slot, unless its
+	// Find is the operation as one look at the ledger answers it to Reader.
+	Find(CommandFindParams) (*FoundCommand, error)
+	// Control claims the cancellation of the operation for Slot, unless its
 	// child already exited.
-	Control(operation, handle string, slot Slot) (CommandControl, error)
+	Control(ControlParams) (CommandControl, error)
 	// Write claims one input of the operation's child.
 	Write(CommandWrite) (CommandInput, error)
 	// Jobs are the full commands of connection, in no order.
@@ -43,7 +54,7 @@ type CommandAttempt struct {
 	End context.CancelFunc
 }
 
-type CommandRun struct {
+type RunParams struct {
 	Process   Process
 	Workspace clientport.ObservationWorkspace
 	Folder    string
@@ -59,7 +70,7 @@ type StartedCommand interface {
 	Refuse(error)
 	// Run dispatches the child once and starts its collector. It finishes the
 	// attempt itself on every path.
-	Run(ctx context.Context, run CommandRun) (handle string, err error)
+	Run(ctx context.Context, run RunParams) (handle string, err error)
 }
 
 // FoundCommand is one operation as a read finds it.
@@ -111,10 +122,16 @@ type CommandWrite struct {
 	Sequence     uint32
 }
 
+type CommandEndParams struct {
+	Sent   bool
+	Known  bool
+	Closed bool
+}
+
 // CommandInput is one claimed input.
 type CommandInput interface {
 	Input(ctx context.Context, handle string) (clientport.ChildInput, error)
-	End(sent, known, closed bool)
+	End(CommandEndParams)
 }
 
 // OwnedCommands is the desktop owner's access to the live command ledger.

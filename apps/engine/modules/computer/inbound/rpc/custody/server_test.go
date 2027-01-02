@@ -35,11 +35,12 @@ type keyFile struct {
 }
 
 func (k *keyFile) Stored() (bool, error) { return len(k.saved) > 0, nil }
-func (k *keyFile) Digest() (string, bool, error) {
+func (k *keyFile) Digest() (*string, error) {
 	if len(k.saved) == 0 {
-		return "", false, nil
+		return nil, nil
 	}
-	return k.saved[len(k.saved)-1].Digest(), true, nil
+	value := k.saved[len(k.saved)-1].Digest()
+	return &value, nil
 }
 func (k *keyFile) Store(value connector.Secret) error {
 	k.saved = append(k.saved, value)

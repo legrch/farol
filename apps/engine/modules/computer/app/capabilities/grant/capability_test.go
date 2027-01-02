@@ -38,7 +38,7 @@ type memberStore struct {
 	admitted func(*memberStore, *authority.Participant) *authority.Participant
 }
 
-var _ repoport.MemberStore = (*memberStore)(nil)
+var _ repoport.Participants = (*memberStore)(nil)
 
 func (s *memberStore) count(name string) (n int) {
 	for _, call := range s.calls {
@@ -74,7 +74,10 @@ func (s *memberStore) WithOwnerApproval(_ context.Context, inspect func(repoport
 	}, s.approval)
 }
 
-func (s *memberStore) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (s *memberStore) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	if err := s.read("snapshot", s.snapshotErr); err != nil {
 		return err
 	}

@@ -13,7 +13,7 @@ import (
 var listing = invocation.Call[wire.Empty, *computerv1.OwnedCommands]{Response: "ComputerOwnedCommands"}
 
 func (s *Server) List(ctx context.Context, _ *computerv1.OwnedCommandsRequest) (*computerv1.OwnedCommands, error) {
-	result, err := s.commands.List(ctx, ownersvc.ListQuery{})
+	result, err := s.processes.List(ctx, ownersvc.ListQuery{})
 	if err != nil {
 		return nil, err
 	}

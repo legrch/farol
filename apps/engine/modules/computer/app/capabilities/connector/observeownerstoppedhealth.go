@@ -40,7 +40,10 @@ func (c *Capability) ObserveOwnerStoppedHealth(ctx context.Context, expectedInst
 // here, after the session's first recovery read; it cannot occur in
 // production, because only a Close that confirmed the owner's stop retires an
 // origin.
-func (s Session[A]) ObserveOwnerStoppedHealth(ctx context.Context, attachment A, expectedInstanceID string) (*clientport.ConnectorHealth, error) {
+func (s Session[A]) ObserveOwnerStoppedHealth(ctx context.Context, params clientport.ObserveOwnerStoppedHealthParams[A]) (*clientport.ConnectorHealth, error) {
+	attachment := params.Attachment
+	expectedInstanceID := params.ExpectedInstanceID
+
 	owner := s.owner(attachment)
 	if owner == nil {
 		return nil, s.Unavailable()

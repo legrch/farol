@@ -23,28 +23,25 @@ type Changes interface {
 	Apply(context.Context, authoritycap.ApplyCommand) (*authoritycap.ApplyResult, error)
 }
 
-// Holds is the owner of the holds that the desktop keeps by name.
-type Holds interface {
+// reservations is the owner of the holds that the desktop keeps by name.
+type reservations interface {
 	Acquire(context.Context, authoritysvc.AcquireCommand) (*authoritysvc.AcquireResult, error)
-	Release(context.Context, authoritysvc.ReleaseCommand) (*authoritysvc.ReleaseResult, error)
+	Release(context.Context, authoritysvc.ReleaseCommand) error
 }
 
-var (
-	_ Changes = (*authoritycap.Capability)(nil)
-	_ Holds   = (*authoritysvc.Service)(nil)
-)
+var _ Changes = (*authoritycap.Capability)(nil)
 
 // Server holds the two owners of the authority.
 type Server struct {
-	changes Changes
-	holds   Holds
+	changes      Changes
+	reservations reservations
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
 }
 
 // New returns the server over these owners, whose answers carry what state reads.
-func New(changes Changes, holds Holds, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
-	return &Server{changes, holds, state}
+func New(changes Changes, reservations reservations, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+	return &Server{changes, reservations, state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

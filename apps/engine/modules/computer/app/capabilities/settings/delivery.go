@@ -18,7 +18,7 @@ type deliveryRecord interface {
 
 // Deliveries is that record of one composition as the store of a delivery. That
 // of an absent owner reads nothing and writes nothing.
-func (s *Capability) Deliveries(scope settings.Scope) repoport.DeliveryStore {
+func (s *Capability) Deliveries(scope settings.Scope) repoport.Deliveries {
 	out := deliveries{Scope: scope}
 	if s != nil {
 		out.Settings = s
@@ -32,7 +32,7 @@ type deliveries struct {
 	Scope    settings.Scope
 }
 
-var _ repoport.DeliveryStore = deliveries{}
+var _ repoport.Deliveries = deliveries{}
 
 var errRecord = errors.New("settings_delivery_unavailable")
 

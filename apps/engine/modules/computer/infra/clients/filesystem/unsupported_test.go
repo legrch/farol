@@ -66,7 +66,7 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 			}
 
 			beforePublishCalls, publicationCalls := 0, 0
-			req := clientport.MutationRequest{
+			req := clientport.MutateParams{
 				Workspace: clientport.MutationDescriptor{
 					WorkspaceID:  d.WorkspaceID,
 					Root:         d.Root,

@@ -10,6 +10,11 @@ import (
 
 // What a change of the settings document asks of the owners around it.
 
+type AmendParams struct {
+	Saved    *document.Object
+	Measured *settings.Controls
+}
+
 // DocumentAuthority serves the Computer approval of the saved settings. What a
 // pending original Stop refuses, here and in a publication, wraps
 // journal.ErrStopPending.
@@ -25,7 +30,12 @@ type DocumentAuthority interface {
 	// Amend has the publication that serves this saved document say what was
 	// measured since, in place: whoever is bound to it stays bound. Where none
 	// serves it, nothing is done, which is false, and the next publication says it.
-	Amend(ctx context.Context, saved *document.Object, measured *settings.Controls) (amended bool, err error)
+	Amend(context.Context, AmendParams) (amended bool, err error)
+}
+
+type PublishParams struct {
+	Saved    *document.Object
+	Measured *settings.Controls
 }
 
 // DocumentPublisher serves the approval of the exact document read back after
@@ -33,7 +43,7 @@ type DocumentAuthority interface {
 // A document that nothing may be served of is published to nobody: that is neither
 // acknowledged nor an error.
 type DocumentPublisher interface {
-	Publish(ctx context.Context, saved *document.Object, measured *settings.Controls) (acknowledged bool, err error)
+	Publish(context.Context, PublishParams) (acknowledged bool, err error)
 }
 
 // DocumentFacts is what a publication of the saved settings says beside its
@@ -44,17 +54,27 @@ type DocumentFacts struct {
 	Controls  *settings.Controls
 }
 
+type CarryParams struct {
+	Facts    *DocumentFacts
+	Approval authority.Approval
+}
+
 // DocumentCarrier has the owner of the tasks derive what a publication carries
 // for it from those facts and the approval they are published with. The value is
 // that owner's: the publication keeps it and hands it back. Nil facts say
 // nothing of a task.
 type DocumentCarrier interface {
-	Carry(ctx context.Context, facts *DocumentFacts, approval authority.Approval) (carried any, err error)
+	Carry(context.Context, CarryParams) (carried any, err error)
+}
+
+type ChangedParams struct {
+	Before *document.Object
+	After  *document.Object
 }
 
 // DocumentTasks says whether a change moves what running Tasks were given.
 type DocumentTasks interface {
-	Changed(ctx context.Context, before, after *document.Object) (bool, error)
+	Changed(context.Context, ChangedParams) (bool, error)
 }
 
 // DocumentLeases excludes other processes from a guarded edit's durable phase. A nil lease with no error says the other side holds it.

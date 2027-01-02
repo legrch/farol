@@ -27,7 +27,7 @@ type settingsProbe struct {
 
 func (p *settingsProbe) settings() *Service {
 	list := p.native.list
-	p.native.list = func(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+	p.native.list = func(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
@@ -67,7 +67,7 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 		"lease":             {func(p *settingsProbe, _ *ListCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
 		"unapproved folder": {func(_ *settingsProbe, cmd *ListCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
 		"disk": {func(p *settingsProbe, _ *ListCommand) {
-			p.native.list = func(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+			p.native.list = func(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}, []string{"renew", "lease publish", "list"}, "WORKSPACE_NOT_FOUND", nil},
@@ -139,10 +139,10 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 type nativeFixture struct {
 	files.Unasked
 	calls int
-	list  func(context.Context, clientport.ListRequest) (*clientport.ListResponse, error)
+	list  func(context.Context, clientport.ListParams) (*clientport.ListResponse, error)
 }
 
-func (n *nativeFixture) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -174,7 +174,7 @@ func newFixture() *fixture {
 		ExpiresAt:    now.Add(time.Hour),
 	}
 	return &fixture{clock: &testClock{now: now},
-		native: &nativeFixture{list: func(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+		native: &nativeFixture{list: func(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 			return &clientport.ListResponse{
 				Binding: &clientport.DirectoryBinding{
 					RelativePath: r.RelativePath,

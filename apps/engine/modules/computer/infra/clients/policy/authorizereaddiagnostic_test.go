@@ -15,7 +15,7 @@ func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 		LegacyRead: legacy,
 		RootRead:   root,
 	}
-	request := clientport.ReadRequest{
+	request := clientport.ReadParams{
 		Workspace:    clientport.Descriptor{FilePolicy: authority.RootScopedFiles},
 		RelativePath: "note.md",
 	}
@@ -27,8 +27,8 @@ func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 
 func TestAuthorizeRoutesByFilePolicy(t *testing.T) {
 	ctx := context.Background()
-	read := func(p authority.FilePolicy) clientport.ReadRequest {
-		return clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
+	read := func(p authority.FilePolicy) clientport.ReadParams {
+		return clientport.ReadParams{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
 
 	checkPolicy(t, "authorize", func(o *Client, p authority.FilePolicy) error {

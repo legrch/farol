@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -22,7 +23,10 @@ func TestRetainedReadsUnderTheGivenNames(t *testing.T) {
 	s.own.DroppedEntries = 4
 	pruned := store.pruned
 	labels := []audit.Label{{WorkspaceID: "w", Label: "Docs"}}
-	read, err := s.Retained(context.Background(), writer, labels)
+	read, err := s.Retained(context.Background(), capabilityport.RetainedParams{
+		Writer: writer,
+		Labels: labels,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +36,10 @@ func TestRetainedReadsUnderTheGivenNames(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got, err := s.Retained(ended, "", nil); got.Entries != nil || err == nil {
+	if got, err := s.Retained(ended, capabilityport.RetainedParams{
+		Writer: "",
+		Labels: nil,
+	}); got.Entries != nil || err == nil {
 		t.Fatal(got, err)
 	}
 }
@@ -41,7 +48,10 @@ func TestEvidenceIsTheRetainedLog(t *testing.T) {
 	s, store, _ := composed(t)
 	appended(t, s, entry(t, 1, nil))
 	labels := []audit.Label{{WorkspaceID: "w", Label: "Docs"}}
-	read, err := s.Retained(t.Context(), writer, labels)
+	read, err := s.Retained(t.Context(), capabilityport.RetainedParams{
+		Writer: writer,
+		Labels: labels,
+	})
 	if err != nil || len(read.Entries) != 1 || !slices.Equal(store.named, labels) {
 		t.Fatal(read, store.named, err)
 	}
@@ -50,7 +60,10 @@ func TestEvidenceIsTheRetainedLog(t *testing.T) {
 // A log that cannot be read is the report's to say.
 func TestAnUnavailableLogIsAnError(t *testing.T) {
 	var absent *Capability
-	read, err := absent.Retained(t.Context(), writer, nil)
+	read, err := absent.Retained(t.Context(), capabilityport.RetainedParams{
+		Writer: writer,
+		Labels: nil,
+	})
 	if !errors.Is(err, errUnavailable) || read.Entries != nil {
 		t.Fatal(read, err)
 	}

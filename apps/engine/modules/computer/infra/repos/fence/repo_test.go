@@ -10,12 +10,11 @@ import (
 	"slices"
 	"testing"
 
-	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -62,9 +61,9 @@ func TestNewTakesAnAbsoluteRootAndTouchesNothing(t *testing.T) {
 
 func TestAnAbsentDirectoryHasNoEntries(t *testing.T) {
 	files := fixture(t)
-	names, present, err := files.Entries()
-	if err != nil || present || len(names) != 0 {
-		t.Fatal(names, present, err)
+	entries, err := files.Entries()
+	if err != nil || entries.Present || len(entries.Names) != 0 {
+		t.Fatal(entries, err)
 	}
 	if removed, err := files.Remove("x"); removed || err != nil {
 		t.Fatal(removed, err)
@@ -82,9 +81,9 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	}
 	put(t, filepath.Join(files.directory, "b"), "", 0o600)
 	put(t, filepath.Join(files.directory, "a"), "", 0o644)
-	names, present, err := files.Entries()
-	if err != nil || !present || !slices.Equal(names, []string{"a", "b"}) {
-		t.Fatal(names, present, err)
+	entries, err := files.Entries()
+	if err != nil || !entries.Present || !slices.Equal(entries.Names, []string{"a", "b"}) {
+		t.Fatal(entries, err)
 	}
 	if err := files.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
 		t.Fatal(err)
@@ -95,7 +94,7 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	if err := os.Symlink(files.directory, elsewhere.directory); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := elsewhere.Entries(); err == nil {
+	if _, err := elsewhere.Entries(); err == nil {
 		t.Fatal("listed through a link")
 	}
 	if removed, err := elsewhere.Remove("b"); removed || err == nil {

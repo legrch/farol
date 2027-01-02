@@ -19,7 +19,7 @@ func TestListKeepsTheSelectedDescriptor(t *testing.T) {
 		FilePolicy:  authority.RootScopedFiles,
 		DeniedPaths: []string{"private"},
 	}
-	_, err := owners.List(context.Background(), clientport.ListRequest{Workspace: d})
+	_, err := owners.List(context.Background(), clientport.ListParams{Workspace: d})
 	if err != nil || legacy.lists != 0 || root.lists != 1 || !reflect.DeepEqual(root.descriptor, d) {
 		t.Fatal(legacy, root, err)
 	}

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -48,11 +49,14 @@ func (s *Capability[A]) observeVerification(ctx context.Context, named SlotHandl
 	}
 	state := identity.VerificationState{Binding: slot.opened.Endpoint.Binding}
 	// One operation lease encloses the final disclosure.
-	if err := lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantID, func(authority.Snapshot) error {
-		if !state.Valid() {
-			return s.unavailable()
-		}
-		return nil
+	if err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: slot.opened.Execution.ParticipantID,
+		Inspect: func(authority.Snapshot) error {
+			if !state.Valid() {
+				return s.unavailable()
+			}
+			return nil
+		},
 	}); err != nil {
 		return identity.VerificationState{}, err
 	}

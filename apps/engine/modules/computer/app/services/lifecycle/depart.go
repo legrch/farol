@@ -11,22 +11,17 @@ type DepartCommand struct {
 	EffectsUnresolved bool
 }
 
-type DepartResult struct{}
-
 // Depart ends the membership. It is refused under the member's own calls: the
 // lifetime is held until they have returned.
-func (c *Service) Depart(ctx context.Context, cmd DepartCommand) (*DepartResult, error) {
+func (c *Service) Depart(ctx context.Context, cmd DepartCommand) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
 	switch {
 	case c.member == nil || c.left:
-		return nil, domain.ErrLifecycleUnjoined
+		return domain.ErrLifecycleUnjoined
 	case c.calls > 0:
-		return nil, domain.ErrLifecycleBusy
+		return domain.ErrLifecycleBusy
 	}
 	c.left = true
-	if err := c.deps.Root.Leave(ctx, c.member, cmd.EffectsUnresolved); err != nil {
-		return nil, err
-	}
-	return &DepartResult{}, nil
+	return c.deps.Root.Leave(ctx, c.member, cmd.EffectsUnresolved)
 }

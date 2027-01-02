@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -66,7 +66,10 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	if err != nil {
 		return nil, err
 	}
-	turn, err := c.owner.Promote(ctx, in, c.authorize)
+	turn, err := c.owner.Promote(ctx, peerport.PromoteParams{
+		Promotion: in,
+		Authorize: c.authorize,
+	})
 	// A refusal captured nothing: the preview may still be promoted.
 	var refused domain.IntentRefusal
 	if errors.As(err, &refused) {
@@ -78,7 +81,10 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		s.deps.Root.Poison()
 		return nil, errPromotionUnconfirmed
 	}
-	handle, err := turn.Retain(ctx, id, c.checkDisclosure)
+	handle, err := turn.Retain(ctx, peerport.RetainParams{
+		ID:         id,
+		BeforeSend: c.checkDisclosure,
+	})
 	if err != nil || handle.ID != id || !s.deps.ValidID(handle.ID) || handle.Binding != c.binding {
 		// Chat has staged the admission. Never confirm or replace it.
 		s.deps.Root.Poison()
@@ -139,7 +145,10 @@ func (c *preview) checkDisclosure(ctx context.Context) error {
 	if lease.Binding() != c.binding.Computer(c.binding.TurnID) {
 		return errAuthorityCrossed
 	}
-	return lease.WithSnapshot(ctx, c.binding.ParticipantID, disclosable)
+	return lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: c.binding.ParticipantID,
+		Inspect:       disclosable,
+	})
 }
 
 // authorize is required by the promoted Chat turn, including callers that
@@ -174,7 +183,10 @@ func (c *preview) authorize(ctx context.Context, send peerport.IntentSend) error
 	if live.TurnID == "" || live != c.binding.Computer(live.TurnID) {
 		return errAuthorityCrossed
 	}
-	return lease.WithSnapshot(ctx, c.binding.ParticipantID, disclosable)
+	return lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: c.binding.ParticipantID,
+		Inspect:       disclosable,
+	})
 }
 
 // disclosable requires a present participant and approval.

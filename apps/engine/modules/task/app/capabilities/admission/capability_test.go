@@ -2,10 +2,10 @@ package admission
 
 import (
 	"errors"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestNewOwnerRefusesMissingStoreAndInvalidTaskID(t *testing.T) {

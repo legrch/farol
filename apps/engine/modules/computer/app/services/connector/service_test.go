@@ -15,8 +15,8 @@ func TestNewSkipsUnbuiltSlots(t *testing.T) {
 			return nil
 		},
 		CloseLog: func() { closed++ }})
-	result, err := s.Shutdown(context.Background(), ShutdownCommand{})
-	if err != nil || result == nil || cancelled != 1 || settled != 1 || closed != 1 {
-		t.Fatal(result, err, cancelled, settled, closed)
+	err := s.Shutdown(context.Background(), ShutdownCommand{})
+	if err != nil || cancelled != 1 || settled != 1 || closed != 1 {
+		t.Fatal(err, cancelled, settled, closed)
 	}
 }

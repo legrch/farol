@@ -24,22 +24,28 @@ type connectorMutationLease struct {
 	selected mutation.Selection
 }
 
-func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (l *connectorMutationLease) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	calls := 0
 	var inspected error
-	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
-		calls++
-		if calls != 1 {
-			inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	err := l.Execution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: participant,
+		Inspect: func(snapshot authority.Snapshot) error {
+			calls++
+			if calls != 1 {
+				inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+				return inspected
+			}
+			p, a := snapshot.Participant, snapshot.Approval
+			if p == nil || a == nil || p.Grant.ComputerID != l.selected.ComputerID || p.Grant.ComputerGeneration != l.selected.ComputerGeneration || a.ComputerID != l.selected.ComputerID || a.Generation != l.selected.ComputerGeneration {
+				inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+			} else {
+				inspected = inspect(snapshot)
+			}
 			return inspected
-		}
-		p, a := snapshot.Participant, snapshot.Approval
-		if p == nil || a == nil || p.Grant.ComputerID != l.selected.ComputerID || p.Grant.ComputerGeneration != l.selected.ComputerGeneration || a.ComputerID != l.selected.ComputerID || a.Generation != l.selected.ComputerGeneration {
-			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-		} else {
-			inspected = inspect(snapshot)
-		}
-		return inspected
+		},
 	})
 	if err != nil {
 		return err
@@ -138,16 +144,21 @@ func (s *connectorObserver) authorized(ctx context.Context, workspaceID, relativ
 	}
 	calls := 0
 	var inspected error
-	err := s.current.WithMutationObservation(ctx, s.owner.Identity(), workspaceID, relativePath, func() error {
-		calls++
-		if calls != 1 {
-			inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-		} else if ctx.Err() != nil {
-			inspected = authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
-		} else if inspect != nil {
-			inspected = inspect()
-		}
-		return inspected
+	err := s.current.WithMutationObservation(ctx, capabilityport.WithMutationObservationParams{
+		Identity:     s.owner.Identity(),
+		WorkspaceID:  workspaceID,
+		RelativePath: relativePath,
+		Inspect: func() error {
+			calls++
+			if calls != 1 {
+				inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+			} else if ctx.Err() != nil {
+				inspected = authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
+			} else if inspect != nil {
+				inspected = inspect()
+			}
+			return inspected
+		},
 	})
 	if err != nil {
 		return classify(err)
@@ -161,7 +172,10 @@ func (s *connectorObserver) authorized(ctx context.Context, workspaceID, relativ
 	return inspected
 }
 
-func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePath string) (*mutation.ConnectorOutcome, error) {
+func (s *connectorObserver) Observe(ctx context.Context, params capabilityport.MutationObserveParams) (*mutation.ConnectorOutcome, error) {
+	workspaceID := params.WorkspaceID
+	relativePath := params.RelativePath
+
 	if s == nil || s.records == nil || s.current == nil || !mutation.Identifier(workspaceID, 120) || !mutation.RelativePath(relativePath) {
 		return nil, invalid()
 	}
@@ -197,7 +211,7 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 		if b.Connector.Client.Valid() && b.Connector.Client != s.current.Client() {
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
 		}
-		if _, err := mutation.Restore(b, record.Phase(), record.Receipt(), record.Failure()); err != nil {
+		if _, err := mutation.Rehydrate(b, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 			return storeUnavailable()
 		}
 		if b.Identity != s.owner.Identity() || b.WorkspaceID != workspaceID || b.RelativePath != relativePath {

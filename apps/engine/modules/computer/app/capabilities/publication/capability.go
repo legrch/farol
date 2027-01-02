@@ -88,7 +88,7 @@ type Deps struct {
 	State      Gate
 
 	Claims             func(state Gate, revoked func() bool) (func(string) error, error)
-	Store              repoport.PublicationStore
+	Store              repoport.Publications
 	Codec              clientport.PublicationCodec
 	Identity           func() authority.PublicationIdentity
 	Clock              func() clock.Clock
@@ -107,7 +107,7 @@ type Capability struct {
 	state      Gate
 
 	claims             func(string) error
-	store              repoport.PublicationStore
+	store              repoport.Publications
 	codec              clientport.PublicationCodec
 	identity           func() authority.PublicationIdentity
 	clock              func() clock.Clock

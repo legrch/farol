@@ -84,7 +84,7 @@ func (s *Session) unconnected(ctx context.Context, cause error) error {
 	if errors.Is(cause, clientport.ErrEngineSilent) {
 		return s.unserved(ctx, failure.Unknown, cause)
 	}
-	if _, err := s.End(context.WithoutCancel(ctx), EndCommand{}); err != nil || gaveUp {
+	if err := s.End(context.WithoutCancel(ctx), EndCommand{}); err != nil || gaveUp {
 		return err
 	}
 	return failure.Wrap(failure.Of(cause), refusal(cause, s.engine), cause)

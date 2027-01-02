@@ -6,7 +6,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (o *Client) Inspect(ctx context.Context, request clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (o *Client) Inspect(ctx context.Context, request clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

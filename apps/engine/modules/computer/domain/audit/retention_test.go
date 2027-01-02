@@ -18,7 +18,7 @@ func TestRetentionMatchesTheFrozenRows(t *testing.T) {
 			Segments []struct {
 				Name  string
 				Size  int64
-				Index Index
+				Index json.RawMessage
 			}
 			Order   []string
 			Deleted []string
@@ -31,7 +31,15 @@ func TestRetentionMatchesTheFrozenRows(t *testing.T) {
 	for n, c := range rows.Cases {
 		var segments []Retained
 		for _, s := range c.Segments {
-			segments = append(segments, Retained{s.Name, s.Size, s.Index})
+			var index Index
+			if err := json.Unmarshal(s.Index, &index); err != nil {
+				t.Fatal(err)
+			}
+			segments = append(segments, Retained{
+				Name:  s.Name,
+				Bytes: s.Size + int64(len(Marshal(s.Index))),
+				Index: index,
+			})
 		}
 		Order(segments)
 		var order []string

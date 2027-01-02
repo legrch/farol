@@ -9,12 +9,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	consentcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"

@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
 	hostcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
@@ -42,7 +43,9 @@ func commandTable() (command.Table, error) {
 				return servercli.New(service).Run(args, in, out, diagnostics)
 			},
 		},
-		deferred(hostcli.New, func() *runsvc.Service { return container.ComputerHost(BuildID) }),
+		hostcli.New(func(diagnostics clientport.Diagnostics) runsvc.Host {
+			return runsvc.For(container.ComputerHost(BuildID), diagnostics)
+		}),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
 		command.Command{
@@ -71,7 +74,7 @@ func commandTable() (command.Table, error) {
 			DecodeRead:  tasklaunchcli.Decode,
 			DecodeShell: decodeShellLaunch,
 			ShellLimit:  shellclient.LaunchMaximumBytes,
-			Profiles:    container.ComputerProfiles,
+			Profiles:    func() computerlaunchcli.Profiles { return container.ComputerProfiles() },
 			Identifier:  envelope.ValidID,
 			Refuse:      refuse,
 			Serve:       serve,

@@ -295,7 +295,7 @@ type discoveryWorkspace struct {
 	lists int
 }
 
-func (n *discoveryWorkspace) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *discoveryWorkspace) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -303,7 +303,7 @@ func (n *discoveryWorkspace) Inspect(ctx context.Context, r clientport.ListReque
 	return out.Binding, nil
 }
 
-func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
 	n.lists++
 	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
@@ -313,7 +313,7 @@ func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListRequest) (
 		ApprovedPhysical: discoveryWitness,
 	}}, nil
 }
-func (n *discoveryWorkspace) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *discoveryWorkspace) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads++
 	switch r.RelativePath {
 	case "AGENTS.md":

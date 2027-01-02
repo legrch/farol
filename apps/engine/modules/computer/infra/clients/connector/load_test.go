@@ -10,10 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"golang.org/x/sys/unix"
 )
 
 // published writes a launch file as the engine encodes it, beside where its
@@ -21,18 +23,20 @@ import (
 func published(t *testing.T) (file, content string) {
 	t.Helper()
 	root := private(t, connectorParent, "farol-mcp-")
-	data, err := Codec{}.EncodeLaunch(opened(connector.Endpoint{
-		SocketPath: filepath.Join(root, socketName),
-		Token:      secret,
-		Binding: identity.Binding{
-			BuildID:             "build",
-			ProfileID:           "profile",
-			BackendGeneration:   "backend",
-			RuntimeID:           "runtime",
-			ConnectorGeneration: "1",
-		},
-	}),
-		"/var/lifecycle")
+	data, err := Codec{}.EncodeLaunch(clientport.EncodeLaunchParams{
+		Opened: opened(connector.Endpoint{
+			SocketPath: filepath.Join(root, socketName),
+			Token:      secret,
+			Binding: identity.Binding{
+				BuildID:             "build",
+				ProfileID:           "profile",
+				BackendGeneration:   "backend",
+				RuntimeID:           "runtime",
+				ConnectorGeneration: "1",
+			},
+		}),
+		LifecycleRoot: "/var/lifecycle",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

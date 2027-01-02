@@ -79,7 +79,9 @@ func SlotConnectorCalls[A any](attached *sessioncap.Capability[A], slot sessionc
 // MutationCalls is the writes of one connector slot.
 func MutationCalls(commands func() *mutationsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { mutationrpc.New(commands, slot, check).Register(server) },
+		Register: func(server *connect.Server) {
+			mutationrpc.New(func() mutationsvc.Slotted { return mutationsvc.For(commands(), slot) }, slot, check).Register(server)
+		},
 		Procedures: []string{
 			computerv1connect.MutationServiceWriteProcedure,
 			computerv1connect.MutationServiceEditProcedure,
@@ -101,7 +103,9 @@ func SlotMutationCalls(commands func() *mutationsvc.Service, slot capabilityport
 // ProcessCalls is the commands of one connector slot over its selected shell.
 func ProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelection) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { processrpc.New(commands, slot, check, selected).Register(server) },
+		Register: func(server *connect.Server) {
+			processrpc.New(func() processsvc.Slotted { return processsvc.For(commands(), slot, selected) }, slot, check).Register(server)
+		},
 		Procedures: []string{
 			computerv1connect.ProcessServiceStartProcedure,
 			computerv1connect.ProcessServiceReadProcedure,

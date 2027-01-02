@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -28,7 +29,11 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if ctx == nil || ctx.Err() != nil || !c.slot(slot) || !c.valid(cmd.CancelOperationID) || !c.valid(operation) || !c.valid(handle) || cmd.CancelOperationID == operation {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	control, err := c.d.Commands.Control(operation, handle, slot)
+	control, err := c.d.Commands.Control(capabilityport.ControlParams{
+		Operation: operation,
+		Handle:    handle,
+		Slot:      slot,
+	})
 	if err != nil {
 		return nil, err
 	}

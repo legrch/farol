@@ -343,13 +343,16 @@ type cutObservation struct {
 	cancel *context.CancelFunc
 }
 
-func (o cutObservation) Observe(ctx context.Context, selected mutation.SettingsSelection, request capabilityport.EditObservation) (*mutation.Outcome, error) {
+func (o cutObservation) Observe(ctx context.Context, params capabilityport.SettingsEditsObserveParams) (*mutation.Outcome, error) {
 	if cancel := *o.cancel; cancel != nil {
 		(*o.cancel)()
 		*o.cancel = nil
 		return nil, ctx.Err()
 	}
-	return o.outcomePort.Observe(ctx, selected, request)
+	return o.outcomePort.Observe(ctx, capabilityport.SettingsEditsObserveParams{
+		Selected:    params.Selected,
+		Observation: params.Observation,
+	})
 }
 
 // The retained pending is read again and observed before the owner is composed.
@@ -512,7 +515,7 @@ func during(ctx context.Context, hook func(context.Context)) {
 	}
 }
 
-func (*pended) Execute(context.Context, mutation.SettingsSelection, capabilityport.EditInput) (*mutation.Outcome, error) {
+func (*pended) Execute(context.Context, capabilityport.SettingsEditsExecuteParams) (*mutation.Outcome, error) {
 	panic("observing a saved edit must never execute it")
 }
 
@@ -539,7 +542,7 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 	}, nil
 }
 
-func (p *pended) Observe(context.Context, mutation.SettingsSelection, capabilityport.EditObservation) (*mutation.Outcome, error) {
+func (p *pended) Observe(context.Context, capabilityport.SettingsEditsObserveParams) (*mutation.Outcome, error) {
 	return p.out, nil
 }
 
@@ -600,7 +603,7 @@ func answered(t *testing.T, label string, got connector.Outcome, status connecto
 func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 	ctx := context.Background()
 	composed, store := edits(t)
-	if composed.Ready(ctx) != nil || composed.dependencies.Store != repoport.DeliveryStore(store) {
+	if composed.Ready(ctx) != nil || composed.dependencies.Store != repoport.Deliveries(store) {
 		t.Fatal(composed)
 	}
 	for name, drop := range map[string]func(*DeliveryDeps){

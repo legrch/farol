@@ -444,7 +444,7 @@ func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
 		if _, err := file.Stored(); !errors.Is(err, errUnsafe) {
 			t.Error(label, "stored", err)
 		}
-		if _, _, err := file.Digest(); !errors.Is(err, errUnsafe) {
+		if _, err := file.Digest(); !errors.Is(err, errUnsafe) {
 			t.Error(label, "digest", err)
 		}
 		if err := file.Store(connector.NewSecret(second)); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errUnsafe) {
@@ -475,9 +475,9 @@ func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(strings.Repeat("k", length)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		digest, stored, err := file.Digest()
-		if !errors.Is(err, want) || stored != (want == nil) || (digest == "") == stored {
-			t.Error(length, "bytes", stored, err)
+		digest, err := file.Digest()
+		if !errors.Is(err, want) || (digest != nil) != (want == nil) || (digest != nil && *digest == "") {
+			t.Error(length, "bytes", digest != nil, err)
 		}
 	}
 }

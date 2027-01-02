@@ -6,6 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
+type WriteFindParams struct {
+	Operation string
+	Workspace string
+	Path      string
+	Caller    identity.Client
+}
+
 // Writes are the attempts of the connector's edits on the root's operation
 // ledger, as the connector's mutation operations use them. Each method reads the
 // mutation owner once, and what it answers keeps that ledger.
@@ -22,7 +29,7 @@ type Writes interface {
 	// Find is one look at the ledger for the operation on workspace and path.
 	// After an error the caller discloses nothing: the operation is of another
 	// target or kind, is still in progress, or the ledger cannot be read.
-	Find(operation, workspace, path string, caller identity.Client) (FoundWrite, error)
+	Find(WriteFindParams) (FoundWrite, error)
 }
 
 // WriteAttempt is what one edit is admitted with.
@@ -35,12 +42,18 @@ type WriteAttempt struct {
 	Generation uint64
 }
 
+type WriteFinishParams struct {
+	Engine  MutationAttempt
+	Err     error
+	Settled bool
+}
+
 // StartedWrite is one admitted attempt.
 type StartedWrite interface {
 	// Finish ends the attempt, once, and the caller does nothing with it
-	// afterwards. engine is nil where none was entered; settled says that
+	// afterwards. Engine is nil where none was entered; Settled says that
 	// nothing is left to settle.
-	Finish(engine MutationAttempt, err error, settled bool)
+	Finish(WriteFinishParams)
 }
 
 // FoundWrite is one operation as one look at the ledger finds it.

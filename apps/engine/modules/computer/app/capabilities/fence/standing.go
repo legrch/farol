@@ -12,9 +12,9 @@ import (
 // not. It reads the names alone. A directory that cannot be listed answers
 // nothing.
 func (s *Capability) Standing(context.Context) (bool, error) {
-	names, _, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return false, domain.ErrFenceUnread
 	}
-	return slices.ContainsFunc(names, fence.Recorded), nil
+	return slices.ContainsFunc(entries.Names, fence.Recorded), nil
 }

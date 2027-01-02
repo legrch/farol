@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -129,7 +130,13 @@ type swallowedObservation struct {
 	*startedExecution
 }
 
-func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	e.startedExecution.WithSnapshot(ctx, id, inspect)
+func (e swallowedObservation) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
+	e.startedExecution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 	return nil
 }

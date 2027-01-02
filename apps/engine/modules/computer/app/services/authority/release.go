@@ -8,12 +8,8 @@ type ReleaseCommand struct {
 	Connection context.Context
 }
 
-// ReleaseResult says nothing: a hold that the connection does not have is no error.
-// It was given back before, or was never its own.
-type ReleaseResult struct{}
-
 // Release ends the hold of that name, once.
-func (s *Service) Release(_ context.Context, cmd ReleaseCommand) (*ReleaseResult, error) {
+func (s *Service) Release(_ context.Context, cmd ReleaseCommand) error {
 	s.end(cmd.ID, cmd.Connection.Done())
-	return &ReleaseResult{}, nil
+	return nil
 }

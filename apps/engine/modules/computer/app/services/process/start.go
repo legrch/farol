@@ -153,7 +153,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		started.Refuse(err)
 		return nil, err
 	}
-	run := capabilityport.CommandRun{
+	run := capabilityport.RunParams{
 		Process:   service,
 		Workspace: workspace,
 		KeepOpen:  in.KeepStdinOpen,

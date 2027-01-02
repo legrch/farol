@@ -41,7 +41,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 
 	command, _ = begin("blocked")
 	h.l.State.Reserved = identity.ChatGPT
-	_, err = command.Run(ctx, capabilityport.CommandRun{Process: h.owned.S})
+	_, err = command.Run(ctx, capabilityport.RunParams{Process: h.owned.S})
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.owned.R.Calls != 0 {
 		t.Fatal("dispatched over a blocked ledger", err)
 	}
@@ -49,7 +49,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 	h.l.State.Reserved = identity.ClaudeLocal
 
 	command, p = begin("operation")
-	handle, err := command.Run(ctx, capabilityport.CommandRun{
+	handle, err := command.Run(ctx, capabilityport.RunParams{
 		Process:  h.owned.S,
 		KeepOpen: true,
 	})
@@ -103,7 +103,7 @@ func TestDispatchFinishesUnderItsOwnDrainMark(t *testing.T) {
 				}
 			})
 		}
-		_, err = start.Run(t.Context(), capabilityport.CommandRun{Process: h.owned.S})
+		_, err = start.Run(t.Context(), capabilityport.RunParams{Process: h.owned.S})
 		<-h.l.Records["operation"].Attempt.CollectionDone()
 		if owner == identity.ChatGPT {
 			commandfixture.Unknown(t, err)

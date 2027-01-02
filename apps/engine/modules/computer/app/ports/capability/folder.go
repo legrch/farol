@@ -20,9 +20,9 @@ type FolderRecords interface {
 	Clear(ctx context.Context, operationID string) connector.Recorded
 }
 
-// FolderCheckCommand checks access to one approved folder. CheckID correlates the
+// FolderCheckParams checks access to one approved folder. CheckID correlates the
 // check with its saved witness and may be empty.
-type FolderCheckCommand struct {
+type FolderCheckParams struct {
 	WorkspaceID string
 	CheckID     string
 	// Generation pins a guide check to the approval it was planned over.

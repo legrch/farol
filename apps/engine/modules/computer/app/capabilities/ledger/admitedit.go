@@ -3,13 +3,12 @@ package ledger
 import (
 	"context"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
-func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repoport.EditParams) (ledger.Refusal, repoport.SettingsAdmission, error) {
+func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repoport.EditParams) (*repoport.AdmitEditResult, error) {
 	pending := &row[M, P]{
 		Workspace:  p.Edit.Workspace,
 		Path:       p.Edit.Path,
@@ -18,9 +17,15 @@ func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repoport.EditParams)
 	}
 	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, p.Operation, pending)
 	if err != nil || refusal != ledger.Admitted {
-		return refusal, nil, err
+		return &repoport.AdmitEditResult{
+			Refusal:   refusal,
+			Admission: nil,
+		}, err
 	}
-	return refusal, admitted[M, P]{admission: admission}, nil
+	return &repoport.AdmitEditResult{
+		Refusal:   refusal,
+		Admission: admitted[M, P]{admission: admission},
+	}, nil
 }
 
 // admitted finishes one admitted edit on its own record.
@@ -57,7 +62,7 @@ func (l *book[P]) admitSettingsEdit(ctx context.Context, id string, pending P) (
 		gate:   l.gate,
 		record: pending,
 	}
-	if _, err := l.claims.Claim(ctx, claimcap.ClaimCommand{OperationID: id}); err != nil {
+	if err := l.claims.Claim(ctx, id); err != nil {
 		if finishErr := admission.finish(ledger.Outcome{
 			Failure: err,
 			Settled: true,

@@ -42,7 +42,7 @@ type discoveryNative struct {
 	hook        func(kind, path string)
 }
 
-func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("instruction read is ranged")
@@ -53,7 +53,7 @@ func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadRequest) (*
 	}
 	return out, err
 }
-func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	n.inspections = append(n.inspections, r.Workspace.WorkspaceID+":"+r.RelativePath)
 	out, err := n.Workspace.(clientport.Workspace).Inspect(ctx, r)
 	if n.hook != nil {
@@ -61,7 +61,7 @@ func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListRequest)
 	}
 	return out, err
 }
-func (n *discoveryNative) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (n *discoveryNative) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	panic("discovery must inspect the directory without enumerating children")
 }
 
@@ -341,12 +341,18 @@ type observedLease struct {
 	hook  func(int)
 }
 
-func (l *observedLease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *observedLease) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	l.calls++
 	if l.hook != nil {
 		l.hook(l.calls)
 	}
-	return l.ExecutionAccessRepository.WithSnapshot(ctx, id, inspect)
+	return l.ExecutionAccessRepository.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 }
 
 func TestNativeBootstrapAbsenceDoesNotHideOverallRevocation(t *testing.T) {
@@ -471,7 +477,7 @@ type leaseNative struct {
 	reads int
 }
 
-func (n *leaseNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *leaseNative) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads++
 	out, err := n.Workspace.Read(ctx, r)
 	if n.hook != nil {
@@ -497,7 +503,10 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	if err = f.store.RevokeParticipant(context.Background(), "main"); err != nil {
 		t.Fatal(err)
 	}
-	failCode(t, l.WithSnapshot(context.Background(), "child", func(authority.Snapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
+	failCode(t, l.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: "child",
+		Inspect:       func(authority.Snapshot) error { return nil },
+	}), "COMPUTER_PARTICIPANT_NOT_FOUND")
 	s := restored(t, f)
 	out, err := issuerLeases(t, s, f, ceiling, tasks).Admit(context.Background(), authority.Read)
 	if out != nil {
@@ -546,10 +555,10 @@ type contextNative struct {
 	clientport.Workspace
 	hook        func()
 	inspections int
-	request     clientport.ListRequest
+	request     clientport.ListParams
 }
 
-func (n *contextNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *contextNative) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	n.inspections++
 	n.request = r
 	out, err := n.Workspace.Inspect(ctx, r)

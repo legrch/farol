@@ -11,10 +11,10 @@ import (
 func TestEveryCountedCallRunsTheHook(t *testing.T) {
 	hooks := 0
 	native := &Workspace{After: func() { hooks++ }}
-	if _, err := native.Inspect(context.Background(), clientport.ListRequest{}); err != nil {
+	if _, err := native.Inspect(context.Background(), clientport.ListParams{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := native.Search(context.Background(), clientport.SearchRequest{}); err != nil {
+	if _, err := native.Search(context.Background(), clientport.SearchParams{}); err != nil {
 		t.Fatal(err)
 	}
 	if native.Calls != 2 || hooks != 2 {

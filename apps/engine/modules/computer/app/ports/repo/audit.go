@@ -14,8 +14,8 @@ type Audit interface {
 	Read(ReadParams) audit.Read
 	// Mark tells the files Read would read by what the filesystem says of them,
 	// without reading one: after any change to them it is another. It reports
-	// false where it cannot tell.
-	Mark(exclude ...string) (string, bool)
+	// nil where it cannot tell.
+	Mark(exclude []string) *string
 	Labels() []audit.Label
 	SaveLabels(labels []audit.Label) error
 	SaveCounters(SaveCountersParams) error

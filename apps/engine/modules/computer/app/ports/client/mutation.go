@@ -18,7 +18,7 @@ type MutationDescriptor struct {
 	WriteDeniedPaths []string
 }
 
-type MutationRequest struct {
+type MutateParams struct {
 	Workspace MutationDescriptor
 	Operation mutation.Operation
 	// Rechecks the SAME selected execution lease, outside owner callbacks.
@@ -41,5 +41,5 @@ type MutationRequest struct {
 // bounded parent mkdir or final native publication under owner locks.
 // Confinement still requires native qualification before activation.
 type MutableWorkspace interface {
-	Mutate(context.Context, MutationRequest) (*mutation.Receipt, error)
+	Mutate(context.Context, MutateParams) (*mutation.Receipt, error)
 }

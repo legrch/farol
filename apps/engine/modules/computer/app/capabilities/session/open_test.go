@@ -175,13 +175,19 @@ func (p *openPorts) ValidEndpoint(connector.Endpoint) bool { return !p.invalidEn
 
 func (p *openPorts) ValidOpened(opened connector.Opened) bool { return !p.invalidOpened }
 
-func (p *openPorts) EncodeLaunch(opened connector.Opened, root string) ([]byte, error) {
+func (p *openPorts) EncodeLaunch(params clientport.EncodeLaunchParams) ([]byte, error) {
+	opened := params.Opened
+	root := params.LifecycleRoot
+
 	p.step("encode %s %s", opened.Execution.TurnID, root)
 	p.encoded = []byte(opened.Endpoint.Token + "\n")
 	return p.encoded, p.encodeErr
 }
 
-func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (p *openPorts) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	p.step("snapshot %s", id)
 	if err := ctx.Err(); err != nil {
 		return err
@@ -258,9 +264,12 @@ func (t *openTransport) Close(context.Context) error {
 
 func (t *openTransport) Retire() { t.p.calls.add("transport retire") }
 
-func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
+func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
 	t.p.step("launch %d", len(data))
-	return "launch.json", "launch-digest", t.p.launchErr
+	return &clientport.PublishLaunchResult{
+		File:   "launch.json",
+		Digest: "launch-digest",
+	}, t.p.launchErr
 }
 
 // participantDouble is the constructed owner. Publish and Resume also log

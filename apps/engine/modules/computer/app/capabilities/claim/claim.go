@@ -2,23 +2,13 @@ package claim
 
 import "context"
 
-// ClaimCommand consumes one operation ID.
-type ClaimCommand struct {
-	OperationID string
-}
-
-// ClaimResult reports a fresh claim.
-type ClaimResult struct{}
-
 // Claim consumes the ID for this lifetime. After a revocation, for an invalid
 // ID and for any ID claimed before, whatever its outcome, it refuses with the
 // one refusal and changes nothing. The context is not consulted: a claim
 // never waits and is decided by the claim set alone.
-func (c *Capability) Claim(_ context.Context, cmd ClaimCommand) (*ClaimResult, error) {
-	if _, err := c.claim(cmd.OperationID, nil); err != nil {
-		return nil, err
-	}
-	return &ClaimResult{}, nil
+func (c *Capability) Claim(_ context.Context, operationID string) error {
+	_, err := c.claim(operationID, nil)
+	return err
 }
 
 // AdmissionClaim binds the admission bar to the root's one claim set.

@@ -14,6 +14,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -159,7 +160,10 @@ func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalF
 	t.Helper()
 	return func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		var snapshot authority.Snapshot
-		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v authority.Snapshot) error { snapshot = v; return nil })
+		err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: lease.Binding().ParticipantID,
+			Inspect:       func(v authority.Snapshot) error { snapshot = v; return nil },
+		})
 		if err != nil {
 			return nil, nil, err
 		}

@@ -11,8 +11,8 @@ import (
 func TestInspectRoutesByFilePolicy(t *testing.T) {
 	ctx := context.Background()
 
-	list := func(p authority.FilePolicy) clientport.ListRequest {
-		return clientport.ListRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
+	list := func(p authority.FilePolicy) clientport.ListParams {
+		return clientport.ListParams{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
 
 	checkPolicy(t, "inspect", func(o *Client, p authority.FilePolicy) error {

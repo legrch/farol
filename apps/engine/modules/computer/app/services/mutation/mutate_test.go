@@ -65,12 +65,12 @@ type mutationHeld struct {
 	l *mutationLedger
 }
 
-func (h mutationHeld) Attempt(id string) (*writecap.Attempt, bool) {
+func (h mutationHeld) Attempt(id string) *repoport.AttemptResult[*writecap.Attempt] {
 	r := h.l.records[id]
 	if r == nil {
-		return nil, false
+		return nil
 	}
-	return r.attempt, true
+	return &repoport.AttemptResult[*writecap.Attempt]{Value: r.attempt}
 }
 
 func (h mutationHeld) Entry(id string) ledger.Entry {
@@ -394,7 +394,7 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 		ExpectedSHA256: &hash,
 	}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
-	h.f.native.run = func(_ context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	h.f.native.run = func(_ context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		if err := mutation.CheckPrecondition(r.Operation, &before); err != nil {
 			t.Fatal(err)
 		}

@@ -75,6 +75,6 @@ func TestARefusedSearchTakesNoPlace(t *testing.T) {
 		homeDirectory: t.TempDir(),
 		searches:      gate,
 	}
-	_, err := workspace.Search(context.Background(), clientport.SearchRequest{Pattern: "(?<name>a)"})
+	_, err := workspace.Search(context.Background(), clientport.SearchParams{Pattern: "(?<name>a)"})
 	expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 }

@@ -58,9 +58,9 @@ func (r *recorder) Acquire(_ context.Context, command authoritysvc.AcquireComman
 	return &r.hold, r.answered()
 }
 
-func (r *recorder) Release(_ context.Context, command authoritysvc.ReleaseCommand) (*authoritysvc.ReleaseResult, error) {
+func (r *recorder) Release(_ context.Context, command authoritysvc.ReleaseCommand) error {
 	r.released = append(r.released, command)
-	return &authoritysvc.ReleaseResult{}, r.answered()
+	return r.answered()
 }
 
 func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error) {
@@ -74,7 +74,7 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 func (r *recorder) asked() int { return len(r.applied) + len(r.acquired) + len(r.released) }
 
 // opened are the methods over owner, opened as boot does.
-func opened(t *testing.T, changes Changes, holds Holds, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
+func opened(t *testing.T, changes Changes, holds reservations, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(changes, holds, state).Register(server)
@@ -249,7 +249,7 @@ func (still) Facts() host.Facts        { return host.Facts{} }
 func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
-func holds(targetSlot *slotcap.Capability) (*authoritysvc.Service, *reservationcap.Capability) {
+func holds(targetSlot *slotcap.Capability) (reservations, *reservationcap.Capability) {
 	ids := 0
 	held := reservationcap.New(reservationcap.Deps{
 		Desktop: still{},

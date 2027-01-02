@@ -83,3 +83,33 @@ func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
 	accept(entry)
 	return entry, ok
 }
+
+// The order and spelling of every field predate the Go records.
+func checkAuditBytes[T any](t *testing.T, want string) {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal([]byte(want), &value); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(value)
+	if err != nil || string(data) != want {
+		t.Fatalf("%T encoded as %s, want %s (%v)", value, data, want, err)
+	}
+}
+
+func TestEntryBytes(t *testing.T) {
+	checkAuditBytes[Entry](t, `{"id":"x","at":7,"source":"x","kind":"x","target":{"workspace":"x","workspaceIdentity":"x","relativePath":"x","command":"x","handle":"x","start":"x"},"requestId":"x","readDiagnostic":{"stage":"x","reason":"x"},"diagnosticBinding":"x","outcome":"x","code":"x","durationMs":7,"lifecycle":{"id":"x","phase":"x"},"schema":"x","operationRef":{"owner":"x","operationId":"x","buildId":"x","runtimeId":"x","backendGeneration":"x","binding":"x"},"subjectRef":{"owner":"x","operationId":"x","buildId":"x","runtimeId":"x","backendGeneration":"x","binding":"x"},"timing":{"requestedAt":7,"startedAt":7,"endedAt":7},"exit":{"kind":"x","value":7},"executionFacts":{"mode":"x","rootWaited":true,"outputDrained":true,"groupCleanup":"x","descendantCleanup":"x","timedOut":true,"authorityLost":true},"nativeRefusalReason":"x","auditDetails":{"command":{"state":"x","text":"x","reason":"x"},"stdout":{"state":"x","text":"x","reason":"x"},"stderr":{"state":"x","text":"x","reason":"x"}}}`)
+	checkAuditBytes[Entry](t, `{"id":"","at":0,"source":"","kind":"","target":{},"outcome":"","code":null,"durationMs":null}`)
+}
+
+func TestEventBytes(t *testing.T) {
+	checkAuditBytes[Event](t, `{"at":7,"durationMs":7,"source":"x","kind":"x","target":{},"lifecycle":{"id":"x","phase":"x"},"stated":{"outcome":"x","code":"x"}}`)
+	checkAuditBytes[Event](t, `{"at":0,"durationMs":0,"source":"","kind":"","target":{},"stated":{"outcome":"","code":null}}`)
+}
+
+func TestCountersBytes(t *testing.T) {
+	checkAuditBytes[Counters](t, `{"unmappedCodes":7,"rejectedMetadata":7,"recentRejections":[{"kind":"x","issues":[{"path":"x","code":"x"}]}],"writeFailures":7,"droppedEntries":7,"unrecordedUncertainEntries":7}`)
+	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":null,"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[{"kind":"x","issues":[]},{"kind":"y","issues":null}],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+}

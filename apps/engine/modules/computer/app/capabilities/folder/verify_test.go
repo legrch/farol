@@ -218,7 +218,7 @@ func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
 	} {
 		w, s := opened(t, "ready")
 		w.failed = row.failed
-		checked := must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome
+		checked := must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckParams{WorkspaceID: folderA})).Outcome
 		verified := verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome()
 		if checked != (connector.Outcome{
 			Status: connector.RecordUnknown,

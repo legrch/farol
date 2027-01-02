@@ -387,10 +387,13 @@ func TestApprovalPublicationRefusalLeavesOriginalStateKnown(t *testing.T) {
 			if mode == "nil-guard" {
 				guard = nil
 			}
-			err = f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
-				Revision: before.Revision,
-				Approval: renewed,
-			}, guard)
+			err = f.store.UpdateApprovalWithPublication(context.Background(), repoport.UpdateApprovalWithPublicationParams{
+				Approval: repoport.ApprovalParams{
+					Revision: before.Revision,
+					Approval: renewed,
+				},
+				Publish: guard,
+			})
 			if err == nil || OutcomeUnknown(err) || f.store.poisoned || status(t, f.store) != before {
 				t.Fatal("known refusal changed state or fenced observation", err)
 			}
@@ -420,14 +423,17 @@ func TestApprovalPublicationDoesNotHoldGuardDuringDurability(t *testing.T) {
 		syncs++
 		return unix.Fsync(fd)
 	}
-	err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
-		Revision: revision,
-		Approval: renewed,
-	}, func(publish func() error) error {
-		inGuard = true
-		defer func() { inGuard = false }()
-		calls++
-		return publish()
+	err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.UpdateApprovalWithPublicationParams{
+		Approval: repoport.ApprovalParams{
+			Revision: revision,
+			Approval: renewed,
+		},
+		Publish: func(publish func() error) error {
+			inGuard = true
+			defer func() { inGuard = false }()
+			calls++
+			return publish()
+		},
 	})
 	if err != nil || calls != 1 || syncs != 1 || status(t, f.store).Revision != revision+1 ||
 		!f.store.current.Approval.ExpiresAt.Equal(renewed.ExpiresAt) {
@@ -445,20 +451,23 @@ func TestApprovalPublicationLostOrRepeatedReplyRemainsUnknown(t *testing.T) {
 			if mode == "durability" {
 				f.store.disk.syncDirectory = func(int) error { return unix.EIO }
 			}
-			err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
-				Revision: status(t, f.store).Revision,
-				Approval: renewed,
-			}, func(publish func() error) error {
-				if err := publish(); err != nil {
-					return err
-				}
-				switch mode {
-				case "lost-reply":
-					return errors.New("guard response lost after publication")
-				case "double-publish":
-					_ = publish()
-				}
-				return nil
+			err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.UpdateApprovalWithPublicationParams{
+				Approval: repoport.ApprovalParams{
+					Revision: status(t, f.store).Revision,
+					Approval: renewed,
+				},
+				Publish: func(publish func() error) error {
+					if err := publish(); err != nil {
+						return err
+					}
+					switch mode {
+					case "lost-reply":
+						return errors.New("guard response lost after publication")
+					case "double-publish":
+						_ = publish()
+					}
+					return nil
+				},
 			})
 			if !OutcomeUnknown(err) || !f.store.poisoned {
 				t.Fatal("publication uncertainty became known", err)
@@ -566,7 +575,10 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 			}
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			called := 0
-			failCode(t, f.store.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called++; return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+			failCode(t, f.store.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+				ParticipantID: "main",
+				Inspect:       func(authority.Snapshot) error { called++; return nil },
+			}), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			if called != 0 {
 				t.Fatal("poisoned owner disclosed cached authority")
 			}

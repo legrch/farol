@@ -3,19 +3,22 @@ package audit
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 // Lookup finds one retained diagnostic under an authority that holds both before
 // and after the search. No file of a workspace is opened.
-func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, authorize func(context.Context) string) (status, stage, reason string, err error) {
+func (c *Capability) Lookup(ctx context.Context, params capabilityport.LookupParams) (*capabilityport.LookupResult, error) {
+	query := params.Query
+
 	if err := c.open(); err != nil {
-		return "", "", "", err
+		return nil, err
 	}
-	if ready(ctx) != nil || authorize == nil || !query.Client.Valid() || !audit.RequestID(query.RequestID) {
+	if ready(ctx) != nil || params.Authorize == nil || !query.Client.Valid() || !audit.RequestID(query.RequestID) {
 		return only(audit.Unavailable)
 	}
-	binding := authorize(ctx)
+	binding := params.Authorize(ctx)
 	if !audit.Binding(binding) {
 		return only(audit.Unavailable)
 	}
@@ -33,7 +36,7 @@ func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, author
 	matches := audit.Diagnosed(entries, audit.SourceOf(query.Client), query.RequestID, workspace, query.RelativePath)
 	switch {
 	// No authorization is begun for a caller that has left.
-	case ctx.Err() != nil || authorize(ctx) != binding:
+	case ctx.Err() != nil || params.Authorize(ctx) != binding:
 		return only(audit.Unavailable)
 	case len(matches) > 1:
 		return only(audit.Incomplete)
@@ -43,12 +46,16 @@ func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, author
 		return only(audit.Unavailable)
 	}
 	diagnostic := matches[0].ReadDiagnostic
-	return audit.Found, diagnostic.Stage, diagnostic.Reason, nil
+	return &capabilityport.LookupResult{
+		Status: audit.Found,
+		Stage:  diagnostic.Stage,
+		Reason: diagnostic.Reason,
+	}, nil
 }
 
 // only is an answer that holds its status alone.
-func only(value string) (status, stage, reason string, err error) {
-	return value, "", "", nil
+func only(value string) (*capabilityport.LookupResult, error) {
+	return &capabilityport.LookupResult{Status: value}, nil
 }
 
 // incomplete reports a view that cannot prove that a record is the only one or

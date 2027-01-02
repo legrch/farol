@@ -7,9 +7,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
 )
 
@@ -104,9 +105,11 @@ const stalledLimit = 4
 // publish reads the owners, builds the report and hands it to the writer.
 func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func() bool) (*PublishResult, error) {
 	var settings evidence.Settings
-	var err error
-	if settings.Document, settings.Code, err = s.Settings.Shown(ctx); err != nil {
+	shown, err := s.Settings.Shown(ctx)
+	if err != nil {
 		settings = evidence.Settings{Code: evidence.CodeSettingsUnread}
+	} else {
+		settings.Document, settings.Code = shown.Document, shown.Code
 	}
 	content, err := evidence.Report(cmd.Facts, s.operations(ctx, cmd, settings.Labels()), settings)
 	if err != nil {
@@ -115,7 +118,8 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	name, err := s.Files.Replace(ctx, repoport.ReplaceParams{
 		Target:  cmd.Target,
 		Content: content,
-	}, decide)
+		Publish: decide,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +133,10 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 // operations is the log beside the desktop's own counts. A log that cannot be
 // read leaves a report that says its read is incomplete.
 func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []audit.Label) *evidence.Operations {
-	read, err := s.Log.Retained(ctx, cmd.Writer, labels)
+	read, err := s.Log.Retained(ctx, capabilityport.RetainedParams{
+		Writer: cmd.Writer,
+		Labels: labels,
+	})
 	out := &evidence.Operations{
 		Entries:    read.Entries,
 		Counters:   read.Counters,
@@ -149,11 +156,11 @@ type Unread struct{}
 var errUnread = errors.New("support_owner_unread")
 
 // Retained reads no log.
-func (Unread) Retained(context.Context, string, []audit.Label) (audit.Read, error) {
+func (Unread) Retained(context.Context, capabilityport.RetainedParams) (audit.Read, error) {
 	return audit.Read{}, errUnread
 }
 
 // Shown reads no settings.
-func (Unread) Shown(context.Context) (*document.Object, string, error) {
-	return nil, "", errUnread
+func (Unread) Shown(context.Context) (*peerport.ShownResult, error) {
+	return nil, errUnread
 }

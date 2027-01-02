@@ -144,12 +144,15 @@ type gitAsk struct {
 	history bool
 }
 
-func (n *inspected) GitMetadata(_ context.Context, root workspace.Root, history bool) (*authority.GitMetadata, error) {
+func (n *inspected) GitMetadata(_ context.Context, params clientport.GitMetadataParams) (*authority.GitMetadata, error) {
+	root := params.Measured
+	history := params.HistoryApproved
+
 	n.asked = append(n.asked, gitAsk{root, history})
 	return n.git, n.gitErr
 }
 
-func (n *inspected) Inspect(_ context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (n *inspected) Inspect(_ context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	n.at = append(n.at, *n.approvals)
 	if n.during != nil {
 		n.during()

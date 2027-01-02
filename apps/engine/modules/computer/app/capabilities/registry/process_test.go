@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
@@ -50,7 +51,10 @@ func TestALookEndsWithItsConnection(t *testing.T) {
 			s := r.open(t)
 			s.engine.again = true
 			close(s.gate.over)
-			if _, err := s.Call(context.Background(), r.calls[0].Text("name"), arguments(r.calls[0])); err != nil || len(s.engine.asked) != 1 {
+			if _, err := s.Call(context.Background(), capabilityport.CallParams{
+				Name:      r.calls[0].Text("name"),
+				Arguments: arguments(r.calls[0]),
+			}); err != nil || len(s.engine.asked) != 1 {
 				t.Errorf("%d %s: asked %d times, %v", i, name, len(s.engine.asked), err)
 			}
 		}
@@ -113,7 +117,10 @@ func TestEveryFormOfACommandStart(t *testing.T) {
 								fits = access == `,"access":"full"` && write == ""
 							}
 							s := lostCommand(t, level)
-							raw, err := s.Call(t.Context(), "computer_shell_start", []byte(request))
+							raw, err := s.Call(t.Context(), capabilityport.CallParams{
+								Name:      "computer_shell_start",
+								Arguments: []byte(request),
+							})
 							if err != nil {
 								t.Fatal(err)
 							}
@@ -152,12 +159,18 @@ func TestACorrectedStartRunsOnceAfterASwitch(t *testing.T) {
 			body:        "{" + tc.sent + "," + commandExecution + "}",
 			reply:       reply,
 		}}, nil, tc.level)
-		raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+tc.stale+`}`))
+		raw, err := s.Call(t.Context(), capabilityport.CallParams{
+			Name:      "computer_shell_start",
+			Arguments: []byte(`{"operationId":"op",` + tc.stale + `}`),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		refusedForTheMode(t, s, raw, tc.answer)
-		raw, err = s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+tc.fixed+`}`))
+		raw, err = s.Call(t.Context(), capabilityport.CallParams{
+			Name:      "computer_shell_start",
+			Arguments: []byte(`{"operationId":"op",` + tc.fixed + `}`),
+		})
 		if err != nil || !strings.Contains(string(raw), `"status":"ok"`) || len(s.engine.asked) != 1 || len(s.log.begun) != 1 {
 			t.Fatal(tc.level, string(raw), err)
 		}
@@ -175,7 +188,10 @@ func TestAReadFitsTheModeInForce(t *testing.T) {
 	} {
 		for _, level := range []authority.Commands{authority.WorkspaceCommands, authority.FullCommands} {
 			s := lostCommand(t, level)
-			raw, err := s.Call(t.Context(), "computer_shell_read", []byte("{"+target+tc.more+"}"))
+			raw, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      "computer_shell_read",
+				Arguments: []byte("{" + target + tc.more + "}"),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -192,7 +208,10 @@ func TestAReadFitsTheModeInForce(t *testing.T) {
 		body:   "{" + target + `,"stdoutOffset":"0","stderrOffset":"0",` + commandExecution + "}",
 		err:    context.DeadlineExceeded,
 	}}, nil, authority.WorkspaceCommands)
-	if _, err := s.Call(t.Context(), "computer_shell_read", []byte("{"+target+`,"tail":false}`)); err != nil || len(s.engine.asked) != 1 {
+	if _, err := s.Call(t.Context(), capabilityport.CallParams{
+		Name:      "computer_shell_read",
+		Arguments: []byte("{" + target + `,"tail":false}`),
+	}); err != nil || len(s.engine.asked) != 1 {
 		t.Fatal(err)
 	}
 }
@@ -214,10 +233,16 @@ func TestASentStartIsNotCorrected(t *testing.T) {
 		} {
 			s := openCommands(t, commandMethods, []exchange{answered}, nil, level)
 			s.engine.anything = true
-			if _, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+right+`}`)); err != nil {
+			if _, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      "computer_shell_start",
+				Arguments: []byte(`{"operationId":"op",` + right + `}`),
+			}); err != nil {
 				t.Fatal(err)
 			}
-			raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+wrong+`}`))
+			raw, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      "computer_shell_start",
+				Arguments: []byte(`{"operationId":"op",` + wrong + `}`),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,7 +260,10 @@ func TestAStartWithoutCommandsIsRefused(t *testing.T) {
 	for _, level := range []authority.Commands{authority.NoCommands, authority.VerificationCommands} {
 		for _, form := range []string{`"workspaceId":"work","write":false`, `"access":"full"`, `"write":true`} {
 			s := lostCommand(t, level)
-			raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op","command":"true","relativeCwd":".",`+form+`}`))
+			raw, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      "computer_shell_start",
+				Arguments: []byte(`{"operationId":"op","command":"true","relativeCwd":".",` + form + `}`),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -248,7 +276,10 @@ func TestAStartWithoutCommandsIsRefused(t *testing.T) {
 		// A read of an existing command is the engine's to judge.
 		for _, more := range []string{``, `,"tail":true`, `,"stdoutOffset":4194305`} {
 			s := lostCommand(t, level)
-			raw, err := s.Call(t.Context(), "computer_shell_read", []byte(`{"operationId":"op","handle":"h"`+more+`}`))
+			raw, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      "computer_shell_read",
+				Arguments: []byte(`{"operationId":"op","handle":"h"` + more + `}`),
+			})
 			if err != nil || len(s.engine.asked) != 1 || strings.Contains(string(raw), "Workspace only") {
 				t.Fatal(level, more, string(raw), err)
 			}
@@ -273,17 +304,26 @@ func TestAStartIsCheckedAndSentOnce(t *testing.T) {
 			reply:       reply,
 		}}, nil, level)
 		for _, bad := range []string{"", `a\u0000`, strings.Repeat("é", 2049)} {
-			raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op","command":"true","relativeCwd":"`+bad+`","access":"full"}`))
+			raw, err := s.Call(t.Context(), capabilityport.CallParams{
+				Name:      name,
+				Arguments: []byte(`{"operationId":"op","command":"true","relativeCwd":"` + bad + `","access":"full"}`),
+			})
 			if err != nil || !strings.Contains(string(raw), `"isError":true`) || len(s.engine.asked) != 0 {
 				t.Fatal("invalid cwd reached engine", err)
 			}
 		}
-		raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+		raw, err := s.Call(t.Context(), capabilityport.CallParams{
+			Name:      name,
+			Arguments: []byte(`{"operationId":"op",` + fields + `}`),
+		})
 		if err != nil || !strings.Contains(string(raw), `"status":"ok"`) || len(s.engine.asked) != 1 {
 			t.Fatal(level, err, string(raw))
 		}
 		if full {
-			raw, err = s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+			raw, err = s.Call(t.Context(), capabilityport.CallParams{
+				Name:      name,
+				Arguments: []byte(`{"operationId":"op",` + fields + `}`),
+			})
 			if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
 				t.Fatal("duplicate start", string(raw), err)
 			}
@@ -318,18 +358,27 @@ func TestFullJobTools(t *testing.T) {
 			body:        tc.body,
 			reply:       object(reply),
 		}}, nil, authority.FullCommands)
-		raw, err := s.Call(t.Context(), tc.name, []byte(tc.args))
+		raw, err := s.Call(t.Context(), capabilityport.CallParams{
+			Name:      tc.name,
+			Arguments: []byte(tc.args),
+		})
 		if err != nil || !strings.Contains(string(raw), tc.want) || len(s.engine.asked) != 1 {
 			t.Fatal(tc.name, string(raw), err)
 		}
 		if tc.id != "" {
-			raw, err = s.Call(t.Context(), tc.name, []byte(tc.args))
+			raw, err = s.Call(t.Context(), capabilityport.CallParams{
+				Name:      tc.name,
+				Arguments: []byte(tc.args),
+			})
 			if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
 				t.Fatal("duplicate input", string(raw), err)
 			}
 		}
 		restricted := openCommands(t, methods, nil, nil, authority.WorkspaceCommands)
-		raw, err = restricted.Call(t.Context(), tc.name, []byte(tc.args))
+		raw, err = restricted.Call(t.Context(), capabilityport.CallParams{
+			Name:      tc.name,
+			Arguments: []byte(tc.args),
+		})
 		if err != nil || !strings.Contains(string(raw), "only where Commands are set to Full access") || len(restricted.engine.asked) != 0 {
 			t.Fatal("served to Workspace", tc.name, string(raw), err)
 		}
@@ -341,7 +390,10 @@ func TestFullCancelLostResponseIsNeverResent(t *testing.T) {
 	s := openCommands(t, methods, []exchange{{err: context.DeadlineExceeded}}, nil, authority.FullCommands)
 	s.engine.anything = true
 	for i, id := range []string{"cancel", "cancel", "another"} {
-		raw, err := s.Call(t.Context(), "computer_shell_cancel", []byte(`{"operationId":"op","handle":"h","cancelOperationId":"`+id+`"}`))
+		raw, err := s.Call(t.Context(), capabilityport.CallParams{
+			Name:      "computer_shell_cancel",
+			Arguments: []byte(`{"operationId":"op","handle":"h","cancelOperationId":"` + id + `"}`),
+		})
 		if err != nil || len(s.engine.asked) != 1 || !strings.Contains(string(raw), `"status":"unknown"`) || i > 0 && !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") {
 			t.Fatal(id, string(raw), err, s.engine.asked)
 		}

@@ -16,7 +16,7 @@ var leaving = invocation.Call[wire.ComputerMemberLeave, *computerv1.MemberLeaveR
 
 // Leave is the last call of a member.
 func (s *Server) Leave(ctx context.Context, in *computerv1.MemberLeave) (*computerv1.MemberLeaveResponse, error) {
-	if _, err := s.membership.Depart(ctx, lifecyclesvc.DepartCommand{EffectsUnresolved: in.GetEffectsUnresolved()}); err != nil {
+	if err := s.member.Depart(ctx, lifecyclesvc.DepartCommand{EffectsUnresolved: in.GetEffectsUnresolved()}); err != nil {
 		return nil, err
 	}
 	return &computerv1.MemberLeaveResponse{}, nil

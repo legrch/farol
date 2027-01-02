@@ -64,3 +64,56 @@ func kept(r *Repo) (ids []string, corrupt int64) {
 	slices.Sort(ids)
 	return ids, read.Corrupt
 }
+
+func TestSegmentIndexBytes(t *testing.T) {
+	first, last := int64(11), int64(22)
+	for _, row := range []struct {
+		index audit.Index
+		want  string
+	}{
+		{
+			index: audit.Index{
+				First: &first,
+				Last:  &last,
+				Count: 3,
+			},
+			want: `{"first":11,"last":22,"count":3}`,
+		},
+		{
+			index: audit.Index{},
+			want:  `{"first":null,"last":null,"count":0}`,
+		},
+	} {
+		if got := indexBytes(row.index); string(got) != row.want {
+			t.Fatalf("index %s, want %s", got, row.want)
+		}
+	}
+}
+
+func TestRetentionCountsTheIndexOnEveryPass(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	name := segments(t, directory)[0]
+	total := int64(0)
+	for _, path := range []string{name, name + ".index.json"} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += info.Size()
+	}
+	r.limits.Bytes = total
+	if err := r.Prune(); err != nil || len(segments(t, directory)) != 1 {
+		t.Fatal("exact fit", err)
+	}
+	r.limits.Bytes--
+	if err := r.Prune(); err != nil || len(segments(t, directory)) != 0 {
+		t.Fatal("over budget", err)
+	}
+}

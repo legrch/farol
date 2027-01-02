@@ -84,8 +84,13 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 }
 
 func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
-	methods, end := Sessions(func() *lifecyclesvc.Service { return lifecyclesvc.New(lifecyclesvc.Deps{Gate: &sync.Mutex{}}) },
-		func(Membership) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
+	methods, end := Sessions(func() (Membership, Bind) {
+		member := lifecyclesvc.New(lifecyclesvc.Deps{Gate: &sync.Mutex{}})
+		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
+			return lifecyclesvc.For(member, run)
+		}
+	},
+		func(*Server) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
 	end()
 	if len(methods) != 0 {
 		t.Fatal(methods)

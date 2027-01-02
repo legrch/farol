@@ -7,14 +7,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+type SettingsEditsExecuteParams struct {
+	Selected mutation.SettingsSelection
+	Input    EditInput
+}
+
+type SettingsEditsObserveParams struct {
+	Selected    mutation.SettingsSelection
+	Observation EditObservation
+}
+
 // SettingsEdits makes the one edit of a saved pending publication and reads its
 // outcome. Selection and request are original values, never reconstructed edits
 // or a renewed attempt. A missing record is nil/error and is treated as unknown.
 // There is no not_admitted seam: only a future exact live transport proof could
 // add one.
 type SettingsEdits interface {
-	Execute(context.Context, mutation.SettingsSelection, EditInput) (*mutation.Outcome, error)
-	Observe(context.Context, mutation.SettingsSelection, EditObservation) (*mutation.Outcome, error)
+	Execute(context.Context, SettingsEditsExecuteParams) (*mutation.Outcome, error)
+	Observe(context.Context, SettingsEditsObserveParams) (*mutation.Outcome, error)
 }
 
 // EditInput is one edit of a workspace, deliberately narrow: neither a write

@@ -35,7 +35,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 				case "after admission":
 					f.store.admitHook = func() { change(&f) }
 				case "native guard", "disclosure":
-					f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+					f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 						if stage == "native guard" {
 							change(&f)
 						}

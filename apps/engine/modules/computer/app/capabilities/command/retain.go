@@ -23,13 +23,13 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 		waiting := false
 		// One transition waits for input and cancellation and claims capture.
 		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-			current, _ := held.Attempt(operation)
+			record := held.Attempt(operation)
 			switch {
-			case original != nil && current == original && original.inputDone != nil:
+			case original != nil && record != nil && record.Value == original && original.inputDone != nil:
 				waiting, done = true, original.inputDone
-			case original != nil && current == original && original.cancelling:
+			case original != nil && record != nil && record.Value == original && original.cancelling:
 				waiting, done = true, original.cancelDone
-			case held.State().Frozen || original == nil || current != original || held.Entry(operation).Phase == ledger.Pending ||
+			case held.State().Frozen || original == nil || record == nil || record.Value != original || held.Entry(operation).Phase == ledger.Pending ||
 				original.cancelUnknown || original.collectionErr != nil || !original.hasService():
 				err = refuse("PROCESS_UNAVAILABLE")
 			case original.capturing || original.execution.Attempted:
@@ -56,11 +56,11 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 	}
 	result, err := service.Capture(ctx)
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		current, _ := held.Attempt(operation)
+		record := held.Attempt(operation)
 		switch {
 		case err != nil:
 			original.capturing = false
-		case held.State().Frozen || ctx.Err() != nil || current != original ||
+		case held.State().Frozen || ctx.Err() != nil || record == nil || record.Value != original ||
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil ||
 			!original.execution.Capture(operation, *result):
 			original.capturing = false
@@ -78,11 +78,11 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
 		original.capturing = false
-		current, _ := held.Attempt(operation)
-		if err != nil || ctx.Err() != nil || held.State().Frozen || current != original ||
+		record := held.Attempt(operation)
+		if err != nil || ctx.Err() != nil || held.State().Frozen || record == nil || record.Value != original ||
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil || !original.execution.Acknowledge(digest) {
 			err = uncertain()
-			if current == original {
+			if record != nil && record.Value == original {
 				held.Fail(repoport.FailParams{
 					ID:  operation,
 					Err: err,
@@ -110,10 +110,10 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 func (c *call) collect(p *Attempt, service capabilityport.Process, operation string) {
 	var err error
 	defer c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		current, _ := held.Attempt(operation)
-		if err != nil && (current != p || held.Entry(operation).Phase != ledger.Settled) {
+		record := held.Attempt(operation)
+		if err != nil && (record == nil || record.Value != p || held.Entry(operation).Phase != ledger.Settled) {
 			p.collectionErr = uncertain()
-			if current == p {
+			if record != nil && record.Value == p {
 				held.Fail(repoport.FailParams{
 					ID:  operation,
 					Err: p.collectionErr,

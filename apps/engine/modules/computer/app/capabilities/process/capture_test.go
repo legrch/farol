@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -203,7 +204,12 @@ func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
 	if o, err := f.s.newConnectorObserver(current, nil); o != nil || err == nil {
 		t.Fatal("missing workspace accepted")
 	}
-	if out, err := f.s.Read(nil, current, workspace, f.child.Handle(), process.Window{}); out != nil || err == nil || f.child.reads != 0 || workspace.calls != 0 || f.s.uncertain {
+	if out, err := f.s.Read(nil, capabilityport.ProcessReadParams{
+		Reader:    current,
+		Workspace: workspace,
+		Handle:    f.child.Handle(),
+		Window:    process.Window{},
+	}); out != nil || err == nil || f.child.reads != 0 || workspace.calls != 0 || f.s.uncertain {
 		t.Fatal("missing context permitted IO", err)
 	}
 }

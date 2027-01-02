@@ -6,12 +6,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
+type ListingParams struct {
+	Lease        CurrentOwnerApproval
+	WorkspaceID  string
+	RelativePath string
+}
+
 // DirectoryBrowser reads one approved folder for the owner under the lease its
 // caller brings.
 type DirectoryBrowser interface {
 	// Ready reports a workspace on the disk to read.
 	Ready() bool
-	Listing(ctx context.Context, lease CurrentOwnerApproval, workspaceID, relativePath string) (*DirectoryRead, error)
+	Listing(context.Context, ListingParams) (*DirectoryRead, error)
 }
 
 // DirectoryRead is one approved directory as it was read.

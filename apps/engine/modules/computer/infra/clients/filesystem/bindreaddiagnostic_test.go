@@ -39,7 +39,10 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 	binds := func(value clientport.ReadDiagnosticSnapshot, want string) {
 		t.Helper()
 		sum := sha256.Sum256([]byte(want))
-		if got, err := (&Client{}).BindReadDiagnostic(clientport.ReadRequest{}, value); err != nil || got != hex.EncodeToString(sum[:]) {
+		if got, err := (&Client{}).BindReadDiagnostic(clientport.BindReadDiagnosticParams{
+			Request:  clientport.ReadParams{},
+			Snapshot: value,
+		}); err != nil || got != hex.EncodeToString(sum[:]) {
 			t.Fatalf("binding %s %v is not the digest of %s", got, err, want)
 		}
 	}

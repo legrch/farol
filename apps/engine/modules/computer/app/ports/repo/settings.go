@@ -7,6 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+type AdmitEditResult struct {
+	Refusal   ledger.Refusal
+	Admission SettingsAdmission
+}
+
 // SettingsLedger is the operation ledger as one Settings edit and its
 // observation use it. The record stays with the ledger's owner: the edit
 // names its identity and hands over only the observer to retain.
@@ -17,8 +22,8 @@ type SettingsLedger interface {
 	// AdmitEdit inserts the pending record of edit and then claims the
 	// operation ID. A refusal inserts and claims nothing and comes without an
 	// admission. A refused claim leaves the record settled with the claim's
-	// refusal and returns it.
-	AdmitEdit(context.Context, EditParams) (ledger.Refusal, SettingsAdmission, error)
+	// refusal and returns it alongside the error.
+	AdmitEdit(context.Context, EditParams) (*AdmitEditResult, error)
 	// ReadEdit reads the operation's record for the observation of edit.
 	ReadEdit(context.Context, EditParams) (SettingsRecord, error)
 	// SettleEdit settles the finished record of exactly edit.

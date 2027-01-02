@@ -77,7 +77,7 @@ func TestTransportOfAFailedStartHasTheZeroEndpointAndTheListenersRefusals(t *tes
 	if err := transport.Close(t.Context()); err != refused {
 		t.Fatal("close", err)
 	}
-	if file, digest, err := transport.PublishLaunch(t.Context(), []byte("{}")); err != refused || file != "file" || digest != "digest" {
+	if launch, err := transport.PublishLaunch(t.Context(), []byte("{}")); err != refused || launch.File != "file" || launch.Digest != "digest" {
 		t.Fatal("publish", err)
 	}
 	transport.Retire()

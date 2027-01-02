@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -40,7 +41,10 @@ func TestNothingIsSentAgain(t *testing.T) {
 		} {
 			s := open(t, r.capabilities, []exchange{{err: failure.New(test.kind, test.code)}})
 			s.engine.anything = true
-			raw, err := s.Call(context.Background(), tool, []byte(call[0]))
+			raw, err := s.Call(context.Background(), capabilityport.CallParams{
+				Name:      tool,
+				Arguments: []byte(call[0]),
+			})
 			if err != nil || !strings.Contains(string(raw), `"status":"`+call[1]+`"`) || len(s.engine.asked) != 1 {
 				t.Errorf("%s %s: %s %v", tool, test.code, raw, err)
 			}
@@ -59,7 +63,10 @@ func TestWithheldCommandsOnBothDiscoveryAnswers(t *testing.T) {
 	// The engine leaves such a connection without commands.
 	s := openCommands(t, []string{"computer.connector.verification"}, r.exchanges, &reason, authority.NoCommands)
 	for _, tool := range []string{"computer_connection_status", "computer_workspace_catalogue"} {
-		raw, err := s.Call(t.Context(), tool, nil)
+		raw, err := s.Call(t.Context(), capabilityport.CallParams{
+			Name:      tool,
+			Arguments: nil,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

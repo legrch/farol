@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -11,27 +12,27 @@ import (
 // could not be kept as, is counted here, for the writer that handed it in only
 // said what happened.
 //
-// givenUp tells whether the answer to this batch was given up, and is nil where
+// GivenUp tells whether the answer to this batch was given up, and is nil where
 // the writer always waits for it.
-func (c *Capability) Append(ctx context.Context, writer string, items []audit.Item, counters []byte, givenUp func() bool) ([]string, bool, error) {
+func (c *Capability) Append(ctx context.Context, params capabilityport.AppendParams) (*capabilityport.AppendResult, error) {
 	if err := c.open(); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := ready(ctx); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	if len(items) > audit.BatchEntries {
-		return nil, false, errUnavailable
+	if len(params.Items) > audit.BatchEntries {
+		return nil, errUnavailable
 	}
 	c.Gate.Lock()
 	defer c.Gate.Unlock()
-	answers := make([]string, len(items))
+	answers := make([]string, len(params.Items))
 	labels := c.current()
 	var counted audit.Counters
 	var entries []audit.Entry
 	var admitted []int
 	var uncertain int64
-	for n, item := range items {
+	for n, item := range params.Items {
 		event, ok := audit.Observed(item.Event, item.Workspace, labels, c.Repository.NewID())
 		if event.Unmapped {
 			counted.UnmappedCodes++
@@ -59,20 +60,26 @@ func (c *Capability) Append(ctx context.Context, writer string, items []audit.It
 		}
 		c.prune()
 	}
-	saved := c.keep(writer, counters)
+	saved := c.keep(params.Writer, params.Counters)
 	c.publish()
-	if givenUp == nil {
+	if params.GivenUp == nil {
 		c.count(counted)
-		return answers, saved, nil
+		return &capabilityport.AppendResult{
+			Entries: answers,
+			Saved:   saved,
+		}, nil
 	}
 	// One batch has one counter. Asked here, under the Gate and after every wait
 	// for the disk that the batch makes: a writer that was given up on counts
 	// what this batch lost, and only it cannot see a code the log has no place
 	// for. Nothing waits after the question, so the count stays owed to the disk
 	// until the next turn of the log's work, or the end of the backend.
-	if givenUp() {
+	if params.GivenUp() {
 		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
 	}
 	c.owe(counted)
-	return answers, saved, nil
+	return &capabilityport.AppendResult{
+		Entries: answers,
+		Saved:   saved,
+	}, nil
 }

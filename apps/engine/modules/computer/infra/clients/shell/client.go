@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -193,41 +194,44 @@ func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, req
 	var snapshot authority.Snapshot
 	var folder authority.ApprovedWorkspace
 	var cwd string
-	err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
-		if current.Participant == nil || current.Approval == nil {
-			return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
-		}
-		if current.Approval.FilePolicy != authority.RootScopedFiles || current.Participant.Grant.FilePolicy != authority.RootScopedFiles {
-			return authority.Fail("PROCESS_PREPARATION_POLICY_MISMATCH", "computer-policy")
-		}
-		approved, ok := authority.FindApproved(*current.Approval, request.WorkspaceID)
-		if !ok {
-			return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
-		}
-		if !approved.ShellVerified || !profile.ValidPath(approved.Root) {
-			return authority.Fail("PROCESS_PREPARATION_WORKSPACE_STALE", "computer-policy")
-		}
-		cwd = filepath.Join(approved.Root, request.RelativeCwd)
-		action := authority.Action{
-			Identity: lease.Binding().Identity,
-			Operation: authority.Operation{
-				Kind:        authority.Shell,
-				WorkspaceID: request.WorkspaceID,
-				Path:        cwd,
-				Write:       request.Write,
-			},
-		}
-		if err := authority.AuthorizeComputer(*current.Participant, *current.Approval, action, f.clock.Now()); err != nil {
-			return err
-		}
-		participant, approval := *current.Participant, current.Approval.Clone()
-		participant.Grant = participant.Grant.Clone()
-		snapshot = authority.Snapshot{
-			Participant: &participant,
-			Approval:    &approval,
-		}
-		folder = approved
-		return nil
+	err := lease.WithSnapshot(preparation, repoport.WithSnapshotParams{
+		ParticipantID: lease.Binding().ParticipantID,
+		Inspect: func(current authority.Snapshot) error {
+			if current.Participant == nil || current.Approval == nil {
+				return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
+			}
+			if current.Approval.FilePolicy != authority.RootScopedFiles || current.Participant.Grant.FilePolicy != authority.RootScopedFiles {
+				return authority.Fail("PROCESS_PREPARATION_POLICY_MISMATCH", "computer-policy")
+			}
+			approved, ok := authority.FindApproved(*current.Approval, request.WorkspaceID)
+			if !ok {
+				return authority.Fail("PROCESS_PREPARATION_SCOPE_REFUSED", "computer-policy")
+			}
+			if !approved.ShellVerified || !profile.ValidPath(approved.Root) {
+				return authority.Fail("PROCESS_PREPARATION_WORKSPACE_STALE", "computer-policy")
+			}
+			cwd = filepath.Join(approved.Root, request.RelativeCwd)
+			action := authority.Action{
+				Identity: lease.Binding().Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Shell,
+					WorkspaceID: request.WorkspaceID,
+					Path:        cwd,
+					Write:       request.Write,
+				},
+			}
+			if err := authority.AuthorizeComputer(*current.Participant, *current.Approval, action, f.clock.Now()); err != nil {
+				return err
+			}
+			participant, approval := *current.Participant, current.Approval.Clone()
+			participant.Grant = participant.Grant.Clone()
+			snapshot = authority.Snapshot{
+				Participant: &participant,
+				Approval:    &approval,
+			}
+			folder = approved
+			return nil
+		},
 	})
 	if err != nil {
 		return refuse(err)
@@ -325,14 +329,17 @@ func (f *Client) Select(ctx context.Context, lease capabilityport.Execution, req
 	}
 	// Revalidate the original lease after all native yields. Start performs its
 	// own later check and owns the only reservation and child lifetime.
-	if err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
-		if err := timingFailure(preparation); err != nil {
-			return err
-		}
-		if !selected.MatchesPolicy(current) {
-			return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
-		}
-		return nil
+	if err := lease.WithSnapshot(preparation, repoport.WithSnapshotParams{
+		ParticipantID: lease.Binding().ParticipantID,
+		Inspect: func(current authority.Snapshot) error {
+			if err := timingFailure(preparation); err != nil {
+				return err
+			}
+			if !selected.MatchesPolicy(current) {
+				return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
+			}
+			return nil
+		},
 	}); err != nil {
 		return refuse(err)
 	}

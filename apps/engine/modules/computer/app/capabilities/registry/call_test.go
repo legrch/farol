@@ -58,7 +58,10 @@ func TestCallsThatReachNoTool(t *testing.T) {
 		"no JSON":    {"computer_workspace_list", "{", capabilityport.ErrArguments},
 		"two values": {"computer_workspace_list", "{}{}", capabilityport.ErrArguments},
 	} {
-		if out, err := s.Call(context.Background(), test.tool, []byte(test.arguments)); !errors.Is(err, test.want) || out != nil {
+		if out, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      test.tool,
+			Arguments: []byte(test.arguments),
+		}); !errors.Is(err, test.want) || out != nil {
 			t.Errorf("%s: %s %v", name, out, err)
 		}
 	}
@@ -105,7 +108,10 @@ func TestToolsThatAreNotOffered(t *testing.T) {
 			"This says nothing about whether that change was made. Nothing was read. " + other + " Do not send that change again: read the file and compare."},
 	} {
 		s := openCommands(t, nil, nil, test.refusal, test.level)
-		raw, err := s.Call(context.Background(), test.tool, []byte(test.arguments))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      test.tool,
+			Arguments: []byte(test.arguments),
+		})
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -128,7 +134,10 @@ func TestAStartWhileCommandsAreOff(t *testing.T) {
 		"Nothing started. Commands are on but unavailable right now because ": &reason,
 	} {
 		s := openCommands(t, nil, nil, refusal, authority.NoCommands)
-		raw, err := s.Call(context.Background(), "computer_shell_start", []byte(`{"operationId":"op","relativeCwd":".","command":"true"}`))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      "computer_shell_start",
+			Arguments: []byte(`{"operationId":"op","relativeCwd":".","command":"true"}`),
+		})
 		if err != nil || !strings.Contains(string(raw), `"code":"AUTHORITY_COMMAND_DENIED"`) || !strings.Contains(string(raw), want) || len(s.engine.asked) != 0 {
 			t.Errorf("%s %v", raw, err)
 		}
@@ -138,7 +147,10 @@ func TestAStartWhileCommandsAreOff(t *testing.T) {
 // The arguments are checked before the tool is found not offered.
 func TestWrongArgumentsOfAToolThatIsNotOffered(t *testing.T) {
 	s := open(t, nil, nil)
-	raw, err := s.Call(context.Background(), "computer_workspace_write", []byte(`{"golden":1}`))
+	raw, err := s.Call(context.Background(), capabilityport.CallParams{
+		Name:      "computer_workspace_write",
+		Arguments: []byte(`{"golden":1}`),
+	})
 	if err != nil || !strings.Contains(string(raw), "Input validation error") {
 		t.Errorf("%s %v", raw, err)
 	}
@@ -154,7 +166,10 @@ func TestIncludeResultWithoutItsMethod(t *testing.T) {
 			continue
 		}
 		s := open(t, methods, []exchange{next})
-		raw, err := s.Call(context.Background(), "coding_task_status", document.Compact(document.New(pair("taskId", next.reply.Text("data.row.taskId")), pair("includeEvidence", true), pair("includeResult", true))))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      "coding_task_status",
+			Arguments: document.Compact(document.New(pair("taskId", next.reply.Text("data.row.taskId")), pair("includeEvidence", true), pair("includeResult", true))),
+		})
 		if err != nil || !strings.Contains(string(raw), `"resultUnavailable":{"status":"refused","code":"connector_method_unsupported"}`) || len(s.engine.asked) != 1 {
 			t.Error(string(raw), s.engine.asked, err)
 		}

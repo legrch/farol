@@ -6,7 +6,6 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"

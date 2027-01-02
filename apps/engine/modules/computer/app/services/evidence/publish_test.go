@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -35,16 +37,24 @@ type owners struct {
 	writes  int
 }
 
-func (o *owners) Retained(_ context.Context, writer string, labels []audit.Label) (audit.Read, error) {
-	o.writer, o.labels = writer, labels
+func (o *owners) Retained(_ context.Context, params capabilityport.RetainedParams) (audit.Read, error) {
+	o.writer, o.labels = params.Writer, params.Labels
 	return o.read, o.readErr
 }
 
-func (o *owners) Shown(context.Context) (*document.Object, string, error) {
-	return o.document, o.code, o.shownErr
+func (o *owners) Shown(context.Context) (*peerport.ShownResult, error) {
+	if o.shownErr != nil {
+		return nil, o.shownErr
+	}
+	return &peerport.ShownResult{
+		Document: o.document,
+		Code:     o.code,
+	}, nil
 }
 
-func (o *owners) Replace(_ context.Context, p repoport.ReplaceParams, publish func() bool) (string, error) {
+func (o *owners) Replace(_ context.Context, p repoport.ReplaceParams) (string, error) {
+	publish := p.Publish
+
 	publish()
 	o.writes++
 	o.target, o.written = p.Target, p.Content
@@ -207,7 +217,9 @@ func hangs(after bool) *folderThatHangs {
 	}
 }
 
-func (f *folderThatHangs) Replace(_ context.Context, _ repoport.ReplaceParams, publish func() bool) (string, error) {
+func (f *folderThatHangs) Replace(_ context.Context, p repoport.ReplaceParams) (string, error) {
+	publish := p.Publish
+
 	var may bool
 	if f.after {
 		may = publish()

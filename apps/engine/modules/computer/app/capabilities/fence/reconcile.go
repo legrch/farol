@@ -19,18 +19,18 @@ func (s *Capability) Reconcile(ctx context.Context, unresolved []fence.Operation
 		}
 		keep[name] = operation
 	}
-	names, _, err := s.files.Entries()
+	entries, err := s.files.Entries()
 	if err != nil {
 		return fence.Refused(err)
 	}
 	present := map[string]bool{}
-	for _, name := range names {
+	for _, name := range entries.Names {
 		present[name] = true
 	}
 	raised := false
 	for _, name := range order {
 		if present[name] {
-			if record, entry := s.files.Inspect(name); entry == fence.Raised && record.Operation == keep[name] {
+			if inspection := s.files.Inspect(name); inspection.Entry == fence.Raised && inspection.Record.Operation == keep[name] {
 				continue
 			}
 		}
@@ -40,7 +40,7 @@ func (s *Capability) Reconcile(ctx context.Context, unresolved []fence.Operation
 		raised = true
 	}
 	var stale []string
-	for _, name := range names {
+	for _, name := range entries.Names {
 		if fence.Stale(name, keep) {
 			stale = append(stale, name)
 		}

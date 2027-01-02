@@ -27,8 +27,8 @@ func (c *Capability) Begin(ctx context.Context, in capabilityport.WriteAttempt) 
 		OperationID: operation,
 		Attempt:     attempt,
 		Decide: func(held repoport.LedgerHeld[*Attempt]) ledger.Refusal {
-			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorMutation(*held.State(), in.Client, exists, held.Len())
+			attempt := held.Attempt(operation)
+			return ledger.AdmitConnectorMutation(*held.State(), in.Client, attempt != nil, held.Len())
 		},
 	})
 	switch {
@@ -41,7 +41,11 @@ func (c *Capability) Begin(ctx context.Context, in capabilityport.WriteAttempt) 
 		attempt:   attempt,
 	}
 	if err != nil {
-		begun.Finish(nil, err, true)
+		begun.Finish(capabilityport.WriteFinishParams{
+			Engine:  nil,
+			Err:     err,
+			Settled: true,
+		})
 		return nil, err
 	}
 	return begun, nil
@@ -55,7 +59,11 @@ type started struct {
 }
 
 // Finish keeps the engine and the outcome on the attempt.
-func (s *started) Finish(engine capabilityport.MutationAttempt, err error, settled bool) {
+func (s *started) Finish(params capabilityport.WriteFinishParams) {
+	engine := params.Engine
+	err := params.Err
+	settled := params.Settled
+
 	repeat := engine != nil && engine.RefusedAsHeld()
 	s.ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		s.attempt.engine, s.attempt.repeat = engine, repeat

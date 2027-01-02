@@ -17,7 +17,7 @@ func TestCheckNamesItsFolderAndCheck(t *testing.T) {
 		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
 	}
 	answers(t, call(t, methods, "computer.folder.check", "two", `{"workspaceId":"w","checkId":"c"}`), `{"status":"unknown","code":"WORKSPACE_MUTATION_OUTCOME_UNKNOWN",`+shownState+`}`)
-	want := capabilityport.FolderCheckCommand{
+	want := capabilityport.FolderCheckParams{
 		WorkspaceID: "w",
 		CheckID:     "c",
 	}

@@ -2,7 +2,6 @@ package selection
 
 import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 

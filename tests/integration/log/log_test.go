@@ -19,6 +19,7 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
@@ -136,7 +137,12 @@ func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
 			for _, report := range each.Reports {
 				items = append(items, audit.Item{Event: report})
 			}
-			if _, _, err := log.Append(context.Background(), "", items, nil, nil); err != nil {
+			if _, err := log.Append(context.Background(), capabilityport.AppendParams{
+				Writer:   "",
+				Items:    items,
+				Counters: nil,
+				GivenUp:  nil,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			same(t, repository, want[n].Rows)
@@ -188,10 +194,15 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 			"stated":     map[string]any{"outcome": "done", "code": nil},
 		})
 		must(err)
-		entries, _, err := log.Append(ctx, "", []audit.Item{{Event: event}}, nil, nil)
+		batch, err := log.Append(ctx, capabilityport.AppendParams{
+			Writer:   "",
+			Items:    []audit.Item{{Event: event}},
+			Counters: nil,
+			GivenUp:  nil,
+		})
 		must(err)
-		if entries[0] != "kept" {
-			t.Fatal(entries)
+		if batch.Entries[0] != "kept" {
+			t.Fatal(batch)
 		}
 	}
 	// segment is the nth segment in the order of writing; the first is the
@@ -208,7 +219,11 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	ask := func() (*audit.Page, int) {
 		t.Helper()
 		before := store.reads
-		result, err := log.Snapshot(ctx, "", revision, "")
+		result, err := log.Snapshot(ctx, capabilityport.SnapshotParams{
+			Writer: "",
+			Known:  revision,
+			Cursor: "",
+		})
 		must(err)
 		return result, store.reads - before
 	}

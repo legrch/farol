@@ -9,6 +9,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -28,7 +29,10 @@ func (shellNeverQualified) Qualify(context.Context, processclient.Command) error
 
 // askShellLease reads the lease as the shell selection does.
 func askShellLease(ctx context.Context, lease capabilityport.Execution) error {
-	return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
+	return lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: lease.Binding().ParticipantID,
+		Inspect:       func(authority.Snapshot) error { return nil },
+	})
 }
 
 // The package of the shell selection proves what it does with a lease. Here the

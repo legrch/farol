@@ -58,7 +58,7 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 				SchemaSHA256:     "i",
 			},
 		}}}
-	found, refused, err := Client{Task: said}.Check(t.Context(), pick)
+	checked, err := Client{Task: said}.Check(t.Context(), pick)
 	want := settings.Checked{
 		Codex:        chosen,
 		Version:      "1",
@@ -81,7 +81,7 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 			},
 		},
 	}
-	if err != nil || !reflect.DeepEqual(found, want) || refused == nil || *refused != (settings.SchemaRefusal{
+	if err != nil || !reflect.DeepEqual(checked.Found, want) || checked.Refused == nil || *checked.Refused != (settings.SchemaRefusal{
 		Proof: "message",
 		Code:  "LACKING",
 	}) ||
@@ -92,18 +92,18 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 				SHA256:        "x",
 			},
 		}) {
-		t.Fatalf("%+v %+v %v, asked %+v", found, refused, err, said.asked)
+		t.Fatalf("%+v %v, asked %+v", checked, err, said.asked)
 	}
 	said.answer.Refused = nil
 	said.answer.Found.Message = &probepeer.Control{Kind: "m"}
-	if found, refused, err := (Client{Task: said}).Check(t.Context(), pick); err != nil || refused != nil || found.Controls.Message == nil || found.Controls.Message.Kind != "m" {
-		t.Fatal(found, refused, err)
+	if checked, err := (Client{Task: said}).Check(t.Context(), pick); err != nil || checked.Refused != nil || checked.Found.Controls.Message == nil || checked.Found.Controls.Message.Kind != "m" {
+		t.Fatal(checked, err)
 	}
 }
 
 func TestAFileIsPickedByItsNameAlone(t *testing.T) {
 	said := &task{answer: &probepeer.Response{Found: &probepeer.Found{}}}
-	if _, _, err := (Client{Task: said}).Check(t.Context(), settings.CodexPick{Path: "/l"}); err != nil || said.asked != (probepeer.Request{ExecutablePath: "/l"}) {
+	if _, err := (Client{Task: said}).Check(t.Context(), settings.CodexPick{Path: "/l"}); err != nil || said.asked != (probepeer.Request{ExecutablePath: "/l"}) {
 		t.Fatal(err, said.asked)
 	}
 }
@@ -140,10 +140,10 @@ func TestACheckThatFoundNothingIsAClosedFailureBesideItsRefusal(t *testing.T) {
 		"failed":   {&task{fails: errors.New("/a/path")}, domain.CodexFailure{Code: domain.CodexFailed}},
 		"nothing":  {&task{}, domain.CodexFailure{Code: domain.CodexFailed}},
 	} {
-		found, refused, err := Client{Task: row.said}.Check(t.Context(), pick)
-		if settings.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || !reflect.DeepEqual(found, settings.Checked{}) ||
-			(refused != nil) != (name == "refused") {
-			t.Error(name, found, refused, err)
+		checked, err := Client{Task: row.said}.Check(t.Context(), pick)
+		if settings.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || checked != nil && !reflect.DeepEqual(checked.Found, settings.Checked{}) ||
+			(checked != nil && checked.Refused != nil) != (name == "refused") {
+			t.Error(name, checked, err)
 		}
 	}
 }

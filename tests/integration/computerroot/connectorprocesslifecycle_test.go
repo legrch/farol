@@ -299,8 +299,8 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	start := startConnectorProcessFixture(t, s, child)
 	var originalDone <-chan struct{}
 	heldLedger(s.mutations(), func(held repoport.LedgerHeld[*commandcap.Attempt]) {
-		attempt, _ := held.Attempt(start.OperationID)
-		originalDone = attempt.CollectionDone()
+		record := held.Attempt(start.OperationID)
+		originalDone = record.Value.CollectionDone()
 	})
 	collectionDone := processCollectionDone(s, start.OperationID)
 	if collectionDone != originalDone {

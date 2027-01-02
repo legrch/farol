@@ -21,9 +21,9 @@ func TestACallIsRecordedTwice(t *testing.T) {
 		Target: clientport.JournalTarget{WorkspaceID: "w"},
 	})
 	end(ok())
-	writer, counts, stored := j.Flush(context.Background(), time.Minute)
-	if writer != j.writer || !stored || string(counts) != `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}` {
-		t.Error(writer, string(counts), stored)
+	flushed := j.Flush(context.Background(), time.Minute)
+	if flushed.Writer != j.writer || !flushed.OK || string(flushed.Diagnostics) != `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}` {
+		t.Error(flushed.Writer, string(flushed.Diagnostics), flushed.OK)
 	}
 	var phases []string
 	for _, body := range o.bodies(methodAppend) {
@@ -45,11 +45,14 @@ func TestACallWithoutAnIDIsCounted(t *testing.T) {
 	j, _, ids := opened(t, o)
 	ids.err = errors.New("no randomness")
 	j.Begin(clientport.LogCall{})(ok())
-	_, counts, _ := j.Flush(context.Background(), time.Minute)
-	if len(o.bodies(methodAppend)) == 0 || !strings.Contains(string(counts), `"droppedEntries":1,"unrecordedUncertainEntries":1`) {
-		t.Errorf("%s", counts)
+	flushed := j.Flush(context.Background(), time.Minute)
+	if len(o.bodies(methodAppend)) == 0 || !strings.Contains(string(flushed.Diagnostics), `"droppedEntries":1,"unrecordedUncertainEntries":1`) {
+		t.Errorf("%s", flushed.Diagnostics)
 	}
-	if _, err := New(j.deps).Open(context.Background(), o, bound); err == nil {
+	if _, err := New(j.deps).Open(context.Background(), clientport.LogOpenParams{
+		Member:  o,
+		Binding: bound,
+	}); err == nil {
 		t.Error("opened without a name")
 	}
 }

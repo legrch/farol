@@ -24,6 +24,16 @@ func stampOf(info fs.FileInfo) stamp {
 	return stamp{info.Size(), info.ModTime().UnixNano()}
 }
 
+type indexRecord struct {
+	First *int64 `json:"first"`
+	Last  *int64 `json:"last"`
+	Count int    `json:"count"`
+}
+
+func indexBytes(index audit.Index) []byte {
+	return audit.Marshal(indexRecord(index))
+}
+
 type indexed struct {
 	stamp stamp
 	index audit.Index
@@ -80,7 +90,7 @@ func (r *Repo) index(name string, found fs.FileInfo) (kept audit.Retained, unwri
 	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && r.settled(side, known.side) {
 		return audit.Retained{
 			Name:  name,
-			Size:  found.Size(),
+			Bytes: found.Size() + int64(len(indexBytes(known.index))),
 			Index: known.index,
 		}, nil, nil
 	}
@@ -90,11 +100,12 @@ func (r *Repo) index(name string, found fs.FileInfo) (kept audit.Retained, unwri
 	}
 	defer file.Close()
 	kept = audit.Retained{
-		Name: name,
-		Size: info.Size(),
+		Name:  name,
+		Bytes: info.Size(),
 	}
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
 		// Too large to be read: only its bytes are known.
+		kept.Bytes += int64(len(indexBytes(kept.Index)))
 		return kept, nil, nil
 	}
 	known, ok := r.indexes[name]
@@ -112,7 +123,8 @@ func (r *Repo) index(name string, found fs.FileInfo) (kept audit.Retained, unwri
 		r.indexes[name] = known
 	}
 	kept.Index = known.index
-	serialized := audit.Marshal(known.index)
+	serialized := indexBytes(known.index)
+	kept.Bytes += int64(len(serialized))
 	if previous, sideInfo, err := r.open(side, os.O_RDONLY); err == nil {
 		var held []byte
 		if sideInfo.Size() <= 1024 {

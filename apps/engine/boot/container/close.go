@@ -46,14 +46,12 @@ func (r *container) ending() *draincap.Capability {
 		Guide: draincap.Guide{
 			Seal: func(ctx context.Context) error {
 				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
-					_, err := s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
-					return err
+					return s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
 				})()
 			},
 			Close: func(ctx context.Context) error {
 				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
-					_, err := s.Close(ctx, guidesvc.CloseCommand{})
-					return err
+					return s.Close(ctx, guidesvc.CloseCommand{})
 				})()
 			},
 		},
@@ -106,8 +104,7 @@ func (r *container) ending() *draincap.Capability {
 		}},
 		Tunnel: draincap.Tunnel{Close: func(ctx context.Context) error {
 			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {
-				_, err := s.Close(ctx, tunnelsvc.CloseCommand{})
-				return err
+				return s.Close(ctx, tunnelsvc.CloseCommand{})
 			})()
 		}},
 		Store: draincap.Store{Close: func(context.Context) error {

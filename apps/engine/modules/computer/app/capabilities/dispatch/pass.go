@@ -26,7 +26,11 @@ type passage struct{}
 func (passage) Pass(ctx context.Context, work capabilityport.ToolWork) *document.Object {
 	call, _ := ctx.Value(held{}).(*Call)
 	if call == nil {
-		return work.Fail(capabilityport.ToolAttempt{}, statusRefused, codeHandler)
+		return work.Fail(capabilityport.FailParams{
+			Attempt: capabilityport.ToolAttempt{},
+			Status:  statusRefused,
+			Code:    codeHandler,
+		})
 	}
 	return call.pass(work)
 }
@@ -54,9 +58,17 @@ func (c *Call) pass(work capabilityport.ToolWork) *document.Object {
 	_, stopping := s.closing()
 	switch {
 	case c.Cancelled():
-		answer = work.Fail(attempt, statusRefused, capabilityport.CodeUnstarted)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  statusRefused,
+			Code:    capabilityport.CodeUnstarted,
+		})
 	case !c.entered || stopping:
-		answer = work.Fail(attempt, statusRefused, codeStopping)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  statusRefused,
+			Code:    codeStopping,
+		})
 	default:
 		dispatched = true
 		marked, attempt.Resent = s.mark(effect)
@@ -69,7 +81,10 @@ func (c *Call) pass(work capabilityport.ToolWork) *document.Object {
 	}
 	// Set before Finish, so that a panic there leaves the effect counted.
 	c.effected = effect.Effect && dispatched
-	answer = work.Finish(s.ctx, attempt, answer)
+	answer = work.Finish(s.ctx, capabilityport.ToolFinishParams{
+		Attempt: attempt,
+		Answer:  answer,
+	})
 	switch answer.Text("status") {
 	case statusRefused, statusUnavailable, statusUnsupported:
 		// It had no effect that a later call could point at.
@@ -94,16 +109,32 @@ func (c *Call) judge(work capabilityport.ToolWork, attempt capabilityport.ToolAt
 	switch {
 	case cut:
 	case c.Cancelled() && dispatched:
-		answer = work.Fail(attempt, overtaken, codeAborted)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  overtaken,
+			Code:    codeAborted,
+		})
 	case c.Cancelled():
-		answer = work.Fail(attempt, overtaken, capabilityport.CodeUnstarted)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  overtaken,
+			Code:    capabilityport.CodeUnstarted,
+		})
 	case stopping && !refused:
-		answer = work.Fail(attempt, overtaken, codeStopping)
+		answer = work.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  overtaken,
+			Code:    codeStopping,
+		})
 	}
 	// A closing process that got no outcome of a read has read nothing.
 	if !effect.Changes && dispatched && closing && answer.Text("status") == statusUnknown {
 		if _, held := answer.Member("data"); !held {
-			answer = work.Fail(attempt, statusUnavailable, answer.Text("code"))
+			answer = work.Fail(capabilityport.FailParams{
+				Attempt: attempt,
+				Status:  statusUnavailable,
+				Code:    answer.Text("code"),
+			})
 		}
 	}
 	return answer
@@ -133,14 +164,22 @@ func (c *Call) work(work capabilityport.ToolWork, attempt capabilityport.ToolAtt
 	if changes {
 		status = statusUnknown
 	}
-	return work.Fail(attempt, status, codeStopping), true
+	return work.Fail(capabilityport.FailParams{
+		Attempt: attempt,
+		Status:  status,
+		Code:    codeStopping,
+	}), true
 }
 
 // guarded runs the tool. A panic proves nothing about the outcome.
 func (c *Call) guarded(work capabilityport.ToolWork, attempt capabilityport.ToolAttempt) (answer *document.Object) {
 	defer func() {
 		if recover() != nil {
-			answer = work.Fail(attempt, statusUnknown, codeHandler)
+			answer = work.Fail(capabilityport.FailParams{
+				Attempt: attempt,
+				Status:  statusUnknown,
+				Code:    codeHandler,
+			})
 		}
 	}()
 	return work.Run(context.WithValue(c.session.ctx, held{}, c), attempt)

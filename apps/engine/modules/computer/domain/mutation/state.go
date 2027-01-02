@@ -162,11 +162,11 @@ func ValidNativeReceipt(r Receipt, op Operation) bool {
 }
 
 func NewPrepared(b Binding) (*State, error) {
-	return Restore(b, Prepared, nil, nil)
+	return Rehydrate(b, Prepared, nil, nil)
 }
 
-// Restore validates the existing content-free journal shape, not authority.
-func Restore(b Binding, phase Phase, receipt *Receipt, failure *Failure) (*State, error) {
+// Rehydrate validates the existing content-free journal shape, not authority.
+func Rehydrate(b Binding, phase Phase, receipt *Receipt, failure *Failure) (*State, error) {
 	valid := validBinding(b)
 	switch phase {
 	case Prepared:
@@ -193,7 +193,7 @@ func Restore(b Binding, phase Phase, receipt *Receipt, failure *Failure) (*State
 	return &copy, nil
 }
 func (r State) Complete(receipt Receipt) (*State, error) {
-	next, err := Restore(r.binding, Completed, &receipt, nil)
+	next, err := Rehydrate(r.binding, Completed, &receipt, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -204,17 +204,17 @@ func (r State) Refuse(f Failure) (*State, error) {
 	if f.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		phase = OutcomeUnknown
 	}
-	next, err := Restore(r.binding, phase, nil, &f)
+	next, err := Rehydrate(r.binding, phase, nil, &f)
 	if err != nil {
 		return nil, err
 	}
 	return r.Apply(*next)
 }
 func (r State) Apply(next State) (*State, error) {
-	if _, err := Restore(r.binding, r.phase, r.receipt, r.failure); err != nil {
+	if _, err := Rehydrate(r.binding, r.phase, r.receipt, r.failure); err != nil {
 		return nil, err
 	}
-	if _, err := Restore(next.binding, next.phase, next.receipt, next.failure); err != nil {
+	if _, err := Rehydrate(next.binding, next.phase, next.receipt, next.failure); err != nil {
 		return nil, err
 	}
 	if r.binding != next.binding {
@@ -270,7 +270,7 @@ func (CompletedRecovery) recovery()   {}
 func (FailedRecovery) recovery()      {}
 func (InterruptedRecovery) recovery() {}
 func (r State) Recover(expected Binding) (Recovery, error) {
-	if _, err := Restore(r.binding, r.phase, r.receipt, r.failure); err != nil {
+	if _, err := Rehydrate(r.binding, r.phase, r.receipt, r.failure); err != nil {
 		return nil, err
 	}
 	if r.binding != expected {

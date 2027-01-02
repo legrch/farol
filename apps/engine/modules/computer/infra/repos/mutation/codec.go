@@ -183,7 +183,7 @@ func durable(state *mutation.State) (*mutation.State, error) {
 	}
 	refused := *state.Failure()
 	refused.Code = "WORKSPACE_PATH_REFUSED"
-	out, err := mutation.Restore(state.Binding(), state.Phase(), nil, &refused)
+	out, err := mutation.Rehydrate(state.Binding(), state.Phase(), nil, &refused)
 	if err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -211,7 +211,7 @@ func encode(state *mutation.State) ([]byte, error) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	b := state.Binding()
-	if _, err := mutation.Restore(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
+	if _, err := mutation.Rehydrate(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	r := record{
@@ -248,7 +248,7 @@ func encode(state *mutation.State) ([]byte, error) {
 		Record:  r,
 	}
 	if i := b.Identity; i.Scope == mutation.ScopeOwnerSettings {
-		// Restore above enforces the bounded classified domain failure vocabulary
+		// Rehydrate above enforces the bounded classified domain failure vocabulary
 		// for v2, including authority-store. No diagnostic field is persisted.
 		value = ownerEnvelope{
 			Version: 2,
@@ -426,7 +426,7 @@ func decode(raw []byte) (*mutation.State, error) {
 			}
 		}
 	}
-	state, err := mutation.Restore(b, phase, rec, f)
+	state, err := mutation.Rehydrate(b, phase, rec, f)
 	if err != nil {
 		return corrupt()
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -72,9 +73,12 @@ func (s *Capability[A]) reconcile(ctx context.Context, id string) error {
 
 // participates reads whether the journal holds a live participant of that ID.
 func (s *Capability[A]) participates(ctx context.Context, id string) (live bool, err error) {
-	err = s.journal.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
-		live = v.Participant != nil
-		return nil
+	err = s.journal.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect: func(v authority.Snapshot) error {
+			live = v.Participant != nil
+			return nil
+		},
 	})
 	return live, err
 }

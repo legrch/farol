@@ -44,7 +44,9 @@ func (e *startedExecution) Binding() authority.Binding { return e.binding }
 
 func (e *startedExecution) Deadline() time.Time { return e.deadline }
 
-func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (e *startedExecution) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	if e.rawError != nil {
 		return e.rawError
 	}

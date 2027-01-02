@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -23,7 +22,10 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 		return nil
 	}, gate)
 	chat.facade = facade
-	owner, err := chat.Admit(ctx, binding, "digest")
+	owner, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,10 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 		},
 	}
 	authorized := 0
-	turn, err := owner.Promote(ctx, in, func(context.Context, peerport.IntentSend) error { authorized++; return nil })
+	turn, err := owner.Promote(ctx, peerport.PromoteParams{
+		Promotion: in,
+		Authorize: func(context.Context, peerport.IntentSend) error { authorized++; return nil },
+	})
 	if err != nil || facade.promoted != facade.owner {
 		t.Fatal(err)
 	}
@@ -111,7 +116,10 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 		t.Fatal(err, authorized)
 	}
 	before := func(context.Context) error { return errors.New("checked") }
-	handle, err := turn.Retain(ctx, "handle", before)
+	handle, err := turn.Retain(ctx, peerport.RetainParams{
+		ID:         "handle",
+		BeforeSend: before,
+	})
 	if err != nil || handle != (intent.Handle{
 		ID:      "handle",
 		Binding: binding,
@@ -126,7 +134,10 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 	facade := &facadeDouble{}
 	chat := New(nil, nil, gate)
 	chat.facade = facade
-	owner, err := chat.Admit(ctx, binding, "digest")
+	owner, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +146,10 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 		if absent {
 			facade.promote = nil
 		}
-		if turn, err := owner.Promote(ctx, intent.Promotion{}, nil); turn != nil || err != facade.promote {
+		if turn, err := owner.Promote(ctx, peerport.PromoteParams{
+			Promotion: intent.Promotion{},
+			Authorize: nil,
+		}); turn != nil || err != facade.promote {
 			t.Fatal(turn, err)
 		}
 	}
@@ -181,11 +195,17 @@ func promoteOver(ctx context.Context, t *testing.T, refusals ...error) (peerport
 	facade := &facadeDouble{held: refusals}
 	chat := New(nil, nil, gate)
 	chat.facade = facade
-	owner, err := chat.Admit(ctx, binding, "digest")
+	owner, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err := owner.Promote(ctx, intent.Promotion{}, nil)
+	turn, err := owner.Promote(ctx, peerport.PromoteParams{
+		Promotion: intent.Promotion{},
+		Authorize: nil,
+	})
 	return turn, facade, err
 }
 
@@ -248,12 +268,18 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 	facade := &facadeDouble{held: []error{held}}
 	chat := New(nil, nil, gate)
 	chat.facade = facade
-	owner, err := chat.Admit(ctx, binding, "digest")
+	owner, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  "digest",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	stop()
-	got, err := owner.Promote(ctx, intent.Promotion{}, nil)
+	got, err := owner.Promote(ctx, peerport.PromoteParams{
+		Promotion: intent.Promotion{},
+		Authorize: nil,
+	})
 	if got != nil || err != domain.IntentRefusal(conversationpeer.Busy) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}

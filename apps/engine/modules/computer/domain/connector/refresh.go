@@ -12,12 +12,12 @@ import (
 // before and after it. The records are the whole saved Computer section, so
 // that nothing the owner granted can move unseen.
 type Refresh struct {
-	Before       Restorable      `json:"before"`
-	BeforeRecord json.RawMessage `json:"beforeRecord"`
-	After        Restorable      `json:"after"`
-	AfterRecord  json.RawMessage `json:"afterRecord"`
-	WorkspaceID  string          `json:"workspaceId"`
-	BuildID      string          `json:"buildId"`
+	Before       Restorable
+	BeforeRecord json.RawMessage
+	After        Restorable
+	AfterRecord  json.RawMessage
+	WorkspaceID  string
+	BuildID      string
 }
 
 // Own reports that exactly the resume's own write happened. A check under a new

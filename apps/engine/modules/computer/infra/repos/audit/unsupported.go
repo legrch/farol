@@ -32,8 +32,8 @@ func (*Repo) Read(repoport.ReadParams) audit.Read {
 	return audit.Read{Incomplete: true}
 }
 
-func (*Repo) Mark(...string) (string, bool) {
-	return "", false
+func (*Repo) Mark([]string) *string {
+	return nil
 }
 
 func (*Repo) Labels() []audit.Label { return nil }

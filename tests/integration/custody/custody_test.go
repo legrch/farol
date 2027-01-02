@@ -176,7 +176,7 @@ func (k keys) Stored() (bool, error) {
 	return k.Repo.Stored()
 }
 
-func (k keys) Digest() (string, bool, error) {
+func (k keys) Digest() (*string, error) {
 	k.d.events = append(k.d.events, "key:digest")
 	return k.Repo.Digest()
 }

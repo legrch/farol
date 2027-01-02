@@ -9,15 +9,10 @@ package task_test
 import (
 	"cmp"
 	"context"
-
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
@@ -27,6 +22,7 @@ import (
 	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
@@ -37,6 +33,7 @@ import (
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -44,6 +41,7 @@ import (
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	childrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -121,7 +119,7 @@ func (s *ComputerIngress) publishOver(held accessrepo.Root) (err error) {
 // claim is the claim function composition hands to the root's owners; it keeps
 // what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	err := s.operations.Claim(context.Background(), operation)
 	if err == nil {
 		s.claimLog.add(operation)
 	}
@@ -191,7 +189,10 @@ type publishing struct {
 // facts, and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
 	prepare := func(ctx context.Context) (*publication.Prepared, error) {
-		carried, err := container.TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, in.Facts, in.Approval)
+		carried, err := container.TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, peerport.CarryParams{
+			Facts:    in.Facts,
+			Approval: in.Approval,
+		})
 		if err != nil {
 			return nil, err
 		}

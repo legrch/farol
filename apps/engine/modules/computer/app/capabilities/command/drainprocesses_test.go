@@ -260,7 +260,7 @@ func TestDrainStopsAChildDisclosedAfterCancellation(t *testing.T) {
 		}
 		result := make(chan error, 1)
 		go func() {
-			_, err := start.Run(ctx, capabilityport.CommandRun{Process: h.owned.S})
+			_, err := start.Run(ctx, capabilityport.RunParams{Process: h.owned.S})
 			result <- err
 		}()
 		<-entered
@@ -338,7 +338,11 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		if len(drained) != 0 {
 			t.Fatal("collector completion crossed pending input")
 		}
-		in.End(true, true, false)
+		in.End(capabilityport.CommandEndParams{
+			Sent:   true,
+			Known:  true,
+			Closed: false,
+		})
 		if err := <-drained; err != nil || p.sequence != 1 {
 			t.Fatal("drain lost the original input", err)
 		}

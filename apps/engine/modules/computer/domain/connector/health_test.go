@@ -130,11 +130,11 @@ func TestASampleIsHealthyFailedOrNoEvidence(t *testing.T) {
 
 func TestTransportVerdictAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "transport", func(t *testing.T, input struct {
-		Terminal          *TunnelObservation `json:"terminal"`
-		RuntimeGeneration string             `json:"runtimeGeneration"`
-		Healthy           bool               `json:"healthy"`
+		Terminal          *tunnelObservationRow `json:"terminal"`
+		RuntimeGeneration string                `json:"runtimeGeneration"`
+		Healthy           bool                  `json:"healthy"`
 	}) any {
-		return map[string]any{"verdict": TransportVerdict(input.Terminal, input.RuntimeGeneration, input.Healthy)}
+		return map[string]any{"verdict": TransportVerdict((*TunnelObservation)(input.Terminal), input.RuntimeGeneration, input.Healthy)}
 	})
 }
 

@@ -371,7 +371,7 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 
 func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		_, err := f.service.execute(ctx, f.request.WorkspaceID, f.request.Operation)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		_, err = observe(ctx, f.service, "work", "note.md")
@@ -405,7 +405,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 				}},
 				ExpectedSHA256: hash,
 			}
-			f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+			f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err
 				}
@@ -519,7 +519,7 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	f.source.approval.FilePolicy = authority.RootScopedFiles
 	f.source.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 	f.service = f.restart(t)
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		if r.Workspace.FilePolicy != authority.RootScopedFiles || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) {
 			t.Fatalf("lost owner policy: %+v", r.Workspace)
 		}
@@ -634,12 +634,15 @@ func TestSettingsObserverHoldsNoEditText(t *testing.T) {
 		t.Fatalf("%#v", got)
 	}
 	service := &ownerService{}
-	if out, err := service.Execute(context.Background(), "work", mutation.Edit{
-		RelativePath: "note.md",
-		Edits: []mutation.TextEdit{{
-			OldText: "old",
-			NewText: "new",
-		}},
+	if out, err := service.Execute(context.Background(), capabilityport.SettingsExecutionExecuteParams{
+		Workspace: "work",
+		Edit: mutation.Edit{
+			RelativePath: "note.md",
+			Edits: []mutation.TextEdit{{
+				OldText: "old",
+				NewText: "new",
+			}},
+		},
 	}); out != nil || err == nil {
 		t.Fatal("an engine without a selection executed", out, err)
 	}
@@ -656,7 +659,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 		BeforeSHA256: &hash,
 		AfterSHA256:  strings.Repeat("c", 64),
 	}
-	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 		want := mutation.Edit{
 			RelativePath:   "note.md",
 			ExpectedSHA256: strings.Repeat("b", 64),
@@ -680,7 +683,11 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	m.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return f.source, nil
 	}
-	execution, err := m.Open(context.Background(), "owner-operation", 7, identity.Publication{})
+	execution, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "owner-operation",
+		Generation:  7,
+		Publication: identity.Publication{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -692,14 +699,20 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 			NewText: "new",
 		}},
 	}
-	out, err := execution.Execute(context.Background(), "work", edit)
+	out, err := execution.Execute(context.Background(), capabilityport.SettingsExecutionExecuteParams{
+		Workspace: "work",
+		Edit:      edit,
+	})
 	if err != nil || out.OperationID != "owner-operation" || out.ComputerGeneration != 7 || out.Phase != "completed" || out.Receipt.Replacements != 1 || f.store.record.Binding().Identity.TaskID != "" {
 		t.Fatalf("%#v %v", out, err)
 	}
 	*out.Receipt.BeforeSHA256 = "caller changed"
 	receipt.AfterSHA256 = "native changed"
 	f.source.callback = func(func(*authority.Approval) error) error { return errors.New("withdrawn approval") }
-	reader, err := m.Reader("owner-operation", 7)
+	reader, err := m.Reader(capabilityport.ReaderParams{
+		Operation:  "owner-operation",
+		Generation: 7,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,7 +733,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 // What the engine says of a failure is what the edits are told.
 func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(context.Context, clientport.MutateParams) (*mutation.Receipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	}
 	edit := mutation.Edit{
@@ -731,7 +744,10 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 			NewText: "new",
 		}},
 	}
-	out, err := f.service.Execute(context.Background(), "work", edit)
+	out, err := f.service.Execute(context.Background(), capabilityport.SettingsExecutionExecuteParams{
+		Workspace: "work",
+		Edit:      edit,
+	})
 	if err != nil || out == nil || out.Phase != "failed" || *out.Failure != (mutation.Failure{
 		Code:   "WORKSPACE_MUTATION_CONFLICT",
 		Source: "native-workspace",

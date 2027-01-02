@@ -54,27 +54,33 @@ func (g *guard) current(held repoport.LedgerHeld[*Attempt]) (<-chan struct{}, er
 	return nil, nil
 }
 
-func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (g *guard) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	for {
 		var fence error
 		var pending <-chan struct{}
-		err := g.ProcessReader.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
-			var err error
-			g.c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-				pending, fence = g.current(held)
-				switch {
-				case fence != nil:
-					err = fence
-				case pending != nil:
-					err = refuse("PROCESS_PUBLICATION_PENDING")
-				default:
-					// inspect is value-only. Serialize it with the publication
-					// transition; it runs exactly once, never replayed after
-					// waiting.
-					err = inspect(snapshot)
-				}
-			})
-			return err
+		err := g.ProcessReader.WithSnapshot(ctx, repoport.WithSnapshotParams{
+			ParticipantID: participant,
+			Inspect: func(snapshot authority.Snapshot) error {
+				var err error
+				g.c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+					pending, fence = g.current(held)
+					switch {
+					case fence != nil:
+						err = fence
+					case pending != nil:
+						err = refuse("PROCESS_PUBLICATION_PENDING")
+					default:
+						// inspect is value-only. Serialize it with the publication
+						// transition; it runs exactly once, never replayed after
+						// waiting.
+						err = inspect(snapshot)
+					}
+				})
+				return err
+			},
 		})
 		// Preserve the ledger classification across the execution adapter.
 		if fence != nil {
@@ -111,7 +117,10 @@ func (g *guard) wait(ctx context.Context, done <-chan struct{}) error {
 // Check reconciles the ledger once more under the reader.
 func (g *guard) Check(ctx context.Context) error {
 	called := 0
-	err := g.WithSnapshot(ctx, g.Binding().ParticipantID, func(authority.Snapshot) error { called++; return nil })
+	err := g.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: g.Binding().ParticipantID,
+		Inspect:       func(authority.Snapshot) error { called++; return nil },
+	})
 	if err != nil {
 		return err
 	}

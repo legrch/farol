@@ -19,11 +19,11 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A refused join leaves it free to join.
-	if _, err := m.Admit(ctx, AdmitCommand{Digest: b}); !errors.Is(err, domain.ErrLifecyclePrepared) {
+	if err := m.Admit(ctx, AdmitCommand{Digest: b}); !errors.Is(err, domain.ErrLifecyclePrepared) {
 		t.Fatal(err)
 	}
 	for _, want := range []error{nil, domain.ErrLifecycleJoined} {
-		if _, err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, want) {
+		if err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, want) {
 			t.Fatal(err, want)
 		}
 	}
@@ -32,14 +32,14 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 			t.Fatal(err, want)
 		}
 	}
-	if _, err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleJoined) {
+	if err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleJoined) {
 		t.Fatal(err)
 	}
 }
 
 func TestALaunchWithoutARootAdmitsNobody(t *testing.T) {
 	c := New(Deps{Gate: &sync.Mutex{}})
-	if _, err := c.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleAbsent) {
+	if err := c.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleAbsent) {
 		t.Fatal(err)
 	}
 	if err := (membership{Service: c}).Serve(ctx, working, false, nil); !errors.Is(err, domain.ErrLifecycleUnjoined) {

@@ -4,9 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -64,7 +63,10 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	}
 	// The addition is spent only by a request whose consent holds. Without it the
 	// folder is checked, and nothing is approved beside it.
-	if state == "" && req.Continues == "addition" && s.deps.Folder.NewlyAdded(req.WorkspaceID, req.Generation) {
+	if state == "" && req.Continues == "addition" && s.deps.Folder.NewlyAdded(capabilityport.NewlyAddedParams{
+		WorkspaceID: req.WorkspaceID,
+		Generation:  req.Generation,
+	}) {
 		req.NewlyAdded = true
 		plan, state = access.New(req, s.deps.BuildID, d, owed)
 	}
@@ -268,7 +270,7 @@ func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) c
 
 // check has the folder's ordinary inspection and its record made.
 func (s *Service) check(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
-	result, err := s.deps.Folder.Check(ctx, capabilityport.FolderCheckCommand{
+	result, err := s.deps.Folder.Check(ctx, capabilityport.FolderCheckParams{
 		WorkspaceID: step.WorkspaceID,
 		CheckID:     step.CheckID,
 		Generation:  step.Generation,

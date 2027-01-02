@@ -46,7 +46,10 @@ func (j *journal) WithdrawConnector(_ context.Context, id string) error {
 	return j.err
 }
 
-func (j *journal) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (j *journal) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	j.read = append(j.read, id)
 	return inspect(authority.Snapshot{})
 }
@@ -60,7 +63,7 @@ type fixture struct {
 }
 
 type store struct {
-	repoport.PublicationStore
+	repoport.Publications
 }
 
 type codec struct{}

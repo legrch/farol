@@ -46,8 +46,9 @@ func (c *Capability) open(ctx context.Context, launch clientport.MemberLaunch, a
 	if afterJoin != nil {
 		err = afterJoin()
 	}
+	var opened *capabilityport.ToolOpenResult
 	if err == nil {
-		session.tools, session.settle, err = c.dependencies.Tools.Open(ctx, capabilityport.ToolSession{
+		opened, err = c.dependencies.Tools.Open(ctx, capabilityport.ToolSession{
 			Launch: launch,
 			Member: tracked{member, session},
 			Gate:   passage{},
@@ -59,6 +60,7 @@ func (c *Capability) open(ctx context.Context, launch clientport.MemberLaunch, a
 		_ = member.Close()
 		return nil, err
 	}
+	session.tools, session.settle = opened.Registry, opened.Settle
 	// A Stop is watched for before any call is served.
 	asked := make(chan struct{}, 1)
 	go session.watch(asked)

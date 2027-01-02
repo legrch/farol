@@ -422,7 +422,9 @@ type processTestLease struct {
 
 func (e *processTestLease) Binding() authority.Binding { return e.intent.Binding }
 func (e *processTestLease) Deadline() time.Time        { return e.intent.Deadline }
-func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+func (e *processTestLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	inspect := params.Inspect
+
 	p, a := e.p.Clone(), e.a.Clone()
 	return inspect(authority.Snapshot{
 		Participant: &p,
@@ -561,7 +563,12 @@ type processReader struct {
 
 func processRead(command capabilityport.Process, scope process.ConnectorScope, lease *processTestLease, seal process.Seal, handle string) (*process.Reading, error) {
 	reader := processReader{lease, scope, seal}
-	return command.Read(context.Background(), reader, reader, handle, process.Window{})
+	return command.Read(context.Background(), capabilityport.ProcessReadParams{
+		Reader:    reader,
+		Workspace: reader,
+		Handle:    handle,
+		Window:    process.Window{},
+	})
 }
 
 func (r processReader) ConnectorScope() process.ReadScope {
@@ -578,15 +585,21 @@ func (r processReader) ConnectorScope() process.ReadScope {
 		ComputerGeneration: s.ComputerGeneration,
 	}
 }
-func (r processReader) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	return r.processTestLease.WithSnapshot(ctx, id, func(snapshot authority.Snapshot) error {
-		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
-		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
-		a.Capabilities = append(a.Capabilities, authority.Read)
-		return inspect(authority.Snapshot{
-			Participant: &p,
-			Approval:    &a,
-		})
+func (r processReader) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
+	return r.processTestLease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect: func(snapshot authority.Snapshot) error {
+			p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
+			p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
+			a.Capabilities = append(a.Capabilities, authority.Read)
+			return inspect(authority.Snapshot{
+				Participant: &p,
+				Approval:    &a,
+			})
+		},
 	})
 }
 func (r processReader) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {

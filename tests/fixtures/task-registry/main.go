@@ -35,7 +35,6 @@ import (
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -92,14 +91,14 @@ type alone struct{}
 
 func (alone) Withdraw(context.Context) (peerport.DocumentPublisher, error) { return alone{}, nil }
 func (alone) Hold(context.Context) error                                   { return nil }
-func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (alone) Publish(context.Context, peerport.PublishParams) (bool, error) {
 	return true, nil
 }
-func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (alone) Amend(context.Context, peerport.AmendParams) (bool, error) {
 	return false, nil
 }
 func (alone) Served() settings.Served { return settings.Served{Kind: settings.ServedNone} }
-func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+func (alone) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return false, nil
 }
 

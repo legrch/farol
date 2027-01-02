@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
@@ -75,13 +76,19 @@ func TestTasksCompareTheFactsOfBothDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := Client{owner: owner}.Changed(t.Context(), first, first.With("computer.generation", 2.0))
+	changed, err := Client{owner: owner}.Changed(t.Context(), peerport.ChangedParams{
+		Before: first,
+		After:  first.With("computer.generation", 2.0),
+	})
 	before, after := string(owner.asked.Before), string(owner.asked.Candidate)
 	if err != nil || !changed || !strings.Contains(before, `"generation":"1"`) || !strings.Contains(after, `"generation":"2"`) {
 		t.Fatalf("%v %v\n%s\n%s", changed, err, before, after)
 	}
 	for _, failing := range []*comparing{{}, {answer: &settingspeer.Response{}, fails: errors.New("unavailable")}} {
-		if changed, err := (Client{owner: failing}).Changed(t.Context(), first, first); changed || err == nil || err.Error() != "TASK_CURRENT_SETTINGS_UNAVAILABLE" {
+		if changed, err := (Client{owner: failing}).Changed(t.Context(), peerport.ChangedParams{
+			Before: first,
+			After:  first,
+		}); changed || err == nil || err.Error() != "TASK_CURRENT_SETTINGS_UNAVAILABLE" {
 			t.Fatal(changed, err)
 		}
 	}

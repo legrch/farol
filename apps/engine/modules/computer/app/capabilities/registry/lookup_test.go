@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -40,7 +41,10 @@ func TestLooksIntoTheLog(t *testing.T) {
 	} {
 		s := open(t, r.capabilities, test.exchanges)
 		s.engine.anything, s.engine.again, s.log.unready = true, test.again, test.lookup == "incomplete"
-		raw, err := s.Call(context.Background(), tool, input)
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      tool,
+			Arguments: input,
+		})
 		if err != nil || len(s.engine.asked) != test.asked || !strings.Contains(string(raw), `"lookup":"`+test.lookup+`"`) {
 			t.Errorf("%s: asked %d times, %s %v", name, len(s.engine.asked), raw, err)
 		}

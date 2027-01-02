@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -34,7 +35,12 @@ func (c *Capability) Write(ctx context.Context, own audit.Own) {
 func (c *Capability) record(ctx context.Context, row audit.Item, ended func()) {
 	_, err := begin(ctx, context.WithoutCancel(ctx), c.calls, true, func(ctx context.Context, _ func() bool) (*struct{}, error) {
 		defer ended()
-		_, _, err := c.Log.Append(ctx, "", []audit.Item{row}, nil, nil)
+		_, err := c.Log.Append(ctx, capabilityport.AppendParams{
+			Writer:   "",
+			Items:    []audit.Item{row},
+			Counters: nil,
+			GivenUp:  nil,
+		})
 		return nil, err
 	})
 	if errors.Is(err, errBusy) {

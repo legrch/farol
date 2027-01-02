@@ -15,6 +15,6 @@ type Repo struct{}
 var _ repoport.Evidence = Repo{}
 
 // Replace refuses before any effect.
-func (Repo) Replace(context.Context, repoport.ReplaceParams, func() bool) (string, error) {
+func (Repo) Replace(context.Context, repoport.ReplaceParams) (string, error) {
 	return "", failure.New(failure.Refused, "SUPPORT_EXPORT_FAILED")
 }

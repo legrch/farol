@@ -5,9 +5,8 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -67,12 +66,16 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	expires, _ := strconv.ParseUint(in.ExpiresAtMillis, 10, 64)
 	// A known policy refusal precedes grant creation. The claim stays consumed:
 	// it does not authorize automatic retry.
-	if err = account.Approve(ctx, id, 0, peerport.IntentObservation{
-		State:            in.State,
-		Source:           in.Source,
-		PrincipalKey:     in.PrincipalKey,
-		ObservedAtMillis: observed,
-		ExpiresAtMillis:  expires,
+	if err = account.Approve(ctx, peerport.ApproveParams{
+		ApprovalID: id,
+		Revision:   0,
+		Seen: peerport.IntentObservation{
+			State:            in.State,
+			Source:           in.Source,
+			PrincipalKey:     in.PrincipalKey,
+			ObservedAtMillis: observed,
+			ExpiresAtMillis:  expires,
+		},
 	}); err != nil {
 		return nil, err
 	}

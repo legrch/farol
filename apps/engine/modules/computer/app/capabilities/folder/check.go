@@ -18,7 +18,7 @@ import (
 
 // Check inspects an already approved folder and records what it found. It
 // returns no name from the folder and changes no selection.
-func (s *Capability) Check(ctx context.Context, command capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+func (s *Capability) Check(ctx context.Context, command capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error) {
 	refuse := func(code string) (*capabilityport.FolderCheckResult, error) {
 		return &capabilityport.FolderCheckResult{Outcome: connector.Declined(code)}, nil
 	}

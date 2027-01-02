@@ -184,13 +184,13 @@ type searchNativeFixture struct {
 	after  func()
 }
 
-func (w *searchNativeFixture) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w *searchNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *searchNativeFixture) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w *searchNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	panic("unexpected list")
 }
-func (w *searchNativeFixture) Search(_ context.Context, in clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (w *searchNativeFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
 	w.calls++
 	w.result.Binding = &clientport.DirectoryBinding{
 		Root:         in.Workspace.Root,

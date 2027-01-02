@@ -19,7 +19,7 @@ type DeliveryDeps struct {
 	Identity delivery.Identity // Generation is ignored; it comes from the first Load.
 	// Gate serializes one owner. Ports execute under it and must not reenter.
 	Gate     gate.Gate
-	Store    repoport.DeliveryStore
+	Store    repoport.Deliveries
 	Outcomes capabilityport.SettingsEdits
 	NewID    func() (string, error)
 }

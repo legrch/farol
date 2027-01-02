@@ -31,7 +31,10 @@ func New(owner comparison) Client {
 }
 
 // Changed reports that the second document gives running Tasks something else.
-func (t Client) Changed(ctx context.Context, before, after *document.Object) (bool, error) {
+func (t Client) Changed(ctx context.Context, params peerport.ChangedParams) (bool, error) {
+	before := params.Before
+	after := params.After
+
 	return t.compared(ctx, document.Compact(settings.TaskFacts(before)), document.Compact(settings.TaskFacts(after)))
 }
 

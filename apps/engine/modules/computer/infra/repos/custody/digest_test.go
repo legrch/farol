@@ -14,7 +14,7 @@ func TestTheKeyFileIsPrivateAndNamed(t *testing.T) {
 	if stored, err := file.Stored(); err != nil || stored {
 		t.Fatal("no key yet", err)
 	}
-	if _, stored, err := file.Digest(); err != nil || stored {
+	if digest, err := file.Digest(); err != nil || digest != nil {
 		t.Fatal("no digest yet", err)
 	}
 	if _, err := file.Reference(); !errors.Is(err, errMissing) {
@@ -25,8 +25,8 @@ func TestTheKeyFileIsPrivateAndNamed(t *testing.T) {
 			t.Fatal(err)
 		}
 		holds(t, root, key)
-		digest, stored, err := file.Digest()
-		if err != nil || !stored || digest != connector.NewSecret(key).Digest() {
+		digest, err := file.Digest()
+		if err != nil || digest == nil || *digest != connector.NewSecret(key).Digest() {
 			t.Fatal("the digest is of the saved key", err)
 		}
 	}

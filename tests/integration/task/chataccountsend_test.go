@@ -33,8 +33,14 @@ type accountOwner struct {
 	control *accountControl
 }
 
-func (c accountChat) Admit(ctx context.Context, b intent.Binding, digest string) (peerport.IntentOwner, error) {
-	owner, err := c.IntentChat.Admit(ctx, b, digest)
+func (c accountChat) Admit(ctx context.Context, params peerport.AdmitParams) (peerport.IntentOwner, error) {
+	b := params.Binding
+	digest := params.Digest
+
+	owner, err := c.IntentChat.Admit(ctx, peerport.AdmitParams{
+		Binding: b,
+		Digest:  digest,
+	})
 	if err != nil {
 		return nil, err
 	}

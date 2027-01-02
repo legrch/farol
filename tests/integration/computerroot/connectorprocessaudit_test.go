@@ -263,12 +263,12 @@ func TestProcessEndMasksCredentialArguments(t *testing.T) {
 // receives it, in the closed shape of the wire, nil where none was observed. It holds to the closed shape.
 func processEndBytes(t *testing.T, s *computerConnector, operation, build, runtime string) []byte {
 	t.Helper()
-	end, observed := s.Commands().ProcessEnd(context.Background(), audit.Reference{
+	end := s.Commands().ProcessEnd(context.Background(), audit.Reference{
 		OperationID: operation,
 		BuildID:     build,
 		RuntimeID:   runtime,
 	})
-	if !observed {
+	if end == nil {
 		return nil
 	}
 	if end.Damaged || end.Details == nil {

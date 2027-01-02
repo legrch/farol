@@ -306,7 +306,7 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 				Bytes:        12,
 				AfterSHA256:  strings.Repeat("b", 64),
 			}
-			state, err := mutation.Restore(b, mutation.Completed, &receipt, nil)
+			state, err := mutation.Rehydrate(b, mutation.Completed, &receipt, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

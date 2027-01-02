@@ -28,11 +28,19 @@ func cancelFixture(t *testing.T) (*harness, *Attempt) {
 func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 	h, p := cancelFixture(t)
 	h.l.State.Reserved = identity.ClaudeLocal
-	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	control, err := h.capability().Control(capabilityport.ControlParams{
+		Operation: "operation",
+		Handle:    "owned-child",
+		Slot:      h.slot,
+	})
 	if err != nil || control.Exited() || control.Full() || !p.cancelling || h.l.Records["operation"].Settled {
 		t.Fatal("not claimed", err)
 	}
-	_, err = h.capability().Control("operation", "owned-child", h.slot)
+	_, err = h.capability().Control(capabilityport.ControlParams{
+		Operation: "operation",
+		Handle:    "owned-child",
+		Slot:      h.slot,
+	})
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("claimed twice", err)
 	}
@@ -45,7 +53,11 @@ func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 	default:
 		t.Fatal("a waiter of the released claim was not woken")
 	}
-	if control, err = h.capability().Control("operation", "owned-child", h.slot); err != nil {
+	if control, err = h.capability().Control(capabilityport.ControlParams{
+		Operation: "operation",
+		Handle:    "owned-child",
+		Slot:      h.slot,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	control.End(true)
@@ -58,7 +70,11 @@ func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
 	h, p := cancelFixture(t)
 	h.l.State.Reserved = identity.ChatGPT
-	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	control, err := h.capability().Control(capabilityport.ControlParams{
+		Operation: "operation",
+		Handle:    "owned-child",
+		Slot:      h.slot,
+	})
 	if control != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling || p.cancelDone != nil {
 		t.Fatal("a reserved ledger claimed a cancel", err)
 	}
@@ -67,7 +83,11 @@ func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p := cancelFixture(t)
 	refused := func() *domain.ProcessFailure {
-		_, err := h.capability().Control("operation", "owned-child", h.slot)
+		_, err := h.capability().Control(capabilityport.ControlParams{
+			Operation: "operation",
+			Handle:    "owned-child",
+			Slot:      h.slot,
+		})
 		return commandfixture.FailureOf(t, err)
 	}
 	result := process.Completion{
@@ -92,7 +112,11 @@ func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	// With the flag gone the released result is the child's exit: nothing is
 	// claimed.
 	editAttempt(p, func(f *staged) { f.CancelUnknown = false })
-	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	control, err := h.capability().Control(capabilityport.ControlParams{
+		Operation: "operation",
+		Handle:    "owned-child",
+		Slot:      h.slot,
+	})
 	if err != nil || !control.Exited() || p.cancelling {
 		t.Fatal("an exited child was claimed", err)
 	}
@@ -121,10 +145,13 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 		p.full, p.inputOpen, p.handle = true, true, "child"
 		h.stage("operation", p, false)
 		c := h.capability()
-		if got, err := c.Find("operation", reader{
-			Execution:  h.slot.Lease,
-			caller:     owner,
-			connection: origin.ConnectionID,
+		if got, err := c.Find(capabilityport.CommandFindParams{
+			Operation: "operation",
+			Reader: reader{
+				Execution:  h.slot.Lease,
+				caller:     owner,
+				connection: origin.ConnectionID,
+			},
 		}); err != nil || got.Process != p.service {
 			t.Fatal("owner lost its command", got, err)
 		}
@@ -138,7 +165,11 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 		}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("foreign input", got, err)
 		}
-		if got, err := c.Control("operation", "child", foreign); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+		if got, err := c.Control(capabilityport.ControlParams{
+			Operation: "operation",
+			Handle:    "child",
+			Slot:      foreign,
+		}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("foreign cancellation", got, err)
 		}
 		asked := reader{
@@ -156,7 +187,10 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 				p.released = &released{}
 				p.service = nil
 			}
-			if got, err := c.Find("operation", asked); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+			if got, err := c.Find(capabilityport.CommandFindParams{
+				Operation: "operation",
+				Reader:    asked,
+			}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
 				t.Fatal(state, got, err)
 			}
 		}

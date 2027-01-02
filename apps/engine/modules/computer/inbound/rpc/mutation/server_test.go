@@ -77,13 +77,14 @@ func route(t *testing.T) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *mutationsvc.Service {
+	slot := slotStub{}
+	New(func() mutationsvc.Slotted {
 		r.built++
-		return mutationsvc.New(mutationsvc.Deps{
+		return mutationsvc.For(mutationsvc.New(mutationsvc.Deps{
 			Valid:       envelope.ValidID,
 			Unavailable: workspace.Unavailable,
-		})
-	}, slotStub{}, func(context.Context, identity.Execution) error {
+		}), slot)
+	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
 	}).Register(server)

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -553,7 +554,12 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 }
 
 func newRetainedObserver(result process.Completion, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace, now clock.Clock) (*retained, error) {
-	out, err := New(Deps{Clock: func() clock.Clock { return now }}).Retained(result, result.State(), current, workspace)
+	out, err := New(Deps{Clock: func() clock.Clock { return now }}).Retained(capabilityport.ProcessRetainedParams{
+		Result:    result,
+		State:     result.State(),
+		Reader:    current,
+		Workspace: workspace,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -561,7 +567,10 @@ func newRetainedObserver(result process.Completion, current capabilityport.Proce
 }
 
 func (o *retained) page(ctx context.Context, request outputCommand) (*process.Reading, error) {
-	return o.Read(ctx, request.Handle, request.window())
+	return o.Read(ctx, capabilityport.RetainedProcessReadParams{
+		Handle: request.Handle,
+		Window: request.window(),
+	})
 }
 
 type retainedConcurrentAuthority struct {
@@ -569,10 +578,16 @@ type retainedConcurrentAuthority struct {
 	gate sync.Mutex
 }
 
-func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	a.gate.Lock()
 	defer a.gate.Unlock()
-	return a.ProcessReader.WithSnapshot(ctx, id, inspect)
+	return a.ProcessReader.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 }
 
 type retainedPhysicalValue clientport.ObservedWorkspace
@@ -590,9 +605,15 @@ type retainedAfterSnapshot struct {
 	deny  bool
 }
 
-func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	a.calls++
-	if err := a.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
+	if err := a.startedExecution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	}); err != nil {
 		return err
 	}
 	if a.calls == a.at {

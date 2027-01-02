@@ -15,19 +15,24 @@ type ApprovalStatus struct {
 	ApprovalPresent bool
 }
 
-// PublicationStore is the access Store as the root publication owner uses
+type UpdateApprovalWithPublicationParams struct {
+	Approval ApprovalParams
+	Publish  func(func() error) error
+}
+
+// Publications is the access Store as the root publication owner uses
 // it. Every method reads the Store the root holds when it is called.
 //
 // WithOwnerApproval exposes the sole owner's protected approval under the
 // Store gate. UpdateApprovalWithPublication runs the final publication
 // callback under the Store gate. OutcomeUnknown classifies a Store error whose
 // effect may have happened.
-type PublicationStore interface {
+type Publications interface {
 	AccessRepository
 	Status(context.Context) (ApprovalStatus, error)
 	UpdateApproval(context.Context, ApprovalParams) error
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
-	UpdateApprovalWithPublication(context.Context, ApprovalParams, func(func() error) error) error
+	UpdateApprovalWithPublication(context.Context, UpdateApprovalWithPublicationParams) error
 	OutcomeUnknown(error) bool
 }
 

@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -56,7 +55,10 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 	if err != nil {
 		return nil, domain.IntentRefusal("read_intent_selection_invalid")
 	}
-	capture, err := catalogue.Resolve(cmd.Request, c.accountReceipt.PrincipalKey)
+	capture, err := catalogue.Resolve(peerport.ResolveParams{
+		Request: cmd.Request,
+		Account: c.accountReceipt.PrincipalKey,
+	})
 	if err != nil {
 		return nil, domain.IntentRefusal(err.Error())
 	}

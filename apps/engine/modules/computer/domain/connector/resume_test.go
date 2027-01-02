@@ -9,17 +9,17 @@ import (
 
 func TestShouldResumeAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "resume", func(t *testing.T, input struct {
-		Launch Launch     `json:"launch"`
-		Saved  Restorable `json:"saved"`
+		Launch launchRow     `json:"launch"`
+		Saved  restorableRow `json:"saved"`
 	}) any {
-		return map[string]any{"resume": ShouldResume(input.Launch, input.Saved)}
+		return map[string]any{"resume": ShouldResume(input.Launch.launch(), Restorable(input.Saved))}
 	})
 }
 
 func TestRenewalOrderAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "order", func(t *testing.T, input struct {
-		Saved   Restorable `json:"saved"`
-		BuildID string     `json:"buildId"`
+		Saved   restorableRow `json:"saved"`
+		BuildID string        `json:"buildId"`
 	}) any {
 		order, resume := RenewalOrder(input.Saved.Settings, input.BuildID, false)
 		if !resume {

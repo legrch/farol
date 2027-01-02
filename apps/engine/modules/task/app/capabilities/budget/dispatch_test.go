@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -17,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {

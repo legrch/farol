@@ -6,10 +6,10 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"golang.org/x/sys/unix"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
@@ -61,8 +61,9 @@ func contents(fd int, name string, bound int64) ([]byte, error) {
 	return raw, errors.Join(err, file.Close())
 }
 
-func (r *Repo) Inspect(name string) (record fence.Record, entry fence.Entry) {
-	entry = fence.Unreadable
+func (r *Repo) Inspect(name string) *repoport.InspectResult {
+	var record fence.Record
+	entry := fence.Unreadable
 	err := r.in(func(dir int) error {
 		info, err := stat(dir, name)
 		if err != nil {
@@ -86,14 +87,26 @@ func (r *Repo) Inspect(name string) (record fence.Record, entry fence.Entry) {
 	})
 	switch {
 	case errors.Is(err, unix.ENOENT):
-		return fence.Record{}, fence.Gone
+		return &repoport.InspectResult{
+			Record: fence.Record{},
+			Entry:  fence.Gone,
+		}
 	case err != nil:
-		return fence.Record{}, fence.Unreadable
+		return &repoport.InspectResult{
+			Record: fence.Record{},
+			Entry:  fence.Unreadable,
+		}
 	}
-	return record, entry
+	return &repoport.InspectResult{
+		Record: record,
+		Entry:  entry,
+	}
 }
 
-func (r *Repo) Load(name string) (record fence.Record, ok bool) {
+func (r *Repo) Load(name string) *fence.Record {
+	var record fence.Record
+	var ok bool
+
 	err := r.in(func(dir int) error {
 		fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 		if err != nil {
@@ -106,7 +119,10 @@ func (r *Repo) Load(name string) (record fence.Record, ok bool) {
 		record, ok = decode(raw)
 		return nil
 	})
-	return record, ok && err == nil
+	if !ok || err != nil {
+		return nil
+	}
+	return &record
 }
 
 // create makes a new private file and writes it durably. made is true once the

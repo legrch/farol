@@ -72,10 +72,10 @@ type over struct {
 	asked chan struct{}
 }
 
-func (o over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact, bool) {
+func (o over) ProcessEnd(_ context.Context, reference audit.Reference) *audit.Fact {
 	o.asked <- struct{}{}
 	code := uint32(0)
-	return audit.Fact{
+	return &audit.Fact{
 		Client:      identity.ChatGPT,
 		OperationID: reference.OperationID,
 		BuildID:     reference.BuildID,
@@ -87,7 +87,7 @@ func (o over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fa
 			GroupCleanup:      "confirmed",
 			DescendantCleanup: "confirmed",
 		},
-	}, true
+	}
 }
 
 func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {

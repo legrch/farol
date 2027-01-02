@@ -13,7 +13,12 @@ func find(t *testing.T, l *editLedger, record *editRecord) capabilityport.FoundW
 	if record != nil {
 		l.records["op"] = record
 	}
-	found, err := over(l).Find("op", "work", "note.md", identity.ChatGPT)
+	found, err := over(l).Find(capabilityport.WriteFindParams{
+		Operation: "op",
+		Workspace: "work",
+		Path:      "note.md",
+		Caller:    identity.ChatGPT,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +88,12 @@ func TestFindAnswersWhatTheLedgerHolds(t *testing.T) {
 	} {
 		l := newLedger()
 		l.records["op"] = tc.record
-		found, err := over(l).Find("op", "work", "note.md", identity.ChatGPT)
+		found, err := over(l).Find(capabilityport.WriteFindParams{
+			Operation: "op",
+			Workspace: "work",
+			Path:      "note.md",
+			Caller:    identity.ChatGPT,
+		})
 		requireCode(t, err, tc.code)
 		if found != nil {
 			t.Fatal(name, "disclosed")

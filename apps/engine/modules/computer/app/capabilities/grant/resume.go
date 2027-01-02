@@ -38,12 +38,15 @@ func (r *Capability) ResumeConnector(ctx context.Context, input capabilityport.C
 	if err != nil {
 		return result, err
 	}
-	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v authority.Snapshot) error {
-		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, expected) || !authority.SameApprovalPolicy(*v.Approval, input.Approval) {
-			return unavailable()
-		}
-		result.Participant, result.Approval = v.Participant.Clone(), v.Approval.Clone()
-		return nil
+	err = r.store.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: expected.ParticipantID,
+		Inspect: func(v authority.Snapshot) error {
+			if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, expected) || !authority.SameApprovalPolicy(*v.Approval, input.Approval) {
+				return unavailable()
+			}
+			result.Participant, result.Approval = v.Participant.Clone(), v.Approval.Clone()
+			return nil
+		},
 	})
 	if err != nil {
 		return capabilityport.ConnectorPublication{}, err

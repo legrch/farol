@@ -177,7 +177,10 @@ func failCode(t *testing.T, err error, code string) {
 func snapshot(t *testing.T, s *Repo, id string) authority.Snapshot {
 	t.Helper()
 	var out authority.Snapshot
-	err := s.WithSnapshot(context.Background(), id, func(v authority.Snapshot) error { out = v; return nil })
+	err := s.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       func(v authority.Snapshot) error { out = v; return nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +394,7 @@ type observedWorkspace struct {
 	after func()
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
 	v, err := w.Workspace.Read(ctx, r)
 	if err == nil && w.after != nil {
 		w.after()

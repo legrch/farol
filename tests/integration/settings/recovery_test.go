@@ -17,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
@@ -37,6 +35,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -258,7 +257,7 @@ func compose(t *testing.T) *composed {
 		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(operation string) error {
-				_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+				err := claims.Claim(context.Background(), operation)
 				return err
 			}, nil
 		},
@@ -766,7 +765,7 @@ type noTasks struct {
 	file *unreadable
 }
 
-func (n noTasks) Carry(context.Context, *peerport.DocumentFacts, authority.Approval) (any, error) {
+func (n noTasks) Carry(context.Context, peerport.CarryParams) (any, error) {
 	n.file.at("publish")
 	return nil, nil
 }

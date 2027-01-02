@@ -3,13 +3,17 @@ package write
 import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Find is the operation as one look at the ledger answers it for the target.
-func (c *Capability) Find(operation, workspace, path string, caller identity.Client) (capabilityport.FoundWrite, error) {
+func (c *Capability) Find(params capabilityport.WriteFindParams) (capabilityport.FoundWrite, error) {
+	operation := params.Operation
+	workspace := params.Workspace
+	path := params.Path
+	caller := params.Caller
+
 	view := c.view()
 	if view == nil || !caller.Valid() {
 		return nil, mutation.InvalidRequest()
@@ -20,11 +24,12 @@ func (c *Capability) Find(operation, workspace, path string, caller identity.Cli
 	}
 	var refused error
 	view.With(func(held repoport.LedgerHeld[*Attempt]) {
-		original, exists := held.Attempt(operation)
-		out.original, out.missing = original, !exists
-		if !exists {
+		record := held.Attempt(operation)
+		out.missing = record == nil
+		if record == nil {
 			return
 		}
+		out.original = record.Value
 		entry := held.Entry(operation)
 		switch {
 		case entry.Earlier && (!entry.Rested || held.Failure(operation) == nil):
@@ -35,12 +40,12 @@ func (c *Capability) Find(operation, workspace, path string, caller identity.Cli
 		case entry.Rested:
 			// Refused before the engine: the journal has nothing of it.
 			out.failure = held.Failure(operation)
-		case original == nil || original.workspace != workspace || original.path != path:
+		case record.Value == nil || record.Value.workspace != workspace || record.Value.path != path:
 			refused = mutation.Bounded("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 		case entry.Phase == ledger.Pending:
 			refused = mutation.Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 		default:
-			out.engine, out.failure = original.engine, held.Failure(operation)
+			out.engine, out.failure = record.Value.engine, held.Failure(operation)
 		}
 	})
 	if refused != nil {
@@ -68,7 +73,7 @@ func (f *found) Failure() error                         { return f.failure }
 // Appeared reports that the ledger holds an attempt of the operation now.
 func (f *found) Appeared() bool {
 	appeared := false
-	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(f.operation) })
+	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) { appeared = held.Attempt(f.operation) != nil })
 	return appeared
 }
 
@@ -78,7 +83,7 @@ func (f *found) Settle() {
 		return
 	}
 	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		if current, _ := held.Attempt(f.operation); current == f.original {
+		if record := held.Attempt(f.operation); record != nil && record.Value == f.original {
 			held.Settle(repoport.SettleParams{
 				ID:      f.operation,
 				Settled: true,

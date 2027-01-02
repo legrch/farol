@@ -8,14 +8,13 @@ import (
 	"testing"
 	"time"
 
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 

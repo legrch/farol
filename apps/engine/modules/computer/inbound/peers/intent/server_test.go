@@ -6,11 +6,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -45,7 +44,10 @@ func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*in
 	if err != nil {
 		return nil, err
 	}
-	out, err := catalogue.Resolve(intent.Request{}, "key")
+	out, err := catalogue.Resolve(peerport.ResolveParams{
+		Request: intent.Request{},
+		Account: "key",
+	})
 	if err != nil {
 		return nil, domain.IntentRefusal(err.Error())
 	}
@@ -66,9 +68,9 @@ func (r *recorded) Promote(_ context.Context, cmd intentsvc.PromoteCommand) (*in
 		},
 	}}, r.err
 }
-func (r *recorded) Withdraw(_ context.Context, cmd intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error) {
+func (r *recorded) Withdraw(_ context.Context, cmd intentsvc.WithdrawCommand) error {
 	r.said = cmd
-	return &intentsvc.WithdrawResult{}, r.err
+	return r.err
 }
 
 var (

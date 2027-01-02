@@ -135,15 +135,19 @@ func (r *Repo) listed(name string, now int64, exclude []string) bool {
 // segment of the same size and time of change from memory; a mark holds those
 // and the file's identity, owner, mode and links besides, so that nothing Read
 // would see anew leaves it as it was.
-func (r *Repo) Mark(exclude ...string) (string, bool) {
+func (r *Repo) Mark(exclude []string) *string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.validate(); err != nil {
-		return "absent", errors.Is(err, fs.ErrNotExist)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		value := "absent"
+		return &value
 	}
 	names, err := r.entries()
 	if err != nil {
-		return "", false
+		return nil
 	}
 	now := r.now().UnixMilli()
 	sum := sha256.New()
@@ -153,11 +157,12 @@ func (r *Repo) Mark(exclude ...string) (string, bool) {
 		}
 		var stat unix.Stat_t
 		if unix.Lstat(r.path(name), &stat) != nil {
-			return "", false
+			return nil
 		}
 		fmt.Fprintln(sum, name, stat.Dev, stat.Ino, stat.Mode, stat.Uid, stat.Nlink, stat.Size, stat.Mtim, stat.Ctim)
 	}
-	return string(sum.Sum(nil)), true
+	value := string(sum.Sum(nil))
+	return &value
 }
 
 // Read is the directory as it is now, without pruning it.

@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/netgex/command"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
@@ -46,7 +47,7 @@ type serving struct {
 // start, an engine that ended by itself or an end that is not confirmed, and 2
 // for arguments it does not take. A failure is one fixed code on the
 // diagnostics, never a path or a value.
-func New(service *runsvc.Service) command.Command {
+func New(bind func(clientport.Diagnostics) runsvc.Host) command.Command {
 	return command.Command{
 		Name: Name,
 		Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
@@ -67,7 +68,7 @@ func New(service *runsvc.Service) command.Command {
 			defer ask()
 			defer once(syscall.SIGINT, ask)()
 			defer once(syscall.SIGTERM, ask)()
-			return host(runsvc.For(service, diagnostics), start, signalled, out, fail)
+			return host(bind(diagnostics), start, signalled, out, fail)
 		},
 	}
 }
@@ -108,7 +109,7 @@ func host(engines runsvc.Host, start runsvc.StartCommand, signalled context.Cont
 			}
 		}
 	}
-	if _, err := started.Session.End(context.Background(), runsvc.EndCommand{}); err != nil {
+	if err := started.Session.End(context.Background(), runsvc.EndCommand{}); err != nil {
 		return fail(1, word(err))
 	}
 	if unwritten {

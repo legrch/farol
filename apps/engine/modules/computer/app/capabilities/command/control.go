@@ -22,7 +22,11 @@ type control struct {
 
 // Control looks once at the ledger and claims the cancellation of the
 // operation for slot. The engine keeps its one-shot cancellation ACK.
-func (r *Capability) Control(operation, handle string, slot capabilityport.Slot) (capabilityport.CommandControl, error) {
+func (r *Capability) Control(params capabilityport.ControlParams) (capabilityport.CommandControl, error) {
+	operation := params.Operation
+	handle := params.Handle
+	slot := params.Slot
+
 	c, _ := r.read()
 	if c.d.Ledger == nil || slot == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -35,38 +39,38 @@ func (r *Capability) Control(operation, handle string, slot capabilityport.Slot)
 	var err error
 
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		attempt, _ := held.Attempt(operation)
+		record := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case attempt == nil || attempt.execution.Origin.Host.Client != host.Client:
+		case record == nil || record.Value == nil || record.Value.execution.Origin.Host.Client != host.Client:
 			err = refuse("PROCESS_UNAVAILABLE")
-		case ledger.StartBlocked(*held.State(), attempt.Client()) || entry.Missing || entry.Phase == ledger.Pending || !attempt.hasService():
+		case ledger.StartBlocked(*held.State(), record.Value.Client()) || entry.Missing || entry.Phase == ledger.Pending || !record.Value.hasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Only Full supports a later slot of the same trusted client.
-		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != host):
+		case !record.Value.execution.Origin.BelongsTo(slot.ConnectionID()) || !record.Value.full && (record.Value.owner != slot || record.Value.execution.Origin.Host != host):
 			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
-		case attempt.cancelling || attempt.capturing:
+		case record.Value.cancelling || record.Value.capturing:
 			err = refuse("PROCESS_UNAVAILABLE")
-		case attempt.cancelUnknown || attempt.execution.Unacknowledged():
+		case record.Value.cancelUnknown || record.Value.execution.Unacknowledged():
 			err = uncertain()
 		// Acknowledged publication retains the original supervisor and root
 		// exit. A later Cancel cannot control that exited supervisor. Refuse
 		// before any claim or signal; do not promote its unverified
 		// descendant cleanup.
-		case attempt.execution.Result != nil && attempt.execution.Publication != "":
+		case record.Value.execution.Result != nil && record.Value.execution.Publication != "":
 			switch {
-			case attempt.released == nil && !attempt.execution.Result.Valid() || !attempt.execution.Original(operation):
+			case record.Value.released == nil && !record.Value.execution.Result.Valid() || !record.Value.execution.Original(operation):
 				err = uncertain()
-			case attempt.execution.Result.Observation.Handle != handle:
+			case record.Value.execution.Result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
 			default:
 				claim = &control{
-					p:      attempt,
+					p:      record.Value,
 					exited: true,
 				}
 			}
 		default:
-			claim = c.claim(held, operation, attempt)
+			claim = c.claim(held, operation, record.Value)
 		}
 	})
 	if err != nil {
@@ -119,7 +123,7 @@ func (x *control) End(unknown bool) {
 		p.cancelling = false
 		close(p.cancelDone)
 		p.cancelUnknown = p.cancelUnknown || unknown
-		if attempt, _ := held.Attempt(operation); attempt == p {
+		if record := held.Attempt(operation); record != nil && record.Value == p {
 			held.Settle(repoport.SettleParams{
 				ID:      operation,
 				Settled: settled && !p.cancelUnknown,

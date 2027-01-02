@@ -42,7 +42,10 @@ func TestExecuteRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			p, in := &editProbe{answer: editCompleted("durable")}, editInput()
 			test.fail(p, &in)
-			out, err := p.service().Execute(context.Background(), editSelected, in)
+			out, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+				Selected: editSelected,
+				Input:    in,
+			})
 			if !slices.Equal(p.calls, test.calls) {
 				t.Fatal("order", p.calls)
 			}
@@ -83,7 +86,10 @@ func TestExecuteSettlesOnlyADurableTerminal(t *testing.T) {
 		{editEnded("failed", "WORKSPACE_NOT_FOUND", "memory_only"), false},
 	} {
 		p := &editProbe{answer: test.answer}
-		if out, err := p.service().Execute(context.Background(), editSelected, editInput()); err != nil || out != test.answer {
+		if out, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+			Selected: editSelected,
+			Input:    editInput(),
+		}); err != nil || out != test.answer {
 			t.Fatal(out, err)
 		}
 		if len(p.outcomes) != 1 || p.outcomes[0].Settled != test.settled {
@@ -125,12 +131,18 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	} {
 		p, in := &editProbe{}, editInput()
 		change(&in)
-		if out, err := p.service().Execute(context.Background(), editSelected, in); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
+		if out, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+			Selected: editSelected,
+			Input:    in,
+		}); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
 			t.Error(name, out, err, p.calls)
 		}
 	}
 	p := &editProbe{}
-	if _, err := p.service().Execute(context.Background(), mutation.SettingsSelection{}, editInput()); editSaid(err) != invalidCode || len(p.calls) != 0 {
+	if _, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+		Selected: mutation.SettingsSelection{},
+		Input:    editInput(),
+	}); editSaid(err) != invalidCode || len(p.calls) != 0 {
 		t.Error("no operation", err, p.calls)
 	}
 
@@ -144,7 +156,10 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	} {
 		p, in := &editProbe{}, editInput()
 		change(p, &in)
-		if out, err := p.service().Execute(context.Background(), editSelected, in); out != nil || editSaid(err) != invalidCode || !slices.Equal(p.calls, renewed) {
+		if out, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+			Selected: editSelected,
+			Input:    in,
+		}); out != nil || editSaid(err) != invalidCode || !slices.Equal(p.calls, renewed) {
 			t.Error(name, out, err, p.calls)
 		}
 	}
@@ -158,7 +173,10 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	} {
 		p, in := &editProbe{answer: editCompleted("durable")}, editInput()
 		change(p, &in)
-		if out, err := p.service().Execute(context.Background(), editSelected, in); err != nil || out != p.answer {
+		if out, err := p.service().Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+			Selected: editSelected,
+			Input:    in,
+		}); err != nil || out != p.answer {
 			t.Error("the largest", name, "is refused", err)
 		}
 	}

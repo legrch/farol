@@ -109,7 +109,7 @@ type mutationFS interface {
 	name() (string, error)
 }
 
-func checkMutation(ctx context.Context, request clientport.MutationRequest, walk *mutationWalk) error {
+func checkMutation(ctx context.Context, request clientport.MutateParams, walk *mutationWalk) error {
 	if ctx == nil || ctx.Err() != nil {
 		return refusal("WORKSPACE_MUTATION_CANCELLED")
 	}

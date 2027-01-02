@@ -32,11 +32,10 @@ type Server struct {
 	check func(context.Context, identity.Execution) error
 }
 
-// New returns the server of slot. connector returns the command operations over
-// the root's current state, and selected is the qualified shell producer.
-func New(connector func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelection) *Server {
+// New returns the server of slot. Each request uses the current root state.
+func New(commands func() processsvc.Slotted, slot capabilityport.Slot, check func(context.Context, identity.Execution) error) *Server {
 	return &Server{
-		commands: func() processsvc.Slotted { return processsvc.For(connector(), slot, selected) },
+		commands: commands,
 		slot:     slot,
 		check:    check,
 	}

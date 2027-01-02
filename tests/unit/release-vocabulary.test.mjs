@@ -146,6 +146,20 @@ it("leaves out the fields of a repository method's params", () => {
   expect(grown("OperationRecord")).toContain("ANewMember");
 });
 
+// A result says what a method answers, and its fields are no stored words either.
+it("leaves out the fields of a repository method's result", () => {
+  const port = "apps/engine/modules/computer/app/ports/repo/fence.go";
+  const grown = currentVocabulary((file, text) =>
+    file === port
+      ? text.replace(
+          "type InspectResult struct {",
+          "type InspectResult struct {\n\tANewMember string",
+        )
+      : text,
+  );
+  expect(grown["computer-fence"]).toEqual(current["computer-fence"]);
+});
+
 it("reads the exported fields no JSON tag names", () => {
   const go = [
     "type a struct {",

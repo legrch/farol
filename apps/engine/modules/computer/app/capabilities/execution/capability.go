@@ -116,50 +116,53 @@ func (c *Capability) withCurrent(ctx context.Context, expected *authority.Bindin
 	}
 	snapshotCalls := 0
 	var snapshotResult error
-	err := c.access.WithSnapshot(ctx, c.ceiling.Participant.ParticipantID, func(snapshot authority.Snapshot) (callbackErr error) {
-		defer func() { snapshotResult = callbackErr }()
-		snapshotCalls++
-		if snapshotCalls != 1 {
-			return unavailable()
-		}
-		if err := cancelled(ctx); err != nil {
-			return err
-		}
-		if snapshot.Participant == nil || snapshot.Participant.ParticipantID != c.ceiling.Participant.ParticipantID {
-			return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
-		}
-		if !authority.SameParticipantCeiling(*snapshot.Participant, c.ceiling.Participant) {
-			return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-		}
-		if snapshot.Approval == nil {
-			return authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy")
-		}
-		if !authority.SameApprovalPolicy(*snapshot.Approval, c.ceiling.Approval) {
-			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-		}
-		calls := 0
-		var taskResult error
-		err := c.tasks.WithCurrent(ctx, func(binding *authority.Binding) (callbackErr error) {
-			defer func() { taskResult = callbackErr }()
-			calls++
-			if calls != 1 {
+	err := c.access.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: c.ceiling.Participant.ParticipantID,
+		Inspect: func(snapshot authority.Snapshot) (callbackErr error) {
+			defer func() { snapshotResult = callbackErr }()
+			snapshotCalls++
+			if snapshotCalls != 1 {
 				return unavailable()
 			}
 			if err := cancelled(ctx); err != nil {
 				return err
 			}
-			if binding == nil || binding.TurnID == "" || binding.ParticipantID != c.ceiling.Participant.ParticipantID || binding.Identity != c.ceiling.Participant.Grant.Identity || expected != nil && *binding != *expected {
+			if snapshot.Participant == nil || snapshot.Participant.ParticipantID != c.ceiling.Participant.ParticipantID {
+				return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
+			}
+			if !authority.SameParticipantCeiling(*snapshot.Participant, c.ceiling.Participant) {
 				return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 			}
-			return inspect(*binding, snapshot)
-		})
-		if err != nil {
-			return classified(err)
-		}
-		if calls != 1 {
-			return unavailable()
-		}
-		return taskResult
+			if snapshot.Approval == nil {
+				return authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy")
+			}
+			if !authority.SameApprovalPolicy(*snapshot.Approval, c.ceiling.Approval) {
+				return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+			}
+			calls := 0
+			var taskResult error
+			err := c.tasks.WithCurrent(ctx, func(binding *authority.Binding) (callbackErr error) {
+				defer func() { taskResult = callbackErr }()
+				calls++
+				if calls != 1 {
+					return unavailable()
+				}
+				if err := cancelled(ctx); err != nil {
+					return err
+				}
+				if binding == nil || binding.TurnID == "" || binding.ParticipantID != c.ceiling.Participant.ParticipantID || binding.Identity != c.ceiling.Participant.Grant.Identity || expected != nil && *binding != *expected {
+					return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
+				}
+				return inspect(*binding, snapshot)
+			})
+			if err != nil {
+				return classified(err)
+			}
+			if calls != 1 {
+				return unavailable()
+			}
+			return taskResult
+		},
 	})
 	if err != nil {
 		return classified(err)

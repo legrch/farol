@@ -45,7 +45,7 @@ func (p Pending) Answered(ownerID, computerID string, r *mutation.Outcome) bool 
 			Source: r.Failure.Source,
 		}
 	}
-	// Restore validates phase/receipt/failure shape only. The actual journal
+	// Rehydrate validates phase/receipt/failure shape only. The actual journal
 	// request digest is owned by the engine; no digest/effect evidence is minted.
 	binding := mutation.Binding{
 		Identity: mutation.Identity{
@@ -60,6 +60,6 @@ func (p Pending) Answered(ownerID, computerID string, r *mutation.Outcome) bool 
 		RelativePath:       p.RelativePath,
 		RequestDigest:      p.BeforeSHA256,
 	}
-	_, err := mutation.Restore(binding, mutation.Phase(r.Phase), receipt, failure)
+	_, err := mutation.Rehydrate(binding, mutation.Phase(r.Phase), receipt, failure)
 	return err == nil
 }

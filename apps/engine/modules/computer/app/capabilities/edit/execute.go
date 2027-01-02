@@ -34,8 +34,10 @@ var errAttemptConsumed = errors.New("settings_mutation_attempt_consumed")
 // Execute makes the one attempt of an operation. Once admitted, the operation
 // ID is consumed whatever follows: a failure before execution settles the record
 // with that refusal, and a failure after execution started is never settled.
-func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSelection, in capabilityport.EditInput) (*mutation.Outcome, error) {
-	operation, path := selected.OperationID, in.Operation.RelativePath
+func (e *Capability) Execute(ctx context.Context, params capabilityport.SettingsEditsExecuteParams) (*mutation.Outcome, error) {
+	in := params.Input
+
+	operation, path := params.Selected.OperationID, in.Operation.RelativePath
 	if !e.open(ctx) || e.d.Sizes() == nil || !e.shaped(operation, in) {
 		return nil, invalid()
 	}
@@ -54,7 +56,7 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 	}
 	// One ledger critical section rechecks every exclusion, the ceiling
 	// included, and inserts the pending record; the claim follows outside it.
-	refusal, admission, err := e.d.Ledger.AdmitEdit(ctx, repoport.EditParams{
+	admitted, err := e.d.Ledger.AdmitEdit(ctx, repoport.EditParams{
 		Operation: operation,
 		Edit: ledger.Edit{
 			Workspace:  in.WorkspaceID,
@@ -65,11 +67,11 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 	if err != nil {
 		return nil, err
 	}
-	if refusal != ledger.Admitted {
+	if admitted.Refusal != ledger.Admitted {
 		return nil, errAttemptConsumed
 	}
 	refuse := func(err error) (*mutation.Outcome, error) {
-		admission.Finish(ctx, repoport.SettingsFinishParams{
+		admitted.Admission.Finish(ctx, repoport.SettingsFinishParams{
 			Outcome: ledger.Outcome{
 				Failure: err,
 				Settled: true,
@@ -81,20 +83,27 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 	if err := validate(in); err != nil {
 		return refuse(err)
 	}
-	execution, err := e.d.Engine().Open(ctx, operation, generation, in.Authority)
+	execution, err := e.d.Engine().Open(ctx, capabilityport.SettingsOpenParams{
+		Operation:   operation,
+		Generation:  generation,
+		Publication: in.Authority,
+	})
 	if err != nil {
 		return refuse(err)
 	}
 	// The effect may have happened from here on: the record keeps its
 	// observer, never the edit, and only a durable terminal settles it.
-	out, err := execution.Execute(ctx, in.WorkspaceID, in.Operation)
+	out, err := execution.Execute(ctx, capabilityport.SettingsExecutionExecuteParams{
+		Workspace: in.WorkspaceID,
+		Edit:      in.Operation,
+	})
 	out, err = disclosed(mutation.Asked{
 		OperationID:        operation,
 		WorkspaceID:        in.WorkspaceID,
 		RelativePath:       path,
 		ComputerGeneration: generation,
 	}, out, err)
-	admission.Finish(ctx, repoport.SettingsFinishParams{
+	admitted.Admission.Finish(ctx, repoport.SettingsFinishParams{
 		Outcome: ledger.Outcome{
 			Failure: err,
 			Settled: out.Settled(),

@@ -57,7 +57,7 @@ func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*folderca
 	}
 	return out, a.note(ctx, c)
 }
-func (a *recorder) Check(ctx context.Context, c capabilityport.FolderCheckCommand) (*capabilityport.FolderCheckResult, error) {
+func (a *recorder) Check(ctx context.Context, c capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error) {
 	return &capabilityport.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) Observe(ctx context.Context, cmd foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error) {
@@ -251,7 +251,7 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "discard")
 		case foldercap.PickCommand:
 			asked = append(asked, "pick")
-		case capabilityport.FolderCheckCommand:
+		case capabilityport.FolderCheckParams:
 			asked = append(asked, "check")
 		case foldersvc.ObserveCommand:
 			asked = append(asked, "observe")

@@ -45,7 +45,10 @@ func (l *testLease) Binding() authority.Binding { return l.binding }
 
 func (l *testLease) Deadline() time.Time { return l.deadline }
 
-func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *testLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	l.calls++
 	if l.hook != nil {
 		l.hook(l.calls)
@@ -140,10 +143,10 @@ func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error)
+	run   func(context.Context, clientport.MutateParams) (*mutation.Receipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -182,7 +185,10 @@ func over(journal repoport.MutationRepository, native clientport.MutableWorkspac
 }
 
 func newForConnectorExecution(selected mutation.Selection, lease capabilityport.Execution, journal repoport.MutationRepository, native clientport.MutableWorkspace, digester clientport.MutationDigester, lock gate.Gate, now clock.Clock) (*connectorService, error) {
-	out, err := over(journal, native, digester, lock, now).Attempt(selected, lease)
+	out, err := over(journal, native, digester, lock, now).Attempt(capabilityport.AttemptParams{
+		Selected: selected,
+		Lease:    lease,
+	})
 	service, _ := out.(*connectorService)
 	return service, err
 }
@@ -241,23 +247,38 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 		Fallback: f.clock,
 	})
 	name = "owner"
-	reader, err := c.Reader("operation", 7)
+	reader, err := c.Reader(capabilityport.ReaderParams{
+		Operation:  "operation",
+		Generation: 7,
+	})
 	if err != nil || reader.(*ownerObserver).selected != f.selected {
 		t.Fatal(reader, err)
 	}
-	if out, err := c.Open(context.Background(), "operation", 7, identity.Publication{}); out != nil || err != refused {
+	if out, err := c.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "operation",
+		Generation:  7,
+		Publication: identity.Publication{},
+	}); out != nil || err != refused {
 		t.Fatal(out, err)
 	}
 	refused = nil
 	c.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return f.source, refused
 	}
-	out, err := c.Open(context.Background(), "operation", 7, identity.Publication{})
+	out, err := c.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "operation",
+		Generation:  7,
+		Publication: identity.Publication{},
+	})
 	if err != nil || out.(*ownerService).engine.clock != clock.Clock(f.clock) || gates != 1 {
 		t.Fatal("a root without a clock", out, err, gates)
 	}
 	now = &testClock{f.clock.now.Add(time.Second)}
-	out, err = c.Open(context.Background(), "operation", 7, identity.Publication{})
+	out, err = c.Open(context.Background(), capabilityport.SettingsOpenParams{
+		Operation:   "operation",
+		Generation:  7,
+		Publication: identity.Publication{},
+	})
 	if err != nil || out.(*ownerService).engine.clock != now || out.(*ownerService).selected != f.selected || gates != 2 {
 		t.Fatal("the root's clock", out, err, gates)
 	}

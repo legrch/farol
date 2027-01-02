@@ -63,7 +63,7 @@ func TestReadRawDigestAndBOM(t *testing.T) {
 	d := fixture(t)
 	raw := append([]byte{0xef, 0xbb, 0xbf}, []byte("# Brain\nПривет 🌊\n")...)
 	put(t, d, "note.md", raw)
-	out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})
@@ -84,7 +84,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	var built strings.Builder
 	offset := uint64(0)
 	for calls := 0; calls < 10; calls++ {
-		out, err := w.Read(context.Background(), clientport.ReadRequest{
+		out, err := w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: "note.md",
 			Range: &workspace.Range{
@@ -110,7 +110,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if built.String() != text {
 		t.Fatalf("got %q", built.String())
 	}
-	out, err := w.Read(context.Background(), clientport.ReadRequest{
+	out, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 		Range: &workspace.Range{
@@ -124,7 +124,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if out.Text != "b" || out.Page.Offset != 5 || out.Bytes != 1 {
 		t.Fatalf("unaligned result %+v", out)
 	}
-	out, err = w.Read(context.Background(), clientport.ReadRequest{
+	out, err = w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 		Range: &workspace.Range{
@@ -156,7 +156,7 @@ func TestReadRangeRejectsChangedSnapshot(t *testing.T) {
 			}
 			w := New(d.Root + "-home")
 			w.afterRead = func() { put(t, d, "note.md", []byte(change.text)) }
-			out, err := w.Read(context.Background(), clientport.ReadRequest{
+			out, err := w.Read(context.Background(), clientport.ReadParams{
 				Workspace:    d,
 				RelativePath: "note.md",
 				Range: &workspace.Range{
@@ -183,7 +183,7 @@ func TestReadRefusals(t *testing.T) {
 	}{{"invalid.md", []byte{0xff}, "WORKSPACE_NOT_TEXT"}, {"nul.md", []byte{'a', 0}, "WORKSPACE_NOT_TEXT"}, {"truncated.md", []byte{0xf0, 0x9f}, "WORKSPACE_NOT_TEXT"}, {"large.md", make([]byte, maxReadBytes+1), "WORKSPACE_FILE_TOO_LARGE"}}
 	for _, c := range cases {
 		put(t, d, c.name, c.raw)
-		out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: c.name,
 		})
@@ -193,24 +193,24 @@ func TestReadRefusals(t *testing.T) {
 		expectCode(t, err, c.code)
 	}
 	for _, path := range []string{"../escape", "/absolute", "a/../denied.md", "a\\b"} {
-		_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: path,
 		})
 		expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "denied.md",
 	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "missing.md",
 	})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 	d.ExactFilePaths = []string{}
-	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "denied.md",
 	})
@@ -222,7 +222,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("before"))
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "note.md", []byte("changed")) }
-	out, err := w.Read(context.Background(), clientport.ReadRequest{
+	out, err := w.Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})
@@ -241,7 +241,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("replacement"))
 	// Path-bound approval (owner decision 2026-11-22): the folder now at the
 	// approved path is the workspace; the stale saved pair no longer refuses.
-	replaced, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	replaced, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})
@@ -257,7 +257,7 @@ func TestReadCancellationAndNarrowedRoot(t *testing.T) {
 	}
 	d.Root = filepath.Join(d.Root, "sub")
 	put(t, d, "note.md", []byte("narrow"))
-	if _, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+	if _, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	}); err != nil {
@@ -265,7 +265,7 @@ func TestReadCancellationAndNarrowedRoot(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(d.Root+"-home").Read(ctx, clientport.ReadRequest{
+	_, err := New(d.Root+"-home").Read(ctx, clientport.ReadParams{
 		Workspace:    d,
 		RelativePath: "note.md",
 	})
@@ -282,7 +282,7 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t)
 			put(t, d, "note.md", []byte(raw))
-			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadParams{
 				Workspace:    d,
 				RelativePath: "note.md",
 			})
@@ -298,7 +298,7 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	read := func(name string, offset uint64, length uint32) (*clientport.ReadResponse, error) {
-		return w.Read(context.Background(), clientport.ReadRequest{
+		return w.Read(context.Background(), clientport.ReadParams{
 			Workspace:    d,
 			RelativePath: name,
 			Range: &workspace.Range{

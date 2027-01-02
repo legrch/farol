@@ -63,15 +63,15 @@ func (s *Capability) probe(ctx context.Context) {
 	bounded, done := s.deps.WithTimeout(ctx, probeLimit)
 	defer done()
 	begun := s.deps.Now()
-	found, refused, err := s.deps.Codex.Check(bounded, settings.CodexPick{
+	checked, err := s.deps.Codex.Check(bounded, settings.CodexPick{
 		Path:     chosen.ExecutablePath,
 		Expected: chosen,
 	})
-	if refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
-		s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, s.deps.Now().Sub(begun)))
+	if checked != nil && checked.Refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
+		s.deps.Refusals.Write(ctx, audit.CodexRefusal(checked.Refused.Proof, checked.Refused.Code, s.deps.Now().Sub(begun)))
 	}
 	if err == nil {
-		s.remeasure(ctx, found)
+		s.remeasure(ctx, checked.Found)
 	}
 }
 

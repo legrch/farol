@@ -62,7 +62,13 @@ func TestFilePolicyReadModeChangeDuringIOCannotDisclose(t *testing.T) {
 	}
 }
 
-func (c capturedBinding) BindReadDiagnostic(r clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
+func (c capturedBinding) BindReadDiagnostic(params clientport.BindReadDiagnosticParams) (string, error) {
+	r := params.Request
+	value := params.Snapshot
+
 	*c.value = value
-	return c.native.BindReadDiagnostic(r, value)
+	return c.native.BindReadDiagnostic(clientport.BindReadDiagnosticParams{
+		Request:  r,
+		Snapshot: value,
+	})
 }

@@ -10,8 +10,8 @@ import (
 )
 
 func TestPublishStopAnswersLikeTheDesktop(t *testing.T) {
-	replay(t, "publishStop", func(settings Settings, input Stop) (Delta, error) {
-		return PublishStop(settings, input, recordNow)
+	replay(t, "publishStop", func(settings Settings, input stopRow) (Delta, error) {
+		return PublishStop(settings, Stop(input), recordNow)
 	})
 }
 

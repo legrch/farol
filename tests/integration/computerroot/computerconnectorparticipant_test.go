@@ -109,7 +109,7 @@ type unrenewableStore struct {
 	accessrepo.Held
 }
 
-func (unrenewableStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
+func (unrenewableStore) UpdateApprovalWithPublication(context.Context, repoport.UpdateApprovalWithPublicationParams) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
@@ -491,9 +491,12 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 				t.Fatal("resume admitted", total)
 			}
 			var stored time.Time
-			if err = f.store.WithSnapshot(context.Background(), first.ParticipantId, func(v authority.Snapshot) error {
-				stored = v.Participant.Grant.ExpiresAt
-				return nil
+			if err = f.store.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+				ParticipantID: first.ParticipantId,
+				Inspect: func(v authority.Snapshot) error {
+					stored = v.Participant.Grant.ExpiresAt
+					return nil
+				},
 			}); err != nil || !f.clock.now.After(stored) {
 				t.Fatal("fixture did not pass the stored first expiry", stored, err)
 			}
@@ -524,9 +527,12 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			lease, leaseErr := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
-				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v authority.Snapshot) error {
-					leased = v.Participant.Grant.ExpiresAt
-					return nil
+				leaseErr = lease.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+					ParticipantID: e.ParticipantId,
+					Inspect: func(v authority.Snapshot) error {
+						leased = v.Participant.Grant.ExpiresAt
+						return nil
+					},
 				})
 			}
 			if mode == "renewed" {
@@ -602,12 +608,18 @@ type retainedJournalProbe struct {
 	snapshotErr error
 }
 
-func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	id := params.ParticipantID
+	inspect := params.Inspect
+
 	j.log = append(j.log, "snapshot")
 	if j.snapshotErr != nil {
 		return j.snapshotErr
 	}
-	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
+	return j.resumableJournalFixture.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: id,
+		Inspect:       inspect,
+	})
 }
 
 func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in capabilityport.ConnectorLaunch) (capabilityport.ConnectorPublication, error) {

@@ -129,7 +129,7 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 				fire(t, timers, sendAgain)
 				o.arrive(t, methodAppend)
 			}
-			_, counts, _ := j.Flush(context.Background(), time.Minute)
+			flushed := j.Flush(context.Background(), time.Minute)
 			sent := 0
 			for _, body := range o.bodies(methodAppend) {
 				sent += len(body.List("entries"))
@@ -143,8 +143,8 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 			if test.counts == "" {
 				test.counts = `"writeFailures":0,"droppedEntries":0`
 			}
-			if !strings.Contains(string(counts), test.counts) {
-				t.Errorf("%s", counts)
+			if !strings.Contains(string(flushed.Diagnostics), test.counts) {
+				t.Errorf("%s", flushed.Diagnostics)
 			}
 		})
 	}
@@ -165,7 +165,7 @@ func TestBatchesGoOneAtATime(t *testing.T) {
 		t.Fatal(got, "batches under way")
 	}
 	close(hold)
-	if _, _, stored := j.Flush(context.Background(), time.Minute); !stored {
+	if flushed := j.Flush(context.Background(), time.Minute); !flushed.OK {
 		t.Error("not stored")
 	}
 	var sizes []int
@@ -192,7 +192,7 @@ func TestAnEndedConnectionEndsThePump(t *testing.T) {
 	j, _, _ := opened(t, o)
 	j.record(numbered(1), true)
 	o.arrive(t, methodAppend)
-	if _, _, stored := j.Flush(context.Background(), time.Minute); stored {
+	if flushed := j.Flush(context.Background(), time.Minute); flushed.OK {
 		t.Error("stored without a connection")
 	}
 }
@@ -215,13 +215,13 @@ func TestAnAnswerThatDoesNotFitTheBatchLosesIt(t *testing.T) {
 		// The pump is kept out, so that the flush itself sends the record.
 		j.pumping = true
 		j.record(numbered(1), true)
-		_, counts, stored := j.Flush(context.Background(), time.Minute)
+		flushed := j.Flush(context.Background(), time.Minute)
 		sent := 0
 		for _, body := range o.bodies(methodAppend) {
 			sent += len(body.List("entries"))
 		}
-		if stored || !strings.Contains(string(counts), `"writeFailures":1,"droppedEntries":1`) || sent != 1 {
-			t.Errorf("%s: %v %d %s", name, stored, sent, counts)
+		if flushed.OK || !strings.Contains(string(flushed.Diagnostics), `"writeFailures":1,"droppedEntries":1`) || sent != 1 {
+			t.Errorf("%s: %v %d %s", name, flushed.OK, sent, flushed.Diagnostics)
 		}
 	}
 	for _, word := range []string{"kept", "refused", "unknown"} {
@@ -230,8 +230,8 @@ func TestAnAnswerThatDoesNotFitTheBatchLosesIt(t *testing.T) {
 		j, _, _ := opened(t, o)
 		j.pumping = true
 		j.record(numbered(1), true)
-		if _, counts, _ := j.Flush(context.Background(), time.Minute); !strings.Contains(string(counts), `"droppedEntries":0`) {
-			t.Errorf("%s: %s", word, counts)
+		if flushed := j.Flush(context.Background(), time.Minute); !strings.Contains(string(flushed.Diagnostics), `"droppedEntries":0`) {
+			t.Errorf("%s: %s", word, flushed.Diagnostics)
 		}
 	}
 }

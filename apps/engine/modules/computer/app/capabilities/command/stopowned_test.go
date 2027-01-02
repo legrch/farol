@@ -56,7 +56,11 @@ func TestStopOwnedWaitsForOneSignal(t *testing.T) {
 							t.Error(err)
 						}
 					case "connector":
-						claim, err := service.Control("operation", child.Handle(), h.slot)
+						claim, err := service.Control(capabilityport.ControlParams{
+							Operation: "operation",
+							Handle:    child.Handle(),
+							Slot:      h.slot,
+						})
 						if err != nil {
 							t.Error(err)
 							return

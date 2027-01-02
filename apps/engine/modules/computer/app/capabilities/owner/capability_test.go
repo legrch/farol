@@ -31,7 +31,7 @@ func (testClock) Now() time.Time { return time.Unix(1, 0) }
 type inputs struct {
 	mutationcap.Deps
 	Claim  func(string) error
-	Claims *claimcap.Capability
+	Claims capabilityport.Claims
 	Valid  func(string) bool
 	NewID  func() (string, error)
 }

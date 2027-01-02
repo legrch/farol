@@ -36,11 +36,11 @@ func (c *Capability) complete(ctx context.Context, held retained, named bool, tu
 	if key == nil || tunnelID != held.tunnelID || key.Digest() != held.digest {
 		return c.supersede(ctx, held, named, tunnelID, key)
 	}
-	digest, stored, err := c.deps.Keys.Digest()
+	digest, err := c.deps.Keys.Digest()
 	if err != nil {
 		return c.refused(ctx, codeStore)
 	}
-	if !stored || digest != held.digest {
+	if digest == nil || *digest != held.digest {
 		return c.supersede(ctx, held, named, tunnelID, key)
 	}
 	completed := c.deps.Records.Record(ctx, request.KeyCompleted(held.tunnelID, held.generation, held.revision))
@@ -102,10 +102,10 @@ func (c *Capability) adopt(ctx context.Context, left retained, tunnelID string, 
 	if err != nil {
 		return c.unknown(ctx, codeCredential)
 	}
-	digest, stored, err := c.deps.Keys.Digest()
-	if err != nil || !stored || digest != key.Digest() {
+	digest, err := c.deps.Keys.Digest()
+	if err != nil || digest == nil || *digest != key.Digest() {
 		return c.unknown(ctx, codeCredential)
 	}
-	left.complete, left.digest, left.tunnelID = true, digest, tunnelID
+	left.complete, left.digest, left.tunnelID = true, *digest, tunnelID
 	return c.settle(ctx, left)
 }

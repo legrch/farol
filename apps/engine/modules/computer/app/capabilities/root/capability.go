@@ -33,7 +33,7 @@ type Parts[M any] struct {
 // Deps are what the root is made of. Journal, Clock, Edits and Sessions
 // are read when used: composition may have them only later.
 type Deps[M any] struct {
-	Publications *publicationcap.Capability
+	Publications capabilityport.Publications
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
 	Journal  func() capabilityport.ConnectorJournal

@@ -24,15 +24,30 @@ type IntentClock interface {
 	NowMillis() uint64
 }
 
+type ResolveParams struct {
+	Request intent.Request
+	Account string
+}
+
 // IntentCatalogue resolves one trusted host's configured models.
 type IntentCatalogue interface {
-	Resolve(intent.Request, string) (*intent.Capture, error)
+	Resolve(ResolveParams) (*intent.Capture, error)
+}
+
+type AdmitParams struct {
+	Binding intent.Binding
+	Digest  string
 }
 
 // IntentChat admits previews in the Chat owner.
 type IntentChat interface {
 	// Admit returns no owner with an error.
-	Admit(context.Context, intent.Binding, string) (IntentOwner, error)
+	Admit(context.Context, AdmitParams) (IntentOwner, error)
+}
+
+type PromoteParams struct {
+	Promotion intent.Promotion
+	Authorize func(context.Context, IntentSend) error
 }
 
 // IntentOwner is the one Chat owner of an admitted preview.
@@ -44,14 +59,20 @@ type IntentOwner interface {
 	// Promote turns the preview into a staged turn whose every Send is
 	// authorized by the callback. It returns no turn with an error, and an
 	// intent.Refusal when Chat stayed busy, so that nothing was captured.
-	Promote(context.Context, intent.Promotion, func(context.Context, IntentSend) error) (IntentTurn, error)
+	Promote(context.Context, PromoteParams) (IntentTurn, error)
 	Withdraw(context.Context) error
+}
+
+type ApproveParams struct {
+	ApprovalID string
+	Revision   uint64
+	Seen       IntentObservation
 }
 
 // IntentAccount is one private account approval owner. Its grant never leaves
 // it and cannot be rebuilt from identifiers.
 type IntentAccount interface {
-	Approve(context.Context, string, uint64, IntentObservation) error
+	Approve(context.Context, ApproveParams) error
 	// Guard reads the Send's account facts now and returns the admission that
 	// checks the grant and then the exact Send.
 	Guard(context.Context, IntentSend) (CurrentTaskAdmission, error)
@@ -63,11 +84,16 @@ type IntentSend interface {
 	AccountSnapshot(context.Context) (*IntentObservation, error)
 }
 
+type RetainParams struct {
+	ID         string
+	BeforeSend func(context.Context) error
+}
+
 // IntentTurn is a promoted turn. It is staged: Chat does not queue it, and it
 // cannot Send, before Confirm.
 type IntentTurn interface {
-	// Retain registers the turn under id with a check ahead of every Send.
-	Retain(context.Context, string, func(context.Context) error) (intent.Handle, error)
+	// Retain registers the turn under ID with a check ahead of every Send.
+	Retain(context.Context, RetainParams) (intent.Handle, error)
 	// Confirm queues the staged turn and holds Chat's writer until live answers:
 	// true publishes the turn, false cancels it before any preparation could
 	// reserve it. live must not call into Chat. The context bounds only the wait

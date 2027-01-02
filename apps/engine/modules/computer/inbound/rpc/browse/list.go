@@ -17,7 +17,7 @@ var listing = invocation.Call[wire.ComputerSettingsListRequest, *computerv1.Sett
 // ListSettings names what one folder holds. The answer names the publication it
 // was asked under, which is the one it was read under.
 func (s *Server) ListSettings(ctx context.Context, in *computerv1.SettingsListRequest) (*computerv1.SettingsListResponse, error) {
-	out, err := s.folders.List(ctx, browsesvc.ListCommand{
+	out, err := s.listings.List(ctx, browsesvc.ListCommand{
 		Publication:  recordOf(in.GetPublication()),
 		WorkspaceID:  in.GetWorkspaceId(),
 		RelativePath: in.GetRelativePath(),

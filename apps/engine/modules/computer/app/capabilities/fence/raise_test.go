@@ -94,8 +94,8 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)
 	}
-	if names, _, err := store.Entries(); err != nil || len(names) != 0 {
-		t.Fatal(names, err)
+	if entries, err := store.Entries(); err != nil || len(entries.Names) != 0 {
+		t.Fatal(entries, err)
 	}
 	if err := os.Remove(left); err != nil {
 		t.Fatal(err)

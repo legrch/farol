@@ -2,10 +2,9 @@ package connector_test
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
-
-	"encoding/json"
 
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -14,8 +13,8 @@ import (
 
 // These owner-policy fixtures use detached values and injected guards/journals.
 // They establish no HTTP, native-host, filesystem or attachment acceptance.
-func healthQuery(now uint64) clientport.ConnectorHealthQuery {
-	return clientport.ConnectorHealthQuery{
+func healthQuery(now uint64) clientport.ConnectorHealthObservation {
+	return clientport.ConnectorHealthObservation{
 		ExpectedInstanceID: "instance-health",
 		Snapshot: &connection.Sample{
 			SnapshotAtMillis:       now,
@@ -215,10 +214,10 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 		})
 	}
 	var absent *connectorcap.Capability
-	if got, err := absent.ObserveHealth(ctx, clientport.ConnectorHealthQuery{}); got != nil || err == nil {
+	if got, err := absent.ObserveHealth(ctx, clientport.ConnectorHealthObservation{}); got != nil || err == nil {
 		t.Fatal("absent owner admitted", got, err)
 	}
-	if got, err := new(connectorcap.Capability).ObserveHealth(ctx, clientport.ConnectorHealthQuery{}); got != nil || err == nil {
+	if got, err := new(connectorcap.Capability).ObserveHealth(ctx, clientport.ConnectorHealthObservation{}); got != nil || err == nil {
 		t.Fatal("missing clock admitted", got, err)
 	}
 }
@@ -233,7 +232,10 @@ func TestHealthOfCopiesTheOwnerObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := ownerSession().ObserveHealth(ctx, &slotOwner{f.owner}, query)
+	got, err := ownerSession().ObserveHealth(ctx, clientport.ObserveHealthParams[*slotOwner]{
+		Attachment:  &slotOwner{f.owner},
+		Observation: query,
+	})
 	if err != nil || !reflect.DeepEqual(got, want) || got.ObservedAtMillis == want.ObservedAtMillis {
 		t.Fatalf("health = %+v, %v; want %+v", got, err, want)
 	}

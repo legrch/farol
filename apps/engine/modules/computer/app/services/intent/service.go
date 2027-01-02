@@ -43,7 +43,7 @@ type Deps struct {
 	Root           capabilityport.IntentRoot
 	Claim          func(string) error
 	ClaimAdmission func(string) (bool, error)
-	Store          repoport.IntentStore
+	Store          repoport.IntentGrants
 	Identity       func() authority.PublicationIdentity
 	Clock          clock.Clock
 	Approvals      func() peerport.IntentClock

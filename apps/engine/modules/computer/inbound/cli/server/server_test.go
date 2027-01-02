@@ -59,8 +59,11 @@ type tools struct {
 	gate capabilityport.ToolGate
 }
 
-func (t tools) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
-	return tools{t.engine, session.Gate}, func(context.Context) {}, nil
+func (t tools) Open(_ context.Context, session capabilityport.ToolSession) (*capabilityport.ToolOpenResult, error) {
+	return &capabilityport.ToolOpenResult{
+		Registry: tools{t.engine, session.Gate},
+		Settle:   func(context.Context) {},
+	}, nil
 }
 
 func (t tools) List() []byte {
@@ -71,8 +74,8 @@ func (t tools) List() []byte {
 }
 
 // Call fails as its tool is named.
-func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
-	switch name {
+func (t tools) Call(ctx context.Context, params capabilityport.CallParams) ([]byte, error) {
+	switch params.Name {
 	case "unknown":
 		return nil, capabilityport.ErrUnknownTool
 	case "arguments":
@@ -82,7 +85,7 @@ func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte,
 	case "panics":
 		panic("secret")
 	}
-	return document.Compact(t.gate.Pass(ctx, work{t.engine, arguments, name})), nil
+	return document.Compact(t.gate.Pass(ctx, work{t.engine, params.Arguments, params.Name})), nil
 }
 
 type work struct {
@@ -110,17 +113,17 @@ func (w work) Run(context.Context, capabilityport.ToolAttempt) *document.Object 
 		Value: string(w.body),
 	})
 }
-func (work) Fail(_ capabilityport.ToolAttempt, status, code string) *document.Object {
+func (work) Fail(params capabilityport.FailParams) *document.Object {
 	return document.New(document.Pair{
 		Key:   "status",
-		Value: status,
+		Value: params.Status,
 	}, document.Pair{
 		Key:   "code",
-		Value: code,
+		Value: params.Code,
 	})
 }
-func (work) Finish(_ context.Context, _ capabilityport.ToolAttempt, answer *document.Object) *document.Object {
-	return answer
+func (work) Finish(_ context.Context, params capabilityport.ToolFinishParams) *document.Object {
+	return params.Answer
 }
 
 func newEngine() *engine {

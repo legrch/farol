@@ -41,8 +41,11 @@ func serveUnderTest(args []string) int {
 
 type fixtures struct{}
 
-func (fixtures) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
-	return fixtureTools{session}, func(context.Context) {}, nil
+func (fixtures) Open(_ context.Context, session capabilityport.ToolSession) (*capabilityport.ToolOpenResult, error) {
+	return &capabilityport.ToolOpenResult{
+		Registry: fixtureTools{session},
+		Settle:   func(context.Context) {},
+	}, nil
 }
 
 type fixtureTools struct {
@@ -59,12 +62,14 @@ func (fixtureTools) List() []byte {
 	return []byte(`{"tools":[` + read + "," + effect + "]}")
 }
 
-func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
+func (t fixtureTools) Call(ctx context.Context, params capabilityport.CallParams) ([]byte, error) {
+	name := params.Name
+
 	if name != "fixture_read" && name != "fixture_effect" {
 		return nil, capabilityport.ErrUnknownTool
 	}
 	var given map[string]any
-	_ = json.Unmarshal(arguments, &given)
+	_ = json.Unmarshal(params.Arguments, &given)
 	work := fixtureWork{
 		session: t.ToolSession,
 		name:    name,
@@ -138,11 +143,23 @@ func (w fixtureWork) Run(ctx context.Context, attempt capabilityport.ToolAttempt
 	var fault *failure.Error
 	switch {
 	case errors.As(err, &fault) && fault.Kind() == failure.Unknown:
-		return w.Fail(attempt, "unknown", fault.Code())
+		return w.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  "unknown",
+			Code:    fault.Code(),
+		})
 	case errors.As(err, &fault) && (w.operation != "" || fault.Kind() == failure.Refused):
-		return w.Fail(attempt, "refused", fault.Code())
+		return w.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  "refused",
+			Code:    fault.Code(),
+		})
 	case errors.As(err, &fault):
-		return w.Fail(attempt, "unavailable", fault.Code())
+		return w.Fail(capabilityport.FailParams{
+			Attempt: attempt,
+			Status:  "unavailable",
+			Code:    fault.Code(),
+		})
 	}
 	answer := document.New(append([]document.Pair{pair("status", got.Status)}, w.named()...)...)
 	if got.Code != "" {
@@ -158,12 +175,12 @@ func (w fixtureWork) Run(ctx context.Context, attempt capabilityport.ToolAttempt
 	return answer
 }
 
-func (w fixtureWork) Fail(attempt capabilityport.ToolAttempt, status, code string) *document.Object {
-	return document.New(append(w.named(), pair("status", status), pair("code", code), pair("retry", "never"), pair("resent", attempt.Resent))...)
+func (w fixtureWork) Fail(params capabilityport.FailParams) *document.Object {
+	return document.New(append(w.named(), pair("status", params.Status), pair("code", params.Code), pair("retry", "never"), pair("resent", params.Attempt.Resent))...)
 }
 
-func (fixtureWork) Finish(_ context.Context, _ capabilityport.ToolAttempt, answer *document.Object) *document.Object {
-	return answer
+func (fixtureWork) Finish(_ context.Context, params capabilityport.ToolFinishParams) *document.Object {
+	return params.Answer
 }
 
 // named is whose call it is and which effect it names.

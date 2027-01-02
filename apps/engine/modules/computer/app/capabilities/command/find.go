@@ -12,7 +12,9 @@ import (
 // Find looks once at the ledger for the operation reader asks about. A record
 // this root does not own is Missing, a released one is Stored, and any other
 // found command is the live one.
-func (r *Capability) Find(operation string, reader capabilityport.ProcessReader) (*capabilityport.FoundCommand, error) {
+func (r *Capability) Find(params capabilityport.CommandFindParams) (*capabilityport.FoundCommand, error) {
+	operation := params.Operation
+
 	c, _ := r.read()
 	if !c.ready() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -24,7 +26,7 @@ func (r *Capability) Find(operation string, reader capabilityport.ProcessReader)
 	var kept *released
 	var facts process.Completion
 	stored := false
-	scope := reader.ConnectorScope()
+	scope := params.Reader.ConnectorScope()
 	if !scope.Host.Client.Valid() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
@@ -53,7 +55,7 @@ func (r *Capability) Find(operation string, reader capabilityport.ProcessReader)
 	})
 	if stored {
 		return &capabilityport.FoundCommand{
-			Reader:  c.guard(reader, operation, nil),
+			Reader:  c.guard(params.Reader, operation, nil),
 			Journal: c.d.Journal,
 			Missing: true,
 		}, nil
@@ -62,7 +64,7 @@ func (r *Capability) Find(operation string, reader capabilityport.ProcessReader)
 		return nil, err
 	}
 	found := &capabilityport.FoundCommand{
-		Reader:    c.guard(reader, operation, retained),
+		Reader:    c.guard(params.Reader, operation, retained),
 		Journal:   c.d.Journal,
 		Process:   service,
 		Workspace: workspace,

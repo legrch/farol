@@ -82,7 +82,9 @@ func (c *Server) Resolve(ctx context.Context, request ResolveRequest) (*ResolveR
 // catalogue is the caller's resolver in the service's terms.
 type catalogue func(string) (*Capture, error)
 
-func (c catalogue) Resolve(_ intent.Request, account string) (*intent.Capture, error) {
+func (c catalogue) Resolve(params peerport.ResolveParams) (*intent.Capture, error) {
+	account := params.Account
+
 	out, err := c(account)
 	if err != nil {
 		return nil, err

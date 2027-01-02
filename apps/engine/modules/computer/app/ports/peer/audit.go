@@ -7,7 +7,7 @@ import (
 )
 
 // ProcessEnds reads how a process ended from its owner. It starts nothing. An
-// owner that has not observed the end answers false.
+// owner that has not observed the end answers nil.
 type ProcessEnds interface {
-	ProcessEnd(ctx context.Context, reference audit.Reference) (audit.Fact, bool)
+	ProcessEnd(ctx context.Context, reference audit.Reference) *audit.Fact
 }

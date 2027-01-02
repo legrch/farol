@@ -68,68 +68,71 @@ func (s *live) check(ctx context.Context, lease capabilityport.Execution, disclo
 	}
 	calls := 0
 	var inspected error
-	err := lease.WithSnapshot(ctx, s.intent.Binding.ParticipantID, func(snapshot authority.Snapshot) error {
-		calls++
-		if calls != 1 {
-			inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
-			return inspected
-		}
-		if snapshot.Participant == nil || snapshot.Approval == nil {
-			inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
-			return inspected
-		}
-		now := s.clock.Now()
-		if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || !now.Before(s.intent.Deadline) {
-			inspected = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-			return inspected
-		}
-		p, a := *snapshot.Participant, *snapshot.Approval
-		if p.ParticipantID != s.intent.Binding.ParticipantID {
-			inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-			return inspected
-		}
-		full := s.intent.Seal.Full
-		if full != (p.Grant.Commands == authority.FullCommands) || full && (p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
-			inspected = fail("PROCESS_UNAVAILABLE", false)
-			return inspected
-		}
-		action := authority.Action{
-			Identity: s.intent.Binding.Identity,
-			Operation: authority.Operation{
-				Kind:        authority.Shell,
-				WorkspaceID: s.intent.Seal.WorkspaceID,
-				Path:        s.intent.Seal.Cwd,
-				Write:       s.intent.Seal.Write,
-			},
-		}
-		inspected = authority.AuthorizeComputer(p, a, action, now)
-		if inspected != nil {
-			return inspected
-		}
-		// Path-bound approval: join by workspace ID and path. The seal's root
-		// identity is the live preparation witness, verified natively.
-		if !full {
-			workspace, ok := authority.FindApproved(a, s.intent.Seal.WorkspaceID)
-			if !ok || workspace.Root != s.intent.Seal.Root || !workspace.ShellVerified {
+	err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: s.intent.Binding.ParticipantID,
+		Inspect: func(snapshot authority.Snapshot) error {
+			calls++
+			if calls != 1 {
+				inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
+				return inspected
+			}
+			if snapshot.Participant == nil || snapshot.Approval == nil {
+				inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)
+				return inspected
+			}
+			now := s.clock.Now()
+			if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || !now.Before(s.intent.Deadline) {
+				inspected = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+				return inspected
+			}
+			p, a := *snapshot.Participant, *snapshot.Approval
+			if p.ParticipantID != s.intent.Binding.ParticipantID {
+				inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
+				return inspected
+			}
+			full := s.intent.Seal.Full
+			if full != (p.Grant.Commands == authority.FullCommands) || full && (p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
+				inspected = fail("PROCESS_UNAVAILABLE", false)
+				return inspected
+			}
+			action := authority.Action{
+				Identity: s.intent.Binding.Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Shell,
+					WorkspaceID: s.intent.Seal.WorkspaceID,
+					Path:        s.intent.Seal.Cwd,
+					Write:       s.intent.Seal.Write,
+				},
+			}
+			inspected = authority.AuthorizeComputer(p, a, action, now)
+			if inspected != nil {
+				return inspected
+			}
+			// Path-bound approval: join by workspace ID and path. The seal's root
+			// identity is the live preparation witness, verified natively.
+			if !full {
+				workspace, ok := authority.FindApproved(a, s.intent.Seal.WorkspaceID)
+				if !ok || workspace.Root != s.intent.Seal.Root || !workspace.ShellVerified {
+					inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+					return inspected
+				}
+			}
+			s.gate.Lock()
+			prepared := s.prepared
+			s.gate.Unlock()
+			if prepared != nil && !prepared.MatchesPolicy(snapshot) {
 				inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 				return inspected
 			}
-		}
-		s.gate.Lock()
-		prepared := s.prepared
-		s.gate.Unlock()
-		if prepared != nil && !prepared.MatchesPolicy(snapshot) {
-			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+			if ctx.Err() != nil {
+				inspected = fail("PROCESS_CANCELLED", false)
+				return inspected
+			}
+			if disclose != nil {
+				inspected = disclose()
+			}
 			return inspected
-		}
-		if ctx.Err() != nil {
-			inspected = fail("PROCESS_CANCELLED", false)
-			return inspected
-		}
-		if disclose != nil {
-			inspected = disclose()
-		}
-		return inspected
+		},
 	})
 	if err != nil {
 		var known *domain.AuthorityFailure

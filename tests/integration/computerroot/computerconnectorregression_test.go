@@ -286,7 +286,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in clientport.ReadParams) (*clientport.ReadResponse, error) {
 	n.reads++
 	return n.Settings.Read(ctx, in)
 }
@@ -400,16 +400,26 @@ func (t connectorProbedTransport) Endpoint() connector.Endpoint {
 	return t.ConnectorTransport.Endpoint()
 }
 
-func (t connectorProbedTransport) PublishLaunch(ctx context.Context, data []byte) (string, string, error) {
+func (t connectorProbedTransport) PublishLaunch(ctx context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
 	t.probe.log = append(t.probe.log, "launch")
-	file, digest, err := t.ConnectorTransport.PublishLaunch(ctx, data)
+	launch, err := t.ConnectorTransport.PublishLaunch(ctx, data)
+	var file, digest string
+	if launch != nil {
+		file, digest = launch.File, launch.Digest
+	}
 	if t.probe.launch != nil {
 		file, digest, err = t.probe.launch(file, digest, err)
 	}
 	if t.probe.afterLaunch != nil {
 		t.probe.afterLaunch()
 	}
-	return file, digest, err
+	if err != nil && file == "" && digest == "" {
+		return nil, err
+	}
+	return &clientport.PublishLaunchResult{
+		File:   file,
+		Digest: digest,
+	}, err
 }
 
 func (t connectorProbedTransport) Close(ctx context.Context) error {

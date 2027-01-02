@@ -141,10 +141,10 @@ type listNativeFixture struct {
 	after  func()
 }
 
-func (w *listNativeFixture) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w *listNativeFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *listNativeFixture) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w *listNativeFixture) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()

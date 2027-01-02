@@ -245,13 +245,13 @@ func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	if _, offered := c.Methods()["operation.log.flush"]; !offered {
 		t.Fatal("not on the host pipe")
 	}
-	if _, observed := c.Commands().ProcessEnd(context.Background(), reference); observed {
+	if fact := c.Commands().ProcessEnd(context.Background(), reference); fact != nil {
 		t.Fatal("an end nobody observed")
 	}
 	if err := c.ConnectorParts.Close(c); err != nil || log.closed != 1 {
 		t.Fatal("not closed with the connector", err, log.closed)
 	}
-	if _, observed := c.Commands().ProcessEnd(context.Background(), reference); observed {
+	if fact := c.Commands().ProcessEnd(context.Background(), reference); fact != nil {
 		t.Fatal("read after the lifetime")
 	}
 }
@@ -339,7 +339,7 @@ func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
 		BuildID:     host.BuildID,
 		RuntimeID:   host.RuntimeID,
 	}
-	if _, ok := shared.Commands().ProcessEnd(t.Context(), reference); !ok || publisher.publishes != 1 {
+	if fact := shared.Commands().ProcessEnd(t.Context(), reference); fact == nil || publisher.publishes != 1 {
 		t.Fatal("the backend lost the original command")
 	}
 	event := audit.Marshal(audit.Own{
@@ -354,7 +354,7 @@ func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
 	if err := shared.Close(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := shared.Commands().ProcessEnd(t.Context(), reference); ok {
+	if fact := shared.Commands().ProcessEnd(t.Context(), reference); fact != nil {
 		t.Fatal("command result outlived the backend")
 	}
 	if _, _, err := log.Append(t.Context(), "", []audit.Item{{Event: event}}, nil); err == nil {

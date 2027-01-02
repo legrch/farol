@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -97,59 +98,62 @@ func (g observationGuard) withAuthority(ctx context.Context, seal process.Seal, 
 	calls := 0
 	var inspected error
 	var grantExpiry, approvalExpiry time.Time
-	err := g.current.WithSnapshot(ctx, g.binding.ParticipantID, func(snapshot authority.Snapshot) error {
-		calls++
-		reject := func(err error) error { inspected = err; return err }
-		if calls != 1 || snapshot.Participant == nil || snapshot.Approval == nil {
-			return reject(fail("PROCESS_ADMISSION_UNAVAILABLE", false))
-		}
-		now := g.clock.Now()
-		if err := g.selected(now); err != nil {
-			return reject(err)
-		}
-		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
-		grantExpiry, approvalExpiry = p.Grant.ExpiresAt, a.ExpiresAt
-		if !now.Before(grantExpiry) || !now.Before(approvalExpiry) {
-			return reject(authority.Fail("AUTHORITY_EXPIRED", "task-grant"))
-		}
-		if p.ParticipantID != g.binding.ParticipantID {
-			return reject(authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant"))
-		}
-		if p.Grant.ComputerID != g.connector.ComputerID || a.ComputerID != g.connector.ComputerID ||
-			p.Grant.ComputerGeneration != g.connector.ComputerGeneration || a.Generation != g.connector.ComputerGeneration {
-			return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
-		}
-		action := authority.Action{
-			Identity: g.binding.Identity,
-			Operation: authority.Operation{
-				Kind:        authority.Read,
-				WorkspaceID: seal.WorkspaceID,
-				Path:        seal.Cwd,
-			},
-		}
-		if seal.Full {
-			if p.Grant.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
-				return reject(authority.Fail("AUTHORITY_COMMAND_DENIED", "computer-policy"))
+	err := g.current.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: g.binding.ParticipantID,
+		Inspect: func(snapshot authority.Snapshot) error {
+			calls++
+			reject := func(err error) error { inspected = err; return err }
+			if calls != 1 || snapshot.Participant == nil || snapshot.Approval == nil {
+				return reject(fail("PROCESS_ADMISSION_UNAVAILABLE", false))
 			}
-			action.Operation.Kind, action.Operation.Write = authority.Shell, true
-		}
-		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
-			return reject(err)
-		}
-		if !seal.Full {
-			// Restricted reads still need the same approved physical root.
-			workspace, ok := authority.FindApproved(a, seal.WorkspaceID)
-			if !ok || workspace.Root != seal.Root {
+			now := g.clock.Now()
+			if err := g.selected(now); err != nil {
+				return reject(err)
+			}
+			p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
+			grantExpiry, approvalExpiry = p.Grant.ExpiresAt, a.ExpiresAt
+			if !now.Before(grantExpiry) || !now.Before(approvalExpiry) {
+				return reject(authority.Fail("AUTHORITY_EXPIRED", "task-grant"))
+			}
+			if p.ParticipantID != g.binding.ParticipantID {
+				return reject(authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant"))
+			}
+			if p.Grant.ComputerID != g.connector.ComputerID || a.ComputerID != g.connector.ComputerID ||
+				p.Grant.ComputerGeneration != g.connector.ComputerGeneration || a.Generation != g.connector.ComputerGeneration {
 				return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
 			}
-		}
-		if ctx.Err() != nil {
-			return reject(fail("PROCESS_CANCELLED", false))
-		}
-		if disclose != nil {
-			return reject(disclose())
-		}
-		return reject(nil)
+			action := authority.Action{
+				Identity: g.binding.Identity,
+				Operation: authority.Operation{
+					Kind:        authority.Read,
+					WorkspaceID: seal.WorkspaceID,
+					Path:        seal.Cwd,
+				},
+			}
+			if seal.Full {
+				if p.Grant.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
+					return reject(authority.Fail("AUTHORITY_COMMAND_DENIED", "computer-policy"))
+				}
+				action.Operation.Kind, action.Operation.Write = authority.Shell, true
+			}
+			if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
+				return reject(err)
+			}
+			if !seal.Full {
+				// Restricted reads still need the same approved physical root.
+				workspace, ok := authority.FindApproved(a, seal.WorkspaceID)
+				if !ok || workspace.Root != seal.Root {
+					return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
+				}
+			}
+			if ctx.Err() != nil {
+				return reject(fail("PROCESS_CANCELLED", false))
+			}
+			if disclose != nil {
+				return reject(disclose())
+			}
+			return reject(nil)
+		},
 	})
 	if err != nil {
 		var known *domain.AuthorityFailure

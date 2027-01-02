@@ -47,9 +47,12 @@ func (s *Capability[A]) Health(ctx context.Context, binding identity.Binding, ex
 	if !slot.observable(binding) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObserveHealth(ctx, slot.attachment, clientport.ConnectorHealthQuery{
-		ExpectedInstanceID: expectedInstanceID,
-		Snapshot:           snapshot,
+	observed, err := s.observer.ObserveHealth(ctx, clientport.ObserveHealthParams[A]{
+		Attachment: slot.attachment,
+		Observation: clientport.ConnectorHealthObservation{
+			ExpectedInstanceID: expectedInstanceID,
+			Snapshot:           snapshot,
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -73,7 +76,10 @@ func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Bind
 		expectedInstanceID != origin.binding.RuntimeID || s.recoveryDisposition(ctx, origin.recovery(), false) != string(ledger.SettledLedger) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, origin.attachment, expectedInstanceID)
+	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, clientport.ObserveOwnerStoppedHealthParams[A]{
+		Attachment:         origin.attachment,
+		ExpectedInstanceID: expectedInstanceID,
+	})
 	if err != nil {
 		return nil, err
 	}

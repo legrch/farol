@@ -272,7 +272,7 @@ type unselected struct {
 	peerport.DocumentTasks
 }
 
-func (unselected) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
+func (unselected) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return false, nil
 }
 
@@ -284,7 +284,7 @@ type approval struct {
 	published   int
 }
 
-func (*approval) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (*approval) Amend(context.Context, peerport.AmendParams) (bool, error) {
 	return false, nil
 }
 
@@ -297,7 +297,7 @@ func (a *approval) Withdraw(context.Context) (peerport.DocumentPublisher, error)
 	}
 	return a, nil
 }
-func (a *approval) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+func (a *approval) Publish(context.Context, peerport.PublishParams) (bool, error) {
 	a.published++
 	return true, nil
 }

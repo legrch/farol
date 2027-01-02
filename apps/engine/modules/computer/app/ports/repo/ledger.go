@@ -35,12 +35,17 @@ type LedgerAdmission[A comparable] struct {
 	Decide      func(LedgerHeld[A]) ledger.Refusal
 }
 
+// AttemptResult holds the value in an existing record, including the zero value.
+type AttemptResult[A comparable] struct {
+	Value A
+}
+
 // LedgerHeld is the ledger with its Gate held. It is valid only inside the
 // callback that received it.
 type LedgerHeld[A comparable] interface {
-	// Attempt is the operation's attempt of this kind, the zero A for none,
-	// and whether the operation has any record at all.
-	Attempt(id string) (A, bool)
+	// Attempt returns nil for a missing record. A record without an attempt
+	// of this kind holds the zero A.
+	Attempt(id string) *AttemptResult[A]
 	// Entry is the operation's record as the ledger's rules read it.
 	Entry(id string) ledger.Entry
 	// Failure is the error the operation's record keeps, if any.

@@ -15,11 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -134,7 +133,7 @@ func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 		RequestDigest:      strings.Repeat("c", 64),
 	}
 	beforeHash := strings.Repeat("a", 64)
-	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+	record, err := mutation.Rehydrate(binding, mutation.Completed, &mutation.Receipt{
 		Operation:    mutation.EditKind,
 		RelativePath: binding.RelativePath,
 		Bytes:        17,

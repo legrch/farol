@@ -15,12 +15,17 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-type Server struct {
-	commands *ownersvc.Service
+type processes interface {
+	List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error)
+	Stop(context.Context, ownersvc.StopCommand) (*ownersvc.StopResult, error)
 }
 
-func New(commands *ownersvc.Service) *Server {
-	return &Server{commands: commands}
+type Server struct {
+	processes processes
+}
+
+func New(processes processes) *Server {
+	return &Server{processes: processes}
 }
 
 func (s *Server) Register(server *connect.Server) {

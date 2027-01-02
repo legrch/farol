@@ -593,7 +593,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		}
 		return answered{result.Outcome(), evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
 	case "check":
-		result, err := approved.Check(ctx, capabilityport.FolderCheckCommand{
+		result, err := approved.Check(ctx, capabilityport.FolderCheckParams{
 			WorkspaceID: a.WorkspaceID,
 			CheckID:     a.CheckID,
 		})

@@ -203,7 +203,7 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := clientport.ListRequest{
+	nativeRequest := clientport.ListParams{
 		Workspace:    descriptor,
 		RelativePath: q.RelativePath,
 	}
@@ -303,7 +303,10 @@ func (s *reading) stillAdmitted(ctx context.Context, initial authority.Approval,
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
 func (s *reading) discover(ctx context.Context, root workspace.Root, historyApproved bool) (*authority.GitMetadata, error) {
-	found, err := s.native.GitMetadata(ctx, root, historyApproved)
+	found, err := s.native.GitMetadata(ctx, clientport.GitMetadataParams{
+		Measured:        root,
+		HistoryApproved: historyApproved,
+	})
 	var refused *domain.AuthorityFailure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
 		return nil, nil

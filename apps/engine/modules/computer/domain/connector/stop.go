@@ -17,10 +17,10 @@ const drainedForVerification = "CONNECTOR_UPDATE_DRAINED"
 // Stop describes one stopped publication.
 type Stop struct {
 	// Refusal is why the saved client cannot resume, empty when it can.
-	Refusal domain.ConnectorRefusal `json:"refusal,omitempty"`
-	Purpose StopPurpose             `json:"purpose"`
+	Refusal domain.ConnectorRefusal
+	Purpose StopPurpose
 	// Revision, when present, is the only document this publication may follow.
-	Revision *uint64 `json:"revision,omitempty"`
+	Revision *uint64
 }
 
 // PublishStop withdraws the live record of a stopped connector. After a known

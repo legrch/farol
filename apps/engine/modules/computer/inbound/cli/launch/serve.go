@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/legrch/netgex/command"
+
 	profilesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	"github.com/legrch/farol/pkg/pipe"
 	nativeprofile "github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
-	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.
@@ -23,6 +24,12 @@ const Name = "serve"
 type Flag[F any] interface {
 	*F
 	flag.Value
+}
+
+// Profiles inspects and opens the profile selected at launch.
+type Profiles interface {
+	Inspect(context.Context, profilesvc.InspectQuery) (*profilesvc.InspectResult, error)
+	Open(context.Context, profilesvc.OpenCommand) (*profilesvc.OpenResult, error)
 }
 
 // Deps are what the command needs from its caller.
@@ -37,7 +44,7 @@ type Deps[F any, P Flag[F], R Read, S any] struct {
 	ShellLimit int64
 	// Profiles answers what opens the profile of a state directory. Only a
 	// launch or a check that needs one asks it.
-	Profiles func() *profilesvc.Service
+	Profiles func() Profiles
 	// Identifier accepts an identifier as the desktop wire does.
 	Identifier func(string) bool
 	// Refuse answers the peer's handshake with why no profile is served.
@@ -206,7 +213,7 @@ func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io
 }
 
 // open maps the launch onto the opening of its profile and the answer back.
-func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles *profilesvc.Service) error {
+func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles Profiles) error {
 	opened, err := profiles.Open(context.Background(), profilesvc.OpenCommand{
 		StateDirectory: launch.StateDirectory,
 		ComputerID:     launch.ComputerID,

@@ -43,7 +43,7 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.Search(ctx, clientport.SearchRequest{
+	result, err := s.workspace.Search(ctx, clientport.SearchParams{
 		Workspace:    cloneDescriptor(admitted.descriptor),
 		RelativePath: q.RelativePath,
 		Pattern:      q.Pattern,

@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -41,16 +42,22 @@ type program struct {
 	bounded bool
 }
 
-func (p *program) Check(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
+func (p *program) Check(ctx context.Context, pick settings.CodexPick) (*peerport.CheckResult, error) {
 	p.runs.Add(1)
 	defer p.ended.Store(true)
 	p.asked = pick
 	_, p.bounded = ctx.Deadline()
 	select {
 	case <-p.let:
-		return p.answer, p.refused, p.fails
+		return &peerport.CheckResult{
+			Found:   p.answer,
+			Refused: p.refused,
+		}, p.fails
 	case <-ctx.Done():
-		return settings.Checked{}, p.refused, ctx.Err()
+		return &peerport.CheckResult{
+			Found:   settings.Checked{},
+			Refused: p.refused,
+		}, ctx.Err()
 	}
 }
 

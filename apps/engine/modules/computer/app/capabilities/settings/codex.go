@@ -133,7 +133,11 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 	over := make(chan struct{})
 	go func() {
 		defer close(over)
-		found, refused, err = s.deps.Codex.Check(bounded, pick)
+		checked, failure := s.deps.Codex.Check(bounded, pick)
+		err = failure
+		if checked != nil {
+			found, refused = checked.Found, checked.Refused
+		}
 	}()
 	select {
 	case <-over:

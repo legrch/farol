@@ -46,7 +46,9 @@ type approvedRootRecord struct {
 
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Client) BindReadDiagnostic(_ clientport.ReadRequest, v clientport.ReadDiagnosticSnapshot) (string, error) {
+func (w *Client) BindReadDiagnostic(params clientport.BindReadDiagnosticParams) (string, error) {
+	v := params.Snapshot
+
 	i, d := v.Identity, v.Descriptor
 	raw, err := json.Marshal(diagnosticRecord{
 		WorkspaceID:  v.WorkspaceID,

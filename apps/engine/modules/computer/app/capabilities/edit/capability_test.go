@@ -71,12 +71,18 @@ func (p *editProbe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
 	return p.early, nil
 }
-func (p *editProbe) AdmitEdit(_ context.Context, params repoport.EditParams) (ledger.Refusal, repoport.SettingsAdmission, error) {
+func (p *editProbe) AdmitEdit(_ context.Context, params repoport.EditParams) (*repoport.AdmitEditResult, error) {
 	p.call("admit " + params.Operation + " " + params.Edit.Workspace + " " + params.Edit.Path)
 	if p.admit != nil || p.refusal != ledger.Admitted {
-		return p.refusal, nil, p.admit
+		return &repoport.AdmitEditResult{
+			Refusal:   p.refusal,
+			Admission: nil,
+		}, p.admit
 	}
-	return ledger.Admitted, p, nil
+	return &repoport.AdmitEditResult{
+		Refusal:   ledger.Admitted,
+		Admission: p,
+	}, nil
 }
 func (p *editProbe) Finish(_ context.Context, params repoport.SettingsFinishParams) {
 	p.call("finish")
@@ -91,17 +97,17 @@ func (p *editProbe) SettleEdit(_ context.Context, params repoport.EditParams) er
 	p.settled = append(p.settled, params.Edit)
 	return nil
 }
-func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication identity.Publication) (capabilityport.SettingsExecution, error) {
+func (p *editProbe) Open(_ context.Context, params capabilityport.SettingsOpenParams) (capabilityport.SettingsExecution, error) {
 	p.call("open")
-	p.under = publication
-	if p.open != nil || operation != "op" || generation != 3 {
+	p.under = params.Publication
+	if p.open != nil || params.Operation != "op" || params.Generation != 3 {
 		return nil, p.open
 	}
 	return editExecution{p}, nil
 }
-func (p *editProbe) Reader(operation string, generation uint64) (repoport.SettingsObserver, error) {
+func (p *editProbe) Reader(params capabilityport.ReaderParams) (repoport.SettingsObserver, error) {
 	p.call("reader")
-	if p.observer != nil || operation != "op" || generation != 3 {
+	if p.observer != nil || params.Operation != "op" || params.Generation != 3 {
 		return nil, p.observer
 	}
 	return editRetained{p}, nil
@@ -122,10 +128,10 @@ type editExecution struct {
 	p *editProbe
 }
 
-func (e editExecution) Execute(_ context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error) {
+func (e editExecution) Execute(_ context.Context, params capabilityport.SettingsExecutionExecuteParams) (*mutation.Outcome, error) {
 	e.p.call("execute")
-	e.p.edited = edit
-	if e.p.execute != nil || workspace != "work" {
+	e.p.edited = params.Edit
+	if e.p.execute != nil || params.Workspace != "work" {
 		return nil, e.p.execute
 	}
 	return e.p.answer, nil
@@ -216,16 +222,28 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 	} {
 		d := p.dependencies()
 		drop(&d)
-		_, edited := New(d).Execute(context.Background(), editSelected, editInput())
-		_, observed := New(d).Observe(context.Background(), editSelected, editObservation)
+		_, edited := New(d).Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+			Selected: editSelected,
+			Input:    editInput(),
+		})
+		_, observed := New(d).Observe(context.Background(), capabilityport.SettingsEditsObserveParams{
+			Selected:    editSelected,
+			Observation: editObservation,
+		})
 		if editSaid(edited) != invalidCode || editSaid(observed) != invalidCode {
 			t.Error(name, edited, observed)
 		}
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, edited := p.service().Execute(cancelled, editSelected, editInput())
-	_, observed := p.service().Observe(cancelled, editSelected, editObservation)
+	_, edited := p.service().Execute(cancelled, capabilityport.SettingsEditsExecuteParams{
+		Selected: editSelected,
+		Input:    editInput(),
+	})
+	_, observed := p.service().Observe(cancelled, capabilityport.SettingsEditsObserveParams{
+		Selected:    editSelected,
+		Observation: editObservation,
+	})
 	if editSaid(edited) != invalidCode || editSaid(observed) != invalidCode || len(p.calls) != 0 {
 		t.Fatal("ended call", edited, observed, p.calls)
 	}
@@ -242,10 +260,16 @@ func TestALostDigesterRefusesOnlyTheEdit(t *testing.T) {
 	}
 	d := p.dependencies()
 	d.Sizes = func() clientport.MutationDigester { return nil }
-	if out, err := New(d).Execute(context.Background(), editSelected, editInput()); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
+	if out, err := New(d).Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
+		Selected: editSelected,
+		Input:    editInput(),
+	}); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
 		t.Fatal("edit", out, err, p.calls)
 	}
-	if out, err := New(d).Observe(context.Background(), editSelected, editObservation); err != nil || out != p.answer {
+	if out, err := New(d).Observe(context.Background(), capabilityport.SettingsEditsObserveParams{
+		Selected:    editSelected,
+		Observation: editObservation,
+	}); err != nil || out != p.answer {
 		t.Fatal("observation", out, err)
 	}
 }

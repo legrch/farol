@@ -12,6 +12,7 @@ import (
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -1087,11 +1088,17 @@ func (l processWireLease) Binding() authority.Binding {
 	return b
 }
 
-func (l processWireLease) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
+func (l processWireLease) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
+	participant := params.ParticipantID
+	inspect := params.Inspect
+
 	if l.skip {
 		return nil
 	}
-	return l.Execution.WithSnapshot(ctx, participant, inspect)
+	return l.Execution.WithSnapshot(ctx, repoport.WithSnapshotParams{
+		ParticipantID: participant,
+		Inspect:       inspect,
+	})
 }
 
 // A process Failure from a process constructor or the read guard keeps the

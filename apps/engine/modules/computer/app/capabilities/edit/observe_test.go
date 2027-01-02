@@ -65,7 +65,10 @@ func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			p := &editProbe{answer: editCompleted("durable")}
 			test.set(p)
-			out, err := p.service().Observe(context.Background(), editSelected, editObservation)
+			out, err := p.service().Observe(context.Background(), capabilityport.SettingsEditsObserveParams{
+				Selected:    editSelected,
+				Observation: editObservation,
+			})
 			if editSaid(err) != test.said || (out == nil) != test.none || out != nil && out != p.answer || !slices.Equal(p.calls, test.calls) {
 				t.Fatal(out, err, p.calls)
 			}
@@ -94,7 +97,10 @@ func TestObserveRefusesWhatHasNoForm(t *testing.T) {
 	} {
 		p, s, o := &editProbe{}, editSelected, editObservation
 		change(&s, &o)
-		if out, err := p.service().Observe(context.Background(), s, o); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
+		if out, err := p.service().Observe(context.Background(), capabilityport.SettingsEditsObserveParams{
+			Selected:    s,
+			Observation: o,
+		}); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
 			t.Error(name, out, err, p.calls)
 		}
 	}

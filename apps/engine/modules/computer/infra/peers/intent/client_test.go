@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -89,7 +90,10 @@ func TestAdmitKeepsTheExactOwnerOfThePublishedFacade(t *testing.T) {
 	facade := &facadeDouble{}
 	chat := New(nil, nil, gate)
 	chat.facade = facade
-	got, err := chat.Admit(ctx, binding, "digest")
+	got, err := chat.Admit(ctx, peerport.AdmitParams{
+		Binding: binding,
+		Digest:  "digest",
+	})
 	if err != nil || facade.admitted != chatForm || facade.digest != "digest" {
 		t.Fatal(err, facade.admitted)
 	}
@@ -102,7 +106,10 @@ func TestAdmitKeepsTheExactOwnerOfThePublishedFacade(t *testing.T) {
 	failure := errors.New("chat")
 	for _, c := range []facadeDouble{{admit: failure}, {absent: true}} {
 		chat.facade = &c
-		if got, err := chat.Admit(ctx, binding, "digest"); got != nil || err != c.admit {
+		if got, err := chat.Admit(ctx, peerport.AdmitParams{
+			Binding: binding,
+			Digest:  "digest",
+		}); got != nil || err != c.admit {
 			t.Fatal(got, err)
 		}
 	}

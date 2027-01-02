@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -53,15 +54,24 @@ func TestARefusedAttemptHoldsNoEngine(t *testing.T) {
 		"unselected": {},
 		"crossed":    crossed,
 	} {
-		if attempt, err := c.Attempt(selected, f.lease); attempt != nil || err == nil {
+		if attempt, err := c.Attempt(capabilityport.AttemptParams{
+			Selected: selected,
+			Lease:    f.lease,
+		}); attempt != nil || err == nil {
 			t.Error(name, "made an engine", attempt, err)
 		}
 	}
 	f.clock.now = f.lease.deadline
-	if attempt, err := c.Attempt(f.selection, f.lease); attempt != nil || err == nil {
+	if attempt, err := c.Attempt(capabilityport.AttemptParams{
+		Selected: f.selection,
+		Lease:    f.lease,
+	}); attempt != nil || err == nil {
 		t.Error("an expired lease made an engine", attempt, err)
 	}
-	if observer, err := c.Observer(mutation.Owner{}, f.current(t)); observer != nil || err == nil {
+	if observer, err := c.Observer(capabilityport.MutationEngineObserverParams{
+		Owner:   mutation.Owner{},
+		Current: f.current(t),
+	}); observer != nil || err == nil {
 		t.Error("an unnamed owner made an observer", observer, err)
 	}
 	if observer, err := f.connector.Observer(nil); observer != nil || err == nil {

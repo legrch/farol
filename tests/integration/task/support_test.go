@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -36,7 +35,7 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -50,7 +49,7 @@ func (w *computerWorkspaceFixture) Read(context.Context, clientport.ReadRequest)
 	}, nil
 }
 
-func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListParams) (*clientport.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -65,7 +64,7 @@ func (w *computerWorkspaceFixture) List(_ context.Context, in clientport.ListReq
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r clientport.ListParams) (*clientport.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -119,7 +118,7 @@ func writeHeld(m *sync.RWMutex) bool {
 	return true
 }
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in clientport.SearchParams) (*clientport.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -221,7 +220,7 @@ func (l *claimLog) all() []string {
 // refusal, which an ID claimed before gets. A fresh ID is spent by the
 // question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	err := root.operations.Claim(context.Background(), operation)
 	if err != nil && root.revoked() {
 		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
 	}

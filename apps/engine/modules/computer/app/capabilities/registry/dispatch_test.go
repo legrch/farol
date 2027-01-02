@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -56,7 +57,10 @@ func TestFailureWords(t *testing.T) {
 		}
 		s.engine.exchanges = []exchange{{reply: row.At("engine").With("status", status)}}
 		s.engine.anything = true
-		raw, err := s.Call(context.Background(), tool, document.Compact(input))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      tool,
+			Arguments: document.Compact(input),
+		})
 		if err != nil {
 			t.Fatal(tool, err)
 		}
@@ -153,7 +157,10 @@ func replayed(t *testing.T, line *document.Object) int {
 		raw := []byte(call.Text("raw"))
 		name := call.Text("name")
 		if call.At("error") != nil {
-			if out, err := s.Call(context.Background(), name, raw); err == nil {
+			if out, err := s.Call(context.Background(), capabilityport.CallParams{
+				Name:      name,
+				Arguments: raw,
+			}); err == nil {
 				t.Errorf("%s %s: %s", name, raw, out)
 			}
 			continue
@@ -202,7 +209,10 @@ func TestCombinedReadWithholdsStatusOnTaskExpiry(t *testing.T) {
 		}
 		s := open(t, success.capabilities, []exchange{next})
 		s.session.Member = expiringRoute{s.engine, s.clock, s.clock.Now().Add(time.Second)}
-		raw, err := s.Call(context.Background(), "coding_task_status", document.Compact(document.New(pair("taskId", next.reply.Text("data.row.taskId")), pair("includeEvidence", true), pair("includeResult", true))))
+		raw, err := s.Call(context.Background(), capabilityport.CallParams{
+			Name:      "coding_task_status",
+			Arguments: document.Compact(document.New(pair("taskId", next.reply.Text("data.row.taskId")), pair("includeEvidence", true), pair("includeResult", true))),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

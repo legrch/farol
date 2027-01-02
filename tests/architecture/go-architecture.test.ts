@@ -4189,7 +4189,7 @@ type Owner struct{ Name string }
 type Stored struct{ ID string }
 type Label struct{ Text string }
 func New(id string) (Task, error) { return Task{}, nil }
-func Restore(s Stored) (*Task, error) { return nil, nil }
+func Rehydrate(s Stored) (*Task, error) { return nil, nil }
 func NewLabel(text string) Label { return Label{} }
 func (o Owner) New() Label { return Label{} }
 `,
@@ -4328,6 +4328,33 @@ func (f *Failure) Error() string { return f.Code }
     ).toHaveLength(1);
   });
 
+  it("GO_OPERATION_SHAPE: a result without a field is only the error", () => {
+    const empty = "package turn\ntype CloseResult struct{}\n";
+    const found = reportsOf(
+      {
+        "apps/engine/modules/chat/app/services/turn/close.go": empty,
+        "apps/engine/modules/chat/app/capabilities/turn/close.go": empty,
+        "apps/engine/modules/chat/app/ports/capability/turn.go":
+          "package capability\ntype CloseResult struct {\n}\ntype ReadResult[T any] struct{ Value T }\ntype StopResult = struct{}\n",
+        "apps/engine/modules/chat/domain/turn/turn.go": empty,
+      },
+      "GO_OPERATION_SHAPE",
+    );
+    expect(
+      found.map(({ file, detail }) => [file.split("/app/")[1], detail]),
+    ).toEqual(
+      [
+        ["capabilities/turn/close.go", "CloseResult"],
+        ["ports/capability/turn.go", "CloseResult"],
+        ["ports/capability/turn.go", "StopResult"],
+        ["services/turn/close.go", "CloseResult"],
+      ].map(([file, name]) => [
+        file,
+        `${name} has no field: return only the error`,
+      ]),
+    );
+  });
+
   it("GO_OPERATION_SHAPE: Command or Query in, Result or only an error out", () => {
     const valid = `package turn
 import "context"
@@ -4337,7 +4364,7 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 \treturn nil, nil
 }
 type ListQuery struct{}
-type ListResult struct{}
+type ListResult struct{ IDs []string }
 func (s *Service) List(_ context.Context, q ListQuery) (*ListResult, error) { return nil, nil }
 type CloseCommand struct{}
 func (s *Service) Close(ctx context.Context, cmd CloseCommand) error { return nil }

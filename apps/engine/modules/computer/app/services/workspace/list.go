@@ -32,7 +32,7 @@ func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, err
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.List(ctx, clientport.ListRequest{
+	result, err := s.workspace.List(ctx, clientport.ListParams{
 		Workspace:    cloneDescriptor(admitted.descriptor),
 		RelativePath: q.RelativePath,
 	})

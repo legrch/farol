@@ -21,7 +21,7 @@ var _ clientport.Files = (*Client)(nil)
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
-func (w *Client) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
+func (w *Client) Search(ctx context.Context, request clientport.SearchParams) (*clientport.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

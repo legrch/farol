@@ -1,10 +1,10 @@
 package admission
 
 import (
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {

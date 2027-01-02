@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
@@ -93,7 +94,13 @@ func (m *memory) Read(p repoport.ReadParams) audit.Read {
 	return read
 }
 
-func (m *memory) Mark(...string) (string, bool) { return m.state, m.state != "" }
+func (m *memory) Mark([]string) *string {
+	if m.state == "" {
+		return nil
+	}
+	value := m.state
+	return &value
+}
 
 func (m *memory) Labels() []audit.Label { return m.labels }
 
@@ -189,11 +196,16 @@ func appended(t *testing.T, s *Capability, entries ...[]byte) []string {
 	for _, each := range entries {
 		items = append(items, audit.Item{Event: each})
 	}
-	answers, _, err := s.Append(context.Background(), writer, items, nil, nil)
+	appended, err := s.Append(context.Background(), capabilityport.AppendParams{
+		Writer:   writer,
+		Items:    items,
+		Counters: nil,
+		GivenUp:  nil,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return answers
+	return appended.Entries
 }
 
 func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
@@ -202,15 +214,45 @@ func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
 		Gate:  &sync.Mutex{},
 	})
 	ctx := context.Background()
-	_, _, a := s.Append(ctx, "", nil, nil, nil)
-	_, _, b := s.Label(ctx, false, nil)
-	_, c := s.Flush(ctx, "", nil)
-	_, d := s.Snapshot(ctx, "", "", "")
-	_, _, _, e := s.Lookup(ctx, audit.LookupQuery{}, nil)
+	appended, a := s.Append(ctx, capabilityport.AppendParams{
+		Writer:   "",
+		Items:    nil,
+		Counters: nil,
+		GivenUp:  nil,
+	})
+	labelled, b := s.Label(ctx, capabilityport.LabelParams{
+		Set:        false,
+		Workspaces: nil,
+	})
+	_, c := s.Flush(ctx, capabilityport.FlushParams{
+		Writer:   "",
+		Counters: nil,
+	})
+	_, d := s.Snapshot(ctx, capabilityport.SnapshotParams{
+		Writer: "",
+		Known:  "",
+		Cursor: "",
+	})
+	found, e := s.Lookup(ctx, capabilityport.LookupParams{
+		Query:     audit.LookupQuery{},
+		Authorize: nil,
+	})
 	_, f := s.Observe(ctx)
 	_, g := s.Stop(ctx)
 	_, h := s.Stopped(ctx, false)
-	_, i := s.Retained(ctx, "", nil)
+	_, i := s.Retained(ctx, capabilityport.RetainedParams{
+		Writer: "",
+		Labels: nil,
+	})
+	if appended != nil {
+		t.Error("unavailable append", appended)
+	}
+	if labelled != nil {
+		t.Error("unavailable labels", labelled)
+	}
+	if found != nil {
+		t.Error("unavailable lookup", found)
+	}
 	for n, err := range []error{a, b, c, d, e, f, g, h, i} {
 		if !errors.Is(err, errUnavailable) {
 			t.Error(n, err)
@@ -222,7 +264,12 @@ func TestACanceledCallStartsNothing(t *testing.T) {
 	s, store, _ := composed(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := s.Append(ctx, "", []audit.Item{{Event: entry(t, 1, nil)}}, nil, nil); err == nil || store.appends != 0 {
+	if _, err := s.Append(ctx, capabilityport.AppendParams{
+		Writer:   "",
+		Items:    []audit.Item{{Event: entry(t, 1, nil)}},
+		Counters: nil,
+		GivenUp:  nil,
+	}); err == nil || store.appends != 0 {
 		t.Fatal(err, store.appends)
 	}
 }
