@@ -409,38 +409,81 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
   it("names a component file and its test after the component", () => {
     const at = "apps/desktop/renderer/kit";
     const draw = "() { return null; }\n";
-    const result = check({
-      [`${at}/SetupStep.tsx`]: `export function SetupStep${draw}`,
-      [`${at}/SetupStep.test.tsx`]: "export {};\n",
-      [`${at}/Badge.tsx`]: "export const Badge = () => null;\n",
-      [`${at}/Badge.test.tsx`]: "export {};\n",
-      [`${at}/icon.tsx`]: `export function Icon${draw}`,
-      [`${at}/icon.test.tsx`]: "export {};\n",
-      [`${at}/list.tsx`]: `function List${draw}export { List };\n`,
-      [`${at}/list.test.tsx`]: "export {};\n",
-      [`${at}/sheet.tsx`]: `function Sheet${draw}export default Sheet;\n`,
-      [`${at}/sheet.test.tsx`]: "export {};\n",
-      [`${at}/props.tsx`]: "type Props = string;\nexport type { Props };\n",
+    const right = {
+      SetupStep: `export function SetupStep${draw}`,
+      Badge: "export const Badge = () => null;\n",
+      Boundary: "export class Boundary extends Component {}\n",
+      Panel: "export default class Panel extends React.PureComponent {}\n",
+      Sheet: `function Sheet${draw}export default Sheet;\n`,
+      List: "const List = () => null;\nexport default memo(List);\n",
+      Field:
+        "export default React.forwardRef(function Field() { return null; });\n",
+      Lane: "const Lane = memo(() => null) as Drawn;\nexport { Lane };\n",
+      Group: `function Inner${draw}export { Inner as Group };\n`,
+      Scope: "export const Scope = createContext(null);\n",
+      // One of several components gives the file its name.
+      SaveButton: `export function SaveButton${draw}export function CancelButton${draw}`,
+      // A value or a name from another file is no component.
+      palette: "export const Palette = {};\nexport class Shade {}\n",
+      outside: 'import { Far } from "./far";\nexport { Far };\n',
+      again: 'export { Near } from "./near";\n',
+      props: "type Props = string;\nexport type { Props };\n",
+      start: `function Start${draw}Start();\n`,
+    };
+    const wrong = {
+      icon: [`export function Icon${draw}`, "Icon"],
+      list: ["const Row = () => null;\nexport default memo(Row);\n", "Row"],
+      panel: ["export default class Side extends Component {}\n", "Side"],
+      field: [
+        "export default React.forwardRef(function Input() { return null; });\n",
+        "Input",
+      ],
+      arrow: ["export default () => null;\n", "without a name"],
+      wrapped: ["export default memo(() => null);\n", "without a name"],
+      Shades: [`export const Shades = {};\nexport function Dot${draw}`, "Dot"],
+      // A theme names no file of components, and neither does a kind.
+      controls: [
+        `export function Save${draw}export function Cancel${draw}`,
+        "Save, Cancel",
+      ],
+      types: [`export function Kind${draw}`, "Kind"],
+    };
+    const files: Record<string, string> = {
       [`${at}/Hook.ts`]: `export function Hook${draw}`,
       [`${at}/Hook.test.ts`]: "export {};\n",
-      [`${at}/start.tsx`]: `function Start${draw}Start();\n`,
-      [`${at}/start.test.tsx`]: "export {};\n",
-    });
+    };
+    const put = (folder: string, stem: string, text: string) => {
+      files[`${at}/${folder}/${stem}.tsx`] = text;
+      files[`${at}/${folder}/${stem}.test.tsx`] = "export {};\n";
+    };
+    for (const [stem, text] of Object.entries(right)) put("right", stem, text);
+    for (const [stem, [text]] of Object.entries(wrong))
+      put("wrong", stem, text!);
     expect(
-      result.report.report.findings
-        .filter(({ code }: { code: string }) => code === "TS_FILE_WORD")
+      check(files)
+        .report.report.findings.filter(
+          ({ code, file }: { code: string; file: string }) =>
+            code === "TS_FILE_WORD" && !file.endsWith("Shades.test.tsx"),
+        )
         .map(({ file, detail }: { file: string; detail: string }) => [
           file,
           detail,
         ])
         .sort(),
-    ).toEqual([
-      [`${at}/Hook.test.ts`, "File name is not one lowercase word: Hook"],
-      [`${at}/Hook.ts`, "File name is not one lowercase word: Hook"],
-      [`${at}/icon.tsx`, "File name is not its component: icon (Icon)"],
-      [`${at}/list.tsx`, "File name is not its component: list (List)"],
-      [`${at}/sheet.tsx`, "File name is not its component: sheet (Sheet)"],
-    ]);
+    ).toEqual(
+      [
+        [`${at}/Hook.test.ts`, "File name is not one lowercase word: Hook"],
+        [`${at}/Hook.ts`, "File name is not one lowercase word: Hook"],
+        ...Object.entries(wrong).map(([stem, [, held]]) => [
+          `${at}/wrong/${stem}.tsx`,
+          `File name is not its component: ${stem} (${held})`,
+        ]),
+        [
+          `${at}/wrong/types.test.tsx`,
+          "File name says what it holds, not its theme: types",
+        ],
+      ].sort(),
+    );
   });
 
   it("refuses a file named after the kind of thing it holds", () => {

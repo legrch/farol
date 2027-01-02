@@ -216,29 +216,74 @@ function children(node, visit) {
   }
 }
 
-// The components a file exports: its functions, classes and constants in
-// PascalCase, declared in the export or named by it.
+// The names of the components a file exports, one empty for a component that has
+// none. A component is a function, a class of React or what a call makes of
+// them, as memo does; a plain value or a name from another file is none.
 function componentsOf(ast) {
-  return ast.program.body.flatMap((statement) => {
-    if (
-      !/^Export(?:Named|Default)Declaration$/u.test(statement.type) ||
-      statement.source ||
-      statement.exportKind === "type"
-    )
-      return [];
-    const declared = statement.declaration;
-    const names =
-      declared?.type === "VariableDeclaration"
-        ? declared.declarations.map(({ id }) => id.name)
-        : ["FunctionDeclaration", "ClassDeclaration"].includes(declared?.type)
-          ? [declared.id?.name]
-          : declared?.type === "Identifier"
-            ? [declared.name]
-            : (statement.specifiers ?? [])
-                .filter(({ exportKind }) => exportKind !== "type")
-                .map(({ local }) => local.name);
-    return names.filter((name) => /^[A-Z][A-Za-z0-9]*$/u.test(name));
+  const values = new Map();
+  for (const statement of ast.program.body) {
+    const declared = statement.declaration ?? statement;
+    for (const { id, init } of declared.declarations ?? [])
+      values.set(id.name, init);
+    if (/^(?:Function|Class)Declaration$/u.test(declared.type))
+      values.set(declared.id?.name, declared);
+  }
+  const plain = (node) => {
+    while (/^(?:TS\w+|Parenthesized)Expression$/u.test(node?.type))
+      node = node.expression;
+    return node;
+  };
+  const component = (node, seen = new Set()) => {
+    const value = plain(node);
+    if (value?.type === "Identifier")
+      return (
+        values.has(value.name) &&
+        !seen.has(value.name) &&
+        component(values.get(value.name), seen.add(value.name))
+      );
+    return /^Class/u.test(value?.type)
+      ? /Component$/u.test(lastName(value.superClass))
+      : /^(?:Arrow)?Function|^CallExpression$/u.test(value?.type);
+  };
+  const nameOf = (node) => {
+    const value = plain(node);
+    return value?.type === "CallExpression"
+      ? nameOf(value.arguments[0])
+      : (value?.name ?? value?.id?.name ?? "");
+  };
+  const exported = ast.program.body.flatMap((statement) => {
+    const { type, declaration, source, exportKind } = statement;
+    if (source || exportKind === "type") return [];
+    if (type === "ExportDefaultDeclaration")
+      return [[nameOf(declaration), declaration]];
+    if (type !== "ExportNamedDeclaration") return [];
+    if (declaration)
+      return (declaration.declarations ?? [declaration]).map((made) => [
+        made.id?.name,
+        made.init ?? made,
+      ]);
+    return statement.specifiers
+      .filter((specifier) => specifier.exportKind !== "type")
+      .map(({ local, exported: { name } }) => [
+        name === "default" ? local.name : name,
+        local,
+      ]);
   });
+  return [
+    ...new Set(
+      exported
+        .filter(
+          ([name, node]) =>
+            /^(?:[A-Z][A-Za-z0-9]*)?$/u.test(name) && component(node),
+        )
+        .map(([name]) => name),
+    ),
+  ];
+}
+
+// The last word of a name: Component of React.Component.
+function lastName(node) {
+  return node?.property?.name ?? node?.name ?? "";
 }
 
 // A file has behavior when it executes a statement at module level other
@@ -992,7 +1037,7 @@ export function checkArchitecture(root, options = {}) {
         report(
           "TS_FILE_WORD",
           relative(file),
-          `File name is not its component: ${name.stem} (${held.join(", ")})`,
+          `File name is not its component: ${name.stem} (${held.map((component) => component || "without a name").join(", ")})`,
         );
     } else if (!word.test(name.stem) && !(name.test && components.has(own)))
       report(
