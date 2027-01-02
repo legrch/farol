@@ -45,7 +45,6 @@ type saving struct {
 	publisher peerport.DocumentPublisher
 	// written: the change is saved and published, or said as held.
 	written bool
-	paused  bool
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	called    bool
@@ -106,9 +105,6 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 // of the owner was to take away where the writer was lost.
 func (one *saving) end() {
 	s, ctx := one.s, one.ctx
-	if one.paused {
-		s.refreshClaude(ctx)
-	}
 	s.owe(ctx, one.publisher, one.before, one.candidate)
 	if !one.written && s.lost() {
 		s.refrain(ctx, one.before, one.candidate)
@@ -123,7 +119,7 @@ func (one *saving) run() error {
 	if err != nil {
 		return err
 	}
-	one.paused = s.pauseClaude(ctx, one.candidate)
+	s.pauseClaude(ctx, one.candidate)
 	if (changed || s.confirms(ctx)) && s.authority != nil {
 		if err := one.withdraw(changed); err != nil {
 			return err

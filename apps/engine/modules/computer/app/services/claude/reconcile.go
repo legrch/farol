@@ -46,36 +46,42 @@ func (s *Service) choice(ctx context.Context) claude.Runtime {
 	if doc == nil {
 		return claude.Runtime{}
 	}
+
 	grant := settings.Claude(doc)
-	if !grant.Enabled || !grant.Valid() || len(grant.Folders) == 0 {
-		return claude.Runtime{}
+	choice := savedChoice(grant)
+	if !choice.Wanted {
+		return choice
 	}
-	var choice claude.Runtime
 	err := s.deps.View.WithOwnerApproval(ctx, func(_ repoport.ApprovalStatus, projected *authority.Approval) error {
 		if projected != nil {
-			choice = claude.Runtime{
-				Generation: grant.Generation,
-				Approval:   projected.Clone(),
-			}
+			choice.Approval = projected.Clone()
 		}
 		return nil
 	})
 	latest := s.deps.Settings.Current(ctx)
-	if err != nil || latest == nil {
+	if latest == nil {
 		return claude.Runtime{}
 	}
 	current := settings.Claude(latest)
-	if current.Generation != grant.Generation || !current.Same(grant) {
-		return claude.Runtime{}
+	if err != nil || current.Generation != grant.Generation || !current.Same(grant) {
+		return savedChoice(current)
 	}
-	// The Store may still carry an earlier run's approval. Only this run's
-	// acknowledged publication can authorize an attempt to open the bridge.
+	// Only this run's receipt can authorize an approval left in the Store.
 	if choice.Enabled() {
-		if _, err := s.deps.Publication.Acknowledged(ctx, choice.Approval.Generation); err != nil {
-			return claude.Runtime{}
+		receipt, err := s.deps.Publication.Acknowledged(ctx, choice.Approval.Generation)
+		if err != nil {
+			return savedChoice(current)
 		}
+		choice.Publication = receipt
 	}
 	return choice
+}
+
+func savedChoice(grant claude.Grant) claude.Runtime {
+	return claude.Runtime{
+		Generation: grant.Generation,
+		Wanted:     grant.Enabled && grant.Valid() && len(grant.Folders) > 0,
+	}
 }
 
 func (s *Service) current(r *slot) bool {

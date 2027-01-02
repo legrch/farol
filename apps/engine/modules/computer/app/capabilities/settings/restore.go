@@ -88,9 +88,8 @@ func (s *Capability) later() {
 // write was to take away. Only a publication needs the authority, so this is
 // judged without it: a change of the owner waits for the turn and is not refused.
 func (s *Capability) heldOver(saved *document.Object) bool {
-	s.turn.Lock()
-	defer s.turn.Unlock()
-	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.again() {
+	defer s.enter(context.Background())()
+	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.reloadDocument() {
 		return false
 	}
 	s.settleMark()
@@ -140,13 +139,12 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		return s.refused(codeAuthority)
 	}
 	defer release()
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	// Another publication may have been made while the turn was waited for.
 	if !s.owes() {
 		return s.done()
 	}
-	if !s.again() {
+	if !s.reloadDocument() {
 		return s.refused(codeReadFailed)
 	}
 	defer s.judge()

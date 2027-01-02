@@ -43,6 +43,8 @@ type Service struct {
 	failed    claude.Runtime
 	expired   bool
 	idle      chan struct{}
+	// The page can leave at the deadline. Shutdown waits for the worker.
+	finished chan struct{}
 }
 
 // The gate protects retirement and the handoff of admission before publication.
@@ -59,6 +61,7 @@ type slot struct {
 	launch    claude.Launch
 	stop      connector.StartRevision
 	begun     bool
+	gone      bool
 	withdrawn bool
 }
 
@@ -86,7 +89,7 @@ func (s *Service) show(next claude.State) {
 // request runs under the gate. There is only one worker, even after the
 // deadline releases callers waiting for evidence.
 func (s *Service) request(ctx context.Context, wanted claude.Runtime) <-chan struct{} {
-	if s.failure != "" && s.failed.Same(wanted) {
+	if s.failure != "" && !wanted.SupersedesFailure(s.failed) {
 		return s.worker(ctx)
 	}
 	s.failure = ""
@@ -101,6 +104,7 @@ func (s *Service) request(ctx context.Context, wanted claude.Runtime) <-chan str
 func (s *Service) worker(ctx context.Context) <-chan struct{} {
 	if s.idle == nil {
 		s.idle = make(chan struct{})
+		s.finished = make(chan struct{})
 		go s.drive(context.WithoutCancel(ctx))
 	}
 	return s.idle
@@ -112,6 +116,8 @@ func (s *Service) finish() {
 	}
 	s.expired = false
 	s.idle = nil
+	close(s.finished)
+	s.finished = nil
 }
 
 func (s *Service) wait(ctx context.Context, idle <-chan struct{}) error {
@@ -171,6 +177,9 @@ func (s *Service) drive(ctx context.Context) {
 			s.show(claude.State{Phase: claude.Starting})
 			s.mu.Unlock()
 			code := s.start(ctx, current)
+			if code != "" {
+				s.verify(ctx, current)
+			}
 			s.mu.Lock()
 			if current.retiring == nil && code == "" {
 				s.show(claude.State{

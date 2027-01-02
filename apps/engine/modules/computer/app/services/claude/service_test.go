@@ -43,6 +43,7 @@ type fixture struct {
 	writes    int
 	begins    int
 	confirms  int
+	waits     int
 	drains    int
 	admitted  int
 }
@@ -220,6 +221,7 @@ func (f *fixture) Close(_ context.Context, order capabilityport.CloseOrder) (con
 }
 
 func (f *fixture) WaitForStop(context.Context) error {
+	f.waits++
 	return nil
 }
 
@@ -235,6 +237,10 @@ func (f *fixture) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	if d == 30*time.Second {
 		f.proofWait = d
 		return f.proof, func() bool { return true }
+	}
+	if d == shutdownLimit {
+		timer := time.NewTimer(d)
+		return timer.C, timer.Stop
 	}
 	if d != 5*time.Second {
 		panic("wrong stop wait")
@@ -269,9 +275,13 @@ func TestDisabledAtStartup(t *testing.T) {
 
 // published has confirmed every generation.
 type published struct {
-	err error
+	signal  chan struct{}
+	receipt identity.Publication
+	err     error
 }
 
 func (p published) Acknowledged(context.Context, uint64) (identity.Publication, error) {
-	return identity.Publication{}, p.err
+	return p.receipt, p.err
 }
+
+func (p published) Changed() <-chan struct{} { return p.signal }

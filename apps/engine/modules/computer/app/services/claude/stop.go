@@ -5,6 +5,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -21,15 +22,35 @@ func (s *Service) Stop(ctx context.Context, _ StopCommand) error {
 		close(s.ending)
 	}
 	joined := s.following
-	idle := s.request(ctx, claude.Runtime{})
+	s.request(ctx, claude.Runtime{})
+	finished := s.finished
 	s.mu.Unlock()
-	if joined != nil {
-		if err := s.wait(ctx, joined); err != nil {
-			return err
+
+	timeout, stop := s.deps.Timers.Timer(shutdownLimit)
+	defer stop()
+	for joined != nil || finished != nil {
+		select {
+		case <-joined:
+			joined = nil
+		case <-finished:
+			finished = nil
+		case <-timeout:
+			return domain.ErrConnectorStopUnconfirmed
+		case <-ctx.Done():
+			return domain.ErrConnectorStopUnconfirmed
 		}
 	}
-	return s.wait(ctx, idle)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active != nil || s.finished != nil {
+		return domain.ErrConnectorStopUnconfirmed
+	}
+	return nil
 }
+
+// Shutdown allows five seconds for members to leave and six for the
+// bridge to close, with one second for the handoff.
+const shutdownLimit = 12 * time.Second
 
 func (s *Service) retire(r *slot) {
 	if r.retiring != nil {
@@ -87,10 +108,12 @@ func (s *Service) collect(ctx context.Context, r *slot) bool {
 	}
 
 	// Retire endpoint files only with proof that no local reader remains.
-	gone := r.lifecycle && r.begun && d.Lifecycle.WaitForStop(ctx) == nil
+	if r.lifecycle && r.begun && !r.gone {
+		r.gone = d.Lifecycle.WaitForStop(ctx) == nil
+	}
 	if r.opened {
 		_, err := d.Session.Close(ctx, capabilityport.CloseOrder{
-			ClientGone: gone && !r.published,
+			ClientGone: r.gone && !r.published,
 			Ended:      connector.EndedByOwner,
 		})
 		r.opened = err != nil
@@ -99,7 +122,7 @@ func (s *Service) collect(ctx context.Context, r *slot) bool {
 		r.withdrawn = <-r.drain == nil
 		r.drain = nil
 	}
-	if gone && !r.opened && d.Lifecycle.ConfirmStop(ctx, r.stop) == nil {
+	if r.lifecycle && r.gone && !r.opened && d.Lifecycle.ConfirmStop(ctx, r.stop) == nil {
 		r.lifecycle = false
 	}
 	return !r.published && !r.opened && !r.lifecycle && r.withdrawn

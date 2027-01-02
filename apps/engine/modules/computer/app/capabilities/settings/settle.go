@@ -17,8 +17,7 @@ func (s *Capability) Settle(ctx context.Context) connector.Recorded {
 // nothing here can see it. A saved runtime that is not unknown is done with
 // nothing written.
 func (s *Capability) settleTurn(ctx context.Context) Outcome {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if !s.readable() {
 		return s.refused(codeReadFailed)
 	}

@@ -19,9 +19,7 @@ func (r *Capability) Begin(ctx context.Context, cmd capabilityport.CommandAttemp
 	operation := cmd.OperationID
 	attempt := newAttempt(cmd.Owner, cmd.Generation, cmd.Participant, cmd.Excerpt)
 	attempt.full = cmd.Full
-	if cmd.Full {
-		attempt.shown = cmd.Shown
-	}
+	attempt.shown = cmd.Shown
 	attempt.endStart = cmd.End
 	client := attempt.Client()
 	decision, err := c.d.Ledger.Admit(ctx, repoport.LedgerAdmission[*Attempt]{

@@ -7,8 +7,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 type Props = ComponentProps<typeof ClaudeFolders>;
 const folders: Props["folders"] = [
-  { workspaceId: "a", name: "Books", access: "read" },
-  { workspaceId: "b", name: "Projects", access: "write" },
+  { workspaceId: "a", name: "Books", root: "/Books", access: "read" },
+  { workspaceId: "b", name: "Projects", root: "/Projects", access: "write" },
 ];
 const selected: Props["selected"] = [
   { workspaceId: "a", access: "read" },
@@ -99,4 +99,23 @@ it("returns focus to Choose folders… if Farol removes the focused folder", () 
   render(selected, folders.slice(1));
   expect(document.activeElement).toBe(summary);
   expect(host.textContent).not.toContain("Books");
+});
+
+it("uses the same full label for both controls even when a namesake is unselected", () => {
+  const { render } = mount();
+  render(selected.slice(0, 1), [
+    { ...folders[0]!, root: "/Users/Sam/Books" },
+    { ...folders[1]!, name: "Books", root: "/Volumes/Backup/Books" },
+  ]);
+  expect(
+    [...host.querySelectorAll("input")].map(
+      (box) => box.labels?.[0]?.textContent,
+    ),
+  ).toEqual(["Books — /Users/Sam", "Books — /Volumes/Backup"]);
+  expect(host.querySelector("select")?.getAttribute("aria-label")).toBe(
+    "Books — /Users/Sam",
+  );
+  expect(host.querySelector("label span")?.textContent).toBe(
+    "Books — /Users/Sam",
+  );
 });

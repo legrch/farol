@@ -29,11 +29,12 @@ const localFolder = "11111111-1111-4111-8111-111111111111"
 // both participants, access Store, mutation journal and command ledger are real.
 // The endpoint and child are doubles. No shell or native sandbox runs.
 type localChoice struct {
-	grant claude.Grant
+	grant       claude.Grant
+	invalidated bool
 }
 
 func (c *localChoice) Project(raw authority.Approval) *authority.Approval {
-	approval, ok := claude.Approve(c.grant, raw, map[string]bool{localFolder: true})
+	approval, ok := claude.Approve(c.grant, raw, map[string]bool{localFolder: !c.invalidated})
 	if !ok {
 		return nil
 	}
@@ -296,5 +297,21 @@ func TestClaudeSlotConcurrentClose(t *testing.T) {
 	}
 	if total, revoked := pair.participants(t); total != 2 || revoked != 2 {
 		t.Fatal(total, revoked)
+	}
+}
+
+func TestClaudeShellAdmissionLosesFolderProof(t *testing.T) {
+	pair := openPair(t, authority.ReadAccess, authority.WorkspaceCommands)
+	local := connectorSlotHandle(t, pair.local).Attachment().Route
+	if _, err := local.Admit(t.Context(), authority.Shell); err != nil {
+		t.Fatal(err)
+	}
+	pair.choice.invalidated = true
+	if _, err := local.Admit(t.Context(), authority.Shell); err == nil {
+		t.Fatal("a restricted command reused withdrawn evidence")
+	}
+	primary := connectorSlotHandle(t, pair.primary).Attachment().Route
+	if _, err := primary.Admit(t.Context(), authority.Shell); err != nil {
+		t.Fatal("owner shell changed", err)
 	}
 }

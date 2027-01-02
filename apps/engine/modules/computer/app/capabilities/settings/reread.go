@@ -17,23 +17,12 @@ func (s *Capability) Reread(ctx context.Context) *document.Object {
 // readFile is the document as the file holds it now, read anew, nil where the file
 // could not be read. It settles what a write of unknown outcome left in the file,
 // and writes and publishes nothing.
-func (s *Capability) readFile(context.Context) *document.Object {
-	s.turn.Lock()
-	defer s.turn.Unlock()
-	if s.lost() || !s.again() {
+func (s *Capability) readFile(ctx context.Context) *document.Object {
+	defer s.enter(context.WithoutCancel(ctx))()
+	if s.lost() || !s.reloadDocument() {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.shown().Document
-}
-
-// again also settles an unread save on the next ordinary turn. The owner
-// adopts the file before publishing its choices under the Store gate.
-func (s *Capability) again() bool {
-	if !s.reloadDocument() {
-		return false
-	}
-	s.refreshClaude(context.Background())
-	return true
 }

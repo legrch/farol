@@ -226,3 +226,18 @@ export function folderDisplayName(workspace: ApprovedProductWorkspace): string {
   // The full path is displayed below. Every active grant remains visible.
   return workspace.root.split("/").filter(Boolean).at(-1) ?? workspace.root;
 }
+
+export function folderLabels(
+  folders: readonly Pick<Folder, "name" | "root">[],
+): string[] {
+  const counts = new Map<string, number>();
+  for (const { name } of folders) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return folders.map(({ name, root }) => {
+    if (counts.get(name) === 1) return name;
+    const path = root.replace(/\/+$/u, "");
+    const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+    return `${name} — ${parent}`;
+  });
+}

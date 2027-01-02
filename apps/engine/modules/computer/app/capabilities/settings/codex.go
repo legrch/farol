@@ -175,13 +175,12 @@ func (s *Capability) missing(ctx context.Context) string {
 func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
 	shown := s.Snapshot(ctx)
 	if shown.Unread {
-		select {
-		case s.turn <- struct{}{}:
-		case <-ctx.Done():
+		leave := s.enter(ctx)
+		if leave == nil {
 			return nil, false
 		}
 		read := s.readable()
-		s.turn.Unlock()
+		leave()
 		if !read {
 			return nil, false
 		}

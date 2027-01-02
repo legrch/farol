@@ -11,7 +11,7 @@ const choice: ClaudeProps["choice"] = {
   commands: "none",
 };
 const folders: ClaudeProps["folders"] = [
-  { workspaceId: "private-id", name: "Notes", access: "write" },
+  { workspaceId: "private-id", name: "Notes", root: "/Notes", access: "write" },
 ];
 const selected = [{ workspaceId: "private-id", access: "read" }] as const;
 const host = document.createElement("div");
@@ -29,6 +29,8 @@ function mount(overrides: Partial<ClaudeProps> = {}) {
     folders,
     state: "off",
     saving: false,
+    canTurnOff: true,
+    environment: "preview",
     workspaceAvailable: false,
     onChange: vi.fn(),
     onAddFolder: vi.fn(),
@@ -76,7 +78,7 @@ it("requires a folder to enable access and names who else can use it", () => {
   expect(host.textContent).toContain(
     "Workspace commands aren’t available for this folder.",
   );
-  expect(host.querySelector("select")).toBeNull();
+  expect(host.querySelector('select[aria-label="Commands"]')).toBeTruthy();
   expect(host.textContent).not.toMatch(
     /coding tasks|verification|private-id/iu,
   );
@@ -108,7 +110,9 @@ it("prepares workspace commands while off and keeps keyboard order at narrow wid
   host.style.width = "280px";
   const { props } = mount({
     choice: { ...choice, folders: selected },
-    folders: [{ workspaceId: "private-id", name, access: "write" }],
+    folders: [
+      { workspaceId: "private-id", name, root: `/${name}`, access: "write" },
+    ],
     workspaceAvailable: true,
   });
   const chooser = host.querySelector("summary")!;
@@ -194,4 +198,38 @@ it("confirms copying only after the action succeeds", async () => {
   await act(async () => pending.resolve());
   expect(host.textContent).toContain("Setup command copied.");
   expect(props.onChange).not.toHaveBeenCalled();
+});
+
+it.each(["dev", "owner-preview"] as const)(
+  "explains where to find the setup command in %s",
+  (environment) => {
+    mount({ environment });
+    expect(host.querySelector(".setting-row > button")).toBeNull();
+    expect(
+      [...host.querySelectorAll("p.description")].map(
+        (line) => line.textContent,
+      ),
+    ).toContain("The setup command is available in the installed Farol.");
+  },
+);
+
+it("keeps a saved Workspace visible and lets the owner turn commands off without proof", () => {
+  const { props } = mount({
+    choice: { ...choice, folders: selected, commands: "workspace" },
+  });
+  const commands = host.querySelector<HTMLSelectElement>(
+    'select[aria-label="Commands"]',
+  )!;
+  expect(commands).toBeTruthy();
+  expect(commands.value).toBe("workspace");
+  expect(commands.options[1]?.disabled).toBe(true);
+  expect(commands.options[0]?.disabled).toBe(false);
+  act(() => {
+    commands.value = "none";
+    commands.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(props.onChange).toHaveBeenCalledExactlyOnceWith({
+    ...choice,
+    folders: selected,
+  });
 });

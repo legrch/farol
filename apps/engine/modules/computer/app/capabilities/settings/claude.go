@@ -106,7 +106,7 @@ var retiredClaude = &Choices{}
 // A lost writer or retiring runtime must refuse new reads immediately, even
 // while an earlier callback holds the Store. No writer can replace this marker.
 func (s *Capability) retireClaude() {
-	if value := s.deps.Claude.value; value != nil {
+	if value := s.deps.Claude.value; value != nil && value.Load() != retiredClaude {
 		value.Store(retiredClaude)
 		s.signalClaude()
 	}
@@ -161,14 +161,28 @@ func (s *Capability) refreshClaude(ctx context.Context) {
 
 // pauseClaude waits out every reader of the old approval before withdrawal
 // or save. The caller holds the turn through readback and adoption.
-func (s *Capability) pauseClaude(ctx context.Context, candidate *document.Object) bool {
+func (s *Capability) pauseClaude(ctx context.Context, candidate *document.Object) {
 	local := s.deps.Claude
 	if !s.claudeReady || local.value == nil || local.store == nil {
-		return false
+		return
 	}
 	current := local.value.Load()
 	if current == retiredClaude || current.same(s.choices(candidate)) {
-		return false
+		return
 	}
-	return s.replaceClaude(ctx, nil)
+	s.replaceClaude(ctx, nil)
+}
+
+// A cancelled reader can give up its place. An admitted writer keeps the
+// turn through adoption so the next reader sees the final projection.
+func (s *Capability) enter(ctx context.Context) (leave func()) {
+	select {
+	case s.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil
+	}
+	return func() {
+		s.refreshClaude(ctx)
+		s.turn.Unlock()
+	}
 }

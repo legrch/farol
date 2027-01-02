@@ -19,6 +19,22 @@ const guide = {
 } as const;
 
 it.each<[ProductConfigurationCommand, boolean]>([
+  [
+    {
+      kind: "claude",
+      revision: 1,
+      choice: { enabled: false, folders: [], commands: "none" },
+    },
+    true,
+  ],
+  [
+    {
+      kind: "claude",
+      revision: 1,
+      choice: { enabled: true, folders: [], commands: "none" },
+    },
+    false,
+  ],
   [{ kind: "computer.remove-workspace", workspaceId }, true],
   [{ kind: "computer.update-commands", commands: "none" }, true],
   [{ ...guide, access: "read" }, true],

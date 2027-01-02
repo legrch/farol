@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -75,6 +76,36 @@ func TestFollowNeverReplaysFailedLaunch(t *testing.T) {
 		}
 		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil {
 			t.Fatal(err)
+		}
+	})
+}
+
+func TestFollowPublicationWithdrawal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		p := &published{signal: make(chan struct{})}
+		f.service.deps.Publication = p
+		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+			t.Fatal(err)
+		}
+		defer f.service.Stop(t.Context(), StopCommand{})
+		synctest.Wait()
+		notify := func() {
+			previous := p.signal
+			p.signal = make(chan struct{})
+			close(previous)
+			synctest.Wait()
+		}
+		p.err = context.Canceled
+		notify()
+		if f.pointer != nil || f.state().Phase != claude.Off || f.drains != 1 {
+			t.Error("withdrawal left a live session", f.state())
+		}
+		p.err = nil
+		p.receipt.Fence = "2"
+		notify()
+		if f.opens != 2 || f.state().Phase != claude.Ready {
+			t.Fatal(f.state(), f.opens)
 		}
 	})
 }

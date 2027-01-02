@@ -44,8 +44,7 @@ func (s *Capability) Publish(ctx context.Context, left Left) *Published {
 		}
 		defer release()
 	}
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if !s.readable() {
 		return &Published{Outcome: s.refused(codeReadFailed)}
 	}

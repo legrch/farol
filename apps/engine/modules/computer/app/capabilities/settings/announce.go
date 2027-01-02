@@ -13,8 +13,7 @@ import (
 // Retract: refused says that the answer to the change is a refusal.
 func (s *Capability) Announce(ctx context.Context, change request.Change) (unmade func(refused bool) (code string)) {
 	decided := change.Decided()
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	switch {
 	case !byOwner(ctx) || decided == nil:
 	case change.Generation != nil && (!s.readable() || !change.Pinned(s.current())):

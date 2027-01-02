@@ -7,6 +7,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -56,7 +57,11 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	in := request.Input()
 	audit := c.filter(ctx, in.Command)
+	local := on.slot.Host().Client == identity.ClaudeLocal
 	var shown string
+	if local {
+		shown = audit.Line()
+	}
 	if cmd.Full {
 		// Only the owner sees the projected line. Full audit carries no command.
 		shown, audit = audit.Line(), output.CommandExcerpt{}
@@ -106,12 +111,12 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	identity := c.d.Identity()
+	owner := c.d.Identity()
 	selected := process.ConnectorScope{
 		ConnectionID:       on.slot.ConnectionID(),
 		Host:               on.slot.Host(),
-		OwnerID:            identity.OwnerID,
-		ComputerID:         identity.ComputerID,
+		OwnerID:            owner.OwnerID,
+		ComputerID:         owner.ComputerID,
 		CallID:             cmd.CallID,
 		ComputerGeneration: generation,
 		Generation:         callGeneration,
@@ -158,7 +163,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		Workspace: workspace,
 		KeepOpen:  in.KeepStdinOpen,
 	}
-	if full {
+	if full || local {
 		run.Folder = prepared.Seal().Cwd
 	}
 	handle, err := started.Run(ctx, run)

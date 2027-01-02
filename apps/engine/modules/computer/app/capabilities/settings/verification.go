@@ -136,7 +136,6 @@ func (s *Capability) publishing(ctx context.Context, publisher peerport.Document
 	})
 	if err == nil && acknowledged {
 		s.carried(controls)
-		s.signalClaude()
 	}
 	return err
 }
@@ -151,7 +150,6 @@ func (s *Capability) amending(ctx context.Context) error {
 	})
 	if err == nil && amended {
 		s.carried(controls)
-		s.signalClaude()
 	}
 	return err
 }

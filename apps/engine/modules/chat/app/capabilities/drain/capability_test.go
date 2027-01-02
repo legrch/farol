@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +145,33 @@ func TestAStepThatWasNotGivenFails(t *testing.T) {
 	}
 	if err := c.Close(); !errors.Is(err, errUnnamed) || told != err {
 		t.Fatal("close", err, told)
+	}
+}
+
+func TestLocalStopFailurePreventsCleanRetirement(t *testing.T) {
+	unconfirmed := errors.New("local connector stop unconfirmed")
+	for _, action := range []string{"close", "retire"} {
+		t.Run(action, func(t *testing.T) {
+			o := failing("connection.close")
+			deps := o.dependencies()
+			deps.Local.Stop = func(context.Context) error { return unconfirmed }
+			c := New(deps)
+			var err error
+			if action == "close" {
+				err = c.Close()
+				if len(o.told) != 1 || o.told[0] != err {
+					t.Fatal("stop report", o.told)
+				}
+			} else {
+				var receipt repoport.CleanRetirement
+				receipt, err = c.Retire(t.Context())
+				if receipt != nil {
+					t.Fatal("retirement received a clean receipt")
+				}
+			}
+			if !errors.Is(err, unconfirmed) || !strings.Contains(err.Error(), "connection.close") {
+				t.Fatal(err)
+			}
+		})
 	}
 }

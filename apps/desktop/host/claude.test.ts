@@ -25,7 +25,7 @@ it.each([
   expect(() => claudeSetupCommand(path)).toThrow();
 });
 
-it("refuses development and copies the packaged backend only", () => {
+it("copies the setup command only in the installed app", () => {
   const writes: string[] = [];
   const clipboard = {
     writeText(value: string) {
@@ -33,6 +33,7 @@ it("refuses development and copies the packaged backend only", () => {
     },
   };
   expect(copyClaudeSetup("dev", "/build", clipboard)).toBe(false);
+  expect(copyClaudeSetup("owner-preview", "/App", clipboard)).toBe(false);
   expect(writes).toEqual([]);
   expect(copyClaudeSetup("preview", "/App", clipboard)).toBe(true);
   expect(writes).toEqual([claudeSetupCommand("/App/farol-backend")]);

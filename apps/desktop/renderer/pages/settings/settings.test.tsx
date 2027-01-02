@@ -6,6 +6,8 @@ import {
   workspaceId,
   change,
 } from "../../../../../tests/renderer/setup-fixture";
+import { deferred } from "../../../../../tests/renderer/fixture";
+import { guideFolder } from "../../computer/folder/update";
 
 describe("Settings", () => {
   it("shows General, Claude, Appearance and Keyboard shortcuts in the shell", async () => {
@@ -163,7 +165,7 @@ it.each([
   expect(toggle.checked).toBe(false);
 });
 
-it("offers workspace commands only with the selected folder's check and leaves a new folder unselected", async () => {
+it("disables Workspace when the selected folder loses its check and leaves a new folder unselected", async () => {
   const value = readySettings();
   value.connectors.claude = {
     generation: 1,
@@ -173,7 +175,10 @@ it("offers workspace commands only with the selected folder's check and leaves a
   };
   const h = await mount({ page: "claude", value });
   const commands = () => h.host.querySelector('select[aria-label="Commands"]');
-  expect(commands()).toBeTruthy();
+  expect(
+    commands()?.querySelector<HTMLOptionElement>('option[value="workspace"]')
+      ?.disabled,
+  ).toBe(false);
   const later = structuredClone(value);
   later.revision++;
   const first = later.computer.workspaces[0]!;
@@ -185,7 +190,10 @@ it("offers workspace commands only with the selected folder's check and leaves a
     root: "/approved/second",
   });
   await h.publish(later);
-  expect(commands()).toBeNull();
+  expect(
+    commands()?.querySelector<HTMLOptionElement>('option[value="workspace"]')
+      ?.disabled,
+  ).toBe(true);
   const choices = h.host.querySelectorAll<HTMLInputElement>("details input");
   expect([...choices].map((item) => item.checked)).toEqual([true, false]);
   expect(h.f.api.configure).not.toHaveBeenCalled();
@@ -228,3 +236,93 @@ it("keeps a lost Claude write at one send across a remount", async () => {
     h.host.querySelector<HTMLInputElement>('[role="switch"]')!.disabled,
   ).toBe(true);
 });
+
+function claudeSettings(enabled: boolean) {
+  const value = readySettings();
+  value.connectors.claude = {
+    generation: 1,
+    enabled,
+    folders: [{ workspaceId, access: "read" }],
+    commands: "none",
+  };
+  return value;
+}
+
+it.each([true, false])(
+  "admits only turning off during a folder check when enabled is %s",
+  async (enabled) => {
+    const value = claudeSettings(enabled);
+    const h = await mount({ page: "claude", value });
+    const held = deferred<unknown>();
+    h.reply((command) =>
+      command.kind === "computer.guide-folder"
+        ? held.promise
+        : {
+            ok: false,
+            error: "AUTHORITY_CHANGE_IN_PROGRESS",
+            snapshot: h.configuration(),
+          },
+    );
+    const check = guideFolder(h.c.getSnapshot(), workspaceId)!;
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending = h.c.configure(
+        check,
+        `settings:computer.guide-folder:${workspaceId}`,
+      );
+    });
+    const toggle = h.host.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(toggle.disabled).toBe(!enabled);
+    await act(async () => toggle.click());
+    expect(h.f.api.configure).toHaveBeenCalledTimes(enabled ? 2 : 1);
+    if (enabled) {
+      expect(h.f.api.configure).toHaveBeenLastCalledWith({
+        kind: "claude",
+        revision: value.revision,
+        choice: {
+          enabled: false,
+          folders: [{ workspaceId, access: "read" }],
+          commands: "none",
+        },
+      });
+      expect(h.host.textContent).toContain(
+        "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+      );
+      expect(toggle.checked).toBe(true);
+    }
+    await act(async () => {
+      held.resolve({ ok: true, snapshot: h.configuration() });
+      await pending;
+    });
+    expect(h.f.api.configure).toHaveBeenCalledTimes(enabled ? 2 : 1);
+  },
+);
+
+it.each([true, false])(
+  "holds both directions during Claude's own send and only on after a lost reply when enabled is %s",
+  async (enabled) => {
+    const value = claudeSettings(enabled);
+    const h = await mount({ page: "claude", value });
+    const held = deferred<unknown>();
+    const send = vi.mocked(h.f.api.configure);
+    send.mockImplementationOnce(() => held.promise);
+    const toggle = h.host.querySelector<HTMLInputElement>('[role="switch"]')!;
+    await act(async () => toggle.click());
+    expect(toggle.disabled).toBe(true);
+    await act(async () => toggle.click());
+    expect(send).toHaveBeenCalledOnce();
+    await act(async () => {
+      held.reject(new Error("lost"));
+    });
+    expect(toggle.disabled).toBe(!enabled);
+    await act(async () => toggle.click());
+    expect(send).toHaveBeenCalledTimes(enabled ? 2 : 1);
+    if (enabled)
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: "claude",
+          choice: expect.objectContaining({ enabled: false }),
+        }),
+      );
+  },
+);

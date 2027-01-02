@@ -9,8 +9,9 @@ The connection is a private socket of the signed-in Mac user. Any program that
 runs as that user can use it, and the page says so. Farol never starts for
 Claude: while it is closed, every tool answers that Farol is unavailable.
 
-The page copies one command that adds Farol to Claude Code. Claude Desktop uses
-the same program. Both have one identity, `claude-local`, and one set of rights.
+Only the installed Farol offers the setup command that adds Farol to Claude Code.
+Claude Desktop uses the same program. Both have one identity, `claude-local`, and
+one set of rights.
 
 ## What it may do
 
@@ -28,15 +29,20 @@ rights, so a tool called by name is refused like one that is not listed.
 
 ## Life of the connection
 
-The service `claude` follows the saved choice. A change of rights ends the
-session with its commands before the next one opens. The order of an end is:
-refuse new commands, withdraw the published launch, close the session, wait for
-the commands.
+A session belongs to one saved Claude choice and one publication of the
+owner’s approval. A new choice, a change of rights or a withdrawal ends the
+session and its commands before another opens. Renewing the expiry keeps
+the session.
 
-- A start that failed is not tried again until the choice changes.
-- An end that is not confirmed in 5 seconds is shown as such and collected every
-  30 seconds. Nothing opens meanwhile, and no command is repeated.
-- Farol's quit and update end Claude's session before the connection to ChatGPT.
+If a start fails, Farol shows the failure until the choice or the approved
+rights change. A pause during a save and a new publication of the same rights
+keep the failure.
 
-The owner sees Claude's commands in Activity beside those of ChatGPT and can stop
-each of them, also after access was turned off.
+At shutdown Farol refuses new commands, withdraws the launch, closes the
+session and waits for the commands. After five seconds the page shows any
+missing confirmation. Farol checks again every 30 seconds while it runs.
+Quit and update wait up to 12 seconds for Claude to stop. If proof is still
+missing, Farol reports an unconfirmed stop.
+
+Activity shows each Claude command’s filtered text and working folder. The
+owner can stop a command there even after turning access off.

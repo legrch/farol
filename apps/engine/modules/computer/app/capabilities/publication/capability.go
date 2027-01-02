@@ -117,6 +117,7 @@ type Capability struct {
 	publicationUnknown func() error
 	native             func() bool
 
+	changed    chan struct{}
 	activation publication.Fence // guarded by fence
 	// Guarded by state. The admission bar mirrors Withdrawing for claims,
 	// which must never take the fence gate.
@@ -180,6 +181,7 @@ func (s *Capability) withdraw() (uint64, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
 	revision, ok := s.activation.Withdraw()
+	s.notify()
 	if !ok {
 		return 0, s.unavailable()
 	}
@@ -189,9 +191,12 @@ func (s *Capability) withdraw() (uint64, error) {
 // poison withdraws the fence before it marks the root unknown.
 func (s *Capability) poison() {
 	_, _ = s.withdraw()
+	s.fence.Lock()
+	defer s.fence.Unlock()
 	s.state.Lock()
 	s.unknown = true
 	s.state.Unlock()
+	s.notify()
 }
 
 // snapshot copies the record and the uncertainty under R.
@@ -210,6 +215,7 @@ func (s *Capability) snapshot() (*publication.Known, bool) {
 func (s *Capability) commit(fence uint64, activate bool, install func()) error {
 	s.fence.Lock()
 	defer s.fence.Unlock()
+	defer s.notify()
 	if !s.activation.Inactive(fence) {
 		s.state.Lock()
 		s.unknown = true

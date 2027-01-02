@@ -15,8 +15,7 @@ func (s *Capability) Clear(ctx context.Context, operationID string) connector.Re
 // clearEdit acknowledges an undelivered edit of the historical journal: it drops the
 // pending record of exactly that operation.
 func (s *Capability) clearEdit(ctx context.Context, operationID string) Outcome {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if s.lost() {
 		return s.missed(ctx, settings.ClearEdit, s.refused(codeUnavailable))
 	}

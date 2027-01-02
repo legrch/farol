@@ -10,8 +10,7 @@ import (
 // approval. It is done once the approval is known to be withdrawn.
 func (s *Capability) Cut(ctx context.Context) Outcome {
 	s.lose()
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if err := s.fence(ctx); err != nil {
 		return s.unknown(codeWriteFailed)
 	}

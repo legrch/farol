@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ComponentProps } from "react";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { ClaudeFolders } from "./claudefolders";
 
 const states = {
@@ -25,6 +26,8 @@ export type ClaudeProps = {
   folders: FolderProps["folders"];
   state: keyof typeof states;
   saving: boolean;
+  canTurnOff: boolean;
+  environment: WindowSnapshot["environment"];
   workspaceAvailable: boolean;
   onChange: (choice: Choice) => void;
   onAddFolder: () => void;
@@ -36,6 +39,8 @@ export function ClaudePage({
   folders,
   state,
   saving,
+  canTurnOff,
+  environment,
   workspaceAvailable,
   onChange,
   onAddFolder,
@@ -70,7 +75,7 @@ export function ClaudePage({
               role="switch"
               aria-describedby={warning}
               checked={choice.enabled}
-              disabled={!choice.enabled && (saving || !hasFolder)}
+              disabled={choice.enabled ? !canTurnOff : saving || !hasFolder}
               onChange={(event) =>
                 onChange({ ...choice, enabled: event.currentTarget.checked })
               }
@@ -95,24 +100,25 @@ export function ClaudePage({
         />
         <div className="setting-row">
           <span>Commands</span>
-          {workspaceAvailable ? (
-            <select
-              aria-label="Commands"
-              value={choice.commands}
-              onChange={(event) =>
-                onChange({
-                  ...choice,
-                  commands:
-                    event.currentTarget.value === "workspace"
-                      ? "workspace"
-                      : "none",
-                })
-              }
-            >
-              <option value="none">Off</option>
-              <option value="workspace">Workspace</option>
-            </select>
-          ) : (
+          <select
+            aria-label="Commands"
+            value={choice.commands}
+            onChange={(event) =>
+              onChange({
+                ...choice,
+                commands:
+                  event.currentTarget.value === "workspace"
+                    ? "workspace"
+                    : "none",
+              })
+            }
+          >
+            <option value="none">Off</option>
+            <option value="workspace" disabled={!workspaceAvailable}>
+              Workspace
+            </option>
+          </select>
+          {!workspaceAvailable && (
             <p className="description">
               Workspace commands aren’t available for this folder.
             </p>
@@ -120,12 +126,20 @@ export function ClaudePage({
         </div>
       </fieldset>
       <div className="setting-row">
-        <button type="button" onClick={() => void copy()}>
-          Copy setup command
-        </button>
-        <span role="status" className="description">
-          {message}
-        </span>
+        {environment === "preview" ? (
+          <>
+            <button type="button" onClick={() => void copy()}>
+              Copy setup command
+            </button>
+            <span role="status" className="description">
+              {message}
+            </span>
+          </>
+        ) : (
+          <p className="description">
+            The setup command is available in the installed Farol.
+          </p>
+        )}
       </div>
     </div>
   );

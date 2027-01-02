@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { folderLabels } from "../../computer/folder/model";
 
 type Selection = {
   workspaceId: string;
@@ -7,6 +8,7 @@ type Selection = {
 
 type Folder = Selection & {
   name: string;
+  root: string;
 };
 
 type FolderProps = {
@@ -32,7 +34,12 @@ export function ClaudeFolders({
   const chosen = new Map(
     selected.map((item) => [item.workspaceId, item.access]),
   );
-  const visible = folders.filter((folder) => chosen.has(folder.workspaceId));
+  const labels = folderLabels(folders);
+  const labeled = folders.map((folder, index) => ({
+    ...folder,
+    label: labels[index]!,
+  }));
+  const visible = labeled.filter((folder) => chosen.has(folder.workspaceId));
 
   function toggle(workspaceId: string, checked: boolean) {
     if (!checked) {
@@ -62,9 +69,9 @@ export function ClaudeFolders({
       >
         {visible.map((folder) => (
           <label className="setting-row" key={folder.workspaceId}>
-            <span>{folder.name}</span>
+            <span>{folder.label}</span>
             <select
-              aria-label={folder.name}
+              aria-label={folder.label}
               value={
                 folder.access === "read"
                   ? "read"
@@ -93,7 +100,7 @@ export function ClaudeFolders({
           <summary ref={chooser} className="text-button">
             Choose folders…
           </summary>
-          {folders.map((folder) => (
+          {labeled.map((folder) => (
             <label key={folder.workspaceId} className="control-row">
               <input
                 type="checkbox"
@@ -102,7 +109,7 @@ export function ClaudeFolders({
                   toggle(folder.workspaceId, event.currentTarget.checked)
                 }
               />
-              {folder.name}
+              {folder.label}
             </label>
           ))}
           <button type="button" className="subtle" onClick={onAddFolder}>

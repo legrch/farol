@@ -5,7 +5,7 @@ export function copyClaudeSetup(
   directory: string,
   clipboard: { writeText(text: string): void },
 ): boolean {
-  if (environment === "dev") return false;
+  if (environment !== "preview") return false;
   try {
     clipboard.writeText(claudeSetupCommand(join(directory, "farol-backend")));
     return true;

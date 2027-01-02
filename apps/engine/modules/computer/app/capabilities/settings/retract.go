@@ -15,8 +15,7 @@ import (
 // what the owner took away is held by this engine alone, so that a restart of
 // Farol may give it back. It is empty where the mark holds it, or nothing does.
 func (s *Capability) Retract(ctx context.Context, unknown bool) string {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	announced := s.announced
 	if !unknown || announced == nil {
 		s.finish()

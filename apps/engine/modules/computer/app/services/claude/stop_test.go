@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -97,6 +98,48 @@ func TestNewestChoiceReplacesWaitingStart(t *testing.T) {
 		synctest.Wait()
 		if f.revisions != 2 || f.opens != 2 || f.closes != 1 || f.request.ComputerGeneration != 6 {
 			t.Fatal("opened a superseded choice", f.opens, f.request.ComputerGeneration)
+		}
+	})
+}
+
+func TestStopJoinsCollector(t *testing.T) {
+	for _, delay := range []time.Duration{7 * time.Second, 13 * time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			f := setup(t)
+			f.reconcile()
+			f.barrier = "drain"
+			result := make(chan error, 1)
+			go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+			synctest.Wait()
+			time.Sleep(5 * time.Second)
+			f.expires <- time.Now()
+			synctest.Wait()
+			time.Sleep(delay - 5*time.Second)
+			synctest.Wait()
+			early := len(result) > 0
+			close(f.release)
+			err := <-result
+			if delay < 12*time.Second && (early || err != nil) || delay > 12*time.Second && (!early || err != domain.ErrConnectorStopUnconfirmed) {
+				t.Error(delay, early, err)
+			}
+			if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 1 || f.drains != 1 {
+				t.Fatal(err, f.closes, f.drains)
+			}
+		})
+	}
+}
+
+func TestStopReportsFailedClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.reconcile()
+		f.fail = "settle"
+		if err := f.service.Stop(t.Context(), StopCommand{}); err != domain.ErrConnectorStopUnconfirmed {
+			t.Error(err)
+		}
+		f.fail = ""
+		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 2 || f.drains != 1 || f.begins != 1 || f.waits != 1 {
+			t.Fatal(err, f.closes, f.drains, f.begins, f.waits)
 		}
 	})
 }

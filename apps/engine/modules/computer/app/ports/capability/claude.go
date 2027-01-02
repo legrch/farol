@@ -26,6 +26,8 @@ type ApprovalProjection interface {
 // Acknowledged answers the publication of one Computer generation that this
 // run has confirmed, or refuses.
 type Acknowledged interface {
+	// Changed closes at the next change of receipt or availability.
+	Changed() <-chan struct{}
 	Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error)
 }
 

@@ -23,16 +23,11 @@ func TestWithdrawChoiceOnStop(t *testing.T) {
 	}
 }
 
-func TestApprovalPublicationSignalsWithoutAChoiceEdit(t *testing.T) {
+func TestPublicationWithoutAChoiceEditKeepsSubscription(t *testing.T) {
 	s, _ := open(t, verified(t))
 	before := s.Changed()
 	result := s.Publish(t.Context(), Left{})
-	if result.Status != Done {
-		t.Fatal(result.Status)
-	}
-	select {
-	case <-before:
-	default:
-		t.Fatal("acknowledged approval did not wake the listener")
+	if result.Status != Done || before != s.Changed() {
+		t.Fatal("publication changed the Settings subscription", result.Status)
 	}
 }

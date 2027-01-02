@@ -1,8 +1,10 @@
 package claude
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -143,6 +145,94 @@ func TestUncertainPointerKeepsOwnership(t *testing.T) {
 		f.reconcile()
 		if f.opens != 2 || f.closes != 1 || f.drains != 1 || f.pointer == nil || first.RuntimeID == f.pointer.RuntimeID {
 			t.Fatal("repeated settlement or failed to replace the launch")
+		}
+	})
+}
+
+func TestChoiceGenerationEndsSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.reconcile()
+		f.approval.ExpiresAt = f.approval.ExpiresAt.Add(time.Hour)
+		f.reconcile()
+		if f.opens != 1 || f.closes != 0 {
+			t.Fatal("expiry renewal replaced the session")
+		}
+		f.doc = f.doc.With("connectors.claude.generation", float64(4))
+		f.reconcile()
+		if f.opens != 2 || f.closes != 1 || f.drains != 1 {
+			t.Fatal(f.opens, f.closes, f.drains)
+		}
+	})
+}
+
+func TestFailureSurvivesWithheldApproval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.fail = "prepare"
+		f.signal = make(chan struct{})
+		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+			t.Fatal(err)
+		}
+		defer f.service.Stop(t.Context(), StopCommand{})
+		synctest.Wait()
+		wake := func() {
+			old := f.signal
+			f.signal = make(chan struct{})
+			close(old)
+			synctest.Wait()
+		}
+		saved := f.approval
+		f.approval.Generation = 0
+		wake()
+		if f.state().Code != claude.CodeStartFailed {
+			t.Error("pause erased the failure", f.state())
+		}
+		f.approval = saved
+		f.fail = ""
+		wake()
+		if f.opens != 1 || f.state().Code != claude.CodeStartFailed {
+			t.Error("refused change repeated a start", f.opens)
+		}
+		f.doc = f.doc.With("connectors.claude.generation", float64(3)).With("connectors.claude.enabled", false)
+		wake()
+		if f.state().Phase != claude.Off {
+			t.Error(f.state())
+		}
+		f.doc = f.doc.With("connectors.claude.generation", float64(4)).With("connectors.claude.enabled", true)
+		wake()
+		if f.opens != 2 || f.state().Phase != claude.Ready {
+			t.Fatal(f.opens, f.state())
+		}
+	})
+}
+
+func TestFailedStartRechecksPublication(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.barrier = "prepare"
+		f.fail = "prepare"
+		go f.reconcile()
+		synctest.Wait()
+		f.service.deps.Publication = published{err: context.Canceled}
+		close(f.release)
+		synctest.Wait()
+		if f.state().Phase != claude.Off || f.closes != 1 {
+			t.Fatal(f.state())
+		}
+	})
+}
+
+func TestNewReceiptWithSameChoiceReplacesSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.reconcile()
+		p := published{}
+		p.receipt.Fence = "2"
+		f.service.deps.Publication = p
+		f.reconcile()
+		if f.opens != 2 || f.closes != 1 || f.drains != 1 || f.state().Phase != claude.Ready {
+			t.Fatal(f.opens, f.closes, f.drains, f.state())
 		}
 	})
 }

@@ -38,10 +38,11 @@ func (s *Service) follow(ctx context.Context) error {
 		default:
 		}
 		changed := s.deps.Settings.Changed()
+		published := s.deps.Publication.Changed()
 		if err := s.Reconcile(ctx, ReconcileCommand{}); err != nil {
 			return err
 		}
-		for s.awaitProof(ctx, changed) {
+		for s.awaitProof(ctx, changed, published) {
 			if err := s.collectProof(ctx); err != nil {
 				return err
 			}
@@ -49,7 +50,7 @@ func (s *Service) follow(ctx context.Context) error {
 	}
 }
 
-func (s *Service) awaitProof(ctx context.Context, changed <-chan struct{}) bool {
+func (s *Service) awaitProof(ctx context.Context, changed, published <-chan struct{}) bool {
 	s.mu.Lock()
 	pending := s.active != nil && s.active.retiring != nil
 	s.mu.Unlock()
@@ -63,6 +64,7 @@ func (s *Service) awaitProof(ctx context.Context, changed <-chan struct{}) bool 
 	case <-ctx.Done():
 	case <-s.ending:
 	case <-changed:
+	case <-published:
 	case <-tick:
 		return true
 	}

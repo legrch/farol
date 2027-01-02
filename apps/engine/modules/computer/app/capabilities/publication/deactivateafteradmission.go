@@ -48,6 +48,7 @@ func (s *Capability) bar() {
 	s.state.Lock()
 	defer s.state.Unlock()
 	s.activation.Bar()
+	s.notify()
 	s.admissionBarred = true
 }
 

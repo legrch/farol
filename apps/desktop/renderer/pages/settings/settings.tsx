@@ -23,10 +23,11 @@ function Claude(props: PageProps) {
     folders: grant?.folders ?? [],
     commands: grant?.commands ?? "none",
   };
-  const folders = page.folders.map(({ workspaceId, access, name }) => ({
+  const folders = page.folders.map(({ workspaceId, access, name, root }) => ({
     workspaceId,
     access: access.value,
     name,
+    root,
   }));
   // The folder page already evaluates the proof for this build and revision.
   const workspaceAvailable =
@@ -46,6 +47,8 @@ function Claude(props: PageProps) {
           : "unavailable"
       }
       saving={port.flow.busy || !actions.allowed("claude")}
+      canTurnOff={actions.allowed("claude", undefined, true)}
+      environment={snapshot.environment}
       workspaceAvailable={workspaceAvailable}
       onChange={(next) => {
         void actions.run({

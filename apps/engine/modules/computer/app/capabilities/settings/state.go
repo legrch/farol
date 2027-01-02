@@ -95,7 +95,7 @@ func (s *Capability) invalidated(d *document.Object) *document.Object {
 // is never sent again. The caller holds the turn.
 func (s *Capability) readable() bool {
 	// A lost writer holds no document, and every caller refuses that itself.
-	return !s.unread || s.lost() || s.again()
+	return !s.unread || s.lost() || s.reloadDocument()
 }
 
 // reloadDocument reads the file as it now stands and adopts it, false where it cannot.
