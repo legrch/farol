@@ -9,16 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
-// measurement is what is held of it, read and written under mu.
-type measurement struct {
-	enabled bool
-	// served is what the last acknowledged publication carried of held.
-	held   *proof.Controls
-	served *proof.Controls
-	// owed says that something needs one also where none is published.
-	owed func() bool
-}
-
 // owe installs the journal check for an unfinished task. The first chosen
 // Codex that needs the answer asks once, even without a publication.
 func owe(s *Capability, unfinished func() bool) {
@@ -78,15 +68,11 @@ func (s *Capability) beside(controls *proof.Controls) func() (undo func()) {
 func (s *Capability) remember(next *proof.Controls) (undo func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	previous := s.measured.held
-	s.measured.held = next
+	previous := s.measured.remember(next)
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		// A later change's measurement is its own to take back.
-		if s.measured.held == next {
-			s.measured.held = previous
-		}
+		s.measured.undo(next, previous)
 	}
 }
 
@@ -105,24 +91,21 @@ func (s *Capability) recheck(saved *document.Object, found proof.Checked) bool {
 func (s *Capability) behind() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.measured.enabled && !s.measured.held.Same(s.measured.served)
+	return s.measured.behind()
 }
 
 // offered is what a publication made now carries.
 func (s *Capability) offered() *proof.Controls {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.measured.enabled {
-		return nil
-	}
-	return s.measured.held
+	return s.measured.offered()
 }
 
 // carried counts what an acknowledged publication carries.
 func (s *Capability) carried(controls *proof.Controls) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.measured.served = controls
+	s.measured.acknowledge(controls)
 }
 
 // publishing asks for the publication of saved with what is held beside it. That
