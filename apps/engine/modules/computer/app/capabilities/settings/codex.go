@@ -179,7 +179,7 @@ func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
 		if leave == nil {
 			return nil, false
 		}
-		read := s.readable()
+		read := s.readable(ctx)
 		leave()
 		if !read {
 			return nil, false

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -172,6 +173,49 @@ func TestLocalStopFailurePreventsCleanRetirement(t *testing.T) {
 			if !errors.Is(err, unconfirmed) || !strings.Contains(err.Error(), "connection.close") {
 				t.Fatal(err)
 			}
+		})
+	}
+}
+
+func TestLocalStopJoinsBeforeConnection(t *testing.T) {
+	for _, action := range []string{"close", "retire"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				o := failing()
+				deps := o.dependencies()
+				release := make(chan struct{})
+				deps.Local.Stop = func(ctx context.Context) error {
+					o.ran = append(o.ran, "local.stop")
+					select {
+					case <-release:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+				c := New(deps)
+				done := make(chan error, 1)
+				go func() {
+					if action == "close" {
+						done <- c.Close()
+						return
+					}
+					_, err := c.Retire(t.Context())
+					done <- err
+				}()
+				synctest.Wait()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				if action == "close" {
+					o.requireRan(t, "history.revoke", "lifetime.cancel", "guide.seal", "local.stop")
+				} else {
+					o.requireRan(t, "handoff.retire", "guide.seal", "local.stop")
+				}
+				close(release)
+				if err := <-done; err != nil || !slices.Contains(o.ran, "connection.close") {
+					t.Fatal(err, o.ran)
+				}
+			})
 		})
 	}
 }

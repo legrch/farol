@@ -20,7 +20,7 @@ type Reading struct {
 func (s *Capability) Read(ctx context.Context, scope settings.Scope) *Reading {
 	defer s.enter(context.WithoutCancel(ctx))()
 	unavailable := &Reading{Status: "unavailable"}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return unavailable
 	}
 	current := s.current()

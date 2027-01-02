@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
@@ -257,4 +258,81 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	if err := (Session[int]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !errors.Is(err, errUnavailable) {
 		t.Fatal(err)
 	}
+}
+
+// Channel waits let the test clock advance while a slot queues for the gate.
+type queuedEffects chan struct{}
+
+func (q queuedEffects) Lock() {
+	q <- struct{}{}
+}
+
+func (q queuedEffects) Unlock() {
+	<-q
+}
+
+func (q queuedEffects) TryLock() bool {
+	select {
+	case q <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+type waitingWrite struct {
+	*harness
+	release chan struct{}
+}
+
+func (w waitingWrite) UpdateApproval(ctx context.Context, params repoport.ApprovalParams) error {
+	<-w.release
+	return w.harness.UpdateApproval(ctx, params)
+}
+
+func TestLocalWithdrawalWaitsForPublicationWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, prepare := publishable(t)
+		h.svc.timers = systemclock.System{}
+		h.svc.effects = make(queuedEffects, 1)
+		store := waitingWrite{
+			harness: h,
+			release: make(chan struct{}),
+		}
+		h.svc.store = store
+		session := Session[int]{
+			Publications: h.svc,
+			Waits:        true,
+		}
+		published := make(chan error, 1)
+		go func() {
+			_, err := h.svc.Publish(t.Context(), capabilityport.DocumentPublishParams{
+				Operation: "publish",
+				Prepare:   prepare,
+			})
+			published <- err
+		}()
+		synctest.Wait()
+		withdrawn := make(chan error, 1)
+		go func() {
+			withdrawn <- session.HoldWithdrawal(t.Context(), func(ctx context.Context) error {
+				if len(h.updates) != 1 {
+					return errors.New("withdrawal crossed the Store write")
+				}
+				return ctx.Err()
+			})
+		}()
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		if len(withdrawn) != 0 {
+			t.Error("early withdrawal")
+		}
+		close(store.release)
+		if err := <-published; err != nil {
+			t.Error(err)
+		}
+		if err := <-withdrawn; err != nil {
+			t.Error(err)
+		}
+	})
 }

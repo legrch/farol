@@ -4,13 +4,20 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -283,20 +290,81 @@ func (w *waitingStore) WithOwnerApproval(ctx context.Context, inspect func(repop
 type delayedClaude struct {
 	capabilityport.StartLifecycle
 	capabilityport.StartSession
-	ready  chan struct{}
-	resume chan struct{}
-	opens  int
+	capabilityport.LocalCommands
+	once     sync.Once
+	ready    chan struct{}
+	resume   chan struct{}
+	receipt  identity.Publication
+	accept   bool
+	member   clientport.MemberLaunch
+	view     capabilityport.OwnerApprovals
+	commands authority.Commands
+	opens    int
 }
 
 func (d *delayedClaude) Revision(context.Context) (connector.StartRevision, error) {
-	close(d.ready)
+	d.once.Do(func() {
+		close(d.ready)
+	})
 	<-d.resume
 	return connector.StartRevision{Lifetime: "root"}, nil
 }
 
-func (d *delayedClaude) Open(context.Context, capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
+func (d *delayedClaude) Open(ctx context.Context, in capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	d.opens++
-	return capabilityport.Opened{}, &domain.OpenError{}
+	if d.view != nil {
+		err := d.view.WithOwnerApproval(ctx, func(_ repoport.ApprovalStatus, a *authority.Approval) error {
+			if a == nil {
+				return errPort
+			}
+			d.commands = a.Commands
+			if a.Commands == authority.NoCommands && slices.Contains(a.Capabilities, authority.Shell) {
+				return errPort
+			}
+			return nil
+		})
+		if err != nil {
+			return capabilityport.Opened{}, &domain.OpenError{}
+		}
+	}
+	if !d.accept {
+		return capabilityport.Opened{}, &domain.OpenError{}
+	}
+	d.member = clientport.MemberLaunch{
+		SHA256:        strings.Repeat("a", 64),
+		LifecycleRoot: "/private/local",
+	}
+	d.member.Opened.Endpoint.Binding = identity.Binding{
+		BuildID:             "build",
+		RuntimeID:           in.RuntimeID,
+		ConnectorGeneration: strconv.FormatUint(in.ConnectorGeneration, 10),
+	}
+	d.member.Opened.AdmissionOperationID = in.OperationID
+	d.member.Opened.Commands = d.commands
+	return capabilityport.Opened{
+		LaunchFile:   "/run/computer-go-launch.json",
+		LaunchSHA256: d.member.SHA256,
+	}, nil
+}
+
+func (d *delayedClaude) Load(string) (clientport.MemberLaunch, error) {
+	return d.member, nil
+}
+
+func (d *delayedClaude) Prepare(context.Context, capabilityport.LifecyclePrepareParams) error {
+	return nil
+}
+
+func (d *delayedClaude) Admit(identity.Client) error {
+	return nil
+}
+
+type launchPointer struct {
+	repoport.ClaudeLaunch
+}
+
+func (launchPointer) Publish(context.Context, claude.Launch) error {
+	return nil
 }
 
 func (d *delayedClaude) Changed() <-chan struct{} {
@@ -304,7 +372,7 @@ func (d *delayedClaude) Changed() <-chan struct{} {
 }
 
 func (d *delayedClaude) Acknowledged(context.Context, uint64) (identity.Publication, error) {
-	return identity.Publication{}, nil
+	return d.receipt, nil
 }
 
 func TestClaudeStoreCallback(t *testing.T) {
@@ -464,8 +532,25 @@ func TestClaudeIdentity(t *testing.T) {
 
 func TestClaudeConditionalWrite(t *testing.T) {
 	for _, refused := range []bool{false, true} {
-		s, w := startClaude(t, withClaude(t, authority.WorkspaceCommands), &approvalGate{})
-		var want authority.Commands
+		before := withClaude(t, authority.WorkspaceCommands).With("computer.commands", string(authority.FullCommands))
+		s, w, service, bridge, store := claudeWriter(t, before)
+		original := store.raw.Clone()
+		bridge.accept = true
+		if before.Text("computer.commands") != string(authority.FullCommands) || before.Text("computer.filePolicy") != string(authority.RootScopedFiles) {
+			t.Fatal("conditional write needs Full commands on approved roots")
+		}
+		expectClaude(t, s, authority.WorkspaceCommands)
+		ready := bridge.ready
+		done := make(chan error, 1)
+		go func() { done <- service.Reconcile(t.Context(), claudesvc.ReconcileCommand{}) }()
+		select {
+		case <-ready:
+		case err := <-done:
+			t.Fatal("no start", err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("no lifecycle read")
+		}
+		want := authority.NoCommands
 		written := document.Committed
 		if refused {
 			w.save = errPort
@@ -484,6 +569,28 @@ func TestClaudeConditionalWrite(t *testing.T) {
 			Next:       pending(),
 			Invalidate: true,
 		})
+		close(bridge.resume)
+		if err := <-done; err != nil || bridge.opens != 1 || bridge.commands != want {
+			t.Fatal("delayed Open", err, bridge.opens, bridge.commands)
+		}
+		observed, err := service.Observe(t.Context(), claudesvc.ObserveQuery{})
+		if err != nil || observed.State.Phase != claude.Ready || observed.State.Commands != refused {
+			t.Fatal("delayed launch", err, observed)
+		}
+		after := s.Current(t.Context())
+		same, err := settings.SameApproval(before, after)
+		if err != nil || !same || before.Count("computer.generation") != after.Count("computer.generation") {
+			t.Fatal("the saved approval changed", err)
+		}
+		if !reflect.DeepEqual(original, store.raw) {
+			t.Fatal("the raw approval changed")
+		}
+		if !refused {
+			projected := s.Project(store.raw)
+			if projected == nil || len(projected.Workspaces) != 1 || slices.Contains(projected.Capabilities, authority.Shell) || projected.Commands != authority.NoCommands {
+				t.Fatal("expected files alone", projected)
+			}
+		}
 		if !seen || got.Written != written {
 			t.Fatal(seen, got.Written)
 		}
@@ -519,4 +626,176 @@ func TestClaudeAfterHostFloor(t *testing.T) {
 	if !s.choices(s.Current(t.Context())).same(s.deps.Claude.value.Load()) {
 		t.Fatal("the projection differs from the floored document")
 	}
+}
+
+type claudeStore struct {
+	repoport.Participants
+	raw authority.Approval
+}
+
+func (a *claudeStore) WithOwnerApproval(_ context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
+	return inspect(repoport.ApprovalStatus{ApprovalPresent: true}, &a.raw)
+}
+
+type waitingPublisher struct {
+	*world
+	release chan struct{}
+}
+
+func (b *waitingPublisher) Withdraw(ctx context.Context) (peerport.DocumentPublisher, error) {
+	_, err := b.world.Withdraw(ctx)
+	return b, err
+}
+
+func (b *waitingPublisher) Publish(ctx context.Context, params peerport.PublishParams) (bool, error) {
+	ok, err := b.world.Publish(ctx, params)
+	<-b.release
+	return ok, err
+}
+
+func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *claudesvc.Service, *delayedClaude, *claudeStore) {
+	t.Helper()
+	store := &claudeStore{raw: rawComputer()}
+	w := &world{
+		t:    t,
+		file: before,
+		on:   map[string]func(){},
+	}
+	deps := Deps{
+		Documents:   w,
+		Held:        &w.mark,
+		Timers:      systemTimers{},
+		History:     w,
+		Tasks:       w,
+		Leases:      w,
+		Hold:        (&holds{}).Hold,
+		WithTimeout: context.WithTimeout,
+		BuildID:     strings.Repeat("c", 64),
+		Claude:      NewClaude("owner", store, &atomic.Pointer[Choices]{}),
+	}
+	s := New(deps)
+	outcome(t, s.Initialize(t.Context(), false), Done, "")
+	if !s.Attach(w) {
+		t.Fatal("missing publication")
+	}
+	view, err := grantcap.NewView(grantcap.ViewDeps{
+		Store:      store,
+		Projection: s,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := &delayedClaude{
+		view:   view,
+		ready:  make(chan struct{}),
+		resume: make(chan struct{}),
+	}
+	service := claudesvc.New(claudesvc.Deps{
+		Settings:    s,
+		View:        view,
+		Publication: bridge,
+		Lifecycle:   bridge,
+		Session:     bridge,
+		Timers:      systemTimers{},
+		BuildID:     "build",
+		Root:        "/private/local",
+		Pointer:     launchPointer{},
+		Entry:       bridge,
+		Commands:    bridge,
+		NewID:       func() string { return "id" },
+	})
+	return s, w, service, bridge, store
+}
+
+func TestClaudeRestorePausesBeforeServing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		before := withClaude(t, authority.WorkspaceCommands)
+		s, w, service, bridge, _ := claudeWriter(t, before)
+		pub := &waitingPublisher{
+			world:   w,
+			release: make(chan struct{}),
+		}
+		s.authority = pub
+		s.unserved()
+		ready := bridge.ready
+		go service.Reconcile(t.Context(), claudesvc.ReconcileCommand{})
+		<-ready
+		var err error
+		w.file, err = claudeChange(authority.NoCommands)(before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := make(chan *Restored, 1)
+		go func() { result <- s.Restore(t.Context()) }()
+		synctest.Wait()
+		if before.Count("computer.generation") != w.file.Count("computer.generation") {
+			t.Error("the external change moved the Computer generation")
+		}
+		if !w.served || w.published != w.file || settings.Claude(s.Current(t.Context())).Commands != authority.NoCommands {
+			t.Error("the new receipt must be visible while the writer holds the turn")
+		}
+		for range 3 {
+			if err := bridge.view.WithOwnerApproval(t.Context(), func(_ repoport.ApprovalStatus, grant *authority.Approval) error {
+				if grant != nil {
+					return errPort
+				}
+				return nil
+			}); err != nil {
+				t.Error("a read saw the old grant under the new receipt", err)
+			}
+		}
+		bridge.receipt.Fence = "2"
+		close(bridge.resume)
+		synctest.Wait()
+		if bridge.opens != 0 {
+			t.Error("the delayed start opened during adoption")
+		}
+		close(pub.release)
+		if got := <-result; got.Status != Done || got.Owed {
+			t.Fatal(got)
+		}
+		expectClaude(t, s, authority.NoCommands)
+	})
+}
+
+func TestClaudeSavedOffAfterFailedStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, w, service, bridge, _ := claudeWriter(t, withClaude(t, authority.WorkspaceCommands))
+		close(bridge.resume)
+		if err := service.Follow(t.Context(), claudesvc.FollowCommand{Background: true}); err != nil {
+			t.Fatal(err)
+		}
+		defer service.Stop(t.Context(), claudesvc.StopCommand{})
+		state := func() claude.State {
+			got, err := service.Observe(t.Context(), claudesvc.ObserveQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.State
+		}
+		synctest.Wait()
+		if state().Code != claude.CodeStartFailed {
+			t.Fatal(state())
+		}
+		paused := s.Changed()
+		w.on["saved"] = func() {
+			synctest.Wait()
+			select {
+			case <-paused:
+			default:
+				t.Error("the writer missed the pause")
+			}
+			expectClaude(t, s, "")
+			if state().Code != claude.CodeStartFailed {
+				t.Error("pause lost the failure", state())
+			}
+		}
+		leave := s.enter(t.Context())
+		got := s.store(t.Context(), writing{change: settings.ChangeClaude(claude.Default())})
+		leave()
+		synctest.Wait()
+		if got.Status != Done || settings.Claude(w.file).Enabled || state().Phase != claude.Off || bridge.opens != 1 {
+			t.Fatal(got.Status, state(), bridge.opens)
+		}
+	})
 }

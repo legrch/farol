@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestReconcileOnce(t *testing.T) {
@@ -207,20 +208,82 @@ func TestFailureSurvivesWithheldApproval(t *testing.T) {
 	})
 }
 
-func TestFailedStartRechecksPublication(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := setup(t)
-		f.barrier = "prepare"
-		f.fail = "prepare"
-		go f.reconcile()
-		synctest.Wait()
-		f.service.deps.Publication = published{err: context.Canceled}
-		close(f.release)
-		synctest.Wait()
-		if f.state().Phase != claude.Off || f.closes != 1 {
-			t.Fatal(f.state())
-		}
-	})
+func TestFailedStartSurvivesPublicationChange(t *testing.T) {
+	for _, step := range []string{"unknown", "refused", "publish"} {
+		t.Run(step, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := setup(t)
+				f.barrier = "open"
+				f.fail = step
+				if step == "publish" {
+					f.barrier = step
+				}
+				code := claude.CodeStartFailed
+				if step == "unknown" {
+					code = claude.CodeStartUnknown
+				}
+				go f.reconcile()
+				synctest.Wait()
+				f.service.deps.Publication = published{err: context.Canceled}
+				close(f.release)
+				synctest.Wait()
+				if f.state().Phase != claude.Unavailable || f.state().Code != code || f.pointer != nil {
+					t.Error("lost the failure at withdrawal", f.state())
+				}
+				f.fail = ""
+				f.service.deps.Publication = published{receipt: identity.Publication{Fence: "2"}}
+				f.reconcile()
+				if f.opens != 1 || f.state().Code != code {
+					t.Error("another receipt repeated the attempt", f.state(), f.opens)
+				}
+				f.doc = f.doc.With("connectors.claude.generation", float64(3))
+				f.reconcile()
+				if f.opens != 2 || f.state().Phase != claude.Ready {
+					t.Fatal("the new grant needs one fresh attempt", f.state(), f.opens)
+				}
+			})
+		})
+	}
+}
+
+func TestFailedStartDuringRetirement(t *testing.T) {
+	for _, newChoice := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := setup(t)
+			f.barrier = "publish"
+			f.fail = "publish"
+			go f.reconcile()
+			synctest.Wait()
+			f.service.deps.Publication = published{err: context.Canceled}
+			go f.reconcile()
+			synctest.Wait()
+			if f.state().Phase != claude.Stopping {
+				t.Fatal(f.state())
+			}
+			if newChoice {
+				f.doc = f.doc.With("connectors.claude.generation", float64(3))
+				f.service.deps.Publication = published{}
+				go f.reconcile()
+				synctest.Wait()
+			}
+			close(f.release)
+			synctest.Wait()
+			if f.closes != 1 || f.drains != 1 {
+				t.Fatal("lost the opened slot", f.closes, f.drains)
+			}
+			if newChoice {
+				if f.opens != 2 || f.request.ConnectorGeneration != 3 || f.state().Phase != claude.Ready {
+					t.Fatal("lost the new choice", f.opens, f.state())
+				}
+			} else {
+				f.service.deps.Publication = published{}
+				f.reconcile()
+				if f.opens != 1 || f.state().Code != claude.CodeStartFailed {
+					t.Fatal("replayed the retired attempt", f.opens, f.state())
+				}
+			}
+		})
+	}
 }
 
 func TestNewReceiptWithSameChoiceReplacesSession(t *testing.T) {

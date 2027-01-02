@@ -146,11 +146,12 @@ type Deps struct {
 // Capability is the one writer of the settings document.
 type Capability struct {
 	// claudeReady admits publication only after startup has settled the document. The turn protects it.
-	claudeReady   bool
-	claudeChanged chan struct{}
-	retained      *connector.KeyRecovery // guarded by mu
-	deps          Deps
-	shellRefusal  domain.NativeRefusalReason
+	claudeReady      bool
+	claudeGeneration uint64
+	claudeChanged    chan struct{}
+	retained         *connector.KeyRecovery // guarded by mu
+	deps             Deps
+	shellRefusal     domain.NativeRefusalReason
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
 	turn gate.Lock

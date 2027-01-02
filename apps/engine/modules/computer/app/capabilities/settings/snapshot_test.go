@@ -201,11 +201,11 @@ func TestAnUnreadWriteOffersNoTask(t *testing.T) {
 	if offers() != [2]bool{true, true} {
 		t.Fatal("not offered", offers())
 	}
-	s.reread(s.current(), s.inFile(), true)
+	s.reread(t.Context(), s.current(), s.inFile(), true)
 	if offers() != [2]bool{} {
 		t.Fatal("offered over an unread file", offers())
 	}
-	if !s.reloadDocument() || offers() != [2]bool{true, true} {
+	if !s.reloadDocument(t.Context()) || offers() != [2]bool{true, true} {
 		t.Fatal("not offered after the file was read", offers())
 	}
 }

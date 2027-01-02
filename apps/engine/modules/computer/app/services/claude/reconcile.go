@@ -19,7 +19,8 @@ import (
 type ReconcileCommand struct{}
 
 // Reconcile takes a ticket before reading Settings. A slow read cannot place
-// an old choice ahead of a newer one that already returned.
+// an old choice ahead of a newer one that already returned. Only the seal
+// cancels this read. A departing caller cannot withdraw the saved choice.
 func (s *Service) Reconcile(ctx context.Context, _ ReconcileCommand) error {
 	s.mu.Lock()
 	if s.sealed {
@@ -29,7 +30,7 @@ func (s *Service) Reconcile(ctx context.Context, _ ReconcileCommand) error {
 	s.issued++
 	ticket := s.issued
 	s.mu.Unlock()
-	wanted := s.choice(context.WithoutCancel(ctx))
+	wanted := s.choice(s.ending)
 	s.mu.Lock()
 	if s.sealed || ticket < s.accepted {
 		s.mu.Unlock()
@@ -91,8 +92,8 @@ func (s *Service) current(r *slot) bool {
 }
 
 // A settings write may already have withdrawn the projection while its
-// reconciliation is still waiting for the Store.
-func (s *Service) verify(ctx context.Context, r *slot) bool {
+// reconciliation is still waiting for the Store. Only the seal ends this read.
+func (s *Service) verify(r *slot) bool {
 	s.mu.Lock()
 	if r.retiring != nil {
 		s.mu.Unlock()
@@ -100,7 +101,7 @@ func (s *Service) verify(ctx context.Context, r *slot) bool {
 	}
 	ticket := s.accepted
 	s.mu.Unlock()
-	now := s.choice(ctx)
+	now := s.choice(s.ending)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r.retiring == nil && ticket == s.accepted && !r.choice.Same(now) {
@@ -113,8 +114,11 @@ func (s *Service) verify(ctx context.Context, r *slot) bool {
 func (s *Service) start(ctx context.Context, r *slot) string {
 	d := s.deps
 	seen, err := d.Lifecycle.Revision(ctx)
-	if err != nil || !s.current(r) {
+	if err != nil {
 		return claude.CodeStartFailed
+	}
+	if !s.current(r) {
+		return ""
 	}
 	intent := connector.Intent{
 		BuildID:             d.BuildID,
@@ -134,7 +138,7 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 		ConnectorGeneration: intent.ConnectorGeneration,
 		IntentDigest:        digest,
 	}
-	if !s.verify(ctx, r) {
+	if !s.verify(r) {
 		return ""
 	}
 	opened, err := d.Session.Open(ctx, request)
@@ -155,8 +159,14 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 		RuntimeID:  request.RuntimeID,
 		Generation: request.ConnectorGeneration,
 	}
-	if !s.current(r) || !s.proven(r, request) || !s.verify(ctx, r) {
+	if !s.current(r) {
+		return ""
+	}
+	if !s.proven(r, request) {
 		return claude.CodeStartFailed
+	}
+	if !s.verify(r) {
+		return ""
 	}
 	if err = d.Lifecycle.Prepare(ctx, capabilityport.LifecyclePrepareParams{
 		Digest: r.launch.SHA256,
@@ -164,13 +174,13 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 	}); err != nil {
 		return startCode(err)
 	}
-	if !s.verify(ctx, r) {
+	if !s.verify(r) {
 		return ""
 	}
 	if d.Commands.Admit(identity.ClaudeLocal) != nil {
 		return claude.CodeStartFailed
 	}
-	if !s.verify(ctx, r) {
+	if !s.verify(r) {
 		return ""
 	}
 	// A Stop must be able to fence a launch while its rename is still in flight.
@@ -186,7 +196,7 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 	if err = d.Pointer.Publish(ctx, r.launch); err != nil {
 		return startCode(err)
 	}
-	s.verify(ctx, r)
+	s.verify(r)
 	return ""
 }
 

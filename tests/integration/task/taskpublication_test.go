@@ -220,7 +220,7 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcepeer.CodexSource
 		t.Fatal(err)
 	}
 	r, err := p.ingress.Publish(context.Background(), fmt.Sprintf("publish-%d", p.sequence), publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: fmt.Sprint(p.sequence),
 		Approval:         p.grant,
 		Facts:            p.sourceFacts(t, m),
@@ -339,7 +339,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 					t.Fatal(e)
 				}
 				_, e = p.ingress.Publish(context.Background(), "restricted-publish", publishing{
-					withdrawn:        *d,
+					Fence:            d,
 					SettingsRevision: "2",
 					Approval:         p.grant,
 					Facts:            p.sourceFacts(t, &p.metadata),
@@ -353,10 +353,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 				}
 			case "same-fence":
 				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{
-					withdrawn: withdrawn{
-						Fence:         receipt.Fence,
-						StoreRevision: receipt.StoreRevision,
-					},
+					Fence:            receipt.Fence,
 					SettingsRevision: "2",
 					Approval:         p.grant,
 					Facts:            p.sourceFacts(t, &p.metadata),
@@ -395,7 +392,7 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 		t.Fatal(err)
 	}
 	_, err = p.ingress.Publish(context.Background(), "unknown-publish", publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: "2",
 		Approval:         p.grant,
 		Facts:            p.sourceFacts(t, &p.metadata),
@@ -448,15 +445,12 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	ctx := context.Background()
 	p := newTaskPublicationFixture(t)
 	d, err := p.ingress.Deactivate(ctx, "withdraw-receipt")
-	if err != nil || d.Fence != "2" || d.StoreRevision != "1" {
+	if err != nil || d != "2" {
 		t.Fatal("withdrawal", d, err)
 	}
 	request := func(fence string) publishing {
 		return publishing{
-			withdrawn: withdrawn{
-				Fence:         fence,
-				StoreRevision: d.StoreRevision,
-			},
+			Fence:            fence,
 			SettingsRevision: "5",
 			Approval:         p.grant,
 			Renewable:        true,
@@ -475,7 +469,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	// withdrawal ends its admission, and that moves the fence.
 	active := newTaskPublicationFixture(t)
 	w, err := active.ingress.Deactivate(ctx, "withdraw-active")
-	if err != nil || w.Fence != d.Fence {
+	if err != nil || w != d {
 		t.Fatal("withdrawal", w, err)
 	}
 	if err := active.ingress.rootState().Activate(active.ingress.rootState().Revision()); err != nil {
@@ -483,7 +477,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	}
 	activeClaims := operationClaims(active.ingress)
 	if out, err := active.ingress.Publish(ctx, "publish-active", publishing{
-		withdrawn:        *w,
+		Fence:            w,
 		SettingsRevision: "5",
 		Approval:         active.grant,
 		Renewable:        true,
@@ -492,7 +486,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Fatal("active fence", out, err)
 	}
 	claims := operationClaims(p.ingress)
-	out, err := p.ingress.Publish(ctx, "publish-receipt", request(d.Fence))
+	out, err := p.ingress.Publish(ctx, "publish-receipt", request(d))
 	if err != nil || out == nil {
 		t.Fatal("publication", err)
 	}
@@ -515,14 +509,13 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		!p.ingress.rootState().Inactive(2) || p.ingress.rootState().Unknown() {
 		t.Fatalf("receipt or retained publication: %+v %+v", *out, p.ingress.receipt())
 	}
-	refusedBeforeClaim("republished fence", "publish-again", request(d.Fence))
+	refusedBeforeClaim("republished fence", "publish-again", request(d))
 	next, err := p.ingress.Deactivate(ctx, "withdraw-reuse")
 	if err != nil {
 		t.Fatal(err)
 	}
 	claims = operationClaims(p.ingress)
-	in := request(next.Fence)
-	in.StoreRevision = next.StoreRevision
+	in := request(next)
 	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) ||
 		operationClaims(p.ingress) != claims || p.store.updates != 1 || !reflect.DeepEqual(p.ingress.known(), published) {
 		t.Fatal("reused publication ID", out, err)
@@ -545,7 +538,7 @@ func TestRootPublicationDeactivateCrossingTheStoreWriteIsUnknown(t *testing.T) {
 	published := make(chan error, 1)
 	go func() {
 		out, err := p.ingress.Publish(ctx, "publish-crossed", publishing{
-			withdrawn:        *d,
+			Fence:            d,
 			SettingsRevision: "1",
 			Approval:         p.grant,
 		})
@@ -556,7 +549,7 @@ func TestRootPublicationDeactivateCrossingTheStoreWriteIsUnknown(t *testing.T) {
 	}()
 	<-store.entered
 	crossed, err := p.ingress.Deactivate(ctx, "withdraw-crossing")
-	if err != nil || crossed.Fence != "3" {
+	if err != nil || crossed != "3" {
 		close(store.release)
 		<-published
 		t.Fatal("withdrawal waited for or refused beside an in-flight publication", crossed, err)
@@ -569,7 +562,7 @@ func TestRootPublicationDeactivateCrossingTheStoreWriteIsUnknown(t *testing.T) {
 	if !p.ingress.rootState().Unknown() || p.ingress.known() != nil || p.ingress.rootState().Revision() != 3 || p.ingress.rootState().Active() || p.store.updates != 1 {
 		t.Fatal("crossed publication state", p.ingress.rootState().Unknown(), p.ingress.known(), p.ingress.rootState().Revision())
 	}
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-after"); out != nil || err == nil || p.ingress.rootState().Revision() != 3 {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-after"); out != "" || err == nil || p.ingress.rootState().Revision() != 3 {
 		t.Fatal("unknown root admitted a withdrawal", out, err)
 	}
 }
@@ -585,11 +578,11 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	retained := p.ingress.known()
 	p.store.unknown = true
 	d, err := p.ingress.Deactivate(ctx, "withdraw-unknown")
-	if err != nil || d.Fence != "3" {
+	if err != nil || d != "3" {
 		t.Fatal(err)
 	}
 	out, err := p.ingress.Publish(ctx, "publish-unknown", publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: "2",
 		Approval:         p.grant,
 	})
@@ -600,14 +593,11 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 		t.Fatal("poison state", p.ingress.rootState().Unknown(), p.ingress.rootState().Revision(), p.ingress.known())
 	}
 	claims := operationClaims(p.ingress)
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-poisoned"); out != nil || err == nil || p.ingress.rootState().Revision() != 4 {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-poisoned"); out != "" || err == nil || p.ingress.rootState().Revision() != 4 {
 		t.Fatal("poisoned withdrawal", out, err)
 	}
 	if out, err := p.ingress.Publish(ctx, "publish-poisoned", publishing{
-		withdrawn: withdrawn{
-			Fence:         "4",
-			StoreRevision: "3",
-		},
+		Fence:            "4",
 		SettingsRevision: "3",
 		Approval:         p.grant,
 	}); out != nil || err == nil || p.store.updates != 2 {
@@ -643,7 +633,7 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	published := make(chan *wire.ComputerAuthorityPublication, 1)
 	go func() {
 		out, _ := p.ingress.Publish(ctx, "publish-serialized", publishing{
-			withdrawn:        *d,
+			Fence:            d,
 			SettingsRevision: "2",
 			Approval:         p.grant,
 		})
@@ -942,7 +932,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil {
 		t.Fatal("replacement admission", out, err)
 	}
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || slices.Contains(p.ingress.claimLog.all(), "withdraw-replacement") {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != "" || slices.Contains(p.ingress.claimLog.all(), "withdraw-replacement") {
 		t.Fatal("replacement withdrawal", out, err)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != fence+1 || p.store.admits != 1 {
@@ -959,7 +949,7 @@ func (p *taskPublicationFixture) publishOnce(t *testing.T, operation string, edi
 		t.Fatal(err)
 	}
 	request := publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: fmt.Sprint(p.sequence),
 		Approval:         p.grant,
 	}
@@ -1451,7 +1441,7 @@ func TestComputerPublishesWithoutACodexHostOrAModelPolicy(t *testing.T) {
 	facts := &peerport.DocumentFacts{Snapshot: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"1","route":null,"host":null},` +
 		`"computer":{"computerId":"computer","generation":"7","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}
 	out, err := p.ingress.Publish(ctx, "bare-publish", publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: "1",
 		Approval:         p.grant,
 		Facts:            facts,

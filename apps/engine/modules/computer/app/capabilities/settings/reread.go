@@ -19,7 +19,7 @@ func (s *Capability) Reread(ctx context.Context) *document.Object {
 // and writes and publishes nothing.
 func (s *Capability) readFile(ctx context.Context) *document.Object {
 	defer s.enter(context.WithoutCancel(ctx))()
-	if s.lost() || !s.reloadDocument() {
+	if s.lost() || !s.reloadDocument(ctx) {
 		return nil
 	}
 	s.mu.Lock()

@@ -19,23 +19,19 @@ func (s *Service) Stop(ctx context.Context, _ StopCommand) error {
 	s.mu.Lock()
 	if !s.sealed {
 		s.sealed = true
-		close(s.ending)
+		s.seal()
 	}
 	joined := s.following
 	s.request(ctx, claude.Runtime{})
 	finished := s.finished
 	s.mu.Unlock()
 
-	timeout, stop := s.deps.Timers.Timer(shutdownLimit)
-	defer stop()
 	for joined != nil || finished != nil {
 		select {
 		case <-joined:
 			joined = nil
 		case <-finished:
 			finished = nil
-		case <-timeout:
-			return domain.ErrConnectorStopUnconfirmed
 		case <-ctx.Done():
 			return domain.ErrConnectorStopUnconfirmed
 		}
@@ -47,10 +43,6 @@ func (s *Service) Stop(ctx context.Context, _ StopCommand) error {
 	}
 	return nil
 }
-
-// Shutdown allows five seconds for members to leave and six for the
-// bridge to close, with one second for the handoff.
-const shutdownLimit = 12 * time.Second
 
 func (s *Service) retire(r *slot) {
 	if r.retiring != nil {

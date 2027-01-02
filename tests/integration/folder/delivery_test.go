@@ -179,7 +179,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	}, c, claims)
 	must(t, err)
 
-	fence, revision, err := root.Deactivate(ctx, "withdraw")
+	fence, err := root.Deactivate(ctx, "withdraw")
 	must(t, err)
 	must(t, syscall.Stat(work, &found))
 	approval := authority.Approval{
@@ -206,7 +206,6 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 			return &publication.Prepared{
 				Approval:         approval,
 				Fence:            fmt.Sprint(fence),
-				ExpectedRevision: fmt.Sprint(revision),
 				SettingsRevision: fmt.Sprint(before.Revision),
 				Renewable:        true,
 			}, nil

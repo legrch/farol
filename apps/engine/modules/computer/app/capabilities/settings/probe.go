@@ -101,7 +101,7 @@ func (s *Capability) remeasure(ctx context.Context, found settings.Checked) {
 		return
 	}
 	defer leave()
-	if ctx.Err() != nil || !s.readable() {
+	if ctx.Err() != nil || !s.readable(ctx) {
 		return
 	}
 	if current := s.current(); current == nil || !s.recheck(current, found) {

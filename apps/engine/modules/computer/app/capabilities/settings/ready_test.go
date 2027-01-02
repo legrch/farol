@@ -34,7 +34,7 @@ func TestReadyNeedsALiveOwnerAndAReadDocument(t *testing.T) {
 	}
 	d := finished(t).With("setup.chatgpt.configured", true)
 	for name, end := range map[string]func(*Capability){
-		"unread":   func(s *Capability) { s.reread(d, nil, true) },
+		"unread":   func(s *Capability) { s.reread(ctx, d, nil, true) },
 		"fenced":   func(s *Capability) { s.lose() },
 		"retiring": func(s *Capability) { s.Quiesce(ctx) },
 	} {

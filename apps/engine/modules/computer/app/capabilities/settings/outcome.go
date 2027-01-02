@@ -72,7 +72,7 @@ func (one *saving) failure(err error) Outcome {
 		// What was not sent left the file as it was.
 		fallback, unread, file = one.before, one.sent, s.inFile()
 	}
-	if !s.reread(fallback, file, unread) {
+	if !s.reread(one.ctx, fallback, file, unread) {
 		s.lose()
 		return one.failed(codeWriteFailed)
 	}

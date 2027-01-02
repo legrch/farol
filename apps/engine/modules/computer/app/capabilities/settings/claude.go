@@ -13,6 +13,8 @@ import (
 
 // Choices is immutable once published. The grant and the evidence come from
 // the same document, even when a check leaves the Computer generation alone.
+// A writer pauses a changing projection before save or adoption and restores
+// the adopted choices when it releases the turn.
 type Choices struct {
 	owner      string
 	computer   string
@@ -113,7 +115,7 @@ func (s *Capability) retireClaude() {
 }
 
 // replaceClaude runs under the turn. The Store callback only exchanges
-// immutable pointers. It never takes a Settings lock.
+// immutable pointers. It never takes a Settings lock. True reports an exchange.
 func (s *Capability) replaceClaude(ctx context.Context, next *Choices) bool {
 	local := s.deps.Claude
 	if local.value == nil || local.store == nil {
@@ -124,7 +126,7 @@ func (s *Capability) replaceClaude(ctx context.Context, next *Choices) bool {
 		return false
 	}
 	if previous.same(next) {
-		return true
+		return false
 	}
 	changed := false
 	err := local.store.WithOwnerApproval(context.WithoutCancel(ctx), func(repoport.ApprovalStatus, *authority.Approval) error {
@@ -135,7 +137,6 @@ func (s *Capability) replaceClaude(ctx context.Context, next *Choices) bool {
 		s.retireClaude()
 		return false
 	}
-	s.signalClaude()
 	return true
 }
 
@@ -156,7 +157,18 @@ func (s *Capability) refreshClaude(ctx context.Context) {
 		s.retireClaude()
 		return
 	}
-	s.replaceClaude(ctx, s.choices(held))
+	// Turning off a paused grant changes the saved choice even when
+	// both projections are empty. The follower needs the new generation.
+	var generation uint64
+	if held != nil {
+		generation = settings.Claude(held).Generation
+	}
+	next := s.choices(held)
+	changed := s.replaceClaude(ctx, next)
+	if changed || generation != s.claudeGeneration {
+		s.claudeGeneration = generation
+		s.signalClaude()
+	}
 }
 
 // pauseClaude waits out every reader of the old approval before withdrawal
@@ -170,7 +182,9 @@ func (s *Capability) pauseClaude(ctx context.Context, candidate *document.Object
 	if current == retiredClaude || current.same(s.choices(candidate)) {
 		return
 	}
-	s.replaceClaude(ctx, nil)
+	if s.replaceClaude(ctx, nil) {
+		s.signalClaude()
+	}
 }
 
 // A cancelled reader can give up its place. An admitted writer keeps the

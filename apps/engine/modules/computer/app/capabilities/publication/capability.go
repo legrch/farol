@@ -12,8 +12,8 @@
 // Locks. The Capability adds no lock of its own; it takes four injected gates,
 // each constructed once by the composition root:
 //   - E, the effects Gate, serializes publication, admission, renewal,
-//     retirement IO. Entry is not cancellable, except for the
-//     proactive renewal poll, which stops trying E and P when it ends.
+//     retirement and Claude withdrawal IO. ChatGPT Stop bounds its wait
+//     for E. A cancelled proactive renewal stops trying E and P.
 //   - P, the approval projection RWGate, joins acknowledged time-only Store
 //     changes with Settings reads: a refresh holds it for writing from
 //     planning through readback.

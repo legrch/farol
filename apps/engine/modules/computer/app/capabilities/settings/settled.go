@@ -18,7 +18,7 @@ func (s *Capability) Settled(ctx context.Context) *Behind {
 		return &Behind{}
 	}
 	defer leave()
-	read := s.readable()
+	read := s.readable(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return &Behind{

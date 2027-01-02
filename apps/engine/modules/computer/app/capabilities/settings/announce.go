@@ -16,7 +16,7 @@ func (s *Capability) Announce(ctx context.Context, change request.Change) (unmad
 	defer s.enter(context.WithoutCancel(ctx))()
 	switch {
 	case !byOwner(ctx) || decided == nil:
-	case change.Generation != nil && (!s.readable() || !change.Pinned(s.current())):
+	case change.Generation != nil && (!s.readable(ctx) || !change.Pinned(s.current())):
 		// A stale guide step has no reduction to mark.
 	case s.lost():
 		s.miss(ctx, decided)
@@ -24,7 +24,7 @@ func (s *Capability) Announce(ctx context.Context, change request.Change) (unmad
 		s.judge()
 	default:
 		// Over a file that cannot be read, the last document known is compared.
-		s.readable()
+		s.readable(ctx)
 		if s.announced = s.lowers(decided); s.announced != nil {
 			s.record()
 		}

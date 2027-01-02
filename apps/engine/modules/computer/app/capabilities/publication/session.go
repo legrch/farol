@@ -13,6 +13,9 @@ import (
 // attachment is A.
 type Session[A comparable] struct {
 	Publications *Capability
+	// Waits keeps Claude withdrawal behind a publication until its write settles.
+	// The local guard, commands and launch are closed and no owner waits for Stop.
+	Waits bool
 	// Projection narrows the approval inspected by this slot after renewal.
 	Projection capabilityport.ApprovalProjection
 	// Authority takes the Settings authority of one publication.
@@ -34,18 +37,24 @@ func (s Session[A]) HoldPublication(run func() error) error {
 }
 
 // HoldWithdrawal keeps publication, admission and renewal out until run has read
-// its withdrawal back. A wait past the limit gives up the gate and not the
-// withdrawal, which then may answer unknown. Its caller's end shortens nothing.
+// its withdrawal back. The owner can stop ChatGPT even when the gate stays
+// busy past the admission limit. Claude waits for the gate before readback.
 func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	if ctx == nil || run == nil {
 		return s.Publications.unavailable()
 	}
 	parent := context.WithoutCancel(ctx)
-	limited, stop := s.Publications.bound(parent, admissionLimit)
-	held := s.Publications.enter(limited, s.Publications.effects, true)
-	stop()
-	if held {
-		defer s.Publications.effects.Unlock()
+	gate := s.Publications.effects
+	if s.Waits {
+		gate.Lock()
+		defer gate.Unlock()
+	} else {
+		limited, stop := s.Publications.bound(parent, admissionLimit)
+		held := s.Publications.enter(limited, gate, true)
+		stop()
+		if held {
+			defer gate.Unlock()
+		}
 	}
 	own, done := s.Publications.bound(parent, readbackBound)
 	defer done()

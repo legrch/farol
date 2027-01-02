@@ -33,7 +33,7 @@ func (s *Service) follow(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-s.ending:
+		case <-s.ending.Done():
 			return nil
 		default:
 		}
@@ -62,7 +62,7 @@ func (s *Service) awaitProof(ctx context.Context, changed, published <-chan stru
 	}
 	select {
 	case <-ctx.Done():
-	case <-s.ending:
+	case <-s.ending.Done():
 	case <-changed:
 	case <-published:
 	case <-tick:

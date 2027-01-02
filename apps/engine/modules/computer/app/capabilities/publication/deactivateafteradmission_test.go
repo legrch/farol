@@ -51,7 +51,7 @@ func TestDeactivateAfterAdmissionWithdrawsAfterTheBound(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-		done <- result.Fence
+		done <- result
 	}()
 	<-h.timers.armed
 	<-h.timers.armed
@@ -69,12 +69,12 @@ func TestDeactivateAfterAdmissionDoesNotWaitWithoutOne(t *testing.T) {
 	defer h.effects.Unlock()
 	h.svc.activation.Active = true
 	result, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
-	if made, _ := h.timers.counts(); err != nil || result.Fence != 1 || h.svc.activation.Active || made != 0 {
+	if made, _ := h.timers.counts(); err != nil || result != 1 || h.svc.activation.Active || made != 0 {
 		t.Fatal(result, err, made)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if result, err = h.svc.DeactivateAfterAdmission(ended, "other"); result != nil || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
+	if result, err = h.svc.DeactivateAfterAdmission(ended, "other"); result != 0 || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
 		t.Fatal(result, err)
 	}
 }

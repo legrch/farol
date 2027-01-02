@@ -32,9 +32,10 @@ type ConnectorSettings interface {
 // releases it when fn returns; entry is not cancellable. The lock order is
 // connector admission -> publication gate.
 // HoldWithdrawal gives a withdrawal the same gate through its readback. It
-// waits a bounded time only and runs fn without the gate after that: a holder
-// that hangs never keeps a right alive. The callback gets a fresh bounded
-// context independent of the caller and the wait.
+// waits a bounded time for ChatGPT and runs fn without the gate after that: a
+// holder that hangs never keeps a right alive. Claude has closed its own doors
+// by then, so its withdrawal waits for the gate. The callback gets a fresh
+// bounded context independent of the caller and the wait.
 type PublicationGate interface {
 	HoldPublication(fn func() error) error
 	HoldWithdrawal(ctx context.Context, fn func(context.Context) error) error

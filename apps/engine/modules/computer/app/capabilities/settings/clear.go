@@ -19,7 +19,7 @@ func (s *Capability) clearEdit(ctx context.Context, operationID string) Outcome 
 	if s.lost() {
 		return s.missed(ctx, settings.ClearEdit, s.refused(codeUnavailable))
 	}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return s.refused(codeReadFailed)
 	}
 	current := s.current()

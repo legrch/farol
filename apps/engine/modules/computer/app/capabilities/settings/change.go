@@ -65,7 +65,7 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 	if !change.Formed() {
 		return s.refused(codeInvalid)
 	}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return s.unheard(ctx, change.Decided())
 	}
 	current := s.current()

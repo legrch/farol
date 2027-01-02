@@ -206,28 +206,18 @@ func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListReq
 	})
 }
 
-// withdrawn is what one withdrawal left at this root, as a publication over it
-// names it.
-type withdrawn struct {
-	Fence         string
-	StoreRevision string
-}
-
 // Deactivate withdraws the owner's authority at this root.
-func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*withdrawn, error) {
-	fence, revision, err := s.root.Deactivate(ctx, operation)
+func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (string, error) {
+	fence, err := s.root.Deactivate(ctx, operation)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return &withdrawn{
-		Fence:         strconv.FormatUint(fence, 10),
-		StoreRevision: strconv.FormatUint(revision, 10),
-	}, nil
+	return strconv.FormatUint(fence, 10), nil
 }
 
 // publishing is one publication of these tests, in the engine's own values.
 type publishing struct {
-	withdrawn
+	Fence            string
 	SettingsRevision string
 	Approval         authority.Approval
 	Renewable        bool
@@ -248,7 +238,6 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 			Approval:         in.Approval,
 			Task:             carried,
 			Fence:            in.Fence,
-			ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision,
 			Renewable:        in.Renewable,
 		}, nil

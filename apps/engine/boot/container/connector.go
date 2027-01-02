@@ -174,6 +174,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		connectorPublications: connectorPublications{publicationcap.Session[*rootcap.Parts[map[string]envelope.Method]]{
 			Publications: base,
 			Projection:   deps.projection,
+			Waits:        deps.client == identity.ClaudeLocal,
 			Authority:    base.Approval,
 			Slot:         func(p *rootcap.Parts[map[string]envelope.Method]) *publicationcap.Renewals { return &p.Renewals },
 		}},

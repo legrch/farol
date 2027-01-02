@@ -174,7 +174,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		ExpiresAt:    time.UnixMilli(start.Add(authority.TaskGrantLifetime).UnixMilli()).UTC(),
 	}
 	publication, err := root.Publish(ctx, id("original-owner-publication"), publishing{
-		withdrawn:        *fence,
+		Fence:            fence,
 		SettingsRevision: "1",
 		Approval:         approval,
 		Renewable:        true,

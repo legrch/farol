@@ -276,7 +276,7 @@ func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
 	if v, err := computer.withdrawRead(ctx, "withdraw-again", readWithdrawal{Admission: a}); err != nil || v == nil || *v != *r {
 		t.Fatal("known withdrawal replay refused", v, err)
 	}
-	if got, err := computer.Deactivate(ctx, "deactivate-with-many"); err != nil || got == nil {
+	if got, err := computer.Deactivate(ctx, "deactivate-with-many"); err != nil || got == "" {
 		t.Fatal("Deactivate refused with settled claims present", got, err)
 	}
 }

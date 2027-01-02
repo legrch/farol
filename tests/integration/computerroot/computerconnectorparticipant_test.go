@@ -569,13 +569,13 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 	}
 	// The first Deactivate withdraws the live publication the connector uses.
 	first, err := s.root.Deactivate(context.Background(), "deactivate-live")
-	if err != nil || first == nil {
+	if err != nil || first == "" {
 		t.Fatal("withdrawal of live authority refused", first, err)
 	}
 	claims := operationClaims(s.root)
 	for i := range 300 {
 		got, err := s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
-		if err != nil || got == nil {
+		if err != nil || got == "" {
 			t.Fatal("repeated Deactivate refused", i, got, err)
 		}
 	}
@@ -592,7 +592,7 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 	if err := s.root.rootState().Activate(s.root.rootState().Revision()); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
+	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == "" {
 		t.Fatal("withdrawal of an active guard refused", got, err)
 	}
 }

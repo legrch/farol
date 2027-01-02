@@ -18,7 +18,7 @@ func (s *Capability) Settle(ctx context.Context) connector.Recorded {
 // nothing written.
 func (s *Capability) settleTurn(ctx context.Context) Outcome {
 	defer s.enter(context.WithoutCancel(ctx))()
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return s.refused(codeReadFailed)
 	}
 	return s.settle(ctx)

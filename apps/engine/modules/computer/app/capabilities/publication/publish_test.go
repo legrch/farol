@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"math"
 	"reflect"
 	"strconv"
 	"testing"
@@ -26,6 +27,7 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*publication.Pr
 	if _, err := h.svc.Withdraw(); err != nil {
 		t.Fatal(err)
 	}
+	h.beforeWrite = &repoport.ApprovalStatus{Revision: 4}
 	h.status = repoport.ApprovalStatus{
 		Revision:        5,
 		Generation:      3,
@@ -41,7 +43,6 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*publication.Pr
 			},
 			Task:             task,
 			Fence:            "1",
-			ExpectedRevision: "4",
 			SettingsRevision: "9",
 			Renewable:        true,
 		}, nil
@@ -84,19 +85,20 @@ func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 }
 
 // Prepare runs under the effects gate, after the retirement and context
-// checks; every refusal before the claim leaves the Store and the claim
-// set untouched.
+// checks. Only a request at the right fence reads the Store. A refusal
+// before the claim spends no operation and writes no approval.
 func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 	failed := errors.New("prepare")
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	during, stop := context.WithCancel(context.Background())
 	for name, tc := range map[string]struct {
-		ctx     context.Context
-		edit    func(*harness)
-		prepare func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error)
-		want    func(error) bool
-		called  bool
+		ctx      context.Context
+		edit     func(*harness)
+		prepare  func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error)
+		want     func(error) bool
+		called   bool
+		statuses int
 	}{
 		"retiring":    {edit: func(h *harness) { h.svc.retiring = true }, want: unavailable},
 		"nil context": {ctx: nil, want: unavailable},
@@ -126,11 +128,6 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 			called:  true,
 		},
 		"fence": {prepare: edit(func(p *publication.Prepared) { p.Fence = "x" }), want: syntax, called: true},
-		"revision": {
-			prepare: edit(func(p *publication.Prepared) { p.ExpectedRevision = "-1" }),
-			want:    syntax,
-			called:  true,
-		},
 		"not withdrawn": {
 			prepare: edit(func(p *publication.Prepared) { p.Fence = "2" }),
 			want:    unavailable,
@@ -143,9 +140,10 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 			called: true,
 		},
 		"claim": {
-			edit:   func(h *harness) { h.refuse = errStatus },
-			want:   func(err error) bool { return errors.Is(err, errStatus) },
-			called: true,
+			edit:     func(h *harness) { h.refuse = errStatus },
+			statuses: 1,
+			want:     func(err error) bool { return errors.Is(err, errStatus) },
+			called:   true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -176,7 +174,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 			if out != (identity.Publication{}) || !tc.want(err) || called != tc.called || (called && !held) {
 				t.Fatal(out, err, called, held)
 			}
-			if len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 0 || h.svc.known != before || h.svc.unknown {
+			if len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != tc.statuses || h.svc.known != before || h.svc.unknown {
 				t.Fatal("refusal had an effect", h.claimed, h.updates, h.statuses)
 			}
 		})
@@ -278,17 +276,23 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 	}
 }
 
-// The publication's own Store revision is the next one: a wrapped revision
-// confirms nothing.
-func TestPublishNeverConfirmsAWrappedRevision(t *testing.T) {
-	h, prepare := publishable(t)
-	h.status.Revision = 0
-	wrapped := edit(func(p *publication.Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
-	out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
-		Operation: "op",
-		Prepare:   wrapped,
-	})
-	if out != (identity.Publication{}) || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
-		t.Fatal(out, err, h.svc.unknown)
+func TestPublishRefusesStatusBeforeClaim(t *testing.T) {
+	for _, last := range []bool{false, true} {
+		h, prepare := publishable(t)
+		want := errStatus
+		if last {
+			h.beforeWrite.Revision = math.MaxUint64
+			want = errUnavailable
+		} else {
+			h.beforeWrite = nil
+			h.statusErr = errStatus
+		}
+		_, err := h.svc.Publish(t.Context(), capabilityport.DocumentPublishParams{
+			Operation: "op",
+			Prepare:   prepare,
+		})
+		if !errors.Is(err, want) || len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 1 || h.svc.unknown {
+			t.Fatal(err, h.claimed, h.updates, h.statuses, h.svc.unknown)
+		}
 	}
 }

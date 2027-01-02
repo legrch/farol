@@ -1,4 +1,6 @@
 // Package claude owns the local connector from the saved choice through engine shutdown.
+// Failed attempts belong to the saved choice and policy, even after the slot closes.
+// Shutdown joins the follower and worker before the engine releases their dependencies.
 package claude
 
 import (
@@ -34,7 +36,8 @@ type Service struct {
 	changed   chan struct{}
 	sealed    bool
 	following chan struct{}
-	ending    chan struct{}
+	ending    context.Context
+	seal      context.CancelFunc
 	issued    uint64
 	accepted  uint64
 	wanted    claude.Runtime
@@ -66,6 +69,7 @@ type slot struct {
 }
 
 func New(deps Deps) *Service {
+	ending, seal := context.WithCancel(context.Background())
 	return &Service{
 		deps: deps,
 		mu:   gate.New(),
@@ -74,7 +78,8 @@ func New(deps Deps) *Service {
 			Phase:      claude.Off,
 		},
 		changed: make(chan struct{}),
-		ending:  make(chan struct{}),
+		ending:  ending,
+		seal:    seal,
 	}
 }
 
@@ -177,9 +182,6 @@ func (s *Service) drive(ctx context.Context) {
 			s.show(claude.State{Phase: claude.Starting})
 			s.mu.Unlock()
 			code := s.start(ctx, current)
-			if code != "" {
-				s.verify(ctx, current)
-			}
 			s.mu.Lock()
 			if current.retiring == nil && code == "" {
 				s.show(claude.State{
@@ -189,19 +191,20 @@ func (s *Service) drive(ctx context.Context) {
 				s.finish()
 				return
 			}
-			if current.retiring == nil {
-				s.wanted = claude.Runtime{}
-				if !current.opened {
-					s.active = nil
-				} else {
-					s.retire(current)
-				}
-			} else {
-				code = ""
-			}
-			if code != "" {
+			// A pause or a new receipt can retire the slot during a failed
+			// attempt. Only a different grant or policy permits a fresh start.
+			if code != "" && !s.wanted.SupersedesFailure(current.choice) {
 				s.failure = code
 				s.failed = current.choice
+				s.wanted = claude.Runtime{}
+			}
+			if current.opened {
+				s.retire(current)
+			} else {
+				if current.retiring != nil {
+					close(current.retiring)
+				}
+				s.active = nil
 			}
 		}
 	}

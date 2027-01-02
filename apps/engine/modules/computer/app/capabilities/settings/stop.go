@@ -25,7 +25,7 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 	defer s.enter(context.WithoutCancel(ctx))()
 	refused := func() *Stopped { return &Stopped{Outcome: s.refused(codeWriteFailed)} }
 	lost := func() *Stopped { return &Stopped{Outcome: s.unknown(codeWriteFailed)} }
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return refused()
 	}
 	original := s.current()

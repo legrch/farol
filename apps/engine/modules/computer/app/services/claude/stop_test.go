@@ -119,7 +119,7 @@ func TestStopJoinsCollector(t *testing.T) {
 			early := len(result) > 0
 			close(f.release)
 			err := <-result
-			if delay < 12*time.Second && (early || err != nil) || delay > 12*time.Second && (!early || err != domain.ErrConnectorStopUnconfirmed) {
+			if early || err != nil {
 				t.Error(delay, early, err)
 			}
 			if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 1 || f.drains != 1 {
@@ -140,6 +140,51 @@ func TestStopReportsFailedClose(t *testing.T) {
 		f.fail = ""
 		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 2 || f.drains != 1 || f.begins != 1 || f.waits != 1 {
 			t.Fatal(err, f.closes, f.drains, f.begins, f.waits)
+		}
+	})
+}
+
+func TestStopCancelsFollowerRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.barrier = "settings"
+		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		result := make(chan error, 1)
+		go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+		synctest.Wait()
+		if len(result) == 0 {
+			t.Error("seal left a settings read waiting")
+		}
+		close(f.release)
+		if err := <-result; err != nil || f.opens != 0 {
+			t.Fatal(err, f.opens)
+		}
+	})
+}
+
+func TestStopCancelsReadOfStartingSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setup(t)
+		f.barrier = "open"
+		go f.reconcile()
+		synctest.Wait()
+		opening := f.release
+		f.barrier = "settings"
+		f.release = make(chan struct{})
+		close(opening)
+		synctest.Wait()
+		result := make(chan error, 1)
+		go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+		synctest.Wait()
+		if len(result) == 0 {
+			t.Error("seal left the starting session waiting for settings")
+		}
+		close(f.release)
+		if err := <-result; err != nil || f.closes != 1 || f.pointer != nil {
+			t.Fatal(err, f.closes, f.pointer)
 		}
 	})
 }

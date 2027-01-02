@@ -27,12 +27,21 @@ The raw approval in the access store is never changed for Claude. The tools that
 Claude is shown and the methods its socket serves both come from the derived
 rights, so a tool called by name is refused like one that is not listed.
 
+Settings pauses Claude access before it saves or adopts a document that
+changes these rights. A start waits for the saved choice and the matching
+approval. Turning access off also clears a failed start on the page.
+
 ## Life of the connection
 
 A session belongs to one saved Claude choice and one publication of the
 owner’s approval. A new choice, a change of rights or a withdrawal ends the
 session and its commands before another opens. Renewing the expiry keeps
 the session.
+
+When Claude leaves, its withdrawal waits for any publication in progress.
+Farol reads the current store revision just before it writes the approval.
+A participant that leaves between withdrawal and publication can therefore
+advance the revision safely.
 
 If a start fails, Farol shows the failure until the choice or the approved
 rights change. A pause during a save and a new publication of the same rights
@@ -41,8 +50,9 @@ keep the failure.
 At shutdown Farol refuses new commands, withdraws the launch, closes the
 session and waits for the commands. After five seconds the page shows any
 missing confirmation. Farol checks again every 30 seconds while it runs.
-Quit and update wait up to 12 seconds for Claude to stop. If proof is still
-missing, Farol reports an unconfirmed stop.
+Quit and update cancel pending reads and wait for the settings follower and
+the session worker before they close the connection. If the worker finishes
+without proof, Farol reports an unconfirmed stop.
 
 Activity shows each Claude command’s filtered text and working folder. The
 owner can stop a command there even after turning access off.

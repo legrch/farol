@@ -98,7 +98,14 @@ func (f *fixture) pause(at string) {
 
 func (f *fixture) Changed() <-chan struct{} { return f.signal }
 
-func (f *fixture) Current(context.Context) *document.Object {
+func (f *fixture) Current(ctx context.Context) *document.Object {
+	if f.barrier == "settings" {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-f.release:
+		}
+	}
 	return f.doc
 }
 
@@ -116,6 +123,9 @@ func (f *fixture) Open(_ context.Context, request capabilityport.StartSessionOpe
 	f.opens++
 	f.request = request
 	f.pause("open")
+	if f.fail == "refused" {
+		return capabilityport.Opened{}, &domain.OpenError{}
+	}
 	if f.fail == "unknown" {
 		return capabilityport.Opened{}, &domain.OpenError{Unknown: true}
 	}
@@ -178,6 +188,7 @@ func (p pointer) Publish(_ context.Context, l claude.Launch) error {
 	f.pause("publish")
 	switch f.fail {
 	case "publish":
+		f.fail = ""
 		return domain.ErrLifecycleMarker
 	case "rename":
 		return domain.ErrConnectorUnknown
@@ -237,10 +248,6 @@ func (f *fixture) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	if d == 30*time.Second {
 		f.proofWait = d
 		return f.proof, func() bool { return true }
-	}
-	if d == shutdownLimit {
-		timer := time.NewTimer(d)
-		return timer.C, timer.Stop
 	}
 	if d != 5*time.Second {
 		panic("wrong stop wait")

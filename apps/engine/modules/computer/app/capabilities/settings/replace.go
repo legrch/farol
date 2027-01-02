@@ -43,7 +43,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 	if s.lost() {
 		return publication(document.Unknown)
 	}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return publication(document.NotWritten)
 	}
 	original := s.current()

@@ -18,7 +18,7 @@ import (
 func (s *Capability) Withhold(ctx context.Context, changes []settings.Change, unknown bool) {
 	defer s.enter(context.WithoutCancel(ctx))()
 	var saved *document.Object
-	if s.readable() {
+	if s.readable(ctx) {
 		saved = s.current()
 	}
 	if unknown || saved == nil && len(changes) > 0 {
