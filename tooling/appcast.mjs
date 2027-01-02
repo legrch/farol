@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   createHash,
   createPrivateKey,
@@ -6,6 +6,7 @@ import {
   verify,
 } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -31,6 +32,56 @@ function requireValue(ok, code) {
 
 const systemVersion =
   /^[1-9][0-9]*\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?$/u;
+
+// Sparkle keeps an Ed25519 key in the login keychain as the base64 of its
+// 32-byte seed. The prefix makes that seed a PKCS#8 key.
+const pkcs8Prefix = Buffer.from("302e020100300506032b657004220420", "hex");
+const keychainError = "APPCAST_KEYCHAIN_KEY_INVALID";
+
+export function keychainKey(output) {
+  const value = /^([A-Za-z0-9+/]{43}=)\n?$/u.exec(output)?.[1];
+  const seed = Buffer.from(value ?? "", "base64");
+  requireValue(
+    seed.length === 32 && seed.toString("base64") === value,
+    keychainError,
+  );
+  return createPrivateKey({
+    key: Buffer.concat([pkcs8Prefix, seed]),
+    format: "der",
+    type: "pkcs8",
+  });
+}
+
+// The login keychain is named: another one in the search list may hold an item of
+// the same name.
+export const keychainArguments = (home) => [
+  "find-generic-password",
+  "-s",
+  "https://sparkle-project.org",
+  "-a",
+  "farol",
+  "-w",
+  path.join(home, "Library", "Keychains", "login.keychain-db"),
+];
+
+// macOS may ask the owner to allow the read. The value stays in memory.
+function keychain() {
+  const home = os.homedir();
+  const { status, error, stdout } = spawnSync(
+    "/usr/bin/security",
+    keychainArguments(home),
+    {
+      encoding: "utf8",
+      env: { HOME: home, PATH: "/usr/bin:/bin" },
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 120_000,
+      killSignal: "SIGKILL",
+      maxBuffer: 4096,
+    },
+  );
+  requireValue(!error && status === 0, keychainError);
+  return keychainKey(stdout);
+}
 
 function privateKey(file) {
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
@@ -187,7 +238,7 @@ function validateVersion({ version, buildVersion }) {
   assertAboveLastUnsigned({ version, buildVersion });
 }
 
-function readRelease(directory, key) {
+function readRelease(directory) {
   const file = path.join(directory, "farol-release.json");
   regular(file, 16384);
   const release = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -229,12 +280,29 @@ function readRelease(directory, key) {
     "APPCAST_ARCHIVE_DIGEST_INVALID",
   );
   const { publicEdKey, feedUrl, minimum } = packageUpdates(bytes, release);
+  return { version, buildVersion, minimum, feedUrl, publicEdKey, bytes };
+}
+
+function requirePackageKey(release, key) {
   const raw = Buffer.from(key.export({ format: "jwk" }).x, "base64url");
   requireValue(
-    raw.toString("base64") === publicEdKey,
+    raw.toString("base64") === release.publicEdKey,
     "APPCAST_PACKAGE_KEY_MISMATCH",
   );
-  return { version, buildVersion, minimum, feedUrl, bytes };
+}
+
+// Refuse an unusable output before the key is read. The write stays exclusive.
+function newFile(file) {
+  try {
+    fs.accessSync(path.dirname(file), fs.constants.W_OK);
+    requireValue(
+      !file.endsWith(path.sep) &&
+        fs.statSync(path.dirname(file)).isDirectory() &&
+        !fs.lstatSync(file, { throwIfNoEntry: false }),
+    );
+  } catch {
+    throw new Error("APPCAST_OUTPUT_INVALID");
+  }
 }
 
 function xml({ version, buildVersion, minimum, length, signature }) {
@@ -332,18 +400,27 @@ export function appcast([command, ...args]) {
     names.map((name) => [name, { type: "string" }]),
   );
   const { values } = parseArgs({ args, options });
-  const key = command === "make" ? privateKey(values.key) : undefined;
-  const pub = key ? createPublicKey(key) : publicKey(values["public-key"]);
-  const release = readRelease(values.release, pub);
-  if (key) {
+  let release;
+  if (command === "make") {
+    requireValue(
+      values.key === "keychain" || path.isAbsolute(values.key),
+      "APPCAST_ARGUMENT_INVALID",
+    );
+    release = readRelease(values.release);
+    const packaged = publicKey(release.publicEdKey);
     if (values.previous !== "none") {
-      const previous = readFeed(feedFile(values.previous), pub);
+      const previous = readFeed(feedFile(values.previous), packaged);
       try {
         assertAboveLastUnsigned(release, previous);
       } catch {
         throw new Error("APPCAST_NOT_NEWER");
       }
     }
+    newFile(values.out);
+    // Everything that needs no private key has passed: the owner is asked now.
+    const key = values.key === "keychain" ? keychain() : privateKey(values.key);
+    const pub = createPublicKey(key);
+    requirePackageKey(release, pub);
     const text = signFeed(
       xml({
         ...release,
@@ -355,6 +432,9 @@ export function appcast([command, ...args]) {
     check(text, release, pub);
     fs.writeFileSync(values.out, text, { flag: "wx" });
   } else {
+    const pub = publicKey(values["public-key"]);
+    release = readRelease(values.release);
+    requirePackageKey(release, pub);
     check(feedFile(values.appcast), release, pub);
   }
   return {

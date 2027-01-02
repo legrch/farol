@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { appcast } from "../../tooling/appcast.mjs";
+import {
+  appcast,
+  keychainArguments,
+  keychainKey,
+} from "../../tooling/appcast.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
   productBundleName,
@@ -197,7 +201,7 @@ it("makes and checks one signed item, reports the package URL and refuses overwr
   );
   expect(text).not.toContain(feedUrl);
   expect(check().feedUrl).toBe(feedUrl);
-  expect(() => make()).toThrow(/EEXIST/u);
+  expect(() => make()).toThrow("APPCAST_OUTPUT_INVALID");
   expect(read()).toBe(text);
   release("1.0.1", "101");
   expect(make(file, path.join(root, "next.xml")).version).toBe("1.0.1");
@@ -410,4 +414,74 @@ it("refuses caller-supplied URLs", () => {
   expect(() => appcast(["make", "--url=https://example.org/"])).toThrow(
     "APPCAST_ARGUMENT_INVALID",
   );
+});
+
+// The keychain itself is never read here: it would ask the owner.
+const pkcs8 = privateKey.export({ format: "der", type: "pkcs8" });
+const seed = pkcs8.subarray(-32).toString("base64");
+
+it("takes the keychain value as the seed of the same key", () => {
+  for (const output of [seed + "\n", seed]) {
+    const parsed = keychainKey(output);
+    expect(parsed.export({ format: "der", type: "pkcs8" })).toEqual(pkcs8);
+  }
+});
+
+const zeros = Buffer.alloc(32).toString("base64");
+it.each([
+  ["a short value", Buffer.alloc(31).toString("base64") + "\n"],
+  ["a long value", Buffer.alloc(33).toString("base64") + "\n"],
+  ["a value that is not canonical", zeros.slice(0, -2) + "B=\n"],
+  ["no padding", zeros.slice(0, -1) + "\n"],
+  ["two lines", `${zeros}\n${zeros}\n`],
+  ["an empty second line", zeros + "\n\n"],
+  ["nothing", ""],
+  ["an empty line", "\n"],
+  ["trailing spaces", zeros + "  \n"],
+  ["leading spaces", " " + zeros + "\n"],
+])("refuses a keychain value with %s", (_, output) => {
+  expect(() => keychainKey(output)).toThrow(/^APPCAST_KEYCHAIN_KEY_INVALID$/u);
+});
+
+it("asks the login keychain alone", () => {
+  expect(keychainArguments("/Users/owner")).toEqual([
+    "find-generic-password",
+    "-s",
+    "https://sparkle-project.org",
+    "-a",
+    "farol",
+    "-w",
+    "/Users/owner/Library/Keychains/login.keychain-db",
+  ]);
+});
+
+it("refuses a malformed packaged key before the key is read", () => {
+  release("1.0.0", "100", pub.slice(0, -2));
+  key = path.join(root, "absent.pem");
+  expect(() => make()).toThrow("APPCAST_PUBLIC_KEY_INVALID");
+});
+
+it.each(["private.pem", "./keychain", "Keychain"])(
+  "refuses the key argument %s",
+  (value) => {
+    key = value;
+    expect(() => make()).toThrow("APPCAST_ARGUMENT_INVALID");
+  },
+);
+
+it("reads the key only after the release, previous feed and output pass", () => {
+  make();
+  const previous = file;
+  const next = path.join(root, "next.xml");
+  key = path.join(root, "absent.pem");
+  expect(() => make(previous, next)).toThrow("APPCAST_NOT_NEWER");
+  release("1.0.1", "101");
+  expect(() => make(previous, previous)).toThrow("APPCAST_OUTPUT_INVALID");
+  expect(() => make(previous, path.join(root, "no", "feed.xml"))).toThrow(
+    "APPCAST_OUTPUT_INVALID",
+  );
+  expect(() => make(previous, next + "/")).toThrow("APPCAST_OUTPUT_INVALID");
+  expect(() => make(previous, next)).toThrow("APPCAST_KEY_FILE_INVALID");
+  publish({ arch: "x64" });
+  expect(() => make(previous, next)).toThrow("APPCAST_RELEASE_INVALID");
 });
