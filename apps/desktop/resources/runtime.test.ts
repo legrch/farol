@@ -269,6 +269,58 @@ describe("Shell nested runtime qualification", () => {
       "changed after its hash",
     );
   });
+  // macOS writes an attribute on the application's folder during its first start.
+  it.each<[string, (f: Fixture) => Promise<void>, boolean]>([
+    ["a mark on its own folder", async (f) => fs.chmod(f.app, 0o755), true],
+    [
+      "a new entry in its own folder",
+      async (f) => fs.writeFile(path.join(f.app, "extra"), "extra"),
+      false,
+    ],
+    [
+      "a renamed entry in its own folder, with its time put back",
+      async (f) => {
+        const { atime, mtime } = await fs.stat(f.app);
+        await fs.rename(path.join(f.app, "notes"), path.join(f.app, "other"));
+        await fs.utimes(f.app, atime, mtime);
+      },
+      false,
+    ],
+    [
+      "other rights of its own folder",
+      async (f) => fs.chmod(f.app, 0o700),
+      false,
+    ],
+    [
+      "a mark on a folder inside",
+      async (f) => fs.chmod(path.join(f.app, "Contents"), 0o755),
+      false,
+    ],
+    ["a mark on the runtime", async (f) => fs.chmod(f.runtime, 0o755), false],
+  ])("meets %s during the check", async (_name, change, accepted) => {
+    const f = await fixture();
+    const folders = [f.app, path.join(f.app, "Contents"), f.runtime];
+    for (const folder of folders) await fs.chmod(folder, 0o755);
+    await fs.writeFile(path.join(f.app, "notes"), "notes");
+    await fs.utimes(f.app, 1_700_000_000, 1_700_000_000);
+    const original = fs.lstat.bind(fs);
+    let changed = false;
+    vi.spyOn(fs, "lstat").mockImplementation(async (file, options) => {
+      if (file === f.resource && !changed) {
+        changed = true;
+        const before = await original(f.app, { bigint: true });
+        await change(f);
+        if (accepted)
+          expect((await original(f.app, { bigint: true })).ctimeNs).not.toBe(
+            before.ctimeNs,
+          );
+      }
+      return original(file, options);
+    });
+    if (accepted) await expect(run(f)).resolves.toMatchObject({ path: f.app });
+    else await expect(run(f)).rejects.toMatchObject(refused);
+    expect(changed).toBe(true);
+  });
   it("refuses alias app roots and invalid original deadlines", async () => {
     const f = await fixture();
     const alias = path.join(f.root, "Alias.app");

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { constants, type BigIntStats } from "node:fs";
 import nodeFilesystem from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "../engine/bridge/errors.ts";
 import {
   qualificationMetrics,
@@ -32,9 +33,11 @@ function same(before: BigIntStats, after: BigIntStats): boolean {
     before.gid === after.gid &&
     before.nlink === after.nlink &&
     before.size === after.size &&
-    before.mtimeNs === after.mtimeNs &&
-    before.ctimeNs === after.ctimeNs
+    before.mtimeNs === after.mtimeNs
   );
+}
+function untouched(before: BigIntStats, after: BigIntStats): boolean {
+  return same(before, after) && before.ctimeNs === after.ctimeNs;
 }
 function u32(value: number): Buffer {
   const bytes = Buffer.alloc(4);
@@ -153,7 +156,7 @@ export async function attestShellRuntime(
       );
       try {
         if (
-          !same(
+          !untouched(
             before,
             await metrics.time("stat", () => handle.stat({ bigint: true })),
           )
@@ -180,7 +183,7 @@ export async function attestShellRuntime(
         }
         if (
           offset !== Number(before.size) ||
-          !same(
+          !untouched(
             before,
             await metrics.time("stat", () => handle.stat({ bigint: true })),
           )
@@ -191,8 +194,7 @@ export async function attestShellRuntime(
         await metrics.time("open", () => handle.close());
       }
     }
-    async function walk(directory: string, depth: number): Promise<void> {
-      if (depth > 32) refuse();
+    async function entries(directory: string): Promise<string[]> {
       const names: string[] = [];
       await metrics.time("directory", async () => {
         const listing = await fs.opendir(directory);
@@ -202,8 +204,11 @@ export async function attestShellRuntime(
           names.push(entry.name);
         }
       });
-      names.sort();
-      for (const name of names) {
+      return names.sort();
+    }
+    async function walk(directory: string, depth: number): Promise<void> {
+      if (depth > 32) refuse();
+      for (const name of await entries(directory)) {
         const file = path.join(directory, name);
         const stat = await observe(file);
         const kind = stat.isSymbolicLink()
@@ -235,20 +240,22 @@ export async function attestShellRuntime(
         }
       }
     }
+    const rootEntries = await entries(appRoot);
     await walk(runtime, 0);
     if (hash.digest("hex") !== support.runtime.treeSHA256) refuse();
     // Recheck every earlier observation after the last read, including directory
     // entry-set changes and replacement of a previously hashed file/link.
+    // macOS marks the folder of the application with com.apple.macl during its
+    // first start. That moves only the change time of this one folder, which is
+    // not compared: its identity and rights are, and its entries by name.
     for (const [file, before] of observed) {
       checkTime();
-      if (
-        !same(
-          before,
-          await metrics.time("recheck", () => fs.lstat(file, { bigint: true })),
-        )
-      )
-        refuse();
+      const after = await metrics.time("recheck", () =>
+        fs.lstat(file, { bigint: true }),
+      );
+      if (!(file === appRoot ? same : untouched)(before, after)) refuse();
     }
+    if (!isDeepStrictEqual(await entries(appRoot), rootEntries)) refuse();
     checkTime();
     if (
       (await fs.realpath(appRoot)) !== appRoot ||
