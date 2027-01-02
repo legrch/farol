@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 	"slices"
 	"strings"
 	"testing"
@@ -32,8 +33,8 @@ func TestADiagnosticsFileIsClosed(t *testing.T) {
 	}
 	written := `{"unmappedCodes":1,"rejectedMetadata":2,"recentRejections":[{"kind":"unparsed","issues":[{"path":"(root)","code":"custom"}]}],"writeFailures":3,"droppedEntries":4,"unrecordedUncertainEntries":5}`
 	value, ok = ParseCounters([]byte(written))
-	if !ok || string(Marshal(value)) != written {
-		t.Fatalf("%s", Marshal(value))
+	if !ok || string(fields.Marshal(value)) != written {
+		t.Fatalf("%s", fields.Marshal(value))
 	}
 	for _, bad := range []string{`{}`, `{"writeFailures":1,"more":1}`, `{"writeFailures":-1}`, `[]`, `{"writeFailures":0,"recentRejections":[{},{}]}`} {
 		if _, ok := ParseCounters([]byte(bad)); ok {
@@ -131,7 +132,7 @@ func TestWrittenKeepsTheBytesOfARowThatReadsAsBefore(t *testing.T) {
 	} {
 		for n, got := range Written(c.rows, last) {
 			kept := slices.ContainsFunc(last.Entries, func(each []byte) bool { return identical(each, got) })
-			if string(got) != string(Marshal(c.rows[n])) || kept != c.same[n] {
+			if string(got) != string(fields.Marshal(c.rows[n])) || kept != c.same[n] {
 				t.Error(name, n, string(got), kept)
 			}
 		}

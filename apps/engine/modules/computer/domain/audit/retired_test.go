@@ -1,6 +1,10 @@
 package audit
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+)
 
 // A line an earlier build wrote is that build's record of what happened: a code
 // the vocabulary has since lost must not hide it.
@@ -22,7 +26,7 @@ func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
 		}
 		in := valid()
 		in["code"] = code
-		if at, ok := Time(Marshal(in)); !ok || at != 1 {
+		if at, ok := Time(fields.Marshal(in)); !ok || at != 1 {
 			t.Error(code, "retention cannot date the line")
 		}
 	}
@@ -33,7 +37,7 @@ func TestNoNewRowTakesARetiredCode(t *testing.T) {
 	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "UPDATE_FORWARD_ONLY", "INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED"} {
 		in := valid()
 		in["code"] = code
-		if _, ok := Recorded(Marshal(in), nil, nil); ok {
+		if _, ok := Recorded(fields.Marshal(in), nil, nil); ok {
 			t.Error(code, "recorded")
 		}
 	}

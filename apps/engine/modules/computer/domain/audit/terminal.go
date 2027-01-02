@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -59,7 +60,7 @@ func TerminalFact(end process.TerminalAudit, found process.AuditDetails, availab
 			Stderr:  unavailable,
 		}
 	}
-	read, ok := ParseDetails(Marshal(Details{
+	read, ok := ParseDetails(fields.Marshal(Details{
 		Command: excerptOf(details.Command),
 		Stdout:  excerptOf(details.Stdout),
 		Stderr:  excerptOf(details.Stderr),

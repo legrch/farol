@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
@@ -530,7 +532,7 @@ func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
 func retained(s *Capability) []string {
 	var out []string
 	for _, entry := range s.read(s.current(), writer).Entries {
-		out = append(out, string(audit.Marshal(entry)))
+		out = append(out, string(fields.Marshal(entry)))
 	}
 	return out
 }

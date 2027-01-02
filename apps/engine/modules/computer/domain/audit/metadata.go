@@ -8,6 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
@@ -43,7 +45,7 @@ func hidden(r rune) bool {
 // and format characters go, and a long value is cut with an ellipsis inside the
 // limit.
 func ownerText(raw json.RawMessage, limit int, relative bool) string {
-	value, ok := text(raw)
+	value, ok := fields.Text(raw)
 	if !ok {
 		return unrepresentable
 	}

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/limit"
 )
@@ -31,7 +33,7 @@ type indexRecord struct {
 }
 
 func indexBytes(index audit.Index) []byte {
-	return audit.Marshal(indexRecord(index))
+	return fields.Marshal(indexRecord(index))
 }
 
 type indexed struct {

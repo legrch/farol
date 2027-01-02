@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/id"
@@ -122,5 +124,5 @@ func (r *Repo) SaveCounters(p repoport.SaveCountersParams) error {
 	if p.Counters.RecentRejections == nil {
 		p.Counters.RecentRejections = []audit.Rejection{}
 	}
-	return r.replace(p.Writer+".diagnostics.json", audit.Marshal(p.Counters))
+	return r.replace(p.Writer+".diagnostics.json", fields.Marshal(p.Counters))
 }

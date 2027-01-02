@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -116,7 +118,7 @@ func CodexRefusal(proof, code string, took time.Duration) Own {
 // ended is what one event says of how its operation ended. Exactly one of the
 // three is there: what the sender states, what the action answered or threw, or
 // that it threw before it answered at all.
-func ended(kind string, in object) (verdict, bool, bool) {
+func ended(kind string, in fields.Object) (verdict, bool, bool) {
 	said := 0
 	for _, key := range []string{"stated", "answered", "thrown"} {
 		if _, ok := in[key]; ok {
@@ -127,22 +129,22 @@ func ended(kind string, in object) (verdict, bool, bool) {
 		return verdict{}, false, false
 	}
 	if raw, ok := in["stated"]; ok {
-		stated, valid := members(raw)
-		outcome, known := one(stated["outcome"], done, refused, failed, unknown, pending)
-		code, texted := text(stated["code"])
-		if !valid || !known || !stated.closed([]string{"outcome", "code"}) || (!texted && !null(stated["code"])) {
+		stated, valid := fields.Members(raw)
+		outcome, known := fields.One(stated["outcome"], done, refused, failed, unknown, pending)
+		code, texted := fields.Text(stated["code"])
+		if !valid || !known || !stated.Closed([]string{"outcome", "code"}) || (!texted && !fields.Null(stated["code"])) {
 			return verdict{}, false, false
 		}
 		return verdict{outcome, code}, texted, true
 	}
 	var out verdict
 	if raw, ok := in["answered"]; ok {
-		answer, valid := members(raw)
+		answer, valid := fields.Members(raw)
 		rejected, flagged := false, true
 		if value, there := answer["rejected"]; there {
-			rejected, flagged = boolean(value)
+			rejected, flagged = fields.Boolean(value)
 		}
-		if !valid || !flagged || !answer.closed([]string{"value"}, "rejected") {
+		if !valid || !flagged || !answer.Closed([]string{"value"}, "rejected") {
 			return verdict{}, false, false
 		}
 		out = answered(kind, answer["value"], rejected)
@@ -171,11 +173,11 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 		Kind:      unparsedKind,
 		Uncertain: true,
 	}
-	in, ok := members(raw)
+	in, ok := fields.Members(raw)
 	if !ok {
 		return out, false
 	}
-	kind, _ := text(in["kind"])
+	kind, _ := fields.Text(in["kind"])
 	if kinds[kind] {
 		out.Kind = kind
 	}
@@ -185,17 +187,17 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 	}
 	said, out.Unmapped = recordable(said, hasCode)
 	out.Uncertain = said.outcome == unknown || said.outcome == pending
-	if !in.closed([]string{"at", "durationMs", "source", "kind", "target"}, "requestId", "readDiagnostic", "diagnosticBinding",
+	if !in.Closed([]string{"at", "durationMs", "source", "kind", "target"}, "requestId", "readDiagnostic", "diagnosticBinding",
 		"lifecycle", "execution", "reason", "stated", "answered", "thrown") {
 		return out, false
 	}
-	row := object{
-		"id":      Marshal(id),
-		"outcome": Marshal(said.outcome),
+	row := fields.Object{
+		"id":      fields.Marshal(id),
+		"outcome": fields.Marshal(said.outcome),
 		"code":    []byte("null"),
 	}
 	if hasCode {
-		row["code"] = Marshal(said.code)
+		row["code"] = fields.Marshal(said.code)
 	}
 	for _, key := range []string{"at", "durationMs", "source", "kind", "target", "requestId", "lifecycle"} {
 		if value, there := in[key]; there {
@@ -203,8 +205,8 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 		}
 	}
 	// Only the original read's own refusal carries its diagnostic.
-	if kind == "computer_workspace_read" && present(in["requestId"]) && said.outcome == refused && said.code == "WORKSPACE_PATH_REFUSED" &&
-		present(in["readDiagnostic"]) && present(in["diagnosticBinding"]) {
+	if kind == "computer_workspace_read" && fields.Present(in["requestId"]) && said.outcome == refused && said.code == "WORKSPACE_PATH_REFUSED" &&
+		fields.Present(in["readDiagnostic"]) && fields.Present(in["diagnosticBinding"]) {
 		row["readDiagnostic"], row["diagnosticBinding"] = in["readDiagnostic"], in["diagnosticBinding"]
 	}
 	if execution, there := in["execution"]; there {
@@ -223,14 +225,14 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 
 // executed adds what schema 2 holds of a command's event: its references, when
 // it was requested and, for a native refusal, the closed class of its reason.
-func executed(row object, raw json.RawMessage, said verdict, reason json.RawMessage) bool {
-	in, ok := members(raw)
-	if !ok || !in.closed([]string{"operationRef", "subjectRef", "requestedAt"}) {
+func executed(row fields.Object, raw json.RawMessage, said verdict, reason json.RawMessage) bool {
+	in, ok := fields.Members(raw)
+	if !ok || !in.Closed([]string{"operationRef", "subjectRef", "requestedAt"}) {
 		return false
 	}
-	row["schema"] = Marshal(executionSchema)
+	row["schema"] = fields.Marshal(executionSchema)
 	row["operationRef"], row["subjectRef"] = in["operationRef"], in["subjectRef"]
-	row["timing"] = encoded(object{
+	row["timing"] = fields.Encoded(fields.Object{
 		"requestedAt": in["requestedAt"],
 		"startedAt":   []byte("null"),
 		"endedAt":     []byte("null"),
@@ -238,7 +240,7 @@ func executed(row object, raw json.RawMessage, said verdict, reason json.RawMess
 	row["exit"], row["executionFacts"] = []byte("null"), []byte("null")
 	if said.code == "PROCESS_NATIVE_REFUSED" && said.outcome == refused {
 		class, _ := nativeReason(reason)
-		row["nativeRefusalReason"] = Marshal(class)
+		row["nativeRefusalReason"] = fields.Marshal(class)
 	}
 	return true
 }

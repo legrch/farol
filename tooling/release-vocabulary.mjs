@@ -77,7 +77,7 @@ export const stores = {
       ),
     current: [
       `${now.computer}/domain/audit/inventory.go`,
-      `${now.computer}/domain/audit/codec.go`,
+      `${now.computer}/domain/fields/codec.go`,
       `${now.computer}/domain/audit/parse.go`,
       `${now.computer}/domain/audit/stored.go`,
     ],

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 type finish struct {
@@ -79,13 +81,13 @@ func TestAnEventBecomesTheRowTheDesktopBuilt(t *testing.T) {
 			}
 			// What the log stored of the desktop's row, which names no workspace.
 			stored, fits := Recorded(raw, nil, nil)
-			want := string(Marshal(stored))
+			want := string(fields.Marshal(stored))
 			if !fits {
 				t.Fatal(n, string(raw))
 			}
 			observed := row.Lifecycle == nil || place == 1
 			got, ok := Observed(eventOf(t, each, row, observed), nil, nil, row.ID)
-			if line := string(Marshal(got.Row)); !ok || line != want {
+			if line := string(fields.Marshal(got.Row)); !ok || line != want {
 				t.Fatalf("%d/%d %v\n%s\n%s", n, place, ok, line, want)
 			}
 			if got.Kind != row.Kind || got.Uncertain != (row.Outcome == unknown || row.Outcome == pending) {
@@ -205,7 +207,7 @@ func TestARefusedProofIsOneRowOfCodex(t *testing.T) {
 		{"message", "CODEX_HOST_MESSAGE_UNAVAILABLE", "refused"},
 		{"interrupt", "CODEX_HOST_INTERRUPT_UNAVAILABLE", "refused"},
 	} {
-		observation, ok := Observed(Marshal(CodexRefusal(row.proof, row.code, 1500*time.Millisecond).Event(at)), nil, nil, "00000000-0000-4000-8000-000000000001")
+		observation, ok := Observed(fields.Marshal(CodexRefusal(row.proof, row.code, 1500*time.Millisecond).Event(at)), nil, nil, "00000000-0000-4000-8000-000000000001")
 		got := observation.Row
 		// A code or a kind that the inventory lacks would be written as another one.
 		if !ok || got.Source != "Codex" || got.Kind != "host.codex-"+row.proof+"-schema" || got.Outcome != row.outcome || got.Code == nil || *got.Code != row.code ||

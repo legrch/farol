@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -294,7 +296,7 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 			}
 			var written []row
 			for _, own := range log.rows {
-				observation, ok := audit.Observed(audit.Marshal(own.Event(time.Now())), nil, nil, s.deps.RowIDs.NewID())
+				observation, ok := audit.Observed(fields.Marshal(own.Event(time.Now())), nil, nil, s.deps.RowIDs.NewID())
 				if !ok {
 					t.Fatalf("the log takes no such row: %+v", own)
 				}

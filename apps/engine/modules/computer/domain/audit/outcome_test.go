@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 // fixture reads one file of what the desktop's own rules answered before they
@@ -93,7 +95,7 @@ func TestACodeEndsAnOperationTheSameInEveryShape(t *testing.T) {
 		`{"code":%}`, `{"evidence":{"code":%}}`, `{"data":{"phase":%}}`, `{"data":{"failure":{"code":%}}}`}
 	for code, listed := range outcomes {
 		for _, shape := range shapes {
-			value := strings.Replace(shape, "%", string(Marshal(code)), 1)
+			value := strings.Replace(shape, "%", string(fields.Marshal(code)), 1)
 			want := listed
 			if want == done && strings.HasPrefix(value, `{"error"`) {
 				want = unknown
@@ -111,7 +113,7 @@ func TestUnconfirmedEvidenceOutweighsAContradiction(t *testing.T) {
 		if listed != unknown {
 			continue
 		}
-		quoted := string(Marshal(code))
+		quoted := string(fields.Marshal(code))
 		for _, status := range []string{done, refused, failed, pending, unknown} {
 			for _, shape := range []string{`{"ok":false,"error":%,"status":"S"}`, `{"ok":true,"error":{"kind":"refused","code":%},"status":"S"}`,
 				`{"status":"S","evidence":{"state":%}}`, `{"status":"S","data":{"outcome":%}}`} {

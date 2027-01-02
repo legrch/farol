@@ -1,5 +1,7 @@
 package audit
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 // retiredList holds the codes earlier builds recorded and the vocabulary has
 // since lost. No new row takes one; a stored line that has one is still read.
 const retiredList = `
@@ -130,13 +132,13 @@ task_model_catalogue_response_context task_model_catalogue_response_invalid
 task_model_catalogue_response_revision task_model_catalogue_revision_invalid
 task_model_catalogue_unavailable task_not_running`
 
-var retiredCodes = set(retiredList)
+var retiredCodes = fields.Set(retiredList)
 
 // readable reads a retired code of a stored line as unmapped, so that the line keeps
 // what it says happened.
-func readable(in object) object {
-	if code, ok := text(in["code"]); ok && retiredCodes[code] {
-		in["code"] = Marshal(unmapped)
+func readable(in fields.Object) fields.Object {
+	if code, ok := fields.Text(in["code"]); ok && retiredCodes[code] {
+		in["code"] = fields.Marshal(unmapped)
 	}
 	return in
 }

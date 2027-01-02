@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 const (
@@ -50,25 +52,17 @@ func (c *Counters) Add(other Counters) {
 }
 
 func bounded(raw json.RawMessage, limit int) (string, bool) {
-	value, ok := text(raw)
+	value, ok := fields.Text(raw)
 	return value, ok && units(value) <= limit
 }
 
-func list(raw json.RawMessage, limit int) ([]json.RawMessage, bool) {
-	var values []json.RawMessage
-	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &values) != nil {
-		return nil, false
-	}
-	return values, len(values) <= limit
-}
-
 func parseRejection(raw json.RawMessage) (Rejection, bool) {
-	in, ok := members(raw)
-	if !ok || !in.closed([]string{"kind", "issues"}) {
+	in, ok := fields.Members(raw)
+	if !ok || !in.Closed([]string{"kind", "issues"}) {
 		return Rejection{}, false
 	}
 	kind, known := bounded(in["kind"], 80)
-	issues, listed := list(in["issues"], rejectionIssues)
+	issues, listed := fields.List(in["issues"], rejectionIssues)
 	if !known || !listed {
 		return Rejection{}, false
 	}
@@ -77,8 +71,8 @@ func parseRejection(raw json.RawMessage) (Rejection, bool) {
 		Issues: []Issue{},
 	}
 	for _, value := range issues {
-		issue, ok := members(value)
-		if !ok || !issue.closed([]string{"path", "code"}) {
+		issue, ok := fields.Members(value)
+		if !ok || !issue.Closed([]string{"path", "code"}) {
 			return Rejection{}, false
 		}
 		path, pathOK := bounded(issue["path"], 120)
@@ -96,8 +90,8 @@ func parseRejection(raw json.RawMessage) (Rejection, bool) {
 
 // ParseCounters reads one diagnostics file. Older files hold fewer counters.
 func ParseCounters(raw []byte) (Counters, bool) {
-	in, ok := members(raw)
-	if !ok || !in.closed([]string{"writeFailures"}, "unmappedCodes", "rejectedMetadata", "recentRejections", "droppedEntries", "unrecordedUncertainEntries") {
+	in, ok := fields.Members(raw)
+	if !ok || !in.Closed([]string{"writeFailures"}, "unmappedCodes", "rejectedMetadata", "recentRejections", "droppedEntries", "unrecordedUncertainEntries") {
 		return Counters{}, false
 	}
 	out := Counters{RecentRejections: []Rejection{}}
@@ -109,7 +103,7 @@ func ParseCounters(raw []byte) (Counters, bool) {
 		"unrecordedUncertainEntries": &out.UnrecordedUncertainEntries,
 	} {
 		if value, present := in[key]; present {
-			parsed, ok := count(value)
+			parsed, ok := fields.Count(value)
 			if !ok {
 				return Counters{}, false
 			}
@@ -117,7 +111,7 @@ func ParseCounters(raw []byte) (Counters, bool) {
 		}
 	}
 	if value, present := in["recentRejections"]; present {
-		values, ok := list(value, recentRejections)
+		values, ok := fields.List(value, recentRejections)
 		if !ok {
 			return Counters{}, false
 		}
@@ -277,14 +271,14 @@ func Written(rows []Entry, last Held) [][]byte {
 			at, found = places[row.ID]
 		}
 		if !found {
-			out[n] = Marshal(row)
+			out[n] = fields.Marshal(row)
 			continue
 		}
 		next = at + 1
 		// Equal in every field and pointer: a segment served from memory.
 		if last.Rows[at] == row {
 			out[n] = last.Entries[at]
-		} else if out[n] = Marshal(row); bytes.Equal(out[n], last.Entries[at]) {
+		} else if out[n] = fields.Marshal(row); bytes.Equal(out[n], last.Entries[at]) {
 			out[n] = last.Entries[at]
 		}
 	}

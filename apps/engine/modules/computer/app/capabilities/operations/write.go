@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
@@ -17,7 +19,7 @@ const rowBound = 500 * time.Millisecond
 // ctx. The rows are written in their order, and the caller waits for each only
 // shortly, whatever the disk does.
 func (c *Capability) Write(ctx context.Context, own audit.Own) {
-	row := audit.Item{Event: audit.Marshal(own.Event(c.Now()))}
+	row := audit.Item{Event: fields.Marshal(own.Event(c.Now()))}
 	ctx, cancel := within(context.WithoutCancel(ctx), c.Timers, rowBound)
 	defer cancel()
 	select {

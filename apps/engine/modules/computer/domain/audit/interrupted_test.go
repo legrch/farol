@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func compact(t *testing.T, raw []byte) string {
@@ -27,7 +29,7 @@ func TestTheNoticeOfAnInterruptedCommandIsTheDesktopsRow(t *testing.T) {
 		t.Fatal(want)
 	}
 	notice := Interrupted(row.ID, row.At)
-	if got := string(Marshal(notice)); got != want {
+	if got := string(fields.Marshal(notice)); got != want {
 		t.Fatalf("\n%s\n%s", got, want)
 	}
 	other := "OPERATION_OUTCOME_UNKNOWN"

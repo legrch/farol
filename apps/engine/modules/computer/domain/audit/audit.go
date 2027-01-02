@@ -5,8 +5,7 @@
 package audit
 
 import (
-	"bytes"
-	"encoding/json"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 // Entry is one recorded operation, its fields in the order a stored line holds.
@@ -109,20 +108,7 @@ type Excerpt struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
-// Marshal writes value as the files hold it: the bytes JSON.stringify writes,
-// without the line's newline.
-func Marshal(value any) []byte {
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	// Every value here is a closed struct of strings, numbers and booleans.
-	if encoder.Encode(value) != nil {
-		return nil
-	}
-	return bytes.TrimSuffix(out.Bytes(), []byte{'\n'})
-}
-
 // Line is the stored line of entry, its newline included.
 func Line(entry Entry) []byte {
-	return append(Marshal(entry), '\n')
+	return append(fields.Marshal(entry), '\n')
 }

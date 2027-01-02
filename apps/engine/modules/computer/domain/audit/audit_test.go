@@ -3,6 +3,8 @@ package audit
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestALineHoldsTheBytesTheFirstWriterWrote(t *testing.T) {
@@ -75,7 +77,7 @@ func stored(t *testing.T, in map[string]any) (Entry, bool) {
 
 // Recorded reads one stored row as an observed event resolves it.
 func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
-	in, ok := members(raw)
+	in, ok := fields.Members(raw)
 	if !ok {
 		return Entry{}, false
 	}
