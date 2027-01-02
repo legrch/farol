@@ -54,7 +54,7 @@ it("preserves the retained package on missing core or nested update inputs", asy
       );
 
     const desktop = path.join(root, "apps/desktop");
-    await fs.mkdir(path.join(desktop, "computer/connector"), {
+    await fs.mkdir(path.join(desktop, "computer/connector/command"), {
       recursive: true,
     });
     await fs.copyFile(
