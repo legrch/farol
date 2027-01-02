@@ -185,14 +185,10 @@ type Capability struct {
 	// asked are the reductions that are not known as saved: what is published
 	// gives no more than any of them; see held.go.
 	asked reduction.Holds
-	// announced is the owner's reduction under way. recalled says the mark was
-	// read, onDisk what it was last given to say, and recorded that it does.
+	// announced is the owner's reduction under way.
 	announced *reduction.Reduction
-	recalled  bool
-	recorded  bool
-	onDisk    reduction.HeldAccess
-	// marking is the call to the mark that is under way, or not yet taken in.
-	marking *marking
+	// disk is what is known of the mark of what is held.
+	disk mark
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool
@@ -222,5 +218,9 @@ func New(deps Deps) *Capability {
 		changed:  make(chan struct{}),
 		served:   settings.Served{Kind: settings.ServedNone},
 		leases:   newLeases(),
+		disk: mark{
+			port:   deps.Held,
+			timers: deps.Timers,
+		},
 	}
 }

@@ -69,12 +69,12 @@ type world struct {
 	gone    bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
-	mark    mark
+	mark    markDisk
 }
 
 // mark is the mark of what is withheld, in memory: what it holds, the failures a
 // test gives it and what was asked of it.
-type mark struct {
+type markDisk struct {
 	held   reduction.HeldAccess
 	write  error
 	remove error

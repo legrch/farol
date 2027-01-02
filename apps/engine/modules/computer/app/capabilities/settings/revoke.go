@@ -76,12 +76,12 @@ func (s *Capability) settleMark() {
 // mark could not be written, or not in time, so the next start of Farol serves
 // the file.
 func (s *Capability) unkept(taken *reduction.Reduction) bool {
-	return taken != nil && !s.recorded && s.asked.Owned(*taken) && !s.mayServe()
+	return taken != nil && !s.disk.recorded && s.asked.Owned(*taken) && !s.mayServe()
 }
 
 // heldAlone reports the same of anything that the owner took away.
 func (s *Capability) heldAlone() bool {
-	return !s.recorded && !s.asked.Marked(s.announced).None() && !s.mayServe()
+	return !s.disk.recorded && !s.asked.Marked(s.announced).None() && !s.mayServe()
 }
 
 // mayServe reports that the withdrawal failed and the engine's own hold did too,

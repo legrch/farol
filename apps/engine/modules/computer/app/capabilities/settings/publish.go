@@ -140,7 +140,7 @@ func (s *Capability) commit(ctx context.Context, w writing) Outcome {
 		s.settleMark()
 		refused := s.refused(codeWriteFailed)
 		// A removal that the disk has not answered may still take the mark away.
-		if s.marking != nil && s.heldAlone() {
+		if s.disk.marking != nil && s.heldAlone() {
 			refused.Code = heldHere[Refused]
 		}
 		return s.judged(refused)

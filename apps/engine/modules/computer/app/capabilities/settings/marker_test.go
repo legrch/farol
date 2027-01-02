@@ -210,7 +210,7 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 				w := &world{
 					t:    t,
 					file: verified(t),
-					mark: mark{held: held},
+					mark: markDisk{held: held},
 				}
 				release := w.mark.hangs("read")
 				began := time.Now()
@@ -326,7 +326,7 @@ func TestALateReadingIsNotWrittenOver(t *testing.T) {
 		w := &world{
 			t:    t,
 			file: verified(t),
-			mark: mark{held: held},
+			mark: markDisk{held: held},
 		}
 		release := w.mark.hangs("read")
 		s, _ := started(t, w)

@@ -65,7 +65,7 @@ func relaunch(t *testing.T, w *world) *Capability {
 		t:      t,
 		file:   w.file,
 		served: true,
-		mark:   mark{held: w.mark.held},
+		mark:   markDisk{held: w.mark.held},
 	}
 	s, _ := started(t, next)
 	s.Publish(t.Context(), Left{})
@@ -265,7 +265,7 @@ func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
 	w := &world{
 		t:    t,
 		file: verified(t),
-		mark: mark{held: reduction.HeldAccess{Unknown: true}},
+		mark: markDisk{held: reduction.HeldAccess{Unknown: true}},
 	}
 	s := relaunch(t, w)
 	for _, command := range []request.Change{removal, another(true), rename} {
@@ -291,7 +291,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 			w := &world{
 				t:    t,
 				file: taken,
-				mark: mark{held: held},
+				mark: markDisk{held: held},
 			}
 			s := relaunch(t, w)
 			withheld(t, s, w, true)
@@ -310,7 +310,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 			w = &world{
 				t:    t,
 				file: taken,
-				mark: mark{held: held},
+				mark: markDisk{held: held},
 			}
 			s = relaunch(t, w)
 			w.save = errPort
@@ -333,14 +333,14 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: made,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{
 		t:     t,
 		file:  saved,
 		loads: 1,
-		mark:  mark{held: held},
+		mark:  markDisk{held: held},
 	}
 	s = New(settingsfixture.Complete(Deps{
 		Documents: w,
@@ -399,13 +399,13 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 	w := &world{
 		t:    t,
 		file: after,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{
 		t:    t,
 		file: before,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, true)
 }
@@ -831,7 +831,7 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: since,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	// The folder that was taken away is held beside the new one.
@@ -839,7 +839,7 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: both,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, true)
 }
