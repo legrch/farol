@@ -1,10 +1,11 @@
 package audit
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestCountersKeepTheNewestRejections(t *testing.T) {

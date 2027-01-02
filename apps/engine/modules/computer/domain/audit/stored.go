@@ -2,6 +2,7 @@ package audit
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 // Stored reads one line of a segment. The workspace shown is the label its
@@ -37,7 +38,7 @@ func Stored(line []byte, labels []Label) (Entry, bool) {
 		}
 	}
 	in["target"] = fields.Encoded(target)
-	return parse(readable(in))
+	return parse(verdict.Readable(in))
 }
 
 // resolved reads the members of one row that names no workspace, before the
@@ -81,7 +82,7 @@ func Time(line []byte) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	entry, ok := parse(readable(in))
+	entry, ok := parse(verdict.Readable(in))
 	return entry.At, ok
 }
 

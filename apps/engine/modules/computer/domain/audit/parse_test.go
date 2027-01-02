@@ -1,9 +1,10 @@
 package audit
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestTheSchemaIsClosed(t *testing.T) {

@@ -1,7 +1,7 @@
-package audit
+package verdict
 
 // OutcomePending is the word of an operation that was begun and has not ended.
-const OutcomePending = pending
+const OutcomePending = Pending
 
 // Settled is the outcome and the code that the desktop's observers write for an
 // operation that did not do what was asked and answered code; an empty code is
@@ -11,13 +11,13 @@ const OutcomePending = pending
 func Settled(code string, lost bool) (outcome, recorded string) {
 	switch class := outcomes[code]; {
 	case code == "" && !lost:
-		return done, ""
+		return Done, ""
 	case code == "":
-		return unknown, ""
+		return Unknown, ""
 	case class == "":
-		return unknown, unmapped
-	case lost, class == done:
-		return unknown, code
+		return Unknown, Unmapped
+	case lost, class == Done:
+		return Unknown, code
 	default:
 		return class, code
 	}
@@ -27,7 +27,7 @@ func Settled(code string, lost bool) (outcome, recorded string) {
 // code: the files of the one proof that could not be confirmed say nothing.
 func SchemaRefused(code string) string {
 	if code == "CODEX_HOST_TASK_SOURCE_UNCONFIRMED" {
-		return unknown
+		return Unknown
 	}
-	return refused
+	return Refused
 }

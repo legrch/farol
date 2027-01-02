@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 // Begin records that a call began.
@@ -179,7 +180,7 @@ func closed(value any) string {
 		"outcome_unknown", "requested", "running", "send_requested", "submitted", "terminal", "unverified":
 		return text
 	}
-	if audit.Known(text) {
+	if verdict.Known(text) {
 		return text
 	}
 	return other

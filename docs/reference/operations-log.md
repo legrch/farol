@@ -10,7 +10,8 @@ The desktop records content-free operation observations in the current profile's
 `farol-state/operations/` directory. It never uses a global state directory.
 Production, Dev, Owner Preview and disposable test profiles keep their existing
 identity isolation. The Go core of the launch is the only reader and writer of
-that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`), the files
+that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`, and
+`domain/verdict` for how an operation ended), the files
 (`infra/repos/audit`), the log and its serving (`app/capabilities/audit`, `app/capabilities/operations`) and the pipe methods
 (`inbound/rpc/audit`). File names, bytes, modes and limits are those of the earlier
 TypeScript writer. Existing entries keep their bytes. Earlier builds recognize
@@ -53,8 +54,8 @@ report of how it went:
 
 The closed view (`operations/answer.ts`) holds only the fields the rules read and
 in them only words of the vocabulary; anything else is `?`. Messages, bodies and
-names stay in the sender. `domain/audit` reads from a report the outcome and the
-code, mints the row ID, resolves the workspace, adds the fields of a command's
+names stay in the sender. `domain/verdict` reads from a report the outcome and the
+code; `domain/audit` mints the row ID, resolves the workspace, adds the fields of a command's
 row, keeps a diagnostic only for a read's own path refusal and counts a code
 outside the vocabulary. The rows it builds are replayed against rows and answers
 recorded from the earlier desktop rules (`testdata/desktop-*.json`).
@@ -205,7 +206,7 @@ code, or handler refusal reason never extends the set.
 
 The core reads string errors, structured error kinds/codes, Go outcome and phase
 fields, configuration evidence, `connectorAttempt`, `connectorSetup` and MCP data
-(`domain/audit/outcome.go`). Unknown or unconfirmed evidence dominates every
+(`domain/verdict/outcome.go`). Unknown or unconfirmed evidence dominates every
 contradictory terminal assertion, including `ok: true`, explicit failure/refusal
 and HTTP errors. Pending evidence stays pending; `ok: false` alone supplies no
 refusal proof. A code that says unknown or pending outweighs a stated outcome.
@@ -225,12 +226,12 @@ schemas independently reject records outside the vocabulary. Existing invalid di
 lines are counted as corruption and excluded from snapshots/export; they are not
 rewritten or replayed. The core validates the same closed schema before it stores
 a row, with the lists generated from the TypeScript mapping into
-`domain/audit/inventory.go` by `tooling/generate-operation-vocabulary.mjs`.
+`domain/verdict/inventory.go` by `tooling/generate-operation-vocabulary.mjs`.
 Action results remain unchanged outside the diagnostic projection.
 
 A code that an earlier build recorded and the vocabulary has since lost is not an
 invalid line. The core reads it as `OPERATION_CODE_UNMAPPED` and keeps the
-recorded outcome; `domain/audit/retired.go` holds those codes, and a code taken
+recorded outcome; `domain/verdict/retired.go` holds those codes, and a code taken
 out of the vocabulary is added there. No new row takes one.
 
 | Stored field                            | Origin and recording rule                                                                                                                                                                                                          |

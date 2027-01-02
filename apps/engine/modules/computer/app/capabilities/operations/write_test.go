@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 // pending and observed are the two rows of one operation of the engine's own.
@@ -13,7 +14,7 @@ var (
 	pending = audit.Own{
 		Source:  "You",
 		Kind:    "connection.stop",
-		Outcome: audit.OutcomePending,
+		Outcome: verdict.OutcomePending,
 		Lifecycle: &audit.Lifecycle{
 			ID:    "00000000-0000-4000-8000-000000000001",
 			Phase: "started",

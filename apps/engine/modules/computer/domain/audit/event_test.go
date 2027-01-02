@@ -2,10 +2,12 @@ package audit
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 type finish struct {
@@ -22,6 +24,16 @@ type finish struct {
 	DurationMs int64
 	Rows       []json.RawMessage
 	Unmapped   int
+}
+
+// fixture reads one file of what the desktop's own rules answered before they
+// moved here.
+func fixture(t *testing.T, name string, out any) {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/" + name)
+	if err != nil || json.Unmarshal(raw, out) != nil {
+		t.Fatal(name, err)
+	}
 }
 
 // eventOf is the event a sender hands in for one recorded row, with stated as
@@ -90,7 +102,7 @@ func TestAnEventBecomesTheRowTheDesktopBuilt(t *testing.T) {
 			if line := string(fields.Marshal(got.Row)); !ok || line != want {
 				t.Fatalf("%d/%d %v\n%s\n%s", n, place, ok, line, want)
 			}
-			if got.Kind != row.Kind || got.Uncertain != (row.Outcome == unknown || row.Outcome == pending) {
+			if got.Kind != row.Kind || got.Uncertain != (row.Outcome == verdict.Unknown || row.Outcome == verdict.Pending) {
 				t.Fatal(n, got.Kind, got.Uncertain)
 			}
 			if got.Unmapped {
@@ -108,7 +120,7 @@ func TestAnEventBecomesTheRowTheDesktopBuilt(t *testing.T) {
 			t.Fatal(n, "unmapped", unmappedCodes, each.Unmapped)
 		}
 	}
-	for _, shape := range []string{done, refused, failed, unknown, pending, "native", "diagnostic"} {
+	for _, shape := range []string{verdict.Done, verdict.Refused, verdict.Failed, verdict.Unknown, verdict.Pending, "native", "diagnostic"} {
 		if !seen[shape] {
 			t.Error("the fixture holds no", shape)
 		}
@@ -119,7 +131,7 @@ func TestAnEventSaysOneThingInAClosedShape(t *testing.T) {
 	const head = `{"at":1,"durationMs":1,"source":"You","kind":"general.update","target":{}`
 	ok := head + `,"stated":{"outcome":"done","code":null}}`
 	id := "00000000-0000-4000-8000-000000000001"
-	if got, fits := Observed([]byte(ok), nil, nil, id); !fits || got.Row.ID != id || got.Row.Outcome != done {
+	if got, fits := Observed([]byte(ok), nil, nil, id); !fits || got.Row.ID != id || got.Row.Outcome != verdict.Done {
 		t.Fatal(got, fits)
 	}
 	for _, event := range []string{
@@ -169,7 +181,7 @@ func TestARowOfTheEnginesOwnIsItsEvent(t *testing.T) {
 		"rounded": {Own{
 			Source:    "You",
 			Kind:      "connection.start",
-			Outcome:   OutcomePending,
+			Outcome:   verdict.OutcomePending,
 			Took:      1500 * time.Microsecond,
 			Lifecycle: lifecycle,
 		}, 2, ""},

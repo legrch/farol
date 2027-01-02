@@ -134,7 +134,8 @@ was removed on 2026-11-13. Farol uses the Git installed on the Mac through the
 ordinary scoped Shell; the transport source remains in Git history (PR #45).
 
 The operations log has one owner per launch: `domain/audit` holds its admission,
-retention and terminal rules, `infra/repos/audit` its files,
+retention and terminal rules, `domain/verdict` how an operation ended and the
+code that says so, `infra/repos/audit` its files,
 `app/capabilities/audit` the log and its state, and `app/capabilities/operations`
 the log as one running backend serves it: the bound of every call, the
 observation of process ends and the order of a close. `inbound/rpc/audit` serves its

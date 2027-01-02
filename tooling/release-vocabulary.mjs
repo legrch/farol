@@ -32,7 +32,8 @@ const oldDesktop = "src/apps/desktop";
 // a directory; one that a side does not have contributes nothing to that side.
 // `rewritten` marks a store whose release side was written in TypeScript: its
 // sources spell words of their own, so only the words added here are compared.
-// `apart` names the files beside a codec that write nothing to the store.
+// `apart` names the files beside a codec that write nothing to the store, among
+// the listed files and among the declarations that they reach.
 export const stores = {
   "computer-journal": {
     release: [`${was.computer}/infra/repos/mutation`],
@@ -75,8 +76,10 @@ export const stores = {
         `${desktop}/renderer/operations-contract.ts`,
         `${desktop}/renderer/operation-outcomes.ts`,
       ),
+    // The words of codes that are only read, never written.
+    apart: [`${now.computer}/domain/verdict/retired.go`],
     current: [
-      `${now.computer}/domain/audit/inventory.go`,
+      `${now.computer}/domain/verdict/inventory.go`,
       `${now.computer}/domain/fields/codec.go`,
       `${now.computer}/domain/audit/parse.go`,
       `${now.computer}/domain/audit/stored.go`,
@@ -327,7 +330,8 @@ function sources(store, side, list, read) {
               path.posix.dirname(file) === directory &&
               file.endsWith(".go") &&
               !test.test(file) &&
-              !whole.has(file),
+              !whole.has(file) &&
+              !store.apart?.includes(file),
           )
           .flatMap((file) => {
             const text = read(file);

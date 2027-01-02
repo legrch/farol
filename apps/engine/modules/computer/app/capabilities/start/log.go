@@ -5,11 +5,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 // A start or a repair that is its own command has one row of the operations log,
@@ -80,7 +80,7 @@ func (s *Capability) beginRow(ctx context.Context, operation connectorOperation)
 	s.deps.Log.Write(ctx, audit.Own{
 		Source:  operation.source,
 		Kind:    operation.kind,
-		Outcome: audit.OutcomePending,
+		Outcome: verdict.OutcomePending,
 		Lifecycle: &audit.Lifecycle{
 			ID:    id,
 			Phase: "started",
@@ -91,7 +91,7 @@ func (s *Capability) beginRow(ctx context.Context, operation connectorOperation)
 	return func(ctx context.Context, end connectorEnd) {
 		select {
 		case ended <- struct{}{}:
-			outcome, code := audit.Settled(end.code, end.lost)
+			outcome, code := verdict.Settled(end.code, end.lost)
 			s.deps.Log.Write(ctx, audit.Own{
 				Source:  operation.source,
 				Kind:    operation.kind,
@@ -130,7 +130,7 @@ func (s *Capability) sampled(ctx context.Context, sample connectorSample) {
 		return
 	}
 	s.last.health = sample.state
-	outcome, recorded := audit.Settled(code, false)
+	outcome, recorded := verdict.Settled(code, false)
 	s.deps.Log.Write(ctx, audit.Own{
 		Source:  logFarol,
 		Kind:    logHealth,

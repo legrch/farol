@@ -5,16 +5,15 @@ import (
 	"regexp"
 	"unicode"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/verdict"
 )
 
 var (
 	uuidPattern  = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$`)
 	identPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
-	kinds        = fields.Set(kindList)
 )
 
 func parseTarget(raw json.RawMessage) (Target, bool) {
@@ -227,12 +226,12 @@ func parse(in fields.Object) (Entry, bool) {
 	out.Kind, kind = fields.Text(in["kind"])
 	out.Target, target = parseTarget(in["target"])
 	out.Outcome, outcome = fields.One(in["outcome"], "done", "refused", "failed", "unknown", "pending")
-	if !id || !at || !source || !kind || !kinds[out.Kind] || !target || !outcome {
+	if !id || !at || !source || !kind || !verdict.Listed(out.Kind) || !target || !outcome {
 		return Entry{}, false
 	}
 	if !fields.Nullable(in["code"], &out.Code, func(v json.RawMessage) (string, bool) {
 		value, ok := fields.Text(v)
-		return value, ok && outcomes[value] != ""
+		return value, ok && verdict.Known(value)
 	}) || !fields.Nullable(in["durationMs"], &out.DurationMs, fields.Count) || (!second && out.DurationMs == nil) {
 		return Entry{}, false
 	}

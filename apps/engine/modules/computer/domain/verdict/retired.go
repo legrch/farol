@@ -1,4 +1,4 @@
-package audit
+package verdict
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 
@@ -134,11 +134,11 @@ task_model_catalogue_unavailable task_not_running`
 
 var retiredCodes = fields.Set(retiredList)
 
-// readable reads a retired code of a stored line as unmapped, so that the line keeps
+// Readable reads a retired code of a stored line as unmapped, so that the line keeps
 // what it says happened.
-func readable(in fields.Object) fields.Object {
+func Readable(in fields.Object) fields.Object {
 	if code, ok := fields.Text(in["code"]); ok && retiredCodes[code] {
-		in["code"] = fields.Marshal(unmapped)
+		in["code"] = fields.Marshal(Unmapped)
 	}
 	return in
 }
