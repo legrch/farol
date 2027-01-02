@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/tests/support/changes"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -186,6 +187,7 @@ func serve(f *fake) *Capability {
 		Records:   f,
 		Keys:      f,
 		Process:   f,
+		Display:   unseen{},
 		Tunnel:    clientExit(f.ended),
 	})
 }
@@ -374,7 +376,7 @@ func TestCustodyAndSettingsSettleBesideReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := settingscap.New(settingscap.Deps{Documents: fencedRecord{saved: doc.With("setup.connect.outcomeUnknown", true)}})
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{Documents: fencedRecord{saved: doc.With("setup.connect.outcomeUnknown", true)}}))
 	first := owner.Initialize(t.Context(), false)
 	if first.Assessment.Recovery == nil {
 		t.Fatal("no fence on restart")
@@ -414,3 +416,8 @@ type clientExit func(context.Context) error
 func (f clientExit) Left(ctx context.Context) error {
 	return f(ctx)
 }
+
+// unseen is a display that nobody looks at.
+type unseen struct{}
+
+func (unseen) ShowRecovery(*connector.KeyRecovery) {}

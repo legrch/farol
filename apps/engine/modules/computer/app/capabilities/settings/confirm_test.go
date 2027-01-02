@@ -10,6 +10,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
@@ -61,10 +62,9 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 
 func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
 	(*settingscap.Capability)(nil).Prepare(context.Background(), "1")
-	records, file := confirming(t, nil, time.Now)
-	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
-	if records.Prepare(context.Background(), generation) != nil {
-		t.Fatal("a call was recorded with nothing to take the authority with")
+	// The one a connector slot holds while the settings start is not assembled.
+	if new(settingscap.Capability).Prepare(context.Background(), "1") != nil {
+		t.Fatal("a call was recorded by a writer that is not assembled")
 	}
 }
 
@@ -105,17 +105,13 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 func confirming(t *testing.T, hold func(context.Context) func(), now func() time.Time) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	var reservation capabilityport.SettingsReservation
-	if hold != nil {
-		reservation = confirmation{hold: hold}
-	}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents:   file,
 		History:     file,
 		IDs:         freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
-		Reservation: reservation,
+		Reservation: confirmation{hold: hold},
 		Now:         now,
-	})
+	}))
 	owner.Initialize(t.Context(), false)
 	owner.Record(t.Context(), request.Tunnel("tunnel_fixture"))
 	return owner, file

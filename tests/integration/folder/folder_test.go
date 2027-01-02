@@ -40,6 +40,7 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const home = "/farol-folders/home"
@@ -265,6 +266,10 @@ type free struct{}
 
 func (free) HoldChange(context.Context) func() { return func() {} }
 
+// Check and Hold find the connector's slot free as well.
+func (free) Check() func()      { return func() {} }
+func (free) Hold(func()) func() { return func() {} }
+
 func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	r.arm("clear")
 	// The writer ends its hold of a cleared edit itself.
@@ -475,14 +480,14 @@ func open(t *testing.T, text string) *desktop {
 	file, err := settingsrepo.Open(root)
 	must(t, err)
 	made := 100
-	d.owner = settingscap.New(settingscap.Deps{
+	d.owner = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
 		IDs: fixtureIDs(func() string {
 			made++
 			return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 		}),
-	})
+	}))
 	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
 	kept := records{d.owner, d}
@@ -501,6 +506,7 @@ func open(t *testing.T, text string) *desktop {
 		Browser:   d,
 		Connector: d,
 		Authority: free{},
+		Slot:      free{},
 		Desktop:   d,
 		BuildID:   buildID,
 		Home:      home,

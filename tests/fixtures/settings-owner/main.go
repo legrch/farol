@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/legrch/farol/tests/support/settingsfixture"
+
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -76,13 +78,13 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: file,
 		History:   alone{},
 		Tasks:     alone{},
 		IDs:       fixtureIDs(func() string { return "" }),
 		Deadlines: systemclock.System{},
-	})
+	}))
 	owner.Attach(alone{})
 	owner.Initialize(ctx, false)
 	outcome := owner.Change(ctx, made)

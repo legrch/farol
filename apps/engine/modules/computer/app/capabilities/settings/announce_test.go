@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const otherID = "00000000-0000-4000-8000-000000000003"
@@ -340,14 +341,14 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 		loads: 1,
 		mark:  mark{held: held},
 	}
-	s = New(Deps{
+	s = New(settingsfixture.Complete(Deps{
 		Documents: w,
 		Held:      &w.mark,
 		Timers:    systemTimers{},
 		History:   w,
 		Delivery:  true,
 		IDs:       freshIDs(func() string { return computerID }),
-	})
+	}))
 	if got := s.Initialize(t.Context(), false); got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got)
 	}
@@ -860,17 +861,6 @@ func TestTwoReductionsAreHeldEachByItself(t *testing.T) {
 	withheld(t, s, w, true)
 	outcome(t, owned(t, s, readOnly), Done, "")
 	withheld(t, s, w, false)
-}
-
-// A writer without a mark withholds by itself and says so.
-func TestAWriterWithoutAMarkSaysSo(t *testing.T) {
-	s, w := open(t, verified(t))
-	s.deps.Held = nil
-	w.save = errPort
-	outcome(t, owned(t, s, removal), Refused, codeNotSavedHeldHere)
-	if w.served {
-		t.Fatal("served")
-	}
 }
 
 func TestFullWithdrawalBeforeSaveAndAfterUnknownStop(t *testing.T) {

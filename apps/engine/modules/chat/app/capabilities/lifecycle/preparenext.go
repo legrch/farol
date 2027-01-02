@@ -44,9 +44,6 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	if s == nil || ctx == nil || deadlineMillis == 0 {
 		return nil, domain.ErrLifecycleInvalid
 	}
-	if s.deps.Browser == nil {
-		return nil, domain.ErrLifecycleUnavailable
-	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()

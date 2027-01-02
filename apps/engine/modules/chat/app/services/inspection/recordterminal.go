@@ -27,11 +27,8 @@ type RecordTerminalCommand struct {
 // confirmation that ends at or after the deadline on the service's clock, even
 // when the context's own timer has not fired yet, leaves it incomplete: it is
 // abandoned, which fences the store as unknown before it closes. A refused
-// record is not fenced; a service without a clock refuses before any effect.
+// record is not fenced.
 func (s Recorder) RecordTerminal(ctx context.Context, cmd RecordTerminalCommand) (result error) {
-	if s.service.deps.Now == nil {
-		return domain.ErrHandoffInvalid
-	}
 	in := cmd.Observation
 	qualified, err := s.service.deps.Profiles.Qualify(cmd.Profile)
 	if err != nil {

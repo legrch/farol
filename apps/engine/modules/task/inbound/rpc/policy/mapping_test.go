@@ -172,19 +172,11 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 		}),
 		Catalogue: cancellingCatalogue{cancel: cancelAfter},
 	})
-	missing := policysvc.New(policysvc.Deps{})
-	missing = nil
+	var missing *policysvc.Service
 	for i, tt := range []struct {
 		owner Owner
 		ctx   context.Context
-	}{{newOwner(), ctx}, {after, ctxAfter}, {policysvc.New(policysvc.Deps{Catalogue: policyclient.JSONDecoder{}}), context.Background()}, {policysvc.New(policysvc.Deps{
-		Policy: policycap.New(policycap.Deps{
-			Decoder:   policyclient.JSONDecoder{},
-			Digester:  nil,
-			Supported: nil,
-		}),
-		Catalogue: nil,
-	}), context.Background()}, {missing, context.Background()}} {
+	}{{newOwner(), ctx}, {after, ctxAfter}, {missing, context.Background()}} {
 		if out, err := New(tt.owner).Describe(tt.ctx, request); out != nil || err == nil {
 			t.Fatalf("%d: unexpected %v %v", i, out, err)
 		}

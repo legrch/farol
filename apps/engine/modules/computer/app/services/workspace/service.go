@@ -76,7 +76,7 @@ func (s *Service) current(ctx context.Context) (capabilityport.ReadRoute, error)
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
-	if s == nil || s.route == nil {
+	if s == nil {
 		return nil, admissionFailure(workspace.Unavailable(), true)
 	}
 	route, err := s.route.Selected()
@@ -105,7 +105,7 @@ func (s *Service) bind(route capabilityport.ReadRoute, lease capabilityport.Exec
 	if err != nil {
 		return leased{}, admissionFailure(err, false)
 	}
-	if lease == nil || s.clock == nil {
+	if lease == nil {
 		return leased{}, workspace.Unavailable()
 	}
 	native := route.Native()

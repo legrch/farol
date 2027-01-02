@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // disk is the real document file; answers is what its next write says instead.
@@ -81,10 +82,10 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 		t.Fatal(err)
 	}
 	documents := &disk{Documents: file}
-	owner := New(Deps{
+	owner := New(settingsfixture.Complete(Deps{
 		Documents: documents,
 		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000999" }),
-	})
+	}))
 	owner.Initialize(context.Background(), false)
 	return deliveries{
 		Settings: owner,

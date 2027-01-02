@@ -66,7 +66,6 @@ var (
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
 	errMissing    = errors.New("the settings document of an approved profile is missing")
-	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
 
 // Outcome is the answer to one change, with the document as it now stands.
@@ -94,15 +93,14 @@ type Outcome struct {
 type Deps struct {
 	Claude    Claude
 	Documents repoport.Documents
-	// Held is the mark of what the owner took away and is not known as saved. It
-	// may be absent: then only this owner withholds that, and says so.
+	// Held is the mark of what the owner took away and is not known as saved.
 	Held repoport.HeldMark
 	// Timers bound the waiting for that mark.
 	Timers clientport.Timers
 	// History is asked before a first document is saved over none.
 	History repoport.DocumentHistory
 	// Stops is asked whether a pending original Stop refuses every serving call
-	// now, so that none is tried. It may be absent.
+	// now, so that none is tried.
 	Stops  repoport.StopRestriction
 	Tasks  peerport.DocumentTasks
 	Leases peerport.DocumentLeases
@@ -118,12 +116,11 @@ type Deps struct {
 	// BuildID is the running build, over which a first Finish is judged.
 	BuildID string
 	// Codex checks the chosen Codex, by itself once in this engine, and each that a
-	// command of the owner names. Without it none is checked.
+	// command of the owner names.
 	Codex peerport.CodexProbe
-	// CodexFiles looks at where a path leads after such a command. Without it nobody
-	// can say that the saved Codex is gone.
+	// CodexFiles looks at where a path leads after such a command.
 	CodexFiles clientport.CodexFiles
-	// Refusals is told which schema proof refused in a check. It may be absent.
+	// Refusals is told which schema proof refused in a check.
 	Refusals capabilityport.OperationsLog
 }
 

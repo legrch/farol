@@ -8,10 +8,9 @@ import (
 )
 
 func TestResolveWithoutPolicy(t *testing.T) {
-	for _, s := range []*Service{nil, New(Deps{})} {
-		got, err := s.ResolvePolicy(context.Background(), ResolvePolicyQuery{})
-		if err != nil || got.Status != policy.Unavailable {
-			t.Fatal(got, err)
-		}
+	var s *Service
+	got, err := s.ResolvePolicy(context.Background(), ResolvePolicyQuery{})
+	if err != nil || got.Status != policy.Unavailable {
+		t.Fatal(got, err)
 	}
 }

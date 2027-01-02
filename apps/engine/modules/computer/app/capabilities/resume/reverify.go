@@ -57,7 +57,7 @@ func (s *Capability) show(check connector.FolderCheck) {
 	}
 	s.mark.Check = check
 	s.remember(check)
-	s.changed()
+	s.deps.Connection.Moved()
 }
 
 // marking reports a connection that the check of the present mark keeps back
@@ -227,7 +227,7 @@ func (s *Capability) reverify() reverified {
 	if passed {
 		restore := s.mark.Restore
 		s.drop()
-		s.changed()
+		s.deps.Connection.Moved()
 		return reverified{
 			passed:  true,
 			restore: restore,
@@ -307,11 +307,4 @@ func (s *Capability) giveUp(decided *document.Object) reverified {
 	}
 	s.show(connector.FailedFolder)
 	return reverified{outcome: checkFailed}
-}
-
-// changed tells the listener, where there is one.
-func (s *Capability) changed() {
-	if s.deps.Connection != nil {
-		s.deps.Connection.Moved()
-	}
 }

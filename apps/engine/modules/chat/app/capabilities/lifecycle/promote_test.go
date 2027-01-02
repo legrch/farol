@@ -132,7 +132,7 @@ func TestReadIntentPromotionRejectsChangedFullIntent(t *testing.T) {
 	}
 }
 
-func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing.T) {
+func TestReadIntentPromotionRefusesInvalidInput(t *testing.T) {
 	for _, change := range []struct {
 		name  string
 		apply func(*Capability, *conversation.Input)
@@ -143,7 +143,6 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 		{"selection", func(_ *Capability, i *conversation.Input) { i.Selection.Provider = "other" }},
 		{"required", func(_ *Capability, i *conversation.Input) { i.Required.Mode = true }},
 		{"resolution", func(_ *Capability, i *conversation.Input) { i.Resolution.TranslationID = "incomplete" }},
-		{"browser", func(s *Capability, _ *conversation.Input) { s.deps.Browser = nil }},
 		{"retention budget", func(s *Capability, _ *conversation.Input) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
 	} {
 		t.Run(change.name, func(t *testing.T) {

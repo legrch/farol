@@ -8,6 +8,7 @@ import (
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // memory is the settings file in memory. moved replaces what the next reads
@@ -57,11 +58,11 @@ func (m *memory) HasApproval(context.Context) (bool, error) { return false, nil 
 
 // owned is the owner of the document that file holds, before it has read it.
 func owned(file *memory) *settingscap.Capability {
-	return settingscap.New(settingscap.Deps{
+	return settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: file,
 		History:   file,
 		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
-	})
+	}))
 }
 
 func TestEveryNeighbourShowsTheOwnersDocument(t *testing.T) {

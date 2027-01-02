@@ -25,6 +25,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/tests/support/settingsfixture"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -113,14 +115,14 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingscap.New(settingscap.Deps{
+	writer := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "task-registry",
 		Documents: file,
 		History:   alone{},
 		Tasks:     alone{},
 		IDs:       firstComputer(computer),
 		Deadlines: clock.System{},
-	})
+	}))
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
 	return invocation.Open(container.SettingsCalls(writer, invocation.Claims()))

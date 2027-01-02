@@ -67,6 +67,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 var scope = settings.Scope{
@@ -285,7 +286,7 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 		d.t.Fatal(err)
 	}
 	d.file = file
-	d.service = settingscap.New(settingscap.Deps{
+	d.service = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "build",
 		Documents: faults{file, d},
 		Held:      file.Held(),
@@ -295,7 +296,7 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 		Delivery:  true,
 		Deadlines: systemclock.System{},
 		IDs:       fixtureIDs(func() string { return d.newID }),
-	})
+	}))
 	loaded := d.service.Initialize(ctx, false).Status
 	d.service.Attach(d)
 	return loaded

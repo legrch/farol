@@ -28,7 +28,6 @@ func TestComparisonIsUnavailableWithoutItsDependencies(t *testing.T) {
 		"no policy":      settingssvc.New(decoder, nil, comparator),
 		"no comparator":  settingssvc.New(decoder, resolver, nil),
 		"digest failure": settingssvc.New(decoder, broken, comparator),
-		"empty policy":   settingssvc.New(decoder, policycap.New(policycap.Deps{}), comparator),
 	} {
 		changed, err := compared(svc, t.Context(), []byte(fixtureJSON), []byte(fixtureJSON))
 		failure, ok := err.(*settingssvc.Failure)

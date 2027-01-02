@@ -11,7 +11,7 @@ import (
 var errInvalid = errors.New("invalid model policy")
 
 func (c *Capability) FindPolicy(_ context.Context, config []byte) (*policy.Policy, error) {
-	if c == nil || c.decoder == nil {
+	if c == nil {
 		return nil, domain.ErrUnavailable
 	}
 	if len(config) > policy.MaxPolicyBytes {

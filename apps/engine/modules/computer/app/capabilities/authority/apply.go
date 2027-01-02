@@ -75,9 +75,6 @@ func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *Apply
 		return refuse(codeInput)
 	}
 	kind := admission.Command(parsed.Text("kind"))
-	if s.deps.Records == nil {
-		return refuse(codeUnavailable)
-	}
 	if s.deps.Desktop.Facts().Closed {
 		return refuse(codeTransition)
 	}
@@ -154,7 +151,7 @@ func (s *Capability) read(ctx context.Context, cmd ApplyCommand, result *ApplyRe
 		change := *cmd.Change
 		// The guide already classified its steps. For a direct command the
 		// displayed choice selects a writer, never permission to increase.
-		if change.Kind == "commands" && !change.ReduceOnly && change.Generation == nil && s.deps.Records != nil {
+		if change.Kind == "commands" && !change.ReduceOnly && change.Generation == nil {
 			saved := s.deps.Records.Current(ctx)
 			change.ReduceOnly = admission.WithdrawsCommands(command.Text("commands"), saved.Text("computer.commands"))
 		}

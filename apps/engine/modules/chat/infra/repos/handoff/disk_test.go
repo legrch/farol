@@ -128,8 +128,9 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		ProfileID:         b.ProfileID,
 		BackendGeneration: b.BackendGeneration,
 	}, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: trail,
+		Gate:             &sync.Mutex{},
+		Journal:          trail,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -259,8 +260,9 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal("native constructor did not consume proof", err)
 	}
 	actualNext, err := lifecyclecap.New(ctx, successor.Scope(), lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: reopened,
+		Gate:             &sync.Mutex{},
+		Journal:          reopened,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)

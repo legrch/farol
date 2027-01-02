@@ -213,9 +213,6 @@ func (s *Capability) withdraw() <-chan struct{} {
 // lockFree requires a known host before probing its client lock. Without
 // that evidence the session must retain the endpoint.
 func (s *Capability) lockFree() bool {
-	if s.deps.Root == nil || s.deps.Lock == nil {
-		return false
-	}
 	root := s.deps.Root.Root()
 	return root.Known && !s.deps.Lock.Held(root.Directory)
 }

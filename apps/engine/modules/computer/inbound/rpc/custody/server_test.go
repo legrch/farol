@@ -24,6 +24,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // An invented value in the shape of a key: no account accepts it.
@@ -117,6 +118,7 @@ func over(t *testing.T, records *settingscap.Capability) routed {
 	custodyHold := custodycap.New(custodycap.Deps{
 		Authority: owned,
 		Records:   records,
+		Display:   unseen{},
 		Keys:      keys,
 		Process:   process{told},
 		Tunnel:    clientExit(func(context.Context) error { return nil }),
@@ -235,11 +237,11 @@ func (m *memory) HasApproval(context.Context) (bool, error) { return false, nil 
 func records(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: file,
 		History:   file,
 		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
-	})
+	}))
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -387,3 +389,8 @@ func TestAnEffectWithoutItsAnswerIsNoRefusal(t *testing.T) {
 		}
 	}
 }
+
+// unseen is a display that nobody looks at.
+type unseen struct{}
+
+func (unseen) ShowRecovery(*connector.KeyRecovery) {}

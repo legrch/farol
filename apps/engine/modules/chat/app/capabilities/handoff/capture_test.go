@@ -259,8 +259,9 @@ func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 		ProfileID:         b.ProfileID,
 		BackendGeneration: b.BackendGeneration,
 	}, lifecyclecap.Deps{
-		Gate:    g,
-		Journal: liveJournal{root: b.ChatRoot},
+		Gate:             g,
+		Journal:          liveJournal{root: b.ChatRoot},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -686,12 +687,13 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
 			deps := lifecyclecap.Deps{
-				Gate:    g,
-				Journal: j,
+				Gate:             g,
+				Journal:          j,
+				ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 			}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecyclecap.OutputBytesLimit
+				deps.Codec = lifecyclerepo.Codec{}
 			}
 			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
@@ -833,8 +835,9 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 				failRevision: revision,
 			}
 			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Deps{
-				Gate:    &sync.Mutex{},
-				Journal: j,
+				Gate:             &sync.Mutex{},
+				Journal:          j,
+				ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 			})
 			if err != nil {
 				t.Fatal(err)

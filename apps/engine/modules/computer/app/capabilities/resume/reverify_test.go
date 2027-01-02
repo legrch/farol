@@ -570,12 +570,3 @@ func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 		})
 	}
 }
-
-func TestAMovedMarkIsToldWhereSomeoneListens(t *testing.T) {
-	told := 0
-	(&Capability{deps: Deps{Connection: movement(func() { told++ })}}).changed()
-	(&Capability{}).changed()
-	if told != 1 {
-		t.Fatal(told)
-	}
-}

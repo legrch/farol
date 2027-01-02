@@ -37,13 +37,11 @@ func (s *Capability) Publish(ctx context.Context, left Left) *Published {
 		s.Withhold(ctx, changes, unknown)
 	}
 	// Only a publication withdraws what a connector that runs is bound to.
-	if s.deps.Reservation != nil {
-		held := s.deps.Reservation.HoldPublication(ctx)
-		if held.Release == nil {
-			return &Published{Outcome: s.refused(held.Refused)}
-		}
-		defer held.Release()
+	held := s.deps.Reservation.HoldPublication(ctx)
+	if held.Release == nil {
+		return &Published{Outcome: s.refused(held.Refused)}
 	}
+	defer held.Release()
 	defer s.enter(context.WithoutCancel(ctx))()
 	if !s.readable(ctx) {
 		return &Published{Outcome: s.refused(codeReadFailed)}

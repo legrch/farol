@@ -15,7 +15,7 @@ import (
 // before publishing the terminal journal entry.
 func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.Result, payload []byte, observed *output.State) (*turn.Snapshot, error) {
 	s := h.owner
-	if s == nil || s.deps.Results == nil {
+	if s == nil {
 		return nil, domain.ErrLifecycleUnavailable
 	}
 	if len(payload) > s.deps.ResultBytesLimit {

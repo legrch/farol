@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func (stopRefusal) Error() string { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
@@ -117,7 +118,7 @@ func open(t *testing.T, saved *document.Object) (*Capability, *world) {
 // started is an owner over what the world holds, as the next start finds it.
 func started(t *testing.T, w *world) (*Capability, *world) {
 	t.Helper()
-	s := New(Deps{
+	s := New(settingsfixture.Complete(Deps{
 		Documents:   w,
 		Held:        &w.mark,
 		Timers:      systemTimers{},
@@ -130,7 +131,7 @@ func started(t *testing.T, w *world) (*Capability, *world) {
 		Deadlines:   systemclock.System{},
 		Reservation: booking{settled: (&holds{}).Hold},
 		Now:         func() time.Time { return w.now },
-	})
+	}))
 	s.Initialize(context.Background(), false)
 	if !s.Attach(w) {
 		t.Fatal("not bound")

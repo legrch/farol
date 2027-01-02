@@ -30,6 +30,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // steps are the durable records and effects of one drain in their order, each
@@ -226,11 +227,11 @@ func process(
 	})
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	configured := settingscap.New(settingscap.Deps{
+	configured := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: written{file, f},
 		IDs:       freshIDs(func() string { return id("aa") }),
-	})
+	}))
 	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
 	ids := 0

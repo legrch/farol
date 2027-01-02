@@ -24,10 +24,7 @@ func (s *Capability) Verify(ctx context.Context, verification capabilityport.Res
 	// The kind alone says what the command is to the authority.
 	unread := false
 	apply := func(ctx context.Context) (connector.Recorded, error) {
-		facts, runtime := deps.Desktop.Facts(), ""
-		if deps.Runtime != nil {
-			runtime = deps.Runtime.Facts().Runtime()
-		}
+		facts, runtime := deps.Desktop.Facts(), deps.Runtime.Facts().Runtime()
 		checked, err := deps.Folders.Verify(ctx, capabilityport.FolderVerifyParams{
 			Facts: folder.Facts{Connecting: deps.Slot.Busy(),
 				Closed: facts.Closed},

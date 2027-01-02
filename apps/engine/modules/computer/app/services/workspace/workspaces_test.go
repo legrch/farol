@@ -397,7 +397,7 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		}, nil)
 		expectAdmission(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	s, p, a, _, c, _ := discoveryFixture(t)
+	s, p, a, _, _, _ := discoveryFixture(t)
 	lease := &selectedAccess{
 		access: access{
 			p: p,
@@ -405,11 +405,10 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		},
 		binding: s.selected,
 	}
-	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Route: selectedStub(s.Current)})} {
-		_, err := missing.ListWorkspaces(context.Background(), ListWorkspacesQuery{})
-		expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-	}
-	_, err := s.bind(s.Route, nil, nil)
+	var missing *Service
+	_, err := missing.ListWorkspaces(context.Background(), ListWorkspacesQuery{})
+	expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	_, err = s.bind(s.Route, nil, nil)
 	expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	// The captured binding cannot be changed by mutation of the lease value.
 	bound, err := s.bind(s.Route, lease, nil)

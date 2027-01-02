@@ -40,6 +40,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/tests/support/changes"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const (
@@ -605,11 +606,11 @@ func compose(t *testing.T, root string, script row) *desktop {
 	}
 	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = settingscap.New(settingscap.Deps{
+	d.owner = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
 		IDs:       fixtureIDs(d.id),
-	})
+	}))
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
@@ -626,6 +627,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 		Keys:        d,
 		Desktop:     d,
 		Recovery:    d,
+		Root:        unidentified{},
 		Log:         unlogged{},
 		RowIDs:      fixtureIDs(func() string { return "row" }),
 		Shipped: carried{client: &tunnel.Executable{
@@ -856,3 +858,9 @@ func (c carried) Facts() host.Facts {
 type cancelledWait struct{}
 
 func (cancelledWait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+
+// unidentified is a host that the desktop has not named: no client's lock is
+// looked at.
+type unidentified struct{}
+
+func (unidentified) Root() *capabilityport.RootResult { return &capabilityport.RootResult{} }

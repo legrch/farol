@@ -391,7 +391,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	}
 }
 
-func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
+func TestConstructorFailsClosed(t *testing.T) {
 	scope := journal.Scope{
 		ProfileID:         "profile",
 		BackendGeneration: "backend",
@@ -409,51 +409,35 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 		t.Fatal("invalid constructor claimed journal")
 	}
 	if s, err := New(nil, scope, Deps{
-		Gate:    &sync.Mutex{},
-		Journal: j,
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		ResultBytesLimit: 1,
 	}); s != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(s, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if s, err := New(ctx, scope, Deps{
-		Gate:    &sync.Mutex{},
-		Journal: j,
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		ResultBytesLimit: 1,
 	}); s != nil || !errors.Is(err, domain.ErrLifecycleCancelled) || j.opened {
 		t.Fatal(s, err)
 	}
-	s, err := New(context.Background(), scope, Deps{
-		Gate:    &sync.Mutex{},
-		Journal: j,
-	})
-	if err != nil {
+	if _, err := New(context.Background(), scope, Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		ResultBytesLimit: 1,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if again, err := New(context.Background(), scope, Deps{
-		Gate:    &sync.Mutex{},
-		Journal: j,
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		ResultBytesLimit: 1,
 	}); again != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("duplicate journal owner", again, err)
 	}
-	binding := route("1")
-	binding.ProfileID, binding.BackendGeneration = scope.ProfileID, scope.BackendGeneration
-	h, err := admitOn(s, context.Background(), binding, intentDigest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domain.ErrLifecycleUnavailable) {
-		t.Fatal(err)
-	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, domain.ErrLifecycleUnavailable) {
-		t.Fatal(err)
-	}
-	if _, err := finishOn(s, context.Background(), h, turn.Binding{}, turn.Result{}, nil); !errors.Is(err, domain.ErrLifecycleUnavailable) {
-		t.Fatal(err)
-	}
-	if j.count() != 1 {
-		t.Fatal("missing capability performed IO")
-	}
-	expectCurrent(t, h, true)
 }
 
 func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
@@ -464,8 +448,9 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 				ProfileID:         "profile",
 				BackendGeneration: "backend",
 			}, Deps{
-				Gate:    &sync.Mutex{},
-				Journal: j,
+				Gate:             &sync.Mutex{},
+				Journal:          j,
+				ResultBytesLimit: 1,
 			})
 			if s != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)

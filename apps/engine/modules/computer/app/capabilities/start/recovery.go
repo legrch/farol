@@ -158,7 +158,7 @@ func (s *Capability) steady(ctx context.Context) (connector.Settings, *document.
 		held.Uncertain() || held.Connector.Credential != connector.CredentialStored ||
 		connector.AdmitStart(connector.Settings{}, connector.StartGate{
 			OriginalStopClear: true,
-			Fence:             s.fence(),
+			Fence:             s.deps.Recovery.Fence(),
 		}) != nil {
 		return connector.Settings{}, nil, false
 	}

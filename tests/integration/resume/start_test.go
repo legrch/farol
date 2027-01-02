@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // memory is the settings file in memory.
@@ -240,12 +241,12 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capab
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "build",
 		Documents: file,
 		History:   file,
 		IDs:       fixtureIDs(func() string { return workspaceID }),
-	})
+	}))
 	owner.Initialize(context.Background(), false)
 	return owner
 }
@@ -269,6 +270,7 @@ func startsOver(records *settingscap.Capability, holder *reservationcap.Capabili
 		Keys:        around,
 		Desktop:     around,
 		Recovery:    around,
+		Shipped:     unshipped{},
 		Log:         around,
 		RowIDs:      fixtureIDs(func() string { return "row" }),
 		BuildID:     strings.Repeat("a", 64),
@@ -394,3 +396,10 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 type cancelledWait struct{}
 
 func (cancelledWait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+
+// unshipped is an app that carries no tunnel client.
+type unshipped struct {
+	capabilityport.Admissions
+}
+
+func (unshipped) Facts() host.Facts { return host.Facts{} }

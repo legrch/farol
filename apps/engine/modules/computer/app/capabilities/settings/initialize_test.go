@@ -9,15 +9,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func initialize(t *testing.T, w *world) (*Capability, Outcome) {
 	t.Helper()
-	s := New(Deps{
+	s := New(settingsfixture.Complete(Deps{
 		Documents: w,
 		History:   w,
 		IDs:       freshIDs(func() string { return computerID }),
-	})
+	}))
 	result := s.Initialize(context.Background(), false)
 	return s, result
 }
@@ -103,7 +104,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 		file: old,
 		save: errPort,
 	}
-	s = New(Deps{
+	s = New(settingsfixture.Complete(Deps{
 		Documents: w,
 		History:   w,
 		Tasks:     w,
@@ -111,7 +112,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 		Delivery:  true,
 		IDs:       freshIDs(func() string { return computerID }),
 		Deadlines: systemclock.System{},
-	})
+	}))
 	s.Initialize(ctx, false)
 	if !s.Attach(w) {
 		t.Fatal("not bound")
@@ -125,7 +126,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 
 func TestAnUnusableFileKeepsItsAnswer(t *testing.T) {
 	for _, state := range []error{domain.ErrSettingsCorrupt, domain.ErrSettingsUnsafe, domain.ErrSettingsRename, errPort} {
-		s := New(Deps{Documents: failing{err: state}})
+		s := New(settingsfixture.Complete(Deps{Documents: failing{err: state}}))
 		result := s.Initialize(context.Background(), false)
 		want := state.Error()
 		if state == errPort {
@@ -198,11 +199,11 @@ func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
 			document: another,
 		}, Unknown},
 	} {
-		s := New(Deps{
+		s := New(settingsfixture.Complete(Deps{
 			Documents: row.file,
 			History:   &world{},
 			IDs:       freshIDs(func() string { return computerID }),
-		})
+		}))
 		result := s.Initialize(context.Background(), false)
 		if err != nil {
 			t.Fatal(err)

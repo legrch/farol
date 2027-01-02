@@ -70,7 +70,7 @@ type Deps struct {
 	Folders   capabilityport.ResumeFolders
 	Desktop   capabilityport.ResumeDesktop
 	// Connection says that what the window shows about a file mark moved. It never
-	// blocks and never calls back. Nil tells nobody.
+	// blocks and never calls back.
 	Connection capabilityport.ConnectionEvents
 	// Authority is the authority reservation as a connector start takes it, and
 	// Slot the connector's one operation: the two holds of a quiet drain.

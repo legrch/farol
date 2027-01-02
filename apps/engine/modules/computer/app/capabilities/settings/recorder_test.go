@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func startRecords(t *testing.T) (*settingscap.Capability, *memory) {
@@ -156,10 +157,10 @@ func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory)
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: file,
 		IDs:       freshIDs(func() string { return folderA }),
-	})
+	}))
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

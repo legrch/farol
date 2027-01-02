@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
@@ -483,10 +484,10 @@ func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: file,
 		IDs:       folderIDs(func() string { return folderA }),
-	})
+	}))
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

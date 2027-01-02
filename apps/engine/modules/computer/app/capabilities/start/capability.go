@@ -84,8 +84,7 @@ type Deps struct {
 	Samples     capabilityport.StartSamples
 	Keys        capabilityport.StartKeys
 	Desktop     capabilityport.StartDesktop
-	// Recovery is what this launch concluded of the execution fence; nil
-	// concludes nothing.
+	// Recovery is what this launch concluded of the execution fence.
 	Recovery capabilityport.LaunchRecovery
 	// MCP is the server the tunnel client is configured to run. Each start names
 	// its own launch contract.
@@ -93,13 +92,13 @@ type Deps struct {
 	// Root names the tunnel directory once the desktop has identified the host.
 	Root capabilityport.TunnelRoot
 	// Lock reports that a client, or what it started, holds the client's lock.
-	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
+	// It looks once, waits for nothing and signals nothing.
 	Lock clientport.TunnelLock
 	// Log takes the rows of the operations log about the connector.
 	Log capabilityport.OperationsLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
 	// that differs is rebound. It answers nil where a test fixture chooses the
-	// client, and may be nil itself then.
+	// client.
 	Shipped capabilityport.Admissions
 	// BuildID is the build this process is.
 	BuildID string
@@ -295,12 +294,4 @@ func answer(status connector.RecordStatus, code string) capabilityport.Connectio
 
 func refused(code domain.ConnectorRefusal) capabilityport.ConnectionAnswer {
 	return answer(connector.RecordRefused, string(code))
-}
-
-// fence is what the launch recovery of the execution fence left.
-func (s *Capability) fence() *connector.FenceRecovery {
-	if s.deps.Recovery == nil {
-		return nil
-	}
-	return s.deps.Recovery.Fence()
 }

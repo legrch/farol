@@ -35,6 +35,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 // racing is what serves the connector, as both owners reach it. It says so where
@@ -215,13 +216,13 @@ func composed(t *testing.T) *around {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
 	a := &around{racing: &racing{}}
-	a.saved = settingscap.New(settingscap.Deps{
+	a.saved = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:     buildID,
 		Documents:   file,
 		IDs:         freshIDs(name),
 		Tasks:       unselected{},
 		Reservation: authorityHolds{area: a},
-	})
+	}))
 	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
 
@@ -261,6 +262,7 @@ func composed(t *testing.T) *around {
 		Keys:        world,
 		Desktop:     world,
 		Recovery:    world,
+		Shipped:     unshipped{},
 		Log:         unlogged{},
 		BuildID:     buildID,
 		Now:         time.Now,

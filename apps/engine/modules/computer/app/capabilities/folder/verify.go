@@ -28,13 +28,11 @@ func (s *Capability) Verify(ctx context.Context, params capabilityport.FolderVer
 	}
 	// Refused at once while a start or a change is under way, as while a
 	// connector runs; none begins until this ends.
-	if s.deps.Slot != nil {
-		release := s.deps.Slot.Check()
-		if release == nil {
-			return v.refuse(folder.CodeConnector), nil
-		}
-		defer release()
+	release := s.deps.Slot.Check()
+	if release == nil {
+		return v.refuse(folder.CodeConnector), nil
 	}
+	defer release()
 	state, shown := s.state(ctx)
 	generation := state.Computer.Generation
 	if shown && asked.Generation != nil && *asked.Generation != generation {

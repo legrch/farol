@@ -37,9 +37,6 @@ func (s *Capability) createConversationFrom(ctx context.Context, input conversat
 	if s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, domain.ErrLifecycleUnavailable
 	}
-	if s.deps.Browser == nil {
-		return nil, domain.ErrLifecycleUnavailable
-	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
 		return nil, err

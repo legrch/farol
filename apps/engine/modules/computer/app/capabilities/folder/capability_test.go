@@ -118,6 +118,7 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 		Roots:     w,
 		Browser:   w,
 		Connector: w,
+		Slot:      &taken{},
 		Authority: w,
 		Desktop:   desktopFacts(func() folder.Facts { return folder.Facts{} }),
 		BuildID:   strings.Repeat("a", 64),

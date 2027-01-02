@@ -33,7 +33,7 @@ type DescribePolicyResult struct {
 // unchanged during this call; outputs retain no input or decoder-owned aliases.
 func (s *Service) DescribePolicy(ctx context.Context, q DescribePolicyQuery) (*DescribePolicyResult, error) {
 	configJSON, harness, catalogueJSON := q.Config, q.Harness, q.Catalogue
-	if s == nil || s.policy == nil || s.catalogue == nil {
+	if s == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}
 	if !policy.ValidName(harness) || len(catalogueJSON) > maxCatalogueBytes {

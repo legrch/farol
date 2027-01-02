@@ -16,8 +16,7 @@ type Deps struct {
 	Recorders capabilityport.HandoffRecorders
 	BuildID   string
 	// Now is the clock the terminal record judges its reply's deadline on, the
-	// one the command started that deadline from. Without it the record is
-	// refused before any effect.
+	// one the command started that deadline from.
 	Now func() time.Time
 }
 

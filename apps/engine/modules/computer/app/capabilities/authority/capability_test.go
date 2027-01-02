@@ -409,6 +409,7 @@ func open(t *testing.T) (*Capability, *world) {
 		Folders:    w,
 		Codex:      &program{w: w},
 		Slot:       targetSlot,
+		Runtime:    around{},
 		Connection: commands(func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) }),
 		Now:        func() time.Time { return time.Unix(0, 0) },
 		IDs:        freshIDs(func() string { ids++; return fmt.Sprintf("id-%d", ids) }),
@@ -474,11 +475,6 @@ func TestEveryAnswerShowsTheSettings(t *testing.T) {
 		if got.Document != w.saved {
 			t.Error(got.Status, "shows no settings")
 		}
-	}
-	s.deps.Records = nil
-	result, err := (writer{authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
-	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
-		t.Fatal(result, err)
 	}
 }
 

@@ -49,8 +49,9 @@ func liveFixture(t *testing.T, bound bool) (*Repo, *physicalFixture, *lifecyclec
 		t.Fatal(err)
 	}
 	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: r,
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -121,8 +122,9 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 		t.Fatal(err)
 	}
 	newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: newRepo,
+		Gate:             &sync.Mutex{},
+		Journal:          newRepo,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -275,8 +277,9 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 	}
 	p.replaceFault = true
 	if newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: newRepo,
+		Gate:             &sync.Mutex{},
+		Journal:          newRepo,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	}); newOwner != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("uncertain empty publication became live", newOwner, err)
 	}
@@ -339,8 +342,9 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 	}
 	r := newOwner("profile", limits, &fixtureStorage{root: p}, fixtureRoot)
 	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: r,
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -359,8 +363,9 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 			t.Fatal(err)
 		}
 		s, err = lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{
-			Gate:    &sync.Mutex{},
-			Journal: r,
+			Gate:             &sync.Mutex{},
+			Journal:          r,
+			ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 		})
 		if err != nil {
 			t.Fatal(err)

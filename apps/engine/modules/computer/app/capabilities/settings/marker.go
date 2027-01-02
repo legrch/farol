@@ -84,11 +84,7 @@ func (s *Capability) recall() {
 	if s.recalled {
 		return
 	}
-	s.recalled, s.recorded = true, true
-	if s.deps.Held == nil {
-		return
-	}
-	s.recorded = false
+	s.recalled, s.recorded = true, false
 	mark := s.deps.Held
 	if !s.call(&marking{reading: true}, func(under *marking) { under.held = mark.ReadHeld() }) {
 		s.withhold(false)
@@ -113,7 +109,8 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 	idle := s.collect()
 	if held := holds(); !s.recorded || !s.onDisk.Same(held) {
 		s.recorded = false
-		if mark := s.deps.Held; idle && mark != nil {
+		if idle {
+			mark := s.deps.Held
 			s.call(&marking{held: held}, func(under *marking) {
 				if under.held.None() {
 					// One that stays where it is says that nothing is held.
@@ -127,7 +124,7 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.unmarked = !s.recorded && s.deps.Held != nil
+	s.unmarked = !s.recorded
 	if s.unmarked {
 		s.remark = s.deps.Now().Add(roomRetry)
 	}
@@ -139,5 +136,5 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 func (s *Capability) unmark() bool {
 	s.announced = nil
 	s.bring(func() settings.HeldAccess { return settings.Holds{}.Marked(s.announced) })
-	return s.recorded || s.deps.Held == nil
+	return s.recorded
 }

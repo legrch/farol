@@ -44,6 +44,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const fixtures = "../../fixtures/"
@@ -55,13 +56,12 @@ func id(n string) string { return "00000000-0000-4000-8000-0000000000" + n }
 var buildID = strings.Repeat("a", 64)
 
 type plan struct {
-	Closed       bool
-	Running      bool
-	Starting     bool
-	Busy         bool
-	Unresolved   bool
-	Held         bool
-	Unconfigured bool
+	Closed     bool
+	Running    bool
+	Starting   bool
+	Busy       bool
+	Unresolved bool
+	Held       bool
 
 	Document   string
 	Custody    string
@@ -423,6 +423,7 @@ func over(d *bench, starting capabilityport.StartLifecycle, stopped capabilitypo
 		Tunnel:      stopped,
 		Session:     sessions,
 		Desktop:     onDesktop{},
+		Shipped:     unshipped{},
 		Log:         unlogged{},
 		RowIDs:      freshIDs(func() string { return "row" }),
 		Now:         time.Now,
@@ -612,11 +613,11 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.holder = settingscap.New(settingscap.Deps{
+	d.holder = settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
 		IDs:       freshIDs(func() string { return id("aa") }),
-	})
+	}))
 	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
@@ -633,9 +634,6 @@ func open(t *testing.T, given plan, text string) *bench {
 		Desktop:    d,
 		Now:        func() time.Time { return at },
 		IDs:        freshIDs(func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) }),
-	}
-	if given.Unconfigured {
-		deps.Records = nil
 	}
 	d.reservation = reservationcap.New(reservationcap.Deps{
 		Desktop: deps.Desktop,
@@ -668,7 +666,7 @@ func TestAuthorityChangeRows(t *testing.T) {
 		replayed++
 		t.Run(c.Name, func(t *testing.T) { replay(t, c, texts) })
 	}
-	if replayed < 97 {
+	if replayed < 96 {
 		t.Fatal("rows are missing", replayed)
 	}
 }
@@ -1016,3 +1014,10 @@ func (events) Ended(bool) {}
 func (events) Moved() {}
 
 func (events) Commanded(context.Context, capabilityport.CommandedParams) {}
+
+// unshipped is an app that carries no tunnel client.
+type unshipped struct {
+	capabilityport.Admissions
+}
+
+func (unshipped) Facts() host.Facts { return host.Facts{} }

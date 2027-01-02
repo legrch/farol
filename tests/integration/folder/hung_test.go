@@ -34,6 +34,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -92,12 +93,12 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	file, err := settingsrepo.Open(state)
 	must(t, err)
-	saved := settingscap.New(settingscap.Deps{
+	saved := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: file,
 		History:   first{},
 		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-0000000000aa" }),
-	})
+	}))
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	records := saved

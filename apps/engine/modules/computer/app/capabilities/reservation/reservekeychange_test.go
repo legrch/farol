@@ -6,6 +6,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -33,6 +34,7 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		Slot:    free{},
 		Stops:   free{},
 		Desktop: free{},
+		Records: noRecords{},
 	})
 	answer := asked.ReserveKeyChange(ctx)
 	if answer.Release == nil || answer.Recorded.Status != connector.RecordDone {
@@ -85,3 +87,10 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		t.Fatal("published without an owner", refused)
 	}
 }
+
+// noRecords holds no document for a refusal to show.
+type noRecords struct {
+	capabilityport.AuthorityRecords
+}
+
+func (noRecords) Current(context.Context) *document.Object { return nil }

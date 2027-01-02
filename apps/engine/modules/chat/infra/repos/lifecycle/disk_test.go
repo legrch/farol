@@ -101,8 +101,9 @@ func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits 
 		t.Fatalf("native New: %v", err)
 	}
 	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: r,
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatalf("actual owner OpenFresh: %v", err)
@@ -202,8 +203,9 @@ func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Li
 		t.Fatalf("native qualified successor: %v", err)
 	}
 	s, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: r,
+		Gate:             &sync.Mutex{},
+		Journal:          r,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatalf("actual fresh empty incarnation: %v", err)
@@ -328,8 +330,9 @@ func nativeLostRetirementACK(t *testing.T) {
 	}
 	records := &nativeLostACKJournal{repository: r}
 	owner, err := lifecyclecap.New(context.Background(), nativeRetirementScope(root, "lost-ack"), lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: records,
+		Gate:             &sync.Mutex{},
+		Journal:          records,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)

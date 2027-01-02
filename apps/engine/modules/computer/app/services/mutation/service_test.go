@@ -310,15 +310,12 @@ func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
 	return l.records["op"].attempt
 }
 
-// Every port is read before an attempt is admitted, and a missing one refuses.
+// Every port is read before an attempt is admitted, and one that answers nothing
+// refuses.
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	for name, remove := range map[string]func(*Deps){
-		"writes":    func(d *Deps) { d.Writes = nil },
 		"no ledger": func(d *Deps) { d.Writes = writecap.New(writecap.Deps{}) },
-		"identity":  func(d *Deps) { d.Identity = nil },
-		"engine":    func(d *Deps) { d.Engine = nil },
 		"no engine": func(d *Deps) { d.Engine = engineStub(func() capabilityport.MutationEngine { return nil }) },
-		"clock":     func(d *Deps) { d.Clock = nil },
 		"no clock":  func(d *Deps) { d.Clock = currentClockStub(func() clock.Clock { return nil }) },
 
 		"no digester": func(d *Deps) { d.Digester = digestStub(func() clientport.MutationDigester { return nil }) },

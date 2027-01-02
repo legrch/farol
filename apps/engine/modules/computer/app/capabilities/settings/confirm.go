@@ -11,7 +11,8 @@ import (
 // Prepare captures the tunnel, generation and app before the socket disclosure,
 // for the record that ChatGPT called Farol, made in one turn of the document's
 // writer. A later choice can only be confirmed by a call made under that choice.
-// An absent owner records nothing.
+// An absent owner records nothing, nor does one that is not assembled yet: both
+// connector slots hold an empty one while the settings start.
 func (s *Capability) Prepare(ctx context.Context, connectorGeneration string) func() {
 	if s == nil || s.deps.Reservation == nil {
 		return nil

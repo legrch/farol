@@ -347,10 +347,6 @@ func TestWithoutASavedCodexNoneIsChecked(t *testing.T) {
 	if checked := pick(t, s, ""); checked.Refused != codeUnconfigured || checked.Apply != nil || p.runs.Load() != 0 {
 		t.Fatalf("%+v", checked)
 	}
-	s.deps.Codex = nil
-	if checked := pick(t, s, "/x/codex"); checked.Failed != domain.CodexFailed {
-		t.Fatalf("%+v", checked)
-	}
 }
 
 // handedOver is a document whose saved Codex has a proven handoff.

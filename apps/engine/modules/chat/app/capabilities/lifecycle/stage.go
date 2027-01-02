@@ -35,9 +35,6 @@ func (h *handle) Stage(ctx context.Context, params capabilityport.StageParams) (
 	if s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, domain.ErrLifecycleUnavailable
 	}
-	if s.deps.Browser == nil {
-		return nil, domain.ErrLifecycleUnavailable
-	}
 	digest, err := s.intentDigest(params.Input.Binding, target, params.Input.Prompt)
 	if err != nil {
 		return nil, err

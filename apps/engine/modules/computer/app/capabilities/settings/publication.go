@@ -63,9 +63,6 @@ func refusedByStop(err error) bool {
 // restricted says an original Stop is pending now, which refuses every serving
 // call. Only for what was not asked: a refused call is judged by its refusal.
 func (s *Capability) restricted(ctx context.Context) bool {
-	if s.deps.Stops == nil {
-		return false
-	}
 	restricted, err := s.deps.Stops.StopRestricted(ctx)
 	return err == nil && restricted
 }
