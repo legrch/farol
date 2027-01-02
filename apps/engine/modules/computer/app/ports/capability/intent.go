@@ -29,7 +29,7 @@ type IntentRoot interface {
 	// the root state gate.
 	Known() *publication.Known
 	// Unknown is the root's uncertainty; the caller holds the root state gate.
-	Unknown() bool
+	Uncertainty
 	// Retiring is the root's retirement; the caller holds the effects gate.
 	Retiring() bool
 	Inactive(uint64) bool

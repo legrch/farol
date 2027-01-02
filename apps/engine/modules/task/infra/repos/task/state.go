@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -439,6 +440,13 @@ func filesystemPending(image *filesystemImage, id string) (filesystemOperation, 
 		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrState
 	}
 	return op, snapshot, nil
+}
+
+// Standings makes the cells that owners of admissions publish into.
+type Standings struct{}
+
+func (Standings) New() clientport.AdmissionStanding {
+	return &Standing{}
 }
 
 // A sender must see the last publication even while the next writer holds the gate.

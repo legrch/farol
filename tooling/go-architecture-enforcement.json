@@ -443,11 +443,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/authority",
-      "detail": "No other production package uses Writer"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/command",
       "detail": "No other production package uses Attempt.CollectionDone"
     },
@@ -490,11 +485,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/settings",
       "detail": "No other production package uses Capability.Withhold"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/settings",
-      "detail": "No other production package uses StopWriter"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

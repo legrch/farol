@@ -89,24 +89,3 @@ func TestAnUnknownOpeningBlocksPrepareAndAcknowledgement(t *testing.T) {
 	}
 	o.requireRan(t, "handoff.retire", "handoff.retire")
 }
-
-// A forgotten step ends a retirement where it stands.
-func TestRetireStopsAtAStepThatWasNotGiven(t *testing.T) {
-	for name, row := range map[string]struct {
-		forget func(*Deps)
-		ran    int
-	}{
-		"processes.drain": {func(d *Deps) { d.Processes.Drain = nil }, 9},
-		"chat.retire":     {func(d *Deps) { d.Chat.Retire = nil }, 13},
-	} {
-		t.Run(name, func(t *testing.T) {
-			o := failing()
-			deps := o.dependencies()
-			row.forget(&deps)
-			if retired, err := New(deps).Retire(context.Background()); retired != nil || err != errUnnamed {
-				t.Fatal("answer", retired, err)
-			}
-			o.requireRan(t, retirementOrder[:row.ran]...)
-		})
-	}
-}

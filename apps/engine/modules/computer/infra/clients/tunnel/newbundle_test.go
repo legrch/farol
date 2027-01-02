@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
@@ -32,16 +34,28 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 	if err := os.Symlink(filepath.Join(contents, "Frameworks", "Farol Dev.app"), alias); err != nil {
 		t.Fatal(err)
 	}
-	check := Bundle(backend)
+	check := NewBundle(backend)
 	for _, run := range []string{backend, runtime, development} {
-		if err := check(t.Context(), app, run); err != nil {
+		if err := check.Verify(t.Context(), clientport.VerifyBundleParams{
+			Directory:  app,
+			Executable: run,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if check(t.Context(), app, filepath.Join(alias, "Contents", "MacOS", "Electron")) == nil {
+	if check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: filepath.Join(alias, "Contents", "MacOS", "Electron"),
+	}) == nil {
 		t.Fatal("accepted a runtime behind a link")
 	}
-	if check(t.Context(), app, entry) == nil || check(t.Context(), contents, runtime) == nil {
+	if check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: entry,
+	}) == nil || check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  contents,
+		Executable: runtime,
+	}) == nil {
 		t.Fatal("accepted other resources")
 	}
 	// Opening the app marks its folder, which changes no resource.
@@ -50,7 +64,10 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := check(t.Context(), app, runtime); err != nil {
+	if err := check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: runtime,
+	}); err != nil {
 		t.Fatal("a marked folder", err)
 	}
 	inside := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "extra")
@@ -68,7 +85,10 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 			if err := change(path); err != nil {
 				t.Fatal(err)
 			}
-			if check(t.Context(), app, runtime) == nil {
+			if check.Verify(t.Context(), clientport.VerifyBundleParams{
+				Directory:  app,
+				Executable: runtime,
+			}) == nil {
 				t.Error("accepted", name)
 			}
 			if err := os.Remove(path); err != nil {
@@ -79,22 +99,31 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 	if err := os.Remove(alias); err != nil {
 		t.Fatal(err)
 	}
-	if check(t.Context(), app, runtime) == nil {
+	if check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: runtime,
+	}) == nil {
 		t.Fatal("accepted a removed link")
 	}
 	library := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "library")
 	if err := os.WriteFile(library, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	check = Bundle(backend)
+	check = NewBundle(backend)
 	if err := os.WriteFile(library, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if check(t.Context(), app, runtime) == nil {
+	if check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: runtime,
+	}) == nil {
 		t.Fatal("accepted a changed library of the runtime")
 	}
-	check = Bundle(backend)
-	if err := check(t.Context(), app, runtime); err != nil {
+	check = NewBundle(backend)
+	if err := check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: runtime,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.Stat(entry)
@@ -107,24 +136,46 @@ func TestBundleRechecksTheResourcesOfTheRunningEngine(t *testing.T) {
 	if err := os.Chtimes(entry, original.ModTime(), original.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if check(t.Context(), app, runtime) == nil {
+	if check.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: runtime,
+	}) == nil {
 		t.Fatal("changed entry")
 	}
-	fresh := Bundle(backend)
+	fresh := NewBundle(backend)
 	if err := os.Remove(entry); err != nil {
 		t.Fatal(err)
 	}
-	if fresh(t.Context(), app, backend) == nil {
+	if fresh.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: backend,
+	}) == nil {
 		t.Fatal("accepted a removed file")
 	}
-	fresh = Bundle(backend)
-	if err := fresh(t.Context(), app, backend); err != nil {
+	fresh = NewBundle(backend)
+	if err := fresh.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: backend,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(contents, contents+".moved"); err != nil {
 		t.Fatal(err)
 	}
-	if fresh(t.Context(), app, backend) == nil {
+	if fresh.Verify(t.Context(), clientport.VerifyBundleParams{
+		Directory:  app,
+		Executable: backend,
+	}) == nil {
 		t.Fatal("missing app")
+	}
+}
+
+func TestOutsideABundleThereAreNoResourcesToRecheck(t *testing.T) {
+	b := NewBundle("/work/backend")
+	if err := b.Verify(t.Context(), clientport.VerifyBundleParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewBundle("").Verify(t.Context(), clientport.VerifyBundleParams{}); err != errBundle {
+		t.Fatal("missing program", err)
 	}
 }

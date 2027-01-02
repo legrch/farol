@@ -461,8 +461,24 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_DOMAIN_ENTITY`        | An exported field of a domain type that a `New` or a `Rehydrate` of the same file makes.                                                                                                                                                                                |
 | `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                                                                                                                                   |
 | `GO_PORT_NAME`            | A type in `app/ports` cannot end in `Key`, `Lookup`, `Claim`, `Proof`, `Filter`, `Query`, `Command`, `Request`, `Response` or `Outcome`.                                                                                                                                |
-| `GO_PORT_METHOD`          | A port method takes at most one value besides context and callbacks. Group several inputs in a `Params` struct and return at most one value besides error, counting a timer with its stop function or a context with its cancel function as one.                        |
+| `GO_PORT_METHOD`          | A port method takes at most one value besides context and callbacks. Group several inputs in a `Params` struct and return at most one value besides error, counting a timer (`<-chan time.Time`) with its stop function or a context with its cancel function as one.   |
+| `GO_FUNCTION_DEPENDENCY`  | A function, in any spelling of its type, that an owner in `app/services` or `app/capabilities` is made with: in a field of `Deps`, in an exported field of an owner, in a parameter of a function that makes one, or in a `Params` of such a function.                  |
 | `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                                                                                                                                    |
+
+What an owner works with is a port, so that its type says what it is and a test
+gives a double of it. A function stays in three places:
+
+- The clock is `func() time.Time`; in a field it is called `Now`.
+- A call gives a function, as an argument of the method or in its `Params`, where
+  the function belongs to that call alone: a step that runs under the lock or the
+  transaction the call holds, or the question whether its sender still may
+  (`SendAuthorization`, `HandoffCaller`), which what the call began keeps until it
+  ends.
+- `For` makes the view of a service that lives inside one such call, and nothing
+  keeps it.
+
+A named function type is no way around the rule, and neither is a slice or a map
+of functions.
 
 No function is written on one line (`GO_ONE_LINE`): put its body on lines of its
 own. Two forms stay on one line: an empty body `{}`, and a simple getter, which

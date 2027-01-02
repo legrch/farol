@@ -165,7 +165,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
 	parts := registrysvc.Deps{
-		Ready: func(context.Context) bool { return true },
+		Setup: taskSetup{},
 		Now:   clock.System{}.Now,
 		IDs:   identityclient.New(id.Random{}.New),
 		Log:   log.New(diagnostic, "", 0),
@@ -305,4 +305,12 @@ type firstComputer string
 
 func (computer firstComputer) NewID() string {
 	return string(computer)
+}
+
+// taskSetup is Computer's answer about the ChatGPT setup, which here always
+// allows a new task.
+type taskSetup struct{}
+
+func (taskSetup) TaskReady(context.Context) bool {
+	return true
 }

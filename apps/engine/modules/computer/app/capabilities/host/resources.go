@@ -17,7 +17,10 @@ func (c *Capability) Resources(ctx context.Context) (clientport.TunnelResources,
 	c.mu.Lock()
 	told := c.held.Resources.Clone()
 	c.mu.Unlock()
-	if told == nil || c.recheck != nil && c.recheck(ctx, told.Directory, told.Executable) != nil {
+	if told == nil || c.bundle.Verify(ctx, clientport.VerifyBundleParams{
+		Directory:  told.Directory,
+		Executable: told.Executable,
+	}) != nil {
 		return clientport.TunnelResources{}, errResources
 	}
 	return clientport.TunnelResources{

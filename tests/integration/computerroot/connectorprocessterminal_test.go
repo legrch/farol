@@ -821,9 +821,9 @@ func TestStoredEditSurvivesARepeatedCommand(t *testing.T) {
 		if foreign {
 			caller = otherConnectorSlot{caller}
 		}
-		start := processsvc.For(s.Runs(), caller, func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+		start := processsvc.For(s.Runs(), caller, shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return child.selectLaunch(ctx, lease)
-		}).ForStart(func(context.Context) error { return nil })
+		})).ForStart(func(context.Context) error { return nil })
 		if got, err := start.Start(ctx, processsvc.StartCommand{
 			OperationID: "process-operation",
 			CallID:      "repeat",

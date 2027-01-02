@@ -8,6 +8,8 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // Attempts are bounded per window, not per lifetime; a clock that moved
@@ -39,7 +41,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	_, err := h.openWith(h.openCommand("beyond"))
 	var limited *limited
 	var unpublished *domain.UnpublishedError
-	if !errors.As(err, new(*domain.WorkspaceFailure)) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
+	if !refusal.Is(err, workspace.Unavailable()) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
 		limited.Code() != capabilityport.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(openWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}

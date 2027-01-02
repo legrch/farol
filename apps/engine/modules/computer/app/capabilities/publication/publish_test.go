@@ -10,10 +10,11 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 type selection struct {
@@ -183,7 +184,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 }
 
 func unavailable(err error) bool {
-	return errors.As(err, new(*domain.WorkspaceFailure))
+	return refusal.Is(err, workspace.Unavailable())
 }
 
 func syntax(err error) bool {
@@ -248,7 +249,7 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 				Operation: "op",
 				Prepare:   prepare,
 			})
-			if out != (identity.Publication{}) || !matchesRefusal(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !refusal.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.svc.known, h.claimed)
 			}
 		})
@@ -278,7 +279,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 				Operation: "again",
 				Prepare:   again,
 			})
-			if out != (identity.Publication{}) || !errors.As(err, new(*domain.WorkspaceFailure)) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !refusal.Is(err, workspace.Unavailable()) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
 			}
 			if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil); err == nil || len(h.claimed) != 1 {
@@ -303,7 +304,7 @@ func TestPublishRefusesStatusBeforeClaim(t *testing.T) {
 		})
 		refused := errors.Is(err, errStatus)
 		if last {
-			refused = errors.As(err, new(*domain.WorkspaceFailure))
+			refused = refusal.Is(err, workspace.Unavailable())
 		}
 		if !refused || len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 1 || h.svc.unknown {
 			t.Fatal(err, h.claimed, h.updates, h.statuses, h.svc.unknown)

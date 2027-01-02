@@ -5,6 +5,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // ObserveOwnerStoppedHealth reads only the original retired owner. Current
@@ -46,7 +47,7 @@ func (s Session[A]) ObserveOwnerStoppedHealth(ctx context.Context, params client
 
 	owner := s.owner(attachment)
 	if owner == nil {
-		return nil, s.Unavailable()
+		return nil, workspace.Unavailable()
 	}
 	return owner.ObserveOwnerStoppedHealth(ctx, expectedInstanceID)
 }

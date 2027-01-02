@@ -6,8 +6,9 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 type folderSelection struct {
@@ -25,10 +26,10 @@ func TestSessionChecksTheLeaseBeforeProjecting(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newLeasing(t)
 			selection := &folderSelection{approval: &h.approval}
-			s := Session[int]{
+			s := Session[*Renewals]{
 				Publications: h.svc,
-				Authority:    h.svc.Approval,
-				Projection:   selection,
+
+				Projection: selection,
 			}
 			wantCalls := 1
 			switch name {
@@ -47,7 +48,7 @@ func TestSessionChecksTheLeaseBeforeProjecting(t *testing.T) {
 					return nil
 				},
 			})
-			if !errors.As(err, new(*domain.WorkspaceFailure)) || selection.calls != wantCalls || h.ownerReads != 1 {
+			if !refusal.Is(err, workspace.Unavailable()) || selection.calls != wantCalls || h.ownerReads != 1 {
 				t.Fatal(err, selection.calls, h.ownerReads)
 			}
 		})
@@ -61,10 +62,10 @@ func TestSessionInspectsAnIndependentProjectedCopy(t *testing.T) {
 	chosen := h.approval.Clone()
 	chosen.Capabilities = chosen.Capabilities[:1]
 	selection := &folderSelection{approval: &chosen}
-	s := Session[int]{
+	s := Session[*Renewals]{
 		Publications: h.svc,
-		Authority:    h.svc.Approval,
-		Projection:   selection,
+
+		Projection: selection,
 	}
 	cause := errors.New("inspection refused")
 	err := s.WithApproval(t.Context(), capabilityport.WithApprovalParams{

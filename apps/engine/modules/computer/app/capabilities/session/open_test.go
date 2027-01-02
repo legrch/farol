@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // openPorts doubles every Open port. Calls log into the shared calls; a step
@@ -625,7 +626,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
 			var unpublished *domain.UnpublishedError
-			if out != (connector.Opened{}) || !errors.As(err, new(*domain.WorkspaceFailure)) || !errors.As(err, &unpublished) {
+			if out != (connector.Opened{}) || !refusal.Is(err, workspace.Unavailable()) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
 			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != before {
@@ -670,7 +671,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			cmd := h.openCommand("open")
 			test.arrange(h, &cmd)
 			out, err := h.openWith(cmd)
-			if out != nil || err == nil || test.err != nil && !matchesRefusal(err, test.err) || unknownPublication(err) {
+			if out != nil || err == nil || test.err != nil && !refusal.Is(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
 			var unpublished *domain.UnpublishedError
@@ -751,7 +752,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 			}
 			// Its Close withdraws the participant and still reports the
 			// uncertain startup.
-			if err := h.service.closeSlot(context.Background(), "", false); !errors.As(err, new(*domain.WorkspaceFailure)) || !slot.Closing() {
+			if err := h.service.closeSlot(context.Background(), "", false); !refusal.Is(err, workspace.Unavailable()) || !slot.Closing() {
 				t.Fatal("close of an uncertain slot", err)
 			}
 			if log := h.calls.take(); countOf(log, "owner withdraw") != 1 || countOf(log, "transport close") != boolInt(slot.transport != nil) {
@@ -795,13 +796,13 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 			}
 			h.root.claimErr = nil
 			h.service.recentOpens = nil
-			if _, err = h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) {
+			if _, err = h.openWith(h.recoveryCommand()); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("the consumed origin opened again", err)
 			}
 		})
 	}
 	h := newHarness(t)
-	if _, err := h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.calls.take()) != 0 {
+	if _, err := h.openWith(h.recoveryCommand()); !refusal.Is(err, workspace.Unavailable()) || len(h.calls.take()) != 0 {
 		t.Fatal("recovery without an origin", err)
 	}
 }
@@ -927,7 +928,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 			cause := errors.New("unsettled")
 			h.ports.checkErr[check] = cause
 			_, err := h.openWith(cmd)
-			if !errors.As(err, new(*domain.WorkspaceFailure)) || unknownPublication(err) == plain {
+			if !refusal.Is(err, workspace.Unavailable()) || unknownPublication(err) == plain {
 				t.Fatal(err)
 			}
 			log := h.calls.take()
@@ -940,7 +941,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	h = newHarness(t)
 	h.closeForRecovery()
 	h.ports.reserveErr = errors.New("unsettled")
-	if _, err := h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) || unknownPublication(err) {
+	if _, err := h.openWith(h.recoveryCommand()); !refusal.Is(err, workspace.Unavailable()) || unknownPublication(err) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "gate free")

@@ -240,7 +240,7 @@ func (d *drain) stop(ctx context.Context) step {
 // then records the cleanup and completes the original stop.
 func (d *drain) record(ctx context.Context) step {
 	deps := d.s.deps
-	stopped := deps.Records.Stop(ctx, capabilityport.AuthorityRecordsStopParams{
+	stopped := deps.Records.RecordStop(ctx, capabilityport.AuthorityRecordsStopParams{
 		Selection: settings.Selection{
 			EffectID:            d.request.SettingsEffectID,
 			ExpectedRevision:    d.revision,

@@ -322,33 +322,6 @@ func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 	}
 }
 
-type observedFake struct {
-	clientport.ObservationWorkspace
-	original clientport.ObservedWorkspace
-}
-
-func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
-	refusal := errors.New("unobservable")
-	observe := ObserveOver(func(original clientport.ObservedWorkspace) (*observedFake, error) {
-		return &observedFake{original: original}, refusal
-	})
-	out, err := observe.Observe(process.Seal{
-		WorkspaceID: "work",
-		Root:        "/work",
-		RootIdentity: authority.RootIdentity{
-			Device: "1",
-			Inode:  "2",
-		},
-	})
-	got := out.(*observedFake).original
-	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{
-		Device: "1",
-		Inode:  "2",
-	}) {
-		t.Fatal(got, err)
-	}
-}
-
 // storedOutputDouble answers every chunk read with the same stored bytes.
 type storedOutputDouble struct {
 	commandfixture.Journal

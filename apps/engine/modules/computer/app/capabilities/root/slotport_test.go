@@ -71,8 +71,8 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 	}
 	refused := errors.New("refused")
 	parts.Route = &executioncap.Capability{
-		Sealed:          authority.Approval{OwnerID: "owner"},
-		BeforeAdmission: func(context.Context) error { return refused },
+		Sealed:  authority.Approval{OwnerID: "owner"},
+		Renewal: admissionDouble(func(context.Context) error { return refused }),
 	}
 	if !home.Routed(parts) || home.Issues(parts) || home.Sealed(parts).OwnerID != "owner" {
 		t.Fatal("route without an issuer")
@@ -82,7 +82,10 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 		t.Fatal("issuer")
 	}
 	// A refused admission answers no lease, not a typed nil.
-	if lease, err := home.Admit(context.Background(), parts, authority.Read); lease != nil || err != refused {
+	if lease, err := home.Admit(context.Background(), capabilityport.AdmitParams[*Parts[methods]]{
+		Attachment: parts,
+		Kind:       authority.Read,
+	}); lease != nil || err != refused {
 		t.Fatal("admit", lease, err)
 	}
 }

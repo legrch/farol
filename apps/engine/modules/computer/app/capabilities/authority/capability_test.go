@@ -123,7 +123,7 @@ func (w *world) Miss(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
-func (w *world) Stop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
+func (w *world) RecordStop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	lost := connector.Recorded{
 		Status: connector.RecordUnknown,
 		Code:   codeWrite,
@@ -476,7 +476,7 @@ func TestEveryAnswerShowsTheSettings(t *testing.T) {
 		}
 	}
 	s.deps.Records = nil
-	result, err := (Writer{Authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
+	result, err := (writer{authority: s}).Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
 	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
 		t.Fatal(result, err)
 	}

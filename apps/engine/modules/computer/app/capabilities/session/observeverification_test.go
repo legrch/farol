@@ -10,7 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // held reports whether the admission is taken by an operation.
@@ -214,7 +216,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndDisclosesNothingOnFailure(t
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t)
 			handle := row.prepare(c)
-			if out, err := c.observe(handle); !errors.As(err, new(*domain.WorkspaceFailure)) || out != nil {
+			if out, err := c.observe(handle); !refusal.Is(err, workspace.Unavailable()) || out != nil {
 				t.Fatal(out, err)
 			}
 			if handle != nil {
@@ -255,7 +257,7 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	}
 	current := c.slot()
 	c.calls.take()
-	if out, err := c.observe(old); !errors.As(err, new(*domain.WorkspaceFailure)) || out != nil {
+	if out, err := c.observe(old); !refusal.Is(err, workspace.Unavailable()) || out != nil {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take(), "prepare 7 held=false")

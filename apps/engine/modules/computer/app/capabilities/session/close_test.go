@@ -15,11 +15,12 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // The exact Close order: stop admission check, operation claim, negative
@@ -86,7 +87,7 @@ func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 				if !errors.Is(err, h.root.claimErr) {
 					t.Fatal("claim refusal changed", err)
 				}
-			} else if !errors.As(err, new(*domain.WorkspaceFailure)) {
+			} else if !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("refusal changed", err)
 			}
 			for _, call := range h.calls.take() {
@@ -113,7 +114,7 @@ func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
 		},
 		Acknowledge: nil,
 	})
-	if !errors.As(err, new(*domain.WorkspaceFailure)) || h.service.current != slot || slot.Closing() {
+	if !refusal.Is(err, workspace.Unavailable()) || h.service.current != slot || slot.Closing() {
 		t.Fatal("close without acknowledgement", err)
 	}
 	if calls := h.calls.take(); len(calls) != 0 {
@@ -123,7 +124,7 @@ func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
 
 func TestCloseWithoutASlotRefuses(t *testing.T) {
 	h := newHarness(t)
-	if _, err := h.close("close", nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if _, err := h.close("close", nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 	if got := h.calls.take(); len(got) != 0 {
@@ -308,7 +309,7 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 		},
 		Acknowledge: failed,
 	})
-	if !errors.As(err, new(*domain.WorkspaceFailure)) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
+	if !refusal.Is(err, workspace.Unavailable()) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
 	q := capabilityport.OriginalClose{
@@ -318,7 +319,7 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 		BackendGeneration: "backend",
 		RuntimeID:         "runtime",
 	}
-	if err := h.verifyClose(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.verifyClose(q); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("verified an unacknowledged Close", err)
 	}
 	earlier := capabilityport.OriginalClose{
@@ -328,7 +329,7 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 		BackendGeneration: "backend",
 		RuntimeID:         "runtime",
 	}
-	if err := h.verifyClose(earlier); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.verifyClose(earlier); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("the receipt of an earlier Close answers for this one", err)
 	}
 }
@@ -689,4 +690,8 @@ func TestWithdrawalOutlivesCallerWaitingForPublication(t *testing.T) {
 			})
 		})
 	}
+}
+
+func (parts) RenewalScopes() *publicationcap.Renewals {
+	return nil
 }

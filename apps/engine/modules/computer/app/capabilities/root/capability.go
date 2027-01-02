@@ -15,7 +15,6 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Parts are the parts of one slot the session never inspects: the host guard
@@ -55,7 +54,7 @@ type Deps[M any] struct {
 type Capability[M any] struct {
 	d Deps[M]
 	// home answers the ports of the slots. New makes it once: ports compare it.
-	home *sessioncap.SlotHome[*Parts[M]]
+	home capabilityport.SlotHome[*Parts[M]]
 }
 
 var _ capabilityport.ConnectorVerifier[*Parts[struct{}]] = (*Capability[struct{}])(nil)
@@ -63,23 +62,54 @@ var _ capabilityport.ConnectorVerifier[*Parts[struct{}]] = (*Capability[struct{}
 // New returns the root over its dependencies.
 func New[M any](d Deps[M]) *Capability[M] {
 	c := &Capability[M]{d: d}
-	c.home = &sessioncap.SlotHome[*Parts[M]]{
-		Composed: func() bool { return c.d.Publications != nil },
-		Writes:   func() bool { return c.d.Edits.Writer().Serves() },
-		Guarded:  func(p *Parts[M]) bool { return p.Guard != nil },
-		Joins:    func(p *Parts[M]) bool { return p.Guard.Joins(c.d.Publications) },
-		Routed:   func(p *Parts[M]) bool { return p.Route != nil },
-		Issues:   func(p *Parts[M]) bool { return p.Route.Clock != nil },
-		Sealed:   func(p *Parts[M]) authority.Approval { return p.Route.Sealed },
-		Admit: func(ctx context.Context, p *Parts[M], kind authority.Capability) (capabilityport.Execution, error) {
-			return p.Route.Admit(ctx, kind)
-		},
-		Current: func(ctx context.Context, p *Parts[M], host connector.Host, inspect func(bool) error) error {
-			return p.Guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
-				Host:    host,
-				Inspect: inspect,
-			})
-		},
-	}
+	c.home = &slotHome[M]{root: c}
 	return c
+}
+
+// ConnectorOwner reads the owner installed during this slot opening.
+func (p *Parts[M]) ConnectorOwner() *connectorcap.Capability {
+	return p.Owner
+}
+
+type slotHome[M any] struct {
+	root *Capability[M]
+}
+
+func (h *slotHome[M]) Composed() bool {
+	return h.root.d.Publications != nil
+}
+
+func (h *slotHome[M]) Writes() bool {
+	return h.root.d.Edits.Writer().Serves()
+}
+
+func (*slotHome[M]) Guarded(p *Parts[M]) bool {
+	return p.Guard != nil
+}
+
+func (h *slotHome[M]) Joins(p *Parts[M]) bool {
+	return p.Guard.Joins(h.root.d.Publications)
+}
+
+func (*slotHome[M]) Routed(p *Parts[M]) bool {
+	return p.Route != nil
+}
+
+func (*slotHome[M]) Issues(p *Parts[M]) bool {
+	return p.Route.Clock != nil
+}
+
+func (*slotHome[M]) Sealed(p *Parts[M]) authority.Approval {
+	return p.Route.Sealed
+}
+
+func (*slotHome[M]) Admit(ctx context.Context, params capabilityport.AdmitParams[*Parts[M]]) (capabilityport.Execution, error) {
+	return params.Attachment.Route.Admit(ctx, params.Kind)
+}
+
+func (*slotHome[M]) Current(ctx context.Context, params capabilityport.CurrentParams[*Parts[M]]) error {
+	return params.Attachment.Guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+		Host:    params.Host,
+		Inspect: params.Inspect,
+	})
 }

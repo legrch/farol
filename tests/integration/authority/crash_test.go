@@ -273,13 +273,10 @@ func run(t *testing.T, s *authoritycap.Capability, f *fuse, text string) (result
 			died = true
 		}
 	}()
-	result, err = (authoritycap.Writer{
-		Authority: s,
-		Apply: func(context.Context) (connector.Recorded, error) {
-			f.after("apply")
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		},
-	}).Change(context.Background(), authoritycap.ChangeCommand{Command: command})
+	result, err = s.Change(context.Background(), authoritycap.ChangeCommand{Command: command}, func(context.Context) (connector.Recorded, error) {
+		f.after("apply")
+		return connector.Recorded{Status: connector.RecordDone}, nil
+	})
 	must(t, err)
 	return result, false
 }

@@ -10,11 +10,10 @@ import (
 	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
-// owners are the steps of one run, each of which records that it ran. A step
-// named in fail answers with its own name as the failure.
+// owners are the ports of one run, each method of which records that it ran. A
+// step named in fail answers with its own name as the failure.
 type owners struct {
 	ran      []string
 	fail     map[string]bool
@@ -40,15 +39,132 @@ func failing(names ...string) *owners {
 	return o
 }
 
-func (o *owners) step(name string) Step {
-	return func(ctx context.Context) error {
-		o.ran = append(o.ran, name)
-		o.contexts[name] = ctx
-		if o.fail[name] {
-			return errors.New(name)
-		}
-		return nil
+func (o *owners) step(ctx context.Context, name string) error {
+	o.ran = append(o.ran, name)
+	o.contexts[name] = ctx
+	if o.fail[name] {
+		return errors.New(name)
 	}
+	return nil
+}
+
+func (o *owners) CancelLifetime(ctx context.Context) error {
+	return o.step(ctx, "lifetime.cancel")
+}
+
+func (o *owners) CloseProfile(ctx context.Context) error {
+	return o.step(ctx, "profile.close")
+}
+
+func (o *owners) RevokeHistory(ctx context.Context) error {
+	return o.step(ctx, "history.revoke")
+}
+
+func (o *owners) FreezeAdmissions(ctx context.Context) error {
+	return o.step(ctx, "chat.freeze")
+}
+
+func (o *owners) QuiesceBrowser(ctx context.Context) error {
+	return o.step(ctx, "browser.quiesce")
+}
+
+func (o *owners) SealContexts(ctx context.Context) error {
+	return o.step(ctx, "contexts.seal")
+}
+
+func (o *owners) CloseTabs(ctx context.Context) error {
+	return o.step(ctx, "tabs.close")
+}
+
+func (o *owners) CloseResults(ctx context.Context) error {
+	return o.step(ctx, "results.close")
+}
+
+func (o *owners) CloseJournal(ctx context.Context) error {
+	return o.step(ctx, "journal.close")
+}
+
+func (o *owners) CloseHandoffStore(ctx context.Context) error {
+	return o.step(ctx, "claims.handoff")
+}
+
+func (o *owners) CloseFreshSession(ctx context.Context) error {
+	return o.step(ctx, "claims.session")
+}
+
+func (o *owners) RetireJournal(ctx context.Context) (repoport.CleanRetirement, error) {
+	if err := o.step(ctx, "chat.retire"); err != nil {
+		return cleanRetirement{}, err
+	}
+	return cleanRetirement{}, nil
+}
+
+func (o *owners) SealGuide(ctx context.Context) error {
+	return o.step(ctx, "guide.seal")
+}
+
+func (o *owners) CloseGuide(ctx context.Context) error {
+	return o.step(ctx, "guide.close")
+}
+
+func (o *owners) StopLocalConnector(ctx context.Context) error {
+	return o.step(ctx, "local.stop")
+}
+
+func (o *owners) CloseConnection(ctx context.Context) error {
+	return o.step(ctx, "connection.close")
+}
+
+func (o *owners) StopSettingsWork(ctx context.Context) error {
+	return o.step(ctx, "settings.stopownwork")
+}
+
+func (o *owners) RetireSettings(ctx context.Context) error {
+	return o.step(ctx, "settings.retire")
+}
+
+func (o *owners) WithdrawPublication(ctx context.Context) error {
+	return o.step(ctx, "publication.withdraw")
+}
+
+func (o *owners) FreezePublication(ctx context.Context) error {
+	return o.step(ctx, "publication.freeze")
+}
+
+func (o *owners) FreezeDelivery(ctx context.Context) error {
+	return o.step(ctx, "delivery.freeze")
+}
+
+func (o *owners) DrainProcesses(ctx context.Context) error {
+	return o.step(ctx, "processes.drain")
+}
+
+func (o *owners) RetireMutations(ctx context.Context) error {
+	return o.step(ctx, "mutations.retire")
+}
+
+func (o *owners) ShutdownConnector(ctx context.Context) error {
+	return o.step(ctx, "connector.shutdown")
+}
+
+func (o *owners) CloseTunnel(ctx context.Context) error {
+	return o.step(ctx, "tunnel.close")
+}
+
+func (o *owners) CloseStore(ctx context.Context) error {
+	return o.step(ctx, "store.close")
+}
+
+func (o *owners) CloseMutationStore(ctx context.Context) error {
+	return o.step(ctx, "claims.mutations")
+}
+
+func (o *owners) SettleHandoff(ctx context.Context) error {
+	return o.step(ctx, "handoff.settle")
+}
+
+func (o *owners) RetireHandoff(ctx context.Context) error {
+	return o.step(ctx, "handoff.retire")
 }
 
 func (o *owners) capability() *Capability {
@@ -61,52 +177,9 @@ func (o *owners) dependencies() Deps {
 		Run:       o,
 		Deadlines: o,
 		Listener:  o,
-		History:   History{Revoke: o.step("history.revoke")},
-		Lifetime:  Lifetime{Cancel: o.step("lifetime.cancel")},
-		Handoff: Handoff{
-			Settle: o.step("handoff.settle"),
-			Retire: o.step("handoff.retire"),
-		},
-		Guide: Guide{
-			Seal:  o.step("guide.seal"),
-			Close: o.step("guide.close"),
-		},
-		Local:      Local{Stop: o.step("local.stop")},
-		Connection: Connection{Close: o.step("connection.close")},
-		Settings: Settings{
-			StopOwnWork: o.step("settings.stopownwork"),
-			Retire:      o.step("settings.retire"),
-		},
-		Publication: Publication{
-			Withdraw: o.step("publication.withdraw"),
-			Freeze:   o.step("publication.freeze"),
-		},
-		Delivery:  Delivery{Freeze: o.step("delivery.freeze")},
-		Processes: Processes{Drain: o.step("processes.drain")},
-		Mutations: Mutations{Retire: o.step("mutations.retire")},
-		Connector: Connector{Shutdown: o.step("connector.shutdown")},
-		Chat: Chat{
-			Freeze: o.step("chat.freeze"),
-			Retire: func(ctx context.Context) (repoport.CleanRetirement, error) {
-				if err := o.step("chat.retire")(ctx); err != nil {
-					return cleanRetirement{}, err
-				}
-				return cleanRetirement{}, nil
-			},
-		},
-		Browser:  Browser{Quiesce: o.step("browser.quiesce")},
-		Contexts: Contexts{Seal: o.step("contexts.seal")},
-		Tabs:     Tabs{Close: o.step("tabs.close")},
-		Results:  Results{Close: o.step("results.close")},
-		Journal:  Journal{Close: o.step("journal.close")},
-		Tunnel:   Tunnel{Close: o.step("tunnel.close")},
-		Store:    Store{Close: o.step("store.close")},
-		Claims: Claims{
-			Handoff:   o.step("claims.handoff"),
-			Session:   o.step("claims.session"),
-			Mutations: o.step("claims.mutations"),
-		},
-		Profile: Profile{Close: o.step("profile.close")},
+		Chat:      o,
+		Computer:  o,
+		Task:      o,
 	}
 }
 
@@ -117,35 +190,16 @@ func (o *owners) requireRan(t *testing.T, want ...string) {
 	}
 }
 
-// A step that was not given fails every ending: nothing is told as ended.
-func TestAStepThatWasNotGivenFails(t *testing.T) {
-	var told error
-	c := New(Deps{
-		Run:       closeRun(func(release func() error) error { return release() }),
-		Deadlines: systemclock.System{},
-		Listener:  stopListener(func(closed error) { told = closed }),
-	})
-	if retired, err := c.Retire(context.Background()); retired != nil || err != errUnnamed {
-		t.Fatal("retirement", retired, err)
-	}
-	if err := c.Session(context.Background()); err != errUnnamed {
-		t.Fatal("session", err)
-	}
-	if err := c.Handoff(); err != errUnnamed {
-		t.Fatal("handoff", err)
-	}
-	if err := c.Close(); !errors.Is(err, errUnnamed) || told != err {
-		t.Fatal("close", err, told)
-	}
-}
-
 func TestLocalStopFailurePreventsCleanRetirement(t *testing.T) {
 	unconfirmed := errors.New("local connector stop unconfirmed")
 	for _, action := range []string{"close", "retire"} {
 		t.Run(action, func(t *testing.T) {
 			o := failing("connection.close")
 			deps := o.dependencies()
-			deps.Local.Stop = func(context.Context) error { return unconfirmed }
+			deps.Computer = localStop{
+				owners: o,
+				stop:   func(context.Context) error { return unconfirmed },
+			}
 			c := New(deps)
 			var err error
 			if action == "close" {
@@ -188,13 +242,15 @@ func (*owners) WithDeadline(ctx context.Context, end time.Time) (context.Context
 	return context.WithDeadline(ctx, end)
 }
 
-type closeRun func(func() error) error
+// localStop is the Computer owners whose local connector ends as stop says.
+type localStop struct {
+	*owners
+	stop func(context.Context) error
+}
 
-func (f closeRun) Close(release func() error) error { return f(release) }
-
-type stopListener func(error)
-
-func (f stopListener) Stopped(err error) { f(err) }
+func (l localStop) StopLocalConnector(ctx context.Context) error {
+	return l.stop(ctx)
+}
 
 func TestLocalStopJoinsBeforeConnection(t *testing.T) {
 	for _, action := range []string{"close", "retire"} {
@@ -203,14 +259,17 @@ func TestLocalStopJoinsBeforeConnection(t *testing.T) {
 				o := failing()
 				deps := o.dependencies()
 				release := make(chan struct{})
-				deps.Local.Stop = func(ctx context.Context) error {
-					o.ran = append(o.ran, "local.stop")
-					select {
-					case <-release:
-						return nil
-					case <-ctx.Done():
-						return ctx.Err()
-					}
+				deps.Computer = localStop{
+					owners: o,
+					stop: func(ctx context.Context) error {
+						o.ran = append(o.ran, "local.stop")
+						select {
+						case <-release:
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					},
 				}
 				c := New(deps)
 				done := make(chan error, 1)

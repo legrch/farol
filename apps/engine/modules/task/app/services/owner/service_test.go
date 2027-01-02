@@ -58,6 +58,35 @@ func (e *engine) owner(ways capabilityport.HandoffOwners) *Service { return serv
 // switchedOff takes everything from the connector: no right and no route.
 func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
+}
+
 // connector is the connector's service of the same run, over a slot that may ask
 // everything: it makes the tasks an owner is told of.
 func (e *engine) connector() *handoffsvc.Service {
@@ -66,8 +95,11 @@ func (e *engine) connector() *handoffsvc.Service {
 
 func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 	end := time.Now().Add(time.Hour)
-	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
-		return end, handofffixture.Allowed, nil
+	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
+		return &capabilityport.HandoffLease{
+			Deadline: end,
+			Current:  handofffixture.Allowed,
+		}, nil
 	}
 	return handoffsvc.New(handoffsvc.Deps{
 		Rights: task.HandoffRights{
@@ -88,15 +120,17 @@ func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 			return e.Within(ctx, until)
 		}),
 		Slot: capabilityport.HandoffSlot{
-			Client:    client,
-			Read:      lease,
-			Write:     lease,
-			Published: handofffixture.Allowed,
-			Project: func(ctx context.Context, project publication.AgentProject) (bool, error) {
-				return e.Project(ctx, project)
-			},
-			Stopped: func(context.Context) func(context.Context) bool {
-				return func(context.Context) bool { return false }
+			Client: client,
+			Access: &lent{
+				admit: func(ctx context.Context, project publication.AgentProject) (bool, error) {
+					return e.Project(ctx, project)
+				},
+				read:      lease,
+				write:     lease,
+				published: handofffixture.Allowed,
+				stopped: func(context.Context) func(context.Context) bool {
+					return func(context.Context) bool { return false }
+				},
 			},
 		},
 	})
@@ -396,8 +430,12 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capabilityport.Hand
 	return s
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()

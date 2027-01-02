@@ -126,7 +126,15 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	in.Client = selected.Host.Client
-	prepared, workspace, err := on.selected(ctx, lease, in)
+	selection, err := on.selected.Select(ctx, capabilityport.SelectShellParams{
+		Execution: lease,
+		Input:     in,
+	})
+	var launch capabilityport.SelectShellResult
+	if selection != nil {
+		launch = *selection
+	}
+	prepared, workspace := launch.Prepared, launch.Workspace
 	switch {
 	case err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full:
 	case !request.Matches(prepared.Seal()):

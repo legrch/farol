@@ -443,7 +443,7 @@ func TestRepublishAfterClaudeWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := publicationcap.Session[int]{
+	local := publicationcap.Session[*publicationcap.Renewals]{
 		Publications: p.Capability,
 		Waits:        true,
 	}

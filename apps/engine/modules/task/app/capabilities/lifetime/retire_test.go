@@ -19,7 +19,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	}
 	defer close(lifetime.release)
 	directory := &working{}
-	shared := New(directory, func() (capabilityport.Profile, error) { return lifetime, nil }, systemclock.System{}, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { return lifetime, nil }), systemclock.System{}, time.Now)
 	if _, err := shared.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 		release: make(chan struct{}),
 	}
 	defer close(held.release)
-	stuck := New(held, func() (capabilityport.Profile, error) { return nil, nil }, systemclock.System{}, time.Now)
+	stuck := New(held, profileOpens(func() (capabilityport.Profile, error) { return nil, nil }), systemclock.System{}, time.Now)
 	go func() { _, _ = stuck.Scratch(context.Background()) }()
 	<-held.entered
 	// The release has a budget of its own, which the caller's does not shorten.
@@ -60,7 +60,7 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		"anything else": {domain.ErrState, true},
 	} {
 		directory := &working{}
-		shared := New(directory, func() (capabilityport.Profile, error) { return nil, c.err }, systemclock.System{}, time.Now)
+		shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { return nil, c.err }), systemclock.System{}, time.Now)
 		if _, err := shared.Open(); err != c.err {
 			t.Fatal(name, err)
 		}
@@ -81,7 +81,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	directory := &working{err: domain.ErrState}
 	opens := 0
 	refused := &opening{"TASK_RUNTIME_UNAVAILABLE", true}
-	shared := New(directory, func() (capabilityport.Profile, error) { opens++; return nil, refused }, systemclock.System{}, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { opens++; return nil, refused }), systemclock.System{}, time.Now)
 	for range 2 {
 		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
@@ -94,7 +94,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 		t.Fatal("a failed opening was tried again", opens, directory.opens)
 	}
 	unopened := &working{}
-	untouched := New(unopened, func() (capabilityport.Profile, error) { t.Fatal("opened to retire"); return nil, nil }, systemclock.System{}, time.Now)
+	untouched := New(unopened, profileOpens(func() (capabilityport.Profile, error) { t.Fatal("opened to retire"); return nil, nil }), systemclock.System{}, time.Now)
 	for _, s := range []*Capability{shared, untouched} {
 		if err := s.Retire(context.Background(), returned); err != nil {
 			t.Fatal(err)
@@ -107,7 +107,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 
 func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &ending{err: domain.ErrUnknown}
-	shared := New(directory, func() (capabilityport.Profile, error) { return lifetime, domain.ErrState }, systemclock.System{}, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { return lifetime, domain.ErrState }), systemclock.System{}, time.Now)
 	// A lifetime answered beside an error is still ended.
 	if got, err := shared.Open(); got != lifetime || err != domain.ErrState {
 		t.Fatal(got, err)
@@ -145,7 +145,7 @@ func TestALateReleaseIsUnknownBeforeTheDeadlineIsNotified(t *testing.T) {
 		bounded := func(ctx context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
 			return lateNotification{ctx, began.Add(budget)}, func() {}
 		}
-		shared := New(directory, func() (capabilityport.Profile, error) { return nil, nil }, retireTimeout(bounded), func() time.Time { return began.Add(c.took) })
+		shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { return nil, nil }), retireTimeout(bounded), func() time.Time { return began.Add(c.took) })
 		if _, err := shared.Scratch(context.Background()); err != nil {
 			t.Fatal(name, err)
 		}

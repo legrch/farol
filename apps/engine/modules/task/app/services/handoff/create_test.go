@@ -340,8 +340,12 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 	}
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
 
 type createDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
 

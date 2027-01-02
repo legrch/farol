@@ -17,7 +17,7 @@ type turn struct {
 	client    clientport.ProfileClient
 	authority peerport.Authority
 	budget    capabilityport.Budget
-	progress  clientport.ProgressFactory
+	progress  clientport.ProgressRecorders
 	// effects says that the turn may send: it then holds the admission binding of
 	// its route. The observing turn only answers what is stored.
 	effects  bool

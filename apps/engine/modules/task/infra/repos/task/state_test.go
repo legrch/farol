@@ -664,3 +664,11 @@ func TestStoredIntentBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestStandingsMakeAnEmptyCellForEachOwner(t *testing.T) {
+	first, second := Standings{}.New(), Standings{}.New()
+	first.Store(&task.Standing{ClosedEpoch: 1})
+	if found := second.FindStanding(); found != nil {
+		t.Fatal(found)
+	}
+}

@@ -79,7 +79,7 @@ func asked(t *testing.T, contract computerapprovalpeer.Server, root string, chan
 	if change != nil {
 		change(&q)
 	}
-	project := taskapprovalpeer.Project(contract)
+	project := taskapprovalpeer.New(contract).AdmitProject
 	control.covered, control.err = project(context.Background(), q)
 	q.Stored, q.Sandbox = true, ""
 	reading.covered, reading.err = project(context.Background(), q)

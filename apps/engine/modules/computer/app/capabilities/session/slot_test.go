@@ -78,7 +78,7 @@ var _ capabilityport.Slot = SlotPort[parts]{}
 type portHome struct {
 	facts map[string]bool
 	asked []string
-	SlotHome[parts]
+	capabilityport.SlotHome[parts]
 }
 
 func newPortHome() *portHome {
@@ -86,28 +86,42 @@ func newPortHome() *portHome {
 	for _, name := range []string{"composed", "writes", "guarded", "joins", "routed", "issues"} {
 		h.facts[name] = true
 	}
-	answer := func(name string) bool {
-		h.asked = append(h.asked, name)
-		return h.facts[name]
-	}
-	of := func(name string) func(parts) bool {
-		return func(p parts) bool { return answer(name) && p.name == "first" }
-	}
-	h.SlotHome = SlotHome[parts]{
-		Composed: func() bool { return answer("composed") },
-		Writes:   func() bool { return answer("writes") },
-		Guarded:  of("guarded"),
-		Joins:    of("joins"),
-		Routed:   of("routed"),
-		Issues:   of("issues"),
-	}
 	return h
+}
+
+func (h *portHome) answer(name string) bool {
+	h.asked = append(h.asked, name)
+	return h.facts[name]
+}
+
+func (h *portHome) Composed() bool {
+	return h.answer("composed")
+}
+
+func (h *portHome) Writes() bool {
+	return h.answer("writes")
+}
+
+func (h *portHome) Guarded(p parts) bool {
+	return h.answer("guarded") && p.name == "first"
+}
+
+func (h *portHome) Joins(p parts) bool {
+	return h.answer("joins") && p.name == "first"
+}
+
+func (h *portHome) Routed(p parts) bool {
+	return h.answer("routed") && p.name == "first"
+}
+
+func (h *portHome) Issues(p parts) bool {
+	return h.answer("issues") && p.name == "first"
 }
 
 func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 	first, second, home, other := &Slot[parts]{}, &Slot[parts]{}, newPortHome(), newPortHome()
-	slotPort := PortOf(first, &home.SlotHome)
-	if slotPort != PortOf(first, &home.SlotHome) || slotPort == PortOf(second, &home.SlotHome) || slotPort == PortOf(first, &other.SlotHome) {
+	slotPort := PortOf(first, home)
+	if slotPort != PortOf(first, home) || slotPort == PortOf(second, home) || slotPort == PortOf(first, other) {
 		t.Fatal("slot identity changed")
 	}
 	if len(home.asked) != 0 {
@@ -117,7 +131,7 @@ func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 
 func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 	home := newPortHome()
-	for _, slotPort := range []SlotPort[parts]{{}, PortOf(nil, &home.SlotHome)} {
+	for _, slotPort := range []SlotPort[parts]{{}, PortOf(nil, home)} {
 		if slotPort.Routed() || slotPort.Ready() {
 			t.Fatal("no slot reported facts")
 		}
@@ -138,7 +152,7 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 	slotPort := PortOf(&Slot[parts]{
 		host:       hostOf("runtime"),
 		attachment: parts{"first"},
-	}, &home.SlotHome)
+	}, home)
 	for _, tc := range []struct {
 		name string
 		call func() bool
@@ -175,20 +189,11 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 		},
 	}
 	var kind authority.Capability = "read"
-	home := &SlotHome[parts]{
-		Sealed: func(p parts) authority.Approval { return authority.Approval{OwnerID: p.name} },
-		Admit: func(_ context.Context, p parts, got authority.Capability) (capabilityport.Execution, error) {
-			if p.name != "first" || got != kind {
-				t.Fatal("admitted", p, got)
-			}
-			return nil, refused
-		},
-		Current: func(_ context.Context, p parts, got connector.Host, inspect func(bool) error) error {
-			if p.name != "first" || got != host {
-				t.Fatal("current of", p, got)
-			}
-			return inspect(true)
-		},
+	home := &inspectedHome{
+		t:       t,
+		refused: refused,
+		kind:    kind,
+		host:    host,
 	}
 	slotPort := PortOf(slot, home)
 	if slotPort.Host() != host || slotPort.Publication() != slot.publication || slotPort.Execution() != slot.opened.Execution ||
@@ -243,9 +248,35 @@ func TestSlotRefusesAnInvalidClient(t *testing.T) {
 	for _, caller := range []identity.Client{"", "other"} {
 		host := hostOf("runtime")
 		host.Client = caller
-		port := PortOf(&Slot[parts]{host: host}, &home.SlotHome)
+		port := PortOf(&Slot[parts]{host: host}, home)
 		if port.Ready() || port.Routed() || port.ConnectionID() != "" {
 			t.Fatal("admitted an invalid client", caller)
 		}
 	}
+}
+
+type inspectedHome struct {
+	capabilityport.SlotHome[parts]
+	t       *testing.T
+	refused error
+	kind    authority.Capability
+	host    connector.Host
+}
+
+func (*inspectedHome) Sealed(p parts) authority.Approval {
+	return authority.Approval{OwnerID: p.name}
+}
+
+func (h *inspectedHome) Admit(_ context.Context, params capabilityport.AdmitParams[parts]) (capabilityport.Execution, error) {
+	if params.Attachment.name != "first" || params.Kind != h.kind {
+		h.t.Fatal("admitted", params.Attachment, params.Kind)
+	}
+	return nil, h.refused
+}
+
+func (h *inspectedHome) Current(_ context.Context, params capabilityport.CurrentParams[parts]) error {
+	if params.Attachment.name != "first" || params.Host != h.host {
+		h.t.Fatal("current of", params.Attachment, params.Host)
+	}
+	return params.Inspect(true)
 }

@@ -158,9 +158,9 @@ func fullStart(cwd string) processsvc.StartCommand {
 // confirmedStart is an execution nothing has crossed.
 func confirmedStart(context.Context) error { return nil }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capabilityport.ShellSelection {
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capabilityport.ShellSelector {
 	t.Helper()
-	return func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	return shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		var snapshot authority.Snapshot
 		err := lease.WithSnapshot(ctx, repoport.WithSnapshotParams{
 			ParticipantID: lease.Binding().ParticipantID,
@@ -174,7 +174,7 @@ func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalF
 			KeepStdinOpen: true,
 		}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 		return launch, nil, err
-	}
+	})
 }
 
 func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {

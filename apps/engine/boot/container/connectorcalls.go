@@ -101,7 +101,7 @@ func SlotMutationCalls(commands func() *mutationsvc.Service, slot capabilityport
 }
 
 // ProcessCalls is the commands of one connector slot over its selected shell.
-func ProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelection) invocation.Group {
+func ProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelector) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			processrpc.New(func() processsvc.Slotted { return processsvc.For(commands(), slot, selected) }, slot, check).Register(server)
@@ -121,7 +121,7 @@ func ProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot,
 
 // SlotProcessCalls opens the commands of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelection) (map[string]envelope.Method, error) {
+func SlotProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot, check func(context.Context, identity.Execution) error, selected capabilityport.ShellSelector) (map[string]envelope.Method, error) {
 	return invocation.Open(ProcessCalls(commands, slot, check, selected))
 }
 

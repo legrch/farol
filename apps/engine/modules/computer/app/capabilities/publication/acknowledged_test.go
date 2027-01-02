@@ -7,6 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
@@ -37,9 +39,9 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 		h := newLeasing(t)
 		asked, generation := change(h)
 		out, err := h.svc.Acknowledged(asked, generation)
-		var refusal *domain.PublicationRefusal
+		var unpublished *domain.PublicationRefusal
 		var uncertain *domain.PublicationUncertain
-		if out != (identity.Publication{}) || !errors.As(err, new(*domain.WorkspaceFailure)) || errors.As(err, &refusal) == (name == "unknown") ||
+		if out != (identity.Publication{}) || !refusal.Is(err, workspace.Unavailable()) || errors.As(err, &unpublished) == (name == "unknown") ||
 			errors.As(err, &uncertain) != (name == "unknown") || h.ownerReads != 0 {
 			t.Error(name, out, err)
 		}

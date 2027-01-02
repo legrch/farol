@@ -116,7 +116,6 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
 	session := Session[*Renewals]{
 		Publications: h.svc,
-		Slot:         func(slot *Renewals) *Renewals { return slot },
 	}
 	older, newer := builtSlot(identity.ChatGPT), builtSlot(identity.ChatGPT)
 	recorded := false
@@ -153,7 +152,6 @@ func TestBothClientsKeepTheirRenewals(t *testing.T) {
 	h, chat, owner := attached(t)
 	session := Session[*Renewals]{
 		Publications: h.svc,
-		Slot:         func(slot *Renewals) *Renewals { return slot },
 	}
 	first := &Renewals{Built: chat}
 	second := *chat
@@ -174,7 +172,6 @@ func TestStaleDetachKeepsReplacementAcrossClients(t *testing.T) {
 	h, chat, _ := attached(t)
 	session := Session[*Renewals]{
 		Publications: h.svc,
-		Slot:         func(slot *Renewals) *Renewals { return slot },
 	}
 	older := &Renewals{Built: chat}
 	replacement := *chat
@@ -193,7 +190,6 @@ func TestInvalidClientCannotAttach(t *testing.T) {
 	h, chat, _ := attached(t)
 	session := Session[*Renewals]{
 		Publications: h.svc,
-		Slot:         func(slot *Renewals) *Renewals { return slot },
 	}
 	invalid := builtSlot("unknown")
 	session.AttachRenewal(invalid)

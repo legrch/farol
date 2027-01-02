@@ -671,9 +671,8 @@ func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 	}
 	rule := d.rule()
 	var admitted journal.StopSettingsPlan
-	writer := settingscap.StopWriter{
-		Settings: d.service,
-		Current:  func() bool { return true },
+	result := d.service.Stop(ctx, settingscap.StopParams{
+		Selection: selection,
 		Rule: func(held *document.Object) (*document.Object, error) {
 			next, err := rule(held)
 			if err == nil {
@@ -689,8 +688,8 @@ func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 			d.told("intent", "intent")
 			return nil
 		},
-	}
-	result := writer.Stop(ctx, selection)
+		Current: func() bool { return true },
+	})
 	desktops := func(digest *string) {
 		if theirs, ok := digests[*digest]; ok {
 			*digest = theirs

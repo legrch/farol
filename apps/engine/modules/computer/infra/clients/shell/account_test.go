@@ -37,7 +37,7 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	home, work, outside := t.TempDir(), t.TempDir(), t.TempDir()
 	owner := account{"owner", home, "/bin/bash"}
 	full := fullSelection(t.Context(), fixedClock{now}, func(context.Context) (account, error) { return owner, nil })
-	if ForGrant(authority.FullCommands, nil, t.Context(), fixedClock{now}) == nil || ForGrant(authority.WorkspaceCommands, func() capabilityport.ShellSelection { return nil }, t.Context(), fixedClock{now}) != nil {
+	if ForGrant(authority.FullCommands, nil, t.Context(), fixedClock{now}) == nil || ForGrant(authority.WorkspaceCommands, func() capabilityport.ShellSelector { return nil }, t.Context(), fixedClock{now}) != nil {
 		t.Fatal("mode fallback")
 	}
 	p := authority.Participant{
@@ -68,8 +68,11 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, workspace, err := full(t.Context(), l, input)
-		if err != nil || got == nil || workspace != nil || got.Seal().Cwd != want || !got.Seal().Write || !got.Seal().Full {
+		selection, err := full.Select(t.Context(), capabilityport.SelectShellParams{
+			Execution: l,
+			Input:     input,
+		})
+		if err != nil || selection == nil || selection.Prepared == nil || selection.Workspace != nil || selection.Prepared.Seal().Cwd != want || !selection.Prepared.Seal().Write || !selection.Prepared.Seal().Full {
 			t.Fatal("wrong preparation", err)
 		}
 	}
@@ -96,13 +99,19 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	}
 	for _, path := range []string{outside + "/missing", "missing/..", "regular/.."} {
 		input.RelativeCwd = path
-		if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
+		if got, err := full.Select(t.Context(), capabilityport.SelectShellParams{
+			Execution: l,
+			Input:     input,
+		}); got != nil || err == nil {
 			t.Fatal("invalid directory", path)
 		}
 	}
 	p.Grant.Commands = authority.WorkspaceCommands
 	input.RelativeCwd = "."
-	if got, _, err := full(t.Context(), l, input); got != nil || err == nil {
+	if got, err := full.Select(t.Context(), capabilityport.SelectShellParams{
+		Execution: l,
+		Input:     input,
+	}); got != nil || err == nil {
 		t.Fatal("restricted grant ran full")
 	}
 }

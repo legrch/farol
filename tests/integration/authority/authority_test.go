@@ -709,30 +709,27 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	must(t, err)
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
-	result, err := (authoritycap.Writer{
-		Authority: d.service,
-		Apply: func(ctx context.Context) (connector.Recorded, error) {
-			// The key change's owner asks for the authority itself.
-			if keyed {
-				refused := d.reservation.ReserveKeyChange(ctx)
-				if refused.Release == nil {
-					return refused.Recorded, nil
-				}
-				defer refused.Release()
+	result, err := d.service.Change(ctx, authoritycap.ChangeCommand{Command: command}, func(ctx context.Context) (connector.Recorded, error) {
+		// The key change's owner asks for the authority itself.
+		if keyed {
+			refused := d.reservation.ReserveKeyChange(ctx)
+			if refused.Release == nil {
+				return refused.Recorded, nil
 			}
-			must(t, d.note("apply"))
-			switch d.plan.Apply {
-			case "throws":
-				return connector.Recorded{}, errSynthetic
-			case "refused":
-				return connector.Recorded{
-					Status: connector.RecordRefused,
-					Code:   "WORKSPACE_NOT_FOUND",
-				}, nil
-			}
-			return connector.Recorded{Status: connector.RecordDone}, nil
-		},
-	}).Change(ctx, authoritycap.ChangeCommand{Command: command})
+			defer refused.Release()
+		}
+		must(t, d.note("apply"))
+		switch d.plan.Apply {
+		case "throws":
+			return connector.Recorded{}, errSynthetic
+		case "refused":
+			return connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   "WORKSPACE_NOT_FOUND",
+			}, nil
+		}
+		return connector.Recorded{Status: connector.RecordDone}, nil
+	})
 	must(t, err)
 	answer, wanted := result.Code, c.R
 	if result.Status == authoritycap.Done {
@@ -995,12 +992,9 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
 		must(t, err)
 		object, _ := command.(*document.Object)
-		result, err := (authoritycap.Writer{
-			Authority: changes,
-			Apply: func(context.Context) (connector.Recorded, error) {
-				return connector.Recorded{Status: connector.RecordDone}, nil
-			},
-		}).Change(ctx, authoritycap.ChangeCommand{Command: object})
+		result, err := changes.Change(ctx, authoritycap.ChangeCommand{Command: object}, func(context.Context) (connector.Recorded, error) {
+			return connector.Recorded{Status: connector.RecordDone}, nil
+		})
 		must(t, err)
 		<-done
 		if result.Status != authoritycap.Done || stopped.Status != connector.RecordDone {

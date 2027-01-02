@@ -14,10 +14,10 @@ func TestCoversAsksAGrantWithControlForWriteAccess(t *testing.T) {
 	e := handofffixture.Start(t)
 	var asked publication.AgentProject
 	by := e.Party(handofffixture.Allowed)
-	by.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+	by.Project = handofffixture.Admitting(func(_ context.Context, q publication.AgentProject) (bool, error) {
 		asked = q
 		return true, nil
-	}
+	})
 	for control, want := range map[bool]string{
 		true:  "workspace-write",
 		false: "read-only",
@@ -39,10 +39,10 @@ func TestCoversAsksTheParticipantAboutTheFolderOfTheGrant(t *testing.T) {
 	grant.ComputerGeneration = 3
 	var asked publication.AgentProject
 	by := e.Party(handofffixture.Allowed)
-	by.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+	by.Project = handofffixture.Admitting(func(_ context.Context, q publication.AgentProject) (bool, error) {
 		asked = q
 		return true, nil
-	}
+	})
 	if control, err := e.Access.Covers(context.Background(), capabilityport.CoversParams{
 		Party: by,
 		Grant: &grant,

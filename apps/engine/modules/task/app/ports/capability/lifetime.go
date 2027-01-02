@@ -15,3 +15,8 @@ type Lifetime interface {
 	// Scratch is the directory the clients of the lifetime work in.
 	Scratch(context.Context) (repoport.Scratch, error)
 }
+
+// ProfileOpener opens the one Task lifetime of a profile.
+type ProfileOpener interface {
+	Open() (Profile, error)
+}

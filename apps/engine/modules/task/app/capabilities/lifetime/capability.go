@@ -17,7 +17,7 @@ import (
 // handoff call.
 type Capability struct {
 	directory repoport.ScratchDirectory
-	open      func() (capabilityport.Profile, error)
+	opener    capabilityport.ProfileOpener
 	deadlines clock.Deadlines
 	now       func() time.Time
 
@@ -49,10 +49,10 @@ type Capability struct {
 var _ capabilityport.Lifetime = (*Capability)(nil)
 
 // New opens nothing. The caller supplies deadlines and the wall clock.
-func New(directory repoport.ScratchDirectory, open func() (capabilityport.Profile, error), deadlines clock.Deadlines, now func() time.Time) *Capability {
+func New(directory repoport.ScratchDirectory, opener capabilityport.ProfileOpener, deadlines clock.Deadlines, now func() time.Time) *Capability {
 	return &Capability{
 		directory: directory,
-		open:      open,
+		opener:    opener,
 		deadlines: deadlines,
 		now:       now,
 		mu:        gate.New(),

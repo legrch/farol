@@ -115,7 +115,7 @@ func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 		Source: "authority-store",
 		Retry:  "never",
 	}
-	holder := executioncap.NewHolder(&sync.Mutex{}, func() bool { return unknown })
+	holder := executioncap.NewHolder(&sync.Mutex{}, uncertaintyDouble(func() bool { return unknown }))
 	owner := workspacepeer.New(workspacesvc.New(workspacesvc.Deps{
 		Clock: composed{},
 		Route: holder,
@@ -132,8 +132,8 @@ func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 	}
 	cause := errors.New("refresh refused")
 	holder.Install(&executioncap.Capability{
-		Clock:           composed{},
-		BeforeAdmission: func(context.Context) error { return cause },
+		Clock:   composed{},
+		Renewal: admissionDouble(func(context.Context) error { return cause }),
 	})
 	if err := read(); err != cause {
 		t.Fatal(err)
@@ -149,8 +149,8 @@ func TestSocketAndDiagnosticAskTheSameService(t *testing.T) {
 	asked := errors.New("this route was asked")
 	reached := 0
 	route := &executioncap.Capability{
-		Clock:           composed{},
-		BeforeAdmission: func(context.Context) error { reached++; return asked },
+		Clock:   composed{},
+		Renewal: admissionDouble(func(context.Context) error { reached++; return asked }),
 	}
 	served := fixedCalls(route)
 	methods := served.Methods(testPeer, Typed{Read: Read(opened(t))}, true)
@@ -167,4 +167,16 @@ func TestSocketAndDiagnosticAskTheSameService(t *testing.T) {
 	if binding := served.Authorize(context.Background(), asRead(body)); binding != "" || reached != 2 {
 		t.Fatal("the check did not ask the route", binding, reached)
 	}
+}
+
+type admissionDouble func(context.Context) error
+
+func (d admissionDouble) BeforeAdmission(ctx context.Context) error {
+	return d(ctx)
+}
+
+type uncertaintyDouble func() bool
+
+func (d uncertaintyDouble) Unknown() bool {
+	return d()
 }

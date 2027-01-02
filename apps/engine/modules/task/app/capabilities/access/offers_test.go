@@ -15,10 +15,10 @@ func TestOffersAsksTheParticipantAboutTheFolderOfTheCandidate(t *testing.T) {
 	candidate := handofffixture.Candidate(e.Grant.Selection.Binding(), 3, e.Grant.ExpiresAt)
 	var asked publication.AgentProject
 	by := e.Party(handofffixture.Allowed)
-	by.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+	by.Project = handofffixture.Admitting(func(_ context.Context, q publication.AgentProject) (bool, error) {
 		asked = q
 		return true, nil
-	}
+	})
 	if offered, err := e.Access.Offers(context.Background(), capabilityport.OffersParams{
 		Party:     by,
 		Candidate: candidate,

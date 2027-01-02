@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -16,12 +15,12 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 const wait = 5 * time.Second
@@ -416,7 +415,7 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	complete.Lifetime = ended
-	if s, err := New(complete); !errors.As(err, new(*domain.WorkspaceFailure)) || s != nil {
+	if s, err := New(complete); !refusal.Is(err, workspace.Unavailable()) || s != nil {
 		t.Fatal("ended lifetime accepted", err)
 	}
 }
@@ -440,7 +439,7 @@ func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testi
 		t.Fatal("the operation did not wait for the held admission", err)
 	}
 	stop()
-	if err := <-done; !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := <-done; !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()
@@ -458,7 +457,7 @@ func TestEnterRefusesAnEndedContext(t *testing.T) {
 		"nil":       nilCtx,
 		"cancelled": cancelled,
 	} {
-		if err := h.service.enter(ctx); !errors.As(err, new(*domain.WorkspaceFailure)) {
+		if err := h.service.enter(ctx); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, "context was not refused with the Service's refusal", err)
 		}
 	}
@@ -478,7 +477,7 @@ func TestEnterExcludesTheAdmission(t *testing.T) {
 	}
 	waiting, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer stop()
-	if err := h.service.enter(waiting); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.service.enter(waiting); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("a second enter passed the held admission", err)
 	}
 	h.service.admission.Leave()
@@ -847,12 +846,4 @@ type currentClockStub func() clock.Clock
 
 func (f currentClockStub) CurrentClock() clock.Clock {
 	return f()
-}
-
-func matchesRefusal(err, want error) bool {
-	if errors.Is(err, want) {
-		return true
-	}
-	var got *domain.WorkspaceFailure
-	return errors.As(err, &got) && reflect.DeepEqual(got, want)
 }

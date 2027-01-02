@@ -36,14 +36,22 @@ func private(s unix.Stat_t, kind uint32, mode uint32) bool {
 	return descriptor.Private(s, kind, mode, uint32(os.Geteuid()))
 }
 
+type Predecessor struct {
+	Root string
+}
+
+func (Predecessor) Held(err error) bool {
+	return descriptor.Held(err)
+}
+
 // Await waits, at most patience, while another holds the lock of the store below
 // root, and takes nothing. The context it answers waits for a predecessor until
 // that same time, so that the later locks do not add up. A start asks it before
 // it holds a lock that a predecessor needs in order to end. It reports only a
 // holder that stays: whatever else is wrong is for the opening to say.
-func Await(ctx context.Context, root string, patience time.Duration) (context.Context, error) {
+func (p Predecessor) Await(ctx context.Context, patience time.Duration) (context.Context, error) {
 	ctx = descriptor.AwaitPredecessor(ctx, time.Now().Add(patience))
-	fd, err := unix.Open(filepath.Join(root, lockName), unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open(filepath.Join(p.Root, lockName), unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return ctx, nil
 	}

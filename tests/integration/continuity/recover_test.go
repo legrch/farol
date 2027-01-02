@@ -95,7 +95,7 @@ func boot(t *testing.T, root string, fences func(string) (clientport.ContextFenc
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
 	tasks := registrysvc.New(registrysvc.Deps{
-		Ready:      func(context.Context) bool { return true },
+		Setup:      taskSetup{},
 		Repository: repository,
 		Lease:      admission,
 		Now:        wallClock{}.Now,
@@ -745,3 +745,11 @@ func TestAnOldProfileShowsTheSameContexts(t *testing.T) {
 // oldDirectory is the directory of openTask's context as a version before this
 // one named it.
 const oldDirectory = "a4ae857aaa3a6172930e5d51f13373355eaf29d1b6952c670c890a34fa8eb8f3"
+
+// taskSetup is Computer's answer about the ChatGPT setup, which here always
+// allows a new task.
+type taskSetup struct{}
+
+func (taskSetup) TaskReady(context.Context) bool {
+	return true
+}

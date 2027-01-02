@@ -36,5 +36,5 @@ func (c *Capability) asks(ctx context.Context, by capabilityport.HandoffParty, p
 	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
 		return false, domain.ErrUnavailable
 	}
-	return by.Project(ctx, project)
+	return by.Project.AdmitProject(ctx, project)
 }

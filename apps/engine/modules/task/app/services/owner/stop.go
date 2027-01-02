@@ -78,7 +78,7 @@ func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error
 func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand, over way) (*StopResult, error) {
 	by := capabilityport.HandoffParty{
 		Caller:  owner,
-		Project: over.project,
+		Project: over,
 		Grants:  over,
 		OwnWay:  true,
 	}
@@ -141,7 +141,7 @@ type way struct {
 }
 
 // The local owner's stop remains bound to the task just read from the journal.
-func (w way) project(_ context.Context, q publication.AgentProject) (bool, error) {
+func (w way) AdmitProject(_ context.Context, q publication.AgentProject) (bool, error) {
 	if q.WorkspaceID != w.binding.WorkspaceID || q.Root != w.binding.Writer.Path || q.GitCommonDirectory != w.binding.Writer.GitCommonDirectory {
 		return false, domain.ErrUnavailable
 	}

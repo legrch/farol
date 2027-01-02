@@ -112,7 +112,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	}
 	// A refused admission answers no lease, not a typed nil.
 	refused := errors.New("refused")
-	parts.Route.BeforeAdmission = func(context.Context) error { return refused }
+	parts.Route.Renewal = admissionDouble(func(context.Context) error { return refused })
 	if lease, err := port.Admit(t.Context(), authority.Read); lease != nil || err != refused {
 		t.Fatal("admit", lease, err)
 	}
@@ -175,7 +175,7 @@ func TestSlotServesWritesAndCommandsOfTheMoment(t *testing.T) {
 		}
 		in.edits = func() writecap.Writer { return edits }
 		if tc.shell {
-			in.shell = func() capabilityport.ShellSelection { return connectorShell }
+			in.shell = func() capabilityport.ShellSelector { return shellDouble(connectorShell) }
 		}
 		in.open(t)
 		_, writes := in.endpoint.methods["computer.workspace.write"]
@@ -184,4 +184,10 @@ func TestSlotServesWritesAndCommandsOfTheMoment(t *testing.T) {
 			t.Fatal(tc, "writes", writes, "commands", commands)
 		}
 	}
+}
+
+type admissionDouble func(context.Context) error
+
+func (d admissionDouble) BeforeAdmission(ctx context.Context) error {
+	return d(ctx)
 }

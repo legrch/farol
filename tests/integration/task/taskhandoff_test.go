@@ -177,7 +177,7 @@ func TestTaskHandoffCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
 		entered:               make(chan struct{}),
 		release:               make(chan struct{}),
 	}
-	f.profile.journal.Journal = j
+	f.profile.admissions.AdmissionJournal = j
 	done := make(chan task.Receipt, 1)
 	go func() {
 		receipt, _ := f.send(t, context.Background(), task.Create, "create")
@@ -405,7 +405,7 @@ func taskHandoffObserve(t *testing.T, f *taskHandoffFixture) *taskHandoffOrder {
 		t:                t,
 		f:                f,
 	}
-	f.profile.journal.Journal, f.grant.Authority = o, o
+	f.profile.admissions.AdmissionJournal, f.grant.Authority = o, o
 	caller := f.caller
 	f.caller = func(ctx context.Context) error {
 		o.log(ctx, "caller")
@@ -596,7 +596,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	}
 	original := errors.New("controlled-journal-close-unknown")
 	entered, release := make(chan struct{}), make(chan struct{})
-	f.profile.journal.Retire = func() error {
+	f.profile.admissions.close = func() error {
 		if _, err := c.Observe(ctx, clientport.ObserveParams{
 			Binding: f.input.Selection.Binding,
 			At:      reference,
@@ -767,7 +767,7 @@ func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testi
 				AdmissionJournal: f.task.Store,
 				t:                t,
 			}
-			f.profile.journal.Journal = journal
+			f.profile.admissions.AdmissionJournal = journal
 			ctx, end, _ := taskHandoffBudget(t)
 			reference := task.Reference{
 				ThreadID: "thread-exact",
@@ -856,7 +856,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				over: make(chan struct{}),
 			}
 			budgets := budgetcap.New(expiry.now, expiry)
-			limited, err := turncap.New(providerclient.NewProgress, budgets)
+			limited, err := turncap.New(providerclient.Client{}, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}

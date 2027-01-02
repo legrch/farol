@@ -745,7 +745,7 @@ function portReports(file, tokens, report) {
       const [value, stop] = results;
       if (
         results.length === 2 &&
-        ((value.startsWith("<-chan") &&
+        ((value === "<-chantime.Time" &&
           ["func()", "func()bool"].includes(stop)) ||
           (value === "context.Context" && stop === "context.CancelFunc"))
       )
@@ -1113,41 +1113,127 @@ function errorInlineReports(file, tokens, functions, errorsName, report) {
   }
 }
 
-// A dependency written as a function belongs behind a port. Named types
-// such as the steps of a shutdown are outside this source rule.
-function functionDependencyReports(file, tokens, add) {
+const clockType = "func()time.Time";
+
+// What a type comes down to, past pointers, slices, maps and the names it goes
+// by in this module, or none for a name of another module.
+function definition(named, file, from, to, seen = new Set()) {
+  const { tokens, dependencies } = file;
+  for (;;) {
+    const word = tokens[from]?.value;
+    if (word === "(" && closing(tokens, from) === to - 1) {
+      from++;
+      to--;
+    } else if (word === "*" || word === "." || word === "map") from++;
+    else if (word === "[") from = closing(tokens, from) + 1;
+    else break;
+  }
+  if (from >= to) return undefined;
+  const own = { file, from, to, word: tokens[from].value };
+  if (own.word === "func" || own.word === "struct") return own;
+  if (tokens[from].kind !== "identifier") return undefined;
+  const qualified = tokens[from + 1]?.value === ".";
+  const specifier =
+    qualified &&
+    dependencies.find(({ alias }) => alias === own.word)?.specifier;
+  if (qualified && !specifier?.startsWith(`${modulePath}/`)) return undefined;
+  const key = qualified
+    ? `${specifier.slice(modulePath.length + 1)} ${tokens[from + 2]?.value}`
+    : `${path.posix.dirname(file.name)} ${own.word}`;
+  const spec = named.get(key);
+  if (!spec || seen.has(key)) return undefined;
+  return definition(named, spec.file, ...spec.type, seen.add(key));
+}
+
+// The signature of a type that comes down to a function.
+function functionType(named, file, from, to) {
+  const found = definition(named, file, from, to);
+  if (found?.word !== "func") return undefined;
+  return signatureTypes(found.file.tokens, [[found.from, found.to]])[0];
+}
+
+// The fields of a struct that hold a function, by their names. Now holds the
+// clock.
+function functionFields(named, file, type) {
+  const { tokens } = file;
+  const end = closing(tokens, type + 1);
+  return statements(tokens, type + 2, end).flatMap(([start, stop]) => {
+    const to = tokens[stop - 1].kind === "string" ? stop - 1 : stop;
+    const embedded = to - start === 1 || tokens[start + 1].value === ".";
+    const fields = [embedded && to - start > 1 ? start + 2 : start];
+    while (tokens[fields.at(-1) + 1]?.value === ",")
+      fields.push(fields.at(-1) + 2);
+    const held = embedded ? start : fields.at(-1) + 1;
+    const signature = functionType(named, file, held, to);
+    return fields
+      .map((k) => tokens[k].value)
+      .filter(
+        (name) => signature && !(name === "Now" && signature === clockType),
+      );
+  });
+}
+
+// Every type declared in the given files, by its directory and its name.
+function declaredTypes(files) {
+  const named = new Map();
+  for (const file of files) {
+    for (const { name, at } of typeSpecs(file.tokens)) {
+      let from = afterTypeParameters(file.tokens, at + 1);
+      if (file.tokens[from]?.value === "=") from++;
+      let to = from + 1;
+      while (to < file.tokens.length && !boundary(file.tokens, to)) {
+        if (openers.has(file.tokens[to - 1].value))
+          to = closing(file.tokens, to - 1);
+        to++;
+      }
+      named.set(`${path.posix.dirname(file.name)} ${name}`, {
+        file,
+        type: [from, to],
+      });
+    }
+  }
+  return named;
+}
+
+// A dependency written as a function belongs behind a port: neither a function
+// that makes an owner nor a field that composition fills takes one, however its
+// type is spelled. Only the clock stays a function. A function that one call
+// gets, in its arguments or its Params, runs under the lock or the transaction
+// which that call holds, and For makes a view that lives no longer than that.
+function functionDependencyReports(named, file, add) {
+  const { tokens } = file;
+  const owner = !inPorts(file.name);
+  const report = (detail) =>
+    add("GO_FUNCTION_DEPENDENCY", file.name, `${detail}: give it a port`);
   for (const { name, at } of typeSpecs(tokens)) {
-    if (!name.endsWith("Deps")) continue;
+    const deps = name.endsWith("Deps");
+    if (!deps && !(owner && upper(name) && !callValue.test(name))) continue;
     let type = afterTypeParameters(tokens, at + 1);
     if (tokens[type]?.value === "=") type++;
     if (tokens[type]?.value !== "struct") continue;
-    const end = closing(tokens, type + 1);
-    for (const [start, stop] of statements(tokens, type + 2, end)) {
-      let last = start;
-      while (tokens[last + 1]?.value === ",") last += 2;
-      let from = last + 1;
-      let to = tokens[stop - 1].kind === "string" ? stop - 1 : stop;
-      while (tokens[from]?.value === "(" && closing(tokens, from) === to - 1) {
-        from++;
-        to--;
-      }
-      if (tokens[from]?.value !== "func") continue;
-      const signature = tokens
-        .slice(from, to)
-        .map(({ value }) => value)
-        .join(" ");
-      for (let k = start; k <= last; k += 2) {
-        const field = tokens[k].value;
-        if (field === "Now" && signature === "func ( ) time . Time") continue;
-        add(
-          "GO_FUNCTION_DEPENDENCY",
-          file,
-          `${name}.${field} is a function: give it a port`,
-        );
-      }
+    for (const field of functionFields(named, file, type))
+      if (deps || upper(field)) report(`${name}.${field} is a function`);
+  }
+  if (!owner) return;
+  for (const { name, receiver, params } of declarations(tokens).functions) {
+    if (receiver || !upper(name) || name === "For") continue;
+    for (const [from, to] of listed(tokens, ...params, true)) {
+      const signature = functionType(named, file, from, to);
+      if (signature && signature !== clockType)
+        report(`${name} takes the function ${signature}`);
+      // What its Params hold is otherwise taken for the argument of one call.
+      const given =
+        callValue.test(tokens[to - 1].value) &&
+        definition(named, file, from, to);
+      if (given?.word === "struct")
+        for (const field of functionFields(named, given.file, given.from))
+          report(`${name} takes the function ${field} of its parameters`);
     }
   }
 }
+
+const upper = (name) => /^\p{Lu}/u.test(name);
+const callValue = /(?:Command|Query|Params|Result)$/u;
 
 // ADR-0004 source rules for one production module file.
 function moduleReports(file, tokens, functions, dependencies, report) {
@@ -4169,8 +4255,6 @@ export function checkGoArchitecture(root, options = {}) {
       add("GO_PARSE", file, error.message);
       continue;
     }
-    if (/^apps\/engine\/modules\/[^/]+\/app\//u.test(file))
-      functionDependencyReports(file, parsed.tokens, add);
     parsedFiles.push({ name: file, tokens: parsed.tokens, dependencies });
     domainErrorReports(
       (detail) => add("GO_DOMAIN_ERROR", file, detail),
@@ -4413,6 +4497,10 @@ export function checkGoArchitecture(root, options = {}) {
   roleReports(sources, report);
   importReports(root, childWorktrees, report);
   const notes = [];
+  const named = declaredTypes(parsedFiles);
+  for (const file of parsedFiles)
+    if (/^apps\/engine\/modules\/[^/]+\/app\//u.test(file.name))
+      functionDependencyReports(named, file, add);
   serviceReports(parsedFiles, report, (code, file, detail) =>
     notes.push({ code, file, detail, scope: scopeOf(file) }),
   );

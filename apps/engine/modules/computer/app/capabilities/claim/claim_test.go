@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestClaimConsumesEachIDOnce(t *testing.T) {
@@ -15,11 +16,11 @@ func TestClaimConsumesEachIDOnce(t *testing.T) {
 	if err := h.claims.Claim(ctx, "op"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.claims.Claim(ctx, "op"); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.claims.Claim(ctx, "op"); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("claimed twice", err)
 	}
 	for _, id := range []string{"", "invalid id"} {
-		if err := h.claims.Claim(ctx, id); !errors.As(err, new(*domain.WorkspaceFailure)) {
+		if err := h.claims.Claim(ctx, id); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal("invalid ID claimed", id)
 		}
 	}
@@ -39,7 +40,7 @@ func TestClaimAfterRevocationRefusesWithoutRecording(t *testing.T) {
 	}
 	h.revoked = true
 	for _, id := range []string{"before", "after"} {
-		if err := h.claims.Claim(ctx, id); !errors.As(err, new(*domain.WorkspaceFailure)) {
+		if err := h.claims.Claim(ctx, id); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal("revoked root claimed", id)
 		}
 	}
@@ -58,7 +59,7 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 		h.revoked = true
 		h.root.Unlock()
 	})
-	if !errors.As(err, new(*domain.WorkspaceFailure)) || h.claims.claimed.Claim("op") != nil {
+	if !refusal.Is(err, workspace.Unavailable()) || h.claims.claimed.Claim("op") != nil {
 		t.Fatal("claim crossed a revocation held under the root gate", err)
 	}
 }

@@ -8,10 +8,11 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 var (
@@ -173,13 +174,13 @@ func TestGuardRefusesAndPassesTheInspectionError(t *testing.T) {
 	if err := g.WithConnectorCurrent(none, capabilityport.WithConnectorCurrentParams{
 		Host:    guardHost,
 		Inspect: func(bool) error { return nil },
-	}); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	}); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("nil context", err)
 	}
 	if err := g.WithConnectorCurrent(context.Background(), capabilityport.WithConnectorCurrentParams{
 		Host:    guardHost,
 		Inspect: nil,
-	}); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	}); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("nil callback", err)
 	}
 	refused := errors.New("refused")

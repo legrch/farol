@@ -230,7 +230,7 @@ func (f writerStub) Writer() Writer {
 	return f()
 }
 
-type shellStub func() (capabilityport.ShellSelection, domain.NativeRefusalReason)
+type shellStub func() (capabilityport.ShellSelector, domain.NativeRefusalReason)
 
 func (f shellStub) Shell() capabilityport.ShellResult {
 	s, r := f()

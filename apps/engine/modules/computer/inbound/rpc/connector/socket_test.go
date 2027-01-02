@@ -224,16 +224,16 @@ func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
 					}, err
 				}
 			}
-			shell := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+			shell := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				return nil, nil, nil
-			}
+			})
 			merged, err := SocketMethods{
 				Workspace:    group(0),
 				Verification: group(1),
 				Reads:        group(2),
 				Editing:      func() bool { asked = append(asked, "editing"); return present&editing != 0 },
 				Edits:        group(3),
-				Selected: func() (capabilityport.ShellSelection, MethodGroup) {
+				Selected: func() (capabilityport.ShellSelector, MethodGroup) {
 					asked = append(asked, "selected")
 					if present&selected == 0 {
 						return nil, group(4)
@@ -300,7 +300,7 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 	refuse := func() (map[string]envelope.Method, error) { return nil, errors.New("asked") }
 	merged, err := SocketMethods{
 		Edits:    refuse,
-		Selected: func() (capabilityport.ShellSelection, MethodGroup) { return nil, refuse },
+		Selected: func() (capabilityport.ShellSelector, MethodGroup) { return nil, refuse },
 	}.Merge()
 	if err != nil || len(merged) != 0 {
 		t.Fatal(merged, err)
@@ -309,14 +309,14 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 
 func TestSocketMethodsPublishTheCommandsOfASelectedShellOnly(t *testing.T) {
 	asked := errors.New("asked")
-	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	selected := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		t.Fatal("started during method binding")
 		return nil, nil, nil
-	}
+	})
 	group := func() (map[string]envelope.Method, error) { return nil, asked }
-	merge := func(shell capabilityport.ShellSelection, group MethodGroup) (map[string]envelope.Method, error) {
+	merge := func(shell capabilityport.ShellSelector, group MethodGroup) (map[string]envelope.Method, error) {
 		return SocketMethods{Editing: func() bool { return true },
-			Selected: func() (capabilityport.ShellSelection, MethodGroup) { return shell, group }}.Merge()
+			Selected: func() (capabilityport.ShellSelector, MethodGroup) { return shell, group }}.Merge()
 	}
 	for name, without := range map[string]func() (map[string]envelope.Method, error){
 		"no shell": func() (map[string]envelope.Method, error) { return merge(nil, group) },
@@ -336,4 +336,17 @@ func TestOperations(t *testing.T) {
 	if err != nil || len(id) != 32 || !envelope.ValidID(id) {
 		t.Fatal(id, err)
 	}
+}
+
+type shellDouble func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error)
+
+func (s shellDouble) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	prepared, workspace, err := s(ctx, params.Execution, params.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.SelectShellResult{
+		Prepared:  prepared,
+		Workspace: workspace,
+	}, nil
 }

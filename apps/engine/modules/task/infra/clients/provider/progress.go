@@ -18,12 +18,7 @@ type progress struct {
 	failure error
 }
 
-var _ clientport.ProgressFactory = NewProgress
 var _ clientport.Progress = (*progress)(nil)
-
-func NewProgress(record func(context.Context, task.Reference) error) clientport.Progress {
-	return &progress{record: record}
-}
 
 func (p *progress) Record(ctx context.Context, ref task.Reference) error {
 	p.mu.Lock()

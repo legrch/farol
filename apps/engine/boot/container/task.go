@@ -174,9 +174,12 @@ func (a *taskArea) codexOf() taskCodex {
 func (a *taskArea) sharedLifetime() capabilityport.Lifetime {
 	return a.shared.Get(func() capabilityport.Lifetime {
 		qualified, chats, clients := a.owned.profile, a.owned.chat().conversations, a.codexOf().native.Clients
-		return lifetimecap.New(scratchrepo.Selected{Resource: scratchrepo.New(a.read.TrustedTemp)}, func() (capabilityport.Profile, error) {
-			return OpenProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
-		}, systemclock.System{}, time.Now)
+		opener := profileOpener{
+			qualified: qualified,
+			chat:      chats,
+			clients:   clients,
+		}
+		return lifetimecap.New(scratchrepo.Selected{Resource: scratchrepo.New(a.read.TrustedTemp)}, opener, systemclock.System{}, time.Now)
 	})
 }
 
@@ -236,9 +239,9 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 		Rights:    a.rights,
 		Clock:     systemclock.System{},
 		Deadlines: systemclock.System{},
-		Agents:    worker.Close,
-		Daemon:    daemon.Close,
-		Discovery: discovery.Close,
+		Agents:    worker,
+		Daemon:    daemon,
+		Discovery: discovery,
 		Lifetime:  shared,
 		Open: handoffOpener{
 			shared:    shared,

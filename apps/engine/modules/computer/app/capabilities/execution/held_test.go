@@ -17,10 +17,10 @@ import (
 func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	var gate sync.Mutex
 	unknown, held := false, false
-	holder := NewHolder(&gate, func() bool {
+	holder := NewHolder(&gate, uncertaintyDouble(func() bool {
 		held = !gate.TryLock()
 		return unknown
-	})
+	}))
 	refused := func(step string) {
 		t.Helper()
 		if out, err := holder.Selected(); out != nil || !reflect.DeepEqual(err, unavailable()) {

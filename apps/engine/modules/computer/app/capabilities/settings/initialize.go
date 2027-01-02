@@ -113,3 +113,6 @@ func (s *Capability) initialize(ctx context.Context, fresh bool) Outcome {
 	}
 	return s.done()
 }
+
+// noFence is a write with nothing of the caller's to ask.
+var noFence repoport.DocumentFence

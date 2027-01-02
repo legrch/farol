@@ -175,7 +175,7 @@ func (silent) Println(...any) {}
 // registry that is never open.
 func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Service, error) {
 	parts := registrysvc.Deps{
-		Ready:    func(context.Context) bool { return true },
+		Setup:    taskSetup{},
 		Now:      clock.System{}.Now,
 		IDs:      (&made{LeftTask, "session-left", "turn-left"}),
 		Log:      silent{},
@@ -286,3 +286,11 @@ func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writ
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+
+// taskSetup is Computer's answer about the ChatGPT setup, which here always
+// allows a new task.
+type taskSetup struct{}
+
+func (taskSetup) TaskReady(context.Context) bool {
+	return true
+}

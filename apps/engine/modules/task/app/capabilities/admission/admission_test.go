@@ -391,7 +391,7 @@ func reservationCurrent(t *testing.T, route *Route, want bool) {
 // turnOver is the effect turn of the route, as composition builds one.
 func turnOver(t *testing.T, route *Route, authority peerport.Authority, p clientport.Provider) capabilityport.HandoffTurn {
 	t.Helper()
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
+	turns, err := turncap.New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		t.Fatal(err)
 	}

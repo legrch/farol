@@ -41,7 +41,7 @@ func askShellLease(ctx context.Context, lease capabilityport.Execution) error {
 func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 	s, access, journal, native := rootScopedShellFixture(t)
 	calls := 0
-	selection := func(ctx context.Context, lease capabilityport.Execution, request connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	selection := shellDouble(func(ctx context.Context, lease capabilityport.Execution, request connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		calls++
 		if !native.unlocked() {
 			t.Fatal("selection under an owner lock")
@@ -78,7 +78,7 @@ func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 			t.Fatal("selection dispatched, reserved or ran under an owner lock")
 		}
 		return prepared, native, nil
-	}
+	})
 	lease, err := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.Shell)
 	if err != nil {
 		t.Fatal(err)
@@ -93,12 +93,12 @@ func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 		t.Fatal("selection refused, dispatched or reserved", err)
 	}
 	// The connector calls it: a refusal after the same steps leaves nothing.
-	refusing := func(ctx context.Context, lease capabilityport.Execution, request connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	refusing := shellDouble(func(ctx context.Context, lease capabilityport.Execution, request connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		if _, _, err := selection(ctx, lease, request); err != nil {
 			t.Fatal(err)
 		}
 		return nil, nil, connectorProcessRefusal("PROCESS_PREPARATION_SCOPE_REFUSED")
-	}
+	})
 	current := connectorEndpointOf(t, s).opened(t).Execution
 	out, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "selection-operation", "selection-call", request, refusing)
 	if out != nil || err == nil || calls != 2 || native.spawns != 0 || journal.reserves != 0 {
@@ -170,7 +170,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 	current := connectorEndpointOf(t, s).opened(t).Execution
 	wrong := current
 	wrong.Generation = "999"
-	if _, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), wrong, "foreground-wrong", "call-wrong", request, native.selectShell); err == nil {
+	if _, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), wrong, "foreground-wrong", "call-wrong", request, shellDouble(native.selectShell)); err == nil {
 		t.Fatal("foreign connector execution admitted")
 	}
 	if native.spawns != 0 || journal.reserves != 0 || len(native.requests) != 0 {
@@ -182,14 +182,14 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 	if native.spawns != 0 || journal.reserves != 0 {
 		t.Fatal("missing producer caused an effect")
 	}
-	result, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, native.selectShell)
+	result, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, shellDouble(native.selectShell))
 	if err != nil || result == nil || result.Handle != native.Handle() {
 		t.Fatalf("unexpected foreground result: %#v %v", result, err)
 	}
 	if native.spawns != 1 || journal.reserves != 1 || len(native.requests) != 1 {
 		t.Fatal("foreground did not use exactly one original owner")
 	}
-	if _, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, native.selectShell); err == nil {
+	if _, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, shellDouble(native.selectShell)); err == nil {
 		t.Fatal("reused foreground operation admitted")
 	}
 	if native.spawns != 1 || journal.reserves != 1 {
@@ -198,7 +198,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current identity.Execution, operation, call string, request connectorShellRequest, selectLaunch capabilityport.ShellSelection) (*processsvc.StartResult, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current identity.Execution, operation, call string, request connectorShellRequest, selectLaunch capabilityport.ShellSelector) (*processsvc.StartResult, error) {
 	on := processsvc.For(s.Runs(), s.SlotPort(slot), selectLaunch)
 	start := on.ForStart(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
 	out, err := start.Start(ctx, processsvc.StartCommand{

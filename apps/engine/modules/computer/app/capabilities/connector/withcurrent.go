@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // WithCurrent inspects the binding under the owner and host gates.
@@ -14,8 +15,7 @@ func (c *Capability) WithCurrent(ctx context.Context, inspect func(*authority.Bi
 // Lent is the owner of one slot as another module's operations on it ask for
 // its current publication. A nil Owner has none.
 type Lent struct {
-	Owner       *Capability
-	Unavailable func() error
+	Owner *Capability
 }
 
 // WithPublication runs inspect under the slot owner's current-publication gate;
@@ -28,7 +28,7 @@ func (l Lent) WithPublication(ctx context.Context, inspect func(bound bool) erro
 func (l Lent) Published(ctx context.Context) error {
 	return l.WithPublication(ctx, func(bound bool) error {
 		if !bound {
-			return l.Unavailable()
+			return workspace.Unavailable()
 		}
 		return nil
 	})

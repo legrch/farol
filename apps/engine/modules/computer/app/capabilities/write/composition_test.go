@@ -12,15 +12,15 @@ import (
 )
 
 func TestSessionReadsItsRootWhenCalled(t *testing.T) {
-	writer, shell := Writer{}, capabilityport.ShellSelection(nil)
+	writer, shell := Writer{}, capabilityport.ShellSelector(nil)
 	s := New(Deps{
 		Writer:   writerStub(func() Writer { return writer }),
-		Shell:    shellStub(func() (capabilityport.ShellSelection, domain.NativeRefusalReason) { return shell, "" }),
+		Shell:    shellStub(func() (capabilityport.ShellSelector, domain.NativeRefusalReason) { return shell, "" }),
 		Identity: identityStub(func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: "owner"} }),
 	})
-	shell = func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	shell = shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, nil
-	}
+	})
 	if s.Ledger() != nil || s.Composition() != (clientport.ConnectorComposition{}) || s.Identity().OwnerID != "owner" {
 		t.Fatal("no owner claimed a ledger", s.Composition())
 	}
@@ -39,4 +39,17 @@ func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 	}) {
 		t.Fatal("own ledger", s.Ledger(), s.Composition())
 	}
+}
+
+type shellDouble func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error)
+
+func (s shellDouble) Select(ctx context.Context, params capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	prepared, workspace, err := s(ctx, params.Execution, params.Input)
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.SelectShellResult{
+		Prepared:  prepared,
+		Workspace: workspace,
+	}, nil
 }

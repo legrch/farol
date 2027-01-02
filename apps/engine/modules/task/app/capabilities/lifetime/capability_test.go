@@ -19,6 +19,11 @@ func joinedAll(shared *Capability) func(context.Context) error {
 	return func(ctx context.Context) error { return shared.Retire(ctx, returned) }
 }
 
+// profileOpens is an opening that a case writes as a function.
+type profileOpens func() (capabilityport.Profile, error)
+
+func (f profileOpens) Open() (capabilityport.Profile, error) { return f() }
+
 // opening is how a composition says whether its opening was plainly refused.
 type opening struct {
 	code    string
@@ -109,7 +114,7 @@ func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
 // Nothing is opened by making the lifetime.
 func TestNewOpensNothing(t *testing.T) {
 	directory := &working{}
-	New(directory, func() (capabilityport.Profile, error) { t.Fatal("opened by New"); return nil, nil }, systemclock.System{}, time.Now)
+	New(directory, profileOpens(func() (capabilityport.Profile, error) { t.Fatal("opened by New"); return nil, nil }), systemclock.System{}, time.Now)
 	if directory.opens != 0 {
 		t.Fatal("a scratch nobody asked for was opened")
 	}

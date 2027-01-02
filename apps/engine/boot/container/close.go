@@ -29,116 +29,185 @@ func (r *container) Close() error {
 	return desktoplifetime.Owned(r, func(r *container) error { return r.ending().Close() })()
 }
 
-// ending names the owners of this run to the drain capability. Each step reads
-// its owner when it is called, for owners are made after some steps are named.
+// ending names the owners of this run to the drain capability. Each method reads
+// its owner when it is called, for owners are made after this has named them.
 func (r *container) ending() *draincap.Capability {
 	chats, computers, tasks := r.chat(), r.computer(), r.task()
 	shutdown := shutdownRun{
 		lifetime:  &r.lifetime,
 		computers: computers,
+		profile:   &r.profile,
 	}
 	return draincap.New(draincap.Deps{
 		Run:       shutdown,
 		Deadlines: systemclock.System{},
 		Listener:  shutdown,
-		History:   draincap.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
-		Lifetime:  draincap.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
-		Handoff: draincap.Handoff{
-			Settle: func(ctx context.Context) error { tasks.handoff.Settle(ctx); return nil },
-			Retire: func(ctx context.Context) error { return tasks.handoff.Retire(ctx) },
+		Chat: chatEnd{
+			chats: chats,
+			fresh: &r.fresh,
 		},
-		Guide: draincap.Guide{
-			Seal: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
-					return s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
-				})()
-			},
-			Close: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
-					return s.Close(ctx, guidesvc.CloseCommand{})
-				})()
-			},
-		},
-		Local: draincap.Local{Stop: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.claude, func(s *claudesvc.Service) error { return s.Stop(ctx, claudesvc.StopCommand{}) })()
-		}},
-		Connection: draincap.Connection{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
-		}},
-		Settings: draincap.Settings{
-			StopOwnWork: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error { return s.StopOwnWork(ctx) })()
-			},
-			Retire: func(context.Context) error {
-				return desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)()
-			},
-		},
-		Publication: draincap.Publication{
-			Withdraw: func(context.Context) error {
-				return desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
-					_, err := s.root.Withdraw()
-					return err
-				})()
-			},
-			Freeze: func(ctx context.Context) error { return computers.ingress.freezeForRetirement(ctx) },
-		},
-		Delivery:  draincap.Delivery{Freeze: func(ctx context.Context) error { return computers.settingsDelivery.FreezeForRetirement(ctx) }},
-		Processes: draincap.Processes{Drain: func(ctx context.Context) error { return computers.shared.Commands().DrainProcesses(ctx) }},
-		Mutations: draincap.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
-		Connector: draincap.Connector{Shutdown: func(context.Context) error {
-			return desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error {
-				return c.Close(computers.chatGPT, computers.local)
-			})()
-		}},
-		Chat: draincap.Chat{
-			Freeze: func(ctx context.Context) error {
-				return desktoplifetime.Owned(chats.lifecycle, func(s *lifecyclecap.Capability) error { return s.FreezeAdmissions(ctx) })()
-			},
-			Retire: func(ctx context.Context) (repoport.CleanRetirement, error) { return chats.lifecycle.Retire(ctx) },
-		},
-		Browser: draincap.Browser{Quiesce: func(context.Context) error { return chats.browser.QuiescePolling() }},
-		Contexts: draincap.Contexts{Seal: func(ctx context.Context) error {
-			return chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
-		}},
-		Tabs: draincap.Tabs{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(chats.tabs, func(s *registrysvc.Service) error {
-				return s.Close(ctx, registrysvc.CloseCommand{})
-			})()
-		}},
-		Results: draincap.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*resultrepo.Repo).Close)() }},
-		Journal: draincap.Journal{Close: func(context.Context) error {
-			return desktoplifetime.Owned(chats.records, (*lifecyclerepo.Repo).Close)()
-		}},
-		Tunnel: draincap.Tunnel{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {
-				return s.Close(ctx, tunnelsvc.CloseCommand{})
-			})()
-		}},
-		Store: draincap.Store{Close: func(context.Context) error {
-			return desktoplifetime.Owned(computers.store, (*accessrepo.Repo).Close)()
-		}},
-		Claims: draincap.Claims{
-			Handoff: func(context.Context) error {
-				return desktoplifetime.Owned(chats.handoffRepo, (*handoffrepo.Repo).Close)()
-			},
-			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*freshrepo.Repo).Close)() },
-			Mutations: func(context.Context) error {
-				return desktoplifetime.Owned(computers.mutationStore, (*mutationrepo.Repo).Close)()
-			},
-		},
-		Profile: draincap.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},
+		Computer: computerEnd{computers: computers},
+		Task:     taskEnd{tasks: tasks},
 	})
 }
 
 type shutdownRun struct {
 	computers *computerOwners
 	lifetime  *desktoplifetime.Lifetime
+	profile   **profile.Qualified
 }
 
 func (s shutdownRun) Close(release func() error) error {
 	return s.lifetime.Close(release)
 }
 
+func (s shutdownRun) CancelLifetime(context.Context) error {
+	return s.lifetime.Cancel()
+}
+
+func (s shutdownRun) CloseProfile(context.Context) error {
+	return desktoplifetime.Owned(*s.profile, (*profile.Qualified).Close)()
+}
+
 func (s shutdownRun) Stopped(closed error) {
 	_ = desktoplifetime.Owned(s.computers.shared, func(c *ConnectorParts) error { c.Stopped(closed); return nil })()
+}
+
+// chatEnd ends the owners of Chat.
+type chatEnd struct {
+	chats *chatOwners
+	fresh **freshrepo.Repo
+}
+
+func (e chatEnd) RevokeHistory(context.Context) error {
+	e.chats.historyAuthority.Close()
+	return nil
+}
+
+func (e chatEnd) FreezeAdmissions(ctx context.Context) error {
+	return desktoplifetime.Owned(e.chats.lifecycle, func(s *lifecyclecap.Capability) error { return s.FreezeAdmissions(ctx) })()
+}
+
+func (e chatEnd) RetireJournal(ctx context.Context) (repoport.CleanRetirement, error) {
+	return e.chats.lifecycle.Retire(ctx)
+}
+
+func (e chatEnd) QuiesceBrowser(context.Context) error {
+	return e.chats.browser.QuiescePolling()
+}
+
+func (e chatEnd) SealContexts(ctx context.Context) error {
+	return e.chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
+}
+
+func (e chatEnd) CloseTabs(ctx context.Context) error {
+	return desktoplifetime.Owned(e.chats.tabs, func(s *registrysvc.Service) error {
+		return s.Close(ctx, registrysvc.CloseCommand{})
+	})()
+}
+
+func (e chatEnd) CloseResults(context.Context) error {
+	return desktoplifetime.Owned(e.chats.results, (*resultrepo.Repo).Close)()
+}
+
+func (e chatEnd) CloseJournal(context.Context) error {
+	return desktoplifetime.Owned(e.chats.records, (*lifecyclerepo.Repo).Close)()
+}
+
+func (e chatEnd) CloseHandoffStore(context.Context) error {
+	return desktoplifetime.Owned(e.chats.handoffRepo, (*handoffrepo.Repo).Close)()
+}
+
+func (e chatEnd) CloseFreshSession(context.Context) error {
+	return desktoplifetime.Owned(*e.fresh, (*freshrepo.Repo).Close)()
+}
+
+// computerEnd ends the owners of Computer.
+type computerEnd struct {
+	computers *computerOwners
+}
+
+func (e computerEnd) SealGuide(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.folderGuide, func(s *guidesvc.Service) error {
+		return s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
+	})()
+}
+
+func (e computerEnd) CloseGuide(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.folderGuide, func(s *guidesvc.Service) error {
+		return s.Close(ctx, guidesvc.CloseCommand{})
+	})()
+}
+
+func (e computerEnd) StopLocalConnector(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.claude, func(s *claudesvc.Service) error { return s.Stop(ctx, claudesvc.StopCommand{}) })()
+}
+
+func (e computerEnd) CloseConnection(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
+}
+
+func (e computerEnd) StopSettingsWork(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.settings, func(s *settingscap.Capability) error { return s.StopOwnWork(ctx) })()
+}
+
+func (e computerEnd) RetireSettings(context.Context) error {
+	return desktoplifetime.Owned(e.computers.settings, (*settingscap.Capability).Retire)()
+}
+
+func (e computerEnd) WithdrawPublication(context.Context) error {
+	return desktoplifetime.Owned(e.computers.ingress, func(s *ComputerIngress) error {
+		_, err := s.root.Withdraw()
+		return err
+	})()
+}
+
+func (e computerEnd) FreezePublication(ctx context.Context) error {
+	return e.computers.ingress.freezeForRetirement(ctx)
+}
+
+func (e computerEnd) FreezeDelivery(ctx context.Context) error {
+	return e.computers.settingsDelivery.FreezeForRetirement(ctx)
+}
+
+func (e computerEnd) DrainProcesses(ctx context.Context) error {
+	return e.computers.shared.Commands().DrainProcesses(ctx)
+}
+
+func (e computerEnd) RetireMutations(context.Context) error {
+	return e.computers.mutations.Retire()
+}
+
+func (e computerEnd) ShutdownConnector(context.Context) error {
+	return desktoplifetime.Owned(e.computers.shared, func(c *ConnectorParts) error {
+		return c.Close(e.computers.chatGPT, e.computers.local)
+	})()
+}
+
+func (e computerEnd) CloseTunnel(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.desktopTunnel, func(s *tunnelsvc.Service) error {
+		return s.Close(ctx, tunnelsvc.CloseCommand{})
+	})()
+}
+
+func (e computerEnd) CloseStore(context.Context) error {
+	return desktoplifetime.Owned(e.computers.store, (*accessrepo.Repo).Close)()
+}
+
+func (e computerEnd) CloseMutationStore(context.Context) error {
+	return desktoplifetime.Owned(e.computers.mutationStore, (*mutationrepo.Repo).Close)()
+}
+
+// taskEnd ends the handoff of tasks.
+type taskEnd struct {
+	tasks *taskOwners
+}
+
+func (e taskEnd) SettleHandoff(ctx context.Context) error {
+	e.tasks.handoff.Settle(ctx)
+	return nil
+}
+
+func (e taskEnd) RetireHandoff(ctx context.Context) error {
+	return e.tasks.handoff.Retire(ctx)
 }

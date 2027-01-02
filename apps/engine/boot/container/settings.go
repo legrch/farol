@@ -196,7 +196,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
 // own, and selects it; a launch without usable support selects no Shell.
-func (a *settingsArea) readShell() (capabilityport.ShellSelection, domain.NativeRefusalReason) {
+func (a *settingsArea) readShell() (capabilityport.ShellSelector, domain.NativeRefusalReason) {
 	computer := a.stores.computer
 	host := shellclient.Host(a.launch.Shell, shellclient.Launch{
 		ChildLaunchID:     a.launch.ChildLaunchID,

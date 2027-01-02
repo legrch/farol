@@ -123,7 +123,7 @@ func journaledCreate(c *Client) capabilityport.HandoffEffect {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turncap.Capability {
 	t.Helper()
-	made, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
+	made, err := turncap.New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		t.Fatal(err)
 	}

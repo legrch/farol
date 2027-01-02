@@ -11,7 +11,7 @@ import (
 // open is an owner the desktop has pushed to, with nothing under way.
 func open(t *testing.T) *Capability {
 	t.Helper()
-	c := New(nil)
+	c := New(confirmed{})
 	c.Push(1, host.Snapshot{})
 	return c
 }

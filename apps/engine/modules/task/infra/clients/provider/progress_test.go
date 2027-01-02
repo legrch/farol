@@ -14,7 +14,7 @@ func TestConcurrentRecordsAndCompletionShareOneGate(t *testing.T) {
 	// The intentionally unprotected counter must be race-free through the
 	// production gate; this is callback serialization proof, not provider proof.
 	count := 0
-	p := NewProgress(func(context.Context, task.Reference) error { count++; return nil })
+	p := Client{}.New(func(context.Context, task.Reference) error { count++; return nil })
 	var jobs sync.WaitGroup
 	for range 32 {
 		jobs.Go(func() {
@@ -43,7 +43,7 @@ func TestConcurrentRecordsAndCompletionShareOneGate(t *testing.T) {
 func TestCloseWaitsForRecorderAndFencesItsFailure(t *testing.T) {
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	lostAck := errors.New("publication acknowledgement lost")
-	p := NewProgress(func(context.Context, task.Reference) error {
+	p := Client{}.New(func(context.Context, task.Reference) error {
 		close(entered)
 		<-release
 		return lostAck
@@ -65,7 +65,7 @@ func TestCloseWaitsForRecorderAndFencesItsFailure(t *testing.T) {
 
 func TestFailuresAreStickyAndOperationsAreIndependent(t *testing.T) {
 	count := 0
-	p := NewProgress(func(context.Context, task.Reference) error { count++; return domain.ErrIdentity })
+	p := Client{}.New(func(context.Context, task.Reference) error { count++; return domain.ErrIdentity })
 	for range 2 {
 		if err := p.Record(context.Background(), task.Reference{}); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(err)
@@ -77,7 +77,7 @@ func TestFailuresAreStickyAndOperationsAreIndependent(t *testing.T) {
 	if err := p.Close(func() error { t.Fatal("failed operation completed"); return nil }); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
-	other := NewProgress(func(context.Context, task.Reference) error { return nil })
+	other := Client{}.New(func(context.Context, task.Reference) error { return nil })
 	if err := other.Close(func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestFailuresAreStickyAndOperationsAreIndependent(t *testing.T) {
 func TestCancelledProgressDoesNotEnterRecorder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	p := NewProgress(func(context.Context, task.Reference) error { t.Fatal("cancelled recorder entered"); return nil })
+	p := Client{}.New(func(context.Context, task.Reference) error { t.Fatal("cancelled recorder entered"); return nil })
 	if err := p.Record(ctx, task.Reference{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}

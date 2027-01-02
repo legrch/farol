@@ -70,7 +70,7 @@ type ComputerIngress struct {
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *ownercap.Capability
-	processes capabilityport.ShellSelection
+	processes capabilityport.ShellSelector
 	handoff   handoffsvc.Deps
 }
 
@@ -196,7 +196,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // and state gates, publication, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
 func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, claims capabilityport.AdmissionClaims) (*intentsvc.Service, *executioncap.Holder, error) {
-	holder := executioncap.NewHolder(held.State, root.Unknown)
+	holder := executioncap.NewHolder(held.State, root)
 	intents, err := intentsvc.New(intentsvc.Deps{
 		Effects:        held.Effects,
 		State:          held.State,

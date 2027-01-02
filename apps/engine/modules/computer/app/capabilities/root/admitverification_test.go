@@ -10,9 +10,15 @@ import (
 
 func TestAdmitVerificationAsksTheRouteOfTheSlot(t *testing.T) {
 	refusal, joined := errors.New("refresh refused"), 0
-	parts := &Parts[methods]{Route: &executioncap.Capability{BeforeAdmission: func(context.Context) error { joined++; return refusal }}}
+	parts := &Parts[methods]{Route: &executioncap.Capability{Renewal: admissionDouble(func(context.Context) error { joined++; return refusal })}}
 	lease, err := New(newFixture(t).dependencies()).AdmitVerification(context.Background(), parts)
 	if lease != nil || err != refusal || joined != 1 {
 		t.Fatal("refused verification", lease, err, joined)
 	}
+}
+
+type admissionDouble func(context.Context) error
+
+func (d admissionDouble) BeforeAdmission(ctx context.Context) error {
+	return d(ctx)
 }

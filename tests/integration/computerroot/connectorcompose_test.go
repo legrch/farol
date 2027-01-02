@@ -45,7 +45,7 @@ type connectorInputs struct {
 	root     *publicationcap.Capability
 	edits    func() writecap.Writer
 	commands func() commandcap.Writer
-	shell    func() computercapabilityport.ShellSelection
+	shell    func() computercapabilityport.ShellSelector
 	handoff  func(taskcapabilityport.HandoffSlot) *handoffsvc.Service
 	journal  computercapabilityport.ConnectorJournal
 	clock    clock.Clock
@@ -165,13 +165,13 @@ func connectorShell(context.Context, computercapabilityport.Execution, process.S
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	in := connectorComposition(t)
-	edits, commands, shell := writecap.Writer{}, commandcap.Writer{}, computercapabilityport.ShellSelection(nil)
+	edits, commands, shell := writecap.Writer{}, commandcap.Writer{}, computercapabilityport.ShellSelector(nil)
 	in.edits = func() writecap.Writer { return edits }
 	in.commands = func() commandcap.Writer { return commands }
-	in.shell = func() computercapabilityport.ShellSelection { return shell }
+	in.shell = func() computercapabilityport.ShellSelector { return shell }
 	c := in.composed(t)
 	// Edits takes the shell selection function, which reads the root when asked.
-	shell = connectorShell
+	shell = shellDouble(connectorShell)
 	if c.Edits().Ledger() != nil || c.Edits().Composition() != (clientport.ConnectorComposition{}) {
 		t.Fatal("no owner claimed a ledger", c.Edits().Composition())
 	}

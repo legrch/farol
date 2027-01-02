@@ -3,7 +3,6 @@ package publication
 import (
 	"context"
 	"errors"
-	"reflect"
 	"strconv"
 	"sync"
 	"testing"
@@ -12,12 +11,12 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 var (
@@ -379,7 +378,7 @@ func TestNewBuildsTheClaimSetOverTheStateGate(t *testing.T) {
 		t.Fatal("claim", err, h.stateHeld)
 	}
 	svc.Poison()
-	if err := svc.claims.Consume("after"); !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.claimed) != 1 {
+	if err := svc.claims.Consume("after"); !refusal.Is(err, workspace.Unavailable()) || len(h.claimed) != 1 {
 		t.Fatal("unknown root claimed", err, h.claimed)
 	}
 }
@@ -438,7 +437,7 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 			}
 			called := false
 			err := h.svc.withRenewalCurrent(context.Background(), renewal, func() error { called = true; return nil })
-			if (err == nil) != tc.ok || called != tc.ok || owner.calls != 1 || (!tc.ok && !errors.As(err, new(*domain.WorkspaceFailure))) {
+			if (err == nil) != tc.ok || called != tc.ok || owner.calls != 1 || (!tc.ok && !refusal.Is(err, workspace.Unavailable())) {
 				t.Fatal(err, called, owner.calls)
 			}
 		})
@@ -471,7 +470,7 @@ func TestRenewalCurrentnessTakesTheFenceBeforeTheRootState(t *testing.T) {
 func TestRenewalCurrentnessRefusesBesideAWithdrawalUnderWay(t *testing.T) {
 	h := newLeasing(t)
 	h.svc.bar()
-	if err := h.svc.withRenewalCurrent(t.Context(), nil, func() error { t.Fatal("inspected"); return nil }); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.svc.withRenewalCurrent(t.Context(), nil, func() error { t.Fatal("inspected"); return nil }); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("current", err)
 	}
 }
@@ -520,12 +519,4 @@ type mintStub func() (string, error)
 
 func (f mintStub) NewID() (string, error) {
 	return f()
-}
-
-func matchesRefusal(err, want error) bool {
-	if errors.Is(err, want) {
-		return true
-	}
-	var got *domain.WorkspaceFailure
-	return errors.As(err, &got) && reflect.DeepEqual(got, want)
 }

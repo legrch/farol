@@ -103,39 +103,17 @@ type SlotHandle interface {
 
 var _ SlotHandle = (*Slot[struct{}])(nil)
 
-// SlotHome is the root of a slot as the connector operations ask it, in narrow
-// functions composition gives. Each is asked when a method needs it and never
-// before, so the root's answers are those of that moment.
-type SlotHome[A any] struct {
-	// Composed reports that the root has its publications.
-	Composed func() bool
-	// Writes reports that the root has its own mutation owner now.
-	Writes func() bool
-
-	// The rest read one slot's attachment. Guarded reports a host guard, Joins
-	// that the guard is bound to this root, Routed an execution route and Issues
-	// that route's issuer. Joins is asked only of a guarded attachment, and
-	// Issues only of a routed one.
-	Guarded func(A) bool
-	Joins   func(A) bool
-	Routed  func(A) bool
-	Issues  func(A) bool
-	Sealed  func(A) authority.Approval
-	Admit   func(context.Context, A, authority.Capability) (capabilityport.Execution, error)
-	Current func(context.Context, A, connector.Host, func(bool) error) error
-}
-
 // SlotPort is one live slot as the connector operations use it. It is
 // comparable: two values are the same connector incarnation exactly when they
 // are equal.
 type SlotPort[A any] struct {
 	slot *Slot[A]
-	home *SlotHome[A]
+	home capabilityport.SlotHome[A]
 }
 
 // PortOf is slot under the root home answers for. A nil slot is no slot, and a
 // slot under a nil home has no facts.
-func PortOf[A any](slot *Slot[A], home *SlotHome[A]) SlotPort[A] {
+func PortOf[A any](slot *Slot[A], home capabilityport.SlotHome[A]) SlotPort[A] {
 	return SlotPort[A]{
 		slot: slot,
 		home: home,
@@ -188,12 +166,19 @@ func (p SlotPort[A]) Ready() bool {
 
 // Admit admits one lease on the slot's route.
 func (p SlotPort[A]) Admit(ctx context.Context, kind authority.Capability) (capabilityport.Execution, error) {
-	return p.home.Admit(ctx, p.slot.Attachment(), kind)
+	return p.home.Admit(ctx, capabilityport.AdmitParams[A]{
+		Attachment: p.slot.Attachment(),
+		Kind:       kind,
+	})
 }
 
 // Current runs inspect while the slot's host is current.
 func (p SlotPort[A]) Current(ctx context.Context, inspect func(bool) error) error {
-	return p.home.Current(ctx, p.slot.Attachment(), p.slot.Host(), inspect)
+	return p.home.Current(ctx, capabilityport.CurrentParams[A]{
+		Attachment: p.slot.Attachment(),
+		Host:       p.slot.Host(),
+		Inspect:    inspect,
+	})
 }
 
 // A background guard belongs to a verified participant, not to its socket.

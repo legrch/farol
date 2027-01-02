@@ -14,7 +14,7 @@ func TestResourcesAreCheckedAgainBeforeUse(t *testing.T) {
 		Executable: "/app/run",
 		Directory:  "/app/code",
 	}
-	plain := New(nil)
+	plain := New(confirmed{})
 	plain.Push(1, host.Snapshot{Resources: &host.Resources{
 		Executable: "/app/run",
 		Directory:  "/app/code",
@@ -23,12 +23,12 @@ func TestResourcesAreCheckedAgainBeforeUse(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	var moved bool
-	c := New(func(context.Context, string, string) error {
+	c := New(verification(func(context.Context, string, string) error {
 		if moved {
 			return errors.New("changed")
 		}
 		return nil
-	})
+	}))
 	if _, err := c.Resources(t.Context()); !errors.Is(err, errResources) {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestResourcesAreCheckedAgainBeforeUse(t *testing.T) {
 
 func TestFactsAnswerWhileResourcesAreChecked(t *testing.T) {
 	var c *Capability
-	c = New(func(_ context.Context, directory, executable string) error {
+	c = New(verification(func(_ context.Context, directory, executable string) error {
 		if directory != "/app/code" || executable != "/app/run" {
 			t.Fatal(directory, executable)
 		}
@@ -56,7 +56,7 @@ func TestFactsAnswerWhileResourcesAreChecked(t *testing.T) {
 			t.Error("not closed")
 		}
 		return nil
-	})
+	}))
 	c.Push(1, host.Snapshot{Resources: &host.Resources{
 		Executable: "/app/run",
 		Directory:  "/app/code",
@@ -64,4 +64,16 @@ func TestFactsAnswerWhileResourcesAreChecked(t *testing.T) {
 	if _, err := c.Resources(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type confirmed struct{}
+
+func (confirmed) Verify(context.Context, clientport.VerifyBundleParams) error {
+	return nil
+}
+
+type verification func(context.Context, string, string) error
+
+func (v verification) Verify(ctx context.Context, p clientport.VerifyBundleParams) error {
+	return v(ctx, p.Directory, p.Executable)
 }

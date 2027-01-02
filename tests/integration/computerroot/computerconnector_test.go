@@ -1421,10 +1421,10 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	var launched computercapabilityport.ConnectorLaunch
 	access.onPublish = func(launch computercapabilityport.ConnectorLaunch) { launched = launch }
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
@@ -1867,9 +1867,9 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	host := []string{
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
@@ -2287,9 +2287,9 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
-	}
+	})
 	got := routeRefusals("host", s.Methods())
 	got = append(got, routeRefusals("ingress", s.root.Methods())...)
 	connectorOpen(t, s, "open", in)
@@ -2343,10 +2343,10 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+				s.root.processes = shellDouble(func(context.Context, computercapabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
-				}
+				})
 			}
 			access.onPublish = func(launch computercapabilityport.ConnectorLaunch) {
 				// Full commands need no restricted shell.

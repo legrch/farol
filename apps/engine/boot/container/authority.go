@@ -205,7 +205,7 @@ func codexCheck(directory string) *probesvc.Service {
 // newAdmissions is what the desktop alone knows and the connector's one slot.
 // Until the facts were pushed, admission is closed.
 func newAdmissions() (*hostcap.Capability, *slotcap.Capability) {
-	return hostcap.New(tunnelclient.Bundle(connectorMCP().Program)), slotcap.New(&sync.Mutex{})
+	return hostcap.New(tunnelclient.NewBundle(connectorMCP().Program)), slotcap.New(&sync.Mutex{})
 }
 
 // startConnection composes the change of the authority and the life of the

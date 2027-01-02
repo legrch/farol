@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func inactive(s *Capability, fence uint64) bool {
@@ -47,7 +48,7 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	}
 	for range 2 {
 		next, err := g.withdraw()
-		if next != 0 || !matchesRefusal(err, refused) || !g.activation.Exhausted || g.activation.Active || g.activation.Revision != math.MaxUint64 {
+		if next != 0 || !refusal.Is(err, refused) || !g.activation.Exhausted || g.activation.Active || g.activation.Revision != math.MaxUint64 {
 			t.Fatal("exhausted fence moved", next, err)
 		}
 	}

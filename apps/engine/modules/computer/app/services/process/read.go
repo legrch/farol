@@ -206,21 +206,3 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 	}
 	return &ReadResult{Reading: out}, nil
 }
-
-// ObserveOver observes the physical workspace of one original seal through the
-// native observer open builds over that workspace's identity.
-func ObserveOver[W clientport.ObservationWorkspace](open func(clientport.ObservedWorkspace) (W, error)) clientport.ObservationSource {
-	return observer[W]{open: open}
-}
-
-type observer[W clientport.ObservationWorkspace] struct {
-	open func(clientport.ObservedWorkspace) (W, error)
-}
-
-func (o observer[W]) Observe(seal process.Seal) (clientport.ObservationWorkspace, error) {
-	return o.open(clientport.ObservedWorkspace{
-		WorkspaceID:  seal.WorkspaceID,
-		Root:         seal.Root,
-		RootIdentity: seal.RootIdentity,
-	})
-}

@@ -19,7 +19,6 @@ import (
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -41,7 +40,7 @@ import (
 // admissions. Physical storage qualification/exclusive old-writer handoff are
 // separate gates.
 func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (capabilityport.Profile, error) {
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
+	turns, err := turncap.New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		return nil, err
 	}
@@ -55,11 +54,8 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		BackendGeneration: peer.BackendGeneration,
 		Parent:            parentpeer.New(peer, owner, chat, envelope.ValidateValue, envelope.ValidID),
 		Journal: &admissioncap.Profile{
-			Journal: journal,
-			Retire:  journal.Close,
-			NewStanding: func() clientport.AdmissionStanding {
-				return &taskrepo.Standing{}
-			},
+			Journal:   journal,
+			Standings: taskrepo.Standings{},
 		},
 		Clients: clients,
 		Turns:   turns,
@@ -71,6 +67,18 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		return nil, errors.Join(err, journal.Close())
 	}
 	return opened, nil
+}
+
+// profileOpener opens the run's profile with what composition selected for it.
+// The peer and the owner of the chat are read as the profile is opened.
+type profileOpener struct {
+	qualified *profile.Qualified
+	chat      *ChatIngress
+	clients   *codexclient.ProfileClients
+}
+
+func (o profileOpener) Open() (capabilityport.Profile, error) {
+	return OpenProfile(o.qualified, o.chat.Peer(), o.chat.Owner(), o.chat, o.clients)
 }
 
 // taskPublication is Task's view of a root's publication; a missing root has

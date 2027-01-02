@@ -275,12 +275,43 @@ func journal(t *testing.T) *admissioncap.Profile {
 		t.Fatal(err)
 	}
 	return &admissioncap.Profile{
-		Journal: store,
-		Retire:  store.Close,
-		NewStanding: func() clientport.AdmissionStanding {
-			return &taskrepo.Standing{}
-		},
+		Journal:   store,
+		Standings: taskrepo.Standings{},
 	}
+}
+
+// profileOpens is an opening that a case writes as a function.
+type profileOpens func() (capabilityport.Profile, error)
+
+func (f profileOpens) Open() (capabilityport.Profile, error) { return f() }
+
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
 }
 
 // engine is one run over the real journal, lifetime, services and server.
@@ -304,7 +335,7 @@ func (e *engine) project() string {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turncap.Capability {
 	t.Helper()
-	made, err := turncap.New(providerclient.NewProgress, deadlines())
+	made, err := turncap.New(providerclient.Client{}, deadlines())
 	if err != nil {
 		t.Error(err)
 	}
@@ -355,7 +386,7 @@ func running(t *testing.T) *engine {
 		},
 	}
 	var kept *admissioncap.Profile
-	e.shared = lifetimecap.New(nil, func() (capabilityport.Profile, error) {
+	e.shared = lifetimecap.New(nil, profileOpens(func() (capabilityport.Profile, error) {
 		e.opens++
 		kept = journal(t)
 		made, err := profilecap.New(profilecap.Deps{
@@ -374,11 +405,14 @@ func running(t *testing.T) *engine {
 			return nil, err
 		}
 		return made, nil
-	}, systemclock.System{}, time.Now)
-	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
-		return func(context.Context) (time.Time, func(context.Context) error, error) {
+	}), systemclock.System{}, time.Now)
+	leased := func(write bool) func(context.Context) (*capabilityport.HandoffLease, error) {
+		return func(context.Context) (*capabilityport.HandoffLease, error) {
 			e.writes, e.lease = append(e.writes, write), time.Now().Add(20*time.Second)
-			return e.lease, func(context.Context) error { return nil }, nil
+			return &capabilityport.HandoffLease{
+				Deadline: e.lease,
+				Current:  func(context.Context) error { return nil },
+			}, nil
 		}
 	}
 	e.run = handoffcap.New(handoffcap.Deps{
@@ -453,12 +487,14 @@ func running(t *testing.T) *engine {
 		Clock:     e.publication,
 		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
-			Client:    task.ChatGPT,
-			Project:   func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
-			Read:      leased(false),
-			Write:     leased(true),
-			Published: func(context.Context) error { return nil },
-			Stopped:   envelope.StopOf,
+			Client: task.ChatGPT,
+			Access: &lent{
+				admit:     func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
+				read:      leased(false),
+				write:     leased(true),
+				published: func(context.Context) error { return nil },
+				stopped:   envelope.StopOf,
+			},
 		},
 	}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
@@ -754,8 +790,12 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	}
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// idleOwner is an owner that has nothing to end.
+type idleOwner struct{}
+
+func (idleOwner) Close(context.Context) error { return nil }
+
+var idle idleOwner
 
 type joined struct{}
 

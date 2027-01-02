@@ -302,8 +302,10 @@ func succeed(t *testing.T, store repoport.HandoffStore, value journal.Retirement
 	next := consumption()
 	records := &journalOpening{}
 	origin, err := holder.Open(ctx, handoffcap.OpenParams{
-		Opening:    records,
-		NewAttempt: func() (string, error) { return next.AttemptID, nil },
+		Opening: records,
+		IDs: identities(func() (string, error) {
+			return next.AttemptID, nil
+		}),
 		Start: handoff.Start{
 			Mode:                       handoff.StoreOpen,
 			Binding:                    next.NextBinding,
@@ -760,4 +762,11 @@ func TestHistoryScopeRefusesAMissingLeaseOrIncompleteScope(t *testing.T) {
 	if scope, err := historyScope(context.Background(), lease); err != domain.ErrHandoffRefused || scope != (capabilityport.HistoryReadScope{}) {
 		t.Fatal("scope without an owner accepted", scope, err)
 	}
+}
+
+// identities answers the identity a test chooses.
+type identities func() (string, error)
+
+func (i identities) NewID() (string, error) {
+	return i()
 }

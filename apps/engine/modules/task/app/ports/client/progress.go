@@ -6,10 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ProgressFactory creates an independent gate for one Dispatch. The recorder
+// ProgressRecorders creates an independent gate for one Dispatch. The recorder
 // belongs to app policy and may persist lineage through the injected Journal.
 // Gates are never shared across operations or service instances.
-type ProgressFactory func(func(context.Context, task.Reference) error) Progress
+type ProgressRecorders interface {
+	New(record func(context.Context, task.Reference) error) Progress
+}
 
 // Record serializes concurrent callbacks. Its first failure is sticky. Close
 // joins callbacks already inside the gate, seals it, then calls inspect exactly

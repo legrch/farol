@@ -15,7 +15,7 @@ import (
 func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	directory, lifetime := &working{}, &ending{}
 	opens := 0
-	shared := New(directory, func() (capabilityport.Profile, error) { opens++; return lifetime, nil }, systemclock.System{}, time.Now)
+	shared := New(directory, profileOpens(func() (capabilityport.Profile, error) { opens++; return lifetime, nil }), systemclock.System{}, time.Now)
 	var both sync.WaitGroup
 	for range 8 {
 		both.Add(1)

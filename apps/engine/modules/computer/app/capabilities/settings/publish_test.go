@@ -271,24 +271,22 @@ func excludes(d *document.Object) bool {
 // again.
 func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 	ctx := context.Background()
-	stop := func(s *Capability, d *document.Object) Stopped {
-		writer := StopWriter{
-			Settings: s,
+	stop := func(s *Capability, d *document.Object) StopResult {
+		return *s.Stop(ctx, StopParams{
+			Selection: settings.Selection{
+				EffectID:            "e",
+				ExpectedRevision:    d.Count("revision"),
+				ExpectedDigest:      settings.DocumentDigest(d),
+				ComputerGeneration:  d.Count("computer.generation"),
+				ConnectorGeneration: 1,
+				ConsentDigest:       settings.ConsentDigest(d),
+			},
 			Rule: func(d *document.Object) (*document.Object, error) {
 				return d.With("revision", d.Count("revision")+1).With("setup.connect.configured", false), nil
 			},
 			Current: func() bool { return true },
 			Admit:   func(context.Context, journal.StopSettingsPlan) error { return nil },
-		}
-		result := writer.Stop(ctx, settings.Selection{
-			EffectID:            "e",
-			ExpectedRevision:    d.Count("revision"),
-			ExpectedDigest:      settings.DocumentDigest(d),
-			ComputerGeneration:  d.Count("computer.generation"),
-			ConnectorGeneration: 1,
-			ConsentDigest:       settings.ConsentDigest(d),
 		})
-		return *result
 	}
 	for name, row := range map[string]struct {
 		// act is one turn; done says it was admitted.

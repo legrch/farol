@@ -2,12 +2,12 @@ package publication
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // The settings document's withdrawal lets the admission under way finish: it
@@ -75,7 +75,7 @@ func TestDeactivateAfterAdmissionDoesNotWaitWithoutOne(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if result, err = h.svc.DeactivateAfterAdmission(ended, "other"); result != 0 || !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.claimed) != 1 {
+	if result, err = h.svc.DeactivateAfterAdmission(ended, "other"); result != 0 || !refusal.Is(err, workspace.Unavailable()) || len(h.claimed) != 1 {
 		t.Fatal(result, err)
 	}
 }

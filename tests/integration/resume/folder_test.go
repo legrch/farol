@@ -81,7 +81,7 @@ func (a *around) Record(ctx context.Context, change request.Change) connector.Re
 func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
 	return a.owner.Announce(ctx, change)
 }
-func (a *around) Stop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
+func (a *around) RecordStop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	panic("a check stops nothing")
 }
 func (a *around) Status(context.Context) (journal.StopLedger, error) {

@@ -276,9 +276,9 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 		t.Fatal("ready without a journal")
 	}
 	handle := "h"
-	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+	selected := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, nil
-	}
+	})
 	for name, tc := range map[string]struct {
 		call func() error
 		code string

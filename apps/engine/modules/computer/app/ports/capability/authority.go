@@ -38,9 +38,9 @@ type AuthorityRecordsStopResult struct {
 // AuthorityRecords is the settings document's owner as a change uses it.
 type AuthorityRecords interface {
 	SettingsRecord
-	// Stop writes the stopped document of an original stop in one turn of that
+	// RecordStop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
-	Stop(context.Context, AuthorityRecordsStopParams) *AuthorityRecordsStopResult
+	RecordStop(context.Context, AuthorityRecordsStopParams) *AuthorityRecordsStopResult
 	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
 	Miss(context.Context)

@@ -326,12 +326,12 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			records, err := operationrepo.New(d.state)
 			must(t, err)
 			s, err := New(Deps{
-				SaveObservation: savedObservation,
-				Gate:            &sync.Mutex{},
-				Records:         records,
-				Lease:           held,
-				Clock:           d.clock,
-				Log:             d.log,
+				Observations: observations(savedObservation),
+				Gate:         &sync.Mutex{},
+				Records:      records,
+				Lease:        held,
+				Clock:        d.clock,
+				Log:          d.log,
 			})
 			must(t, err)
 			result, err := s.Recover(background, capabilityport.RecoverLedgerParams{

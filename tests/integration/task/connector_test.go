@@ -117,7 +117,7 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	// The profile has no mutation owner or shell, as on a read-only launch.
 	shared := container.NewConnectorShared(ctx, s.root.shared(), s.root.root, s.root.typed,
 		computerfixture.Writer(func() writecap.Writer { return writecap.Writer{} }), computerfixture.Commands(func() commandcap.Writer { return commandcap.Writer{} }),
-		func() computercapabilityport.ShellSelection { return nil },
+		func() computercapabilityport.ShellSelector { return nil },
 		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, p.store.clock, systemclock.System{})
 	var err error
 	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, nil, nil, holding.Restriction(journal), start))

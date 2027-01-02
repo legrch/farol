@@ -1,7 +1,11 @@
 package container
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
@@ -20,6 +24,7 @@ import (
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -27,7 +32,6 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // WriteOwner gives the writes of one root their owner, with this process's locks
@@ -53,16 +57,55 @@ func WriteOwner(base mutationcap.Deps, grant computercapabilityport.Operations, 
 // turned it on.
 func slotHandoff(transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method], client task.Client) invocation.Group {
 	return HandoffCalls(transfer(taskcapabilityport.HandoffSlot{
-		Client:  client,
-		Project: taskapprovalpeer.Project(computerapprovalpeer.New(parts.Route)),
-		Read:    parts.LendRead,
-		Write:   parts.LendWrite,
-		Published: connectorcap.Lent{
-			Owner:       parts.Owner,
-			Unavailable: workspace.Unavailable,
-		}.Published,
-		Stopped: envelope.StopOf,
+		Client: client,
+		Access: slotAccess{
+			parts:    parts,
+			approval: taskapprovalpeer.New(computerapprovalpeer.New(parts.Route)),
+			lent:     connectorcap.Lent{Owner: parts.Owner},
+		},
 	}))
+}
+
+// slotAccess is the handoff's access to one connector slot, over the owners of
+// that slot.
+type slotAccess struct {
+	parts    *rootcap.Parts[map[string]envelope.Method]
+	approval taskapprovalpeer.Client
+	lent     connectorcap.Lent
+}
+
+func (s slotAccess) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return s.approval.AdmitProject(ctx, project)
+}
+
+func (s slotAccess) LendRead(ctx context.Context) (*taskcapabilityport.HandoffLease, error) {
+	deadline, current, err := s.parts.LendRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &taskcapabilityport.HandoffLease{
+		Deadline: deadline,
+		Current:  current,
+	}, nil
+}
+
+func (s slotAccess) LendWrite(ctx context.Context) (*taskcapabilityport.HandoffLease, error) {
+	deadline, current, err := s.parts.LendWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &taskcapabilityport.HandoffLease{
+		Deadline: deadline,
+		Current:  current,
+	}, nil
+}
+
+func (s slotAccess) Published(ctx context.Context) error {
+	return s.lent.Published(ctx)
+}
+
+func (slotAccess) Stopped(call context.Context) func(context.Context) bool {
+	return envelope.StopOf(call)
 }
 
 // supportOver is the support report over the connector's log and the settings

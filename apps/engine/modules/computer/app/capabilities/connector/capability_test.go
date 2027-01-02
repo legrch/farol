@@ -1059,9 +1059,10 @@ type slotOwner struct {
 	owner *connectorcap.Capability
 }
 
+func (p *slotOwner) ConnectorOwner() *connectorcap.Capability {
+	return p.owner
+}
+
 func ownerSession() connectorcap.Session[*slotOwner] {
-	return connectorcap.Session[*slotOwner]{
-		Owner:       func(p *slotOwner) *connectorcap.Capability { return p.owner },
-		Unavailable: func() error { return errors.New("unavailable") },
-	}
+	return connectorcap.Session[*slotOwner]{}
 }

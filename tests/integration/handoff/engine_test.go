@@ -86,7 +86,7 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 				return nil
 			}
 			if s.processes == nil {
-				return new(shellclient.Client).Select
+				return new(shellclient.Client)
 			}
 			return s.processes
 		}`},

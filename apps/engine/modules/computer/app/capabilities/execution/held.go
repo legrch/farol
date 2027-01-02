@@ -12,17 +12,17 @@ import (
 // root's state gate. A wire ID selects none of it.
 type Holder struct {
 	// state is the state gate of the root a route is held for.
-	state   gate.Gate
-	unknown func() bool
-	route   *Capability // guarded by state
+	state gate.Gate
+	root  capabilityport.Uncertainty
+	route *Capability // guarded by state
 }
 
-// NewHolder holds no route yet. state is the root's state gate and unknown reads
+// NewHolder holds no route yet. state is the root's state gate and root reports
 // the root's uncertainty with that gate held.
-func NewHolder(state gate.Gate, unknown func() bool) *Holder {
+func NewHolder(state gate.Gate, root capabilityport.Uncertainty) *Holder {
 	return &Holder{
-		state:   state,
-		unknown: unknown,
+		state: state,
+		root:  root,
 	}
 }
 
@@ -37,7 +37,7 @@ func (h *Holder) Install(route *Capability) {
 func (h *Holder) Selected() (capabilityport.ReadRoute, error) {
 	h.state.Lock()
 	defer h.state.Unlock()
-	if h.unknown() || h.route == nil {
+	if h.root.Unknown() || h.route == nil {
 		return nil, unavailable()
 	}
 	return h.route, nil

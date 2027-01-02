@@ -51,12 +51,9 @@ func (c *Capability) end(ctx context.Context) error {
 func (c *Capability) dismantle(ctx context.Context, join func(context.Context) bool) error {
 	drain, cancel := c.deadlines.WithTimeout(ctx, agentDrain)
 	defer cancel()
-	agents := c.agents.run(drain)
-	daemon := c.daemon.run(drain)
-	discovery := c.discovery.run(drain)
-	lifetime := errUnnamed
-	if c.lifetime != nil {
-		lifetime = c.lifetime.Retire(ctx, join)
-	}
+	agents := c.agents.Close(drain)
+	daemon := c.daemon.Close(drain)
+	discovery := c.discovery.Close(drain)
+	lifetime := c.lifetime.Retire(ctx, join)
 	return errors.Join(agents, daemon, discovery, lifetime)
 }

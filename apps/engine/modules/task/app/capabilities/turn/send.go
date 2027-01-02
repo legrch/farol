@@ -61,7 +61,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		return receipt, nil
 	}
 	var lineage task.Reference
-	progress := t.progress(func(ctx context.Context, ref task.Reference) error {
+	progress := t.progress.New(func(ctx context.Context, ref task.Reference) error {
 		if !turn.Accepts(lineage, ref) {
 			t.fence()
 			return domain.ErrIdentity

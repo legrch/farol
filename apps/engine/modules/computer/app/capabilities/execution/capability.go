@@ -39,9 +39,9 @@ type Capability struct {
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
 	Clock clock.Clock
-	// BeforeAdmission is the join only trusted composition selects. A fixed
+	// Renewal is the join only trusted composition selects. A fixed
 	// lease never calls it again at disclosure, cancellation or publication.
-	BeforeAdmission func(context.Context) error
+	Renewal capabilityport.AdmissionRenewal
 }
 
 var _ capabilityport.ReadRoute = (*Capability)(nil)
@@ -248,8 +248,8 @@ func (c *Capability) admitJoined(ctx context.Context, kind authority.Capability)
 }
 
 func (c *Capability) join(ctx context.Context) error {
-	if c.BeforeAdmission == nil {
+	if c.Renewal == nil {
 		return nil
 	}
-	return c.BeforeAdmission(ctx)
+	return c.Renewal.BeforeAdmission(ctx)
 }

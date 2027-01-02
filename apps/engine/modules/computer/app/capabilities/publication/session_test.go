@@ -13,10 +13,11 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // renewalStore reaches a refresh's currentness check and records its bound.
@@ -87,15 +88,12 @@ type slotParts struct {
 func slotSession(root *Capability) Session[*slotParts] {
 	return Session[*slotParts]{
 		Publications: root,
-		Slot:         func(p *slotParts) *Renewals { return &p.Renewals },
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
-			return nil, errors.New("foreign publication")
-		},
 	}
 }
 
 func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
-	s := slotSession(nil)
+	root, _ := renewalRoot(t, &renewalStore{})
+	s := slotSession(root)
 	if s.SettingsCurrent(context.Background(), identity.Publication{}) == nil || s.WithApproval(context.Background(), capabilityport.WithApprovalParams{
 		Publication: identity.Publication{},
 		Inspect:     nil,
@@ -190,16 +188,16 @@ func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 
 func TestHoldPublicationRunsUnderTheEffectsGate(t *testing.T) {
 	h := newHarness(t)
-	session := Session[int]{Publications: h.svc}
+	session := Session[*Renewals]{Publications: h.svc}
 	held := false
 	if err := session.HoldPublication(func() error { held = mutexHeld(&h.effects); return nil }); err != nil || !held {
 		t.Fatal(err, held)
 	}
 	refused := errors.New("refused")
-	if err := session.HoldPublication(func() error { return refused }); !matchesRefusal(err, refused) {
+	if err := session.HoldPublication(func() error { return refused }); !refusal.Is(err, refused) {
 		t.Fatal(err)
 	}
-	if err := session.HoldPublication(nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := session.HoldPublication(nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 	if mutexHeld(&h.effects) {
@@ -216,7 +214,7 @@ func TestHoldWithdrawalWaitsForTheEffectsGate(t *testing.T) {
 	cancel()
 	held, done := false, make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
+		done <- Session[*Renewals]{Publications: h.svc}.HoldWithdrawal(ended, func(ctx context.Context) error {
 			held = mutexHeld(&h.effects)
 			return ctx.Err()
 		})
@@ -239,7 +237,7 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	h.effects.Lock()
 	refused, done := errors.New("refused"), make(chan error, 1)
 	go func() {
-		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
+		done <- Session[*Renewals]{Publications: h.svc}.HoldWithdrawal(context.Background(), func(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -252,11 +250,11 @@ func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
 	if bound := <-h.timers.armed; bound != readbackBound {
 		t.Fatal("withdrawal bound", bound)
 	}
-	if err := <-done; !matchesRefusal(err, refused) || !mutexHeld(&h.effects) {
+	if err := <-done; !refusal.Is(err, refused) || !mutexHeld(&h.effects) {
 		t.Fatal(err)
 	}
 	h.effects.Unlock()
-	if err := (Session[int]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := (Session[*Renewals]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 }
@@ -301,7 +299,7 @@ func TestLocalWithdrawalWaitsForPublicationWrite(t *testing.T) {
 			release: make(chan struct{}),
 		}
 		h.svc.store = store
-		session := Session[int]{
+		session := Session[*Renewals]{
 			Publications: h.svc,
 			Waits:        true,
 		}

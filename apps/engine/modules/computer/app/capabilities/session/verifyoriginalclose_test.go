@@ -2,12 +2,12 @@ package session
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func (g guardDouble) Close() {
@@ -55,12 +55,12 @@ func TestVerifyOriginalCloseMatchesOnlyTheExactAcknowledgement(t *testing.T) {
 	} {
 		q := exact
 		change(&q)
-		if err := h.verifyClose(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
+		if err := h.verifyClose(q); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, "accepted", err)
 		}
 	}
 	h.open("second")
-	if err := h.verifyClose(exact); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.verifyClose(exact); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("verified while a slot is current", err)
 	}
 }
@@ -74,7 +74,7 @@ func TestVerifyOriginalCloseRefusesWithoutAClose(t *testing.T) {
 		BackendGeneration: "backend",
 		RuntimeID:         "runtime",
 	}
-	if err := h.verifyClose(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := h.verifyClose(q); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("verified with no Close", err)
 	}
 }

@@ -22,6 +22,9 @@ type Readiness interface {
 	Ready() bool
 }
 type Revocation interface {
+	Uncertainty
+}
+type Uncertainty interface {
 	Unknown() bool
 }
 type SettingsAuthority interface {
@@ -77,4 +80,8 @@ type CommandSource[W any] interface {
 type PublicationLock interface {
 	gate.Gate
 	TryLock() bool
+}
+
+type AdmissionRenewal interface {
+	BeforeAdmission(context.Context) error
 }

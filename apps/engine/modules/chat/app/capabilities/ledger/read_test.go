@@ -35,12 +35,15 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 	cancel()
 	held := new(unused)
 	c, err := New(Deps{
-		Gate:            &sync.Mutex{},
-		Records:         held,
-		Lease:           held,
-		Clock:           held,
-		Log:             held,
-		SaveObservation: func(context.Context, peerport.Observation) error { t.Fatal("unexpected observation"); return nil },
+		Gate:    &sync.Mutex{},
+		Records: held,
+		Lease:   held,
+		Clock:   held,
+		Log:     held,
+		Observations: observations(func(context.Context, peerport.Observation) error {
+			t.Fatal("unexpected observation")
+			return nil
+		}),
 	})
 	must(t, err)
 	got, err := c.FindRecord(ctx)

@@ -63,7 +63,7 @@ func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string
 		BackendGeneration: peer.BackendGeneration,
 		OwnerID:           holder,
 		Resolver:          selectioncap.New(),
-		Owners:            approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
+		Owners:            approvalcap.Owners{},
 		Consent:           consentcap.New(modelclient.Client{}),
 		Clock:             &accountClock{now: 1},
 		IDs:               identityclient.New(envelope.NewID),

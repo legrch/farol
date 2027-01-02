@@ -28,9 +28,9 @@ const (
 
 func change(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := (Writer{
-		Authority: s,
-		Apply: func(context.Context) (connector.Recorded, error) {
+	result, err := (writer{
+		authority: s,
+		apply: func(context.Context) (connector.Recorded, error) {
 			return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
 		},
 	}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
@@ -116,7 +116,7 @@ func TestAPendingContinuityDoesNotHoldAStoppedConnectorsFolders(t *testing.T) {
 func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 	s, w := open(t)
 	for _, given := range []ChangeCommand{{}, {Command: command(t, rename)}} {
-		result, err := (Writer{Authority: s}).Change(context.Background(), given)
+		result, err := (writer{authority: s}).Change(context.Background(), given)
 		if err != nil || result.Status != Refused || result.Code != codeInput || w.asked != nil {
 			t.Fatal(result, err, w.asked)
 		}
@@ -125,9 +125,9 @@ func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 
 func TestAChangeThatAnswersNoStatusIsUnknown(t *testing.T) {
 	s, _ := open(t)
-	got, err := (Writer{
-		Authority: s,
-		Apply:     func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil },
+	got, err := (writer{
+		authority: s,
+		apply:     func(context.Context) (connector.Recorded, error) { return connector.Recorded{}, nil },
 	}).Change(context.Background(), ChangeCommand{Command: command(t, rename)})
 	if err != nil || got.Status != Unknown || got.Code != codeWrite || !got.Applied {
 		t.Fatal(got, err)
@@ -138,9 +138,9 @@ func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	s, w := open(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	result, err := (Writer{
-		Authority: s,
-		Apply: func(ctx context.Context) (connector.Recorded, error) {
+	result, err := (writer{
+		authority: s,
+		apply: func(ctx context.Context) (connector.Recorded, error) {
 			if ctx.Err() != nil {
 				t.Error("the change was abandoned")
 			}
@@ -195,9 +195,9 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("an open desktop still refuses", reserved.Recorded.Code)
 	}
 	reserved.Release()
-	got, err := (Writer{
-		Authority: s,
-		Apply: func(context.Context) (connector.Recorded, error) {
+	got, err := (writer{
+		authority: s,
+		apply: func(context.Context) (connector.Recorded, error) {
 			w.closed = true
 			return connector.Recorded{Status: Done}, nil
 		},
@@ -326,9 +326,9 @@ func granted(w *world) {
 
 func apply(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
-	result, err := (Writer{
-		Authority: s,
-		Apply:     published(w, text),
+	result, err := (writer{
+		authority: s,
+		apply:     published(w, text),
 	}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
 		t.Fatal(err)
@@ -410,9 +410,9 @@ func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		result, err := (Writer{
-			Authority: s,
-			Apply: func(context.Context) (connector.Recorded, error) {
+		result, err := (writer{
+			authority: s,
+			apply: func(context.Context) (connector.Recorded, error) {
 				return connector.Recorded{
 					Status: connector.RecordDone,
 					Code:   held,
@@ -445,12 +445,12 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		if _, err := (Writer{
-			Authority: s,
-			Apply: func(context.Context) (connector.Recorded, error) {
+		if _, err := (writer{
+			authority: s,
+			apply: func(context.Context) (connector.Recorded, error) {
 				return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
 			},
-			Announce: func(context.Context) func(bool) string {
+			announce: func(context.Context) func(bool) string {
 				_ = w.reached("announce")
 				return func(refused bool) string {
 					_ = w.reached(map[bool]string{
@@ -488,12 +488,12 @@ func TestAnUnmadeChangeSaysWhatARestartMayGiveBack(t *testing.T) {
 	} {
 		s, w := open(t)
 		row.given(w)
-		got, err := (Writer{
-			Authority: s,
-			Apply: func(context.Context) (connector.Recorded, error) {
+		got, err := (writer{
+			authority: s,
+			apply: func(context.Context) (connector.Recorded, error) {
 				return connector.Recorded{Status: connector.RecordDone}, nil
 			},
-			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } },
+			announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } },
 		}).Change(context.Background(), ChangeCommand{Command: command(t, folders)})
 		if err != nil || got.Status != row.status || got.Code != row.code {
 			t.Error(name, got.Status, got.Code, err)
@@ -515,13 +515,13 @@ func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
 				s, w := open(t)
 				given(w)
 				began := time.Now()
-				got, err := (Writer{
-					Authority: s,
-					Apply: func(context.Context) (connector.Recorded, error) {
+				got, err := (writer{
+					authority: s,
+					apply: func(context.Context) (connector.Recorded, error) {
 						t.Error("the change was made")
 						return connector.Recorded{Status: connector.RecordDone}, nil
 					},
-					Announce: func(context.Context) func(bool) string {
+					announce: func(context.Context) func(bool) string {
 						time.Sleep(limit)
 						return func(refused bool) string {
 							if refused {
@@ -677,8 +677,8 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			Slot:        targetSlot,
 			Resume:      endings(func(bool) {}),
 		})
-		result, err := (Writer{Authority: changes,
-			Apply: func(context.Context) (connector.Recorded, error) {
+		result, err := (writer{authority: changes,
+			apply: func(context.Context) (connector.Recorded, error) {
 				check("change")
 				return connector.Recorded{Status: connector.RecordDone}, nil
 			}}).Change(context.Background(), ChangeCommand{Command: document.New(document.Pair{

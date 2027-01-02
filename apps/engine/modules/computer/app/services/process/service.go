@@ -55,11 +55,11 @@ type Slotted struct {
 	c    *Service
 	slot capabilityport.Slot
 	// selected is the qualified shell producer of Shell, nil for none.
-	selected capabilityport.ShellSelection
+	selected capabilityport.ShellSelector
 }
 
 // For binds the slot and the shell the operations of one request run on.
-func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSelection) Slotted {
+func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSelector) Slotted {
 	return Slotted{
 		c:        c,
 		slot:     slot,

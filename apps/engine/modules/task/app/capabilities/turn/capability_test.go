@@ -570,7 +570,7 @@ func (c asClient) Observe(ctx context.Context, input clientport.ObserveParams) (
 }
 
 func shared() *Capability {
-	c, err := New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
+	c, err := New(providerclient.Client{}, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		panic(err)
 	}
@@ -646,10 +646,10 @@ func observing(t *testing.T, j repoport.AdmissionJournal, a peerport.Authority, 
 func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
 	within := budgetcap.New(time.Now, systemclock.System{})
 	for _, deps := range []struct {
-		progress clientport.ProgressFactory
+		progress clientport.ProgressRecorders
 		budget   capabilityport.Budget
 	}{
-		{nil, within}, {providerclient.NewProgress, nil},
+		{nil, within}, {providerclient.Client{}, nil},
 	} {
 		s, err := New(deps.progress, deps.budget)
 		if s != nil || !errors.Is(err, domain.ErrUnavailable) {

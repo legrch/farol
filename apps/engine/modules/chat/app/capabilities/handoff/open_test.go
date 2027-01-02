@@ -33,6 +33,13 @@ func (j *journalOpenings) Succeed(_ context.Context, p repoport.SucceedParams) e
 	return j.fail
 }
 
+// identities answers the identity a test chooses.
+type identities func() (string, error)
+
+func (i identities) NewID() (string, error) {
+	return i()
+}
+
 // loadStore answers Load with a fixed head and error.
 type loadStore struct {
 	*memoryStore
@@ -55,10 +62,10 @@ func openStart(mode handoff.StoreMode) handoff.Start {
 func open(s *Capability, records *journalOpenings, attempts *int, start handoff.Start) (*Origin, error) {
 	return s.Open(context.Background(), OpenParams{
 		Opening: records,
-		NewAttempt: func() (string, error) {
+		IDs: identities(func() (string, error) {
 			*attempts++
 			return consumption().AttemptID, nil
-		},
+		}),
 		Start: start,
 	})
 }
@@ -138,11 +145,13 @@ func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 		t.Fatal("same generation", out, err)
 	}
 	lost := errors.New("no entropy")
-	blind := func() (string, error) { return "", lost }
+	blind := identities(func() (string, error) {
+		return "", lost
+	})
 	if out, err := s.Open(context.Background(), OpenParams{
-		Opening:    records,
-		NewAttempt: blind,
-		Start:      openStart(handoff.StoreOpen),
+		Opening: records,
+		IDs:     blind,
+		Start:   openStart(handoff.StoreOpen),
 	}); out != nil || err != lost {
 		t.Fatal("attempt identity", out, err)
 	}

@@ -2,7 +2,10 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 	"time"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // A relaunch starts an engine while the one before still ends.
@@ -16,28 +19,18 @@ const predecessorPatience = 5 * time.Second
 // another is what a start says of a predecessor that stays.
 const another = "another Farol is running with this profile"
 
-// Predecessor is the engine before a start, as this layer, which may not sleep
-// by itself, is given it to wait for.
-type Predecessor struct {
-	// Root is where the store that it holds lies.
-	Root string
-	// Await waits until the store below root is let go, at most patience. What it
-	// answers bounds by the same time every later wait for a lock under it.
-	Await func(ctx context.Context, root string, patience time.Duration) (context.Context, error)
-	// HeldBy names the holder in a refusal that another's lock caused.
-	HeldBy func(err error, holder string) error
-}
-
 // Relaunch begins once the predecessor has let go of the store. A fresh start
 // holds the launch root alone while it runs, and the predecessor needs that
 // root to confirm its halt: waiting for the store while holding it would have
 // each wait for the other. The rest is Begin's.
-func (s *Capability) Relaunch(ctx context.Context, before Predecessor, fresh, drained bool,
+func (s *Capability) Relaunch(ctx context.Context, before repoport.Predecessor, fresh, drained bool,
 	start func(context.Context) error, stop func(context.Context, bool) (bool, error)) error {
-	ctx, err := before.Await(ctx, before.Root, predecessorPatience)
-	if err != nil {
-		return before.HeldBy(err, another)
+	ctx, err := before.Await(ctx, predecessorPatience)
+	if err == nil {
+		err = s.Begin(ctx, fresh, drained, start, stop)
 	}
-	err = s.Begin(ctx, fresh, drained, start, stop)
-	return before.HeldBy(err, another)
+	if before.Held(err) {
+		return fmt.Errorf("%s: %w", another, err)
+	}
+	return err
 }

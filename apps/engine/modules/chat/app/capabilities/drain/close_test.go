@@ -70,14 +70,3 @@ func TestCloseBoundsTheSealOfTheContexts(t *testing.T) {
 		t.Error("the bound was not released")
 	}
 }
-
-// A forgotten step is told among the failures and every other step still runs.
-func TestCloseRunsTheOtherStepsWhereOneWasNotGiven(t *testing.T) {
-	o := failing()
-	deps := o.dependencies()
-	deps.Tabs.Close = nil
-	if err := New(deps).Close(); err == nil || err.Error() != errUnnamed.Error() {
-		t.Fatal(err)
-	}
-	o.requireRan(t, slices.DeleteFunc(slices.Clone(closeOrder), func(name string) bool { return name == "tabs.close" })...)
-}

@@ -169,3 +169,11 @@ type TunnelFactory interface {
 type TunnelLock interface {
 	Held(root string) bool
 }
+
+type RunningBundle interface {
+	Verify(context.Context, VerifyBundleParams) error
+}
+type VerifyBundleParams struct {
+	Directory  string
+	Executable string
+}

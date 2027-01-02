@@ -74,11 +74,11 @@ func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlo
 }
 
 func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, running string) (*startedProcess, error) {
-	var selected capabilityport.ShellSelection
+	var selected capabilityport.ShellSelector
 	if selectLaunch != nil {
-		selected = func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+		selected = shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return selectLaunch(ctx, lease)
-		}
+		})
 	}
 	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
 	out, err := start.Start(ctx, processsvc.StartCommand{
@@ -472,9 +472,9 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.root.processes = func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+		s.root.processes = shellDouble(func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
-		}
+		})
 	}
 	access.PutApproval(access.approval)
 	connectorOpen(t, s, "open-"+suffix, input)

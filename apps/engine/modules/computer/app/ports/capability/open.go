@@ -102,7 +102,7 @@ type ConnectorParts[A, S any] interface {
 }
 
 type ShellResult struct {
-	Selection ShellSelection
+	Selection ShellSelector
 	Reason    domain.NativeRefusalReason
 }
 type ShellSource interface {

@@ -10,12 +10,12 @@ import (
 
 	"connectrpc.com/connect/v2"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -81,10 +81,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-		t.Fatal("a command was prepared")
-		return nil, nil, nil
-	}
+	selected := refusedShell{t: t}
 	New(func() processsvc.Slotted {
 		r.built++
 		return processsvc.For(processsvc.New(processsvc.Deps{}), slot, selected)
@@ -283,3 +280,12 @@ func TestEveryRequestBindsTheCurrentOwner(t *testing.T) {
 }
 
 func (slotStub) ConnectionID() string { return "chatgpt" }
+
+type refusedShell struct {
+	t *testing.T
+}
+
+func (s refusedShell) Select(context.Context, capabilityport.SelectShellParams) (*capabilityport.SelectShellResult, error) {
+	s.t.Fatal("a command was prepared")
+	return nil, nil
+}

@@ -32,8 +32,13 @@ func parts() Deps {
 	}
 }
 
-// idle is a step of an owner that has nothing to end.
-func idle(context.Context) error { return nil }
+// closing is an owner whose end a case writes as a function.
+type closing func(context.Context) error
+
+func (f closing) Close(ctx context.Context) error { return f(ctx) }
+
+// idle is an owner that has nothing to end.
+var idle = closing(func(context.Context) error { return nil })
 
 // serving is a run that counts the ends of its lifetime.
 type serving struct {

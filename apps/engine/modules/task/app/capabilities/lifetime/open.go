@@ -40,7 +40,7 @@ func (c *Capability) Open() (capabilityport.Profile, error) {
 // original is the one opening. One that Retire no longer waits for ends what it
 // got: nobody else can.
 func (c *Capability) original(opening chan struct{}) {
-	lifetime, err := c.open()
+	lifetime, err := c.opener.Open()
 	c.mu.Lock()
 	c.lifetime, c.err = lifetime, err
 	close(opening)

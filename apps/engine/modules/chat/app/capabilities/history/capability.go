@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
@@ -33,26 +34,26 @@ type state struct {
 	gate     owner.Gate
 	lifetime context.Context
 	scope    capabilityport.HistoryReadScope
-	qualify  func() error
+	root     clientport.ProfileRoot
 	closed   bool
 }
 
-// New pins scope to the backend lifetime. The qualify callback is the
-// adapter's physical qualification of the profile root; New runs it once and
-// every admission and inspection runs it again. The gate is dedicated to this
+// New pins scope to the backend lifetime. root is the adapter's physical
+// qualification of the profile root; New asks it once and every admission and
+// inspection asks it again. The gate is dedicated to this
 // authority.
-func New(lifetime context.Context, scope capabilityport.HistoryReadScope, gate owner.Gate, qualify func() error) (*Capability, error) {
-	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil || qualify == nil {
+func New(lifetime context.Context, scope capabilityport.HistoryReadScope, gate owner.Gate, root clientport.ProfileRoot) (*Capability, error) {
+	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil {
 		return nil, errAuthorityInvalid
 	}
-	if err := qualify(); err != nil {
+	if err := root.Qualify(); err != nil {
 		return nil, err
 	}
 	return &Capability{state: &state{
 		gate:     gate,
 		lifetime: lifetime,
 		scope:    scope,
-		qualify:  qualify,
+		root:     root,
 	}}, nil
 }
 
@@ -62,7 +63,7 @@ func (a *state) current(ctx context.Context) error {
 	}
 	// Physical qualification is an adapter operation, outside the app's pure
 	// inspection callback. The qualified profile owns its own descriptor lock.
-	if err := a.qualify(); err != nil {
+	if err := a.root.Qualify(); err != nil {
 		return err
 	}
 	if ctx.Err() != nil || a.lifetime.Err() != nil {

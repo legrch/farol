@@ -73,7 +73,7 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 			case "wrong turn":
 				request.TurnId = "other"
 			case "refresh refused":
-				route.BeforeAdmission = func(context.Context) error { return workspace.Unavailable() }
+				route.Renewal = admissionDouble(func(context.Context) error { return workspace.Unavailable() })
 			}
 			out := computerInvoke(t, workspaceCalls(route).Methods(wire.Context{
 				ProfileId:         "profile",

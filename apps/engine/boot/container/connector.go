@@ -1,8 +1,6 @@
 package container
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-
 	"context"
 	"sync"
 
@@ -90,7 +88,7 @@ type ConnectorParts struct {
 	commands     computercapabilityport.CommandSource[commandcap.Writer]
 	commandOnce  sync.Once
 	owner        *commandcap.Capability
-	shell        func() computercapabilityport.ShellSelection
+	shell        func() computercapabilityport.ShellSelector
 	shellRefusal domain.NativeRefusalReason
 	handoff      func(taskcapabilityport.HandoffSlot) *handoffsvc.Service
 	typed        workspacerpc.Typed
@@ -106,7 +104,7 @@ func (c *ConnectorParts) Backend() context.Context {
 func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, now clock.Clock) *ConnectorParts {
 	return NewConnectorShared(ctx, s.held, s.root, s.typed,
 		s, s,
-		func() computercapabilityport.ShellSelection { return s.processes },
+		func() computercapabilityport.ShellSelector { return s.processes },
 		func(slot taskcapabilityport.HandoffSlot) *handoffsvc.Service {
 			return handoffsvc.New(s.handoff.For(slot))
 		}, buildID, now, systemclock.System{})
@@ -114,7 +112,7 @@ func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, no
 
 // NewConnectorShared binds the backend's writers late, as the ingress gains them.
 func NewConnectorShared(ctx context.Context, held accessrepo.Root, base *publicationcap.Capability, typed workspacerpc.Typed,
-	edits computercapabilityport.Writer[writecap.Writer], commands computercapabilityport.CommandSource[commandcap.Writer], outer func() computercapabilityport.ShellSelection,
+	edits computercapabilityport.Writer[writecap.Writer], commands computercapabilityport.CommandSource[commandcap.Writer], outer func() computercapabilityport.ShellSelector,
 	transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service,
 	buildID string, now clock.Clock, timers clientport.Timers) *ConnectorParts {
 	return &ConnectorParts{
@@ -167,18 +165,13 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Lifetime:       lifetime,
 		Cancel:         cancel,
 		Dial:           deps.dial,
-		Observe:        processsvc.ObserveOver(processclient.NewObservationWorkspace),
+		Observe:        processclient.NewObserver(),
 		connectorPublications: connectorPublications{publicationcap.Session[*rootcap.Parts[map[string]envelope.Method]]{
 			Publications: base,
 			Projection:   deps.projection,
 			Waits:        deps.client == identity.ClaudeLocal,
-			Authority:    base.Approval,
-			Slot:         func(p *rootcap.Parts[map[string]envelope.Method]) *publicationcap.Renewals { return &p.Renewals },
 		}},
-		connectorOwners: connectorOwners{connectorcap.Session[*rootcap.Parts[map[string]envelope.Method]]{
-			Owner:       func(p *rootcap.Parts[map[string]envelope.Method]) *connectorcap.Capability { return p.Owner },
-			Unavailable: workspace.Unavailable,
-		}},
+		connectorOwners: connectorOwners{connectorcap.Session[*rootcap.Parts[map[string]envelope.Method]]{}},
 	}
 	c.Capability = rootcap.New(rootcap.Deps[map[string]envelope.Method]{
 		Publications: base,
@@ -327,7 +320,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		Seal:        ceiling,
 		Projection:  c.Projection,
 	}
-	route.BeforeAdmission = publicationcap.For(c.root, renewal).BeforeAdmission
+	route.Renewal = publicationcap.For(c.root, renewal)
 	methods, err := connectorrpc.SocketMethods{
 		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
 		Verification: func() (map[string]envelope.Method, error) { return SlotConnectorCalls(c.Service, slot) },
@@ -338,7 +331,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		Edits: func() (map[string]envelope.Method, error) {
 			return SlotMutationCalls(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
-		Selected: func() (computercapabilityport.ShellSelection, connectorrpc.MethodGroup) {
+		Selected: func() (computercapabilityport.ShellSelector, connectorrpc.MethodGroup) {
 			selected := shellclient.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Backend(), c.Clock)
 			return selected, func() (map[string]envelope.Method, error) {
 				return SlotProcessCalls(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)

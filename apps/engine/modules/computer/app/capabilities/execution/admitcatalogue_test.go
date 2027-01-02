@@ -103,7 +103,7 @@ func TestFullCatalogueWithoutFolders(t *testing.T) {
 func TestSessionAdmitsAVerificationOnTheRouteOfTheSlot(t *testing.T) {
 	refusal := errors.New("refresh refused")
 	joined := 0
-	route := &Capability{BeforeAdmission: func(context.Context) error { joined++; return refusal }}
+	route := &Capability{Renewal: admissionDouble(func(context.Context) error { joined++; return refusal })}
 	if lease, err := route.AdmitCatalogue(context.Background()); lease != nil || err != refusal {
 		t.Fatal("refused verification", lease, err)
 	}

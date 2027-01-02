@@ -3186,17 +3186,64 @@ func (s *session) End() {}
       "type DeliveryDeps struct { Now, Later func() time.Time }",
       "type Deps[T any] struct { Load func() T }",
       "type Deps struct { Now func() int }",
+      "type Deps struct { wait func() error }",
+      "type Deps struct { Waits []func() error }",
+      "type Deps struct { Waits map[string]*func() error }",
+      // A name does not hide what the type is.
+      "type Step func() error\ntype Deps struct { Close Step }",
+      "type Step = func() error\ntype Next Step\ntype Deps struct { Close Next }",
+      "type Step func() error\ntype Deps struct { Step }",
+      // Composition fills the open fields of every owner, not only its Deps.
+      "type Session[A any] struct { Owner func(A) error }",
+      "type Steps struct { Close, Retire func() error }",
+      // A constructor takes what its owner keeps.
+      "func New(open func() error) *Service { return nil }",
+      "func NewHolder(name string, unknown func() bool) *Service { return nil }",
+      "func New(now func() time.Time, open ...func() error) *Service { return nil }",
+      "func Over(open func() error) *Service { return nil }",
+      "type OpenParams struct { NewID func() string }\nfunc Open(params OpenParams) *Service { return nil }",
+      "type Step func() error\nfunc New(close Step) *Service { return nil }",
     ])
       denied(check({ [file]: `package turn\n${declaration}\n` }), code, file);
-    const allowed = "package turn\ntype Deps struct { Now func() time.Time }\n";
     const callback = "package turn\ntype Deps struct { Read func() }\n";
+    for (const declaration of [
+      "type Deps struct { Now func() time.Time }",
+      "type Clock func() time.Time\ntype Deps struct { Now Clock }",
+      "func New(opener Opener, now func() time.Time) *Service { return nil }",
+      // One call runs its argument under the lock that it holds.
+      "type HoldParams struct { Inspect func() error }",
+      "func (s *Service) Hold(inspect func() error) error { return nil }",
+      "func (s *Service) Hold(params HoldParams) error { return nil }\ntype HoldParams struct { Inspect func() error }",
+      "func For(s *Service, run func() error) Serving { return Serving{} }",
+      "func inOrder(steps ...func() error) error { return nil }",
+      // What a package fills itself is no dependency.
+      "type Turn struct { current func() bool }",
+      "type turn struct { Current func() bool }",
+    ])
+      expect(
+        check({
+          [file]: `package turn\n${declaration}\n`,
+          [`${service}/service_test.go`]: `${callback}func TestDeps(t *testing.T) {}\n`,
+          [`${turn}/turn.go`]: callback,
+        }).report.violations.filter((item) => item.code === code),
+        declaration,
+      ).toEqual([]);
+  });
+
+  it("GO_FUNCTION_DEPENDENCY follows a function type through a port package", () => {
+    const file = `${service}/service.go`;
+    const port = `${service.split("/app/")[0]}/app/ports/peer/conversation.go`;
+    const using = (type: string) => ({
+      [port]:
+        "package peer\ntype Ready func() bool\ntype Setup interface { Ready() bool }\n",
+      [file]: `package turn\nimport peerport "github.com/legrch/farol/${port.slice(0, port.lastIndexOf("/"))}"\ntype Deps struct { Ready peerport.${type} }\n`,
+    });
+    denied(check(using("Ready")), "GO_FUNCTION_DEPENDENCY", file);
     expect(
-      check({
-        [file]: allowed,
-        [`${service}/service_test.go`]: `${callback}func TestDeps(t *testing.T) {}\n`,
-        [`${turn}/turn.go`]: callback,
-      }).status,
-    ).toBe(0);
+      check(using("Setup")).report.violations.filter(
+        ({ code }) => code === "GO_FUNCTION_DEPENDENCY",
+      ),
+    ).toEqual([]);
   });
 
   it("GO_GENERIC_NAME names what a constructor needs Deps", () => {
@@ -3390,7 +3437,7 @@ func (s *session) End() {}
       [`${service}/errors.go`]:
         'package turn\nimport "errors"\nvar ErrMissing = errors.New("missing")\n',
       [`${service}/state.go`]:
-        "package turn\ntype State struct {\n\tName string\n\tNext func() error\n}\n",
+        "package turn\ntype State struct {\n\tName string\n\tnext func() error\n}\n",
       [`${service}/service.go`]:
         "package turn\ntype Service struct{ store Store }\nfunc NewService(store Store) *Service {\n\treturn &Service{\n\t\tstore: store,\n\t}\n}\n",
       [`${service}/code.go`]:
@@ -4249,6 +4296,9 @@ type Tasks[T any] interface {
 \tTicker() (<-chan time.Time, func())
 \tWithTimeout(context.Context, time.Duration) (context.Context, context.CancelFunc)
 \tWatch() (<-chan time.Time, bool)
+\tLines() (<-chan string, func())
+\tWaits() (<-chan time.Duration, func() bool)
+\tUntil() (<-chan time.Time, func() error)
 \tReadPair() (first, last T, err error)
 }
 type Before struct{ Rename func(a, b string) }
@@ -4279,11 +4329,14 @@ type Before struct{ Rename func(a, b string) }
           "Tasks.Save takes 2 values: give it one struct SaveParams",
           "Tasks.Open returns 2 values: give it one result besides error",
           "Tasks.Watch returns 2 values: give it one result besides error",
+          "Tasks.Lines returns 2 values: give it one result besides error",
+          "Tasks.Waits returns 2 values: give it one result besides error",
+          "Tasks.Until returns 2 values: give it one result besides error",
           "Tasks.ReadPair returns 2 values: give it one result besides error",
         ].sort(),
       );
     expect(check(files).report.report.counts.GO_PORT_METHOD).toEqual({
-      task: 10,
+      task: 16,
     });
   });
 

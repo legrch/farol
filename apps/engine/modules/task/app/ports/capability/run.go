@@ -37,6 +37,12 @@ type HandoffOpener interface {
 	Open(launched func()) (HandoffParts, error)
 }
 
+// HandoffOwner ends within ctx what one owner of the run has under way. An owner
+// that this run never asked for anything answers all the same.
+type HandoffOwner interface {
+	Close(ctx context.Context) error
+}
+
 // HandoffLifetime retires the profile and joins the run's calls.
 type HandoffLifetime interface {
 	// Retire ends what was opened, asks join whether every call returned,

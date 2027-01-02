@@ -68,6 +68,35 @@ func (e *engine) restart() *engine { e.T.Helper(); return composed(e.Engine.Rest
 // leaseEnd is until when the lease of an engine's slot stands.
 var leaseEnd = time.Now().Add(time.Hour)
 
+// lent is the access to a slot, each answer of which a case may replace.
+type lent struct {
+	admit     func(context.Context, publication.AgentProject) (bool, error)
+	read      func(context.Context) (*capabilityport.HandoffLease, error)
+	write     func(context.Context) (*capabilityport.HandoffLease, error)
+	published func(context.Context) error
+	stopped   func(context.Context) func(context.Context) bool
+}
+
+func (l *lent) AdmitProject(ctx context.Context, project publication.AgentProject) (bool, error) {
+	return l.admit(ctx, project)
+}
+
+func (l *lent) LendRead(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.read(ctx)
+}
+
+func (l *lent) LendWrite(ctx context.Context) (*capabilityport.HandoffLease, error) {
+	return l.write(ctx)
+}
+
+func (l *lent) Published(ctx context.Context) error {
+	return l.published(ctx)
+}
+
+func (l *lent) Stopped(call context.Context) func(context.Context) bool {
+	return l.stopped(call)
+}
+
 // slot is a connector slot whose lease asks caller. One without a caller may ask
 // nothing and names no task.
 func (e *engine) slot(caller capabilityport.HandoffCaller) capabilityport.HandoffSlot {
@@ -77,27 +106,35 @@ func (e *engine) slot(caller capabilityport.HandoffCaller) capabilityport.Handof
 		}
 		return caller(ctx)
 	}
-	lease := func(context.Context) (time.Time, func(context.Context) error, error) { return leaseEnd, asking, nil }
-	slot := capabilityport.HandoffSlot{
+	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
+		return &capabilityport.HandoffLease{
+			Deadline: leaseEnd,
+			Current:  asking,
+		}, nil
+	}
+	// An engine whose participant has no right to the folders lends no access.
+	if e.Project == nil {
+		return capabilityport.HandoffSlot{Client: task.ChatGPT}
+	}
+	return capabilityport.HandoffSlot{
 		Client: task.ChatGPT,
-		Read:   lease,
-		Write:  lease,
-		Published: func(context.Context) error {
-			if caller == nil {
-				return domain.ErrUnavailable
-			}
-			return nil
-		},
-		Stopped: func(context.Context) func(context.Context) bool {
-			return func(context.Context) bool { return false }
+		Access: &lent{
+			admit: func(ctx context.Context, project publication.AgentProject) (bool, error) {
+				return e.Project(ctx, project)
+			},
+			read:  lease,
+			write: lease,
+			published: func(context.Context) error {
+				if caller == nil {
+					return domain.ErrUnavailable
+				}
+				return nil
+			},
+			stopped: func(context.Context) func(context.Context) bool {
+				return func(context.Context) bool { return false }
+			},
 		},
 	}
-	if e.Project != nil {
-		slot.Project = func(ctx context.Context, project publication.AgentProject) (bool, error) {
-			return e.Project(ctx, project)
-		}
-	}
-	return slot
 }
 
 // over is the service of the engine for one slot.
@@ -390,13 +427,13 @@ type slotted struct {
 	asked func()
 }
 
-func (s *slotted) lease(kind string) capabilityport.HandoffLease {
-	return func(context.Context) (time.Time, func(context.Context) error, error) {
+func (s *slotted) lease(kind string) func(context.Context) (*capabilityport.HandoffLease, error) {
+	return func(context.Context) (*capabilityport.HandoffLease, error) {
 		s.kinds = append(s.kinds, kind)
 		if s.refused.Load() {
-			return time.Time{}, nil, domain.ErrState
+			return nil, domain.ErrState
 		}
-		return time.Now().Add(20 * time.Second), func(context.Context) error {
+		current := func(context.Context) error {
 			if s.asked != nil {
 				s.asked()
 			}
@@ -404,24 +441,30 @@ func (s *slotted) lease(kind string) capabilityport.HandoffLease {
 				return domain.ErrState
 			}
 			return nil
+		}
+		return &capabilityport.HandoffLease{
+			Deadline: time.Now().Add(20 * time.Second),
+			Current:  current,
 		}, nil
 	}
 }
 
 func (s *slotted) slot() capabilityport.HandoffSlot {
 	return capabilityport.HandoffSlot{
-		Client:  task.ChatGPT,
-		Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
-		Read:    s.lease("read"),
-		Write:   s.lease("write"),
-		Published: func(context.Context) error {
-			if s.withdrawn.Load() {
-				return domain.ErrState
-			}
-			return nil
-		},
-		Stopped: func(context.Context) func(context.Context) bool {
-			return func(context.Context) bool { return s.stopped.Load() }
+		Client: task.ChatGPT,
+		Access: &lent{
+			admit: func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
+			read:  s.lease("read"),
+			write: s.lease("write"),
+			published: func(context.Context) error {
+				if s.withdrawn.Load() {
+					return domain.ErrState
+				}
+				return nil
+			},
+			stopped: func(context.Context) func(context.Context) bool {
+				return func(context.Context) bool { return s.stopped.Load() }
+			},
 		},
 	}
 }
@@ -673,11 +716,8 @@ func TestSightGivesOnlyReadsAndControlAddsTheChanges(t *testing.T) {
 		t.Fatal("composing a slot opened the lifetime or took a lease")
 	}
 	for name, without := range map[string]func(*capabilityport.HandoffSlot){
-		"project":     func(s *capabilityport.HandoffSlot) { s.Project = nil },
-		"read":        func(s *capabilityport.HandoffSlot) { s.Read = nil },
-		"write":       func(s *capabilityport.HandoffSlot) { s.Write = nil },
-		"publication": func(s *capabilityport.HandoffSlot) { s.Published = nil },
-		"stop":        func(s *capabilityport.HandoffSlot) { s.Stopped = nil },
+		"client": func(s *capabilityport.HandoffSlot) { s.Client = "" },
+		"access": func(s *capabilityport.HandoffSlot) { s.Access = nil },
 	} {
 		slot := controlled.slotted.slot()
 		without(&slot)
@@ -954,7 +994,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 	slot := e.slot(handofffixture.Allowed)
 	// Every ask of the caller reads the publication of the slot once, and the slot
 	// asks on its own before and after an operation.
-	slot.Published = func(context.Context) error { asked++; return nil }
+	slot.Access.(*lent).published = func(context.Context) error { asked++; return nil }
 	call := e.over(slot)
 	ctx, id := context.Background(), e.TaskID("op")
 	for _, step := range []struct {
@@ -1012,11 +1052,9 @@ func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
 	composed := Deps{Rights: task.HandoffRights{See: true}}
 	served := composed.For(capabilityport.HandoffSlot{
 		Client: task.ChatGPT,
-		Read: func(context.Context) (time.Time, func(context.Context) error, error) {
-			return time.Time{}, nil, nil
-		},
+		Access: &lent{},
 	})
-	if served.Slot.Read == nil || served.Rights != composed.Rights || composed.Slot.Read != nil {
+	if served.Slot.Access == nil || served.Rights != composed.Rights || composed.Slot.Access != nil {
 		t.Fatal("slot of the handoff", served.Rights)
 	}
 }

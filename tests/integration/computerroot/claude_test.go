@@ -91,7 +91,7 @@ func openPair(t *testing.T, access authority.Access, commands authority.Commands
 		},
 		terminal: true,
 	}}
-	primary.root.processes = child.selectShell
+	primary.root.processes = shellDouble(child.selectShell)
 	choice := &localChoice{grant: claude.Default()}
 	link, err := container.NewLocalConnector(primary.ConnectorParts, nil, grantcap.Deps{
 		Store:     accessrepo.NewPublication(func() accessrepo.Held { return f.store }),
@@ -197,9 +197,9 @@ func TestClaudeSlotNarrowsFullApproval(t *testing.T) {
 			}
 			request := processWireStart(t, local)
 			request.WorkspaceId = new(localFolder)
-			pair.child.selection = func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
+			pair.child.selection = shellDouble(func(context.Context, capabilityport.Execution, connectorShellRequest) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				return nil, nil, errors.New("fixture refuses before native preparation")
-			}
+			})
 			outcome := connectorMutationInvoke(t, local, "computer.process.start", "restricted", request)
 			if outcome.Status == "ok" || len(pair.child.requests) != 1 || pair.child.requests[0].WorkspaceID != localFolder || pair.child.requests[0].Client != identity.ClaudeLocal {
 				t.Fatal("expected only the restricted producer to see the request", outcome, len(pair.child.requests))
@@ -229,7 +229,7 @@ func TestClaudeSlotRenewalAndWithdrawal(t *testing.T) {
 	}
 	child := pair.child.connectorProcessNativeDouble
 	// Use a synthetic child for ChatGPT's Full command. The registered Full producer would launch a native shell.
-	start := processsvc.For(primary.Runs(), primary.SlotPort(original), pair.child.selectShell).ForStart(func(ctx context.Context) error { return primary.Confirm(original)(ctx, original.Execution()) })
+	start := processsvc.For(primary.Runs(), primary.SlotPort(original), shellDouble(pair.child.selectShell)).ForStart(func(ctx context.Context) error { return primary.Confirm(original)(ctx, original.Execution()) })
 	_, err := start.Start(t.Context(), processsvc.StartCommand{
 		OperationID: "job",
 		CallID:      "start",

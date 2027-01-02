@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // healthQuery is what one Health names.
@@ -120,7 +121,7 @@ func TestHealthRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 			q := h.namedHealth()
 			arrange(h, &q)
 			h.calls.take()
-			if _, err := h.health(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
+			if _, err := h.health(q); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("answered", err)
 			}
 			for _, call := range h.calls.take() {
@@ -139,12 +140,12 @@ func TestHealthRefusesNilEndedAndCancelledWaitersWithTheServiceRefusal(t *testin
 	h.open("current")
 	h.calls.take()
 	enters0, leaves0 := h.admission.Counts()
-	if _, err := h.healthAt(nil, h.namedHealth()); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if _, err := h.healthAt(nil, h.namedHealth()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("nil context", err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := h.healthAt(ended, h.namedHealth()); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if _, err := h.healthAt(ended, h.namedHealth()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("ended context", err)
 	}
 	h.admission.Hold()
@@ -160,7 +161,7 @@ func TestHealthRefusesNilEndedAndCancelledWaitersWithTheServiceRefusal(t *testin
 		t.Fatal("health acted while waiting")
 	}
 	stop()
-	if err := <-done; !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := <-done; !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()
@@ -202,7 +203,7 @@ func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 			}
 			h.calls.take()
 			before := h.state()
-			if _, err := h.health(old); !errors.As(err, new(*domain.WorkspaceFailure)) {
+			if _, err := h.health(old); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("the old slot was answered", err)
 			}
 			if len(h.calls.take()) != 0 || !reflect.DeepEqual(before, h.state()) {
@@ -292,7 +293,7 @@ func TestHealthRefusesAnOriginThatCannotAnswerStopped(t *testing.T) {
 			h.ownerStopped()
 			q := h.stoppedQuery()
 			test.arrange(h, &q)
-			if _, err := h.health(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
+			if _, err := h.health(q); !refusal.Is(err, workspace.Unavailable()) {
 				t.Fatal("answered", err)
 			}
 			log := h.calls.take()
@@ -331,7 +332,7 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 			defer cancel()
 			h.observer.onStopped = func() { test.during(h, cancel) }
 			_, err := h.healthAt(ctx, h.stoppedQuery())
-			if test.err == nil && err != nil || test.err != nil && !matchesRefusal(err, test.err) {
+			if test.err == nil && err != nil || test.err != nil && !refusal.Is(err, test.err) {
 				t.Fatal(err)
 			}
 			if got := countOf(h.calls.take(), "disposition stopped"); got != test.checks {
@@ -363,7 +364,7 @@ func TestHealthDoesNotAnswerAStoppedOriginAfterAnOpenAttempt(t *testing.T) {
 		t.Fatal("the refused Open succeeded")
 	}
 	h.calls.take()
-	if _, err := h.health(h.stoppedQuery()); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if _, err := h.health(h.stoppedQuery()); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("answered", err)
 	}
 	if countOf(h.calls.take(), "observe stopped stopped*") != 0 {

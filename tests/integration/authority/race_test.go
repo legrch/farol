@@ -409,19 +409,16 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(lead)
-			change, _ = (authoritycap.Writer{
-				Authority: changes,
-				Apply: func(ctx context.Context) (connector.Recorded, error) {
-					world.set(func() {
-						world.changing = true
-						if world.serving || world.running {
-							world.crossed = append(world.crossed, "a change beside a served connector")
-						}
-					})
-					defer world.set(func() { world.changing = false })
-					return saved.Record(ctx, rename), error(nil)
-				},
-			}).Change(ctx, authoritycap.ChangeCommand{Command: command})
+			change, _ = changes.Change(ctx, authoritycap.ChangeCommand{Command: command}, func(ctx context.Context) (connector.Recorded, error) {
+				world.set(func() {
+					world.changing = true
+					if world.serving || world.running {
+						world.crossed = append(world.crossed, "a change beside a served connector")
+					}
+				})
+				defer world.set(func() { world.changing = false })
+				return saved.Record(ctx, rename), error(nil)
+			})
 		})
 		both.Go(func() {
 			<-gun

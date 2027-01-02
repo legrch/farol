@@ -80,7 +80,7 @@ func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (quiet) Miss(context.Context) {}
-func (quiet) Stop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
+func (quiet) RecordStop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	panic("nothing runs that a change would stop")
 }
 

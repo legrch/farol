@@ -21,7 +21,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -791,14 +791,52 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 	}
 }
 
-// heldGate is the account gate of a start; it tells whether it is held.
-type heldGate struct {
-	mu   sync.Mutex
+// watchedOwners are the real account owners. held tells whether an inspection of
+// a grant is running, which is when the account gate of a start is held over the
+// send guard.
+type watchedOwners struct {
 	held bool
 }
 
-func (g *heldGate) Lock()   { g.mu.Lock(); g.held = true }
-func (g *heldGate) Unlock() { g.held = false; g.mu.Unlock() }
+func (w *watchedOwners) Open(params capabilityport.OpenParams) (capabilityport.AccountOwner, error) {
+	real, err := approvalcap.Owners{}.Open(params)
+	if err != nil {
+		return nil, err
+	}
+	return watchedOwner{
+		AccountOwner: real,
+		owners:       w,
+	}, nil
+}
+
+type watchedOwner struct {
+	capabilityport.AccountOwner
+	owners *watchedOwners
+}
+
+func (w watchedOwner) Approve(ctx context.Context, params capabilityport.ApproveParams) (capabilityport.AccountGrant, error) {
+	grant, err := w.AccountOwner.Approve(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	return watchedGrant{
+		AccountGrant: grant,
+		owners:       w.owners,
+	}, nil
+}
+
+type watchedGrant struct {
+	capabilityport.AccountGrant
+	owners *watchedOwners
+}
+
+func (w watchedGrant) WithCurrent(ctx context.Context, params capabilityport.WithCurrentParams, inspect func(account.Approval) error) error {
+	return w.AccountGrant.WithCurrent(ctx, params, func(approval account.Approval) error {
+		w.owners.held = true
+		defer func() { w.owners.held = false }()
+		return inspect(approval)
+	})
+}
 
 // waitingGate is the Chat gate; waited runs before an acquisition.
 type waitingGate struct {
@@ -820,9 +858,9 @@ func (g *waitingGate) Unlock() { g.mu.Unlock() }
 func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	principal, chat := &heldGate{}, &waitingGate{}
+	principal, chat := &watchedOwners{}, &waitingGate{}
 	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Deps) {
-		d.Owners = approvalcap.Owners{Gate: func() owner.Gate { return principal }}
+		d.Owners = principal
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
 	// captured observation stay valid until 100.

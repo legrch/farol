@@ -73,12 +73,12 @@ func serve(t *testing.T, directory string) host {
 		t.Fatal(err)
 	}
 	journal, err := ledgercap.New(ledgercap.Deps{
-		SaveObservation: savedObservation,
-		Gate:            &sync.Mutex{},
-		Records:         repository,
-		Lease:           held,
-		Clock:           clockclient.Client{},
-		Log:             silent{},
+		Observations: observations(savedObservation),
+		Gate:         &sync.Mutex{},
+		Records:      repository,
+		Lease:        held,
+		Clock:        clockclient.Client{},
+		Log:          silent{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -283,12 +283,12 @@ func (a ask) run(t *testing.T) recorded {
 	t.Helper()
 	held := a.ledger
 	service, err := over(ledgercap.Deps{
-		SaveObservation: savedObservation,
-		Gate:            &sync.Mutex{},
-		Records:         &held,
-		Lease:           &held,
-		Clock:           noon{},
-		Log:             silent{},
+		Observations: observations(savedObservation),
+		Gate:         &sync.Mutex{},
+		Records:      &held,
+		Lease:        &held,
+		Clock:        noon{},
+		Log:          silent{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -524,12 +524,12 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 		for _, before := range []bool{false, true} {
 			held := journals{}
 			service, err := over(ledgercap.Deps{
-				SaveObservation: savedObservation,
-				Gate:            &sync.Mutex{},
-				Records:         &held,
-				Lease:           &held,
-				Clock:           noon{},
-				Log:             silent{},
+				Observations: observations(savedObservation),
+				Gate:         &sync.Mutex{},
+				Records:      &held,
+				Lease:        &held,
+				Clock:        noon{},
+				Log:          silent{},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -573,4 +573,12 @@ func over(parts ledgercap.Deps) (operations, error) {
 		return nil, err
 	}
 	return operationsvc.New(operationsvc.Deps{Ledger: journal})
+}
+
+// observations is Computer's writer of page evidence, which answers as a test
+// says.
+type observations func(context.Context, peerport.Observation) error
+
+func (o observations) Save(ctx context.Context, seen peerport.Observation) error {
+	return o(ctx, seen)
 }

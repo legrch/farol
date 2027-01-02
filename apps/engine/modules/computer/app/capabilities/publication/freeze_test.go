@@ -2,11 +2,11 @@ package publication
 
 import (
 	"context"
-	"errors"
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func TestFreezeClosesUnderTheEffectsGateAndWithdraws(t *testing.T) {
@@ -76,13 +76,13 @@ func TestFreezeRefusalsStillClose(t *testing.T) {
 	} {
 		h := newHarness(t)
 		c.edit(h.svc)
-		if err := h.svc.Freeze(c.ctx); !errors.As(err, new(*domain.WorkspaceFailure)) || !h.svc.retiring || h.svc.activation.Active {
+		if err := h.svc.Freeze(c.ctx); !refusal.Is(err, workspace.Unavailable()) || !h.svc.retiring || h.svc.activation.Active {
 			t.Fatal(name, err)
 		}
 	}
 	h := newHarness(t)
 	var none context.Context
-	if err := h.svc.Freeze(none); !errors.As(err, new(*domain.WorkspaceFailure)) || h.svc.retiring {
+	if err := h.svc.Freeze(none); !refusal.Is(err, workspace.Unavailable()) || h.svc.retiring {
 		t.Fatal("nil context", err)
 	}
 }

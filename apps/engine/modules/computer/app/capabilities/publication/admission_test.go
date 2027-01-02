@@ -12,6 +12,8 @@ import (
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // Pure concurrency doubles; no filesystem, approval, journal or live admission.
@@ -151,7 +153,7 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 		"context": {admission(t, h.svc, fence, new(activationCurrent)), none, ok},
 		"inspect": {admission(t, h.svc, fence, new(activationCurrent)), context.Background(), nil},
 	} {
-		if err := c.a.WithCurrent(c.ctx, c.inspect); !errors.As(err, new(*domain.WorkspaceFailure)) {
+		if err := c.a.WithCurrent(c.ctx, c.inspect); !refusal.Is(err, workspace.Unavailable()) {
 			t.Fatal(name, err)
 		}
 	}

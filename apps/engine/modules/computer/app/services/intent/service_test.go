@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 // world is every port of one Service. Each port call is logged, and then runs
@@ -541,11 +542,11 @@ func (w *world) order(t *testing.T, names ...string) {
 
 // outcome is the error text, marking a known refusal.
 func outcome(err error) string {
-	var refusal domain.IntentRefusal
+	var refused domain.IntentRefusal
 	switch {
 	case err == nil:
 		return "ok"
-	case errors.As(err, &refusal):
+	case errors.As(err, &refused):
 		return "refused " + err.Error()
 	default:
 		return err.Error()
@@ -587,13 +588,13 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	if err := Share(w.service, chatFake{w, "second"}, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := Share(w.service, chatFake{w, "second"}, chatHost, rootIdentity); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("shared Chat replaced", err)
 	}
-	if err := Share(w.service, nil, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := Share(w.service, nil, chatHost, rootIdentity); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("missing Chat shared", err)
 	}
-	if err := Attach(w.service, nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err := Attach(w.service, nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("missing Chat attached", err)
 	}
 	if _, err := w.service.Admit(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
@@ -603,7 +604,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = late.Admit(ctx, admitCommand("admit")); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if _, err = late.Admit(ctx, admitCommand("admit")); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("admitted without Chat", err)
 	}
 	// An unshared Chat admits, but nothing can look its preview up, and it can
@@ -623,7 +624,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
-	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
+	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("Chat shared after a preview", err)
 	}
 }

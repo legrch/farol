@@ -6,9 +6,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/refusal"
 )
 
 func reserve(t *testing.T, h *harness) bool {
@@ -41,8 +42,8 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 		test.arrange(h)
 		var before, after int
 		under(h.ledger, func() { before = len(h.ledger.records) })
-		refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
-		if err != nil || refusal != test.want || admission != nil {
+		answer, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
+		if err != nil || answer != test.want || admission != nil {
 			t.Fatal(name, admission, err)
 		}
 		under(h.ledger, func() { after = len(h.ledger.records) })
@@ -80,7 +81,7 @@ func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 	for _, id := range []string{"chat", "other"} {
 		r := &record{pending: true}
 		_, admission, err := h.ledger.admitSettingsEdit(context.Background(), id, r)
-		if !errors.As(err, new(*domain.WorkspaceFailure)) || admission != nil {
+		if !refusal.Is(err, workspace.Unavailable()) || admission != nil {
 			t.Fatal(id, "claimed again through a second claim set", admission, err)
 		}
 		var kept *record
@@ -103,11 +104,11 @@ func TestAdmitSettingsEditAfterRevocationIsNeverRetried(t *testing.T) {
 	h := newHarness(t)
 	h.revoked = true
 	r := &record{pending: true}
-	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r); !errors.As(err, new(*domain.WorkspaceFailure)) || admission != nil || r.pending || !r.settled {
+	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r); !refusal.Is(err, workspace.Unavailable()) || admission != nil || r.pending || !r.settled {
 		t.Fatal(admission, err, r)
 	}
 	h.revoked = false
-	if refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || refusal != ledger.Exists {
+	if answer, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil || answer != ledger.Exists {
 		t.Fatal("unknown attempt was retried", admission, err)
 	}
 }
