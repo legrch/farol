@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AgentRequestSchema } from "../../../ipc/task/agents.ts";
 import type { Client } from "../client.ts";
-import { mismatchOf } from "../correlation.ts";
+import { mismatchOf } from "../channel/correlation.ts";
 import { validate, type TaskHandoffStopped } from "../wire.ts";
 
 // Only the trusted window can reach this bridge. No caller supplies a method,

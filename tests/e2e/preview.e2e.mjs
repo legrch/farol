@@ -30,7 +30,7 @@ import {
 } from "../../tooling/build-identity-contract.mjs";
 
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { parseQuitReceipt } from "../../apps/desktop/host/quit/receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/host/quit/record/receipt.ts";
 import { runBoundedProcess } from "./bounded-process.mjs";
 import { qualifyGoBuild } from "./qualified-go-build.mjs";
 import { packageLayout } from "../../tooling/package-layout.mjs";

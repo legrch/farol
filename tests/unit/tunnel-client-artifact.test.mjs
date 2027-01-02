@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Synthetic identity only: these tests qualify bounded copying and refusal,
 // not the upstream executable, its licenses or native execution.
-vi.mock("../../apps/desktop/computer/connector/client.ts", async () => {
+vi.mock("../../apps/desktop/computer/connector/command/client.ts", async () => {
   const { createHash } = await import("node:crypto");
   const { syntheticTunnelArchive } =
     await import("../fixtures/tunnel-archive-fixture.mjs");
@@ -40,7 +40,7 @@ vi.mock("../../apps/desktop/computer/connector/client.ts", async () => {
   };
 });
 
-import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/client.ts";
+import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/command/client.ts";
 import {
   embedTunnelClient,
   provisionTunnelClientInput,

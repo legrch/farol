@@ -22,7 +22,7 @@ import { desktopIdentity } from "../../tooling/harness-identity.ts";
 import { parseOwnerLaunchResult } from "../../tooling/owner-launch-result.mjs";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
 import { readRunMarker } from "../../apps/desktop/host/recovery/marker.ts";
-import { parseQuitReceipt } from "../../apps/desktop/host/quit/receipt.ts";
+import { parseQuitReceipt } from "../../apps/desktop/host/quit/record/receipt.ts";
 import {
   readQuitObservation,
   beginQuitObservation,

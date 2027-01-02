@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
 import { BridgeError } from "../errors.ts";
-import { parseJSON } from "../frame.ts";
+import { parseJSON } from "../channel/frame.ts";
 import { validate, type Json, type TaskModelPolicyResponse } from "../wire.ts";
 import {
   TaskModelBindingSchema,

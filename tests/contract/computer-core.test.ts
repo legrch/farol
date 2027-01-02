@@ -5,9 +5,12 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake.ts";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn.ts";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import {
   maxFrameBytes,
   validate,

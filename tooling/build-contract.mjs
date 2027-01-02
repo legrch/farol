@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BRAND_RESOURCES } from "./brand-contract.mjs";
-import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/computer/connector/client.ts";
+import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/computer/connector/command/client.ts";
 
 // What every package generation carries.
 const COMMON_BUILD_ENTRIES = [

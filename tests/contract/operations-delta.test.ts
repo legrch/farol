@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn.ts";
 import type { Json } from "../../apps/desktop/engine/bridge/wire.ts";
 import {
   OperationsStore,

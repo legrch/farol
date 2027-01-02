@@ -1,4 +1,4 @@
-import { unlessAbandoned } from "./bridge/abandon.ts";
+import { unlessAbandoned } from "./bridge/process/abandon.ts";
 import { BridgeError } from "./bridge/errors.ts";
 import type { BuildIdentity } from "../ipc/shell/identity";
 import { desktopCoreExpectation } from "../resources/artifact.ts";

@@ -46,8 +46,8 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/host/runtime/lifecycle.test.ts",
   "apps/desktop/host/recovery/admission.test.ts",
   "apps/desktop/host/startup/lease.test.ts",
-  "apps/desktop/host/quit/store.test.ts",
-  "apps/desktop/host/quit/receipt.test.ts",
+  "apps/desktop/host/quit/record/store.test.ts",
+  "apps/desktop/host/quit/record/receipt.test.ts",
   "apps/desktop/host/lock/linux.test.ts",
   "apps/desktop/host/lock/open.test.ts",
 ]);

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Client } from "../client.ts";
 import { BridgeError, RequestNotSentError } from "../errors.ts";
-import { Decoder, frame } from "../frame.ts";
+import { Decoder, frame } from "../channel/frame.ts";
 import { TunnelBridge } from "./tunnel.ts";
 import type { Json, Outcome, Request } from "../wire.ts";
 

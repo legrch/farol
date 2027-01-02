@@ -3,7 +3,10 @@
 // is the test's script. No Codex, journal or authority.
 import net from "node:net";
 import { isDeepStrictEqual } from "node:util";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import {
   maxFrameBytes,
   protocolMajor,

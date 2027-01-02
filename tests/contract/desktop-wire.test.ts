@@ -11,17 +11,17 @@ import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { BridgeError } from "../../apps/desktop/engine/bridge/errors.ts";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn.ts";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake.ts";
 import {
   nativeArguments,
   type NativeCoreLaunch,
-} from "../../apps/desktop/engine/bridge/launch.ts";
+} from "../../apps/desktop/engine/bridge/process/launch.ts";
 import {
   Decoder,
   frame,
   parseJSON,
-} from "../../apps/desktop/engine/bridge/frame.ts";
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
 import { TaskModelPolicyBridge } from "../../apps/desktop/engine/bridge/task/policy.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";

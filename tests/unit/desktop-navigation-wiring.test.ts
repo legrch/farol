@@ -22,7 +22,7 @@ const functions = [
 
 describe("surface navigation wiring in main", () => {
   it("lends the state and each port from its own owner", async () => {
-    const source = composition("navigation");
+    const source = composition("window/navigation");
     const begin = source.indexOf("return surfaceNavigation({");
     expect(begin).toBeGreaterThanOrEqual(0);
     const body = source.slice(begin, source.indexOf("\n});\n", begin) + 1);
@@ -91,7 +91,9 @@ describe("surface navigation wiring in main", () => {
 
   it("uses the navigation module's functions, not a local copy", () => {
     // The step hands on exactly what the module builds.
-    expect(composition("navigation")).toContain("return surfaceNavigation({");
+    expect(composition("window/navigation")).toContain(
+      "return surfaceNavigation({",
+    );
     const source = everyStep();
     for (const name of [...functions, "focusForLayout", "closeShellOverlay"])
       expect(source).not.toMatch(
@@ -100,10 +102,10 @@ describe("surface navigation wiring in main", () => {
     expect(source).not.toMatch(/\nlet sectionNavigationSequence\b/);
     // The window hands native input to it, and the IPC table the renderer's
     // layout report.
-    expect(composition("views")).toContain(
+    expect(composition("window/views")).toContain(
       "\n  handleShortcut: done.handleShortcut,\n",
     );
-    expect(composition("status")).toContain(
+    expect(composition("window/status")).toContain(
       "\n    applyRendererLayout: done.applyRendererLayout,\n  }).install();\n",
     );
   });

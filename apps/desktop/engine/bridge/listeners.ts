@@ -4,7 +4,7 @@
 import type {
   BackendLifecycleObservation,
   ChildTerminalObservation,
-} from "./lifecycle.ts";
+} from "./process/lifecycle.ts";
 import type { EventData } from "./wire.ts";
 import { BridgeError } from "./errors.ts";
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { TUNNEL_CLIENT } from "../apps/desktop/computer/connector/client.ts";
+import { TUNNEL_CLIENT } from "../apps/desktop/computer/connector/command/client.ts";
 
 // Exact dependency evidence for the separately pinned v0.0.16 executable.
 // A tunnel update requires re-verifying both the module closure and embedded UI.

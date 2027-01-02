@@ -2,7 +2,7 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
   type ConnectorSetupCommand,
-} from "../../apps/desktop/computer/connector/commands";
+} from "../../apps/desktop/computer/connector/command/commands";
 import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";

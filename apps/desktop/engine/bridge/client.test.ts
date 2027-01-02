@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "./client.ts";
-import { Decoder, frame } from "./frame.ts";
+import { Decoder, frame } from "./channel/frame.ts";
 import type { Json, Request } from "./wire.ts";
 
 // A client over a framed in-memory peer that answers the handshake alone. It

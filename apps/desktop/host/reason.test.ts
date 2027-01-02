@@ -14,7 +14,7 @@ import {
   terminateDesktopStartup,
   windowFailureReporter,
 } from "./reason";
-import { StartAbandoned } from "../engine/bridge/abandon";
+import { StartAbandoned } from "../engine/bridge/process/abandon";
 import { BridgeError } from "../engine/bridge/errors";
 
 describe("startup notice interactivity", () => {
