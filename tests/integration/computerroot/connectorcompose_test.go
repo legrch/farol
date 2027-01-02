@@ -21,6 +21,7 @@ import (
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -161,6 +162,33 @@ func (connectorRecords) Processes() (repoport.Ledger[*commandcap.Attempt], error
 
 func connectorShell(context.Context, computercapabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 	return nil, nil, nil
+}
+
+func TestABackendWithoutSlotsClosesItsLogOnce(t *testing.T) {
+	in := connectorComposition(t)
+	parts := in.parts()
+	log := &carriedLog{}
+	parts.Log.Owner = log
+	if err := parts.Close(); err != nil || log.closed != 1 || parts.Backend().Err() == nil {
+		t.Fatal("a backend without slots did not close", err, log.closed)
+	}
+}
+
+// A launch without a state directory has no root and no fence to admit to.
+func TestAConnectionWithoutALaunchRootIsRefused(t *testing.T) {
+	methods, end := container.ConnectorMembers(nil, nil)(map[string]envelope.Method{})
+	defer end()
+	join, ok := methods["computer.member.join"]
+	if !ok {
+		t.Fatal("no membership is offered", methods)
+	}
+	out, err := join.Handle(t.Context(), envelope.Request{
+		RequestID: "join",
+		Body:      []byte(`{"digest":"` + strings.Repeat("a", 64) + `"}`),
+	})
+	if err != nil || out == nil || out.Code != domain.ErrLifecycleAbsent.Code() {
+		t.Fatal("the connection was not refused", out, err)
+	}
 }
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {

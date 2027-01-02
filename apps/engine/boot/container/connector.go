@@ -271,10 +271,11 @@ func (c *Connector) Shutdown() error {
 	return c.Capability.Shutdown(func() {})
 }
 
-// Close settles the attached sessions and closes their shared log once.
+// Close settles the attached sessions, none where no slot opened, and closes
+// their shared log once.
 func (c *ConnectorParts) Close(slots ...*Connector) error {
 	sessions := connectorsvc.New(complete(connectorsvc.Deps[Connector]{
-		Slots:     slots,
+		Slots:     append([]*Connector{}, slots...),
 		Lifetimes: c,
 		Log:       c.Log,
 	}))
