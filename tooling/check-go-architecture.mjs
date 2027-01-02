@@ -364,6 +364,7 @@ const containerFiles = new Set([
   "authority",
   "chat",
   "chatingress",
+  "claude",
   "close",
   "commands",
   "computer",

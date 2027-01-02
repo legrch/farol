@@ -13,18 +13,10 @@ import (
 
 var _ capabilityport.DocumentPublication = (*Capability)(nil)
 
-// Publish writes one approval to the Store, installs its record at the fence
-// revision it started from and answers the acknowledged receipt identity. It
-// claims operation once. Prepare runs under the effects gate, after retirement
-// and context checks and before reading the fence; its error is returned
-// unchanged. Every refusal before the claim leaves the
-// Store, the claim set and the record untouched: a retiring root, an ended
-// context, a Prepare refusal, an unparsable fence or revision, a fence that
-// is not withdrawn at that revision, and a republication of the current
-// fence. After the claim, a Store refusal returns as is and poisons the root
-// only when its outcome is unknown; an unconfirmed Store state or a receipt
-// digest failure poisons it. A known effect that crossed a withdrawal leaves
-// the root unknown and installs nothing.
+// Publish prepares and checks the fence under the effects gate. It reads
+// the Store revision there because a participant can leave after withdrawal.
+// A refusal before the claim spends no operation. An unknown write or an
+// unconfirmed receipt poisons the root and prevents another attempt.
 func (s *Capability) Publish(ctx context.Context, params capabilityport.DocumentPublishParams) (identity.Publication, error) {
 	operation := params.Operation
 	prepare := params.Prepare
@@ -45,10 +37,6 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	if err != nil {
 		return identity.Publication{}, err
 	}
-	revision, err := strconv.ParseUint(in.ExpectedRevision, 10, 64)
-	if err != nil {
-		return identity.Publication{}, err
-	}
 	if !s.Inactive(fence) {
 		return identity.Publication{}, s.unavailable()
 	}
@@ -60,6 +48,14 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	}
 	// Preparation can wait on other owners: an ended context spends no claim.
 	if ctx.Err() != nil {
+		return identity.Publication{}, s.unavailable()
+	}
+	before, err := s.store.Status(ctx)
+	if err != nil {
+		return identity.Publication{}, err
+	}
+	revision := before.Revision
+	if revision == math.MaxUint64 || ctx.Err() != nil {
 		return identity.Publication{}, s.unavailable()
 	}
 	if err := s.claims(operation); err != nil {
@@ -76,7 +72,7 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 		return identity.Publication{}, err
 	}
 	status, err := s.store.Status(ctx)
-	if err != nil || revision == math.MaxUint64 || status.Revision != revision+1 || status.Generation != approval.Generation || !status.ApprovalPresent || ctx.Err() != nil {
+	if err != nil || status.Revision != revision+1 || status.Generation != approval.Generation || !status.ApprovalPresent || ctx.Err() != nil {
 		s.poison()
 		return identity.Publication{}, s.publicationUnknown()
 	}

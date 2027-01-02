@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The desktop can observe the local connector without opening it.
+service ClaudeService {
+  rpc Observe(ClaudeObserveRequest) returns (ClaudeState) {
+    option (farol.method.v1.outer_name) = "computer.claude.observe";
+  }
+}
+
+message ClaudeObserveRequest {
+  uint64 after = 1;
+  uint64 deadline_millis = 2;
+}
+
+message ClaudeState {
+  uint64 generation = 1;
+  string state = 2;
+  bool commands = 3;
+  bool commands_unconfirmed = 4;
+  optional string code = 5;
+}

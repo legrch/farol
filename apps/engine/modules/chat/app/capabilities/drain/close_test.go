@@ -12,7 +12,7 @@ import (
 var closeOrder = []string{
 	// History reads are revoked while the lifetime is still live.
 	"history.revoke", "lifetime.cancel",
-	"guide.seal", "connection.close", "guide.close", "settings.retire",
+	"guide.seal", "local.stop", "connection.close", "guide.close", "settings.retire",
 	// The handoff takes no more calls before the publication is withdrawn, and
 	// the publication is withdrawn before the end of the handoff is waited for.
 	"handoff.settle", "publication.withdraw", "handoff.retire",

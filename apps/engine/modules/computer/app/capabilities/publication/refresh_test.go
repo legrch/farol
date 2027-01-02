@@ -23,8 +23,13 @@ import (
 func TestRefreshRenewsTheOwnersPublication(t *testing.T) {
 	h := renewable(t)
 	record := h.svc.known
+	changed := h.svc.Changed()
+	receipt := record.Publication
 	if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil); err != nil {
 		t.Fatal(err)
+	}
+	if receipt != record.Publication || changed != h.svc.Changed() {
+		t.Fatal("lease renewal superseded the publication")
 	}
 	want := renewalNow.Add(authority.TaskGrantLifetime)
 	if len(h.claimed) != 1 || h.claimed[0] != "refresh-1" || len(h.renewed) != 1 || !h.renewed[0].ExpiresAt.Equal(want) || h.published != 1 {

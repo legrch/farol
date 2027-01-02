@@ -18,10 +18,9 @@ type Reading struct {
 
 // Read answers the slot only while the file still holds what is current.
 func (s *Capability) Read(ctx context.Context, scope settings.Scope) *Reading {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	unavailable := &Reading{Status: "unavailable"}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return unavailable
 	}
 	current := s.current()

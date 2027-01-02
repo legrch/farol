@@ -5,6 +5,7 @@ import type {
 } from "../../ipc/configuration/contract";
 import type { ProductTasksState } from "../../ipc/task/task";
 import type { ActivityEntry } from "../computer/activity/entry";
+import type { ClaudeState } from "../../ipc/configuration/claude";
 import type { EngineState, PageNotice } from "../../ipc/shell/runtime";
 import type {
   ConnectionStatusView,
@@ -53,6 +54,7 @@ export type WindowSnapshot = Readonly<{
   }>;
   runtime: "starting" | "ready";
   /** Absent until main said it: running. */
+  claudeState?: ClaudeState;
   engine?: EngineState;
   /** The restarts of the engine that have finished. */
   engineRestarts?: number;

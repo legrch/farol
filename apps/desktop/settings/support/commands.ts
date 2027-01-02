@@ -28,6 +28,7 @@ export type SupportConfigurationCommand = Extract<
     kind:
       | "onboarding.open-help"
       | "support.export"
+      | "claude"
       | "general.update"
       | "setup.progress";
   }
@@ -196,6 +197,10 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
           );
         }
       }
+      case "claude":
+        return ProductConfigurationResultSchema.parse(
+          await configuration()!.updateClaude(command.choice, command.revision),
+        );
       case "general.update":
         return ProductConfigurationResultSchema.parse(
           await configuration()!.updateGeneral({

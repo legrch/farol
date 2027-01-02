@@ -98,6 +98,7 @@ describe("closed renderer destinations", () => {
     if (surface.name.startsWith("settings/")) {
       const selectors = {
         general: ".settings-setup-status",
+        claude: '[role="switch"]',
         appearance: ".appearance-page",
         shortcuts: '[aria-label="Navigation shortcuts"]',
       };

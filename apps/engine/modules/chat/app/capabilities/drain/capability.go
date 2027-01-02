@@ -59,6 +59,11 @@ type Guide struct {
 	Close Step
 }
 
+// Local ends the connector before withdrawal. The process ledger owns any late proof.
+type Local struct {
+	Stop Step
+}
+
 // Connection is what Farol does by itself with the connection. Closing it stops
 // no connector: the tunnel ends with its own owner.
 type Connection struct {
@@ -177,6 +182,7 @@ type Deps struct {
 	Lifetime    Lifetime
 	Handoff     Handoff
 	Guide       Guide
+	Local       Local
 	Connection  Connection
 	Settings    Settings
 	Publication Publication

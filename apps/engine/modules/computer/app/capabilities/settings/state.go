@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -69,12 +71,20 @@ func (s *Capability) take(held, saved *document.Object) bool {
 
 // reread adopts a document read again after a write, as a load reads it: what
 // a load withdraws is withdrawn, under the floor, and nothing is migrated or
-// written. The floor and the adoption are one. saved is what the file has, and
-// unread says that nobody can say so.
-func (s *Capability) reread(d, saved *document.Object, unread bool) bool {
+// written. The turn protects the floor through adoption. An unread file
+// leaves the fallback document visible with Claude access paused.
+func (s *Capability) reread(ctx context.Context, d, saved *document.Object, unread bool) bool {
+	s.mu.Lock()
+	held := s.invalidated(d)
+	s.mu.Unlock()
+	candidate := held
+	if unread {
+		candidate = nil
+	}
+	s.pauseClaude(ctx, candidate)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	taken := s.take(s.invalidated(d), saved)
+	taken := s.take(held, saved)
 	s.unread = taken && unread
 	return taken
 }
@@ -93,24 +103,24 @@ func (s *Capability) invalidated(d *document.Object) *document.Object {
 // readable says the held document may be judged, served and saved over. After a
 // write that was never read back the file is read once more; the change itself
 // is never sent again. The caller holds the turn.
-func (s *Capability) readable() bool {
+func (s *Capability) readable(ctx context.Context) bool {
 	// A lost writer holds no document, and every caller refuses that itself.
-	return !s.unread || s.lost() || s.again()
+	return !s.unread || s.lost() || s.reloadDocument(ctx)
 }
 
-// again reads the file as it now stands and adopts it, false where it cannot.
+// reloadDocument reads the file as it now stands and adopts it, false where it cannot.
 // The caller holds the turn.
-func (s *Capability) again() bool {
+func (s *Capability) reloadDocument(ctx context.Context) bool {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.reread(saved, saved, false)
+	return s.reread(ctx, saved, saved, false)
 }
 
-// lose records a write whose outcome is unknown. It takes no turn: a fence
+// fenceDocument records a write whose outcome is unknown. It takes no turn: a fence
 // marks the loss while a write is still under way.
-func (s *Capability) lose() {
+func (s *Capability) fenceDocument() {
 	s.mu.Lock()
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
 	s.mark()

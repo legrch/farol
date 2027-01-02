@@ -91,7 +91,7 @@ func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *pe
 		t.Fatal(err)
 	}
 	return publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: strconv.Itoa(p.sequence),
 		Approval:         p.grant,
 		Facts:            facts,

@@ -30,8 +30,7 @@ type stated struct {
 
 // change is Change with what is stated beside it.
 func (s *Capability) change(ctx context.Context, change request.Change, also stated) Outcome {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	lost := s.lost()
 	var undo func()
 	if also.beside != nil {
@@ -66,7 +65,7 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 	if !change.Formed() {
 		return s.refused(codeInvalid)
 	}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return s.unheard(ctx, change.Decided())
 	}
 	current := s.current()

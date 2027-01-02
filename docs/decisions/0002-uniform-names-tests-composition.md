@@ -100,7 +100,7 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
   shutdown and `commands.go` holds the one-shot roots. Each module has its file,
   `chat.go`, `computer.go` and `task.go`, and subjects have their own:
-  `authority.go`, `chatingress.go`, `computeringress.go`, `connector.go`,
+  `authority.go`, `chatingress.go`, `claude.go`, `computeringress.go`, `connector.go`,
   `connectorcalls.go`, `conversation.go`, `operations.go`, `profile.go`, `settings.go`
   and `workspace.go` ([ADR-0005](0005-assembly-container.md)).
 - Module constructors build and connect. Required owners are checked once

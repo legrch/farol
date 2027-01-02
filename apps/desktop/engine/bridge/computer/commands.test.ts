@@ -97,3 +97,36 @@ it("checks both contexts and the full list shape", async () => {
     }),
   ).toBeNull();
 });
+
+it("matches both halves of a stop and preserves the client on each row", async () => {
+  const local = { ...stop, client: "claude-local" };
+  const data = {
+    ...list,
+    commands: [list.commands[0], { ...list.commands[0], client: local.client }],
+  };
+  expect(await bridge({ data }).commands.ask({ kind: "list" })).toEqual(data);
+  const reply = {
+    commandId: stop.commandId,
+    ended: true,
+    client: local.client,
+  };
+  const { client, commands } = bridge({ data: reply });
+  expect(await commands.ask(local)).toEqual({
+    ended: true,
+    client: local.client,
+  });
+  expect(client.request).toHaveBeenCalledWith(
+    "computer.owner.stop",
+    { commandId: stop.commandId, client: local.client },
+    expect.anything(),
+  );
+  expect(await commands.ask(stop)).toBeNull();
+  expect(await bridge().commands.ask(local)).toBeNull();
+  for (const bad of ["", "chatgpt", "other", null]) {
+    expect(await commands.ask({ ...stop, client: bad })).toBeNull();
+    expect(
+      await bridge({ data: { ...reply, client: bad } }).commands.ask(stop),
+    ).toBeNull();
+  }
+  expect(client.request).toHaveBeenCalledTimes(2);
+});

@@ -318,6 +318,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 	slot.startupUncertain = false
 	slot.participant = &participant{
 		Client:     slot.host.Client,
+		Approval:   h.ports.approval.Clone(),
 		Generation: h.binding.ConnectorGeneration,
 		Seal:       sealOf("participant-" + name),
 	}

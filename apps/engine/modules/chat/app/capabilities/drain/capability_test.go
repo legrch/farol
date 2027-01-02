@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -79,6 +81,7 @@ func (o *owners) dependencies() Deps {
 			Seal:  o.step("guide.seal"),
 			Close: o.step("guide.close"),
 		},
+		Local:      Local{Stop: o.step("local.stop")},
 		Connection: Connection{Close: o.step("connection.close")},
 		Settings: Settings{
 			StopOwnWork: o.step("settings.stopownwork"),
@@ -143,5 +146,76 @@ func TestAStepThatWasNotGivenFails(t *testing.T) {
 	}
 	if err := c.Close(); !errors.Is(err, errUnnamed) || told != err {
 		t.Fatal("close", err, told)
+	}
+}
+
+func TestLocalStopFailurePreventsCleanRetirement(t *testing.T) {
+	unconfirmed := errors.New("local connector stop unconfirmed")
+	for _, action := range []string{"close", "retire"} {
+		t.Run(action, func(t *testing.T) {
+			o := failing("connection.close")
+			deps := o.dependencies()
+			deps.Local.Stop = func(context.Context) error { return unconfirmed }
+			c := New(deps)
+			var err error
+			if action == "close" {
+				err = c.Close()
+				if len(o.told) != 1 || o.told[0] != err {
+					t.Fatal("stop report", o.told)
+				}
+			} else {
+				var receipt repoport.CleanRetirement
+				receipt, err = c.Retire(t.Context())
+				if receipt != nil {
+					t.Fatal("retirement received a clean receipt")
+				}
+			}
+			if !errors.Is(err, unconfirmed) || !strings.Contains(err.Error(), "connection.close") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestLocalStopJoinsBeforeConnection(t *testing.T) {
+	for _, action := range []string{"close", "retire"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				o := failing()
+				deps := o.dependencies()
+				release := make(chan struct{})
+				deps.Local.Stop = func(ctx context.Context) error {
+					o.ran = append(o.ran, "local.stop")
+					select {
+					case <-release:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+				c := New(deps)
+				done := make(chan error, 1)
+				go func() {
+					if action == "close" {
+						done <- c.Close()
+						return
+					}
+					_, err := c.Retire(t.Context())
+					done <- err
+				}()
+				synctest.Wait()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				if action == "close" {
+					o.requireRan(t, "history.revoke", "lifetime.cancel", "guide.seal", "local.stop")
+				} else {
+					o.requireRan(t, "handoff.retire", "guide.seal", "local.stop")
+				}
+				close(release)
+				if err := <-done; err != nil || !slices.Contains(o.ran, "connection.close") {
+					t.Fatal(err, o.ran)
+				}
+			})
+		})
 	}
 }

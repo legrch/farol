@@ -1,6 +1,8 @@
 /** Codes whose effect may already have happened; never replayed. */
 export const unknownCodes = [
   "MODEL_CONFIG_ROLLBACK_UNKNOWN",
+  "CLAUDE_COMMAND_STOP_UNCONFIRMED",
+  "CLAUDE_START_UNKNOWN",
   "cancel_after_dispatch",
   "provider_outcome_unknown",
   "provider_stream_ended_without_terminal",

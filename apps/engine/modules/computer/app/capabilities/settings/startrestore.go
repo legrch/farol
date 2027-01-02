@@ -23,9 +23,9 @@ func (s *Capability) StartRestore(ctx context.Context) {
 			close(over)
 		}()
 		if late {
-			s.turn.Lock()
+			leave := s.enter(context.WithoutCancel(ctx))
 			s.record()
-			s.turn.Unlock()
+			leave()
 		}
 		s.Restore(context.WithoutCancel(ctx))
 	}()

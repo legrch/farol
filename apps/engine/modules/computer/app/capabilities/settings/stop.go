@@ -22,11 +22,10 @@ type Stopped struct {
 // unknown, never recovered by matching bytes or by another save.
 func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Stopped {
 	s := w.Settings
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	refused := func() *Stopped { return &Stopped{Outcome: s.refused(codeWriteFailed)} }
 	lost := func() *Stopped { return &Stopped{Outcome: s.unknown(codeWriteFailed)} }
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return refused()
 	}
 	original := s.current()
@@ -46,6 +45,7 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 	if !w.Current() || s.current() != original {
 		return refused()
 	}
+	s.pauseClaude(ctx, candidate)
 	if err := w.Admit(ctx, plan); err != nil {
 		return lost()
 	}

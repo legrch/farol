@@ -279,6 +279,7 @@ describe("configuration dispatch", () => {
     const supportLabels = [
       "onboarding.open-help",
       "support.export",
+      "claude",
       "general.update",
       "setup.progress",
     ];

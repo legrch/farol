@@ -452,7 +452,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 	if err != nil {
 		t.Fatal(err)
 	}
-	fence, revision, err := root.Deactivate(ctx, "withdraw")
+	fence, err := root.Deactivate(ctx, "withdraw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,6 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 			return &publication.Prepared{
 				Approval:         approval,
 				Fence:            fmt.Sprint(fence),
-				ExpectedRevision: fmt.Sprint(revision),
 				SettingsRevision: "1",
 				Renewable:        true,
 			}, nil

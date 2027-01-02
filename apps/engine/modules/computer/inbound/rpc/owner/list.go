@@ -21,6 +21,7 @@ func (s *Server) List(ctx context.Context, _ *computerv1.OwnedCommandsRequest) (
 	for _, cmd := range result.Commands {
 		out.Commands = append(out.Commands, &computerv1.OwnedCommand{
 			CommandId: cmd.OperationID,
+			Client:    optional(cmd.Client.Stored()),
 			Text:      optional(cmd.Text),
 			Folder:    optional(cmd.Folder),
 			StartedAt: strconv.FormatInt(cmd.StartedAt, 10),

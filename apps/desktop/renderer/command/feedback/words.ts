@@ -18,6 +18,7 @@ import { unconfirmedStop, STOP_UNCONFIRMED } from "./stop";
 import { savedCaveat } from "../../computer/settings/held";
 import {
   everyStepRefusal,
+  NOT_CHANGED,
   NOT_SAVED,
   SETTINGS_UNUSABLE,
 } from "../../computer/settings/refusals";
@@ -32,8 +33,13 @@ export function changeRefusal(
 /** The sentence written for a refusal's code, for the command that drew it. */
 export function writtenRefusal(result: Intent): string | null {
   if (result.state !== "refused") return null;
+  if (result.code === "CLAUDE_FOLDER_NOT_APPROVED")
+    return "Add this folder to Farol first.";
+  if (result.code === "CLAUDE_FOLDER_REQUIRED")
+    return "Choose a folder to allow access.";
   const kind = result.id.split(":")[1] ?? "";
   return (
+    (kind === "claude" ? NOT_CHANGED[result.code ?? ""] : null) ??
     (kind === "chatgpt.open-browser"
       ? openBrowserRefusal(result.code)
       : null) ??

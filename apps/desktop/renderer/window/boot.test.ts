@@ -95,10 +95,12 @@ describe("the start of the window", () => {
       snapshot: initial,
       disposed: false,
     };
+    let observe!: (data: unknown) => void;
     const heard = (name: string) =>
       vi.fn((...given: unknown[]) => {
         if (!["snapshot", "disposed"].includes(name))
           done.push(name === "patch" ? JSON.stringify(given[0]) : name);
+        if (name === "onClaudeState") observe = given[0] as typeof observe;
         return name.startsWith("on")
           ? () => done.push(`off ${name.slice(2)}`)
           : answers[name];
@@ -115,8 +117,21 @@ describe("the start of the window", () => {
       ...{ snapshot: heard("snapshot"), patch: heard("patch") },
       ...{ disposed: heard("disposed"), record: vi.fn(), refresh: vi.fn() },
     };
-    return { done, boot: createBoot(ports as unknown as BootPorts) };
+    return {
+      done,
+      observeClaude: (value: unknown) => observe(value),
+      boot: createBoot(ports as unknown as BootPorts),
+    };
   }
+  it("receives Claude access separately from the grant and clears malformed updates", async () => {
+    const { boot, done, observeClaude } = owner();
+    await boot.start();
+    observeClaude("ready");
+    expect(done.at(-1)).toBe('{"claudeState":"ready"}');
+    observeClaude({ state: "ready" });
+    expect(done.at(-1)).toBe('{"claudeState":"unavailable"}');
+    boot.unsubscribe();
+  });
   it("subscribes in one order, then reads, and settles what waited", async () => {
     const { done, boot } = owner();
     const started = boot.start();
@@ -128,6 +143,7 @@ describe("the start of the window", () => {
       "ConfigurationChanged",
       "TasksState",
       "RuntimeEvent",
+      "ClaudeState",
       "ConnectionStatus",
       "BrowserHistoryState",
       "BrowserRouteState",

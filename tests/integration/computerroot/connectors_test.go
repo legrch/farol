@@ -13,7 +13,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -23,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -37,7 +40,11 @@ func TestLocalConnectorRefusesBeforePublication(t *testing.T) {
 	parts := in.parts()
 	state := t.TempDir()
 	root := lifecyclerepo.LocalRoot(state)
-	local, err := container.NewLocalConnector(parts, nil)
+	local, err := container.NewLocalConnector(parts, nil, grantcap.Deps{
+		Store:     accessrepo.NewPublication(func() accessrepo.Held { return in.store }),
+		ProfileID: "profile",
+		Clock:     in.clock,
+	}, &settingscap.Capability{}, holding.Restriction(in.store))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +71,8 @@ func TestLocalConnectorRefusesBeforePublication(t *testing.T) {
 		LifecycleRoot:       &root,
 	})
 	var unpublished *domain.UnpublishedError
-	if !errors.As(err, &unpublished) || out != nil || calls != 0 || in.journal.(*connectorJournalFixture).publications != 0 || operationClaimed(in.held, "local-open") {
-		t.Fatal("local Open did not refuse before admission", err, calls)
+	if !errors.As(err, &unpublished) || out != nil || calls != 0 || in.journal.(*connectorJournalFixture).publications != 0 {
+		t.Fatal("local Open did not refuse before publication", err, calls)
 	}
 	if names, err := os.ReadDir(state); err != nil || len(names) != 0 {
 		t.Fatal(names, err)
@@ -116,7 +123,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		deps := container.SlotDeps(id, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), dial)
+		deps := container.SlotDeps(id, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), dial)
 		slot, err := container.NewConnectorSlot(shared, deps)
 		if err != nil {
 			t.Fatal(err)
@@ -208,7 +215,7 @@ func TestLocalReconnectKeepsTheOtherSessionRenewalAndChild(t *testing.T) {
 	}
 	primary.mutations().dependencies.Repository = publisher
 	second := connectorComposition(t)
-	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, connector.LaunchPolicy, nil, nil, holding.Restriction(access), second.start))
+	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, primary.Journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(access), second.start))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +273,7 @@ func TestConnectorsSettleBothBeforeClosingTheLogOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), other.start))
+	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), other.start))
 	if err != nil {
 		t.Fatal(err)
 	}

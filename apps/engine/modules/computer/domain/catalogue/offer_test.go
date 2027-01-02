@@ -3,11 +3,14 @@ package catalogue
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestJudge(t *testing.T) {
@@ -59,5 +62,47 @@ func TestAZeroGenerationIsRefusedForEffects(t *testing.T) {
 		if c.refused != (err != nil) || err != nil && failure.Of(err) != failure.Refused {
 			t.Error(name, err)
 		}
+	}
+}
+
+func TestLocalEndpointHasNoDesktopOrElevatedCalls(t *testing.T) {
+	methods := map[string]bool{}
+	for _, tool := range All() {
+		methods[tool.Method] = true
+	}
+	methods["computer.claude.observe"] = true
+	Restrict(identity.ClaudeLocal, authority.Policy{
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+	}, methods)
+	if !methods["computer.workspace.read"] || !methods["computer.process.start"] || methods["computer.workspace.write"] || methods["computer.connector.verification"] || methods["computer.claude.observe"] || methods["computer.process.input"] {
+		t.Fatal(methods)
+	}
+	for _, tool := range All() {
+		if tool.Family == Tasks && methods[tool.Method] {
+			t.Fatal(tool.Name)
+		}
+	}
+}
+
+func TestLocalOnlyShowsSandboxedCommands(t *testing.T) {
+	before := string(List())
+	caps := slices.Concat(processes, jobs)
+	offer, err := Judge(caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []authority.Commands{authority.NoCommands, authority.FullCommands, authority.WorkspaceCommands} {
+		offer.Commands = mode
+		_, tools, listed := offer.ForClaude()
+		if strings.Contains(string(listed), "full") || strings.Contains(string(listed), "computer_shell_input") || strings.Contains(string(listed), "keepStdinOpen") {
+			t.Fatal(string(listed))
+		}
+		if got := slices.ContainsFunc(tools, func(tool Tool) bool { return tool.Method == "computer.process.start" }); got != (mode == authority.WorkspaceCommands) {
+			t.Fatal(mode, string(listed))
+		}
+	}
+	if string(List()) != before {
+		t.Fatal("modified the shared tools")
 	}
 }

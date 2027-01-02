@@ -14,11 +14,6 @@ type Publications interface {
 	WithCurrent(context.Context, func(publication.Current) error) error
 }
 
-type DeactivateAfterAdmissionResult struct {
-	Fence    uint64
-	Revision uint64
-}
-
 type AmendParams struct {
 	Publication identity.Publication
 	Choose      func(context.Context, authority.Approval) (any, error)
@@ -35,9 +30,8 @@ type DocumentPublication interface {
 	// Withdraw withdraws the fence in memory alone.
 	Withdraw() (uint64, error)
 	// DeactivateAfterAdmission withdraws under the operation once the admission
-	// under way has ended or has taken too long, and answers the new fence
-	// revision and the Store revision.
-	DeactivateAfterAdmission(ctx context.Context, operation string) (*DeactivateAfterAdmissionResult, error)
+	// under way has ended or has taken too long, and returns the new fence.
+	DeactivateAfterAdmission(ctx context.Context, operation string) (uint64, error)
 	// Amend replaces what the publication carries, and reports whether it did.
 	Amend(context.Context, AmendParams) (bool, error)
 	// Publish publishes what prepare returns, under the operation.

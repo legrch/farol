@@ -3627,6 +3627,7 @@ func (s *session) End() {}
     "authority",
     "chat",
     "chatingress",
+    "claude",
     "close",
     "commands",
     "computer",

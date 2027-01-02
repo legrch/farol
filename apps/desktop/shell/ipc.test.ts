@@ -66,7 +66,11 @@ function harness(
           isDestroyed: () => false,
         }
       : overrides.window) as {
-      webContents: { mainFrame: object };
+      webContents: {
+        mainFrame: object;
+        send: typeof publish;
+        isDestroyed: () => boolean;
+      };
       isDestroyed: () => boolean;
     } | null,
     closed: overrides.closed ?? false,
@@ -93,6 +97,7 @@ function harness(
     })),
   };
   const calls = {
+    copyClaudeSetup: vi.fn(() => true),
     readChatHistoryView: vi.fn(
       async (_core: () => unknown, _value: unknown) => "history",
     ),
@@ -150,6 +155,7 @@ function harness(
     operationsStore: () => fake(overrides.store ?? operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
+    copyClaudeSetup: calls.copyClaudeSetup,
     desktopGoCore: () => fake(state.desktopGoCore),
     bootstrap: calls.bootstrap,
     engine: {
@@ -222,6 +228,7 @@ describe("IPC table registration", () => {
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
       `handle:${channels.agents}`,
+      `handle:${channels.copyClaudeSetup}`,
       `handle:${channels.commands}`,
       `handle:${channels.task}`,
       `handle:${channels.navigationShortcuts}`,
@@ -319,6 +326,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.runProductTaskCommand,
     },
     {
+      channel: channels.copyClaudeSetup,
+      args: [],
+      answer: false,
+      untouched: (h) => h.calls.copyClaudeSetup,
+    },
+    {
       channel: channels.commands,
       args: [{ kind: "list" }],
       answer: null,
@@ -390,7 +403,11 @@ describe("IPC sender trust", () => {
     const h = harness();
     const old = h.trusted();
     h.state.window = {
-      webContents: { mainFrame: frame },
+      webContents: {
+        mainFrame: frame,
+        send: h.publish,
+        isDestroyed: () => false,
+      },
       isDestroyed: () => false,
     };
     expect(await h.invoke(channels.bootstrap, old)).toEqual({
@@ -794,4 +811,16 @@ describe("launcher updates", () => {
     expect(h.calls.quit).toHaveBeenCalledOnce();
     expect(h.update.shouldRestart()).toBe(true);
   });
+});
+
+it("takes no path and copies only for the trusted window", () => {
+  const h = harness();
+  expect(h.invoke(channels.copyClaudeSetup, h.untrusted())).toBe(false);
+  expect(h.invoke(channels.copyClaudeSetup, h.trusted(), "/fake")).toBe(false);
+  expect(h.calls.copyClaudeSetup).not.toHaveBeenCalled();
+  expect(h.invoke(channels.copyClaudeSetup, h.trusted())).toBe(true);
+  expect(h.calls.copyClaudeSetup).toHaveBeenCalledExactlyOnceWith();
+  h.state.closed = true;
+  expect(h.invoke(channels.copyClaudeSetup, h.trusted())).toBe(false);
+  expect(h.calls.copyClaudeSetup).toHaveBeenCalledOnce();
 });

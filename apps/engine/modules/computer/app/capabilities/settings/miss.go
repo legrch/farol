@@ -11,8 +11,7 @@ import (
 // lost writer.
 func (s *Capability) Miss(ctx context.Context) {
 	ctx = asOwner(ctx)
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if s.lost() {
 		s.missed(ctx, nil, Outcome{})
 	}

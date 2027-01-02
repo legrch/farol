@@ -55,8 +55,13 @@ func newRegistry(deps Deps, session capabilityport.ToolSession, log clientport.M
 			pair("participantId", e.ParticipantID), pair("turnId", e.TurnID), pair("generation", e.Generation)),
 	}
 	r.state <- &ledger[start]{}
-	r.list = catalogue.List()
-	for _, tool := range catalogue.All() {
+	tools := catalogue.All()
+	if source == audit.Claude {
+		r.offer, tools, r.list = offer.ForClaude()
+	} else {
+		r.list = catalogue.List()
+	}
+	for _, tool := range tools {
 		r.tools[tool.Name] = tool
 	}
 	return r

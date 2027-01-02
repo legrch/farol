@@ -3,8 +3,6 @@ package publication
 import (
 	"context"
 	"time"
-
-	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // DeactivateAfterAdmission is Deactivate for a change of the settings document,
@@ -14,9 +12,9 @@ import (
 // fence is not active it then waits for the effects gate up to admissionLimit,
 // so that the admission which has claimed settles, and holds it over the
 // withdrawal. It withdraws whatever happens. The caller does not hold that gate.
-func (s *Capability) DeactivateAfterAdmission(ctx context.Context, operation string) (*capabilityport.DeactivateAfterAdmissionResult, error) {
+func (s *Capability) DeactivateAfterAdmission(ctx context.Context, operation string) (uint64, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, s.unavailable()
+		return 0, s.unavailable()
 	}
 	s.bar()
 	s.fence.Lock()
@@ -30,14 +28,7 @@ func (s *Capability) DeactivateAfterAdmission(ctx context.Context, operation str
 		}
 	}
 	// A caller that ended during the wait still owes the withdrawal.
-	fence, revision, err := s.Deactivate(context.WithoutCancel(ctx), operation)
-	if err != nil {
-		return nil, err
-	}
-	return &capabilityport.DeactivateAfterAdmissionResult{
-		Fence:    fence,
-		Revision: revision,
-	}, nil
+	return s.Deactivate(context.WithoutCancel(ctx), operation)
 }
 
 // bar makes every reader refuse at once, while the fence stays where an
@@ -48,6 +39,7 @@ func (s *Capability) bar() {
 	s.state.Lock()
 	defer s.state.Unlock()
 	s.activation.Bar()
+	s.notify()
 	s.admissionBarred = true
 }
 

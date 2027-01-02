@@ -19,10 +19,14 @@ const levels = {
   full: "Full access",
 };
 
-export function Folders({ settings, facade, snapshot, actions }: PageProps) {
+export function useFolderPort({
+  facade,
+  snapshot,
+  actions,
+}: PageProps): FolderPort {
   const flow = folderSetup(facade);
   useSyncExternalStore(flow.subscribe, flow.revision);
-  const port: FolderPort = {
+  return {
     flow,
     rendered: snapshot,
     snapshot: () => facade.getSnapshot(),
@@ -30,6 +34,12 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
     run: (command) => actions.run(command),
     runClassified: (command) => actions.runClassified(command),
   };
+}
+
+export function Folders(props: PageProps) {
+  const { settings, snapshot, actions } = props;
+  const port = useFolderPort(props);
+  const { flow } = port;
   const page = foldersPage(snapshot, settings, flow, actions);
   const { commands, add } = page;
   const none = page.folders.length === 0;

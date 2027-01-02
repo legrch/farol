@@ -41,3 +41,15 @@ it("passes only update data through the bridge and detaches the listener", async
     "check",
   );
 });
+
+it("copies without arguments and forwards only the observed state until unsubscribe", async () => {
+  events.invoke.mockResolvedValueOnce(false);
+  await expect(api.copyClaudeSetup!()).resolves.toBe(false);
+  expect(events.invoke).toHaveBeenLastCalledWith(channels.copyClaudeSetup);
+  const listener = vi.fn();
+  const close = api.onClaudeState!(listener);
+  events.emit(channels.claudeState, {}, "ready");
+  close();
+  events.emit(channels.claudeState, {}, "off");
+  expect(listener).toHaveBeenCalledExactlyOnceWith("ready");
+});

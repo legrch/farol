@@ -245,6 +245,89 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 	})
 }
 
+// Use the real admission and participant seal. The owner double normally
+// reports only the policy, which cannot match a participant on reconnect.
+func keptSession(t *testing.T, client identity.Client, ordinary bool) *harness {
+	t.Helper()
+	h := newHarnessWith(t, func(d *Deps[parts]) {
+		if client == identity.ClaudeLocal {
+			localSession(d)
+		}
+	})
+	h.ports.approval.Workspaces[0].RootIdentity.Inode = "10"
+	first, err := h.openWith(h.openCommand("first"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := h.ports.launch
+	grant, err := authority.Derive(launch.Approval, launch.Admission, h.clock.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seal, err := authority.Create(*grant, launch.Participant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.service.current.participant.Seal = seal.Clone()
+	h.ports.live = seal
+	h.binding = first.Opened.Endpoint.Binding
+	if _, err := h.close("close", func(cmd *connector.CloseCommand) {
+		cmd.Ordinary = ordinary
+		cmd.OwnerStop = !ordinary
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.calls.take()
+	return h
+}
+
+func changeApproval(h *harness, change string) {
+	switch change {
+	case "expiry":
+		h.ports.approval.ExpiresAt = h.ports.approval.ExpiresAt.Add(time.Hour)
+	case "folder evidence":
+		h.ports.approval.Workspaces[0].RootIdentity.Inode = "11"
+	case "narrower":
+		h.ports.approval.Workspaces[0].Access = authority.ReadAccess
+	case "disabled":
+		h.ports.withdrawn = true
+	case "revoked":
+		h.ports.live = nil
+	default:
+		h.t.Fatal("unknown approval change", change)
+	}
+}
+
+func TestReopenChecksTheLaunchApproval(t *testing.T) {
+	for _, client := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		t.Run(string(client), func(t *testing.T) {
+			for _, change := range []string{"expiry", "folder evidence", "narrower", "disabled", "revoked"} {
+				t.Run(change, func(t *testing.T) {
+					h := keptSession(t, client, true)
+					changeApproval(h, change)
+					out, err := h.openWith(h.openCommand("second"))
+					log := h.calls.take()
+					if change == "disabled" {
+						if !errors.Is(err, errUnavailable) || countOf(log, "publish*")+countOf(log, "resume*") != 0 {
+							t.Fatal("disabled approval admitted work", err, log)
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					resumed := change == "expiry"
+					if (out.Opened.Execution.ParticipantID == "id-4") != resumed ||
+						countOf(log, "resume*") != boolInt(resumed) || countOf(log, "publish*") != boolInt(!resumed) ||
+						countOf(log, "withdraw retained id-4") != boolInt(!resumed && change != "revoked") {
+						t.Fatal("wrong participant decision", log)
+					}
+				})
+			}
+		})
+	}
+}
+
 type commandGuard struct {
 	closed bool
 }

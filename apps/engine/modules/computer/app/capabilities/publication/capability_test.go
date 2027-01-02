@@ -39,10 +39,11 @@ type harness struct {
 	// stateHeld records whether each claim saw the State gate held.
 	stateHeld []bool
 
-	status     repoport.ApprovalStatus
-	statusErr  error
-	statuses   int
-	afterClaim func()
+	beforeWrite *repoport.ApprovalStatus
+	status      repoport.ApprovalStatus
+	statusErr   error
+	statuses    int
+	afterClaim  func()
 
 	// Publish.
 	updates   []authority.Approval
@@ -143,6 +144,9 @@ func (h *harness) WithSnapshot(_ context.Context, params repoport.WithSnapshotPa
 
 func (h *harness) Status(context.Context) (repoport.ApprovalStatus, error) {
 	h.statuses++
+	if h.beforeWrite != nil && len(h.updates) == 0 {
+		return *h.beforeWrite, nil
+	}
 	return h.status, h.statusErr
 }
 

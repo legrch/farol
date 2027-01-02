@@ -63,6 +63,7 @@ describe("Search", () => {
         "Activity",
         "Setup",
         "General",
+        "Claude",
         "Appearance",
         "Keyboard shortcuts",
         "Alpha chat",
@@ -84,6 +85,21 @@ describe("Search", () => {
     expect(facade.navigate).toHaveBeenCalledWith({
       area: "chatgpt",
       taskId: "t1",
+    });
+  });
+  it("opens Claude from the keyboard", () => {
+    const { host, facade } = mount();
+    const input = host.querySelector("input")!;
+    type(input, "Claude");
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    expect(facade.navigate).toHaveBeenCalledWith({
+      label: "Claude",
+      area: "settings",
+      page: "claude",
     });
   });
   it("Enter opens the first match and ignores composition", () => {

@@ -28,16 +28,14 @@ func (d *Capability) Withdraw(ctx context.Context) (peerport.DocumentPublisher, 
 	}
 	return withdrawn{
 		documents: d,
-		fence:     strconv.FormatUint(withdrawal.Fence, 10),
-		revision:  strconv.FormatUint(withdrawal.Revision, 10),
+		fence:     strconv.FormatUint(withdrawal, 10),
 	}, nil
 }
 
-// withdrawn publishes over exactly the receipt of one withdrawal.
+// withdrawn publishes only at the fence of this withdrawal.
 type withdrawn struct {
 	documents *Capability
 	fence     string
-	revision  string
 }
 
 // Publish serves the approval of the document read back. Folders that are saved
@@ -101,7 +99,6 @@ func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authorit
 		Approval:         approval,
 		Task:             carried,
 		Fence:            w.fence,
-		ExpectedRevision: w.revision,
 		SettingsRevision: revision,
 		Renewable:        true,
 	}, nil

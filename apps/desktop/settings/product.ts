@@ -60,6 +60,8 @@ const REFUSALS: readonly Refused[] = [
   "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
   "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  "CLAUDE_FOLDER_NOT_APPROVED",
+  "CLAUDE_FOLDER_REQUIRED",
   "WORKSPACE_NOT_FOUND",
   "WORKSPACE_SELECTION_PROTECTED",
   "WORKSPACE_ROOT_CHANGED",
@@ -189,6 +191,13 @@ export class ProductConfigurationService {
   /** Shows what Go wrote while it answered a call of another of its owners. */
   refresh(): Promise<void> {
     return this.link?.refresh() ?? Promise.resolve();
+  }
+
+  async updateClaude(
+    choice: unknown,
+    revision: number,
+  ): Promise<MutationResult> {
+    return this.ask("claude", choice, revision);
   }
 
   async updateGeneral(input: unknown): Promise<MutationResult> {
@@ -336,7 +345,11 @@ export class ProductConfigurationService {
   }
 
   // One change of the document, asked once.
-  protected ask(kind: string, input: unknown): Promise<MutationResult> {
+  protected ask(
+    kind: string,
+    input: unknown,
+    revision?: number,
+  ): Promise<MutationResult> {
     return this.exclusive(async () => {
       if (!this.link) return this.failure("SETTINGS_UNAVAILABLE");
       return this.result(
@@ -344,6 +357,7 @@ export class ProductConfigurationService {
           kind,
           this.now(),
           JSON.stringify(input) ?? "null",
+          ...(revision === undefined ? [] : [revision]),
         ),
       );
     });

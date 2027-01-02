@@ -322,6 +322,16 @@
   ],
   "operations-log": [
     {
+      "why": "The local connector reports when it is off or stopping and when a start failed. An unknown start or unconfirmed command stop can still have effects. Older readers skip and count these entries. Reading the log cannot replay an action.",
+      "added": [
+        "CLAUDE_COMMAND_STOP_UNCONFIRMED",
+        "CLAUDE_START_FAILED",
+        "CLAUDE_START_UNKNOWN",
+        "off",
+        "stopping"
+      ]
+    },
+    {
       "why": "These codes describe read-only checks before a task is sent. An earlier release skips and counts a row with an unknown code. The log cannot start or repeat a task.",
       "added": [
         "CODEX_ACCOUNT_CHANGED",
@@ -803,8 +813,12 @@
       "added": ["computer_shell_input", "computer_shell_list"]
     },
     {
-      "why": "Two refusals of a change of what a local Claude may use: a folder that is not among the approved ones, and access without a folder. The window asks again; the log only says why nothing was saved.",
-      "added": ["CLAUDE_FOLDER_NOT_APPROVED", "CLAUDE_FOLDER_REQUIRED"]
+      "why": "The kind of a change of what a local Claude may use and its two refusals: a folder that is not among the approved ones, and access without a folder. The window asks again; the log only says why nothing was saved.",
+      "added": [
+        "CLAUDE_FOLDER_NOT_APPROVED",
+        "CLAUDE_FOLDER_REQUIRED",
+        "claude"
+      ]
     }
   ],
   "chat-conversation": [

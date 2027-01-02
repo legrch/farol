@@ -87,10 +87,9 @@ func (s *Capability) later() {
 // heldOver keeps the approval back where the file would give back what a refused
 // write was to take away. Only a publication needs the authority, so this is
 // judged without it: a change of the owner waits for the turn and is not refused.
-func (s *Capability) heldOver(saved *document.Object) bool {
-	s.turn.Lock()
-	defer s.turn.Unlock()
-	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.again() {
+func (s *Capability) heldOver(ctx context.Context, saved *document.Object) bool {
+	defer s.enter(context.WithoutCancel(ctx))()
+	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.reloadDocument(ctx) {
 		return false
 	}
 	s.settleMark()
@@ -131,7 +130,7 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		s.later()
 		return s.refused(codeWriteFailed)
 	}
-	if s.heldOver(saved) {
+	if s.heldOver(ctx, saved) {
 		return s.done()
 	}
 	// The authority is taken before the turn, as every change takes them.
@@ -140,13 +139,12 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		return s.refused(codeAuthority)
 	}
 	defer release()
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	// Another publication may have been made while the turn was waited for.
 	if !s.owes() {
 		return s.done()
 	}
-	if !s.again() {
+	if !s.reloadDocument(ctx) {
 		return s.refused(codeReadFailed)
 	}
 	defer s.judge()

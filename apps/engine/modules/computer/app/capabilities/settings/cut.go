@@ -10,12 +10,18 @@ import (
 // approval. It is done once the approval is known to be withdrawn.
 func (s *Capability) Cut(ctx context.Context) Outcome {
 	s.lose()
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	if err := s.fence(ctx); err != nil {
 		return s.unknown(codeWriteFailed)
 	}
 	return s.done()
+}
+
+// Every loss, including one reported by the writer itself, ends the grant
+// before the file fence or a withdrawal can wait.
+func (s *Capability) lose() {
+	s.retireClaude()
+	s.fenceDocument()
 }
 
 // How long the one withdrawal of a lost writer may take.

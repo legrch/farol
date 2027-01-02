@@ -69,6 +69,9 @@ type State struct {
 	// Each client closes its process admission when collection begins.
 	DrainingChatGPT     bool
 	DrainingClaudeLocal bool
+	// The latest withdrawal stays on the shared ledger until admission reopens.
+	chatGPTWithdrawal     *Withdrawal
+	claudeLocalWithdrawal *Withdrawal
 	// Reserved names the recovery owner, or is empty when there is none.
 	Reserved identity.Client
 	// Retired is the retirement refusal once one was decided.
@@ -86,6 +89,67 @@ func (s State) DrainingFor(client identity.Client) bool {
 	default:
 		return s.Draining || s.DrainingChatGPT || s.DrainingClaudeLocal
 	}
+}
+
+// Withdrawal publishes one verdict to all callers waiting for Done. The
+// ledger gate protects the verdict until the channel closes.
+type Withdrawal struct {
+	Done      chan struct{}
+	Confirmed bool
+}
+
+// BeginWithdrawal joins an active withdrawal or assigns a new one to the
+// caller. The caller closes admission under the same ledger gate.
+func (s *State) BeginWithdrawal(client identity.Client) (*Withdrawal, bool) {
+	var current *Withdrawal
+	switch client {
+	case identity.ChatGPT:
+		current = s.chatGPTWithdrawal
+	case identity.ClaudeLocal:
+		current = s.claudeLocalWithdrawal
+	default:
+		return nil, false
+	}
+	if current != nil {
+		select {
+		case <-current.Done:
+		default:
+			return current, false
+		}
+	}
+	next := &Withdrawal{Done: make(chan struct{})}
+	if client == identity.ChatGPT {
+		s.chatGPTWithdrawal = next
+	} else {
+		s.claudeLocalWithdrawal = next
+	}
+	return next, true
+}
+
+// Reopen admits a settled client only after its withdrawal has succeeded.
+// Retirement always wins, including a full drain that found no children.
+func (s *State) Reopen(client identity.Client) bool {
+	if s.Frozen || s.Draining || s.Retired != nil || !client.Valid() {
+		return false
+	}
+	if !s.DrainingFor(client) {
+		return true
+	}
+	switch client {
+	case identity.ChatGPT:
+		if s.chatGPTWithdrawal == nil || !s.chatGPTWithdrawal.Confirmed {
+			return false
+		}
+		s.DrainingChatGPT = false
+		s.chatGPTWithdrawal = nil
+	case identity.ClaudeLocal:
+		if s.claudeLocalWithdrawal == nil || !s.claudeLocalWithdrawal.Confirmed {
+			return false
+		}
+		s.DrainingClaudeLocal = false
+		s.claudeLocalWithdrawal = nil
+	}
+	return true
 }
 
 func (s State) blocks(client identity.Client) bool {

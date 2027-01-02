@@ -8,6 +8,7 @@ import { answeredByRead } from "./saved";
 // Every command: whether a read of the saved settings answers a write of it
 // that nobody confirmed, because what it left is in them.
 const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
+  claude: "read",
   "general.update": "read",
   "chatgpt.open-sign-in": "held",
   "chatgpt.open-browser": "held",

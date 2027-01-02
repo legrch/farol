@@ -3,6 +3,8 @@ package process
 import (
 	"cmp"
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // OwnedState is what is known of a command that is not proven to have ended.
@@ -20,9 +22,10 @@ const (
 	OwnedUnknown OwnedState = "unknown"
 )
 
-// OwnedCommand is one Full command as its owner sees it. Text is the masked line
+// OwnedCommand is one command as its owner sees it. Text is the masked line
 // of the command, empty where it may not be shown.
 type OwnedCommand struct {
+	Client      identity.Client
 	OperationID string
 	Text        string
 	Folder      string
@@ -32,7 +35,7 @@ type OwnedCommand struct {
 }
 
 // OwnedCommands keeps the 50 rows of the answer, those that can be stopped before
-// any other, and puts the oldest live commands first, with ties by operation.
+// any other, and puts the oldest live commands first, with ties by operation and client.
 func OwnedCommands(all []OwnedCommand) (shown []OwnedCommand, more bool) {
 	slices.SortFunc(all, byAge)
 	slices.SortStableFunc(all, func(a, b OwnedCommand) int {
@@ -60,5 +63,8 @@ func byAge(a, b OwnedCommand) int {
 	if a.StartedAt != b.StartedAt {
 		return cmp.Compare(a.StartedAt, b.StartedAt)
 	}
-	return cmp.Compare(a.OperationID, b.OperationID)
+	if a.OperationID != b.OperationID {
+		return cmp.Compare(a.OperationID, b.OperationID)
+	}
+	return cmp.Compare(a.Client.Stored(), b.Client.Stored())
 }

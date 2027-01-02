@@ -34,6 +34,14 @@ contextBridge.exposeInMainWorld("farol", {
     ipcRenderer.invoke(channels.retiredReplies, request) as Promise<unknown>,
   agents: (request: unknown) =>
     ipcRenderer.invoke(channels.agents, request) as Promise<unknown>,
+  copyClaudeSetup: () =>
+    ipcRenderer.invoke(channels.copyClaudeSetup) as Promise<unknown>,
+  onClaudeState: (listener: (value: unknown) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
+      listener(value);
+    ipcRenderer.on(channels.claudeState, wrapped);
+    return () => ipcRenderer.removeListener(channels.claudeState, wrapped);
+  },
   commands: (request: unknown) =>
     ipcRenderer.invoke(channels.commands, request) as Promise<unknown>,
   task: (command: unknown) =>

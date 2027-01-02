@@ -368,8 +368,12 @@ func All() []Tool {
 // List is the result of tools/list. It is the same on every connection, because
 // ChatGPT keeps the list that it got when the owner connected Farol.
 func List() []byte {
-	listed := make([]any, len(table))
-	for i, tool := range table {
+	return describe(table)
+}
+
+func describe(tools []Tool) []byte {
+	listed := make([]any, len(tools))
+	for i, tool := range tools {
 		effect := tool.Kind.Effect()
 		listed[i] = document.New(
 			document.Pair{

@@ -1,10 +1,11 @@
 import { z } from "zod";
 
+const client = z.literal("claude-local").exactOptional();
 const commandId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u);
 
 export const CommandRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("list") }),
-  z.strictObject({ kind: z.literal("stop"), commandId }),
+  z.strictObject({ kind: z.literal("stop"), commandId, client }),
 ]);
 export type AskCommands = (
   request: z.infer<typeof CommandRequestSchema>,
@@ -12,6 +13,7 @@ export type AskCommands = (
 
 const row = z.strictObject({
   commandId,
+  client,
   text: z.string().max(1600).optional(),
   folder: z.string().max(4096).optional(),
   startedAt: z
@@ -26,4 +28,7 @@ export const CommandListSchema = z.strictObject({
   commands: z.array(row).max(50),
   more: z.boolean(),
 });
-export const CommandStoppedSchema = z.strictObject({ ended: z.boolean() });
+export const CommandStoppedSchema = z.strictObject({
+  ended: z.boolean(),
+  client,
+});

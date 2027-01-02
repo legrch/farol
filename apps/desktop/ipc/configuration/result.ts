@@ -58,6 +58,8 @@ const failures = [
   ["CHATGPT_ATTACHMENT_PREVIEW_PENDING", "refused"],
   ["CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND", "refused"],
   ["CHATGPT_ATTACHMENT_PREVIEW_EXPIRED", "refused"],
+  ["CLAUDE_FOLDER_NOT_APPROVED", "refused"],
+  ["CLAUDE_FOLDER_REQUIRED", "refused"],
   ["WORKSPACE_NOT_FOUND", "refused"],
   ["WORKSPACE_PICKER_CANCELLED", "skipped"],
   ["WORKSPACE_SELECTION_INVALID", "refused"],

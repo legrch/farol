@@ -48,6 +48,7 @@ const kinds: readonly string[] = ProductConfigurationCommandSchema.options.map(
 // given is read from the prefix, and every code belongs to one family at least.
 const common = /^(SETTINGS_|AUTHORITY_(CHANGE|STOP)_)/u;
 const families: Record<string, RegExp> = {
+  claude: /^CLAUDE_/u,
   chatgpt: /^CHATGPT_/u,
   connector:
     /^(AUTHORITY_STOP_|CONNECTOR_|CONNECTION_CHECK_|TUNNEL_|COMPUTER_FENCE|CHATGPT_APP_|CHATGPT_(SIGN_IN|ROUTE|PAGE|TASK_IN))/u,
@@ -145,6 +146,10 @@ const places: readonly Place[] = [
   {
     name: "settings/general",
     destination: { area: "settings", page: "general" },
+  },
+  {
+    name: "settings/claude",
+    destination: { area: "settings", page: "claude" },
   },
   { name: "activity", destination: { area: "activity" } },
   { name: "chatgpt", destination: { area: "chatgpt" } },

@@ -10,9 +10,9 @@ import (
 func TestDeactivateClaimsWithdrawsThenReadsTheStore(t *testing.T) {
 	h := newHarness(t)
 	h.svc.activation.Active = true
-	fence, revision, err := h.svc.Deactivate(context.Background(), "op")
-	if err != nil || fence != 1 || revision != 7 || h.svc.activation.Active || len(h.claimed) != 1 || h.statuses != 1 {
-		t.Fatal(fence, revision, err)
+	fence, err := h.svc.Deactivate(context.Background(), "op")
+	if err != nil || fence != 1 || h.svc.activation.Active || len(h.claimed) != 1 || h.statuses != 1 {
+		t.Fatal(fence, err)
 	}
 }
 
@@ -28,25 +28,25 @@ func TestDeactivateRefusalOrder(t *testing.T) {
 		"ended": ctx,
 	} {
 		h := newHarness(t)
-		if fence, revision, err := h.svc.Deactivate(c, "op"); !errors.Is(err, errUnavailable) || fence != 0 || revision != 0 || len(h.claimed) != 0 || len(h.stateHeld) != 0 {
-			t.Fatal(name, fence, revision, err)
+		if fence, err := h.svc.Deactivate(c, "op"); !errors.Is(err, errUnavailable) || fence != 0 || len(h.claimed) != 0 || len(h.stateHeld) != 0 {
+			t.Fatal(name, fence, err)
 		}
 	}
 	h := newHarness(t)
 	refused := errors.New("claimed")
 	h.refuse = refused
-	if _, _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, refused) || h.svc.activation.Revision != 0 || h.statuses != 0 {
+	if _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, refused) || h.svc.activation.Revision != 0 || h.statuses != 0 {
 		t.Fatal("claim refusal", err)
 	}
 	h.svc.activation.Revision = math.MaxUint64
-	if _, _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, errUnavailable) || !h.svc.activation.Exhausted || h.statuses != 0 {
+	if _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, errUnavailable) || !h.svc.activation.Exhausted || h.statuses != 0 {
 		t.Fatal("exhausted", err)
 	}
 	h = newHarness(t)
 	h.statusErr = errStatus
 	h.svc.activation.Active = true
-	if fence, revision, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, errStatus) || fence != 0 || revision != 0 || h.svc.activation.Active || h.svc.activation.Revision != 1 {
-		t.Fatal("status failure", fence, revision, err)
+	if fence, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, errStatus) || fence != 0 || h.svc.activation.Active || h.svc.activation.Revision != 1 {
+		t.Fatal("status failure", fence, err)
 	}
 }
 
@@ -55,7 +55,7 @@ func TestDeactivateDoesNotTakeTheEffectsGate(t *testing.T) {
 	h := newHarness(t)
 	h.effects.Lock()
 	defer h.effects.Unlock()
-	if _, _, err := h.svc.Deactivate(context.Background(), "op"); err != nil {
+	if _, err := h.svc.Deactivate(context.Background(), "op"); err != nil {
 		t.Fatal(err)
 	}
 	if fence, err := h.svc.Withdraw(); err != nil || fence != 2 {

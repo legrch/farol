@@ -13,6 +13,7 @@ import (
 	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -55,6 +56,9 @@ func (r *container) ending() *draincap.Capability {
 				})()
 			},
 		},
+		Local: draincap.Local{Stop: func(ctx context.Context) error {
+			return desktoplifetime.Owned(computers.claude, func(s *claudesvc.Service) error { return s.Stop(ctx, claudesvc.StopCommand{}) })()
+		}},
 		Connection: draincap.Connection{Close: func(ctx context.Context) error {
 			return desktoplifetime.Owned(computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
 		}},

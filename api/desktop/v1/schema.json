@@ -60,6 +60,7 @@
     "computer.member.leave": "read",
     "computer.member.observe": "read",
     "computer.launch.observe": "read",
+    "computer.claude.observe": "read",
     "computer.owner.list": "read",
     "computer.owner.stop": "effect",
     "task.model.resolve": "read",
@@ -4266,6 +4267,26 @@
         "callId": { "type": "id" }
       }
     },
+    "ComputerClaudeObserveRequest": {
+      "type": "object",
+      "fields": {
+        "after": { "type": "decimal" },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "ComputerClaudeState": {
+      "type": "object",
+      "fields": {
+        "generation": { "type": "decimal" },
+        "state": {
+          "type": "text",
+          "values": ["off", "starting", "ready", "stopping", "unavailable"]
+        },
+        "commands": { "type": "boolean" },
+        "commandsUnconfirmed": { "type": "boolean" },
+        "code": { "type": "text", "optional": true }
+      }
+    },
     "ComputerOwnedCommand": {
       "type": "object",
       "fields": {
@@ -4277,7 +4298,12 @@
           "type": "text",
           "values": ["running", "stopping", "requested", "exited", "unknown"]
         },
-        "canStop": { "type": "boolean" }
+        "canStop": { "type": "boolean" },
+        "client": {
+          "type": "string",
+          "values": ["claude-local"],
+          "optional": true
+        }
       }
     },
     "ComputerOwnedCommands": {
@@ -4290,14 +4316,24 @@
     "ComputerOwnedCommandStop": {
       "type": "object",
       "fields": {
-        "commandId": { "type": "id" }
+        "commandId": { "type": "id" },
+        "client": {
+          "type": "string",
+          "values": ["claude-local"],
+          "optional": true
+        }
       }
     },
     "ComputerOwnedCommandStopped": {
       "type": "object",
       "fields": {
         "commandId": { "type": "id" },
-        "ended": { "type": "boolean" }
+        "ended": { "type": "boolean" },
+        "client": {
+          "type": "string",
+          "values": ["claude-local"],
+          "optional": true
+        }
       }
     },
     "ComputerConnectorProcessJob": {

@@ -1,6 +1,7 @@
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { AskCommands } from "../../../ipc/computer/commands";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { Activity } from "./activity";
@@ -302,4 +303,32 @@ it("says that the commands cannot be read, even with no command to show", async 
   expect(host.textContent).toContain(warning);
   await advance(2000);
   expect(host.childElementCount).toBe(0);
+});
+
+it("stops each client's command when the two IDs match", async () => {
+  const client = "claude-local";
+  const commands = [row, { ...row, client }];
+  const ask = vi.fn(async (request: Parameters<AskCommands>[0]) =>
+    request.kind === "list"
+      ? { commands: [...commands], more: false }
+      : { ended: true, ...(request.client && { client: request.client }) },
+  );
+  await act(async () => root.render(<Commands ask={ask} />));
+  expect(host.textContent).toContain("Claude");
+  const stops = host.querySelectorAll("button");
+  expect(stops).toHaveLength(2);
+  expect(stops[0]?.getAttribute("aria-label")).not.toContain("Claude");
+  expect(stops[1]?.getAttribute("aria-label")).toContain("Claude");
+  commands.reverse();
+  await advance(2000);
+  expect(host.querySelectorAll("button")[0]).toBe(stops[1]);
+  for (const stop of stops) await act(async () => stop.click());
+  expect(
+    ask.mock.calls
+      .map(([value]) => value)
+      .filter(({ kind }) => kind === "stop"),
+  ).toEqual([
+    { kind: "stop", commandId: row.commandId },
+    { kind: "stop", commandId: row.commandId, client },
+  ]);
 });

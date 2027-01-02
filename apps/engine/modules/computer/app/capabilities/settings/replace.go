@@ -30,8 +30,7 @@ type Replaced struct {
 // Replace writes the slot: the lease of a new edit, the withdrawal of a moved
 // approval, the conditional write, the publication.
 func (s *Capability) Replace(ctx context.Context, command Replacing) *Replaced {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	defer s.judge()
 	return s.replace(ctx, command)
 }
@@ -44,7 +43,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 	if s.lost() {
 		return publication(document.Unknown)
 	}
-	if !s.readable() {
+	if !s.readable(ctx) {
 		return publication(document.NotWritten)
 	}
 	original := s.current()
@@ -86,6 +85,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		s.pauseClaude(ctx, candidate)
 		var publisher peerport.DocumentPublisher
 		defer func() { s.owe(ctx, publisher, before, candidate) }()
 		if changed && s.authority != nil {

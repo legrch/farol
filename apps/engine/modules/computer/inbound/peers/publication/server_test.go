@@ -26,13 +26,17 @@ type unused struct {
 
 type acknowledging struct {
 	unused
+	written uint64
 }
 
-func (acknowledging) UpdateApproval(context.Context, repoport.ApprovalParams) error { return nil }
+func (a *acknowledging) UpdateApproval(_ context.Context, in repoport.ApprovalParams) error {
+	a.written = in.Revision + 1
+	return nil
+}
 
-func (acknowledging) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (a *acknowledging) Status(context.Context) (repoport.ApprovalStatus, error) {
 	return repoport.ApprovalStatus{
-		Revision:        1,
+		Revision:        a.written,
 		ApprovalPresent: true,
 	}, nil
 }
@@ -55,7 +59,7 @@ func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store:              acknowledging{},
+		Store:              &acknowledging{},
 		Codec:              acknowledging{},
 		Timers:             systemclock.System{},
 		Identity:           identity,
@@ -82,9 +86,8 @@ func publish(t *testing.T, service *publicationcap.Capability) {
 	}
 	prepare := func(context.Context) (*publication.Prepared, error) {
 		return &publication.Prepared{
-			Task:             "carried",
-			Fence:            "3",
-			ExpectedRevision: "0",
+			Task:  "carried",
+			Fence: "3",
 		}, nil
 	}
 	if _, err := service.Publish(ctx, capabilityport.DocumentPublishParams{
@@ -411,10 +414,9 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 	c := New(service)
 	prepare := func(context.Context) (*publication.Prepared, error) {
 		return &publication.Prepared{
-			Approval:         approval,
-			Fence:            "1",
-			ExpectedRevision: "0",
-			Renewable:        true,
+			Approval:  approval,
+			Fence:     "1",
+			Renewable: true,
 		}, nil
 	}
 	if _, err := service.Withdraw(); err != nil {

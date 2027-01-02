@@ -15,9 +15,10 @@ import (
 // anything reads them. Fresh says that the launcher started a fresh session of
 // this core, one that owns nothing of an earlier run.
 func (s *Capability) Initialize(ctx context.Context, fresh bool) Outcome {
-	s.turn.Lock()
-	defer s.turn.Unlock()
-	return s.initialize(ctx, fresh)
+	defer s.enter(context.WithoutCancel(ctx))()
+	out := s.initialize(ctx, fresh)
+	s.claudeReady = true
+	return out
 }
 
 // load reads the document, saving the default where none is and none was lost.

@@ -142,6 +142,7 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     switch (command.kind) {
       case "onboarding.open-help":
       case "support.export":
+      case "claude":
       case "general.update":
       case "setup.progress":
         return configurationSupport().configureAdmittedSupport(command);

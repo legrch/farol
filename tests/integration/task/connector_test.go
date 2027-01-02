@@ -117,9 +117,9 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	shared := container.NewConnectorShared(ctx, s.root.shared(), s.root.root, s.root.typed,
 		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
 		func() computercapabilityport.ShellSelection { return nil },
-		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{})
+		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, p.store.clock, systemclock.System{})
 	var err error
-	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, holding.Restriction(journal), start))
+	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(journal), start))
 	if err != nil {
 		t.Fatal(err)
 	}

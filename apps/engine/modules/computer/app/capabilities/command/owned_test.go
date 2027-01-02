@@ -3,6 +3,7 @@ package command
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -12,6 +13,7 @@ func ownerAttempt(h *harness) *Attempt {
 		Origin:  commandfixture.Scope(),
 		Service: h.owned.S,
 	}.Attempt()
+	p.client = p.execution.Origin.Host.Client
 	p.full, p.handle, p.shown, p.folder, p.startedAt = true, "child", "pwd", "/here", 42
 	return p
 }
@@ -66,6 +68,7 @@ func TestOwnedVisibilityAndState(t *testing.T) {
 				return
 			}
 			want := process.OwnedCommand{
+				Client:      identity.ChatGPT,
 				OperationID: "operation",
 				Text:        "pwd",
 				Folder:      "/here",
@@ -86,4 +89,24 @@ func TestOwnedDistinguishesMissingAndUnreadableLedger(t *testing.T) {
 	}
 	_, err := rootOver(newHarness(t), &rootRecords{}).Owned()
 	commandfixture.Unknown(t, err)
+}
+
+func TestLocalOwnerKeepsRestrictedChildrenAfterWithdrawal(t *testing.T) {
+	h := newHarness(t)
+	p := ownerAttempt(h)
+	p.full = false
+	p.client = identity.ClaudeLocal
+	p.execution.Origin.Host.Client = p.client
+	p.owner = nil
+	h.stage("local", p, true)
+	h.l.State.DrainingClaudeLocal = true
+	view := h.capability()
+	rows, err := view.Owned()
+	if err != nil || len(rows) != 1 || rows[0].Client != identity.ClaudeLocal || !rows[0].CanStop {
+		t.Fatal(rows, err)
+	}
+	p.execution.Origin.Host.Client = identity.ChatGPT
+	if rows, err = view.Owned(); err != nil || len(rows) != 0 {
+		t.Fatal("untrusted origin", rows, err)
+	}
 }

@@ -111,6 +111,7 @@ function table(): ReadonlyArray<Registered> {
     }),
     startupConnectionChecking: () => false,
     connectionAdmissionInProgress: () => false,
+    copyClaudeSetup: () => false,
     desktopGoCore: () => null,
     bootstrap: unused,
     engine: { state: unused, restarts: unused, retry: unused },
@@ -172,6 +173,7 @@ describe("privileged IPC registration contract", () => {
       channels.chatHistory,
       channels.retiredReplies,
       channels.agents,
+      channels.copyClaudeSetup,
       channels.commands,
       channels.task,
       channels.navigationShortcuts,
@@ -182,7 +184,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(13).fill("handle"),
+      ...Array<Kind>(14).fill("handle"),
       "on",
     ]);
 

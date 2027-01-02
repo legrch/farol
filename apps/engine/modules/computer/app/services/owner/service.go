@@ -1,4 +1,4 @@
-// Package owner serves the desktop owner's Full commands.
+// Package owner serves the desktop owner's commands.
 package owner
 
 import (
@@ -15,7 +15,7 @@ type Deps struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service lists and stops the Full commands for the owner. It asks for no
+// Service lists and stops the commands for the owner. It asks for no
 // connector, grant or setting.
 type Service struct {
 	d Deps

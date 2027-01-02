@@ -25,6 +25,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -62,6 +63,7 @@ type Connector struct {
 	*rootcap.Capability[map[string]envelope.Method]
 	connectorPublications
 	connectorOwners
+	Journal  computercapabilityport.ConnectorJournal
 	Service  *sessioncap.Capability[*rootcap.Parts[map[string]envelope.Method]]
 	Lifetime context.Context
 	Cancel   context.CancelFunc
@@ -74,7 +76,6 @@ type Connector struct {
 type ConnectorParts struct {
 	backend desktoplifetime.Lifetime
 	Native  func() clientport.Files
-	Journal computercapabilityport.ConnectorJournal
 	Clock   clock.Clock
 	timers  clientport.Timers
 	// AuditFilter comes from trusted composition. Nil withholds all text.
@@ -105,25 +106,24 @@ func (c *ConnectorParts) Backend() context.Context {
 }
 
 // connectorParts reads the late owners of the ingress when called.
-func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, journal computercapabilityport.ConnectorJournal, now clock.Clock) *ConnectorParts {
+func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, now clock.Clock) *ConnectorParts {
 	return NewConnectorShared(ctx, s.held, s.root, s.typed,
 		func() writecap.Writer { return s.mutations.EditWriter(mutationcap.RootOf(s.root)) },
 		func() commandcap.Writer { return s.mutations.CommandWriter() },
 		func() computercapabilityport.ShellSelection { return s.processes },
 		func(slot taskcapabilityport.HandoffSlot) *handoffsvc.Service {
 			return handoffsvc.New(s.handoff.For(slot))
-		}, buildID, journal, now, systemclock.System{})
+		}, buildID, now, systemclock.System{})
 }
 
 // NewConnectorShared binds the backend's writers late, as the ingress gains them.
 func NewConnectorShared(ctx context.Context, held accessrepo.Root, base *publicationcap.Capability, typed workspacerpc.Typed,
 	edits func() writecap.Writer, commands func() commandcap.Writer, outer func() computercapabilityport.ShellSelection,
 	transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service,
-	buildID string, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers clientport.Timers) *ConnectorParts {
+	buildID string, now clock.Clock, timers clientport.Timers) *ConnectorParts {
 	return &ConnectorParts{
 		backend:      desktoplifetime.NewLifetime(ctx),
 		Native:       held.Native,
-		Journal:      journal,
 		Clock:        now,
 		timers:       timers,
 		AuditFilter:  processclient.NewScalarFilter(),
@@ -143,6 +143,8 @@ func NewConnectorShared(ctx context.Context, held accessrepo.Root, base *publica
 
 type slotDeps struct {
 	client        identity.Client
+	journal       computercapabilityport.ConnectorJournal
+	projection    computercapabilityport.ApprovalProjection
 	policy        func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 	confirmations computercapabilityport.ConnectorConfirmations
 	originalStop  repoport.OriginalStopValidator
@@ -151,10 +153,11 @@ type slotDeps struct {
 }
 
 // SlotDeps binds the trusted client and its optional ports before admission.
-func SlotDeps(id identity.Client, policy func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership),
+func SlotDeps(id identity.Client, journal computercapabilityport.ConnectorJournal, projection computercapabilityport.ApprovalProjection,
+	policy func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership),
 	confirmations computercapabilityport.ConnectorConfirmations, original repoport.OriginalStopValidator, restriction repoport.StopRestriction,
 	dial func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)) slotDeps {
-	return slotDeps{id, policy, confirmations, original, restriction, dial}
+	return slotDeps{id, journal, projection, policy, confirmations, original, restriction, dial}
 }
 
 // NewConnectorSlot gives one client its own admission, session and renewals.
@@ -163,12 +166,15 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 	base := shared.root
 	c := &Connector{
 		ConnectorParts: shared,
+		Journal:        deps.journal,
 		Lifetime:       lifetime,
 		Cancel:         cancel,
 		Dial:           deps.dial,
 		Observe:        processsvc.ObserveOver(processclient.NewObservationWorkspace),
 		connectorPublications: connectorPublications{publicationcap.Session[*rootcap.Parts[map[string]envelope.Method]]{
 			Publications: base,
+			Projection:   deps.projection,
+			Waits:        deps.client == identity.ClaudeLocal,
 			Authority:    base.Approval,
 			Slot:         func(p *rootcap.Parts[map[string]envelope.Method]) *publicationcap.Renewals { return &p.Renewals },
 		}},
@@ -332,6 +338,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		Publication: slot.Publication(),
 		Host:        slot.Host(),
 		Seal:        ceiling,
+		Projection:  c.Projection,
 	}
 	route.BeforeAdmission = publicationcap.For(c.root, renewal).BeforeAdmission
 	methods, err := connectorrpc.SocketMethods{
@@ -355,6 +362,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 	if err != nil {
 		return err
 	}
+	catalogue.Restrict(slot.Host().Client, ceiling.Participant.Grant.Policy, methods)
 	parts.Methods, parts.Built = methods, renewal
 	return nil
 }

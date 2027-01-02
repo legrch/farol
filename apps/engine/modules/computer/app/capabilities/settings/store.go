@@ -119,6 +119,7 @@ func (one *saving) run() error {
 	if err != nil {
 		return err
 	}
+	s.pauseClaude(ctx, one.candidate)
 	if (changed || s.confirms(ctx)) && s.authority != nil {
 		if err := one.withdraw(changed); err != nil {
 			return err

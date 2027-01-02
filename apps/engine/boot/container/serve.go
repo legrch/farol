@@ -184,7 +184,10 @@ func (r *container) start(ctx context.Context, launch computerlaunchcli.Launch[*
 		if err := r.fresh.Reverify(); err != nil {
 			return err
 		}
-		return r.required(launch)
+		if err := r.required(launch); err != nil {
+			return err
+		}
+		return launch.State(r.startLocal)
 	})
 }
 

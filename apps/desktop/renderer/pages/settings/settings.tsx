@@ -4,10 +4,67 @@ import { engineDown } from "../../../ipc/shell/runtime";
 import { useActions } from "../../command/dispatch/owner";
 import { unavailableText } from "../../command/controls/unavailable";
 import type { PageProps, SettingsProps } from "../../command/dispatch/actions";
+import { chooseFolder } from "../../computer/folder/choose";
+import { useFolderPort } from "../../computer/folder/folders";
+import { foldersPage } from "../../computer/folder/model";
 import { AppearancePage } from "./appearance";
+import { ClaudePage, type ClaudeProps } from "./claude";
 import { General } from "./general";
 import { SupportGroup } from "./support";
 import { Shortcuts } from "./shortcuts";
+
+function Claude(props: PageProps) {
+  const { actions, facade, settings, snapshot } = props;
+  const port = useFolderPort(props);
+  const page = foldersPage(snapshot, settings, port.flow, actions);
+  const grant = settings.connectors.claude;
+  const choice: ClaudeProps["choice"] = {
+    enabled: grant?.enabled ?? false,
+    folders: grant?.folders ?? [],
+    commands: grant?.commands ?? "none",
+  };
+  const folders = page.folders.map(({ workspaceId, access, name, root }) => ({
+    workspaceId,
+    access: access.value,
+    name,
+    root,
+  }));
+  // The folder page already evaluates the proof for this build and revision.
+  const workspaceAvailable =
+    choice.folders.length > 0 &&
+    choice.folders.every(({ workspaceId }) =>
+      page.folders.some(
+        (folder) => folder.workspaceId === workspaceId && folder.checked,
+      ),
+    );
+  return (
+    <ClaudePage
+      choice={choice}
+      folders={folders}
+      state={
+        snapshot.runtime === "ready" && !engineDown(snapshot.engine)
+          ? (snapshot.claudeState ?? "unavailable")
+          : "unavailable"
+      }
+      saving={port.flow.busy || !actions.allowed("claude")}
+      canTurnOff={actions.allowed("claude", undefined, true)}
+      environment={snapshot.environment}
+      workspaceAvailable={workspaceAvailable}
+      onChange={(next) => {
+        void actions.run({
+          kind: "claude",
+          revision: settings.revision,
+          choice: { ...next, folders: [...next.folders] },
+        });
+      }}
+      onAddFolder={() => void chooseFolder(port)}
+      onCopySetupCommand={async () => {
+        if ((await facade.copyClaudeSetup?.()) !== true)
+          throw new Error("Copy refused");
+      }}
+    />
+  );
+}
 
 export function Settings({ snapshot, facade }: SettingsProps) {
   const configuration = snapshot.configuration;
@@ -63,6 +120,8 @@ export function Settings({ snapshot, facade }: SettingsProps) {
         <AppearancePage {...props} />
       ) : snapshot.destination.page === "shortcuts" ? (
         <Shortcuts {...props} />
+      ) : snapshot.destination.page === "claude" ? (
+        <Claude {...props} />
       ) : snapshot.destination.page === "general" ? (
         <General {...props} />
       ) : null}

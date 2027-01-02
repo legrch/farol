@@ -16,10 +16,9 @@ import (
 // other is held, here and in the mark, until it is made again or the owner keeps
 // what is saved. The settings are not written and nothing is repeated here.
 func (s *Capability) Withhold(ctx context.Context, changes []settings.Change, unknown bool) {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.WithoutCancel(ctx))()
 	var saved *document.Object
-	if s.readable() {
+	if s.readable(ctx) {
 		saved = s.current()
 	}
 	if unknown || saved == nil && len(changes) > 0 {

@@ -3,11 +3,12 @@ package command
 import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Owned reads this root's Full commands across connector lifetimes.
+// Owned lists both clients' commands in one reading of the ledger.
 func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 	c, err := r.read()
 	if err != nil {
@@ -20,12 +21,17 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 	var commands []process.OwnedCommand
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {
-			if !p.belongs(id, held.Entry(operation)) || p.cleaned() {
+			if p == nil {
 				continue
 			}
-			blocked := ledger.StartBlocked(*held.State(), p.Client())
+			client := p.Client()
+			if !p.belongs(client, id, held.Entry(operation)) || p.cleaned() {
+				continue
+			}
+			blocked := ownerBlocked(*held.State(), client)
 			state := p.ownedState()
 			commands = append(commands, process.OwnedCommand{
+				Client:      client,
 				OperationID: operation,
 				Text:        p.shown,
 				Folder:      p.folder,
@@ -38,12 +44,20 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 	return commands, nil
 }
 
-func (p *Attempt) belongs(id clientport.ConnectorIdentity, entry ledger.Entry) bool {
-	if p == nil || !p.full || p.earlier || p.unstarted || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
+// Withdrawal closes admission. The owner can still join the same stop as the drain.
+func ownerBlocked(state ledger.State, client identity.Client) bool {
+	if client == identity.ClaudeLocal {
+		state.DrainingClaudeLocal = false
+	}
+	return ledger.StartBlocked(state, client)
+}
+
+func (p *Attempt) belongs(client identity.Client, id clientport.ConnectorIdentity, entry ledger.Entry) bool {
+	if p == nil || !client.Valid() || p.Client() != client || (client == identity.ChatGPT && !p.full) || p.earlier || p.unstarted || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
 		return false
 	}
 	origin := p.execution.Origin
-	return origin.OwnerID == id.OwnerID && origin.ComputerID == id.ComputerID && origin.Host.ProfileID == id.ProfileID
+	return origin.Host.Client == client && origin.OwnerID == id.OwnerID && origin.ComputerID == id.ComputerID && origin.Host.ProfileID == id.ProfileID
 }
 
 func (p *Attempt) cleaned() bool {

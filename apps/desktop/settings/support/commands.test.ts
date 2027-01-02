@@ -120,6 +120,9 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
       events.push("snapshot");
       return state.snapshot;
     }),
+    updateClaude: vi.fn(async (_choice: unknown, _revision: number) =>
+      okParsable(),
+    ),
     updateGeneral: vi.fn(async (..._arguments: unknown[]) => {
       events.push("updateGeneral");
       return okParsable();
@@ -273,6 +276,21 @@ describe("onboarding.open-help", () => {
     expect(failureOf(result)).toBe("ONBOARDING_HELP_OPEN_FAILED");
     expect(s.events).toEqual(["failure:ONBOARDING_HELP_OPEN_FAILED"]);
   });
+});
+
+it("asks the settings writer once for the displayed revision and the complete Claude choice", async () => {
+  const s = scene();
+  const choice = {
+    enabled: true,
+    folders: [{ workspaceId: "folder", access: "read" }],
+    commands: "workspace",
+  };
+  const result = await s.run({ kind: "claude", revision: 9, choice });
+  expect(s.configuration.updateClaude).toHaveBeenCalledExactlyOnceWith(
+    choice,
+    9,
+  );
+  expect(result).toEqual({ ok: true, snapshot: readySnapshot });
 });
 
 describe("general.update", () => {

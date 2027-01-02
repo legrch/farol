@@ -5,6 +5,7 @@ export const actionNames: Readonly<Record<string, string>> = {
   "chatgpt.open-sign-in": "Opening sign-in",
   "chatgpt.present-browser": "Opening ChatGPT",
   "chatgpt.verify": "Checking sign-in",
+  claude: "Changing Claude access",
   "computer.add-workspace": "Adding a workspace",
   "computer.guide-folder": "Changing workspace access",
   "computer.keep-settings": "Using the saved settings",

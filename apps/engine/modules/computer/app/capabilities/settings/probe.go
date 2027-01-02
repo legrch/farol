@@ -96,13 +96,12 @@ func (s *Capability) beginProbe() *settings.Codex {
 // remeasure takes a check nobody asked for, and tells the publication in force
 // where that is to carry it. Nothing is saved or withdrawn for it. Until ctx ends it waits for the turn.
 func (s *Capability) remeasure(ctx context.Context, found settings.Checked) {
-	select {
-	case s.turn <- struct{}{}:
-	case <-ctx.Done():
+	leave := s.enter(ctx)
+	if leave == nil {
 		return
 	}
-	defer s.turn.Unlock()
-	if ctx.Err() != nil || !s.readable() {
+	defer leave()
+	if ctx.Err() != nil || !s.readable(ctx) {
 		return
 	}
 	if current := s.current(); current == nil || !s.recheck(current, found) {

@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -140,6 +141,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks := taskReaders()
 	area.writer = settingscap.New(settingscap.Deps{
+		Claude:      settingscap.NewClaude(area.launch.OwnerID, heldStore(r.computer().ingress.held), &atomic.Pointer[settingscap.Choices]{}),
 		Documents:   files,
 		Held:        files.Held(),
 		Timers:      systemclock.System{},
@@ -170,7 +172,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
 		func() { r.task().handoff.Wake() })
 	area.writer.Attach(served)
-	r.computer().confirmations.Capability = area.writer
+	r.computer().slotSettings.Capability = area.writer
 	// The settings' claim set is apart from the root's, which refuses everything once
 	// the root is closed, while the settings are still written then.
 	r.computer().settings, r.computer().settingsClaim = area.writer, invocation.Claims()

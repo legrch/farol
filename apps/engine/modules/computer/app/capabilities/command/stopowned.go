@@ -3,16 +3,17 @@ package command
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // StopOwned uses the original child even if its connector has closed. It reports
 // that the command ended only from a terminal result that was validated. An end
 // that is still being read is waited for, and no signal is sent meanwhile.
-func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, error) {
+func (r *Capability) StopOwned(ctx context.Context, params capabilityport.StopOwnedParams) (bool, error) {
+	client, operation := params.Client, params.OperationID
 	c, err := r.read()
 	if err != nil {
 		return false, uncertain()
@@ -36,7 +37,7 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 			}
 			record := held.Attempt(operation)
 			switch {
-			case record == nil || !record.Value.belongs(id, held.Entry(operation)) || ledger.StartBlocked(*held.State(), record.Value.Client()) || record.Value.cleaned():
+			case record == nil || !record.Value.belongs(client, id, held.Entry(operation)) || ownerBlocked(*held.State(), client) || record.Value.cleaned():
 				err = refuse("PROCESS_UNAVAILABLE")
 			case record.Value.cancelling:
 				wait = record.Value.cancelDone

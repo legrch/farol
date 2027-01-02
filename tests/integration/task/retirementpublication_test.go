@@ -23,7 +23,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 		t.Fatal("negative pump withdrawal refused", err)
 	}
 	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: "2",
 		Approval:         p.grant,
 		Facts:            p.sourceFacts(t, &p.metadata),
@@ -63,7 +63,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	published := make(chan error, 1)
 	go func() {
 		_, err := p.ingress.Publish(context.Background(), "original-publication", publishing{
-			withdrawn:        *d,
+			Fence:            d,
 			SettingsRevision: "1",
 			Approval:         p.grant,
 		})
@@ -94,7 +94,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 		t.Fatal(err)
 	}
 	if _, err := p.ingress.Publish(context.Background(), "late-publication", publishing{
-		withdrawn:        *latest,
+		Fence:            latest,
 		SettingsRevision: "2",
 		Approval:         p.grant,
 	}); err == nil || p.store.updates != 1 {
@@ -141,7 +141,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	}
 	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
 	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{
-		withdrawn:        *d,
+		Fence:            d,
 		SettingsRevision: "9",
 		Approval:         p.grant,
 	}); err == nil {

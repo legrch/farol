@@ -321,7 +321,7 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		if len(drained) != 0 || child.calls != 1 {
 			t.Fatal("drain crossed pending input")
 		}
-		if _, err := c.StopOwned(t.Context(), "operation"); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || child.calls != 1 {
+		if _, err := c.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || child.calls != 1 {
 			t.Fatal("owner stopped during retirement", err)
 		}
 		if _, err := c.Write(cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
@@ -346,5 +346,32 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		if err := <-drained; err != nil || p.sequence != 1 {
 			t.Fatal("drain lost the original input", err)
 		}
+	})
+}
+
+func TestDrainDuringWithdrawalWaitsForTheSameStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, p, child := withdrawingChild(t)
+		release := make(chan struct{})
+		child.before = func() { <-release }
+		local := rootOver(h, &rootRecords{view: h.l})
+		global := h.capability()
+		done := make(chan error, 2)
+		go func() { done <- local.Withdraw(t.Context(), identity.ClaudeLocal) }()
+		synctest.Wait()
+		go func() { done <- global.DrainProcesses(t.Context()) }()
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+		if child.calls != 1 || len(done) != 0 || !h.l.State.Draining {
+			t.Fatal("retirement repeated the request or skipped collection")
+		}
+		settleChild(h, p)
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		}
+		commandfixture.Unknown(t, global.Admit(identity.ClaudeLocal))
 	})
 }

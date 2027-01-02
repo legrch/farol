@@ -102,7 +102,10 @@ func (s State) Publish(store *accessrepo.Held, record publication.Known) (identi
 		return identity.Publication{}, err
 	}
 	saved := *store
-	*store = &acknowledging{Held: saved}
+	*store = &acknowledging{
+		Held:     saved,
+		revision: written - 1,
+	}
 	defer func() { *store = saved }()
 	return s.root.Publish(context.Background(), capabilityport.DocumentPublishParams{
 		Operation: record.Publication.PublishOperationID,
@@ -111,7 +114,6 @@ func (s State) Publish(store *accessrepo.Held, record publication.Known) (identi
 				Approval:         record.Approval,
 				Task:             record.Task,
 				Fence:            strconv.FormatUint(fence, 10),
-				ExpectedRevision: strconv.FormatUint(written-1, 10),
 				SettingsRevision: record.Publication.SettingsRevision,
 				Renewable:        record.Renewable,
 			}, nil

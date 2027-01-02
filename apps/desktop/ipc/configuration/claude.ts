@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { IdentifierSchema } from "./scalar.ts";
 
+export const ClaudeStateSchema = z.enum([
+  "off",
+  "starting",
+  "ready",
+  "stopping",
+  "unavailable",
+  "commands-unconfirmed",
+]);
+
+export type ClaudeState = z.infer<typeof ClaudeStateSchema>;
+
 const ClaudeFolderSchema = z.strictObject({
   workspaceId: IdentifierSchema,
   access: z.enum(["read", "write"]),

@@ -13,13 +13,12 @@ type Behind struct {
 // Settled waits for the turn until the caller's time ends and, after a write
 // that was never read back, reads the file.
 func (s *Capability) Settled(ctx context.Context) *Behind {
-	select {
-	case s.turn <- struct{}{}:
-	case <-ctx.Done():
+	leave := s.enter(ctx)
+	if leave == nil {
 		return &Behind{}
 	}
-	defer s.turn.Unlock()
-	read := s.readable()
+	defer leave()
+	read := s.readable(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return &Behind{

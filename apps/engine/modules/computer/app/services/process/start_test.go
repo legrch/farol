@@ -433,3 +433,46 @@ func TestProjectWithoutAFilterIsUnavailable(t *testing.T) {
 		t.Fatal("projection without a filter", out)
 	}
 }
+
+func TestRestrictedCommandDisplay(t *testing.T) {
+	for _, client := range []identity.Client{identity.ClaudeLocal, identity.ChatGPT} {
+		t.Run(string(client), func(t *testing.T) {
+			h := newConnectorHarness(t)
+			f := h.owned
+			h.slot.Served.Client = client
+			h.slot.Connection = h.slot.Served.ConnectionID()
+			h.slot.Lease = f.Lease
+			h.journal = &commandfixture.Publisher{
+				Journal: commandfixture.Journal{Reservation: f.R},
+				Digest:  strings.Repeat("c", 64),
+				L:       &h.l.Held,
+			}
+			f.Child.Mutate = func(_ int, o *process.Observation) {
+				o.Supervisor, o.GroupCleanup = process.SupervisorExited, process.CleanupUnverified
+			}
+			spy := &spied{Commands: h.commands}
+			h.d.Commands = spy
+			h.d.Filter = func(string) (string, error) { return "filtered", nil }
+			cmd := named(h, "operation")
+			cmd.Input.Command = "pwd"
+			shell := For(New(h.d), h.slot, selection(f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil)).ForStart(confirmed)
+			if _, err := shell.Start(t.Context(), cmd); err != nil {
+				t.Fatal(err)
+			}
+			<-h.l.Records["operation"].Attempt.CollectionDone()
+			rows, err := h.commands.Owned()
+			if err != nil || spy.begun.Excerpt.Line() != "filtered" {
+				t.Fatal(err, spy.begun.Excerpt)
+			}
+			if client == identity.ChatGPT {
+				if len(rows) != 0 || spy.begun.Shown != "" {
+					t.Fatal("restricted ChatGPT command appeared", rows)
+				}
+				return
+			}
+			if len(rows) != 1 || rows[0].Client != client || rows[0].Text != "filtered" || rows[0].Folder != f.Launch.Seal().Cwd {
+				t.Fatal(rows)
+			}
+		})
+	}
+}

@@ -153,7 +153,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			Inspect: func(snapshot authority.Snapshot) error {
 				if snapshot.Participant == nil || snapshot.Approval == nil ||
 					!authority.SameParticipantCeiling(*snapshot.Participant, scope.Seal.Participant) ||
-					!authority.SameApprovalPolicy(*snapshot.Approval, scope.Seal.Approval) {
+					!scope.matchesApproval(snapshot.Approval) {
 					return s.unavailable()
 				}
 				return s.withRenewalCurrent(ctx, scope, func() error { return nil })
@@ -182,6 +182,10 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		Publish: func(publish func() error) error {
 			return s.withRenewalCurrent(ctx, scope, func() error {
 				if s.known != record || !record.Renewable {
+					return s.unavailable()
+				}
+				// The folder choices can change without advancing the Store revision.
+				if scope != nil && scope.Projection != nil && !scope.matchesApproval(&plan.Approval) {
 					return s.unavailable()
 				}
 				if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {

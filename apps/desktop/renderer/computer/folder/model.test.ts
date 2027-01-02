@@ -6,7 +6,7 @@ import {
 } from "../../../../../tests/fixtures/guided-onboarding";
 import type { ProductSettings } from "../../../ipc/configuration/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { folderDisplayName, foldersPage } from "./model";
+import { folderDisplayName, folderLabels, foldersPage } from "./model";
 
 const folderSet = {
   identified: 1,
@@ -330,4 +330,22 @@ it("displays actual folders rather than internal test labels", () => {
     label: "Internal test fixture",
   };
   expect(folderDisplayName(folder)).toBe("another-project");
+});
+
+it.each([
+  { roots: ["/Users/Sam/Notes"], labels: ["Notes"] },
+  {
+    roots: ["/Users/Sam/Notes", "/Volumes/Backup/Notes", "/Books"],
+    labels: ["Notes — /Users/Sam", "Notes — /Volumes/Backup", "Books"],
+  },
+  {
+    roots: ["/Notes", "/a/Notes", "/b/Notes/"],
+    labels: ["Notes — /", "Notes — /a", "Notes — /b"],
+  },
+])("labels folders in $roots", ({ roots, labels }) => {
+  const folders = roots.map((root) => ({
+    root,
+    name: root.split("/").filter(Boolean).at(-1)!,
+  }));
+  expect(folderLabels(folders)).toEqual(labels);
 });

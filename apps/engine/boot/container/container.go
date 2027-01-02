@@ -66,8 +66,9 @@ func (r *container) required(launch computerlaunchcli.Launch[*tasklaunchcli.Read
 			Present: r.computer().chatGPT != nil,
 		},
 		assembly.Part{
-			Name:    "a local connector",
-			Present: r.computer().local != nil,
+			Name:     "a local connector",
+			Present:  r.computer().local != nil,
+			Optional: !needs.State,
 		},
 		assembly.Part{
 			Name:    "a ChatGPT tab registry",

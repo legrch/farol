@@ -17,6 +17,7 @@ import (
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -123,7 +124,7 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 	t.Helper()
 	ctx := context.Background()
 	p.operation++
-	fence, revision, err := p.Deactivate(ctx, fmt.Sprintf("withdraw-%d", p.operation))
+	fence, err := p.Deactivate(ctx, fmt.Sprintf("withdraw-%d", p.operation))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +164,6 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 			return &publication.Prepared{
 				Approval:         approval,
 				Fence:            fmt.Sprint(fence),
-				ExpectedRevision: fmt.Sprint(revision),
 				SettingsRevision: "8",
 				Renewable:        true,
 			}, nil
@@ -346,5 +346,82 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 				t.Error(name, row.at.RelativePath, err)
 			}
 		}
+	}
+}
+
+func TestRepublishAfterClaudeWithdrawal(t *testing.T) {
+	ctx := t.Context()
+	p := publisher(t)
+	p.publish(t, 7, time.Hour)
+	var approval authority.Approval
+	if err := p.WithCurrent(ctx, func(held publication.Current) error {
+		approval = held.Known.Approval
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	member, err := p.access.Admit(ctx, repoport.ParticipantParams{
+		Revision: p.revision(t),
+		Admission: authority.Admission{
+			Identity: authority.Identity{
+				OwnerID:   "owner",
+				SessionID: "claude-local",
+				TaskID:    "claude-task",
+				TaskEpoch: 1,
+			},
+			AuthorityID:        "local",
+			ComputerID:         "computer",
+			ComputerGeneration: 7,
+			Policy: authority.Policy{
+				Workspaces: []authority.Scope{{
+					WorkspaceID: folderA,
+					Root:        approval.Workspaces[0].Root,
+					Mode:        authority.Subtree,
+					Access:      authority.ReadAccess,
+				}},
+				Capabilities: approval.Capabilities,
+				Network:      authority.NoNetwork,
+				Commands:     authority.NoCommands,
+				ExpiresAt:    approval.ExpiresAt.Add(-time.Minute),
+			},
+		},
+		Participant: authority.ParticipantAdmission{
+			ParticipantID:     "local-participant",
+			Role:              authority.Main,
+			MutationOwnership: authority.NoOwnership,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence, err := p.DeactivateAfterAdmission(ctx, "withdraw-local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := publicationcap.Session[int]{
+		Publications: p.Capability,
+		Waits:        true,
+	}
+	if err = local.HoldWithdrawal(ctx, func(ctx context.Context) error {
+		return p.access.RevokeParticipant(ctx, member.ParticipantID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := p.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: "republish",
+		Prepare: func(context.Context) (*publication.Prepared, error) {
+			return &publication.Prepared{
+				Approval:         approval,
+				Fence:            fmt.Sprint(fence),
+				SettingsRevision: "9",
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal("the participant left after withdrawal", err)
+	}
+	got, err := p.Acknowledged(ctx, 7)
+	if err != nil || got != receipt || receipt.StoreRevision != fmt.Sprint(p.revision(t)) {
+		t.Fatal(got, err)
 	}
 }

@@ -421,7 +421,19 @@ try {
   );
   report.checks.push("fresh-current-React-Setup-navigation-no-saved-effects");
   await save();
-  for (const name of ["General", "Appearance", "Shortcuts"])
+  await settingsPage(window, "General");
+  await window
+    .getByRole("navigation", { name: "Settings navigation" })
+    .getByRole("button", { name: "General", exact: true })
+    .focus();
+  await window.keyboard.press("Tab");
+  await window.keyboard.press("Enter");
+  await window.getByRole("switch", { name: "Allow Claude" }).waitFor();
+  await window.getByRole("button", { name: "Copy setup command" }).click();
+  await window
+    .getByText("Couldn’t copy the setup command.", { exact: true })
+    .waitFor();
+  for (const name of ["Appearance", "Shortcuts"])
     await settingsPage(window, name);
   assert.deepEqual(
     await window
@@ -429,7 +441,7 @@ try {
         'nav[aria-label="Settings navigation"] button:not(.rail-footer button)',
       )
       .allTextContents(),
-    ["Back to Farol", "General", "Appearance", "Keyboard shortcuts"],
+    ["Back to Farol", "General", "Claude", "Appearance", "Keyboard shortcuts"],
     "SETTINGS_NAVIGATION_CURRENT_CATEGORIES",
   );
   assert.equal(

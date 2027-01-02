@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, nativeImage, shell } from "electron";
+import { app, clipboard, dialog, ipcMain, nativeImage, shell } from "electron";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
@@ -23,6 +23,7 @@ import { desktopCodexChildHomes } from "../host/settings";
 import { createModelHost } from "../host/runtime/model";
 import { readRetiredRepliesView } from "../chat/history/retired";
 import { createRuntimeStatus, type EnginePort } from "../host/runtime/status";
+import { copyClaudeSetup } from "../host/claude";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
 import type { AuthorityStep } from "./authority";
@@ -218,6 +219,8 @@ export function composeStatus(
   function installIpc(): void {
     createIpc({
       ipcMain,
+      copyClaudeSetup: () =>
+        copyClaudeSetup(buildEnvironment, directory, clipboard),
       window: cells.view.window.get,
       desktopAdmission: done.desktopAdmission,
       configuration: cells.desk.configuration.get,

@@ -41,6 +41,13 @@ func stopFixture(t *testing.T) (*harness, *Attempt, *stopChild) {
 	return h, p, child
 }
 
+func stopParams(client identity.Client, id string) capabilityport.StopOwnedParams {
+	return capabilityport.StopOwnedParams{
+		Client:      client,
+		OperationID: id,
+	}
+}
+
 func TestStopOwnedWaitsForOneSignal(t *testing.T) {
 	for _, first := range []string{"owner", "connector", "drain"} {
 		t.Run(first, func(t *testing.T) {
@@ -52,11 +59,11 @@ func TestStopOwnedWaitsForOneSignal(t *testing.T) {
 				go func() {
 					switch first {
 					case "owner":
-						if _, err := service.StopOwned(t.Context(), "operation"); err != nil {
+						if _, err := service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); err != nil {
 							t.Error(err)
 						}
 					case "connector":
-						claim, err := service.Control(capabilityport.ControlParams{
+						claim, err := h.capability().Control(capabilityport.ControlParams{
 							Operation: "operation",
 							Handle:    child.Handle(),
 							Slot:      h.slot,
@@ -78,7 +85,7 @@ func TestStopOwnedWaitsForOneSignal(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					if ended, err := service.StopOwned(t.Context(), "operation"); err != nil || ended {
+					if ended, err := service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); err != nil || ended {
 						t.Error(ended, err)
 					}
 				}()
@@ -91,7 +98,7 @@ func TestStopOwnedWaitsForOneSignal(t *testing.T) {
 				close(release)
 				synctest.Wait()
 				<-done
-				if ended, err := service.StopOwned(t.Context(), "operation"); ended || err != nil || child.calls != 1 || !p.stopRequested || !h.l.Records["operation"].Settled {
+				if ended, err := service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); ended || err != nil || child.calls != 1 || !p.stopRequested || !h.l.Records["operation"].Settled {
 					t.Fatal("repeated stop", ended, err, child.calls)
 				}
 			})
@@ -116,19 +123,19 @@ func TestStopOwnedKeepsUnknownAndReleasesARefusal(t *testing.T) {
 				child.failure = refuse("PROCESS_HANDLE_MISMATCH")
 			}
 			service := h.capability()
-			_, err := service.StopOwned(ctx, "operation")
+			_, err := service.StopOwned(ctx, stopParams(identity.ChatGPT, "operation"))
 			if mode == "refused" {
 				if commandfixture.FailureOf(t, err).Code != "PROCESS_HANDLE_MISMATCH" || p.stopRequested || p.cancelUnknown {
 					t.Fatal(err)
 				}
 				child.failure = nil
-				if _, err = service.StopOwned(t.Context(), "operation"); err != nil || child.calls != 2 {
+				if _, err = service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); err != nil || child.calls != 2 {
 					t.Fatal("refusal consumed a stop", err)
 				}
 				return
 			}
 			commandfixture.Unknown(t, err)
-			_, err = service.StopOwned(t.Context(), "operation")
+			_, err = service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation"))
 			commandfixture.Unknown(t, err)
 			if child.calls != 1 || !p.cancelUnknown || h.l.Records["operation"].Settled {
 				t.Fatal("unknown was retried or settled")
@@ -141,7 +148,7 @@ func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
 	h, p, child := stopFixture(t)
 	service := h.capability()
 	p.execution.Result = &process.Completion{}
-	if ended, err := service.StopOwned(t.Context(), "operation"); !ended || err != nil {
+	if ended, err := service.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); !ended || err != nil {
 		t.Fatal(ended, err)
 	}
 	p.execution.Result = nil
@@ -151,7 +158,7 @@ func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	for _, id := range []string{"operation", "absent"} {
-		_, err := service.StopOwned(t.Context(), id)
+		_, err := service.StopOwned(t.Context(), stopParams(identity.ChatGPT, id))
 		if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || child.calls != 0 {
 			t.Fatal(id, err)
 		}
@@ -165,6 +172,13 @@ func TestStopOwnedWaitsForTheEndBeingRead(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h, p, child := stopFixture(t)
+				client := identity.ChatGPT
+				if mode == "released" || mode == "validated" {
+					client = identity.ClaudeLocal
+					p.full = false
+					p.client = client
+					p.execution.Origin.Host.Client = client
+				}
 				service := h.capability()
 				p.capturing, p.collectionDone = true, make(chan struct{})
 				ctx, cancel := context.WithCancel(t.Context())
@@ -174,7 +188,7 @@ func TestStopOwnedWaitsForTheEndBeingRead(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					ended, err = service.StopOwned(ctx, "operation")
+					ended, err = service.StopOwned(ctx, stopParams(client, "operation"))
 				}()
 				synctest.Wait()
 				select {
@@ -221,7 +235,7 @@ func TestStopOwnedLeavesAnAlreadyTerminalAnswerToTheCollector(t *testing.T) {
 	h, _, child := stopFixture(t)
 	child.answer = process.CancelStatusAlreadyTerminal
 	for range 2 {
-		if ended, err := h.capability().StopOwned(t.Context(), "operation"); ended || err != nil {
+		if ended, err := h.capability().StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); ended || err != nil {
 			t.Fatal(ended, err)
 		}
 	}
@@ -237,10 +251,18 @@ func TestOwnerListsAndStopsBothClients(t *testing.T) {
 		p.execution.Origin.Host.Client = owner
 		p.execution.Origin.ConnectionID = p.execution.Origin.Host.ConnectionID()
 		c := h.capability()
-		if rows, err := c.Owned(); err != nil || len(rows) != 1 || !rows[0].CanStop {
+		other := identity.ClaudeLocal
+		if owner == identity.ClaudeLocal {
+			other = identity.ChatGPT
+			p.full = false
+		}
+		if _, err := c.StopOwned(t.Context(), stopParams(other, "operation")); err == nil || child.calls != 0 {
+			t.Fatal("crossed stop", owner, err)
+		}
+		if rows, err := c.Owned(); err != nil || len(rows) != 1 || rows[0].Client != owner || !rows[0].CanStop {
 			t.Fatal("owner lost command", owner, rows, err)
 		}
-		if _, err := c.StopOwned(t.Context(), "operation"); err != nil || child.calls != 1 {
+		if _, err := c.StopOwned(t.Context(), stopParams(owner, "operation")); err != nil || child.calls != 1 {
 			t.Fatal("owner could not stop command", owner, err)
 		}
 	}
@@ -263,10 +285,43 @@ func TestRecoveryBlocksOnlyItsOwnCommands(t *testing.T) {
 			t.Error("wrong stop permission", row)
 		}
 	}
-	if _, err := c.StopOwned(t.Context(), "other"); err == nil {
+	if _, err := c.StopOwned(t.Context(), stopParams(identity.ClaudeLocal, "other")); err == nil {
 		t.Fatal("stopped the reserved command")
 	}
-	if _, err := c.StopOwned(t.Context(), "operation"); err != nil || child.calls != 1 || !p.stopRequested {
+	if _, err := c.StopOwned(t.Context(), stopParams(identity.ChatGPT, "operation")); err != nil || child.calls != 1 || !p.stopRequested {
 		t.Fatal("foreign reservation blocked the original child", err)
 	}
+}
+
+func TestLocalOwnerJoinsWithdrawalAndKeepsUnknown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, p, child := stopFixture(t)
+		p.client = identity.ClaudeLocal
+		p.execution.Origin.Host.Client = p.client
+		p.full = false
+		p.owner = nil
+		h.l.State.DrainingClaudeLocal = true
+		child.answer = process.CancelStatusUnknown
+		release := make(chan struct{})
+		child.before = func() { <-release }
+		go h.c.stopForDrain(t.Context(), p)
+		synctest.Wait()
+		local := h.capability()
+		done := make(chan error, 1)
+		go func() {
+			_, err := local.StopOwned(t.Context(), stopParams(identity.ClaudeLocal, "operation"))
+			done <- err
+		}()
+		synctest.Wait()
+		if len(done) != 0 || child.calls != 1 {
+			t.Fatal("press bypassed the withdrawal claim")
+		}
+		close(release)
+		commandfixture.Unknown(t, <-done)
+		_, err := local.StopOwned(t.Context(), stopParams(identity.ClaudeLocal, "operation"))
+		commandfixture.Unknown(t, err)
+		if child.calls != 1 {
+			t.Fatal("lost answer led to another signal")
+		}
+	})
 }

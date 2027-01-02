@@ -1,12 +1,15 @@
 package settings
 
-import peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+import (
+	"context"
+
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+)
 
 // Attach binds the serving authority, once, before any change is admitted. It is
 // false where there is one already, or none to bind.
 func (s *Capability) Attach(authority peerport.DocumentAuthority) bool {
-	s.turn.Lock()
-	defer s.turn.Unlock()
+	defer s.enter(context.Background())()
 	if s.authority != nil || authority == nil {
 		return false
 	}

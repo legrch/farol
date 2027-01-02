@@ -76,9 +76,7 @@ func (s *started) Run(ctx context.Context, run capabilityport.RunParams) (string
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, run.Workspace
 		attempt.inputOpen = attempt.full && run.KeepOpen
-		if attempt.full {
-			attempt.folder = run.Folder
-		}
+		attempt.folder = run.Folder
 		attempt.startedAt = c.d.Clock.Now().UnixMilli()
 		// Retirement or recovery may have begun during preparation.
 		blocked = ledger.StartBlocked(*held.State(), attempt.Client())

@@ -7,6 +7,7 @@
 - [Context](context.md)
 - [Workspace discovery](discovery.md)
 - [Execution leases](leases.md)
+- [Local Claude](claude.md)
 - [Folder commands](folder.md)
 - [Operations log](../../operations-log.md)
 - [Migration map](migration.md)

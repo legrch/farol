@@ -16,5 +16,5 @@ func TestSessionRunsTheRetirementSequence(t *testing.T) {
 	if err := o.capability().Session(context.Background()); err == nil || err.Error() != "publication.freeze" {
 		t.Fatal(err)
 	}
-	o.requireRan(t, retirementOrder[:6]...)
+	o.requireRan(t, retirementOrder[:7]...)
 }

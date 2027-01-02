@@ -51,6 +51,7 @@ func (c *Capability) closeOwnWork() error {
 	}
 	if err := errors.Join(
 		d.Guide.Seal.run(ctx),
+		d.Local.Stop.run(ctx),
 		d.Connection.Close.run(ctx),
 		d.Guide.Close.run(ctx),
 	); err != nil {

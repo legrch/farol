@@ -23,6 +23,7 @@ import (
 type closedSlot[A any] struct {
 	binding      identity.Binding
 	publication  identity.Publication
+	approval     authority.Approval
 	ownerID      string
 	computerID   string
 	ledger       repoport.ConnectorLedger
@@ -105,16 +106,19 @@ func (s *Capability[A]) recheckRecovery(ctx context.Context, origin clientport.C
 // refreshes it or freezes retirement: normal Open's own renewal and authority
 // guards still own Settings revocation and publication. The approval is
 // judged under its hold, which is released before any ledger is taken.
+// Admission keeps the closed slot and its private launch approval together
+// through Close, reservation and every subsequent check.
 func (s *Capability[A]) recoveryAuthority(ctx context.Context, origin clientport.ConnectorRecoveryOrigin) bool {
 	id := s.home.Identity()
-	if s.lifetime.Err() != nil || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
+	if s.closed == nil || s.lifetime.Err() != nil || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
 		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration || origin.Binding.BuildID != id.BuildID {
 		return false
 	}
 	return s.settings.WithApproval(ctx, capabilityport.WithApprovalParams{
 		Publication: origin.Publication,
 		Inspect: func(approval *authority.Approval) error {
-			if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
+			if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) ||
+				!authority.SameApprovalPolicy(s.closed.approval, *approval) {
 				return s.unavailable()
 			}
 			return nil
