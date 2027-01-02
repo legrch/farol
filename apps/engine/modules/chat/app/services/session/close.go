@@ -8,22 +8,20 @@ type CloseCommand struct {
 	Malformed bool
 }
 
-type CloseResult struct{}
-
 // Close drains the session once. The claim is verified before the first step
 // and again after the last, so a claim lost meanwhile is never reported drained.
-func (s *Service) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+func (s *Service) Close(ctx context.Context, cmd CloseCommand) error {
 	d := s.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	if s.attempted || cmd.Malformed {
-		return nil, Refused
+		return Refused
 	}
 	s.attempted = true
 	if d.Claim.Verify() != nil || d.Drain(ctx) != nil || d.Claim.Verify() != nil {
-		return nil, Unconfirmed
+		return Unconfirmed
 	}
-	return &CloseResult{}, nil
+	return nil
 }
 
 type Code string

@@ -9,7 +9,9 @@ import (
 
 // Route is the saved route while it covers the stored binding. Else its Codex is
 // found, and each read of the route grants the work anew.
-func (c *Capability) Route(ctx context.Context, saved capabilityport.HandoffGrants, binding task.Binding, begin bool) (capabilityport.HandoffGrants, error) {
+func (c *Capability) Route(ctx context.Context, input capabilityport.RouteParams) (capabilityport.HandoffGrants, error) {
+	saved, binding, begin := input.Saved, input.Binding, input.Begin
+
 	if c.covering(ctx, saved, binding) != nil {
 		return saved, nil
 	}
@@ -32,7 +34,10 @@ func (c *Capability) covering(ctx context.Context, saved capabilityport.HandoffG
 
 // found is the route over the Codex that works on the binding.
 func (c *Capability) found(ctx context.Context, binding task.Binding, begin bool) (capabilityport.HandoffGrants, error) {
-	candidate, err := c.d.Work.Stored(ctx, binding, begin)
+	candidate, err := c.d.Work.Stored(ctx, capabilityport.StoredParams{
+		Binding: binding,
+		Begin:   begin,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -11,5 +11,10 @@ import (
 // policy, or the runtime's default where none is saved. It refuses with
 // task.ErrAgentModel.
 type AgentModel interface {
-	Effective(ctx context.Context, config []byte, models []codex.RuntimeModel) (source.Selection, error)
+	Effective(context.Context, EffectiveParams) (source.Selection, error)
+}
+
+type EffectiveParams struct {
+	Config []byte
+	Models []codex.RuntimeModel
 }

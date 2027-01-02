@@ -47,7 +47,7 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if s := e.status(id); s.Row.Lifecycle != task.Completed {
 			t.Fatal(s)
 		}
-		snapshot, err := e.Store.Read(context.Background(), id)
+		snapshot, err := e.Store.FindTask(context.Background(), id)
 		if err != nil || snapshot.Task.Admission().State != task.AdmissionRevoked || snapshot.Task.Result() != "done" {
 			t.Fatal("a late completion gave control back", snapshot, err)
 		}
@@ -165,7 +165,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 			return nil
 		}
 		_, err := e.sending(caller).Stop(context.Background(), command)
-		op, lookup := e.Store.Lookup(context.Background(), "stop")
+		op, lookup := e.Store.FindOperation(context.Background(), "stop")
 		if lookup != nil {
 			t.Fatal(lookup)
 		}
@@ -178,7 +178,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 		e.Codex.Unread = false
 		e.Codex.End("op", task.Completed, "done")
 		e.status(id)
-		if op, err := e.Store.Lookup(context.Background(), "steer"); err != nil || op.Receipt.State != task.Known {
+		if op, err := e.Store.FindOperation(context.Background(), "steer"); err != nil || op.Receipt.State != task.Known {
 			t.Fatal(at, "the message was given up", op, err)
 		}
 	}

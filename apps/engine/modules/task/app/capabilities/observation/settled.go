@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -13,7 +14,10 @@ import (
 // settle stores progress and the verdict under the lifetime's turnstile.
 // A read can reconnect. A failed journal write must never be repeated.
 func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGrant, before *repoport.Snapshot) (*repoport.Snapshot, bool, error) {
-	op, err := c.Operation(ctx, grant, before.Pending)
+	op, err := c.Operation(ctx, capabilityport.OperationParams{
+		Grant:       grant,
+		OperationID: before.Pending,
+	})
 	if err != nil {
 		return nil, false, err
 	}
@@ -21,7 +25,10 @@ func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGr
 		if err := c.Reject(ctx, *before); err != nil {
 			return nil, false, err
 		}
-		now, err := c.Find(ctx, grant, before.Task.ID())
+		now, err := c.Find(ctx, capabilityport.FindParams{
+			Grant:  grant,
+			TaskID: before.Task.ID(),
+		})
 		return now, false, err
 	}
 	var storeErr error
@@ -65,7 +72,10 @@ func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGr
 	if err != nil {
 		return nil, false, err
 	}
-	now, err := c.Find(ctx, grant, before.Task.ID())
+	now, err := c.Find(ctx, capabilityport.FindParams{
+		Grant:  grant,
+		TaskID: before.Task.ID(),
+	})
 	return now, running, err
 }
 
@@ -86,7 +96,10 @@ func learn(ctx context.Context, turn capabilityport.HandoffTurn, binding task.Bi
 		}
 		// The text of the turn is not wanted, and a turn too large to tell it
 		// must still be searched.
-		lifecycle, err := turn.Lifecycle(ctx, binding, i.Expected)
+		lifecycle, err := turn.Lifecycle(ctx, clientport.LifecycleParams{
+			Binding: binding,
+			Turn:    i.Expected,
+		})
 		if err == nil && lifecycle != task.Running && !lifecycle.Terminal() {
 			err = domain.ErrIdentity
 		}
@@ -96,8 +109,12 @@ func learn(ctx context.Context, turn capabilityport.HandoffTurn, binding task.Bi
 		// Read after the look, an ended turn holds all it will ever hold.
 		var unread error
 		if i.Action == task.Message {
-			found, err := turn.Steered(ctx, binding, i.Expected, i.OperationID)
-			if found && err == nil {
+			message, err := turn.FindSteering(ctx, clientport.FindSteeringParams{
+				Binding:   binding,
+				Turn:      i.Expected,
+				MessageID: i.OperationID,
+			})
+			if message != nil && err == nil {
 				return taken, false, nil
 			}
 			if err != nil && !errors.Is(err, domain.ErrUnsupported) {
@@ -123,11 +140,15 @@ func learn(ctx context.Context, turn capabilityport.HandoffTurn, binding task.Bi
 			at = i.Expected
 		}
 		// An operation is sent once, so its ID names one message for good.
-		started, found, err := turn.NewTurn(ctx, binding, at, i.OperationID)
-		if err != nil || !found {
+		started, err := turn.FindNewTurn(ctx, clientport.FindNewTurnParams{
+			Binding:   binding,
+			Known:     at,
+			MessageID: i.OperationID,
+		})
+		if err != nil || started == nil {
 			return unknown, false, err
 		}
-		at.TurnID = started
+		at.TurnID = *started
 		if !at.Complete(task.Codex) {
 			return unknown, false, domain.ErrIdentity
 		}

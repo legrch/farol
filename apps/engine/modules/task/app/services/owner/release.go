@@ -3,6 +3,8 @@ package owner
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -28,7 +30,10 @@ func (s *Service) Release(ctx context.Context, cmd ReleaseCommand) (*ReleaseResu
 	if !task.ID(target.OperationID) || !task.ID(target.TaskID) || target.Revision == 0 || target.Binding == "" {
 		return nil, domain.ErrInvalid
 	}
-	done, err := parts.Lifetime.Claim(target.OperationID, owner)
+	done, err := parts.Lifetime.Claim(capabilityport.ClaimParams{
+		OperationID: target.OperationID,
+		Caller:      owner,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +42,11 @@ func (s *Service) Release(ctx context.Context, cmd ReleaseCommand) (*ReleaseResu
 	if at <= 0 {
 		return nil, domain.ErrUnavailable
 	}
-	recorded, err := parts.Journal.Release(ctx, parts.Origin.OwnerID, target, uint64(at))
+	recorded, err := parts.Journal.Release(ctx, repoport.ReleaseParams{
+		Owner:  parts.Origin.OwnerID,
+		Target: target,
+		At:     uint64(at),
+	})
 	if err != nil {
 		return nil, err
 	}

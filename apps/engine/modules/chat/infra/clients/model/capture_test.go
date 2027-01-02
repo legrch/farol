@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -153,7 +154,11 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	err := f.grant.WithCurrent(context.Background(), f.source.Approval.Scope, f.source.Approval.ApprovalID, f.source.Observation,
+	err := f.grant.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       f.source.Approval.Scope,
+		ApprovalID:  f.source.Approval.ApprovalID,
+		Observation: f.source.Observation,
+	},
 		func(account.Approval) error { called = true; return nil })
 	if err != domain.ErrApprovalStale || called {
 		t.Fatal("detached models pin replaced original revoked account authority")
@@ -198,7 +203,12 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 	}
 	for _, efforts := range [][]selection.BrowserEffort{nil, {}} {
 		profile.Efforts = efforts
-		capture, err := selectioncap.New().Resolve(policy, selection.ModelRequest{}, []selection.BrowserProfile{profile}, strings.Repeat("a", 64))
+		capture, err := selectioncap.New().Resolve(capabilityport.ResolveParams{
+			Policy:    policy,
+			Requested: selection.ModelRequest{},
+			Profiles:  []selection.BrowserProfile{profile},
+			AccountID: strings.Repeat("a", 64),
+		})
 		if capture != nil || err == nil || err.Error() != "CHAT_MODEL_PROFILE_INVALID" {
 			t.Fatalf("original Browser app manufactured an absent effort: capture=%v, error=%v", capture, err)
 		}

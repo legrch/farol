@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -82,8 +83,11 @@ func TestJournalGrantReadsStoredWorkAndNothingElse(t *testing.T) {
 			t.Fatal(name, "another binding", err)
 		}
 		// No client can be made of a selection that names no program.
-		if _, err := codexclient.NewNative().Clients.Open(grant.Selection, func(context.Context, task.Binding) error { return nil },
-			func(context.Context, task.Intent) error { return nil }); err == nil {
+		if _, err := codexclient.NewNative().Clients.Open(clientport.OpenParams{
+			Selection: grant.Selection,
+			Grant:     func(context.Context, task.Binding) error { return nil },
+			Dispatch:  func(context.Context, task.Intent) error { return nil },
+		}); err == nil {
 			t.Fatal(name, "a client was made")
 		}
 	}

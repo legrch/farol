@@ -28,12 +28,37 @@ type HandoffStopped struct {
 // the call stored nothing.
 type HandoffEffects interface {
 	// Create starts one worker per OperationID and names its task.
-	Create(ctx context.Context, by HandoffParty, creation HandoffCreation) (taskID string, receipt task.Receipt, err error)
+	Create(context.Context, CreateParams) (*CreateResult, error)
 	// Follow sends a message to the running turn, or continues an ended one.
-	Follow(ctx context.Context, by HandoffParty, effect HandoffEffect) (task.Receipt, error)
+	Follow(context.Context, FollowParams) (task.Receipt, error)
 	// Stop asks Codex once to interrupt the named turn, then looks whether it
 	// ended.
-	Stop(ctx context.Context, by HandoffParty, effect HandoffEffect) (HandoffStopped, error)
+	Stop(context.Context, StopParams) (HandoffStopped, error)
 	// Offered is what the granted actions come to for a task as it stands.
-	Offered(ctx context.Context, grant *HandoffGrant, found *repoport.Snapshot) task.Capabilities
+	Offered(context.Context, OfferedParams) task.Capabilities
+}
+
+type CreateParams struct {
+	Party    HandoffParty
+	Creation HandoffCreation
+}
+
+type CreateResult struct {
+	TaskID  string
+	Receipt task.Receipt
+}
+
+type FollowParams struct {
+	Party  HandoffParty
+	Effect HandoffEffect
+}
+
+type StopParams struct {
+	Party  HandoffParty
+	Effect HandoffEffect
+}
+
+type OfferedParams struct {
+	Grant *HandoffGrant
+	Found *repoport.Snapshot
 }

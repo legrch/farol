@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -84,7 +83,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if action == task.Deliver {
 					filesystemComplete(t, j)
 				}
-				before, _ := j.Read(filesystemCtx, "task")
+				before, _ := j.FindTask(filesystemCtx, "task")
 				next := before.Task
 				i := task.Intent{
 					Admission:       next.Admission().Binding,
@@ -142,7 +141,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil {
 					t.Fatal("guarded canonical image did not reopen", err)
 				}
-				owner, err := admissioncap.New(reopened, "task", &atomic.Pointer[task.Standing]{})
+				owner, err := admissioncap.New(reopened, "task", &Standing{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -158,7 +157,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				op, err := route.Lookup(filesystemCtx, "guarded")
+				op, err := route.FindOperation(filesystemCtx, "guarded")
 				if err != nil || op.Intent != i || op.Receipt.State != state || op.Settled != (state != task.Uncertain) {
 					t.Fatal("reopen changed guarded evidence", op, err)
 				}
@@ -190,7 +189,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 		t.Run(variant, func(t *testing.T) {
 			j, m := filesystemFixture(t)
 			filesystemLaunch(t, j, task.Codex)
-			before, _ := j.Read(filesystemCtx, "task")
+			before, _ := j.FindTask(filesystemCtx, "task")
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 			i := task.Intent{
@@ -240,7 +239,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 		t.Run("prepare/"+change, func(t *testing.T) {
 			j, m := filesystemFixture(t)
 			filesystemLaunch(t, j, task.Codex)
-			before, _ := j.Read(filesystemCtx, "task")
+			before, _ := j.FindTask(filesystemCtx, "task")
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 			i := task.Intent{
@@ -267,8 +266,8 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			}); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("prepared target was not checked", err)
 			}
-			after, _ := j.Read(filesystemCtx, "task")
-			op, _ := j.Lookup(filesystemCtx, "guarded")
+			after, _ := j.FindTask(filesystemCtx, "task")
+			op, _ := j.FindOperation(filesystemCtx, "guarded")
 			if *after != *before || op != nil || m.writes != writes {
 				t.Fatal("invalid guard published")
 			}

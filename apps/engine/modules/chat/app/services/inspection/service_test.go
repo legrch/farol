@@ -83,8 +83,11 @@ type qualified struct {
 	h *harness
 }
 
-func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
-	return computerRoot, chatRoot, q.h.fail["roots"]
+func (q qualified) Roots() (*clientport.RootsResult, error) {
+	return &clientport.RootsResult{
+		Computer: computerRoot,
+		Chat:     chatRoot,
+	}, q.h.fail["roots"]
 }
 
 func (q qualified) Close() error { return q.h.record("profile close") }
@@ -116,8 +119,8 @@ func (h *harness) Open(repoport.HandoffStore) (capabilityport.HandoffRecorder, e
 	return recorder{h}, nil
 }
 
-func (r recorder) ObserveTerminal(ctx context.Context, t handoff.Terminal, confirm func(context.Context) error) error {
-	r.h.terminals = append(r.h.terminals, t)
+func (r recorder) ObserveTerminal(ctx context.Context, terminal handoff.Terminal, confirm func(context.Context) error) error {
+	r.h.terminals = append(r.h.terminals, terminal)
 	if err := r.h.record("observe"); err != nil {
 		return err
 	}

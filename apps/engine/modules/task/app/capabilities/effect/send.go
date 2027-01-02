@@ -42,20 +42,26 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 	// The lifetime asks again before each provider write, including the turn
 	// after a thread has already been created.
 	var sending *capabilityport.HandoffGrant
-	release, err := c.d.Lifetime.Claim(effect.OperationID, func(ctx context.Context) error {
-		if sending == nil {
-			return domain.ErrUnavailable
-		}
-		if allowed, err := c.d.Access.Covers(ctx, by, sending); err != nil || !allowed {
-			return domain.ErrUnavailable
-		}
-		if err := by.Caller(ctx); err != nil {
-			return err
-		}
-		if !c.d.Clock.Now().Before(sending.ExpiresAt) {
-			return domain.ErrUnavailable
-		}
-		return nil
+	release, err := c.d.Lifetime.Claim(capabilityport.ClaimParams{
+		OperationID: effect.OperationID,
+		Caller: func(ctx context.Context) error {
+			if sending == nil {
+				return domain.ErrUnavailable
+			}
+			if allowed, err := c.d.Access.Covers(ctx, capabilityport.CoversParams{
+				Party: by,
+				Grant: sending,
+			}); err != nil || !allowed {
+				return domain.ErrUnavailable
+			}
+			if err := by.Caller(ctx); err != nil {
+				return err
+			}
+			if !c.d.Clock.Now().Before(sending.ExpiresAt) {
+				return domain.ErrUnavailable
+			}
+			return nil
+		},
 	})
 	if err != nil {
 		return none, nil, err
@@ -63,7 +69,7 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 	defer release()
 	// Ask the journal before the grant. A stored change must never be
 	// reported as unsent, even if the grant has since been withdrawn.
-	stored, err := c.d.Journal.Lookup(ctx, effect.OperationID)
+	stored, err := c.d.Journal.FindOperation(ctx, effect.OperationID)
 	if err != nil {
 		return none, nil, domain.ErrUnknown // An unreadable journal is never an empty one.
 	}
@@ -77,8 +83,12 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 		// A party learns nothing of a folder that is hidden from it, and no Codex
 		// is looked for or started for one.
 		if !by.OwnWay {
-			execution, cancel := c.d.Budget.Execution(ctx)
-			_, err := c.d.Access.Reading(execution, by, stored.Intent.Binding)
+			window := c.d.Budget.Execution(ctx)
+			execution, cancel := window.Context, window.Cancel
+			_, err := c.d.Access.Reading(execution, capabilityport.ReadingParams{
+				Party:   by,
+				Binding: stored.Intent.Binding,
+			})
 			cancel()
 			if err != nil {
 				return none, nil, domain.ErrUnknown
@@ -89,7 +99,10 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 		}
 		receipt, err = c.replay(ctx, grant, stored, effect)
 		// A conflict is an answer about the stored operation too.
-		if errors.Is(err, domain.ErrConflict) && c.d.Access.Disclose(ctx, by, grant) != nil {
+		if errors.Is(err, domain.ErrConflict) && c.d.Access.Disclose(ctx, capabilityport.DiscloseParams{
+			Party: by,
+			Grant: grant,
+		}) != nil {
 			err = domain.ErrUnknown
 		}
 	} else {
@@ -118,7 +131,10 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 		return none, nil, err
 	}
 	// The intent is stored, so a withheld answer must not read as a refusal.
-	if c.d.Access.Disclose(ctx, by, grant) != nil {
+	if c.d.Access.Disclose(ctx, capabilityport.DiscloseParams{
+		Party: by,
+		Grant: grant,
+	}) != nil {
 		return none, nil, domain.ErrUnknown
 	}
 	return receipt, grant, nil
@@ -155,7 +171,8 @@ func (c *Capability) replay(ctx context.Context, grant *capabilityport.HandoffGr
 func (c *Capability) launch(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect, admit admission) (none task.Receipt, grant *capabilityport.HandoffGrant, err error) {
 	// The wait for the turnstile is in the execution part of the call only: whoever
 	// is inside may wait for Codex and hear of no Stop of this caller's connector.
-	execution, cancel := c.d.Budget.Execution(ctx)
+	window := c.d.Budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	release, err := c.d.Lifetime.Hold(execution)
 	cancel()
 	if err != nil {
@@ -173,7 +190,10 @@ func (c *Capability) launch(ctx context.Context, by capabilityport.HandoffParty,
 	if err != nil {
 		return none, nil, err
 	}
-	receipt, err := c.d.Lifetime.Dispatch(ctx, turn, effect)
+	receipt, err := c.d.Lifetime.Dispatch(ctx, capabilityport.DispatchParams{
+		Scope:  turn,
+		Effect: effect,
+	})
 	return receipt, grant, err
 }
 
@@ -194,9 +214,14 @@ func (c *Capability) replaying(ctx context.Context, by capabilityport.HandoffPar
 	if by.OwnWay {
 		return c.d.Access.Current(ctx, by.Grants)
 	}
-	execution, cancel := c.d.Budget.Execution(ctx)
+	window := c.d.Budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
-	return c.d.Access.Observing(execution, by.Grants, stored.Intent.Binding, action != task.Cancel)
+	return c.d.Access.Observing(execution, capabilityport.ObservingParams{
+		Route:   by.Grants,
+		Binding: stored.Intent.Binding,
+		Begin:   action != task.Cancel,
+	})
 }
 
 // sameProject says that the asked ID names the project of a stored create: the

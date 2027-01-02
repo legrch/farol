@@ -12,7 +12,9 @@ import (
 
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
 // pending turn's compact facts are released only AFTER durable exact lineage.
-func (c *Client) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *Client) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, record := input.Dispatch, input.Progress, input.Record
+
 	if progress == nil || record == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}

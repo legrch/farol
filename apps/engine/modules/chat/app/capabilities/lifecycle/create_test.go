@@ -486,16 +486,25 @@ func TestConversationsAdmitPrepareAndFollow(t *testing.T) {
 	}
 	other := in.Binding
 	other.ParticipantID = "another"
-	if err := first.AcknowledgeResult(ctx, other, result.ResultID); err != domain.ErrTurnCorrelation {
+	if err := first.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  other,
+		ResultID: result.ResultID,
+	}); err != domain.ErrTurnCorrelation {
 		t.Fatal("wrong participant acknowledged the answer", err)
 	}
 	if held, err := first.Result(ctx); err != nil || held.Acknowledged || held.Text != result.Text {
 		t.Fatal(held, err)
 	}
-	if err := first.AcknowledgeResult(ctx, in.Binding, result.ResultID); err != nil {
+	if err := first.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  in.Binding,
+		ResultID: result.ResultID,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	second, err := c.Follow(ctx, first, followInput())
+	second, err := c.Follow(ctx, capabilityport.FollowParams{
+		Previous: first,
+		Input:    followInput(),
+	})
 	if err != nil || second == nil {
 		t.Fatal(second, err)
 	}
@@ -516,10 +525,16 @@ func TestARefusedAdmissionReturnsNoConversation(t *testing.T) {
 	if live, err := c.Create(ctx, none); live != nil || err == nil {
 		t.Fatal(live, err)
 	}
-	if live, err := c.CreateAuthorized(ctx, input("2"), nil); live != nil || err == nil {
+	if live, err := c.CreateAuthorized(ctx, capabilityport.CreateAuthorizedParams{
+		Input:         input("2"),
+		Authorization: nil,
+	}); live != nil || err == nil {
 		t.Fatal(live, err)
 	}
-	if live, err := c.Follow(ctx, previous, none); live != nil || err == nil {
+	if live, err := c.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    none,
+	}); live != nil || err == nil {
 		t.Fatal(live, err)
 	}
 }

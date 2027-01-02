@@ -23,7 +23,10 @@ func (f *Server) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 	if f == nil || f.service == nil {
 		return nil, failure(domain.ErrLifecycleInvalid)
 	}
-	h, err := f.service.Admit(ctx, toBinding(binding), digest)
+	h, err := f.service.Admit(ctx, capabilityport.AdmitParams{
+		Binding: toBinding(binding),
+		Digest:  digest,
+	})
 	if err != nil {
 		return nil, failure(err)
 	}

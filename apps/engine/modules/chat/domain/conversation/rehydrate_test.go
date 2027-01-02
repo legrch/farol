@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
+func TestRehydrateTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 	for _, tc := range []struct {
 		from   Lifecycle
 		want   Lifecycle
@@ -29,7 +29,7 @@ func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 	} {
 		task := owned(1)
 		task.Lifecycle = tc.from
-		got := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}, turn.Cancellation{
+		got := ok(t)(Registry{}.Rehydrate(Stored{Tasks: []Tab{task}}, turn.Cancellation{
 			TaskID: tc.id,
 			TurnID: tc.turn,
 			Result: tc.result,
@@ -40,25 +40,25 @@ func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 	}
 }
 
-func TestRestoresAStoredStateOnce(t *testing.T) {
+func TestRehydratesAStoredStateOnce(t *testing.T) {
 	stored := Stored{
 		Revision: 9,
 		Tasks:    []Tab{owned(1), owned(2)},
 	}
-	r := ok(t)(Registry{}.Restore(stored))
+	r := ok(t)(Registry{}.Rehydrate(stored))
 	if r.Revision() != 9 || !slices.Equal(r.Stored().Tasks, stored.Tasks) {
 		t.Fatalf("%d %+v", r.Revision(), r.Stored().Tasks)
 	}
-	refused(t, r, domain.ErrOccupied)(r.Restore(Stored{
+	refused(t, r, domain.ErrOccupied)(r.Rehydrate(Stored{
 		Revision: 10,
 		Tasks:    []Tab{owned(3)},
 	}))
 	// A registry that was used and emptied is not a new one.
 	emptied := ok(t)(admit(t, Registry{}, 1).Close("task-1"))
-	refused(t, emptied, domain.ErrOccupied)(emptied.Restore(Stored{}))
+	refused(t, emptied, domain.ErrOccupied)(emptied.Rehydrate(Stored{}))
 }
 
-func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
+func TestRehydratesAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
 	thread := Tab{
 		ID:        "thread-1",
 		SessionID: "thread-1",
@@ -66,7 +66,7 @@ func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
 		Label:     "Codex task 1",
 		Lifecycle: Idle,
 	}
-	r := ok(t)(Registry{}.Restore(Stored{
+	r := ok(t)(Registry{}.Rehydrate(Stored{
 		Revision: 3,
 		Tasks:    []Tab{thread, owned(2)},
 	}))
@@ -75,7 +75,7 @@ func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
 	}
 }
 
-func TestARunningTaskRestoresAsUnknownInOneStep(t *testing.T) {
+func TestARunningTaskRehydratesAsUnknownInOneStep(t *testing.T) {
 	stored := Stored{Revision: 4}
 	for i, lifecycle := range []Lifecycle{Running, Running, TabCompleted, Idle, Cancelled} {
 		task := owned(i + 1)
@@ -84,14 +84,14 @@ func TestARunningTaskRestoresAsUnknownInOneStep(t *testing.T) {
 		stored.Tasks = append(stored.Tasks, task)
 	}
 	input := slices.Clone(stored.Tasks)
-	r := ok(t)(Registry{}.Restore(stored))
+	r := ok(t)(Registry{}.Rehydrate(stored))
 	want := slices.Clone(input)
 	want[0].Lifecycle, want[1].Lifecycle = Unknown, Unknown
 	if r.Revision() != 5 || !slices.Equal(r.Stored().Tasks, want) {
 		t.Fatalf("%d %+v", r.Revision(), r.Stored().Tasks)
 	}
 	if !slices.Equal(stored.Tasks, input) {
-		t.Fatal("restore changed its input")
+		t.Fatal("rehydration changed its input")
 	}
 	stored.Tasks[2].Label = "changed"
 	if !slices.Equal(r.Stored().Tasks, want) {
@@ -100,8 +100,8 @@ func TestARunningTaskRestoresAsUnknownInOneStep(t *testing.T) {
 }
 
 // No version runs an Agent any more, so one that owes a result is unknown. Every
-// other summary, an absent or a cleared one too, is restored as it was stored.
-func TestAnOwingAgentRestoresAsUnknown(t *testing.T) {
+// other summary, an absent or a cleared one too, is rehydrated as it was stored.
+func TestAnOwingAgentRehydratesAsUnknown(t *testing.T) {
 	var agents []AgentSummary
 	for _, phase := range []AgentPhase{AgentRunning, AgentCompleted, AgentCancelled, AgentFailed, AgentUnknown} {
 		for _, delivery := range []Delivery{DeliveryNone, DeliveryPending, DeliveryAcknowledged} {
@@ -115,7 +115,7 @@ func TestAnOwingAgentRestoresAsUnknown(t *testing.T) {
 	for _, agent := range agents {
 		task := owned(1)
 		task.Agent = agent
-		r := ok(t)(Registry{}.Restore(Stored{
+		r := ok(t)(Registry{}.Rehydrate(Stored{
 			Revision: 4,
 			Tasks:    []Tab{task},
 		}))
@@ -135,7 +135,7 @@ func TestAnOwingAgentRestoresAsUnknown(t *testing.T) {
 			t.Fatalf("%+v: %d %+v", agent, r.Revision(), got.Agent)
 		}
 		// What one open settled, the next one leaves.
-		again := ok(t)(Registry{}.Restore(r.Stored()))
+		again := ok(t)(Registry{}.Rehydrate(r.Stored()))
 		if held(again, "task-1") != want || again.Revision() != revision {
 			t.Fatalf("%+v: %d %+v", agent, again.Revision(), held(again, "task-1").Agent)
 		}
@@ -150,20 +150,20 @@ func TestRunningTurnsAndOwingAgentsAreOneStep(t *testing.T) {
 	running, owing, both := owned(1), owned(2), owned(3)
 	running.Lifecycle, both.Lifecycle = Running, Running
 	owing.Agent, both.Agent = summary(AgentRunning, DeliveryNone), summary(AgentCompleted, DeliveryPending)
-	r := ok(t)(Registry{}.Restore(Stored{
+	r := ok(t)(Registry{}.Rehydrate(Stored{
 		Revision: 4,
 		Tasks:    []Tab{running, owing, both},
 	}))
 	if r.Revision() != 5 {
 		t.Fatal(r.Revision())
 	}
-	refused(t, Registry{}, domain.ErrRevision)(Registry{}.Restore(Stored{
+	refused(t, Registry{}, domain.ErrRevision)(Registry{}.Rehydrate(Stored{
 		Revision: maxInteger,
 		Tasks:    []Tab{owing},
 	}))
 }
 
-func TestRestoreRefusesAllOfABadState(t *testing.T) {
+func TestRehydrateRefusesAllOfABadState(t *testing.T) {
 	var r Registry
 	bad := owned(2)
 	bad.Label = ""
@@ -184,7 +184,7 @@ func TestRestoreRefusesAllOfABadState(t *testing.T) {
 			Tasks:    []Tab{busy},
 		}, domain.ErrRevision},
 	} {
-		refused(t, r, c.want)(r.Restore(c.stored))
+		refused(t, r, c.want)(r.Rehydrate(c.stored))
 	}
 }
 
@@ -337,10 +337,10 @@ func TestCorpusValues(t *testing.T) {
 			document, _ := each["text"].(string)
 			var empty Registry
 			if want != nil {
-				refused(t, empty, want)(empty.Restore(fields(t, document)))
+				refused(t, empty, want)(empty.Rehydrate(fields(t, document)))
 				return
 			}
-			r := ok(t)(empty.Restore(fields(t, document)))
+			r := ok(t)(empty.Rehydrate(fields(t, document)))
 			expected := fields(t, canonical)
 			for i := range expected.Tasks {
 				if expected.Tasks[i].Lifecycle == Running {

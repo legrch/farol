@@ -23,12 +23,18 @@ func NewAdmission(directory, generation string) (Client, error) {
 	return Client{l}, err
 }
 
-func (a Client) Acquire(ctx context.Context) (clientport.Hold, bool, error) {
+func (a Client) Acquire(ctx context.Context) (*clientport.AcquireResult, error) {
 	held, busy, err := a.lease.Acquire(ctx)
 	if held == nil {
-		return nil, busy, published(err)
+		return &clientport.AcquireResult{
+			Hold: nil,
+			Busy: busy,
+		}, published(err)
 	}
-	return admitted{held}, false, nil
+	return &clientport.AcquireResult{
+		Hold: admitted{held},
+		Busy: false,
+	}, nil
 }
 
 type admitted struct {

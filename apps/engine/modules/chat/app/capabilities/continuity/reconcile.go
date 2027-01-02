@@ -41,19 +41,16 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 		if len(attempts) == 0 {
 			continue
 		}
-		current, found, err := c.deps.Store.Load(ctx, task.Binding)
+		current, err := c.deps.Store.FindSession(ctx, task.Binding)
 		if err != nil {
 			return kept(storeUnreadable)
 		}
 		for _, attempt := range attempts {
-			one := unfinished{
+			unproven = append(unproven, unfinished{
 				binding:   task.Binding,
 				operation: attempt.OperationID,
-			}
-			if found {
-				one.stored = &current
-			}
-			unproven = append(unproven, one)
+				stored:    current,
+			})
 		}
 	}
 	var open []clientport.FencedSummary
@@ -71,7 +68,10 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 		if cut := ctx.Err(); cut != nil {
 			return nil, cut
 		}
-		held := c.deps.Fences.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
+		held := c.deps.Fences.Raise(ctx, clientport.RaiseParams{
+			OperationID: sentinel.OperationID,
+			TaskID:      sentinel.TaskID,
+		}) == nil
 		return &session.Fence{
 			Status: session.FenceKept,
 			Code:   fenceUnreconciled,

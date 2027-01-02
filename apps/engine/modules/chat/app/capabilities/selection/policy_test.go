@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
@@ -89,7 +90,12 @@ func profiles() []selection.BrowserProfile {
 
 func resolvedFixture(t *testing.T, p selection.TaskPolicy, request selection.ModelRequest, rows []selection.BrowserProfile) *selection.Capture {
 	t.Helper()
-	c, err := New().Resolve(p, request, rows, "fixture-account")
+	c, err := New().Resolve(capabilityport.ResolveParams{
+		Policy:    p,
+		Requested: request,
+		Profiles:  rows,
+		AccountID: "fixture-account",
+	})
 	if err != nil || c == nil {
 		t.Fatalf("Resolve = %v, %v", c, err)
 	}
@@ -471,13 +477,23 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 			if account == "" {
 				account = "fixture-account"
 			}
-			got, err := New().Resolve(p, tc.request, rows, account)
+			got, err := New().Resolve(capabilityport.ResolveParams{
+				Policy:    p,
+				Requested: tc.request,
+				Profiles:  rows,
+				AccountID: account,
+			})
 			if got != nil || err != tc.want {
 				t.Fatalf("Resolve = %+v, %v; want nil, %v", got, err, tc.want)
 			}
 		})
 	}
-	got, err := New().Resolve(policy(), selection.ModelRequest{}, profiles(), "")
+	got, err := New().Resolve(capabilityport.ResolveParams{
+		Policy:    policy(),
+		Requested: selection.ModelRequest{},
+		Profiles:  profiles(),
+		AccountID: "",
+	})
 	if got != nil || err != requestInvalid {
 		t.Fatal("empty account accepted")
 	}
@@ -530,7 +546,12 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := policy()
 			tc.edit(&p)
-			got, err := New().Resolve(p, selection.ModelRequest{}, profiles(), "fixture-account")
+			got, err := New().Resolve(capabilityport.ResolveParams{
+				Policy:    p,
+				Requested: selection.ModelRequest{},
+				Profiles:  profiles(),
+				AccountID: "fixture-account",
+			})
 			if got != nil || err != configInvalid {
 				t.Fatalf("invalid config accepted: %v, %v", got, err)
 			}
@@ -540,17 +561,32 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		t.Run("name:"+fmt.Sprintf("%q", name), func(t *testing.T) {
 			p := policy()
 			p.Harnesses[name] = p.Harnesses["future"]
-			got, err := New().Resolve(p, selection.ModelRequest{}, profiles(), "fixture-account")
+			got, err := New().Resolve(capabilityport.ResolveParams{
+				Policy:    p,
+				Requested: selection.ModelRequest{},
+				Profiles:  profiles(),
+				AccountID: "fixture-account",
+			})
 			if got != nil || err != configInvalid {
 				t.Fatal("bad harness name accepted")
 			}
 			p = policy()
 			p.Harnesses["future"].Models[name] = selection.TaskModel{Model: "valid"}
-			got, err = New().Resolve(p, selection.ModelRequest{}, profiles(), "fixture-account")
+			got, err = New().Resolve(capabilityport.ResolveParams{
+				Policy:    p,
+				Requested: selection.ModelRequest{},
+				Profiles:  profiles(),
+				AccountID: "fixture-account",
+			})
 			if got != nil || err != configInvalid {
 				t.Fatal("bad alias accepted")
 			}
-			got, err = New().Resolve(policy(), selection.ModelRequest{Harness: pointer(name)}, profiles(), "fixture-account")
+			got, err = New().Resolve(capabilityport.ResolveParams{
+				Policy:    policy(),
+				Requested: selection.ModelRequest{Harness: pointer(name)},
+				Profiles:  profiles(),
+				AccountID: "fixture-account",
+			})
 			if got != nil || err != requestInvalid {
 				t.Fatal("bad requested harness accepted")
 			}

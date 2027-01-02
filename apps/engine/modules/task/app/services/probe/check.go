@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -25,7 +26,10 @@ type CheckResult struct {
 // Check runs the executable once for each of its two questions. A caller that
 // left gets its context's error, and the running program has ended.
 func (s *Service) Check(ctx context.Context, q CheckQuery) (*CheckResult, error) {
-	probed, err := s.d.Probe.Pick(ctx, q.Path, q.Expected)
+	probed, err := s.d.Probe.Pick(ctx, clientport.PickParams{
+		Name:     q.Path,
+		Expected: q.Expected,
+	})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

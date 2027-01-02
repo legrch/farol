@@ -85,8 +85,8 @@ func TestTheJournalLiesWhereTypeScriptKeepsIt(t *testing.T) {
 	r, state := ledger(t)
 	directory := filepath.Join(state, "chatgpt-task-journal")
 	// Reading makes the directory, as the TypeScript journal does.
-	if record, found, err := r.Load(background); found || err != nil || record != (operation.Record{}) {
-		t.Fatal(found, err)
+	if record, err := r.FindRecord(background); record != nil || err != nil {
+		t.Fatal(record, err)
 	}
 	if info, err := os.Lstat(directory); err != nil || info.Mode() != os.ModeDir|0o700 {
 		t.Fatal(directory, err)
@@ -102,8 +102,9 @@ func TestTheJournalLiesWhereTypeScriptKeepsIt(t *testing.T) {
 	if got := stored(t, state); got != spelled(t, record) {
 		t.Fatal(got)
 	}
-	back, found, err := r.Load(background)
-	if !found || err != nil || back != record {
+	back, err := r.FindRecord(background)
+	found := back != nil
+	if !found || err != nil || *back != record {
 		t.Fatal(back, found, err)
 	}
 	must(t, r.Persist(background))
@@ -116,8 +117,8 @@ func TestTheFilesOfEarlierAttemptsAreLeftAsTheyAre(t *testing.T) {
 	old := filepath.Join(state, "deep-test-"+one+".json")
 	must(t, os.MkdirAll(state, 0o700))
 	must(t, os.WriteFile(old, []byte("not a journal"), 0o600))
-	if _, found, err := r.Load(background); found || err != nil {
-		t.Fatal(found, err)
+	if storedRecord, err := r.FindRecord(background); storedRecord != nil || err != nil {
+		t.Fatal(storedRecord, err)
 	}
 	must(t, r.Save(background, repoport.OperationSaveParams{
 		Next: in(operation.Intended),
@@ -155,7 +156,7 @@ func TestACallerThatGaveUpTouchesNothing(t *testing.T) {
 	r, state := ledger(t)
 	gone, cancel := context.WithCancel(background)
 	cancel()
-	if _, _, err := r.Load(gone); !errors.Is(err, context.Canceled) {
+	if _, err := r.FindRecord(gone); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	if err := r.Save(gone, repoport.OperationSaveParams{

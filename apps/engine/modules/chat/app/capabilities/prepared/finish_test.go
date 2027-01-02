@@ -126,8 +126,12 @@ type crossedLedger struct {
 	*effects
 }
 
-func (l crossedLedger) Retain(ctx context.Context, _ string, result operation.Result, before bool) (operation.Record, error) {
-	return l.effects.Retain(ctx, other, result, before)
+func (l crossedLedger) Retain(ctx context.Context, params capabilityport.RetainLedgerParams) (operation.Record, error) {
+	return l.effects.Retain(ctx, capabilityport.RetainLedgerParams{
+		ID:             other,
+		Result:         params.Result,
+		BeforeDispatch: params.BeforeDispatch,
+	})
 }
 
 func TestAnotherTasksReceiptCannotConfirmThisAnswer(t *testing.T) {

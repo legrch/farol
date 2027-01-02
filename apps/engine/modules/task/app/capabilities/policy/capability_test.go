@@ -14,7 +14,10 @@ import (
 // Synthetic configured values prove policy only, never native harness support,
 // catalogue availability, entitlement, permission or provider execution.
 func resolved(c *Capability, config, selection []byte) policy.Resolution {
-	out, err := c.Resolve(context.Background(), config, selection)
+	out, err := c.Resolve(context.Background(), capabilityport.ResolveParams{
+		Config:    config,
+		Selection: selection,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -48,7 +51,7 @@ type decoder struct {
 	requestCalls int
 }
 
-func (d *decoder) DecodePolicy([]byte) (*policy.Policy, error) {
+func (d *decoder) FindPolicy([]byte) (*policy.Policy, error) {
 	d.policyCalls++
 	return d.p, d.policyErr
 }

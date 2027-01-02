@@ -15,5 +15,12 @@ type BrowserModel interface {
 
 // BrowserModels maps a capture to the account-scoped model policy.
 type BrowserModels interface {
-	Correlate(capture selection.Capture, approval account.Approval, observation approval.AccountObservation, nowMillis uint64) (BrowserModel, error)
+	Correlate(CorrelateParams) (BrowserModel, error)
+}
+
+type CorrelateParams struct {
+	Capture     selection.Capture
+	Approval    account.Approval
+	Observation approval.AccountObservation
+	NowMillis   uint64
 }

@@ -32,7 +32,7 @@ type grant struct {
 	refuse   error
 }
 
-func (g grant) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
+func (g grant) WithCurrent(_ context.Context, _ capabilityport.WithCurrentParams, inspect func(account.Approval) error) error {
 	*g.trace = append(*g.trace, "account+")
 	defer func() { *g.trace = append(*g.trace, "account-") }()
 	if g.refuse != nil {
@@ -67,15 +67,15 @@ type models struct {
 
 var errExpired = errors.New("expired observation")
 
-func (m *models) Correlate(capture selection.Capture, _ account.Approval, observed approval.AccountObservation, _ uint64) (clientport.BrowserModel, error) {
+func (m *models) Correlate(params clientport.CorrelateParams) (clientport.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
-	m.observed = append(m.observed, observed)
+	m.observed = append(m.observed, params.Observation)
 	if m.refuse != nil || m.empty {
 		return nil, m.refuse
 	}
 	out := &mapping{
 		models:   m,
-		selected: capture.Selection.ModelID,
+		selected: params.Capture.Selection.ModelID,
 	}
 	if m.calls < len(m.resolved) {
 		out.resolved = m.resolved[m.calls]
@@ -141,7 +141,7 @@ func resolved(t *testing.T, epoch uint64, toolsKnowledge selection.Knowledge) se
 
 // take captures a model as the start of a conversation does.
 func take(ctx context.Context, by *Capability, principal *capabilityport.ApprovedAccount, now clientport.AccountClock) (capabilityport.CapturedModel, error) {
-	return by.Capture(ctx, capabilityport.CaptureModelCommand{
+	return by.Capture(ctx, capabilityport.CaptureModelParams{
 		Account:     principal,
 		Observation: observation,
 		Clock:       now,
@@ -197,7 +197,7 @@ func TestCaptureRefusesMissingCollaboratorsAndKeepsTheOwnerError(t *testing.T) {
 		},
 		"clock": func() (capabilityport.CapturedModel, error) { return take(context.Background(), by, principal, nil) },
 		"capability": func() (capabilityport.CapturedModel, error) {
-			return (*Capability)(nil).Capture(context.Background(), capabilityport.CaptureModelCommand{
+			return (*Capability)(nil).Capture(context.Background(), capabilityport.CaptureModelParams{
 				Account:     principal,
 				Observation: observation,
 				Clock:       &clock{},
@@ -235,7 +235,10 @@ func TestDispatchKeepsTheCapturedSelectionAndRechecksLast(t *testing.T) {
 		resolved: []selection.Resolved{same, same},
 	}
 	captured := capture(t, New(m), m.trace, now)
-	check, err := captured.Dispatch(approved, observation)
+	check, err := captured.Dispatch(DispatchParams{
+		Approval:    approved,
+		Observation: observation,
+	})
 	if err != nil || m.recheckAt != 0 {
 		t.Fatal("dispatch correlation", err, m.recheckAt)
 	}
@@ -260,7 +263,10 @@ func TestDispatchRefusesACrossedApprovalOrSelection(t *testing.T) {
 			trace:    &trace,
 			resolved: []selection.Resolved{original, next},
 		}), &trace, &clock{now: 1})
-		if check, err := captured.Dispatch(approved, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
+		if check, err := captured.Dispatch(DispatchParams{
+			Approval:    approved,
+			Observation: observation,
+		}); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 			t.Fatal(name, err)
 		}
 	}
@@ -270,15 +276,28 @@ func TestDispatchRefusesACrossedApprovalOrSelection(t *testing.T) {
 	replaced.Revision++
 	calls := m.calls
 	for name, dispatch := range map[string]func() (func() error, error){
-		"replaced": func() (func() error, error) { return captured.Dispatch(replaced, observation) },
-		"nil":      func() (func() error, error) { return (*capturedModel)(nil).Dispatch(approved, observation) },
+		"replaced": func() (func() error, error) {
+			return captured.Dispatch(DispatchParams{
+				Approval:    replaced,
+				Observation: observation,
+			})
+		},
+		"nil": func() (func() error, error) {
+			return (*capturedModel)(nil).Dispatch(DispatchParams{
+				Approval:    approved,
+				Observation: observation,
+			})
+		},
 	} {
 		if check, err := dispatch(); check != nil || err == nil || err.Error() != "chat_model_approval_crossed" || m.calls != calls {
 			t.Fatal(name, err)
 		}
 	}
 	m.refuse = errors.New("unmapped")
-	if check, err := captured.Dispatch(approved, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
+	if check, err := captured.Dispatch(DispatchParams{
+		Approval:    approved,
+		Observation: observation,
+	}); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 		t.Fatal("correlation failure", err)
 	}
 }
@@ -288,7 +307,10 @@ func TestAnUnansweredCorrelationIsNeverAMapping(t *testing.T) {
 	m := &models{trace: &trace}
 	captured := capture(t, New(m), m.trace, &clock{now: 1})
 	m.empty = true
-	if check, err := captured.Dispatch(approved, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
+	if check, err := captured.Dispatch(DispatchParams{
+		Approval:    approved,
+		Observation: observation,
+	}); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 		t.Fatal(err)
 	}
 	principal := &capabilityport.ApprovedAccount{

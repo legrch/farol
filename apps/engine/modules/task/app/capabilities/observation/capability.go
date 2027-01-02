@@ -44,7 +44,10 @@ func (c *Capability) visible(grant *capabilityport.HandoffGrant, binding task.Bi
 // look reads one turn, under the binding of today: the volume may have been
 // renumbered since the turn was started.
 func look(ctx context.Context, turn capabilityport.HandoffTurn, binding task.Binding, at task.Reference) (clientport.Observation, error) {
-	seen, err := turn.Observe(ctx, binding, at)
+	seen, err := turn.Observe(ctx, clientport.ObserveParams{
+		Binding: binding,
+		At:      at,
+	})
 	if err == nil && (seen.Reference != at || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal()) {
 		err = domain.ErrIdentity
 	}

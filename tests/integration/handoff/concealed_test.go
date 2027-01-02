@@ -219,11 +219,13 @@ func (h *host) Current(context.Context) (*capabilityport.HandoffGrant, error) {
 		},
 	}, nil
 }
-func (h *host) Resolve(context.Context, task.Selection) (task.Binding, error) { return h.binding, nil }
-func (h *host) Recheck(context.Context, task.Binding) error                   { return nil }
-func (h *host) Head(context.Context, task.Root) (string, error)               { return revision, nil }
-func (h *host) Now() time.Time                                                { return time.Now() }
-func (h *host) Stored(context.Context, task.Binding, bool) (publication.Candidate, error) {
+func (h *host) Resolve(context.Context, task.Selection) (task.Binding, error) {
+	return h.binding, nil
+}
+func (h *host) Recheck(context.Context, task.Binding) error     { return nil }
+func (h *host) Head(context.Context, task.Root) (string, error) { return revision, nil }
+func (h *host) Now() time.Time                                  { return time.Now() }
+func (h *host) Stored(context.Context, capabilityport.StoredParams) (publication.Candidate, error) {
 	return publication.Candidate{}, domain.ErrUnavailable
 }
 func (h *host) Projects(context.Context) (capabilityport.Projects, error) {
@@ -265,7 +267,9 @@ func (l listing) Execute(ctx context.Context, candidate publication.Candidate) (
 	return grant, err
 }
 
-func (h *host) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (h *host) Open(input clientport.OpenParams) (clientport.ProfileClient, error) {
+	dispatch := input.Dispatch
+
 	return &answering{dispatch: dispatch}, nil
 }
 
@@ -291,7 +295,9 @@ func (*answering) Supports(context.Context, task.Binding) (task.Capabilities, er
 		Cancel:   true,
 	}, nil
 }
-func (c *answering) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *answering) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, record := input.Dispatch, input.Progress
+
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -306,20 +312,22 @@ func (c *answering) DispatchObserved(ctx context.Context, d clientport.Dispatch,
 		Lifecycle: task.Running,
 	}, record(at)
 }
-func (*answering) Observe(_ context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+func (*answering) Observe(_ context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	at := input.At
+
 	return clientport.Observation{
 		Reference: at,
 		Lifecycle: task.Completed,
 		Result:    "done",
 	}, nil
 }
-func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string) (string, bool, error) {
-	return "", false, nil
+func (*answering) FindNewTurn(context.Context, clientport.FindNewTurnParams) (*string, error) {
+	return nil, nil
 }
 
 type unjoined struct{}
 
-func (unjoined) Joined(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
+func (unjoined) FindPublication(context.Context, capabilityport.FindPublicationParams) (*publication.Publication, error) {
 	return nil, nil
 }
 
@@ -329,15 +337,15 @@ type wrapped struct {
 }
 
 func (w wrapped) Fenced() bool { return w.on.Load() }
-func (w wrapped) Read(ctx context.Context, taskID string) (*repoport.Snapshot, error) {
-	found, err := w.ProfileJournal.Read(ctx, taskID)
+func (w wrapped) FindTask(ctx context.Context, taskID string) (*repoport.Snapshot, error) {
+	found, err := w.ProfileJournal.FindTask(ctx, taskID)
 	if found == nil && err == nil && w.on.Load() {
 		err = domain.ErrUnknown
 	}
 	return found, err
 }
-func (w wrapped) Lookup(ctx context.Context, operationID string) (*repoport.OperationRecord, error) {
-	found, err := w.ProfileJournal.Lookup(ctx, operationID)
+func (w wrapped) FindOperation(ctx context.Context, operationID string) (*repoport.OperationRecord, error) {
+	found, err := w.ProfileJournal.FindOperation(ctx, operationID)
 	if found == nil && err == nil && w.on.Load() {
 		err = domain.ErrUnknown
 	}
@@ -423,9 +431,11 @@ func hosted(t *testing.T) *host {
 		t.Fatal(err)
 	}
 	journal := &admissioncap.Profile{
-		Journal:     stored,
-		Retire:      stored.Close,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: stored,
+		Retire:  stored.Close,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 	limits := budgetcap.New(time.Now, context.WithDeadline)
 	turns, err := turncap.New(providerclient.NewProgress, limits)

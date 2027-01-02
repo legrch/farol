@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -71,7 +70,7 @@ func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = journal.Close() })
-	owner, err := admissioncap.New(journal, "task-exact", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(journal, "task-exact", &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +89,12 @@ func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, err := turns(t).Build(route, c, authority, true)
+		service, err := turns(t).Build(capabilityport.BuildParams{
+			Route:     route,
+			Over:      c,
+			Authority: authority,
+			Effects:   true,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,12 +131,12 @@ func turns(t *testing.T) *turncap.Capability {
 
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
-	Read(context.Context, string) (*repoport.Snapshot, error)
+	FindTask(context.Context, string) (*repoport.Snapshot, error)
 	Observe(context.Context, repoport.ObserveParams) error
 }, p interface {
-	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
+	Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error)
 }, id string) (task.Task, error) {
-	before, err := journal.Read(ctx, id)
+	before, err := journal.FindTask(ctx, id)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -140,7 +144,10 @@ func observed(ctx context.Context, journal interface {
 	if before.Pending != "" || current.Run().Lifecycle != task.Running {
 		return current, nil
 	}
-	seen, err := p.Observe(ctx, current.Binding(), current.Reference())
+	seen, err := p.Observe(ctx, clientport.ObserveParams{
+		Binding: current.Binding(),
+		At:      current.Reference(),
+	})
 	if err != nil {
 		return task.Task{}, err
 	}

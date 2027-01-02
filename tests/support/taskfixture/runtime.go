@@ -27,7 +27,7 @@ type TaskRuntimeTestMemory struct {
 	Broken                    atomic.Bool
 }
 
-func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
+func (j *TaskRuntimeTestMemory) FindOperation(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
@@ -40,7 +40,7 @@ func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repoport.
 	return &out, nil
 }
 
-func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repoport.Snapshot, error) {
+func (j *TaskRuntimeTestMemory) FindTask(_ context.Context, id string) (*repoport.Snapshot, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {

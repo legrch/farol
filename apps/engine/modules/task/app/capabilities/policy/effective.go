@@ -3,8 +3,8 @@ package policy
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
@@ -12,7 +12,9 @@ import (
 // Effective is the Codex model that is in force. A saved policy decides as
 // ResolveTaskSourceModel does, and one that does not resolve refuses. Only where
 // none is saved does the runtime's default model decide.
-func (c *Capability) Effective(ctx context.Context, config []byte, models []codex.RuntimeModel) (source.Selection, error) {
+func (c *Capability) Effective(ctx context.Context, input capabilityport.EffectiveParams) (source.Selection, error) {
+	config, models := input.Config, input.Models
+
 	saved, err := c.ResolveTaskSourceModel(ctx, config)
 	if err != nil {
 		return source.Selection{}, err

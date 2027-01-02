@@ -401,11 +401,16 @@ func stoppingInspection(stop string) inspectioncli.Deps {
 			BuildID:   boot.BuildID,
 			Now:       time.Now,
 		})
-		dependencies.Bind(service)
+		inspectioncli.Bind(&dependencies, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
+			return inspectionsvc.For(service, reply)
+		})
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, _ func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error) {
-			return record(ctx, cmd, func(recovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
+		dependencies.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, _ func(recovery.Acknowledgement) error) error {
+			return record(ctx, cmd, func(recovery.Acknowledgement) error {
+				terminalEntered()
+				return io.ErrClosedPipe
+			})
 		}
 	case "before-commit":
 		dependencies.Confirmation = func() (inspectioncli.Confirmation, error) {

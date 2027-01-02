@@ -123,7 +123,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 		if action == task.Cancel {
 			running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 		}
-		before, _ := j.Read(filesystemCtx, "task")
+		before, _ := j.FindTask(filesystemCtx, "task")
 		admitted, err := j.Admit(filesystemCtx, repoport.AdmitParams{
 			Intent:   first,
 			Revision: before.Revision,
@@ -215,7 +215,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err := again.Lookup(filesystemCtx, "first")
+		first, err := again.FindOperation(filesystemCtx, "first")
 		if err != nil || !first.Settled || first.Receipt != never {
 			t.Fatal(action, first, err)
 		}
@@ -400,7 +400,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			before, err := j.Read(filesystemCtx, "task")
+			before, err := j.FindTask(filesystemCtx, "task")
 			if err != nil {
 				t.Fatal(err)
 			}

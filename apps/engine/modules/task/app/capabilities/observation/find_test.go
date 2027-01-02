@@ -17,7 +17,9 @@ type one struct {
 	row repoport.Snapshot
 }
 
-func (o one) Read(context.Context, string) (*repoport.Snapshot, error) { return &o.row, nil }
+func (o one) FindTask(context.Context, string) (*repoport.Snapshot, error) {
+	return &o.row, nil
+}
 
 func TestATaskOfAChatIsNotShown(t *testing.T) {
 	e := handofffixture.Start(t)
@@ -46,7 +48,10 @@ func TestATaskOfAChatIsNotShown(t *testing.T) {
 			Run:       task.Run{Lifecycle: task.Unknown},
 		})}
 		e.Records.ProfileJournal = one{journal, row}
-		found, err := e.Observation.Find(context.Background(), &granted, "task")
+		found, err := e.Observation.Find(context.Background(), capabilityport.FindParams{
+			Grant:  &granted,
+			TaskID: "task",
+		})
 		if c.shown && (found == nil || err != nil) || !c.shown && (found != nil || err != domain.ErrNotFound) {
 			t.Fatal(name, found, err)
 		}
@@ -55,7 +60,7 @@ func TestATaskOfAChatIsNotShown(t *testing.T) {
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

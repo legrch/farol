@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -107,7 +108,10 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 				}
 				return v, drop
 			}
-			o, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+			o, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			want := task.Unknown
 			if unreadable[mode] {
 				want = task.Completed

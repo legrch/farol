@@ -29,16 +29,16 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 	check(t, s.PutCheckpoint(ctx, loose(t, other, "checkpoint-harbor", 4000)))
 	check(t, s.DeleteTask(ctx, binding))
 	check(t, s.DeleteTask(ctx, binding))
-	if _, found, err := s.Load(ctx, binding); found || err != nil {
-		t.Error(found, err)
+	if storedSession, err := s.FindSession(ctx, binding); storedSession != nil || err != nil {
+		t.Error(storedSession != nil, err)
 	}
 	holds(t, s, binding, "checkpoint-3", false)
 	for i := 1; i <= 3; i++ {
-		if _, found, err := s.Source(ctx, repoport.TraceParams{
+		if storedOriginal, err := s.FindOriginal(ctx, repoport.TraceParams{
 			Binding:     binding,
 			OperationID: numbered(i).OperationID,
-		}); found || err != nil {
-			t.Error(found, err)
+		}); storedOriginal != nil || err != nil {
+			t.Error(storedOriginal != nil, err)
 		}
 	}
 	holds(t, s, other, "checkpoint-harbor", true)
@@ -88,7 +88,11 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			for i := 1; i <= 3; i++ {
 				cycle(t, s, i)
 			}
-			current, _, err := s.Load(ctx, binding)
+			currentPtr, err := s.FindSession(ctx, binding)
+			var current session.Session
+			if currentPtr != nil {
+				current = *currentPtr
+			}
 			check(t, err)
 			current = retained.Stored(current, codec.Member{
 				Name:  "epoch",
@@ -155,8 +159,8 @@ func TestDeletesPastTheLeaseOfAProcessThatIsGone(t *testing.T) {
 	refusal(t, as(opened(t, dir), 4102, 'b', true).DeleteTask(ctx, binding), "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
 	s := as(opened(t, dir), 4102, 'b', false)
 	check(t, s.DeleteTask(ctx, binding))
-	if _, found, err := s.Load(ctx, binding); found || err != nil {
-		t.Error(found, err)
+	if storedSession, err := s.FindSession(ctx, binding); storedSession != nil || err != nil {
+		t.Error(storedSession != nil, err)
 	}
 	if _, err := os.Stat(leaseFile(t, s)); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the lease is still there", err)

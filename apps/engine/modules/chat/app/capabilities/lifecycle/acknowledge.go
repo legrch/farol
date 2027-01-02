@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -11,15 +12,15 @@ import (
 
 // AcknowledgeResult checks the immutable admission. The journal transition
 // still requires the retained result of this same handle under the owner gate.
-func (c *liveConversation) AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error {
+func (c *liveConversation) AcknowledgeResult(ctx context.Context, params capabilityport.AcknowledgeResultParams) error {
 	original, ok := c.Admission()
 	if !ok {
 		return domain.ErrLifecycleInvalid
 	}
-	if original != binding {
+	if original != params.Binding {
 		return domain.ErrTurnCorrelation
 	}
-	return c.acknowledge(ctx, resultID)
+	return c.acknowledge(ctx, params.ResultID)
 }
 
 func (c *liveConversation) acknowledge(ctx context.Context, resultID string) error {

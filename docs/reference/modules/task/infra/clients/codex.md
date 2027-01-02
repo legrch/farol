@@ -295,7 +295,7 @@ when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
 A start whose reply was lost is settled by reading, never by sending again.
-`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+`FindNewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
 before the send (or the thread alone when it had none) and the client message ID
 of the lost start, and reads only `thread/read`,
 `thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
@@ -339,7 +339,7 @@ this client refuses create and follow-up of a handed off task with
 an error before it reads anything.
 
 A steer of a handed off task is named the same way, with its own operation ID,
-where the client has the witness; without it the steer is sent as ever. `Steered` looks for that ID in one turn: it reads
+where the client has the witness; without it the steer is sent as ever. `FindSteering` looks for that ID in one turn: it reads
 the turn's items oldest first until a user message has it or the pages end. Not
 found is a read of the whole turn without it. A page that cannot be read or
 trusted, a repeated cursor and a history longer than `maxPages` pages are errors

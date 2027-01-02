@@ -44,7 +44,7 @@ func (r *Route) admit(ctx context.Context, p repoport.AdmitParams, store func(co
 		if op.Intent != intent {
 			return nil, domain.ErrConflict
 		}
-		snap, err := r.Read(ctx, o.taskID)
+		snap, err := r.FindTask(ctx, o.taskID)
 		if err != nil {
 			return nil, err
 		}
@@ -57,7 +57,7 @@ func (r *Route) admit(ctx context.Context, p repoport.AdmitParams, store func(co
 			Snapshot:  *snap,
 		}, nil
 	}
-	before, err := r.Read(ctx, o.taskID)
+	before, err := r.FindTask(ctx, o.taskID)
 	if err != nil {
 		return nil, err
 	}

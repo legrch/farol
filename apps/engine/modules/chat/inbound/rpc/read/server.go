@@ -24,7 +24,7 @@ import (
 // Owner is the consumer-owned view of the read-only task's owner.
 type Owner interface {
 	Prepare(context.Context, readsvc.PrepareCommand) (*readsvc.PrepareResult, error)
-	Approve(context.Context, readsvc.ApproveCommand) (*readsvc.ApproveResult, error)
+	Approve(context.Context, readsvc.ApproveCommand) error
 	Discard(context.Context, readsvc.DiscardCommand) (*readsvc.DiscardResult, error)
 	For(func(selection.Capture) bool) readsvc.Submitter
 }

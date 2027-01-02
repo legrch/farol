@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
@@ -17,7 +18,10 @@ type ReadEventsResult struct {
 }
 
 func (s *Service) ReadEvents(ctx context.Context, q ReadEventsQuery) (*ReadEventsResult, error) {
-	frames, err := s.parts.Turns.ReadEvents(ctx, q.Handle, q.After)
+	frames, err := s.parts.Turns.ReadEvents(ctx, capabilityport.ReadEventsParams{
+		Handle: q.Handle,
+		After:  q.After,
+	})
 	if err != nil {
 		return nil, err
 	}

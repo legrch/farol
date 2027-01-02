@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -40,7 +41,10 @@ func install(t *testing.T, files generated, text string) installed {
 }
 
 func (i installed) probe(ctx context.Context) (codex.Probed, error) {
-	return New(i.scratch).Pick(ctx, i.name, nil)
+	return New(i.scratch).Pick(ctx, clientport.PickParams{
+		Name:     i.name,
+		Expected: nil,
+	})
 }
 
 // saved is what the settings hold of the file as it is now.
@@ -167,7 +171,10 @@ func TestProbeRunsOnlyTheSavedBytes(t *testing.T) {
 		"other bytes":            other,
 		"another canonical path": link,
 	} {
-		got, err := New(i.scratch).Pick(context.Background(), selected.Path, &selected)
+		got, err := New(i.scratch).Pick(context.Background(), clientport.PickParams{
+			Name:     selected.Path,
+			Expected: &selected,
+		})
 		if code(err) != codex.CandidateStale || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
@@ -211,7 +218,10 @@ func TestProbeIsBoundedAndCancelled(t *testing.T) {
 	i := install(t, nil, waits)
 	slow := New(i.scratch)
 	slow.version.time = 300 * time.Millisecond
-	if _, err := slow.Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
+	if _, err := slow.Pick(context.Background(), clientport.PickParams{
+		Name:     i.name,
+		Expected: nil,
+	}); code(err) != codex.ProbeFailed {
 		t.Error("slow: ", err)
 	}
 	left(t, i.name+".notes")
@@ -261,11 +271,17 @@ func TestProbeRefusesAnotherScratchRoot(t *testing.T) {
 	link := filepath.Join(i.root, "link")
 	must(t, os.Symlink(i.root, link))
 	for _, root := range []string{link, "relative", ""} {
-		if _, err := New(root).Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
+		if _, err := New(root).Pick(context.Background(), clientport.PickParams{
+			Name:     i.name,
+			Expected: nil,
+		}); code(err) != codex.ProbeFailed {
 			t.Errorf("%q: %v", root, err)
 		}
 	}
-	if _, err := New(i.scratch).Pick(context.Background(), "codex", nil); code(err) != codex.SelectionInvalid {
+	if _, err := New(i.scratch).Pick(context.Background(), clientport.PickParams{
+		Name:     "codex",
+		Expected: nil,
+	}); code(err) != codex.SelectionInvalid {
 		t.Error("a relative name: ", err)
 	}
 }

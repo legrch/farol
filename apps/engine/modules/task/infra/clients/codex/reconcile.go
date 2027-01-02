@@ -80,7 +80,7 @@ func (c *Client) sendable(i task.Intent) bool {
 	return !handedOff(i) || c.message.valid(c.selection)
 }
 
-// nameMessage names the message of a start of a handed off task, so that NewTurn
+// nameMessage names the message of a start of a handed off task, so that FindNewTurn
 // can tell its turn from any other. What a Chat delegation sends is unchanged.
 func nameMessage(params map[string]any, i task.Intent) {
 	if handedOff(i) {

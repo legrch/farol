@@ -14,13 +14,16 @@ const (
 	summaryIDMismatch = Code("CONTEXT_SUMMARY_ID_MISMATCH")
 )
 
-// Source reads the original history of an operation, or false when there is
-// none.
-func (s *Repo) Source(ctx context.Context, p repoport.TraceParams) (session.Original, bool, error) {
+// FindOriginal reads the original history of an operation.
+func (s *Repo) FindOriginal(ctx context.Context, p repoport.TraceParams) (*session.Original, error) {
 	if err := begin(ctx); err != nil {
-		return session.Original{}, false, err
+		return nil, err
 	}
-	return s.original(p.Binding, p.OperationID)
+	record, found, err := s.original(p.Binding, p.OperationID)
+	if !found {
+		return nil, err
+	}
+	return &record, err
 }
 
 func (s *Repo) original(binding session.Binding, operationID string) (session.Original, bool, error) {
@@ -40,19 +43,22 @@ func (s *Repo) originalFile(path string, binding session.Binding) (session.Origi
 	})
 }
 
-// Summary reads the content kept for an operation, or false when there is none.
-func (s *Repo) Summary(ctx context.Context, p repoport.TraceParams) (Summary, bool, error) {
+// FindSummary reads the content kept for an operation.
+func (s *Repo) FindSummary(ctx context.Context, p repoport.TraceParams) (*session.Summary, error) {
 	if err := begin(ctx); err != nil {
-		return Summary{}, false, err
+		return nil, err
 	}
 	if !session.Named(p.OperationID) {
-		return Summary{}, false, refused(summaryIDInvalid)
+		return nil, refused(summaryIDInvalid)
 	}
 	summary, found, err := s.summary(Keyed(s.layout.Summaries(p.Binding), p.OperationID), p.Binding)
 	if err == nil && found && summary.OperationID != p.OperationID {
-		return Summary{}, false, refused(summaryIDMismatch)
+		return nil, refused(summaryIDMismatch)
 	}
-	return summary, found, err
+	if !found {
+		return nil, err
+	}
+	return &summary, err
 }
 
 func (s *Repo) summary(path string, binding session.Binding) (Summary, bool, error) {

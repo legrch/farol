@@ -178,7 +178,7 @@ func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 	e := start(t)
 	command := creating("op")
 	caller := func(context.Context) error {
-		if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op != nil {
+		if op, err := e.Store.FindOperation(context.Background(), "op"); err != nil || op != nil {
 			return domain.ErrUnavailable
 		}
 		return nil
@@ -249,7 +249,7 @@ func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {
 		e := start(t)
 		withdrawn := false
 		e.Project = func(ctx context.Context, _ publication.AgentProject) (bool, error) {
-			op, err := e.Store.Lookup(ctx, "op")
+			op, err := e.Store.FindOperation(ctx, "op")
 			if op != nil && (!afterThread || op.Lineage.ThreadID != "") {
 				withdrawn = true
 			}
@@ -299,7 +299,7 @@ func TestCreateStartsInTheListedProjectThatWasAsked(t *testing.T) {
 	if sent.ProjectID != "another" || sent.Writer.Path != "/fixture/other" || sent.Project.Path != "/fixture/other" {
 		t.Fatal(sent)
 	}
-	op, err := e.Store.Lookup(context.Background(), "op")
+	op, err := e.Store.FindOperation(context.Background(), "op")
 	if err != nil || op.Intent.Binding.ProjectID != "another" || e.Executes != 1 {
 		t.Fatal(op, err, e.Executes)
 	}
@@ -388,10 +388,11 @@ func TestCreateKeepsOneWorkerInAListedFolder(t *testing.T) {
 // answer in.
 func TestCreateStoresNothingOnceTheLookOutlivesItsBudget(t *testing.T) {
 	e := start(t)
-	ctx, cancel, err := handofffixture.Deadlines().Effect(context.Background(), strconv.FormatInt(time.Now().Add(2100*time.Millisecond).UnixMilli(), 10))
+	budgeted, err := handofffixture.Deadlines().Effect(context.Background(), strconv.FormatInt(time.Now().Add(2100*time.Millisecond).UnixMilli(), 10))
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := budgeted.Context, budgeted.Cancel
 	defer cancel()
 	e.Listing = func(look context.Context) { <-look.Done() }
 	stored := e.Bytes()

@@ -75,7 +75,9 @@ func (w *Ways) Journal(_ context.Context, binding task.Binding) (*capabilityport
 	return grant, nil
 }
 
-func (w *Ways) Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
+func (w *Ways) Stored(ctx context.Context, input capabilityport.StoredParams) (publication.Candidate, error) {
+	binding, begin := input.Binding, input.Begin
+
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.Begins = append(w.Begins, begin)
@@ -227,8 +229,15 @@ func Stopping(taskID, dispatchID, operationID string) capabilityport.HandoffEffe
 func (e *Engine) Created(operationID string) string {
 	e.T.Helper()
 	before := e.Codex.Sent()
-	taskID, receipt, err := e.Effects.Create(context.Background(), e.Party(Allowed), Creating(operationID))
-	if err != nil || receipt.State != task.Known {
+	created, err := e.Effects.Create(context.Background(), capabilityport.CreateParams{
+		Party:    e.Party(Allowed),
+		Creation: Creating(operationID),
+	})
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	taskID, receipt := created.TaskID, created.Receipt
+	if receipt.State != task.Known {
 		e.T.Fatal("create", taskID, receipt, err)
 	}
 	if e.Codex.Sent() == before {
@@ -265,9 +274,13 @@ func Elsewhere(t *testing.T) (e *Engine, first, second string) {
 	e = e.Run(other)
 	creation := Creating("second")
 	creation.ProjectID = ProjectID(chosen.Bound)
-	second, _, err := e.Effects.Create(context.Background(), e.Party(Allowed), creation)
+	created, err := e.Effects.Create(context.Background(), capabilityport.CreateParams{
+		Party:    e.Party(Allowed),
+		Creation: creation,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	second = created.TaskID
 	return e, first, second
 }

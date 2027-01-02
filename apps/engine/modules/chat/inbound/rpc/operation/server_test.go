@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 
 	"connectrpc.com/connect/v2"
@@ -50,7 +51,7 @@ type host struct {
 
 // served are the methods over service, opened as boot does. chain runs around
 // each call.
-func served(t *testing.T, service *operationsvc.Service, chain ...connect.ServerInterceptor) map[string]envelope.Method {
+func served(t *testing.T, service operations, chain ...connect.ServerInterceptor) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer(chain...)
 	New(service).Register(server)
@@ -94,21 +95,28 @@ func serve(t *testing.T, directory string) host {
 // in process.
 func (h host) preview(id string) {
 	h.t.Helper()
-	if _, err := h.ledger.Prepare(context.Background(), id, operation.Readonly); err != nil {
+	if _, err := h.ledger.Prepare(context.Background(), capabilityport.PrepareLedgerParams{
+		ID:   id,
+		Kind: operation.Readonly,
+	}); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
 func (h host) sent(id string) {
 	h.t.Helper()
-	if got, granted, err := h.ledger.Intent(context.Background(), id); err != nil || !granted {
-		h.t.Fatal(got, granted, err)
+	if intentResult, err := h.ledger.Intent(context.Background(), id); err != nil || !intentResult.Granted {
+		h.t.Fatal(intentResult, err)
 	}
 }
 
 func (h host) retained() {
 	h.t.Helper()
-	if _, err := h.ledger.Retain(context.Background(), one, operation.Result{State: operation.Completed}, false); err != nil {
+	if _, err := h.ledger.Retain(context.Background(), capabilityport.RetainLedgerParams{
+		ID:             one,
+		Result:         operation.Result{State: operation.Completed},
+		BeforeDispatch: false,
+	}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -210,8 +218,12 @@ type journals struct {
 	busy    bool // the lease is taken
 }
 
-func (j *journals) Load(context.Context) (operation.Record, bool, error) {
-	return j.held, j.found, j.load
+func (j *journals) FindRecord(context.Context) (*operation.Record, error) {
+	if !(j.found) {
+		return nil, j.load
+	}
+	value := j.held
+	return &value, j.load
 }
 
 func (j *journals) Save(_ context.Context, p repoport.OperationSaveParams) error {
@@ -225,11 +237,17 @@ func (j *journals) Save(_ context.Context, p repoport.OperationSaveParams) error
 
 func (j *journals) Persist(context.Context) error { return j.persist }
 
-func (j *journals) Acquire(context.Context) (clientport.Hold, bool, error) {
+func (j *journals) Acquire(context.Context) (*clientport.AcquireResult, error) {
 	if j.busy {
-		return nil, true, nil
+		return &clientport.AcquireResult{
+			Hold: nil,
+			Busy: true,
+		}, nil
 	}
-	return j, false, nil
+	return &clientport.AcquireResult{
+		Hold: j,
+		Busy: false,
+	}, nil
 }
 func (*journals) Verify() error  { return nil }
 func (*journals) Release() error { return nil }
@@ -237,8 +255,10 @@ func (*journals) Release() error { return nil }
 // noon is a clock that stands still.
 type noon struct{}
 
-func (noon) Now() time.Time                               { return time.Date(2026, 12, 24, 12, 0, 0, 7_000_000, time.UTC) }
-func (noon) After(time.Duration, func()) clientport.Alarm { panic("the ledger arms no alarm") }
+func (noon) Now() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 7_000_000, time.UTC) }
+func (noon) After(clientport.AfterParams) clientport.Alarm {
+	panic("the ledger arms no alarm")
+}
 
 // recorded is an answer as the desktop gets it, with the writes it took.
 type recorded struct {
@@ -548,7 +568,7 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 func savedObservation(context.Context, peerport.Observation) error { return nil }
 
 // over is the service as boot builds it, over the ledger of these ports.
-func over(parts ledgercap.Deps) (*operationsvc.Service, error) {
+func over(parts ledgercap.Deps) (operations, error) {
 	journal, err := ledgercap.New(parts)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,7 +20,11 @@ func (s *Server) Reply(ctx context.Context, in *chatv1.BrowserReply) (*chatv1.Br
 	if invocation.Operation(ctx) != in.GetCommandId() {
 		return nil, errRequest
 	}
-	if err := s.page.Complete(in.GetCommandId(), in.GetKind(), in.GetBody()); err != nil {
+	if err := s.page.Complete(clientport.CompleteParams{
+		ID:   in.GetCommandId(),
+		Kind: in.GetKind(),
+		Body: in.GetBody(),
+	}); err != nil {
 		return nil, errRefused
 	}
 	return &chatv1.BrowserReplied{}, nil

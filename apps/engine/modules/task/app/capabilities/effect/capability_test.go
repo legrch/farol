@@ -41,17 +41,24 @@ func (e *engine) call(caller capabilityport.HandoffCaller) oneCall {
 }
 
 func (c oneCall) Create(ctx context.Context, creation capabilityport.HandoffCreation) (*told, error) {
-	taskID, receipt, err := c.effects.Create(ctx, c.by, creation)
+	created, err := c.effects.Create(ctx, capabilityport.CreateParams{
+		Party:    c.by,
+		Creation: creation,
+	})
 	if err != nil {
 		return nil, err
 	}
+	taskID, receipt := created.TaskID, created.Receipt
 	return &told{
 		TaskID:  taskID,
 		Receipt: receipt,
 	}, nil
 }
 func (c oneCall) Message(ctx context.Context, sent capabilityport.HandoffEffect) (*told, error) {
-	receipt, err := c.effects.Follow(ctx, c.by, sent)
+	receipt, err := c.effects.Follow(ctx, capabilityport.FollowParams{
+		Party:  c.by,
+		Effect: sent,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +72,10 @@ func (c oneCall) Continue(ctx context.Context, sent capabilityport.HandoffEffect
 	return c.Message(ctx, sent)
 }
 func (c oneCall) Stop(ctx context.Context, sent capabilityport.HandoffEffect) (*told, error) {
-	stopped, err := c.effects.Stop(ctx, c.by, sent)
+	stopped, err := c.effects.Stop(ctx, capabilityport.StopParams{
+		Party:  c.by,
+		Effect: sent,
+	})
 	if err != nil {
 		return nil, err
 	}

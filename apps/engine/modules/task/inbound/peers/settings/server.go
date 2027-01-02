@@ -21,25 +21,20 @@ var (
 	ErrUnavailable = errors.New(settingssvc.Unavailable)
 )
 
-// comparer is what this contract asks of the settings service.
-type comparer interface {
+type snapshots interface {
 	Compare(context.Context, settingssvc.CompareQuery) (*settingssvc.CompareResult, error)
 }
 
 type Server struct {
-	service comparer
+	snapshots snapshots
 }
 
-func New(service comparer) *Server {
-	// A nil service must stay absent so that Compare refuses it.
-	if service == (*settingssvc.Service)(nil) {
-		return &Server{}
-	}
-	return &Server{service: service}
+func New(snapshots snapshots) *Server {
+	return &Server{snapshots: snapshots}
 }
 
 func (c *Server) Compare(ctx context.Context, in Request) (*Response, error) {
-	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
+	if c == nil || c.snapshots == nil || ctx == nil || ctx.Err() != nil {
 		return nil, ErrUnavailable
 	}
 	if len(in.Before) > settingssvc.MaxSnapshotBytes || len(in.Candidate) > settingssvc.MaxSnapshotBytes {
@@ -47,7 +42,7 @@ func (c *Server) Compare(ctx context.Context, in Request) (*Response, error) {
 	}
 	before := append([]byte(nil), in.Before...)
 	candidate := append([]byte(nil), in.Candidate...)
-	result, err := c.service.Compare(ctx, settingssvc.CompareQuery{
+	result, err := c.snapshots.Compare(ctx, settingssvc.CompareQuery{
 		Before:    before,
 		Candidate: candidate,
 	})

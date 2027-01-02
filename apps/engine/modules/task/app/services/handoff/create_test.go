@@ -67,7 +67,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			turns, asked := len(e.Codex.Order), 0
 			asking = false
 			caller := func(context.Context) error {
-				if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Settled {
+				if op, err := e.Store.FindOperation(context.Background(), "op"); err != nil || op == nil || op.Settled {
 					return err
 				}
 				if asked++; asked > at && !asking {
@@ -194,7 +194,10 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 				g.Selection = next
 			}
 			e = e.run(g)
-			release, err := e.Served.Claim("lost", handofffixture.Allowed)
+			release, err := e.Served.Claim(capabilityport.ClaimParams{
+				OperationID: "lost",
+				Caller:      handofffixture.Allowed,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -226,7 +229,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			if out, err := e.call(handofffixture.Allowed).Create(ctx, other); err != nil || out.Receipt.State != task.Known {
 				t.Fatal(out, err)
 			}
-			op, err := e.Store.Lookup(ctx, "lost")
+			op, err := e.Store.FindOperation(ctx, "lost")
 			if err != nil || !op.Settled || op.Receipt != (task.Receipt{
 				State: task.Rejected,
 				Code:  task.NotStarted,
@@ -316,7 +319,7 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 				e.Codex.Began = func() { slot.withdrawn.Store(true) }
 			} else {
 				slot.asked = func() {
-					if op, err := e.Store.Lookup(ctx, "op"); err == nil && op != nil && op.Settled {
+					if op, err := e.Store.FindOperation(ctx, "op"); err == nil && op != nil && op.Settled {
 						slot.withdrawn.Store(true)
 					}
 				}

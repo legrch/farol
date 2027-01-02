@@ -61,7 +61,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 			Settled: true,
 		}
 		f.routes[1].op = stored
-		got, err := route.Lookup(ctx, stored.Intent.OperationID)
+		got, err := route.FindOperation(ctx, stored.Intent.OperationID)
 		if got != stored {
 			t.Fatal("replay did not find the stored operation")
 		}

@@ -32,13 +32,18 @@ type Hold interface {
 type Registry interface {
 	// Own takes that ownership, creating the place if it is absent. It waits only
 	// briefly for another owner: busy says that there is one.
-	Own(ctx context.Context) (owned Owned, busy bool, err error)
+	Own(ctx context.Context) (*OwnResult, error)
+}
+
+type OwnResult struct {
+	Owned Owned
+	Busy  bool
 }
 
 // Owned is the stored live tasks in the hands of their one owner.
 type Owned interface {
-	// Load reports found false, and no error, when nothing was ever stored.
-	Load(ctx context.Context) (state conversation.Stored, found bool, err error)
+	// An empty registry has no stored state and no error.
+	FindStored(ctx context.Context) (*conversation.Stored, error)
 	// Save replaces the stored state, dated at. A nil hold is no hold. A save
 	// that was not made for a lost hold also matches the hold's own error.
 	Save(context.Context, RegistrySaveParams) error

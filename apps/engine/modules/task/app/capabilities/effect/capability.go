@@ -52,7 +52,10 @@ func (c *Capability) allowed(ctx context.Context, grant *capabilityport.HandoffG
 	if !grant.Capabilities.Granted(grant.Control).Supports(effect.Action) {
 		return domain.ErrUnsupported
 	}
-	if !c.Offered(ctx, grant, found).Supports(effect.Action) {
+	if !c.Offered(ctx, capabilityport.OfferedParams{
+		Grant: grant,
+		Found: found,
+	}).Supports(effect.Action) {
 		return domain.ErrState
 	}
 	return nil

@@ -74,8 +74,8 @@ func (l *scriptedLive) Result(ctx context.Context) (*conversation.Result, error)
 	}, nil
 }
 
-func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
-	if b != l.state.Binding {
+func (l *scriptedLive) AcknowledgeResult(ctx context.Context, params capabilityport.AcknowledgeResultParams) error {
+	if params.Binding != l.state.Binding {
 		return domain.ErrTurnCorrelation
 	}
 	return l.run(ctx, "acknowledge")
@@ -112,14 +112,14 @@ func (c *scriptedChats) Create(_ context.Context, input conversation.Input) (cap
 	return c.admit("create", input)
 }
 
-func (c *scriptedChats) CreateAuthorized(_ context.Context, input conversation.Input, authorize capabilityport.SendAuthorization) (capabilityport.LiveConversation, error) {
-	c.authorize = authorize
-	return c.admit("authorized", input)
+func (c *scriptedChats) CreateAuthorized(_ context.Context, params capabilityport.CreateAuthorizedParams) (capabilityport.LiveConversation, error) {
+	c.authorize = params.Authorization
+	return c.admit("authorized", params.Input)
 }
 
-func (c *scriptedChats) Follow(_ context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	c.previous = previous
-	return c.admit("follow", input)
+func (c *scriptedChats) Follow(_ context.Context, params capabilityport.FollowParams) (capabilityport.LiveConversation, error) {
+	c.previous = params.Previous
+	return c.admit("follow", params.Input)
 }
 
 func (c *scriptedChats) PrepareNext(context.Context, uint64) (*turn.TurnBinding, error) {
@@ -136,10 +136,10 @@ type scriptedConsent struct {
 	mute     bool
 	bindErr  error
 	captured []*int
-	bound    []capabilityport.BindConversationCommand
+	bound    []capabilityport.BindParams
 }
 
-func (c *scriptedConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (c *scriptedConsent) Capture(context.Context, capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	if c.silent {
 		return nil, nil
 	}
@@ -148,7 +148,7 @@ func (c *scriptedConsent) Capture(context.Context, capabilityport.CaptureModelCo
 	return captured, nil
 }
 
-func (c *scriptedConsent) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
+func (c *scriptedConsent) Bind(cmd capabilityport.BindParams) (capabilityport.SendGuard, error) {
 	if c.mute || c.bindErr != nil {
 		return nil, c.bindErr
 	}
@@ -163,10 +163,10 @@ func (allowed) Authorize(context.Context, capabilityport.SendCurrent) error { re
 // willing resolves and approves whatever it is asked.
 type willing struct{}
 
-func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, principal string) (*selection.Capture, error) {
+func (willing) Resolve(params capabilityport.ResolveParams) (*selection.Capture, error) {
 	return &selection.Capture{
 		Selection: selection.Selection{
-			AccountID: principal,
+			AccountID: params.AccountID,
 			ModelID:   "model",
 		},
 		Resolution: selection.ModelResolution{TranslationID: "translation"},
@@ -174,15 +174,15 @@ func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []sel
 	}, nil
 }
 
-func (willing) Open(account.Scope, clientport.AccountClock) (capabilityport.AccountOwner, error) {
+func (willing) Open(capabilityport.OpenParams) (capabilityport.AccountOwner, error) {
 	return willing{}, nil
 }
 
-func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (capabilityport.AccountGrant, error) {
+func (willing) Approve(context.Context, capabilityport.ApproveParams) (capabilityport.AccountGrant, error) {
 	return willing{}, nil
 }
 
-func (willing) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
+func (willing) WithCurrent(_ context.Context, _ capabilityport.WithCurrentParams, inspect func(account.Approval) error) error {
 	return inspect(account.Approval{})
 }
 
@@ -236,13 +236,14 @@ type admitted struct {
 
 func (r *registry) create(t *testing.T, operation string) admitted {
 	t.Helper()
-	handle, binding, err := r.Create(context.Background(), capabilityport.NewTurn{
+	createResult, err := r.Create(context.Background(), capabilityport.NewTurn{
 		OperationID: operation,
 		SessionID:   "session",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	handle, binding := createResult.Handle, createResult.Binding
 	return admitted{handle, binding}
 }
 
@@ -501,7 +502,10 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate) *c
 }
 
 func (f *chatFixture) follow(ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	return f.service.Follow(ctx, previous, input)
+	return f.service.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    input,
+	})
 }
 
 func finishTurn(t *testing.T, h capabilityport.LiveConversation) *conversation.Result {
@@ -555,7 +559,10 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capabilityport.LiveConver
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
-	return c.AcknowledgeResult(ctx, binding, resultID)
+	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  binding,
+		ResultID: resultID,
+	})
 }
 
 func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {

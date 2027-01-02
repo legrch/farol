@@ -93,7 +93,7 @@ func (e *Engine) Answered(answer string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
-		op, err := e.Store.Lookup(ctx, "op")
+		op, err := e.Store.FindOperation(ctx, "op")
 		if err != nil {
 			e.T.Fatal(err)
 		}

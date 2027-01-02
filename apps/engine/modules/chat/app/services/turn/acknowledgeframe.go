@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
@@ -18,7 +19,10 @@ type AcknowledgeFrameResult struct {
 }
 
 func (s *Service) AcknowledgeFrame(ctx context.Context, cmd AcknowledgeFrameCommand) (*AcknowledgeFrameResult, error) {
-	status, err := s.parts.Turns.AcknowledgeFrame(ctx, cmd.Handle, cmd.Sequence)
+	status, err := s.parts.Turns.AcknowledgeFrame(ctx, capabilityport.AcknowledgeFrameParams{
+		Handle:   cmd.Handle,
+		Sequence: cmd.Sequence,
+	})
 	if err != nil {
 		return nil, err
 	}

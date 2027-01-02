@@ -265,19 +265,22 @@ func (f *fixture) client(t *testing.T) (*codexclient.Client, *codexclient.Native
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle, err := native.Clients.Open(codexclient.ProfileSelection{
-		Selection: s,
-		Followup:  f.followup,
-		Interrupt: f.interrupt,
-		Message:   f.message,
-	}, authority.Recheck,
-		func(ctx context.Context, intent task.Intent) error {
+	handle, err := native.Clients.Open(clientport.OpenParams{
+		Selection: codexclient.ProfileSelection{
+			Selection: s,
+			Followup:  f.followup,
+			Interrupt: f.interrupt,
+			Message:   f.message,
+		},
+		Grant: authority.Recheck,
+		Dispatch: func(ctx context.Context, intent task.Intent) error {
 			err := authority.Recheck(ctx, intent.Binding)
 			if f.stall != nil {
 				f.stall(intent)
 			}
 			return err
-		})
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,7 @@ func retiredCopy(t *testing.T, launch role.Launch) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := repoport.RetainRequest{
+	q := repoport.RetainParams{
 		Binding: turn.TurnBinding{
 			ProfileID:         scope.ProfileID,
 			BackendGeneration: scope.BackendGeneration,

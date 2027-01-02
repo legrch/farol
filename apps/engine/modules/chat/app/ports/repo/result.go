@@ -11,11 +11,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// RetainRequest keeps transient delivery bytes outside journal/Activity.
+// RetainParams keeps transient delivery bytes outside journal/Activity.
 // A successful receipt attests the exact unmodified payload, metadata and byte
 // count held for delivery until the initiating client's explicit ACK. Reading/rendering is not that ACK.
 // The adapter owns accepted storage/bounds; errors are never permission to retry.
-type RetainRequest struct {
+type RetainParams struct {
 	Binding      turn.TurnBinding
 	Result       turn.Result
 	Payload      []byte
@@ -48,7 +48,7 @@ type ResultRead struct {
 // one-shot best effort; failure remains uncertainty, never permission to reload
 // apparently valid bytes or switch storage. Boot owns accepted reopen authority.
 type DurableResults interface {
-	Retain(context.Context, RetainRequest) (*RetainReceipt, error)
-	Read(context.Context, ResultRead) (*RetainRequest, error)
+	Retain(context.Context, RetainParams) (*RetainReceipt, error)
+	Read(context.Context, ResultRead) (*RetainParams, error)
 	Fence(context.Context) error
 }

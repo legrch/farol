@@ -9,6 +9,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -48,20 +49,30 @@ type ledger struct {
 	dismissals int
 }
 
-func (l *ledger) Read(context.Context) (operation.Record, bool, error) {
-	return l.held, l.found, l.unread
+func (l *ledger) FindRecord(context.Context) (*operation.Record, error) {
+	if !(l.found) {
+		return nil, l.unread
+	}
+	value := l.held
+	return &value, l.unread
 }
 
-func (l *ledger) Dismiss(context.Context) (operation.Record, string, error) {
+func (l *ledger) Dismiss(context.Context) (*capabilityport.DismissResult, error) {
 	l.dismissals++
 	if l.undropped != nil || !operation.Unsettled(l.held, l.found) {
-		return operation.Record{}, "", l.undropped
+		return &capabilityport.DismissResult{
+			Record:    operation.Record{},
+			Dismissed: "",
+		}, l.undropped
 	}
 	l.held.Phase = operation.Acknowledged
-	return l.held, l.held.ID, nil
+	return &capabilityport.DismissResult{
+		Record:    l.held,
+		Dismissed: l.held.ID,
+	}, nil
 }
 
-func (d *disk) Load(context.Context) (*conversation.Record, error) {
+func (d *disk) FindSavedConversation(context.Context) (*conversation.Record, error) {
 	d.loads++
 	if d.failure != nil {
 		return nil, d.failure
@@ -107,8 +118,10 @@ func (d *disk) Clear(context.Context) repoport.SavedConversationWrite {
 
 type stopped struct{}
 
-func (stopped) Now() time.Time                               { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
-func (stopped) After(time.Duration, func()) clientport.Alarm { return nil }
+func (stopped) Now() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) }
+func (stopped) After(clientport.AfterParams) clientport.Alarm {
+	return nil
+}
 
 type silent struct{}
 
@@ -120,8 +133,11 @@ type outcome struct {
 	err     error
 }
 
-func (o outcome) Observe(context.Context) (bool, <-chan struct{}, error) {
-	return o.unknown, o.changed, o.err
+func (o outcome) Observe(context.Context) (*peerport.ObserveResult, error) {
+	return &peerport.ObserveResult{
+		Unknown: o.unknown,
+		Changed: o.changed,
+	}, o.err
 }
 
 // lane is the read-only task's slot: busy refuses it, held is what it keeps and
@@ -132,7 +148,7 @@ type lane struct {
 	released []*capabilityport.Preview
 }
 
-func (l *lane) Take() (*capabilityport.Preview, error) {
+func (l *lane) FindAndHold() (*capabilityport.Preview, error) {
 	if l.busy {
 		return nil, domain.ErrPreviewBusy
 	}

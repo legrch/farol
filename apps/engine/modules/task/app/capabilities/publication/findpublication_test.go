@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -48,11 +49,17 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if _, err := New(nil, "").Joined(t.Context(), facts, publication.Grant{}); !errors.Is(err, domain.ErrUnavailable) || calls != 0 {
+	if _, err := New(nil, "").FindPublication(t.Context(), capabilityport.FindPublicationParams{
+		Facts: facts,
+		Grant: publication.Grant{},
+	}); !errors.Is(err, domain.ErrUnavailable) || calls != 0 {
 		t.Fatal("owner was asked for refused facts", calls, err)
 	}
 	// Omitted facts need no owner and no live call.
-	if out, err := New(nil, "").Joined(canceled, nil, publication.Grant{}); err != nil || out != nil {
+	if out, err := New(nil, "").FindPublication(canceled, capabilityport.FindPublicationParams{
+		Facts: nil,
+		Grant: publication.Grant{},
+	}); err != nil || out != nil {
 		t.Fatal("omitted facts needed an owner", out, err)
 	}
 	if got, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || err != nil {
@@ -320,7 +327,9 @@ func query() saved {
 // sourcesFunc answers as the owner of the saved source.
 type sourcesFunc func(context.Context, []byte, int64) (*publication.Source, error)
 
-func (f sourcesFunc) Source(ctx context.Context, snapshot []byte, now int64, _ bool) (*publication.Source, error) {
+func (f sourcesFunc) FindSource(ctx context.Context, input capabilityport.FindSourceParams) (*publication.Source, error) {
+	snapshot, now := input.Snapshot, input.NowMillis
+
 	return f(ctx, snapshot, now)
 }
 
@@ -332,5 +341,8 @@ func answering(source *publication.Source) sourcesFunc {
 }
 
 func derive(ctx context.Context, sources sourcesFunc, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
-	return New(sources, "profile").Joined(ctx, facts, grant)
+	return New(sources, "profile").FindPublication(ctx, capabilityport.FindPublicationParams{
+		Facts: facts,
+		Grant: grant,
+	})
 }

@@ -57,7 +57,7 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 			t.Fatal(got, err, m.writes)
 		}
 	}
-	op, err := j.Lookup(t.Context(), i.OperationID)
+	op, err := j.FindOperation(t.Context(), i.OperationID)
 	if err != nil || op.Settled || op.Lineage.ThreadID != "thread" || op.Receipt.State != task.Uncertain {
 		t.Fatal(op, err)
 	}

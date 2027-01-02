@@ -32,15 +32,19 @@ type CreateResult struct {
 // capability.ErrHandoffHeld says that this call stored nothing.
 func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
 	return changed(ctx, s, cmd.DeadlineMillis, task.Create, func(ctx context.Context, one call) (*CreateResult, error) {
-		taskID, receipt, err := one.Effects.Create(ctx, one.by, capabilityport.HandoffCreation{
-			OperationID: cmd.OperationID,
-			ProjectID:   cmd.ProjectID,
-			Revision:    cmd.ExpectedRevision,
-			Message:     cmd.Message,
+		created, err := one.Effects.Create(ctx, capabilityport.CreateParams{
+			Party: one.by,
+			Creation: capabilityport.HandoffCreation{
+				OperationID: cmd.OperationID,
+				ProjectID:   cmd.ProjectID,
+				Revision:    cmd.ExpectedRevision,
+				Message:     cmd.Message,
+			},
 		})
 		if err != nil {
 			return nil, err
 		}
+		taskID, receipt := created.TaskID, created.Receipt
 		out := &CreateResult{
 			TaskID:   taskID,
 			Accepted: true,

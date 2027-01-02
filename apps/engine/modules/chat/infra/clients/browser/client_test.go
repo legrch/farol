@@ -435,7 +435,7 @@ type resultFixture struct {
 	calls int
 }
 
-func (r *resultFixture) Retain(_ context.Context, w repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, w repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
@@ -449,7 +449,7 @@ func (r *resultFixture) Retain(_ context.Context, w repoport.RetainRequest) (*re
 }
 
 // No case here reads a result back or fences the store.
-func (*resultFixture) Read(context.Context, repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (*resultFixture) Read(context.Context, repoport.ResultRead) (*repoport.RetainParams, error) {
 	panic("unused fixture capability")
 }
 func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }
@@ -587,7 +587,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding
@@ -610,7 +610,10 @@ func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversatio
 }
 
 func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	return s.Follow(ctx, previous, input)
+	return s.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    input,
+	})
 }
 
 // A gone page is told as such by each call that waits for it; every other
@@ -660,5 +663,8 @@ func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
-	return c.AcknowledgeResult(ctx, binding, resultID)
+	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  binding,
+		ResultID: resultID,
+	})
 }

@@ -55,7 +55,10 @@ func (s *Service) answered(ctx context.Context, one call, reader *capabilityport
 	if err != nil {
 		return nil, err
 	}
-	op, err := one.Observation.Operation(ctx, reader, cmd.DispatchID)
+	op, err := one.Observation.Operation(ctx, capabilityport.OperationParams{
+		Grant:       reader,
+		OperationID: cmd.DispatchID,
+	})
 	if err != nil {
 		return nil, err
 	}

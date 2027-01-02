@@ -14,7 +14,7 @@ func (t *turn) create(ctx context.Context, req capabilityport.HandoffEffect) (no
 		return none, domain.ErrInvalid
 	}
 	// Replay uses the retained selection, never newly interpreted settings.
-	if op, err := t.route.Lookup(ctx, req.OperationID); err != nil {
+	if op, err := t.route.FindOperation(ctx, req.OperationID); err != nil {
 		return none, domain.ErrUnknown
 	} else if op != nil {
 		if !op.Intent.Binding.Matches(req.Selection) {

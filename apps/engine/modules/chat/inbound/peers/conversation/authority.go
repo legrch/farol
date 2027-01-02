@@ -78,7 +78,10 @@ func (f *Server) StageReadIntent(ctx context.Context, r *ReadIntent, input Input
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(domain.ErrLifecycleInvalid)
 	}
-	staged, err := r.actual.Stage(ctx, toInput(input), mapSendAuthorization(authorization))
+	staged, err := r.actual.Stage(ctx, capabilityport.StageParams{
+		Input:         toInput(input),
+		Authorization: mapSendAuthorization(authorization),
+	})
 	if err != nil {
 		return nil, failure(err)
 	}

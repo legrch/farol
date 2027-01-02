@@ -22,7 +22,7 @@ const (
 
 // Capability has one backend/profile lifetime and one TaskID. All writers of this
 // Task's journal must go through this object. No active state is restored merely
-// by construction, Read, Lookup or a provider observation after restart.
+// by construction, FindTask, FindOperation or a provider observation after restart.
 type Capability struct {
 	store       repoport.AdmissionJournal
 	taskID      string

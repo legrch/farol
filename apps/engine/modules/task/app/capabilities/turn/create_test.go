@@ -59,7 +59,9 @@ func (p *scriptedProvider) Supports(_ context.Context, b task.Binding) (task.Cap
 	}, nil
 }
 
-func (p *scriptedProvider) DispatchObserved(c context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *scriptedProvider) DispatchObserved(c context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, record := input.Dispatch, input.Progress
+
 	if d.Intent.Binding != p.selected || d.Message != "bounded task" {
 		return task.Receipt{}, errors.New("SCRIPTED_CLAUDE_INVOCATION_REFUSED")
 	}
@@ -85,7 +87,7 @@ func (p *scriptedProvider) DispatchObserved(c context.Context, d clientport.Disp
 	}, nil
 }
 
-func (p *scriptedProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+func (p *scriptedProvider) Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error) {
 	return clientport.Observation{}, domain.ErrUnsupported
 }
 
@@ -149,7 +151,7 @@ func TestSelectionAcrossDispatchBarrierRetainsModelOrBlocksBeforeEffect(t *testi
 			if a.resolves != 1 {
 				t.Fatal("settings re-resolved after wait")
 			}
-			snapshot, _ := base.Read(ctx, "task-1")
+			snapshot, _ := base.FindTask(ctx, "task-1")
 			if snapshot.Task.Binding().Model != "fixture-model-a" {
 				t.Fatal("historical binding rewritten")
 			}
@@ -274,7 +276,7 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 			create(t, s, p)
 			a.binding.Model = "different-current-model"
 			create(t, s, p)
-			snapshot, _ := j.Read(ctx, "task-1")
+			snapshot, _ := j.FindTask(ctx, "task-1")
 			if f.calls != 1 || snapshot.Task.Binding().Model != "installed-model" {
 				t.Fatal("binding/replay changed")
 			}

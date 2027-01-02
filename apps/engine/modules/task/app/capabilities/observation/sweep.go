@@ -15,7 +15,9 @@ import (
 // released start can coexist with a new one. Rotate in task ID order so a missing
 // turn cannot starve the next task. A terminal event alone cannot
 // establish the final text, and a missing turn is never an invitation to send.
-func (c *Capability) Sweep(ctx context.Context, after string, kept *capabilityport.HandoffGrant) (none capabilityport.HandoffSwept, err error) {
+func (c *Capability) Sweep(ctx context.Context, input capabilityport.SweepParams) (none capabilityport.HandoffSwept, err error) {
+	after, kept := input.After, input.Kept
+
 	busy := capabilityport.HandoffSwept{
 		Unfinished: true,
 		Last:       after,
@@ -55,14 +57,21 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capabilitypo
 			return busy, nil
 		}
 		defer release()
-		found, err := c.Find(ctx, grant, before.Task.ID())
+		found, err := c.Find(ctx, capabilityport.FindParams{
+			Grant:  grant,
+			TaskID: before.Task.ID(),
+		})
 		if err != nil {
 			return none, err
 		}
-		now, _, err := c.Refresh(ctx, grant, found)
+		refreshed, err := c.Refresh(ctx, capabilityport.RefreshParams{
+			Grant:  grant,
+			Before: found,
+		})
 		if err != nil {
 			return none, err
 		}
+		now := refreshed.Snapshot
 		return capabilityport.HandoffSwept{
 			Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1,
 			Last:       before.Task.ID(),
@@ -106,7 +115,11 @@ func (c *Capability) kept(ctx context.Context, grant *capabilityport.HandoffGran
 		grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
 		return grant, nil
 	}
-	return c.d.Access.Observing(ctx, c.d.Grants, binding, false)
+	return c.d.Access.Observing(ctx, capabilityport.ObservingParams{
+		Route:   c.d.Grants,
+		Binding: binding,
+		Begin:   false,
+	})
 }
 
 // own reports a task of this owner's Codex that no Chat turn started.

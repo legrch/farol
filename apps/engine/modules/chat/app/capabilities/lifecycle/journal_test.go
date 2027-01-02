@@ -125,7 +125,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 				b.sendHook = func(browser.SendCommand) { j.fault = "error" }
 			case "finish":
 				binding = running(t, s, h)
-				r.hook = func(repoport.RetainRequest) { j.fault = "error" }
+				r.hook = func(repoport.RetainParams) { j.fault = "error" }
 			case "cancel":
 				j.fault = "error"
 			}

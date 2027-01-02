@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -56,7 +57,10 @@ func TestSourceOnlySelectedCreateAndObserve(t *testing.T) {
 	if !equals(turn, "threadId", "thread-exact") || !equals(turn, "effort", "high") || !ok || !haveNetwork || network || !haveRoots || string(roots[0]) != `"/fixture/writer"` {
 		t.Fatal("turn policy not exact")
 	}
-	o, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+	o, err := c.Observe(context.Background(), clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	})
 	if err != nil || o.Reference != completeRef() || o.Lifecycle != task.Completed || o.Result != "source-only final" {
 		t.Fatalf("observe: %+v %v", o, err)
 	}

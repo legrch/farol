@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
@@ -34,8 +35,18 @@ func TestOnlyABusyChatIsBusy(t *testing.T) {
 		{failure.New(failure.Refused, "read_intent_withdrawn"), false},
 		{errors.New(busyCode), false},
 	} {
-		if _, busy, err := New(&recorded{err: row.err}, nil, nil).Promote(ctx, "d", receipt, capture, "prompt"); busy != row.busy || err != row.err {
-			t.Error(row.err, busy, err)
+		promoteResult, err := New(&recorded{err: row.err}, nil, nil).Promote(ctx, peerport.PromoteParams{
+			Operation: "d",
+			Receipt:   receipt,
+			Capture:   capture,
+			Prompt:    "prompt",
+		})
+		var want *peerport.PromoteResult
+		if row.busy {
+			want = &peerport.PromoteResult{Busy: true}
+		}
+		if err != row.err || !reflect.DeepEqual(promoteResult, want) {
+			t.Error(row.err, promoteResult, err)
 		}
 	}
 }
@@ -52,8 +63,17 @@ func TestPromoteKeepsTheWholeRequestAndError(t *testing.T) {
 	}
 
 	call := func() error {
-		got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-		if err == nil && (busy || got != read.Turn{
+		promoteResult, err := p.Promote(ctx, peerport.PromoteParams{
+			Operation: "d",
+			Receipt:   receipt,
+			Capture:   capture,
+			Prompt:    "prompt",
+		})
+		if err != nil {
+			return err
+		}
+		got, busy := promoteResult.Turn, promoteResult.Busy
+		if busy || got != (read.Turn{
 			HandleID: "handle",
 			Binding: turn.TurnBinding{
 				TaskID:    "t",
@@ -62,7 +82,7 @@ func TestPromoteKeepsTheWholeRequestAndError(t *testing.T) {
 		}) {
 			return errors.New("crossed turn")
 		}
-		return err
+		return nil
 	}
 	if err := call(); err != nil || !reflect.DeepEqual(owner.said, want) {
 		t.Errorf("%+v %v", owner.said, err)

@@ -148,7 +148,12 @@ type flight struct {
 // admit takes the lease and keeps the original of the next compaction.
 func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	t.Helper()
-	current, found, err := s.Load(ctx, binding)
+	currentPtr, err := s.FindSession(ctx, binding)
+	found := currentPtr != nil
+	var current session.Session
+	if currentPtr != nil {
+		current = *currentPtr
+	}
 	check(t, err)
 	if !found {
 		current = session.New(binding)
@@ -283,7 +288,12 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	check(t, first.Release(ctx, *got.Grant))
 
 	again := opened(t, dir)
-	loaded, found, err := again.Load(ctx, binding)
+	loadedPtr, err := again.FindSession(ctx, binding)
+	found := loadedPtr != nil
+	var loaded session.Session
+	if loadedPtr != nil {
+		loaded = *loadedPtr
+	}
 	check(t, err)
 	if !found || string(session.Encode(loaded.Value())) != string(session.Encode(saved.Value())) {
 		t.Errorf("session %s", session.Encode(loaded.Value()))
@@ -295,7 +305,7 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	}
 	foreign := binding
 	foreign.TaskID = "task-harbor"
-	if _, found, err := again.Load(ctx, foreign); found || err != nil {
+	if storedSession, err := again.FindSession(ctx, foreign); storedSession != nil || err != nil {
 		t.Errorf("foreign session %v %v", found, err)
 	}
 	if _, found, err := again.checkpoint(foreign, "checkpoint-1"); found || err != nil {
@@ -404,7 +414,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	calls := []func() error{
-		func() error { _, _, err := s.Load(canceled, binding); return err },
+		func() error { _, err := s.FindSession(canceled, binding); return err },
 		func() error {
 			return s.Save(canceled, repoport.ContextSaveParams{
 				Next:  session.New(binding),
@@ -422,14 +432,14 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 		func() error { return s.Release(canceled, session.Grant{}) },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
 		func() error {
-			_, _, err := s.Source(canceled, repoport.TraceParams{
+			_, err := s.FindOriginal(canceled, repoport.TraceParams{
 				Binding:     binding,
 				OperationID: "o",
 			})
 			return err
 		},
 		func() error {
-			_, _, err := s.Summary(canceled, repoport.TraceParams{
+			_, err := s.FindSummary(canceled, repoport.TraceParams{
 				Binding:     binding,
 				OperationID: "o",
 			})
@@ -442,7 +452,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 			})
 		},
 		func() error {
-			_, _, err := s.Attempt(canceled, repoport.TraceParams{
+			_, err := s.FindAttempt(canceled, repoport.TraceParams{
 				Binding:     binding,
 				OperationID: "o",
 			})
@@ -457,7 +467,13 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 		},
 		func() error { _, err := s.Tasks(canceled); return err },
 		func() error { return s.DeleteTask(canceled, binding) },
-		func() error { _, err := s.Sweep(canceled, Inventory{Loaded: true}, otherBinding); return err },
+		func() error {
+			_, err := s.Sweep(canceled, repoport.SweepParams{
+				Live:       Inventory{Loaded: true},
+				BindingFor: otherBinding,
+			})
+			return err
+		},
 	}
 	for i, call := range calls {
 		if err := call(); !errors.Is(err, context.Canceled) || failure.Of(err) != failure.Refused {
@@ -483,7 +499,7 @@ func TestARootUnderALinkedFolderIsWritten(t *testing.T) {
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
-	if _, found, err := s.Load(ctx, binding); !found || err != nil {
-		t.Error(found, err)
+	if storedSession, err := s.FindSession(ctx, binding); storedSession == nil || err != nil {
+		t.Error(storedSession != nil, err)
 	}
 }

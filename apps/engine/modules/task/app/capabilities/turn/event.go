@@ -14,7 +14,7 @@ func (t *turn) recordExecution(ctx context.Context, e task.ExecutionEvent) error
 	if !task.ID(e.RunID) || !task.ID(e.DispatchID) || e.RunID != t.selected.TaskID {
 		return domain.ErrInvalid
 	}
-	op, err := t.route.Lookup(ctx, e.DispatchID)
+	op, err := t.route.FindOperation(ctx, e.DispatchID)
 	if err != nil {
 		return domain.ErrUnknown
 	}

@@ -74,7 +74,7 @@ func (r *Route) Fence() {
 // last writer published, which only irreversible changes move, so a write in
 // flight does not refuse. The journal's flag is read last.
 func (r *Route) Sendable(action task.Action) error {
-	seen := r.owner.seen.Load()
+	seen := r.owner.seen.FindStanding()
 	if seen == nil || seen.Binding != r.binding {
 		return domain.ErrUnavailable
 	}
@@ -161,7 +161,7 @@ func (r *Route) published(version uint64, state task.AdmissionState, launch bool
 }
 
 func (r *Route) operation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
-	op, err := r.owner.store.Lookup(ctx, id)
+	op, err := r.owner.store.FindOperation(ctx, id)
 	if err != nil {
 		r.Fence()
 		return nil, domain.ErrUnknown
@@ -172,15 +172,15 @@ func (r *Route) operation(ctx context.Context, id string) (*repoport.OperationRe
 	return op, nil
 }
 
-func (r *Route) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
+func (r *Route) FindOperation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	return r.operation(ctx, id)
 }
 
-func (r *Route) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
+func (r *Route) FindTask(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	if id != r.owner.taskID {
 		return nil, domain.ErrIdentity
 	}
-	out, err := r.owner.store.Read(ctx, id)
+	out, err := r.owner.store.FindTask(ctx, id)
 	if err != nil {
 		r.Fence()
 		return nil, err

@@ -25,9 +25,15 @@ type qualified struct {
 	q *profile.Qualified
 }
 
-func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error) {
+func (q qualified) Roots() (*clientport.RootsResult, error) {
 	computer, chat, err := q.q.Roots()
-	return recovery.RecoveryRoot(computer), recovery.RecoveryRoot(chat), err
+	if err != nil {
+		return nil, err
+	}
+	return &clientport.RootsResult{
+		Computer: recovery.RecoveryRoot(computer),
+		Chat:     recovery.RecoveryRoot(chat),
+	}, nil
 }
 
 func (q qualified) Close() error {

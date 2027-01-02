@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -29,10 +30,18 @@ type PrepareResult struct {
 
 // Prepare holds one task.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
-	until, files, err := s.parts.Prepared.Prepare(ctx, cmd.ID, cmd.Shown, cmd.Kind, cmd.Workspace, cmd.Facts, cmd.Paths)
+	prepareResult, err := s.parts.Prepared.Prepare(ctx, capabilityport.PrepareTaskParams{
+		ID:        cmd.ID,
+		Shown:     cmd.Shown,
+		Kind:      cmd.Kind,
+		Workspace: cmd.Workspace,
+		Facts:     cmd.Facts,
+		Paths:     cmd.Paths,
+	})
 	if err != nil {
 		return nil, err
 	}
+	until, files := prepareResult.Until, prepareResult.Files
 	return &PrepareResult{
 		Until: until,
 		Files: files,

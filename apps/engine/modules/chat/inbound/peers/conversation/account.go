@@ -78,7 +78,11 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 	if a == nil {
 		return nil, domain.ErrApprovalInvalid
 	}
-	approved, err := a.service().Approve(ctx, approvalID, expectedRevision, toObservation(observation))
+	approved, err := a.service().Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       approvalID,
+		ExpectedRevision: expectedRevision,
+		Observation:      toObservation(observation),
+	})
 	if err != nil {
 		var code domain.ApprovalCode
 		if errors.As(err, &code) {
@@ -105,7 +109,11 @@ func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, appr
 	if g == nil || g.grant == nil || inspect == nil {
 		return domain.ErrApprovalInvalid
 	}
-	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(account.Approval) error { return inspect() })
+	return g.grant.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       toScope(scope),
+		ApprovalID:  approvalID,
+		Observation: toObservation(observation),
+	}, func(account.Approval) error { return inspect() })
 }
 
 func toScope(s AccountScope) account.Scope {

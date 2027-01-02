@@ -104,9 +104,9 @@ type fences struct {
 
 func (f fences) file(operation string) string { return filepath.Join(f.root, "fence-"+operation) }
 
-func (f fences) Raise(_ context.Context, operation, task string) error {
+func (f fences) Raise(_ context.Context, params clientport.RaiseParams) error {
 	defer f.passed()
-	return os.WriteFile(f.file(operation), []byte(task), 0o600)
+	return os.WriteFile(f.file(params.OperationID), []byte(params.TaskID), 0o600)
 }
 
 func (f fences) Lower(_ context.Context, operation string) error {
@@ -136,7 +136,10 @@ func (f fences) Reconcile(ctx context.Context, open []clientport.FencedSummary) 
 		}
 	}
 	for _, one := range open {
-		if err := f.Raise(ctx, one.OperationID, one.TaskID); err != nil {
+		if err := f.Raise(ctx, clientport.RaiseParams{
+			OperationID: one.OperationID,
+			TaskID:      one.TaskID,
+		}); err != nil {
 			return err
 		}
 	}

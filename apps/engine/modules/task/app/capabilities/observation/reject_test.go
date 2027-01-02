@@ -52,7 +52,7 @@ func TestARejectionThatBeganIsWrittenWhole(t *testing.T) {
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
-	stored, err := e.Store.Read(t.Context(), out.TaskID)
+	stored, err := e.Store.FindTask(t.Context(), out.TaskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestARejectionThatBeganIsWrittenWhole(t *testing.T) {
 	if err := e.Observation.Reject(ctx, *stored); err != nil || journal.rejected != 1 {
 		t.Fatal(err, journal.rejected)
 	}
-	if op, err := e.Store.Lookup(t.Context(), "lost"); err != nil || !op.Settled || op.Receipt.Code != task.NotStarted {
+	if op, err := e.Store.FindOperation(t.Context(), "lost"); err != nil || !op.Settled || op.Receipt.Code != task.NotStarted {
 		t.Fatal(op, err)
 	}
 }

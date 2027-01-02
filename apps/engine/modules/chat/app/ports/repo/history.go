@@ -43,11 +43,11 @@ type HistoryPage struct {
 // second index or engine. The current head must exactly equal Anchor and remain
 // SUCCESSOR_CONSUMED. Only consumed ancestors may yield completed results.
 // A later empty cycle preserves earlier ancestors without copying old turns
-// into the new live registry. Missing Find is nil,nil; malformed, incomplete,
+// into the new live registry. A missing match returns nil without error; malformed, incomplete,
 // ambiguous, crossed, late or unknown reads return an error and no data.
 type HandoffHistoryStore interface {
 	HistoryPage(context.Context, HistoryPageParams) (*HistoryPage, error)
-	HistoryFind(context.Context, HistoryFindParams) (*HistoryMatch, error)
+	FindHistory(context.Context, FindHistoryParams) (*HistoryMatch, error)
 }
 
 type HistoryPageParams struct {
@@ -56,7 +56,7 @@ type HistoryPageParams struct {
 	Offset  uint32
 }
 
-type HistoryFindParams struct {
+type FindHistoryParams struct {
 	Anchor  HistoryAnchor
 	OwnerID string
 	Key     handoff.HistoryKey

@@ -13,7 +13,7 @@ import (
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // grant. A used ID is never evicted/reused, including after withdrawal.
-func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (capabilityport.AccountGrant, error) {
+func (s *Capability) Approve(ctx context.Context, params capabilityport.ApproveParams) (capabilityport.AccountGrant, error) {
 	if s == nil || s.gate == nil {
 		return nil, domain.ErrApprovalInvalid
 	}
@@ -22,13 +22,13 @@ func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRev
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	if expectedRevision != s.revision {
+	if params.ExpectedRevision != s.revision {
 		return nil, domain.ErrApprovalMismatch
 	}
-	if !validID(approvalID) {
+	if !validID(params.ApprovalID) {
 		return nil, domain.ErrApprovalInvalid
 	}
-	if _, used := s.usedIDs[approvalID]; used {
+	if _, used := s.usedIDs[params.ApprovalID]; used {
 		return nil, domain.ErrApprovalMismatch
 	}
 	// Reserve one revision for withdrawal even at the uint64 boundary. The
@@ -36,7 +36,7 @@ func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRev
 	if len(s.usedIDs) >= approval.MaxApprovalIDs || s.revision >= ^uint64(0)-1 {
 		return nil, domain.ErrApprovalCapacity
 	}
-	if err := s.fresh(observation); err != nil {
+	if err := s.fresh(params.Observation); err != nil {
 		return nil, err
 	}
 	if err := s.ready(ctx); err != nil {
@@ -47,12 +47,12 @@ func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRev
 		owner: s,
 		approval: account.Approval{
 			Scope:        s.scope,
-			ApprovalID:   approvalID,
+			ApprovalID:   params.ApprovalID,
 			Revision:     s.revision,
-			PrincipalKey: observation.PrincipalKey,
+			PrincipalKey: params.Observation.PrincipalKey,
 		},
 	}
-	s.usedIDs[approvalID] = struct{}{}
+	s.usedIDs[params.ApprovalID] = struct{}{}
 	s.current = g
 	return g, nil
 }

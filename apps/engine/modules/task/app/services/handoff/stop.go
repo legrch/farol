@@ -32,11 +32,14 @@ type StopResult struct {
 // Stop ends work, so it may still be sent while the run retires.
 func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
 	return changed(ctx, s, cmd.DeadlineMillis, task.Cancel, func(ctx context.Context, one call) (*StopResult, error) {
-		stopped, err := one.Effects.Stop(ctx, one.by, capabilityport.HandoffEffect{
-			Action:      task.Cancel,
-			OperationID: cmd.OperationID,
-			TaskID:      cmd.TaskID,
-			DispatchID:  cmd.DispatchID,
+		stopped, err := one.Effects.Stop(ctx, capabilityport.StopParams{
+			Party: one.by,
+			Effect: capabilityport.HandoffEffect{
+				Action:      task.Cancel,
+				OperationID: cmd.OperationID,
+				TaskID:      cmd.TaskID,
+				DispatchID:  cmd.DispatchID,
+			},
 		})
 		if err != nil {
 			return nil, err

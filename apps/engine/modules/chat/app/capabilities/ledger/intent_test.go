@@ -17,8 +17,9 @@ func TestIntentIsDoneAfterItsSave(t *testing.T) {
 	s, kept := d.opened()
 	must(t, prepare(s, one))
 	kept.calls = nil
-	record, granted, err := s.Intent(background, one)
+	intentResult, err := s.Intent(background, one)
 	must(t, err)
+	record, granted := intentResult.Record, intentResult.Granted
 	if !granted || record.Phase != "dispatch_intent" || !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
 		t.Fatal(record, d.file())
 	}
@@ -39,8 +40,9 @@ func TestAStoredIntentIsGrantedOnce(t *testing.T) {
 			process *Capability
 			granted bool
 		}{{first, true}, {first, false}, {first, false}, {second, false}} {
-			record, granted, err := c.process.Intent(background, one)
+			intentResult, err := c.process.Intent(background, one)
 			must(t, err)
+			record, granted := intentResult.Record, intentResult.Granted
 			if granted != c.granted || record.Phase != operation.Intended {
 				t.Fatal(i, record, granted)
 			}
@@ -48,8 +50,8 @@ func TestAStoredIntentIsGrantedOnce(t *testing.T) {
 		// A restart finds no intent to grant: it is retained as unknown.
 		restarted, _ := d.process()
 		recovered(t, restarted)
-		if record, granted, err := restarted.Intent(background, one); record != (operation.Record{}) || granted || !errors.Is(err, domain.ErrOperationTransition) {
-			t.Fatal(record, granted, err)
+		if intentResult, err := restarted.Intent(background, one); intentResult != nil || !errors.Is(err, domain.ErrOperationTransition) {
+			t.Fatal(intentResult, err)
 		}
 	}
 }
@@ -62,18 +64,18 @@ func TestAnUnprovenIntentNeverAllowsASend(t *testing.T) {
 		s, kept := d.opened()
 		must(t, prepare(s, one))
 		kept.saved = landsUnknown
-		record, granted, err := s.Intent(background, one)
-		if record != (operation.Record{}) || granted || !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
-			t.Fatal(record, granted, err)
+		intentResult, err := s.Intent(background, one)
+		if intentResult != nil || !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Fatal(intentResult, err)
 		}
 		if !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
 			t.Fatal("the save did not land", d.file())
 		}
 		kept.saved = nil
 		for range 2 {
-			record, granted, err := s.Intent(background, one)
-			if record != (operation.Record{}) || granted || !errors.Is(err, errUnconfirmed) {
-				t.Fatal(record, granted, err)
+			intentResult, err := s.Intent(background, one)
+			if intentResult != nil || !errors.Is(err, errUnconfirmed) {
+				t.Fatal(intentResult, err)
 			}
 		}
 		// A restart reads the intent and retains it as unknown.
@@ -133,9 +135,9 @@ func TestEveryDoubtIsKept(t *testing.T) {
 	}
 	for _, id := range []string{one, other} {
 		must(t, prepare(s, id))
-		record, granted, err := s.Intent(background, id)
-		if record != (operation.Record{}) || granted || !errors.Is(err, errUnconfirmed) {
-			t.Fatal(id, record, granted, err)
+		intentResult, err := s.Intent(background, id)
+		if intentResult != nil || !errors.Is(err, errUnconfirmed) {
+			t.Fatal(id, intentResult, err)
 		}
 		must(t, discard(s, id))
 	}

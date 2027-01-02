@@ -4,6 +4,7 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -15,7 +16,9 @@ import (
 // One such read runs at a time, since each has its own Codex connection, and
 // another is given up at once. A client that does not close keeps the place for
 // the rest of the lifetime, so that such clients do not add up.
-func (c *Capability) Evidence(ctx context.Context, in capabilityport.HandoffScope, at task.Reference) (task.TurnEvidence, error) {
+func (c *Capability) Evidence(ctx context.Context, input capabilityport.EvidenceParams) (task.TurnEvidence, error) {
+	in, at := input.Scope, input.At
+
 	if err := c.seal(ctx, &in); err != nil {
 		return task.TurnEvidence{}, err
 	}
@@ -53,5 +56,8 @@ func (c *Capability) Evidence(ctx context.Context, in capabilityport.HandoffScop
 	// One that does not close stays registered for Close to report. What it read
 	// is no less read.
 	defer func() { free = c.release(lasting, client) == nil }()
-	return client.Evidence(ctx, selected.grant.Selection.Binding(), at)
+	return client.Evidence(ctx, clientport.EvidenceParams{
+		Binding: selected.grant.Selection.Binding(),
+		At:      at,
+	})
 }

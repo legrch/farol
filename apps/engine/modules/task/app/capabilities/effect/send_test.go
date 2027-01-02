@@ -42,7 +42,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 		if !gone || !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(action, "told", err)
 		}
-		if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
+		if op, err := e.Store.FindOperation(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
 			t.Fatal(action, "stored", op, err)
 		}
 		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
@@ -156,9 +156,15 @@ func (e *engine) retried(by capabilityport.HandoffParty, r retry) (task.Receipt,
 		sent.Message = r.other
 	}
 	if r.action != task.Cancel {
-		return e.Effects.Follow(context.Background(), by, sent)
+		return e.Effects.Follow(context.Background(), capabilityport.FollowParams{
+			Party:  by,
+			Effect: sent,
+		})
 	}
-	stopped, err := e.Effects.Stop(context.Background(), by, handofffixture.Stopping(r.taskID, "second", "once"))
+	stopped, err := e.Effects.Stop(context.Background(), capabilityport.StopParams{
+		Party:  by,
+		Effect: handofffixture.Stopping(r.taskID, "second", "once"),
+	})
 	return stopped.Receipt, err
 }
 
@@ -219,15 +225,24 @@ func TestTheOwnersConflictPassesDisclosureToo(t *testing.T) {
 		OwnWay:  true,
 	}
 	stop := handofffixture.Stopping(first, "op", "once")
-	if _, err := e.Effects.Stop(context.Background(), by, stop); err != nil {
+	if _, err := e.Effects.Stop(context.Background(), capabilityport.StopParams{
+		Party:  by,
+		Effect: stop,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	stop.TaskID = "t-000000000000000000000000"
-	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.Effects.Stop(context.Background(), capabilityport.StopParams{
+		Party:  by,
+		Effect: stop,
+	}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	e.Recheck = domain.ErrIdentity
-	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, domain.ErrUnknown) {
+	if _, err := e.Effects.Stop(context.Background(), capabilityport.StopParams{
+		Party:  by,
+		Effect: stop,
+	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }

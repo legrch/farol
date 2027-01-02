@@ -14,7 +14,7 @@ import (
 func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	_, route, _ := executionOwner(t, j, new(executionSink))
-	before, err := route.Read(filesystemCtx, "task")
+	before, err := route.FindTask(filesystemCtx, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 	if err := route.RecordEvent(filesystemCtx, end); err != nil {
 		t.Fatal("end of the turn refused", err)
 	}
-	op, err := j.Lookup(filesystemCtx, "create")
+	op, err := j.FindOperation(filesystemCtx, "create")
 	if err != nil || len(op.Events.Events) != 1 {
 		t.Fatal("end of the turn lost", op, err)
 	}

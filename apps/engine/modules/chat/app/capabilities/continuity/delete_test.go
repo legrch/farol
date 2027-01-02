@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -78,7 +79,10 @@ func TestARemovalWaitsForTheRecoveryUnderWay(t *testing.T) {
 		Fences: &fences{standing: true}})
 	ran := make(chan error, 1)
 	go func() {
-		_, err := r.Recover(context.Background(), nil, false)
+		_, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+			Tasks:  nil,
+			Loaded: false,
+		})
 		ran <- err
 	}()
 	<-reading

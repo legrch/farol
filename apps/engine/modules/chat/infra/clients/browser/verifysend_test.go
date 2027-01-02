@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
@@ -34,7 +35,11 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			grant, err := owner.Approve(context.Background(), "explicit-approval", 0, approved)
+			grant, err := owner.Approve(context.Background(), capabilityport.ApproveParams{
+				ApprovalID:       "explicit-approval",
+				ExpectedRevision: 0,
+				Observation:      approved,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +88,11 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 				t.Fatal(err)
 			}
 			inspected := false
-			err = grant.WithCurrent(context.Background(), scope, "explicit-approval", proof.Account, func(v account.Approval) error {
+			err = grant.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+				Scope:       scope,
+				ApprovalID:  "explicit-approval",
+				Observation: proof.Account,
+			}, func(v account.Approval) error {
 				inspected = true
 				if v.PrincipalKey != approved.PrincipalKey {
 					t.Fatal("configured account became authority")

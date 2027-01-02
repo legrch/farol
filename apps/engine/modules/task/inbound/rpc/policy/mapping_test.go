@@ -172,6 +172,8 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 		}),
 		Catalogue: cancellingCatalogue{cancel: cancelAfter},
 	})
+	missing := policysvc.New(policysvc.Deps{})
+	missing = nil
 	for i, tt := range []struct {
 		owner Owner
 		ctx   context.Context
@@ -182,7 +184,7 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 			Supported: nil,
 		}),
 		Catalogue: nil,
-	}), context.Background()}, {(*policysvc.Service)(nil), context.Background()}} {
+	}), context.Background()}, {missing, context.Background()}} {
 		if out, err := New(tt.owner).Describe(tt.ctx, request); out != nil || err == nil {
 			t.Fatalf("%d: unexpected %v %v", i, out, err)
 		}

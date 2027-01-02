@@ -17,17 +17,55 @@ type Prepared interface {
 	Recover(ctx context.Context) error
 	// Current writes nothing. refusal is empty when a preview may be made;
 	// verdict is that of the preview named by id.
-	Current(ctx context.Context, kind operation.Kind, workspace, id, shown string, facts task.Facts) (refusal string, verdict task.Verdict, err error)
+	Current(context.Context, CurrentParams) (*CurrentResult, error)
 	// Prepare holds one task beside the preview shown and names when it is over,
 	// with the private copies of an attachment one.
-	Prepare(ctx context.Context, id, shown string, kind operation.Kind, workspace string, facts task.Facts, paths []string) (until time.Time, files []task.File, err error)
+	Prepare(context.Context, PrepareTaskParams) (*PrepareResult, error)
 	// Submit asks for the one Send of the held attachment task.
-	Submit(ctx context.Context, id string, facts task.Facts, saved bool) (*PreparedSubmission, error)
+	Submit(context.Context, SubmitParams) (*PreparedSubmission, error)
 	// Finish keeps what the granted Send leaves, once.
 	Finish(ctx context.Context, ended PreparedEnd) (*PreparedFinish, error)
 	// Cancel gives a task up. keepRecord leaves the ledger's record to the next
 	// start.
-	Cancel(ctx context.Context, id string, keepRecord bool) (*PreparedCancellation, error)
+	Cancel(context.Context, CancelParams) (*PreparedCancellation, error)
+}
+
+type CurrentParams struct {
+	Kind      operation.Kind
+	Workspace string
+	ID        string
+	Shown     string
+	Facts     task.Facts
+}
+
+type CurrentResult struct {
+	Refusal string
+	Verdict task.Verdict
+}
+
+type PrepareTaskParams struct {
+	ID        string
+	Shown     string
+	Kind      operation.Kind
+	Workspace string
+	Facts     task.Facts
+	Paths     []string
+}
+
+type PrepareResult struct {
+	Until time.Time
+	Files []task.File
+}
+
+type SubmitParams struct {
+	ID    string
+	Facts task.Facts
+	Saved bool
+}
+
+type CancelParams struct {
+	ID         string
+	KeepRecord bool
 }
 
 // PreparedSubmission permits the Send only where Granted, of the Message with the

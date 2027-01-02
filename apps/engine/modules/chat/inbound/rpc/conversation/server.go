@@ -10,6 +10,8 @@
 package conversation
 
 import (
+	"context"
+
 	"errors"
 
 	"connectrpc.com/connect/v2"
@@ -25,14 +27,18 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Server holds the one owner of the saved conversation.
-type Server struct {
-	saved *conversationsvc.Service
+type conversations interface {
+	Recover(context.Context, conversationsvc.RecoverCommand) (*conversationsvc.RecoverResult, error)
+	Remove(context.Context, conversationsvc.RemoveCommand) (*conversationsvc.RemoveResult, error)
 }
 
-// New returns the server over owner.
-func New(owner *conversationsvc.Service) *Server {
-	return &Server{owner}
+// Server holds the one owner of the saved conversation.
+type Server struct {
+	conversations conversations
+}
+
+func New(conversations conversations) *Server {
+	return &Server{conversations}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

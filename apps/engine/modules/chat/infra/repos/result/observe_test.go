@@ -27,7 +27,7 @@ import (
 
 // Disposable native files only. Direct fixture records model canonical stored
 // bytes WITHOUT a successful caller publication/terminal ACK; never live effects.
-func archiveFixture(t *testing.T) (Root, *Archive, repoport.RetainRequest, *repoport.RetainReceipt) {
+func archiveFixture(t *testing.T) (Root, *Archive, repoport.RetainParams, *repoport.RetainReceipt) {
 	t.Helper()
 	root := nativeResultRoot(t)
 	n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "create")
@@ -38,7 +38,7 @@ func archiveFixture(t *testing.T) (Root, *Archive, repoport.RetainRequest, *repo
 	}
 	return root, NewArchive(root, ArchiveOptions{}), q, receipt
 }
-func archiveSyntheticRecord(t *testing.T, root Root, q repoport.RetainRequest) string {
+func archiveSyntheticRecord(t *testing.T, root Root, q repoport.RetainParams) string {
 	t.Helper()
 	var meta unix.Stat_t
 	child := filepath.Join(root.Path, resultChild)

@@ -46,7 +46,7 @@ func TestLoadGoldenRows(t *testing.T) {
 			default:
 				t.Fatal("unknown kind", row.Kind)
 			}
-			record, err := r.Load(context.Background())
+			record, err := r.FindSavedConversation(context.Background())
 			if row.Code != nil {
 				if record != nil || err == nil || err.Error() != *row.Code {
 					t.Fatalf("got %+v, %v; want %s", record, err, *row.Code)
@@ -82,7 +82,7 @@ func TestLoadRefusesAPipe(t *testing.T) {
 	if err := unix.Mkfifo(filepath.Join(records(r), name), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if record, err := r.Load(context.Background()); record != nil || !errors.Is(err, errUnsafe) {
+	if record, err := r.FindSavedConversation(context.Background()); record != nil || !errors.Is(err, errUnsafe) {
 		t.Fatal(record, err)
 	}
 }
@@ -91,7 +91,7 @@ func TestLoadCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r := opened(t)
-	if record, err := r.Load(ctx); record != nil || !errors.Is(err, context.Canceled) {
+	if record, err := r.FindSavedConversation(ctx); record != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(record, err)
 	}
 	if _, err := os.Lstat(r.state); !errors.Is(err, os.ErrNotExist) {

@@ -2,11 +2,10 @@ package admission
 
 import (
 	"errors"
-	"sync/atomic"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestNewOwnerRefusesMissingStoreAndInvalidTaskID(t *testing.T) {
@@ -14,10 +13,10 @@ func TestNewOwnerRefusesMissingStoreAndInvalidTaskID(t *testing.T) {
 	if _, err := New(m, "task", nil); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := New(nil, "task", &atomic.Pointer[task.Standing]{}); !errors.Is(err, domain.ErrUnavailable) {
+	if _, err := New(nil, "task", &taskrepo.Standing{}); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := New(m, "", &atomic.Pointer[task.Standing]{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := New(m, "", &taskrepo.Standing{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

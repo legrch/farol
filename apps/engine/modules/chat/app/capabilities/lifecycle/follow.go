@@ -10,12 +10,12 @@ import (
 )
 
 // Follow refuses a conversation that this owner did not admit.
-func (s *Capability) Follow(ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	live, ok := previous.(*liveConversation)
+func (s *Capability) Follow(ctx context.Context, params capabilityport.FollowParams) (capabilityport.LiveConversation, error) {
+	live, ok := params.Previous.(*liveConversation)
 	if !ok {
 		return nil, domain.ErrLifecycleInvalid
 	}
-	followed, err := s.follow(ctx, live, input)
+	followed, err := s.follow(ctx, live, params.Input)
 	if followed == nil {
 		return nil, err
 	}

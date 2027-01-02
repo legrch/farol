@@ -22,9 +22,9 @@ type contexts struct {
 	err error
 }
 
-func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (capabilityport.ContextRecovery, error) {
+func (c *contexts) Recover(_ context.Context, params capabilityport.RecoverContextParams) (capabilityport.ContextRecovery, error) {
 	shown := map[string]conversation.ContextSummary{}
-	for _, task := range tasks {
+	for _, task := range params.Tasks {
 		shown[task] = conversation.ContextSummary{
 			Presence: conversation.Reported,
 			Epoch:    2,

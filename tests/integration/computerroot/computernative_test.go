@@ -18,6 +18,7 @@ import (
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
@@ -108,7 +109,10 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		TurnGeneration:    11,
 	}
 	intent := sha256.Sum256([]byte("bounded-native-fixture"))
-	handle, err := owner.Admit(ctx, binding, hex.EncodeToString(intent[:]))
+	handle, err := owner.Admit(ctx, capabilityport.AdmitParams{
+		Binding: binding,
+		Digest:  hex.EncodeToString(intent[:]),
+	})
 	if err != nil || handle == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}

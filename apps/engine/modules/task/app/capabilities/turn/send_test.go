@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"testing"
+
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -27,7 +28,7 @@ func TestTerminalEvidenceSurvivesLaterFollowUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, _ := j.Lookup(ctx, "create-1")
+	op, _ := j.FindOperation(ctx, "create-1")
 	if op.Receipt.Result != "final" || op.Receipt.Reference != reference(task.Codex, "turn-1") {
 		t.Fatal(op)
 	}
@@ -92,7 +93,7 @@ func TestAuthorityWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T
 						t.Fatalf("completed effect refused or disclosed: out=%+v err=%v sends=%d", out, err, f.vendor.calls)
 					}
 					requireAbsent(t, f.route, true)
-					op, err := f.journal.Lookup(ctx, f.operationID())
+					op, err := f.journal.FindOperation(ctx, f.operationID())
 					if err != nil || op.Receipt.State != task.Known || op.Receipt.Result != "known child result" {
 						t.Fatal("discarded known durable receipt", op, err)
 					}
@@ -141,13 +142,13 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 				t.Fatal(err)
 			}
 			requireActive(t, r)
-			before, _ := j.Read(ctx, "task-1")
+			before, _ := j.FindTask(ctx, "task-1")
 			if before.Task.Admission().State != task.AdmissionActive || before.Task.Reference().SessionID == before.Task.Admission().Binding.SessionID {
 				t.Fatal("admission and provider lineage mixed")
 			}
 			complete(t, s)
 			requireAbsent(t, r, false)
-			after, _ := j.Read(ctx, "task-1")
+			after, _ := j.FindTask(ctx, "task-1")
 			if after.Task.Admission().State != task.AdmissionClosed || after.Task.DispatchID() != "create-1" {
 				t.Fatalf("terminal publication: %+v", after)
 			}
@@ -216,7 +217,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			s := ownedService(t, old, a, f)
 			create(t, s, provider)
 			complete(t, s)
-			before, _ := j.Read(ctx, "task-1")
+			before, _ := j.FindTask(ctx, "task-1")
 			r, err := o.Select(selection(2, "followup-turn"))
 			if err != nil {
 				t.Fatal(err)
@@ -237,7 +238,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			}
 			old.Fence()
 			requireActive(t, r)
-			persisted, _ := j.Read(ctx, "task-1")
+			persisted, _ := j.FindTask(ctx, "task-1")
 			if persisted.Task.Admission().Binding.TaskEpoch != 2 || persisted.Task.Reference() != f.receipt.Reference {
 				t.Fatalf("followup identity: %+v", persisted)
 			}
@@ -288,7 +289,7 @@ func TestFenceDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	if err := awaitError(t, done); err != nil {
 		t.Fatalf("unsettled launch: %v", err)
 	}
-	if op, _ := j.Lookup(ctx, "create-1"); op == nil || !op.Settled || op.Receipt != (task.Receipt{
+	if op, _ := j.FindOperation(ctx, "create-1"); op == nil || !op.Settled || op.Receipt != (task.Receipt{
 		State: task.Rejected,
 		Code:  task.NotSent,
 	}) {
@@ -312,8 +313,8 @@ func TestAuthorityDenialRemainsFenced(t *testing.T) {
 		t.Fatal("authority denial ignored")
 	}
 	requireAbsent(t, r, true)
-	_, _ = r.Read(ctx, "task-1")
-	_, _ = r.Lookup(ctx, "create-1")
+	_, _ = r.FindTask(ctx, "task-1")
+	_, _ = r.FindOperation(ctx, "create-1")
 	requireAbsent(t, r, true)
 }
 
@@ -379,7 +380,7 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 func ExampleCapability_Build() {
 	// Concrete composition using a memory fixture, not production IO evidence.
 	j := journal()
-	o, _ := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+	o, _ := admissioncap.New(j, "task-1", &taskrepo.Standing{})
 	r, _ := o.Select(selection(1, "initiating-turn"))
 	a := &fakeAuthority{binding: binding(task.Codex)}
 	f := &fakeProvider{
@@ -417,18 +418,18 @@ type inspectionJournal struct {
 	forbidReads bool
 }
 
-func (j *inspectionJournal) Read(c context.Context, id string) (*repoport.Snapshot, error) {
+func (j *inspectionJournal) FindTask(c context.Context, id string) (*repoport.Snapshot, error) {
 	if j.forbidReads {
 		return nil, domain.ErrUnavailable
 	}
-	return j.fakeJournal.Read(c, id)
+	return j.fakeJournal.FindTask(c, id)
 }
 
-func (j *inspectionJournal) Lookup(c context.Context, id string) (*repoport.OperationRecord, error) {
+func (j *inspectionJournal) FindOperation(c context.Context, id string) (*repoport.OperationRecord, error) {
 	if j.forbidReads {
 		return nil, domain.ErrUnavailable
 	}
-	return j.fakeJournal.Lookup(c, id)
+	return j.fakeJournal.FindOperation(c, id)
 }
 
 func TestCurrentInspectionDoesNotUseJournalAndSerializesFence(t *testing.T) {
@@ -540,7 +541,7 @@ func TestRejectedProgressClosesAdmissionBeforeProviderReturns(t *testing.T) {
 		t.Fatalf("invalid progress: %+v %v", result, err)
 	}
 	requireAbsent(t, r, true)
-	op, _ := j.Lookup(ctx, "create-1")
+	op, _ := j.FindOperation(ctx, "create-1")
 	if op.Settled || op.Lineage != (task.Reference{}) {
 		t.Fatalf("contradiction settled: %+v", op)
 	}
@@ -651,11 +652,11 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatalf("contradictory receipt: %+v %v", r, err)
 	}
-	snapshot, _ := j.Read(ctx, "task-1")
+	snapshot, _ := j.FindTask(ctx, "task-1")
 	if snapshot.Pending != "create-1" || j.lineage["create-1"].ThreadID != "thread" {
 		t.Fatal("lost uncertain lineage", snapshot)
 	}
-	query, err := j.Lookup(ctx, "create-1")
+	query, err := j.FindOperation(ctx, "create-1")
 	if err != nil || query.Lineage.ThreadID != "thread" || query.Receipt.State != task.Uncertain {
 		t.Fatal("lost query lineage", query, err)
 	}
@@ -684,7 +685,7 @@ func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
 		if err != nil || (r.Receipt == refused) != settled || !settled && r.Receipt.State != task.Uncertain {
 			t.Fatal(at, r, err)
 		}
-		snapshot, _ := j.Read(ctx, "task-1")
+		snapshot, _ := j.FindTask(ctx, "task-1")
 		if (snapshot.Pending == "") != settled || (snapshot.Task.Lifecycle() == task.Refused) != settled {
 			t.Fatal(at, snapshot)
 		}
@@ -705,7 +706,7 @@ func TestConcurrentProviderCallbacksUseOwningInfraGate(t *testing.T) {
 		jobs.Wait()
 	}
 	create(t, s, task.Codex)
-	op, _ := j.Lookup(ctx, "create-1")
+	op, _ := j.FindOperation(ctx, "create-1")
 	if !op.Settled || op.Lineage != reference(task.Codex, "turn-1") {
 		t.Fatalf("lineage: %+v", op)
 	}
@@ -720,8 +721,8 @@ func TestProgressPublicationLossCannotBeSettledByProviderReceipt(t *testing.T) {
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatalf("create: %+v %v", out, err)
 	}
-	op, _ := j.Lookup(ctx, "create-1")
-	snapshot, _ := j.Read(ctx, "task-1")
+	op, _ := j.FindOperation(ctx, "create-1")
+	snapshot, _ := j.FindTask(ctx, "task-1")
 	if op.Settled || op.Lineage != reference(task.Codex, "turn-1") || snapshot.Pending != "create-1" {
 		t.Fatalf("lost progress fence: %+v %+v", op, snapshot)
 	}
@@ -739,7 +740,7 @@ func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
 	if err := late(task.Reference{ThreadID: "foreign"}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("late callback: %v", err)
 	}
-	op, _ := j.Lookup(ctx, "create-1")
+	op, _ := j.FindOperation(ctx, "create-1")
 	if !op.Settled || op.Lineage != (task.Reference{}) {
 		t.Fatalf("late progress mutated journal: %+v", op)
 	}
@@ -839,7 +840,7 @@ func TestAStoredDigestOfBeforeStillReplays(t *testing.T) {
 			}
 			// A stored operation is read over the route of its own admission.
 			at := c.intent.Admission
-			owner, err := admissioncap.New(j, "task-1", &atomic.Pointer[task.Standing]{})
+			owner, err := admissioncap.New(j, "task-1", &taskrepo.Standing{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -948,7 +949,7 @@ func TestTheFourAnswersOfARefusalAfterAdmission(t *testing.T) {
 			if err != nil || out.Receipt != c.want || f.vendor.calls != c.sends {
 				t.Fatal(out, err, f.vendor.calls)
 			}
-			op, _ := f.journal.Lookup(ctx, "create-1")
+			op, _ := f.journal.FindOperation(ctx, "create-1")
 			if op.Settled != c.settled || op.Receipt.State != c.stored {
 				t.Fatal(op)
 			}

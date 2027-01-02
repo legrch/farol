@@ -2,7 +2,7 @@ package policy
 
 import "github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 
-func (JSONDecoder) DecodePolicy(raw []byte) (*policy.Policy, error) {
+func (JSONDecoder) FindPolicy(raw []byte) (*policy.Policy, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}

@@ -36,14 +36,14 @@ type disk struct {
 	publishing func()
 }
 
-func (m *disk) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
+func (m *disk) FindOperation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	m.reads.Add(1)
-	return m.Filesystem.Lookup(ctx, id)
+	return m.Filesystem.FindOperation(ctx, id)
 }
 
-func (m *disk) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
+func (m *disk) FindTask(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	m.reads.Add(1)
-	return m.Filesystem.Read(ctx, id)
+	return m.Filesystem.FindTask(ctx, id)
 }
 
 func (m *disk) publish(write func() error) error {
@@ -190,7 +190,9 @@ func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabili
 	return task.Capabilities{Create: true}, nil
 }
 
-func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p filesystemProvider) DispatchObserved(_ context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	progress := input.Progress
+
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
@@ -201,7 +203,7 @@ func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dis
 	}, nil
 }
 
-func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+func (p filesystemProvider) Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error) {
 	return clientport.Observation{
 		Reference: p.ref,
 		Lifecycle: task.Completed,
@@ -317,7 +319,7 @@ func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) tas
 
 func filesystemComplete(t *testing.T, j *taskrepo.Filesystem) task.Task {
 	t.Helper()
-	before, err := j.Read(filesystemCtx, "task")
+	before, err := j.FindTask(filesystemCtx, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +351,7 @@ func ownerSelection() task.CurrentBinding {
 func reservationOwner(t *testing.T, store repoport.AdmissionJournal) (*Capability, *Route, task.Intent, task.Task) {
 	t.Helper()
 	i, next := filesystemCreate(t, task.Claude)
-	o, err := New(store, i.TaskID, &atomic.Pointer[task.Standing]{})
+	o, err := New(store, i.TaskID, &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +394,12 @@ func turnOver(t *testing.T, route *Route, authority peerport.Authority, p client
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := turns.Build(route, asClient{p: p}, authority, true)
+	built, err := turns.Build(capabilityport.BuildParams{
+		Route:     route,
+		Over:      asClient{p: p},
+		Authority: authority,
+		Effects:   true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,12 +417,12 @@ func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabiliti
 	return c.p.Supports(ctx, b)
 }
 
-func (c asClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.p.DispatchObserved(ctx, d, progress, record)
+func (c asClient) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	return c.p.DispatchObserved(ctx, input)
 }
 
-func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (clientport.Observation, error) {
-	return c.p.Observe(ctx, b, at)
+func (c asClient) Observe(ctx context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	return c.p.Observe(ctx, input)
 }
 
 func createEffect(message string) capabilityport.HandoffEffect {
@@ -436,12 +443,12 @@ func createEffect(message string) capabilityport.HandoffEffect {
 
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
-	Read(context.Context, string) (*repoport.Snapshot, error)
+	FindTask(context.Context, string) (*repoport.Snapshot, error)
 	Observe(context.Context, repoport.ObserveParams) error
 }, p interface {
-	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
+	Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error)
 }, id string) (task.Task, error) {
-	before, err := journal.Read(ctx, id)
+	before, err := journal.FindTask(ctx, id)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -449,7 +456,10 @@ func observed(ctx context.Context, journal interface {
 	if before.Pending != "" || current.Run().Lifecycle != task.Running {
 		return current, nil
 	}
-	seen, err := p.Observe(ctx, current.Binding(), current.Reference())
+	seen, err := p.Observe(ctx, clientport.ObserveParams{
+		Binding: current.Binding(),
+		At:      current.Reference(),
+	})
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -468,9 +478,9 @@ type countingProvider struct {
 	sent *int
 }
 
-func (p countingProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p countingProvider) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
 	*p.sent++
-	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
+	return p.filesystemProvider.DispatchObserved(ctx, input)
 }
 
 // executionSink is the sink of observed events that the service hands to its
@@ -482,14 +492,20 @@ type sinkProvider struct {
 	sink *executionSink
 }
 
-func (p sinkProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p sinkProvider) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, event := input.Dispatch, input.Progress, input.Record
+
 	*p.sink = event
-	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
+	return p.filesystemProvider.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: d,
+		Progress: progress,
+		Record:   event,
+	})
 }
 
 func executionOwner(t *testing.T, store repoport.AdmissionJournal, sink *executionSink) (*Capability, *Route, capabilityport.HandoffTurn) {
 	t.Helper()
-	o, err := New(store, "task", &atomic.Pointer[task.Standing]{})
+	o, err := New(store, "task", &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +546,7 @@ func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

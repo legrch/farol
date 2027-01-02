@@ -55,8 +55,8 @@ func bindingFixture() turn.TurnBinding {
 	}
 }
 
-func requestFixture() repoport.RetainRequest {
-	return repoport.RetainRequest{
+func requestFixture() repoport.RetainParams {
+	return repoport.RetainParams{
 		Binding: bindingFixture(),
 		Result: turn.Result{
 			ID:      "result",
@@ -113,18 +113,18 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 }
 
 func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
-	cases := map[string]func(*repoport.RetainRequest){
-		"owner":       func(r *repoport.RetainRequest) { r.Binding.OwnerID = "other" },
-		"session":     func(r *repoport.RetainRequest) { r.Binding.SessionID = "other" },
-		"task":        func(r *repoport.RetainRequest) { r.Binding.TaskID = "other" },
-		"epoch":       func(r *repoport.RetainRequest) { r.Binding.TaskEpoch++ },
-		"participant": func(r *repoport.RetainRequest) { r.Binding.ParticipantID = "other" },
-		"turn":        func(r *repoport.RetainRequest) { r.Binding.TurnID = "other" },
-		"generation":  func(r *repoport.RetainRequest) { r.Binding.TurnGeneration++ },
-		"result-id":   func(r *repoport.RetainRequest) { r.Result.ID = "other" },
-		"outcome":     func(r *repoport.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
-		"code":        func(r *repoport.RetainRequest) { r.Result.Code = "UNKNOWN" },
-		"bytes":       func(r *repoport.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
+	cases := map[string]func(*repoport.RetainParams){
+		"owner":       func(r *repoport.RetainParams) { r.Binding.OwnerID = "other" },
+		"session":     func(r *repoport.RetainParams) { r.Binding.SessionID = "other" },
+		"task":        func(r *repoport.RetainParams) { r.Binding.TaskID = "other" },
+		"epoch":       func(r *repoport.RetainParams) { r.Binding.TaskEpoch++ },
+		"participant": func(r *repoport.RetainParams) { r.Binding.ParticipantID = "other" },
+		"turn":        func(r *repoport.RetainParams) { r.Binding.TurnID = "other" },
+		"generation":  func(r *repoport.RetainParams) { r.Binding.TurnGeneration++ },
+		"result-id":   func(r *repoport.RetainParams) { r.Result.ID = "other" },
+		"outcome":     func(r *repoport.RetainParams) { r.Result.Outcome = turn.UnknownOutcome },
+		"code":        func(r *repoport.RetainParams) { r.Result.Code = "UNKNOWN" },
+		"bytes":       func(r *repoport.RetainParams) { r.Payload = []byte("REAL retained bytes") },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -148,23 +148,23 @@ func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
 
 func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 	cases := map[string]struct {
-		change func(*repoport.RetainRequest)
+		change func(*repoport.RetainParams)
 		want   error
 	}{
-		"profile":       {func(r *repoport.RetainRequest) { r.Binding.ProfileID = "other" }, resultrepo.Mismatch},
-		"backend":       {func(r *repoport.RetainRequest) { r.Binding.BackendGeneration = "other" }, resultrepo.Mismatch},
-		"empty-owner":   {func(r *repoport.RetainRequest) { r.Binding.OwnerID = "" }, resultrepo.Invalid},
-		"space-id":      {func(r *repoport.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, resultrepo.Invalid},
-		"long-id":       {func(r *repoport.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, resultrepo.Invalid},
-		"bad-utf8-id":   {func(r *repoport.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, resultrepo.Invalid},
-		"epoch":         {func(r *repoport.RetainRequest) { r.Binding.TaskEpoch = 0 }, resultrepo.Invalid},
-		"generation":    {func(r *repoport.RetainRequest) { r.Binding.TurnGeneration = 0 }, resultrepo.Invalid},
-		"result-id":     {func(r *repoport.RetainRequest) { r.Result.ID = "" }, resultrepo.Invalid},
-		"outcome":       {func(r *repoport.RetainRequest) { r.Result.Outcome = "raw" }, resultrepo.Invalid},
-		"empty-code":    {func(r *repoport.RetainRequest) { r.Result.Code = "" }, resultrepo.Invalid},
-		"raw-code":      {func(r *repoport.RetainRequest) { r.Result.Code = "private error message" }, resultrepo.Invalid},
-		"prefix-code":   {func(r *repoport.RetainRequest) { r.Result.Code = "_UNKNOWN" }, resultrepo.Invalid},
-		"large-payload": {func(r *repoport.RetainRequest) { r.Payload = make([]byte, resultrepo.MaxResultBytes+1) }, resultrepo.Invalid},
+		"profile":       {func(r *repoport.RetainParams) { r.Binding.ProfileID = "other" }, resultrepo.Mismatch},
+		"backend":       {func(r *repoport.RetainParams) { r.Binding.BackendGeneration = "other" }, resultrepo.Mismatch},
+		"empty-owner":   {func(r *repoport.RetainParams) { r.Binding.OwnerID = "" }, resultrepo.Invalid},
+		"space-id":      {func(r *repoport.RetainParams) { r.Binding.ParticipantID = "raw prompt" }, resultrepo.Invalid},
+		"long-id":       {func(r *repoport.RetainParams) { r.Binding.TurnID = strings.Repeat("x", 121) }, resultrepo.Invalid},
+		"bad-utf8-id":   {func(r *repoport.RetainParams) { r.Binding.OperationID = string([]byte{255}) }, resultrepo.Invalid},
+		"epoch":         {func(r *repoport.RetainParams) { r.Binding.TaskEpoch = 0 }, resultrepo.Invalid},
+		"generation":    {func(r *repoport.RetainParams) { r.Binding.TurnGeneration = 0 }, resultrepo.Invalid},
+		"result-id":     {func(r *repoport.RetainParams) { r.Result.ID = "" }, resultrepo.Invalid},
+		"outcome":       {func(r *repoport.RetainParams) { r.Result.Outcome = "raw" }, resultrepo.Invalid},
+		"empty-code":    {func(r *repoport.RetainParams) { r.Result.Code = "" }, resultrepo.Invalid},
+		"raw-code":      {func(r *repoport.RetainParams) { r.Result.Code = "private error message" }, resultrepo.Invalid},
+		"prefix-code":   {func(r *repoport.RetainParams) { r.Result.Code = "_UNKNOWN" }, resultrepo.Invalid},
+		"large-payload": {func(r *repoport.RetainParams) { r.Payload = make([]byte, resultrepo.MaxResultBytes+1) }, resultrepo.Invalid},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -789,10 +789,10 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	if err != nil || again.Conversation != r.Conversation {
 		t.Fatal("returned receipt aliases store", err)
 	}
-	for _, mutate := range []func(*repoport.RetainRequest){
-		func(x *repoport.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
-		func(x *repoport.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
-		func(x *repoport.RetainRequest) { x.Conversation = conversation.Retained{} },
+	for _, mutate := range []func(*repoport.RetainParams){
+		func(x *repoport.RetainParams) { x.Conversation.ProviderReplyID = "changed-reply" },
+		func(x *repoport.RetainParams) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
+		func(x *repoport.RetainParams) { x.Conversation = conversation.Retained{} },
 	} {
 		changed := r
 		mutate(&changed)
@@ -817,7 +817,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding
@@ -840,11 +840,17 @@ func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversatio
 }
 
 func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	return s.Follow(ctx, previous, input)
+	return s.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    input,
+	})
 }
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
-	return c.AcknowledgeResult(ctx, binding, resultID)
+	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  binding,
+		ResultID: resultID,
+	})
 }

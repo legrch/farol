@@ -11,18 +11,19 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	retirementrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/retirement"
 )
 
 // These storage records are private to the adapter, never root wire DTOs or
 // startup admission proof. No prompt/answer/raw error field exists.
 type record struct {
-	Root         journal.Root             `json:"root"`
-	Incarnations []string                 `json:"incarnations"`
-	Retirement   *journal.RetirementWrite `json:"retirement"`
-	Version      int                      `json:"version"`
-	Scope        journal.Scope            `json:"scope"`
-	Writes       writeList                `json:"writes"`
-	Plans        []planRecord             `json:"plans,omitempty"`
+	Root         journal.Root          `json:"root"`
+	Incarnations []string              `json:"incarnations"`
+	Retirement   *retirementrepo.Write `json:"retirement"`
+	Version      int                   `json:"version"`
+	Scope        journal.Scope         `json:"scope"`
+	Writes       writeList             `json:"writes"`
+	Plans        []planRecord          `json:"plans,omitempty"`
 }
 
 // writeRecord and entryRecord are one journal write as stored. entryRecord has

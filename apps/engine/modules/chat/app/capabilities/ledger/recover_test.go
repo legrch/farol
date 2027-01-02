@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
@@ -26,7 +27,10 @@ func TestNothingChangesBeforeItsRecovery(t *testing.T) {
 	if len(kept.calls) != 0 {
 		t.Fatal(kept.calls)
 	}
-	_, err := s.Recover(background, false, "")
+	_, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	must(t, err)
 	must(t, prepare(s, one))
 }
@@ -37,7 +41,10 @@ func TestTheJournalIsRecoveredOnce(t *testing.T) {
 	s, _ := d.opened()
 	must(t, prepare(s, one))
 	must(t, intent(s, one))
-	if _, err := s.Recover(background, false, ""); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(d.file(), `"phase": "dispatch_intent"`) {
@@ -54,7 +61,10 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 	before := d.file()
 
 	s, kept := d.process()
-	result, err := s.Recover(background, true, "")
+	result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     true,
+		Partition: "",
+	})
 	must(t, err)
 	if result.Outstanding || result.Record != (operation.Record{}) || !slices.Equal(kept.calls, []string{"load"}) {
 		t.Fatal(result, kept.calls)
@@ -62,16 +72,19 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 	if err := retain(s, one); !errors.Is(err, ErrUnavailable) || d.file() != before {
 		t.Fatal(err)
 	}
-	record, found, err := s.Read(background)
+	record, err := s.FindRecord(background)
 	must(t, err)
-	if !found || record.Phase != operation.Intended {
-		t.Fatal(record, found)
+	if record == nil || record.Phase != operation.Intended {
+		t.Fatal(record)
 	}
 
 	// A fresh start over nothing takes changes.
 	empty := profile(t)
 	s, _ = empty.process()
-	_, err = s.Recover(background, true, "")
+	_, err = s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     true,
+		Partition: "",
+	})
 	must(t, err)
 	must(t, prepare(s, one))
 }
@@ -85,7 +98,11 @@ func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
 			if !before {
 				must(t, intent(s, one))
 			}
-			_, err := s.Retain(background, one, operation.Result{State: state}, before)
+			_, err := s.Retain(background, capabilityport.RetainLedgerParams{
+				ID:             one,
+				Result:         operation.Result{State: state},
+				BeforeDispatch: before,
+			})
 			must(t, err)
 		}
 	}
@@ -105,7 +122,10 @@ func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
 		before := d.file()
 		for range 2 {
 			s, _ := d.process()
-			got, err := s.Recover(background, true, "")
+			got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+				Fresh:     true,
+				Partition: "",
+			})
 			must(t, err)
 			if got.Outstanding {
 				t.Error(name, "delivered", got.Record)
@@ -138,7 +158,10 @@ func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
 		must(t, os.MkdirAll(filepath.Dir(d.path()), 0o700))
 		must(t, os.WriteFile(d.path(), []byte(text), 0o600))
 		s, _ := d.process()
-		if _, err := s.Recover(background, true, ""); !errors.Is(err, errCorrupt) {
+		if _, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     true,
+			Partition: "",
+		}); !errors.Is(err, errCorrupt) {
 			t.Error(name, err)
 		}
 		if err := prepare(s, other); !errors.Is(err, ErrUnavailable) || d.file() != text {
@@ -150,7 +173,10 @@ func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
 func freshly(t *testing.T, d *disk) (*Capability, *store) {
 	t.Helper()
 	s, kept := d.process()
-	got, err := s.Recover(background, true, "")
+	got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     true,
+		Partition: "",
+	})
 	must(t, err)
 	if got.Outstanding || got.Record != (operation.Record{}) {
 		t.Fatal("a fresh start delivers nothing", got)
@@ -162,8 +188,9 @@ func freshly(t *testing.T, d *disk) (*Capability, *store) {
 func operated(t *testing.T, s *Capability, id string) {
 	t.Helper()
 	must(t, prepare(s, id))
-	got, granted, err := s.Intent(background, id)
+	intentResult, err := s.Intent(background, id)
 	must(t, err)
+	got, granted := intentResult.Record, intentResult.Granted
 	if !granted {
 		t.Fatal("not granted", got)
 	}
@@ -269,7 +296,10 @@ func TestAStartNeverDiscardsAnIntentStoredMeanwhile(t *testing.T) {
 		must(t, prepare(first, one))
 		second, kept := d.process()
 		kept.read = func() { must(t, intent(first, one)) }
-		_, err := second.Recover(background, c.fresh, "")
+		_, err := second.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     c.fresh,
+			Partition: "",
+		})
 		must(t, err)
 		if !strings.Contains(d.file(), c.phase) || !strings.Contains(d.file(), one) {
 			t.Fatal(name, "the intent is gone", d.file())
@@ -304,7 +334,10 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 				Log:             d.log,
 			})
 			must(t, err)
-			result, err := s.Recover(background, fresh, "")
+			result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+				Fresh:     fresh,
+				Partition: "",
+			})
 			if result != nil || !errors.Is(err, errExcluded) || failure.Of(err) != failure.Refused {
 				t.Error(fresh, name, result, err)
 			}
@@ -334,7 +367,10 @@ func TestAPreviewThatAFreshStartCannotDiscardLeavesTheJournalClosed(t *testing.T
 		must(t, prepare(first, one))
 		s, kept := d.process()
 		kept.saved = c.save
-		result, err := s.Recover(background, true, "")
+		result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     true,
+			Partition: "",
+		})
 		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}
@@ -366,7 +402,10 @@ func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
 		must(t, intent(first, one))
 		s, kept := d.process()
 		c.spoil(kept)
-		result, err := s.Recover(background, c.fresh, "")
+		result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     c.fresh,
+			Partition: "",
+		})
 		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}

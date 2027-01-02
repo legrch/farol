@@ -2,8 +2,6 @@ package approval
 
 import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
@@ -13,8 +11,8 @@ type Owners struct {
 	Gate func() owner.Gate
 }
 
-func (o Owners) Open(scope account.Scope, clock clientport.AccountClock) (capabilityport.AccountOwner, error) {
-	s, err := New(scope, o.Gate(), clock)
+func (o Owners) Open(params capabilityport.OpenParams) (capabilityport.AccountOwner, error) {
+	s, err := New(params.Scope, o.Gate(), params.Clock)
 	if err != nil {
 		return nil, err
 	}

@@ -16,7 +16,7 @@ import (
 
 func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+	o, _ := New(m, "task", &taskrepo.Standing{})
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
 	i, next := filesystemCreate(t, task.Codex)
@@ -64,11 +64,11 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 	for name, fail := range map[string]func(*testing.T, *taskrepo.Filesystem, *disk, *Route){
 		"unreadable": func(_ *testing.T, _ *taskrepo.Filesystem, m *disk, other *Route) {
 			m.damage([]byte("{"))
-			_, _ = other.Lookup(filesystemCtx, "missing")
+			_, _ = other.FindOperation(filesystemCtx, "missing")
 		},
 		"uncertain": func(_ *testing.T, _ *taskrepo.Filesystem, m *disk, other *Route) {
 			m.doubt()
-			_, _ = other.Lookup(filesystemCtx, "missing")
+			_, _ = other.FindOperation(filesystemCtx, "missing")
 		},
 		"closed": func(t *testing.T, j *taskrepo.Filesystem, _ *disk, _ *Route) {
 			if err := j.Close(); err != nil {
@@ -82,7 +82,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 			reservationCurrent(t, active, true)
 			selection := ownerSelection()
 			selection.TaskID = "other"
-			o, err := New(m, "other", &atomic.Pointer[task.Standing]{})
+			o, err := New(m, "other", &taskrepo.Standing{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +106,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	admitted := func(t *testing.T) (*taskrepo.Filesystem, *disk, *Capability, *Route) {
 		j, m := filesystemFixture(t)
-		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+		o, _ := New(m, "task", &taskrepo.Standing{})
 		r, _ := o.Select(ownerSelection())
 		i, next := filesystemCreate(t, task.Codex)
 		if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
@@ -168,7 +168,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	t.Run("journal-fenced", func(t *testing.T) {
 		j, m, _, r := admitted(t)
 		m.doubt()
-		_, _ = j.Read(filesystemCtx, "task")
+		_, _ = j.FindTask(filesystemCtx, "task")
 		want(t, r, domain.ErrUnavailable, domain.ErrUnavailable)
 	})
 	// A journal mutex held across IO must not be waited for.
@@ -181,7 +181,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		}
 		read := make(chan error, 1)
 		go func() {
-			_, err := j.Read(held, "task")
+			_, err := j.FindTask(held, "task")
 			read <- err
 		}()
 		<-held.entered
@@ -225,7 +225,7 @@ func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
 
 // pausedStanding holds a writer at the moment it publishes.
 type pausedStanding struct {
-	atomic.Pointer[task.Standing]
+	taskrepo.Standing
 	pause   atomic.Bool
 	entered chan struct{}
 	release chan struct{}
@@ -236,7 +236,7 @@ func (p *pausedStanding) Store(next *task.Standing) {
 		close(p.entered)
 		<-p.release
 	}
-	p.Pointer.Store(next)
+	p.Standing.Store(next)
 }
 
 // A writer that stops while it publishes holds the gate. Sendable answers from
@@ -248,7 +248,7 @@ func TestSendableReturnsWhileAWriterPublishes(t *testing.T) {
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	cell.Store(o.seen.Load())
+	cell.Store(o.seen.FindStanding())
 	cell.pause.Store(true)
 	o.seen = cell
 	fenced := make(chan struct{})
@@ -276,7 +276,7 @@ func TestSendableReturnsWhileAWriterPublishes(t *testing.T) {
 func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	selected := func(t *testing.T) (*Capability, *Route) {
 		_, m := filesystemFixture(t)
-		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+		o, _ := New(m, "task", &taskrepo.Standing{})
 		r, err := o.Select(ownerSelection())
 		if err != nil {
 			t.Fatal(err)
@@ -285,7 +285,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	}
 	published := func(t *testing.T, o *Capability, r *Route, create error) {
 		t.Helper()
-		got := o.seen.Load()
+		got := o.seen.FindStanding()
 		if got == nil || *got != (task.Standing{
 			Binding:     o.binding,
 			ClosedEpoch: o.closedEpoch,

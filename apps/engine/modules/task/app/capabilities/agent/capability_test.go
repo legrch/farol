@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -158,7 +159,7 @@ func (w *world) Ensure(ctx context.Context, host clientport.CodexHost) (codex.Se
 	return w.server, nil
 }
 
-func (w *world) Find(ctx context.Context, host clientport.CodexHost) (codex.Server, bool, error) {
+func (w *world) Find(ctx context.Context, host clientport.CodexHost) (*codex.Server, error) {
 	w.called("find")
 	w.mu.Lock()
 	w.asked = append(w.asked, host)
@@ -168,9 +169,10 @@ func (w *world) Find(ctx context.Context, host clientport.CodexHost) (codex.Serv
 		found, err = w.find(ctx)
 	}
 	if !found || err != nil {
-		return codex.Server{}, false, err
+		return nil, err
 	}
-	return w.server, true, nil
+	server := w.server
+	return &server, nil
 }
 
 func (w *world) Attach(_ context.Context, host clientport.CodexHost) (clientport.CodexConnection, error) {
@@ -219,7 +221,9 @@ type models struct {
 	world *world
 }
 
-func (m models) Effective(_ context.Context, config []byte, _ []codex.RuntimeModel) (source.Selection, error) {
+func (m models) Effective(_ context.Context, input capabilityport.EffectiveParams) (source.Selection, error) {
+	config := input.Config
+
 	m.world.called("model " + string(config))
 	effort := "high"
 	return source.Selection{
@@ -279,7 +283,10 @@ func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
 		ctx := context.Background()
 		_, prepared := agents.Prepare(ctx)
 		_, projects := agents.Projects(ctx)
-		_, storedErr := agents.Stored(ctx, stored(), true)
+		_, storedErr := agents.Stored(ctx, capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   true,
+		})
 		_, reachErr := agents.Reach(ctx, stored())
 		for _, err := range []error{prepared, projects, storedErr, reachErr} {
 			if !errors.Is(err, domain.ErrUnavailable) {

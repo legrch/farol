@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -95,7 +96,11 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Complete(call.ID, call.Kind, encoded); err != nil {
+			if err := b.Complete(clientport.CompleteParams{
+				ID:   call.ID,
+				Kind: call.Kind,
+				Body: encoded,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			result := awaitBrowserCall(t, done)
@@ -142,7 +147,11 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Complete(call.ID, call.Kind, encoded); err != nil {
+			if err := b.Complete(clientport.CompleteParams{
+				ID:   call.ID,
+				Kind: call.Kind,
+				Body: encoded,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			if result := awaitBrowserCall(t, done); result.err != nil {

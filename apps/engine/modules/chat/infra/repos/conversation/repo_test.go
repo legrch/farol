@@ -117,7 +117,7 @@ func TestNew(t *testing.T) {
 func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
-	if record, err := r.Load(ctx); record != nil || err != nil {
+	if record, err := r.FindSavedConversation(ctx); record != nil || err != nil {
 		t.Fatal(record, err)
 	}
 	want := made(t, "https://chatgpt.com/c/12345678")
@@ -128,7 +128,7 @@ func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record, err := restarted.Load(ctx); err != nil || record == nil || *record != want {
+	if record, err := restarted.FindSavedConversation(ctx); err != nil || record == nil || *record != want {
 		t.Fatal(record, err)
 	}
 	for path, mode := range map[string]os.FileMode{
@@ -143,7 +143,7 @@ func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 	if answer := restarted.Clear(ctx); answer != "written" {
 		t.Fatal(answer)
 	}
-	if record, err := r.Load(ctx); record != nil || err != nil || len(names(t, records(r))) != 0 {
+	if record, err := r.FindSavedConversation(ctx); record != nil || err != nil || len(names(t, records(r))) != 0 {
 		t.Fatal(record, err, names(t, records(r)))
 	}
 	if answer := r.Clear(ctx); answer != "written" {

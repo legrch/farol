@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -15,7 +16,10 @@ func TestAnOperationThatIsNotThereIsNotFound(t *testing.T) {
 		"":      domain.ErrInvalid,
 		"never": domain.ErrNotFound,
 	} {
-		if found, err := e.Observation.Operation(context.Background(), &granted, operation); found != nil || err != want {
+		if found, err := e.Observation.Operation(context.Background(), capabilityport.OperationParams{
+			Grant:       &granted,
+			OperationID: operation,
+		}); found != nil || err != want {
 			t.Fatal(operation, found, err)
 		}
 	}

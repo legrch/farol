@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+
 	"os"
 	"path/filepath"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
@@ -93,9 +95,12 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	must(t, mkdir(directory))
 	path, digest := stand(t, directory)
 	client := probeclient.New(filepath.Join(directory, "scratch"))
-	proven, err := client.Pick(t.Context(), path, &codex.Expected{
-		Path:   path,
-		SHA256: digest,
+	proven, err := client.Pick(t.Context(), clientport.PickParams{
+		Name: path,
+		Expected: &codex.Expected{
+			Path:   path,
+			SHA256: digest,
+		},
 	})
 	must(t, err)
 	must(t, os.Remove(filepath.Join(directory, "started")))

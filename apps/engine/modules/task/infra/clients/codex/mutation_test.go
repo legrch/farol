@@ -51,7 +51,10 @@ func TestSourceOnlyLostMutationAcknowledgementIsSticky(t *testing.T) {
 			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("uncertainty did not fence capabilities")
 			}
-			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+			if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			}); err == nil {
 				t.Fatal("lost connection observed success")
 			}
 			if f.launches.Load() != 1 || len(f.seen(method)) != 1 {
@@ -400,7 +403,11 @@ func guardDispatch(c *Client, followup bool, id string) clientport.Dispatch {
 }
 func guardInvoke(c *Client, ctx context.Context, observed bool, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if observed {
-		return c.DispatchObserved(ctx, d, progress, func(context.Context, task.ExecutionEvent) error { return nil })
+		return c.DispatchObserved(ctx, clientport.DispatchObservedParams{
+			Dispatch: d,
+			Progress: progress,
+			Record:   func(context.Context, task.ExecutionEvent) error { return nil },
+		})
 	}
 	return c.Dispatch(ctx, d, progress)
 }
@@ -799,7 +806,10 @@ func TestDispatchGuardMissingKeepsOnlyReads(t *testing.T) {
 			// Follow-up's descending-prefix fixture is not an Observe page.
 			// Restore the explicit retained-read page fixture for this query.
 			f.handle = nil
-			obs, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+			obs, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			if err != nil || obs.Lifecycle != task.Completed || obs.Result != "source-only final" {
 				t.Fatal("read compatibility changed", obs, err)
 			}
@@ -843,7 +853,10 @@ func TestDispatchGuardImmutableOptionsAndOriginalIntent(t *testing.T) {
 						return f.response(q)
 					}
 				}
-				if _, err := c.Observe(context.Background(), c.selection.Binding, r.Reference); err != nil {
+				if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+					Binding: c.selection.Binding,
+					At:      r.Reference,
+				}); err != nil {
 					t.Fatal(err)
 				}
 				if len(seen) != before {

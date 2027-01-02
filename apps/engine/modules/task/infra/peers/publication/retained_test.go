@@ -15,6 +15,7 @@ import (
 
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -105,7 +106,11 @@ func (s *stopping) only(t *testing.T, binding task.Binding) *capabilityport.Hand
 		t.Fatal(got.Capabilities, selected, got.ExpiresAt)
 	}
 	// The clients of a lifetime take it as it is.
-	client, err := codexclient.NewNative().Clients.Open(got.Selection, func(context.Context, task.Binding) error { return nil }, func(context.Context, task.Intent) error { return nil })
+	client, err := codexclient.NewNative().Clients.Open(clientport.OpenParams{
+		Selection: got.Selection,
+		Grant:     func(context.Context, task.Binding) error { return nil },
+		Dispatch:  func(context.Context, task.Intent) error { return nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

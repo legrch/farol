@@ -11,10 +11,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
+type DispatchParams struct {
+	Approval    account.Approval
+	Observation approval.AccountObservation
+}
+
 // Capture correlates the resolved selection with the account model policy under
 // the account gate, so the approval it keeps is the current one. A failure
 // returns a nil interface.
-func (c *Capability) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (c *Capability) Capture(ctx context.Context, cmd capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	principal := cmd.Account
 	if ctx == nil || c == nil || c.models == nil || principal == nil || principal.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
@@ -24,10 +29,19 @@ func (c *Capability) Capture(ctx context.Context, cmd capabilityport.CaptureMode
 		clock:   cmd.Clock,
 		capture: cmd.Capture,
 	}
-	err := principal.Grant.WithCurrent(ctx, cmd.Scope, principal.ApprovalID, cmd.Observation, func(granted account.Approval) error {
+	err := principal.Grant.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       cmd.Scope,
+		ApprovalID:  principal.ApprovalID,
+		Observation: cmd.Observation,
+	}, func(granted account.Approval) error {
 		var err error
 		model.approval = granted
-		model.original, err = c.models.Correlate(cmd.Capture, granted, cmd.Observation, cmd.Clock.NowMillis())
+		model.original, err = c.models.Correlate(clientport.CorrelateParams{
+			Capture:     cmd.Capture,
+			Approval:    granted,
+			Observation: cmd.Observation,
+			NowMillis:   cmd.Clock.NowMillis(),
+		})
 		return err
 	})
 	if err != nil {
@@ -60,11 +74,16 @@ type capturedModel struct {
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *capturedModel) Dispatch(granted account.Approval, observation approval.AccountObservation) (func() error, error) {
-	if m == nil || m.clock == nil || granted != m.approval {
+func (m *capturedModel) Dispatch(params DispatchParams) (func() error, error) {
+	if m == nil || m.clock == nil || params.Approval != m.approval {
 		return nil, errApprovalCrossed
 	}
-	dispatch, err := m.owner.models.Correlate(m.capture, granted, observation, m.clock.NowMillis())
+	dispatch, err := m.owner.models.Correlate(clientport.CorrelateParams{
+		Capture:     m.capture,
+		Approval:    params.Approval,
+		Observation: params.Observation,
+		NowMillis:   m.clock.NowMillis(),
+	})
 	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
 		return nil, errModelCrossed
 	}

@@ -300,12 +300,12 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 
 // exactResults holds exact values only; no native IO occurs.
 type exactResults struct {
-	held map[string]repoport.RetainRequest
+	held map[string]repoport.RetainParams
 }
 
-func (e *exactResults) Retain(_ context.Context, r repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (e *exactResults) Retain(_ context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	if e.held == nil {
-		e.held = map[string]repoport.RetainRequest{}
+		e.held = map[string]repoport.RetainParams{}
 	}
 	e.held[r.Binding.OperationID] = r
 	return &repoport.RetainReceipt{
@@ -316,7 +316,7 @@ func (e *exactResults) Retain(_ context.Context, r repoport.RetainRequest) (*rep
 		Publication:  exactPublication(),
 	}, nil
 }
-func (e *exactResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (e *exactResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
 	held := e.held[r.Binding.OperationID]
 	return &held, nil
 }
@@ -476,7 +476,10 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 }
 
 func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
-	return s.Admit(ctx, b, digest)
+	return s.Admit(ctx, capabilityport.AdmitParams{
+		Binding: b,
+		Digest:  digest,
+	})
 }
 
 // pages keeps the route that each owner's browser was last asked to prepare.
@@ -485,7 +488,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding
@@ -508,13 +511,19 @@ func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversatio
 }
 
 func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	return s.Follow(ctx, previous, input)
+	return s.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    input,
+	})
 }
 
 // promoteOn stages and confirms as a consumer with no check of its own left.
 func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capabilityport.ReadTurn, input conversation.Input) (capabilityport.LiveConversation, error) {
-	staged, err := h.Stage(ctx, input, func(ctx context.Context, current capabilityport.SendCurrent) error {
-		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
+	staged, err := h.Stage(ctx, capabilityport.StageParams{
+		Input: input,
+		Authorization: func(ctx context.Context, current capabilityport.SendCurrent) error {
+			return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -536,7 +545,10 @@ func freezeOn(s *lifecyclecap.Capability, ctx context.Context) error {
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
-	return c.AcknowledgeResult(ctx, binding, resultID)
+	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  binding,
+		ResultID: resultID,
+	})
 }
 
 func TestRootOfNamesEveryFieldAndDefaultsAreTheAcceptedBudgets(t *testing.T) {

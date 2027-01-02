@@ -8,12 +8,7 @@ import (
 // run did not.
 type RecoverCommand struct{}
 
-type RecoverResult struct{}
-
 // Recover removes the copies that an earlier run left.
-func (s *Service) Recover(ctx context.Context, _ RecoverCommand) (*RecoverResult, error) {
-	if err := s.parts.Prepared.Recover(ctx); err != nil {
-		return nil, err
-	}
-	return &RecoverResult{}, nil
+func (s *Service) Recover(ctx context.Context, _ RecoverCommand) error {
+	return s.parts.Prepared.Recover(ctx)
 }

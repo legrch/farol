@@ -38,10 +38,11 @@ type StopResult struct {
 //
 // It is bounded by its deadline; nothing else of it can end.
 func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
-	ctx, cancel, err := s.d.Budget.Effect(ctx, cmd.DeadlineMillis)
+	budgeted, err := s.d.Budget.Effect(ctx, cmd.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := budgeted.Context, budgeted.Cancel
 	defer cancel()
 	parts, leave, err := s.entered(true)
 	if err != nil {
@@ -51,7 +52,7 @@ func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error
 	if !task.ID(cmd.OperationID) || !task.ID(cmd.TaskID) || !task.ID(cmd.DispatchID) {
 		return nil, domain.ErrInvalid
 	}
-	found, err := parts.Journal.Read(ctx, cmd.TaskID)
+	found, err := parts.Journal.FindTask(ctx, cmd.TaskID)
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}
@@ -81,11 +82,14 @@ func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopComma
 		Grants:  over,
 		OwnWay:  true,
 	}
-	stopped, err := parts.Effects.Stop(ctx, by, capabilityport.HandoffEffect{
-		Action:      task.Cancel,
-		OperationID: cmd.OperationID,
-		TaskID:      cmd.TaskID,
-		DispatchID:  cmd.DispatchID,
+	stopped, err := parts.Effects.Stop(ctx, capabilityport.StopParams{
+		Party: by,
+		Effect: capabilityport.HandoffEffect{
+			Action:      task.Cancel,
+			OperationID: cmd.OperationID,
+			TaskID:      cmd.TaskID,
+			DispatchID:  cmd.DispatchID,
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -115,7 +119,7 @@ func unproven(err error) bool {
 
 // stored says that the journal has this stop, or cannot say that it has not.
 func stored(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand) bool {
-	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), cmd.OperationID)
+	op, err := parts.Journal.FindOperation(context.WithoutCancel(ctx), cmd.OperationID)
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == cmd.TaskID
 }
 

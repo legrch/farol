@@ -38,7 +38,7 @@ func (c *Client) Message(parent context.Context, d clientport.Dispatch, progress
 			"text": d.Message,
 		}},
 	}
-	// Named as a start is, so that Steered can tell a message whose reply was lost.
+	// Named as a start is, so that FindSteering can tell a message whose reply was lost.
 	if c.message.valid(c.selection) {
 		nameMessage(params, i)
 	}

@@ -34,13 +34,14 @@ func (b *Capability) beforeDispatch(ctx, execution context.Context) (task.Receip
 	return task.Receipt{}, nil
 }
 
-func (p *p) DispatchObserved(ctx context.Context, dispatch clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	execution, cancel := p.budget.Execution(ctx)
+func (p *p) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	window := p.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err
 	}
 	// Keep the original callback owners and retained observation lifetime. This
 	// wrapper shortens the selected execution, never replaces its event sink.
-	return p.Provider.DispatchObserved(execution, dispatch, progress, record)
+	return p.Provider.DispatchObserved(execution, input)
 }

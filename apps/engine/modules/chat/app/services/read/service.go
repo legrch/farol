@@ -60,7 +60,10 @@ func (s *Service) discard(ctx context.Context, held *capabilityport.Preview) err
 // forget lets the task go. It has no copy and no record, so nothing is owed: one
 // that was not let go is over after its ten minutes.
 func (s *Service) forget(ctx context.Context, id string) {
-	_, _ = s.parts.Tasks.Cancel(ctx, id, true)
+	_, _ = s.parts.Tasks.Cancel(ctx, capabilityport.CancelParams{
+		ID:         id,
+		KeepRecord: true,
+	})
 }
 
 // withdraw takes the intent back. After a failure it may be asked again, and
@@ -72,7 +75,10 @@ func (s *Service) withdraw(ctx context.Context, held *capabilityport.Preview) er
 	if err != nil {
 		return domain.ErrReadReview
 	}
-	if err := s.parts.Intents.Withdraw(ctx, operation, held.Receipt); err != nil {
+	if err := s.parts.Intents.Withdraw(ctx, peerport.WithdrawParams{
+		Operation: operation,
+		Receipt:   held.Receipt,
+	}); err != nil {
 		return domain.ErrReadReview
 	}
 	held.Kept = false

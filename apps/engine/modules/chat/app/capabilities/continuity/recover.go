@@ -15,7 +15,7 @@ import (
 // here, and what it concluded is kept for as long as the engine runs. One that
 // its caller's end cut off concludes nothing and may be run again. loaded says
 // that the registry was really read.
-func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (capabilityport.ContextRecovery, error) {
+func (c *Capability) Recover(ctx context.Context, params capabilityport.RecoverContextParams) (capabilityport.ContextRecovery, error) {
 	var none capabilityport.ContextRecovery
 	if c == nil {
 		return none, errNoStore
@@ -42,7 +42,7 @@ func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (
 		c.conclude(session.Fence{Status: session.FenceUntouched})
 		return unchanged, nil
 	}
-	shows, fence, err := c.restore(ctx, tasks, loaded)
+	shows, fence, err := c.restore(ctx, params.Tasks, params.Loaded)
 	if err != nil {
 		return none, err
 	}
@@ -83,7 +83,10 @@ func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (
 		}
 	}
 	// A sweep that fails leaves its directories for the next start.
-	_, _ = c.deps.Tasks.Sweep(ctx, live, session.StoredBinding)
+	_, _ = c.deps.Tasks.Sweep(ctx, repoport.SweepParams{
+		Live:       live,
+		BindingFor: session.StoredBinding,
+	})
 	fence, err := c.reconcile(ctx)
 	// What a cut off start read is not what the store holds.
 	if err = cmp.Or(err, ctx.Err()); err != nil {
@@ -119,11 +122,11 @@ func (c *Capability) settleAll(ctx context.Context, live session.Inventory, bind
 // shown reads what one task shows. A store that cannot be read is shown as
 // blocked, never as nothing; a task without a stored session shows none.
 func shown(ctx context.Context, store repoport.ContextStore, binding session.Binding) (session.View, bool) {
-	current, found, err := store.Load(ctx, binding)
+	current, err := store.FindSession(ctx, binding)
 	if err != nil {
 		return session.Unreadable(err.Error()), true
 	}
-	if !found {
+	if current == nil {
 		return session.View{}, false
 	}
 	return current.View(), true

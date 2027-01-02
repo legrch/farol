@@ -12,7 +12,7 @@ import (
 // happened, any other kind when nothing changed. An absent record is not an
 // error.
 type ContextStore interface {
-	Load(ctx context.Context, binding session.Binding) (session.Session, bool, error)
+	FindSession(ctx context.Context, binding session.Binding) (*session.Session, error)
 	// Save replaces the durable session. It needs the grant while a lease of
 	// the session stands.
 	Save(context.Context, ContextSaveParams) error
@@ -28,7 +28,7 @@ type ContextStore interface {
 	// DeleteCheckpoint removes the checkpoint of a compaction that is given up.
 	// There being none is done.
 	DeleteCheckpoint(context.Context, DeleteCheckpointParams) error
-	Source(context.Context, TraceParams) (session.Original, bool, error)
+	FindOriginal(context.Context, TraceParams) (*session.Original, error)
 }
 
 type ContextSaveParams struct {
@@ -65,9 +65,9 @@ type ContextRecoveries interface {
 // ContextTraces is what the summary requests of one task leave beside its
 // session. Errors carry their kind as those of ContextStore do.
 type ContextTraces interface {
-	Attempt(context.Context, TraceParams) (session.Attempt, bool, error)
+	FindAttempt(context.Context, TraceParams) (*session.Attempt, error)
 	DeleteAttempt(context.Context, TraceParams) error
-	Summary(context.Context, TraceParams) (session.Summary, bool, error)
+	FindSummary(context.Context, TraceParams) (*session.Summary, error)
 	DeleteSummary(context.Context, TraceParams) error
 }
 
@@ -80,5 +80,10 @@ type ContextTasks interface {
 	// DeleteTask is refused while a publication of the task is open.
 	DeleteTask(ctx context.Context, binding session.Binding) error
 	// Sweep deletes what closed tasks left, only of a loaded inventory.
-	Sweep(ctx context.Context, live session.Inventory, bindingFor func(taskID string) session.Binding) (session.Swept, error)
+	Sweep(context.Context, SweepParams) (session.Swept, error)
+}
+
+type SweepParams struct {
+	Live       session.Inventory
+	BindingFor func(string) session.Binding
 }

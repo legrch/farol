@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -51,7 +50,7 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 // reaches the provider: the write stays, the outcome is unknown.
 func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	j, m := filesystemFixture(t)
-	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+	o, _ := New(m, "task", &taskrepo.Standing{})
 	r, _ := o.Select(ownerSelection())
 	i, next := filesystemCreate(t, task.Codex)
 	m.publishing = r.Fence
@@ -62,7 +61,7 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	}); out != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("launch admitted over a closed route", out, err)
 	}
-	if op, err := j.Lookup(filesystemCtx, i.OperationID); err != nil || op == nil || op.Settled {
+	if op, err := j.FindOperation(filesystemCtx, i.OperationID); err != nil || op == nil || op.Settled {
 		t.Fatal("pending intention", op, err)
 	}
 	reservationCurrent(t, r, false)
@@ -98,7 +97,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				AdmissionJournal: j,
 				busy:             true,
 			}
-			o, _ := New(store, "task", &atomic.Pointer[task.Standing]{})
+			o, _ := New(store, "task", &taskrepo.Standing{})
 			r, _ := o.Select(ownerSelection())
 			if fenced {
 				store.meanwhile = r.Fence
@@ -139,14 +138,14 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 		AdmissionJournal: j,
 		busy:             true,
 	}
-	o, _ := New(store, launched.ID(), &atomic.Pointer[task.Standing]{})
+	o, _ := New(store, launched.ID(), &taskrepo.Standing{})
 	scope := ownerSelection()
 	scope.TaskEpoch, scope.TurnID = 2, "next-turn"
 	r, err := o.Select(scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := r.Read(filesystemCtx, launched.ID())
+	before, err := r.FindTask(filesystemCtx, launched.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +216,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			full := &fullJournal{AdmissionJournal: j}
 			_, route, _ := executionOwner(t, full, new(executionSink))
 			reservationCurrent(t, route, true)
-			before, err := route.Read(filesystemCtx, "task")
+			before, err := route.FindTask(filesystemCtx, "task")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -285,18 +284,18 @@ func TestNoSendWhenTheRouteBreaksDuringTheLastRecheck(t *testing.T) {
 		// Another reader of the shared journal meets the damage; this route never does.
 		"unreadable": func(_ *testing.T, j *taskrepo.Filesystem, m *disk, _ *Route) {
 			m.damage([]byte("{"))
-			_, _ = j.Read(filesystemCtx, "other")
+			_, _ = j.FindTask(filesystemCtx, "other")
 		},
 		"publication-uncertain": func(_ *testing.T, j *taskrepo.Filesystem, m *disk, _ *Route) {
 			m.doubt()
-			_, _ = j.Read(filesystemCtx, "task")
+			_, _ = j.FindTask(filesystemCtx, "task")
 		},
 		"fenced": func(_ *testing.T, _ *taskrepo.Filesystem, _ *disk, r *Route) { r.Fence() },
 	}
 	for name, cut := range breaks {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+			o, _ := New(m, "task", &taskrepo.Standing{})
 			r, _ := o.Select(ownerSelection())
 			authority := &blockingGrant{
 				filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)},
@@ -343,7 +342,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheLastRecheck(t *testing.T) {
 			// Nor may native authority stay positive over such a route.
 			reservationCurrent(t, r, false)
 			m.heal()
-			if op, err := j.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Settled != settled {
+			if op, err := j.FindOperation(filesystemCtx, "create"); err != nil || op == nil || op.Settled != settled {
 				t.Fatal("intention", op, err)
 			}
 		})
@@ -382,12 +381,12 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 		// A journal that cannot tell keeps the intention.
 		"journal uncertain": {func(j *taskrepo.Filesystem, m *disk, _ *Route) {
 			m.doubt()
-			_, _ = j.Read(filesystemCtx, "task")
+			_, _ = j.FindTask(filesystemCtx, "task")
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+			o, _ := New(m, "task", &taskrepo.Standing{})
 			r, _ := o.Select(ownerSelection())
 			authority := &endingGrant{
 				filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)},
@@ -401,11 +400,11 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			if err != nil || sent != 0 || (out == refused) != tc.settled || !tc.settled && out.State != task.Uncertain {
 				t.Fatal(out, err, sent)
 			}
-			op, err := j.Lookup(filesystemCtx, "create")
+			op, err := j.FindOperation(filesystemCtx, "create")
 			if err != nil || op == nil || op.Settled != tc.settled {
 				t.Fatal(op, err)
 			}
-			before, err := j.Read(filesystemCtx, "task")
+			before, err := j.FindTask(filesystemCtx, "task")
 			if err != nil || (before.Pending == "") != tc.settled || (before.Task.Lifecycle() == task.Refused) != tc.settled {
 				t.Fatal(before, err)
 			}
@@ -442,9 +441,15 @@ func (steerable) Supports(context.Context, task.Binding) (task.Capabilities, err
 	}, nil
 }
 
-func (p steerable) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p steerable) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, event := input.Dispatch, input.Progress, input.Record
+
 	if d.Intent.Action != task.Cancel {
-		return p.countingProvider.DispatchObserved(ctx, d, progress, event)
+		return p.countingProvider.DispatchObserved(ctx, clientport.DispatchObservedParams{
+			Dispatch: d,
+			Progress: progress,
+			Record:   event,
+		})
 	}
 	return task.Receipt{
 		State:           task.Known,
@@ -464,7 +469,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 	} {
 		t.Run(string(action), func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+			o, _ := New(m, "task", &taskrepo.Standing{})
 			sent, want := 0, 0
 			provider := steerable{countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
 			open := func(epoch uint64) (*Route, capabilityport.HandoffTurn) {
@@ -521,10 +526,10 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 			}) || sent != want {
 				t.Fatal(receipt, err, sent)
 			}
-			if op, err := j.Lookup(filesystemCtx, operation); err != nil || op == nil || !op.Settled {
+			if op, err := j.FindOperation(filesystemCtx, operation); err != nil || op == nil || !op.Settled {
 				t.Fatal(op, err)
 			}
-			now, err := j.Read(filesystemCtx, "task")
+			now, err := j.FindTask(filesystemCtx, "task")
 			if err != nil || now.Pending != "" || now.Task.Lifecycle() != after {
 				t.Fatal(now, err)
 			}
@@ -568,9 +573,15 @@ func (cancellingProvider) Supports(context.Context, task.Binding) (task.Capabili
 	}, nil
 }
 
-func (p cancellingProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p cancellingProvider) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, event := input.Dispatch, input.Progress, input.Record
+
 	if d.Intent.Action != task.Cancel {
-		return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
+		return p.filesystemProvider.DispatchObserved(ctx, clientport.DispatchObservedParams{
+			Dispatch: d,
+			Progress: progress,
+			Record:   event,
+		})
 	}
 	*p.cancels++
 	return task.Receipt{
@@ -630,12 +641,12 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 		"fenced-during-the-wait":  {during: func(_ *testing.T, x rig) { x.r.Fence() }, sent: true},
 		"journal-fenced-during-the-wait": {during: func(_ *testing.T, x rig) {
 			x.m.doubt()
-			_, _ = x.j.Read(filesystemCtx, "task")
+			_, _ = x.j.FindTask(filesystemCtx, "task")
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+			o, _ := New(m, "task", &taskrepo.Standing{})
 			r, _ := o.Select(ownerSelection())
 			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
 			cancels := 0
@@ -662,7 +673,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			op, err := j.Lookup(filesystemCtx, "cancel")
+			op, err := j.FindOperation(filesystemCtx, "cancel")
 			if err != nil || op == nil {
 				t.Fatal(op, err)
 			}
@@ -672,7 +683,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 				}
 				return
 			}
-			snapshot, err := j.Read(filesystemCtx, "task")
+			snapshot, err := j.FindTask(filesystemCtx, "task")
 			if cancels != 1 || out.State != task.Known || !out.CancelRequested || !op.Settled || err != nil || snapshot.Pending != "" {
 				t.Fatal("cancellation withheld", cancels, out, op.Settled, err)
 			}

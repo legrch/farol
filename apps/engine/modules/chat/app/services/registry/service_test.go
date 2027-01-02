@@ -52,19 +52,28 @@ var (
 	_ repoport.Owned    = (*ownership)(nil)
 )
 
-func (d *disk) Own(context.Context) (repoport.Owned, bool, error) {
+func (d *disk) Own(context.Context) (*repoport.OwnResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.owning != nil {
 		if busy, err := d.owning(); busy || err != nil {
-			return nil, busy, err
+			return &repoport.OwnResult{
+				Owned: nil,
+				Busy:  busy,
+			}, err
 		}
 	}
 	if d.owned {
-		return nil, true, nil
+		return &repoport.OwnResult{
+			Owned: nil,
+			Busy:  true,
+		}, nil
 	}
 	d.owned = true
-	return &ownership{d: d}, false, nil
+	return &repoport.OwnResult{
+		Owned: &ownership{d: d},
+		Busy:  false,
+	}, nil
 }
 
 type ownership struct {
@@ -83,11 +92,15 @@ func (o *ownership) read() (conversation.Stored, bool, error) {
 	return clone(o.d.state), o.d.found, nil
 }
 
-func (o *ownership) Load(context.Context) (conversation.Stored, bool, error) {
+func (o *ownership) FindStored(context.Context) (*conversation.Stored, error) {
 	o.d.mu.Lock()
 	defer o.d.mu.Unlock()
 	o.d.loads++
-	return o.read()
+	record, found, err := o.read()
+	if !found {
+		return nil, err
+	}
+	return &record, err
 }
 
 func (o *ownership) Save(_ context.Context, p repoport.RegistrySaveParams) error {
@@ -184,21 +197,30 @@ type leases struct {
 
 var _ clientport.Lease = (*leases)(nil)
 
-func (l *leases) Acquire(context.Context) (clientport.Hold, bool, error) {
+func (l *leases) Acquire(context.Context) (*clientport.AcquireResult, error) {
 	if l.acquiring != nil {
 		l.acquiring()
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.failure != nil {
-		return nil, false, l.failure
+		return &clientport.AcquireResult{
+			Hold: nil,
+			Busy: false,
+		}, l.failure
 	}
 	if l.busy || l.taken {
-		return nil, true, nil
+		return &clientport.AcquireResult{
+			Hold: nil,
+			Busy: true,
+		}, nil
 	}
 	l.taken = true
 	l.count++
-	return hold{l}, false, nil
+	return &clientport.AcquireResult{
+		Hold: hold{l},
+		Busy: false,
+	}, nil
 }
 
 func (l *leases) holding() bool {
@@ -484,8 +506,8 @@ type contexts struct {
 	during func(context.Context)
 }
 
-func (c *contexts) Recover(ctx context.Context, tasks []string, loaded bool) (capabilityport.ContextRecovery, error) {
-	c.asked, c.loaded = append(c.asked, slices.Clone(tasks)), append(c.loaded, loaded)
+func (c *contexts) Recover(ctx context.Context, params capabilityport.RecoverContextParams) (capabilityport.ContextRecovery, error) {
+	c.asked, c.loaded = append(c.asked, slices.Clone(params.Tasks)), append(c.loaded, params.Loaded)
 	if c.during != nil {
 		c.during(ctx)
 	}
@@ -505,7 +527,9 @@ func keeping(t *testing.T, tasks int) (*world, *contexts) {
 	for range tasks {
 		w.admit()
 	}
-	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+	if err := w.s.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 	parts := w.parts()
 	parts.Contexts = kept
 	w.s = New(parts)
@@ -753,7 +777,9 @@ func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	refused(t, err, ErrUnavailable)
 	_, err = w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
-	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+	if err := w.s.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 
 	// The next run reads the visible state and may not take it either: it has to
 	// save its reconciliation, or confirm what it read.

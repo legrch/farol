@@ -344,10 +344,10 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		// The closed journal refuses reads, and mutations before any claim.
 		ctx := context.Background()
-		if _, err := held.Read(ctx, "unclaimed-task"); !errors.Is(err, domain.ErrUnavailable) {
+		if _, err := held.FindTask(ctx, "unclaimed-task"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained readable after Close", err)
 		}
-		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, domain.ErrUnavailable) {
+		if _, err := held.FindOperation(ctx, "unclaimed-operation"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained available after Close", err)
 		}
 		if admitted, err := held.Admit(ctx, repoport.AdmitParams{

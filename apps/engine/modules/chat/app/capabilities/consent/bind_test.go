@@ -45,7 +45,7 @@ func (c current) WithCurrent(_ context.Context, inspect func(turn.TurnBinding) e
 
 // bind builds a guard as the service of the live turns does.
 func bind(by *Capability, account *capabilityport.ApprovedAccount, binding turn.TurnBinding, selected string, model capabilityport.CapturedModel) (capabilityport.SendGuard, error) {
-	return by.Bind(capabilityport.BindConversationCommand{
+	return by.Bind(capabilityport.BindParams{
 		Account:  account,
 		Original: binding,
 		Selected: selected,
@@ -339,7 +339,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	}
 	captured := map[string]capabilityport.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
-		model, err := shared.Capture(context.Background(), capabilityport.CaptureModelCommand{
+		model, err := shared.Capture(context.Background(), capabilityport.CaptureModelParams{
 			Account:     account,
 			Capture:     selection.Capture{Selection: selection.Selection{ModelID: name}},
 			Observation: observation,
@@ -354,7 +354,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	// kept could not serve both.
 	guards := map[string]capabilityport.SendGuard{}
 	for name, model := range captured {
-		guard, err := shared.Bind(capabilityport.BindConversationCommand{
+		guard, err := shared.Bind(capabilityport.BindParams{
 			Account:  account,
 			Original: original,
 			Selected: "principal",

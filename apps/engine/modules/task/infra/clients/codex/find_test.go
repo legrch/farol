@@ -24,8 +24,9 @@ func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
 				}
 			}
 			f.does("version", version)
-			server, found, err := f.daemon.Find(context.Background(), f.host)
-			if server != (codex.Server{}) || found || err != nil || f.asked() != "version" {
+			server, err := f.daemon.Find(context.Background(), f.host)
+			found := server != nil
+			if found || err != nil || f.asked() != "version" {
 				t.Error(server, found, err, f.asked())
 			}
 		})
@@ -35,9 +36,10 @@ func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
 func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
 	f := standDaemon(t)
 	f.does("version", f.says("running"))
-	server, found, err := f.daemon.Find(context.Background(), f.host)
+	server, err := f.daemon.Find(context.Background(), f.host)
+	found := server != nil
 	ensured, ensureErr := f.ensure()
-	if err != nil || ensureErr != nil || !found || server != ensured || f.asked() != "version version" {
+	if err != nil || ensureErr != nil || !found || *server != ensured || f.asked() != "version version" {
 		t.Error(server, found, err, ensured, ensureErr, f.asked())
 	}
 	f.inspection = codex.Inspection{
@@ -45,16 +47,16 @@ func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
 		Team:     "another",
 	}
 	f.write(f.release()+"/bin/codex", "another")
-	if server, found, err := f.daemon.Find(context.Background(), f.host); found || server != (codex.Server{}) || refusal(err).Code != codex.DaemonIdentityMismatch {
-		t.Error(server, found, err)
+	if server, err := f.daemon.Find(context.Background(), f.host); server != nil || refusal(err).Code != codex.DaemonIdentityMismatch {
+		t.Error(server, err)
 	}
 }
 
 func TestFindKeepsAnInconclusiveLookARefusal(t *testing.T) {
 	f := standDaemon(t)
 	f.does("version", "echo hello")
-	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != codex.DaemonStartUnknown || f.asked() != "version" {
-		t.Error(found, err, f.asked())
+	if server, err := f.daemon.Find(context.Background(), f.host); server != nil || refusal(err).Code != codex.DaemonStartUnknown || f.asked() != "version" {
+		t.Error(server, err, f.asked())
 	}
 }
 
@@ -177,8 +179,8 @@ func TestFindBeginsNothingForAContextThatHasEnded(t *testing.T) {
 	f := standDaemon(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	if _, found, err := f.daemon.Find(ctx, f.host); found || refusal(err).Code != codex.DaemonUnavailable {
-		t.Error(found, err)
+	if server, err := f.daemon.Find(ctx, f.host); server != nil || refusal(err).Code != codex.DaemonUnavailable {
+		t.Error(server, err)
 	}
 	f.closed()
 	if f.asked() != "" {

@@ -12,5 +12,10 @@ import (
 // asked of a client opened for this read alone. Where ctx has a deadline, a
 // reader ends early enough to be closed and its caller to answer.
 type EvidenceReader interface {
-	Evidence(ctx context.Context, binding task.Binding, at task.Reference) (task.TurnEvidence, error)
+	Evidence(context.Context, EvidenceParams) (task.TurnEvidence, error)
+}
+
+type EvidenceParams struct {
+	Binding task.Binding
+	At      task.Reference
 }

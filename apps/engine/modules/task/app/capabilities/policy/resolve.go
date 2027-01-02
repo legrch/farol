@@ -3,11 +3,14 @@ package policy
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
 // Resolve checks the policy before the request, and digests only a complete choice.
-func (c *Capability) Resolve(ctx context.Context, config, selection []byte) (policy.Resolution, error) {
+func (c *Capability) Resolve(ctx context.Context, input capabilityport.ResolveParams) (policy.Resolution, error) {
+	config, selection := input.Config, input.Selection
+
 	p, status := c.snapshot(ctx, config)
 	if status != policy.Ready {
 		return policy.Resolution{Status: status}, nil

@@ -11,7 +11,7 @@ import (
 type Profile interface {
 	// Claim takes an operation for one call and keeps its caller for the check
 	// before the provider is written to. It refuses with ErrHandoffHeld.
-	Claim(operationID string, caller HandoffCaller) (release func(), err error)
+	Claim(ClaimParams) (release func(), err error)
 	// Claimed reports an operation still held by a caller.
 	Claimed(operationID string) bool
 	// Hold lets one change or observation in at a time, so that what was read
@@ -24,7 +24,7 @@ type Profile interface {
 	// the intent is in the journal; an error other than domain.ErrUnknown means
 	// nothing happened. A cancel needs no client that worked before, and a
 	// continue may get a later epoch than the scope names.
-	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
+	Dispatch(context.Context, DispatchParams) (task.Receipt, error)
 	// Read runs read over the observing client, which cannot change a task. A
 	// client answers domain.ErrUnknown when it cannot read, and connects only once,
 	// so read then runs again over a new one unless it had that already. Its context
@@ -33,7 +33,7 @@ type Profile interface {
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, SelectedJournal) error) error
 	// Evidence reads what one exact ended turn reported, over a client opened for
 	// this read alone and closed after it. It takes no turn at the turnstile.
-	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (task.TurnEvidence, error)
+	Evidence(context.Context, EvidenceParams) (task.TurnEvidence, error)
 	// Standing says whether this run still holds the turn's admission. An unknown
 	// outcome ends it for the run, also when the outcome is learned later.
 	Standing(context.Context, task.CurrentBinding) bool
@@ -43,4 +43,19 @@ type Profile interface {
 	// answers every caller with that one outcome, and domain.ErrUnknown to one that
 	// leaves before it is there.
 	Close(context.Context) error
+}
+
+type ClaimParams struct {
+	OperationID string
+	Caller      HandoffCaller
+}
+
+type DispatchParams struct {
+	Scope  HandoffScope
+	Effect HandoffEffect
+}
+
+type EvidenceParams struct {
+	Scope HandoffScope
+	At    task.Reference
 }

@@ -69,11 +69,11 @@ func TestFilesystemNativeRetainedRoundtripAndExclusiveLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened := filesystemNativeOpen(t, root)
-	snap, err := reopened.Read(filesystemCtx, "task")
+	snap, err := reopened.FindTask(filesystemCtx, "task")
 	if err != nil || snap.Task != final {
 		t.Fatalf("snapshot: %+v %v", snap, err)
 	}
-	op, err := reopened.Lookup(filesystemCtx, "create")
+	op, err := reopened.FindOperation(filesystemCtx, "create")
 	if err != nil || op.Receipt.Result != final.Result() {
 		t.Fatalf("receipt: %+v %v", op, err)
 	}
@@ -104,14 +104,14 @@ func TestFilesystemNativePartialArtifactsFenceWritesKeepCanonicalResult(t *testi
 				t.Fatal(err)
 			}
 			readonly := filesystemNativeOpen(t, root)
-			op, err := readonly.Lookup(filesystemCtx, "create")
+			op, err := readonly.FindOperation(filesystemCtx, "create")
 			if err != nil || op.Receipt.Result != "retained first result" {
 				t.Fatalf("retained result: %+v %v", op, err)
 			}
-			if _, err := readonly.Lookup(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := readonly.FindOperation(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			before, _ := readonly.Read(filesystemCtx, "task")
+			before, _ := readonly.FindTask(filesystemCtx, "task")
 			if err := readonly.Observe(filesystemCtx, repoport.ObserveParams{
 				Snapshot: *before,
 				Task:     before.Task,

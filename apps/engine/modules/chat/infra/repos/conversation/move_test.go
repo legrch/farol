@@ -49,7 +49,7 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 		if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() {
 			t.Fatal(number, "not the entry that stood", after, err)
 		}
-		if record, err := r.Load(ctx); record != nil || err != nil {
+		if record, err := r.FindSavedConversation(ctx); record != nil || err != nil {
 			t.Fatal(number, record, err)
 		}
 	}
@@ -76,7 +76,7 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 	}
 	set := func(content string) {
 		t.Helper()
-		if _, err := r.Load(ctx); err != nil {
+		if _, err := r.FindSavedConversation(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(records(r), name), []byte(content), 0o600); err != nil {
@@ -148,13 +148,13 @@ func TestLoadNamesAFileThatCannotBeOpenedUnsafe(t *testing.T) {
 		t.Skip("root opens any file")
 	}
 	r := opened(t)
-	if _, err := r.Load(context.Background()); err != nil {
+	if _, err := r.FindSavedConversation(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(records(r), name), []byte("{}"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Load(context.Background()); !errors.Is(err, repoport.ErrSavedConversationUnsafe) {
+	if _, err := r.FindSavedConversation(context.Background()); !errors.Is(err, repoport.ErrSavedConversationUnsafe) {
 		t.Fatal(err)
 	}
 }
@@ -171,7 +171,7 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 		"moved":         {true, repoport.SavedConversationUnproven},
 	} {
 		r := opened(t)
-		if _, err := r.Load(ctx); err != nil {
+		if _, err := r.FindSavedConversation(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(records(r), name), []byte("{cut"), 0o600); err != nil {
@@ -199,7 +199,7 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
-	if _, err := r.Load(ctx); err != nil {
+	if _, err := r.FindSavedConversation(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(records(r), untoldName(1)), []byte("{cut"), 0o600); err != nil {

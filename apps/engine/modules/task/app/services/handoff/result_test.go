@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -87,7 +88,10 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 
 func unfinished(t *testing.T, e *engine) bool {
 	t.Helper()
-	out, err := e.Observation.Sweep(context.Background(), "", nil)
+	out, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

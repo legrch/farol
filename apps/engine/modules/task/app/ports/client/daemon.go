@@ -13,6 +13,6 @@ import (
 type CodexDaemon interface {
 	Ensure(ctx context.Context, host CodexHost) (codex.Server, error)
 	// Find observes the server as Ensure does and never starts one. Without a
-	// server it answers false.
-	Find(context.Context, CodexHost) (codex.Server, bool, error)
+	// server it returns nil.
+	Find(context.Context, CodexHost) (*codex.Server, error)
 }

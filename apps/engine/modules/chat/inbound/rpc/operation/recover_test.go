@@ -49,7 +49,7 @@ func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
 			if len(answer.Records) != 0 {
 				t.Fatal(answer)
 			}
-			_, _, err := fresh.ledger.Intent(context.Background(), one)
+			_, err := fresh.ledger.Intent(context.Background(), one)
 			var own *failure.Error
 			if !errors.As(err, &own) || own.Code() != row.code {
 				t.Fatal(err)

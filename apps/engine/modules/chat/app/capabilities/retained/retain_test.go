@@ -25,7 +25,11 @@ func finished(outcome conversation.Outcome, observed string) finishing {
 }
 
 func retain(service *Capability, task finishing) (conversation.Known, error) {
-	return service.Retain(context.Background(), action, task.outcome, task.page)
+	return service.Retain(context.Background(), capabilityport.RetainConversationParams{
+		ID:      action,
+		Outcome: task.outcome,
+		Page:    task.page,
+	})
 }
 
 const second = "https://chatgpt.com/c/87654321-dcba"

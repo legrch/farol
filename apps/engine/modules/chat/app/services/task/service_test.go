@@ -43,24 +43,36 @@ func (o *one) Recover(context.Context) error {
 	return o.err
 }
 
-func (o *one) Current(_ context.Context, kind operation.Kind, workspace, id, shown string, facts task.Facts) (string, task.Verdict, error) {
-	o.asked = []any{kind, workspace, id, shown, facts.Build}
+func (o *one) Current(_ context.Context, params capabilityport.CurrentParams) (*capabilityport.CurrentResult, error) {
+	o.asked = []any{params.Kind, params.Workspace, params.ID, params.Shown, params.Facts.Build}
 	if o.err != nil {
-		return "", task.Verdict{}, o.err
+		return &capabilityport.CurrentResult{
+			Refusal: "",
+			Verdict: task.Verdict{},
+		}, o.err
 	}
-	return "refusal", verdict, nil
+	return &capabilityport.CurrentResult{
+		Refusal: "refusal",
+		Verdict: verdict,
+	}, nil
 }
 
-func (o *one) Prepare(_ context.Context, id, shown string, kind operation.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
-	o.asked = []any{id, shown, kind, workspace, facts.Build, paths[0]}
+func (o *one) Prepare(_ context.Context, params capabilityport.PrepareTaskParams) (*capabilityport.PrepareResult, error) {
+	o.asked = []any{params.ID, params.Shown, params.Kind, params.Workspace, params.Facts.Build, params.Paths[0]}
 	if o.err != nil {
-		return time.Time{}, nil, o.err
+		return &capabilityport.PrepareResult{
+			Until: time.Time{},
+			Files: nil,
+		}, o.err
 	}
-	return until, []task.File{{Name: "a"}}, nil
+	return &capabilityport.PrepareResult{
+		Until: until,
+		Files: []task.File{{Name: "a"}},
+	}, nil
 }
 
-func (o *one) Submit(_ context.Context, id string, facts task.Facts, saved bool) (*capabilityport.PreparedSubmission, error) {
-	o.asked = []any{id, facts.Build, saved}
+func (o *one) Submit(_ context.Context, params capabilityport.SubmitParams) (*capabilityport.PreparedSubmission, error) {
+	o.asked = []any{params.ID, params.Facts.Build, params.Saved}
 	if o.err != nil {
 		return nil, o.err
 	}
@@ -89,8 +101,8 @@ func (o *one) Finish(_ context.Context, ended capabilityport.PreparedEnd) (*capa
 	}, nil
 }
 
-func (o *one) Cancel(_ context.Context, id string, keepRecord bool) (*capabilityport.PreparedCancellation, error) {
-	o.asked = []any{id, keepRecord}
+func (o *one) Cancel(_ context.Context, params capabilityport.CancelParams) (*capabilityport.PreparedCancellation, error) {
+	o.asked = []any{params.ID, params.KeepRecord}
 	if o.err != nil {
 		return nil, o.err
 	}

@@ -35,7 +35,7 @@ func TestDisclosureRechecksAfterEffect(t *testing.T) {
 	if err != nil || r == nil || r.Receipt != (task.Receipt{State: task.Uncertain}) || f.calls != 1 {
 		t.Fatal(r, err, f.calls)
 	}
-	op, _ := j.Lookup(ctx, "create-1")
+	op, _ := j.FindOperation(ctx, "create-1")
 	if !op.Settled || op.Receipt.State != task.Known {
 		t.Fatal("lost durable receipt after disclosure refusal")
 	}

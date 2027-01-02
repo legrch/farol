@@ -27,6 +27,8 @@ type PreviewApproval struct {
 
 // Previews holds the one preview for one command at a time.
 type Previews interface {
-	Take() (*Preview, error)
+	// A successful call reserves the slot even when it contains no preview.
+	// The caller must release the slot in both cases.
+	FindAndHold() (*Preview, error)
 	Release(*Preview)
 }

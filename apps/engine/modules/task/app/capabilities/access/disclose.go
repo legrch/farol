@@ -8,7 +8,9 @@ import (
 )
 
 // Disclose rechecks the publication and the live slot after the read.
-func (c *Capability) Disclose(ctx context.Context, by capabilityport.HandoffParty, grant *capabilityport.HandoffGrant) error {
+func (c *Capability) Disclose(ctx context.Context, input capabilityport.DiscloseParams) error {
+	by, grant := input.Party, input.Grant
+
 	recheck := grant.Authority.Recheck
 	if !grant.Control {
 		recheck = grant.RecheckJournal
@@ -19,7 +21,10 @@ func (c *Capability) Disclose(ctx context.Context, by capabilityport.HandoffPart
 	if err := recheck(ctx, grant.Selection.Binding()); err != nil {
 		return err
 	}
-	control, err := c.Covers(ctx, by, grant)
+	control, err := c.Covers(ctx, capabilityport.CoversParams{
+		Party: by,
+		Grant: grant,
+	})
 	if err != nil || grant.Control && !control {
 		return domain.ErrUnavailable
 	}

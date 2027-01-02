@@ -67,7 +67,10 @@ func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, p
 	if err != nil {
 		return none, err
 	}
-	selection, err := c.d.Models.Effective(ctx, start.Policy, models)
+	selection, err := c.d.Models.Effective(ctx, capabilityport.EffectiveParams{
+		Config: start.Policy,
+		Models: models,
+	})
 	if err != nil {
 		return none, err
 	}

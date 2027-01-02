@@ -8,12 +8,12 @@ import (
 func TestRecoverHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Recover(ctx, RecoverCommand{})
-	if err != nil || got == nil || !slices.Equal(held.asked, []any{}) {
-		t.Fatal(got, held.asked, err)
+	err := s.Recover(ctx, RecoverCommand{})
+	if err != nil || !slices.Equal(held.asked, []any{}) {
+		t.Fatal(held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Recover(ctx, RecoverCommand{}); got != nil || err != refused {
-		t.Fatal(got, err)
+	if err := s.Recover(ctx, RecoverCommand{}); err != refused {
+		t.Fatal(err)
 	}
 }

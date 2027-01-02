@@ -1,7 +1,7 @@
 package admission
 
 import (
-	"sync/atomic"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -9,7 +9,7 @@ import (
 
 func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
+	o, _ := New(m, "task", &taskrepo.Standing{})
 	r, _ := o.Select(task.CurrentBinding{
 		OwnerID:       "owner",
 		SessionID:     "authority-session",

@@ -52,7 +52,10 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 	r.chats.live = live
 	handle := r.create(t, "one").Handle
 	ask := func() error {
-		return r.Observe(ctx, handle, 10)
+		return r.Observe(ctx, capabilityport.ObserveParams{
+			Handle:         handle,
+			DeadlineMillis: 10,
+		})
 	}
 	for _, at := range []conversation.State{
 		{Phase: "cancelled", HasResult: true, Unsent: true},
@@ -73,7 +76,10 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 	if err := ask(); err != errStep {
 		t.Fatal(err)
 	}
-	if err := r.Observe(ctx, "absent", 0); err != capabilityport.ErrHandleRefused {
+	if err := r.Observe(ctx, capabilityport.ObserveParams{
+		Handle:         "absent",
+		DeadlineMillis: 0,
+	}); err != capabilityport.ErrHandleRefused {
 		t.Fatal(err)
 	}
 }
@@ -105,7 +111,10 @@ const lookBound = 77
 
 func progress(t *testing.T, service *Capability, ctx context.Context, handle string) {
 	t.Helper()
-	if err := service.Observe(ctx, handle, lookBound); err != nil {
+	if err := service.Observe(ctx, capabilityport.ObserveParams{
+		Handle:         handle,
+		DeadlineMillis: lookBound,
+	}); err != nil {
 		t.Fatal(handle, err)
 	}
 }
@@ -135,7 +144,12 @@ func TestTheFirstProgressSendsAndEveryLaterOneLooks(t *testing.T) {
 func TestWithoutTimeForALookATurnIsStillSent(t *testing.T) {
 	turns := &page{next: "turn"}
 	service := sender(t, turns)
-	late := func() error { return service.Observe(ctx, "turn", 0) }
+	late := func() error {
+		return service.Observe(ctx, capabilityport.ObserveParams{
+			Handle:         "turn",
+			DeadlineMillis: 0,
+		})
+	}
 	if err := late(); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +260,10 @@ func TestAnUnknownSendStaysUnknownAndAsksThePageNothing(t *testing.T) {
 		service := sender(t, turns)
 		var asked int
 		for n := range 3 {
-			if err := service.Observe(ctx, "turn", lookBound); err != lost {
+			if err := service.Observe(ctx, capabilityport.ObserveParams{
+				Handle:         "turn",
+				DeadlineMillis: lookBound,
+			}); err != lost {
 				t.Error(name, err)
 			}
 			if n == 0 {
@@ -338,7 +355,10 @@ func TestAProgressPassesOnWhatItCouldNotRead(t *testing.T) {
 	}
 	service := sender(t, turns)
 	ask := func() error {
-		return service.Observe(ctx, "turn", lookBound)
+		return service.Observe(ctx, capabilityport.ObserveParams{
+			Handle:         "turn",
+			DeadlineMillis: lookBound,
+		})
 	}
 	if err := ask(); err != lost {
 		t.Fatal(err)

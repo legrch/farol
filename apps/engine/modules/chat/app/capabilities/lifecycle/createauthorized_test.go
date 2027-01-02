@@ -18,7 +18,10 @@ func TestConversationsKeepTheGuardOfAnAuthorizedOne(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	c, ctx := s, context.Background()
 	refused, asked := errors.New("not now"), 0
-	live, err := c.CreateAuthorized(ctx, input("1"), func(context.Context, capabilityport.SendCurrent) error { asked++; return refused })
+	live, err := c.CreateAuthorized(ctx, capabilityport.CreateAuthorizedParams{
+		Input:         input("1"),
+		Authorization: func(context.Context, capabilityport.SendCurrent) error { asked++; return refused },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

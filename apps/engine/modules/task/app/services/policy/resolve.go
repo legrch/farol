@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
@@ -17,7 +18,10 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 	if s == nil || s.policy == nil {
 		return &ResolveResult{Status: policy.Unavailable}, nil
 	}
-	result, err := s.policy.Resolve(ctx, q.Config, q.Selection)
+	result, err := s.policy.Resolve(ctx, capabilityport.ResolveParams{
+		Config:    q.Config,
+		Selection: q.Selection,
+	})
 	if err != nil {
 		return nil, err
 	}

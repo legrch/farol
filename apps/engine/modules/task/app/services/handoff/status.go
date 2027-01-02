@@ -65,7 +65,10 @@ func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.H
 	}
 	stored := repoport.ProfileTask{Snapshot: *found}
 	if found.Pending != "" {
-		op, err := one.Observation.Operation(ctx, reader, found.Pending)
+		op, err := one.Observation.Operation(ctx, capabilityport.OperationParams{
+			Grant:       reader,
+			OperationID: found.Pending,
+		})
 		if err != nil {
 			return nil, domain.ErrUnknown
 		}
@@ -82,10 +85,13 @@ func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.H
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
 			if observing != nil {
-				if read, err := one.Lifetime.Evidence(looking, capabilityport.HandoffScope{
-					Grant: observing,
-					Turn:  found.Task.Admission().Binding.Current(),
-				}, found.Task.Reference()); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
+				if read, err := one.Lifetime.Evidence(looking, capabilityport.EvidenceParams{
+					Scope: capabilityport.HandoffScope{
+						Grant: observing,
+						Turn:  found.Task.Admission().Binding.Current(),
+					},
+					At: found.Task.Reference(),
+				}); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
@@ -111,8 +117,14 @@ func (s *Service) offered(looking context.Context, one call, grant *capabilitypo
 	if !s.d.Rights.Control || grant == nil || looking.Err() != nil {
 		return task.Capabilities{}
 	}
-	offered := one.Effects.Offered(looking, grant, found)
-	if one.Access.Disclose(looking, one.by, grant) != nil {
+	offered := one.Effects.Offered(looking, capabilityport.OfferedParams{
+		Grant: grant,
+		Found: found,
+	})
+	if one.Access.Disclose(looking, capabilityport.DiscloseParams{
+		Party: one.by,
+		Grant: grant,
+	}) != nil {
 		return task.Capabilities{}
 	}
 	return offered

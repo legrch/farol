@@ -9,10 +9,11 @@ import (
 	"net"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -32,7 +33,7 @@ type eventJournal struct {
 func (j *eventJournal) Fenced() bool     { return false }
 func (j *eventJournal) Unreadable() bool { return false }
 
-func (j *eventJournal) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
+func (j *eventJournal) FindOperation(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || j.op.Intent.OperationID != id {
@@ -42,7 +43,7 @@ func (j *eventJournal) Lookup(_ context.Context, id string) (*repoport.Operation
 	out.Events.Events = append([]task.ExecutionEvent(nil), out.Events.Events...)
 	return &out, nil
 }
-func (j *eventJournal) Read(_ context.Context, id string) (*repoport.Snapshot, error) {
+func (j *eventJournal) FindTask(_ context.Context, id string) (*repoport.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.snapshot == nil || j.snapshot.Task.ID() != id {
@@ -148,7 +149,7 @@ func eventService(t *testing.T, c *Client) (capabilityport.HandoffTurn, *eventJo
 	c.recheck = a.Recheck
 	// The turn owns its admission, as every handed off one does.
 	c.message = messageQualification(c.selection)
-	owner, err := admissioncap.New(j, "task-exact", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(j, "task-exact", &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +164,12 @@ func eventService(t *testing.T, c *Client) (capabilityport.HandoffTurn, *eventJo
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := turns(t).Build(route, c, a, true)
+	s, err := turns(t).Build(capabilityport.BuildParams{
+		Route:     route,
+		Over:      c,
+		Authority: a,
+		Effects:   true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +247,7 @@ func TestObservedFailedCommandsKeepTheirCodeAndTheConnection(t *testing.T) {
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
-	op, _ := j.Lookup(context.Background(), req.OperationID)
+	op, _ := j.FindOperation(context.Background(), req.OperationID)
 	events := op.Events.Events
 	if len(events) != 2 || events[0].HasExitCode || events[0].Source != task.RuntimeEvidence || !events[1].HasExitCode || events[1].ExitCode != 1 || events[1].Source != task.ToolReceiptEvidence {
 		t.Fatal(events)

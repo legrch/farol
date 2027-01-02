@@ -28,10 +28,13 @@ func TestDispatchNeedsItsClaimGrantAndLifetime(t *testing.T) {
 		}
 	}
 	f := newHandoffFixture(t)
-	if _, err := f.profile.Dispatch(context.Background(), f.scope("task"), capabilityport.HandoffEffect{
-		Action:      task.Create,
-		OperationID: "operation",
-		TaskID:      "task",
+	if _, err := f.profile.Dispatch(context.Background(), capabilityport.DispatchParams{
+		Scope: f.scope("task"),
+		Effect: capabilityport.HandoffEffect{
+			Action:      task.Create,
+			OperationID: "operation",
+			TaskID:      "task",
+		},
 	}); err != domain.ErrUnavailable || len(f.opened) != 0 {
 		t.Fatal("dispatched without a claim", err)
 	}
@@ -200,10 +203,13 @@ func TestDispatchOutlivesTheCallThatAsked(t *testing.T) {
 		return task.Receipt{State: task.Known}, ctx.Err()
 	}
 	defer f.claim(t, "operation")()
-	if _, err := f.profile.Dispatch(ctx, f.scope("task"), capabilityport.HandoffEffect{
-		Action:      task.Create,
-		OperationID: "operation",
-		TaskID:      "task",
+	if _, err := f.profile.Dispatch(ctx, capabilityport.DispatchParams{
+		Scope: f.scope("task"),
+		Effect: capabilityport.HandoffEffect{
+			Action:      task.Create,
+			OperationID: "operation",
+			TaskID:      "task",
+		},
 	}); err != nil {
 		t.Fatal("the end of the call reached the effect", err)
 	}

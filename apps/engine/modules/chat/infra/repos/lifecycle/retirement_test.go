@@ -91,7 +91,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := decode(p.raw, r.owner.limits)
-	if err != nil || stored.Retirement == nil || !journal.SameRetirement(*stored.Retirement, known.Write) {
+	if err != nil || stored.Retirement == nil || !journal.SameRetirement(journal.RetirementWrite(*stored.Retirement), known.Write) {
 		t.Fatal("retirement publication mismatch", err)
 	}
 	e := known.Write.Turns[0].Quiescence
@@ -191,7 +191,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 				t.Fatal("uncertain publication discarded", err)
 			}
 			replaces := p.replaces
-			if _, err := r.Retire(context.Background(), *stored.Retirement); !errors.Is(err, Unknown) || p.replaces != replaces {
+			if _, err := r.Retire(context.Background(), journal.RetirementWrite(*stored.Retirement)); !errors.Is(err, Unknown) || p.replaces != replaces {
 				t.Fatal("retirement replay", err)
 			}
 			if _, err := retired(s, context.Background()); !errors.Is(err, domain.ErrLifecycleUnsettled) || p.replaces != replaces {
@@ -216,6 +216,17 @@ func TestRetirementCodecRequiresOriginalCommittedWitnessesAndCompleteRegistry(t 
 	r, p, s, _ := liveFixture(t, true)
 	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	before, tail, found := strings.Cut(string(p.raw), `,"SettledRevision":`)
+	_, after, more := strings.Cut(tail, ",")
+	if !found || !more {
+		t.Fatal("missing turn in the journal fixture")
+	}
+	for _, replacement := range []string{"", `,"UnknownRevision":0`} {
+		changed := before + replacement + "," + after
+		if _, err := decode([]byte(changed), r.owner.limits); err == nil {
+			t.Fatal("accepted a missing or unknown turn field")
+		}
 	}
 	for _, mutate := range []func(*record){
 		func(v *record) { v.Retirement.Turns = nil },

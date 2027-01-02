@@ -16,7 +16,7 @@ var polling = invocation.Call[wire.BrowserNext, *chatv1.BrowserNextResult]{
 
 // Next hands out one command, or none when the deadline passed first.
 func (s *Server) Next(ctx context.Context, in *chatv1.BrowserNext) (*chatv1.BrowserNextResult, error) {
-	handed, err := s.page.Next(ctx, in.GetDeadlineMillis())
+	handed, err := s.page.FindNext(ctx, in.GetDeadlineMillis())
 	if err != nil {
 		return nil, errUnavailable
 	}

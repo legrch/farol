@@ -19,15 +19,40 @@ type HandoffSwept struct {
 // lifetime's turnstile.
 type HandoffObservation interface {
 	// Find reads a task the grant shows. A hidden one answers as one that never was.
-	Find(ctx context.Context, grant *HandoffGrant, taskID string) (*repoport.Snapshot, error)
+	Find(context.Context, FindParams) (*repoport.Snapshot, error)
 	// Operation is Find for an operation.
-	Operation(ctx context.Context, grant *HandoffGrant, operationID string) (*repoport.OperationRecord, error)
+	Operation(context.Context, OperationParams) (*repoport.OperationRecord, error)
 	// Refresh asks Codex about an unknown outcome and a running turn, and stores
 	// what it saw. Observed says that the task is as it is now.
-	Refresh(ctx context.Context, grant *HandoffGrant, before *repoport.Snapshot) (now *repoport.Snapshot, observed bool, err error)
+	Refresh(context.Context, RefreshParams) (*RefreshResult, error)
 	// Reject closes a create that never asked for a turn.
 	Reject(ctx context.Context, before repoport.Snapshot) error
 	// Sweep closes such creates, then looks at one unfinished task after the one
 	// named, under the grant kept from the last look where that still holds.
-	Sweep(ctx context.Context, after string, kept *HandoffGrant) (HandoffSwept, error)
+	Sweep(context.Context, SweepParams) (HandoffSwept, error)
+}
+
+type FindParams struct {
+	Grant  *HandoffGrant
+	TaskID string
+}
+
+type OperationParams struct {
+	Grant       *HandoffGrant
+	OperationID string
+}
+
+type RefreshParams struct {
+	Grant  *HandoffGrant
+	Before *repoport.Snapshot
+}
+
+type RefreshResult struct {
+	Snapshot *repoport.Snapshot
+	Observed bool
+}
+
+type SweepParams struct {
+	After string
+	Kept  *HandoffGrant
 }

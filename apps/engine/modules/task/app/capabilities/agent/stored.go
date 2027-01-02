@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -13,7 +14,9 @@ import (
 // not asked of Codex: a stored task is read even where they are gone from its
 // lists. The candidate carries the folder as it is measured now, since a reboot
 // may renumber the volume. Unless begin is set, no Codex is started for it.
-func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
+func (c *Capability) Stored(ctx context.Context, input capabilityport.StoredParams) (publication.Candidate, error) {
+	binding, begin := input.Binding, input.Begin
+
 	var none publication.Candidate
 	if c.life == nil {
 		return none, domain.ErrUnavailable

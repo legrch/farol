@@ -24,10 +24,11 @@ func TestHoldLetsOneInAndGivesUpWithItsCall(t *testing.T) {
 		t.Fatal("entered beside another", err)
 	}
 	release()
-	if release = f.profile.TryHold(context.Background()); release == nil {
+	hold := f.profile.TryHold(context.Background())
+	if hold == nil {
 		t.Fatal("still held after the release")
 	}
-	release()
+	hold()
 	if release, err = f.profile.Hold(context.Background()); err != nil {
 		t.Fatal(err)
 	}

@@ -18,24 +18,24 @@ var errCrossed = errors.New("crossed_computer_result")
 
 // Read asks for the whole file. The receipt's counters were minted by the
 // admission as decimals.
-func (p *Client) Read(ctx context.Context, receipt peerport.ReadReceipt, folder, path string) (peerport.ReadFile, error) {
+func (p *Client) Read(ctx context.Context, params peerport.ReadParams) (peerport.ReadFile, error) {
 	call, err := p.newID()
 	if err != nil {
 		return peerport.ReadFile{}, err
 	}
-	epoch, _ := strconv.ParseUint(receipt.TaskEpoch, 10, 64)
-	generation, _ := strconv.ParseUint(receipt.Generation, 10, 64)
+	epoch, _ := strconv.ParseUint(params.Receipt.TaskEpoch, 10, 64)
+	generation, _ := strconv.ParseUint(params.Receipt.Generation, 10, 64)
 	request := workspacepeer.ReadRequest{
-		OwnerID:       receipt.OwnerID,
-		SessionID:     receipt.SessionID,
-		TaskID:        receipt.TaskID,
+		OwnerID:       params.Receipt.OwnerID,
+		SessionID:     params.Receipt.SessionID,
+		TaskID:        params.Receipt.TaskID,
 		TaskEpoch:     epoch,
-		ParticipantID: receipt.ParticipantID,
-		TurnID:        receipt.TurnID,
+		ParticipantID: params.Receipt.ParticipantID,
+		TurnID:        params.Receipt.TurnID,
 		Generation:    generation,
 		CallID:        call,
-		WorkspaceID:   folder,
-		RelativePath:  path,
+		WorkspaceID:   params.Workspace,
+		RelativePath:  params.Path,
 	}
 	out, err := p.read(ctx, request)
 	if err != nil {
@@ -49,7 +49,7 @@ func (p *Client) Read(ctx context.Context, receipt peerport.ReadReceipt, folder,
 		return peerport.ReadFile{}, err
 	}
 	// A file of another call is never disclosed.
-	if out == nil || out.TaskID != request.TaskID || out.TurnID != request.TurnID || out.CallID != call || out.WorkspaceID != folder || out.RelativePath != path {
+	if out == nil || out.TaskID != request.TaskID || out.TurnID != request.TurnID || out.CallID != call || out.WorkspaceID != params.Workspace || out.RelativePath != params.Path {
 		return peerport.ReadFile{}, errCrossed
 	}
 	return peerport.ReadFile{

@@ -139,14 +139,24 @@ type substituted struct {
 	caller capabilityport.HandoffCaller
 }
 
-func (a substituted) Follow(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect) (task.Receipt, error) {
+func (a substituted) Follow(ctx context.Context, input capabilityport.FollowParams) (task.Receipt, error) {
+	by, effect := input.Party, input.Effect
+
 	by.Caller = a.caller
-	return a.HandoffEffects.Follow(ctx, by, effect)
+	return a.HandoffEffects.Follow(ctx, capabilityport.FollowParams{
+		Party:  by,
+		Effect: effect,
+	})
 }
 
-func (a substituted) Stop(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect) (capabilityport.HandoffStopped, error) {
+func (a substituted) Stop(ctx context.Context, input capabilityport.StopParams) (capabilityport.HandoffStopped, error) {
+	by, effect := input.Party, input.Effect
+
 	by.Caller = a.caller
-	return a.HandoffEffects.Stop(ctx, by, effect)
+	return a.HandoffEffects.Stop(ctx, capabilityport.StopParams{
+		Party:  by,
+		Effect: effect,
+	})
 }
 
 func creating(operation string) CreateCommand {
@@ -266,20 +276,29 @@ func (r *recorded) ask(caller capabilityport.HandoffCaller) error {
 }
 
 // Offers is what a catalogue asks of each listed project.
-func (r *recorded) Offers(_ context.Context, by capabilityport.HandoffParty, _ publication.Candidate) (bool, error) {
+func (r *recorded) Offers(_ context.Context, input capabilityport.OffersParams) (bool, error) {
+	by := input.Party
+
 	err := r.ask(by.Caller)
 	return err == nil, err
 }
 
-func (r *recorded) Create(_ context.Context, by capabilityport.HandoffParty, c capabilityport.HandoffCreation) (string, task.Receipt, error) {
+func (r *recorded) Create(_ context.Context, input capabilityport.CreateParams) (*capabilityport.CreateResult, error) {
+	by, c := input.Party, input.Creation
+
 	r.message = strings.Join([]string{"create", c.OperationID, c.ProjectID, c.Revision, c.Message}, " ")
 	if r.project != nil {
 		r.project(by.Project)
 	}
-	return named, task.Receipt{}, r.ask(by.Caller)
+	return &capabilityport.CreateResult{
+		TaskID:  named,
+		Receipt: task.Receipt{},
+	}, r.ask(by.Caller)
 }
 
-func (r *recorded) Follow(_ context.Context, by capabilityport.HandoffParty, c capabilityport.HandoffEffect) (task.Receipt, error) {
+func (r *recorded) Follow(_ context.Context, input capabilityport.FollowParams) (task.Receipt, error) {
+	by, c := input.Party, input.Effect
+
 	verb := "message"
 	if c.Action == task.Continue {
 		verb = "continue"
@@ -291,7 +310,9 @@ func (r *recorded) Follow(_ context.Context, by capabilityport.HandoffParty, c c
 	return task.Receipt{}, r.ask(by.Caller)
 }
 
-func (r *recorded) Stop(_ context.Context, by capabilityport.HandoffParty, c capabilityport.HandoffEffect) (capabilityport.HandoffStopped, error) {
+func (r *recorded) Stop(_ context.Context, input capabilityport.StopParams) (capabilityport.HandoffStopped, error) {
+	by, c := input.Party, input.Effect
+
 	r.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
 	return capabilityport.HandoffStopped{}, r.ask(by.Caller)
 }
@@ -303,27 +324,35 @@ type waiting struct {
 	began chan struct{}
 }
 
-func (w waiting) Create(ctx context.Context, _ capabilityport.HandoffParty, _ capabilityport.HandoffCreation) (string, task.Receipt, error) {
-	execution, cancel := handofffixture.Deadlines().Execution(ctx)
+func (w waiting) Create(ctx context.Context, _ capabilityport.CreateParams) (*capabilityport.CreateResult, error) {
+	window := handofffixture.Deadlines().Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
 	close(w.began)
 	<-execution.Done()
 	if ctx.Err() != nil {
-		return "", task.Receipt{}, domain.ErrUnavailable // Nothing could be settled any more.
+		return &capabilityport.CreateResult{
+			TaskID:  "",
+			Receipt: task.Receipt{},
+		}, domain.ErrUnavailable // Nothing could be settled any more.
 	}
-	return named, task.Receipt{State: task.Uncertain}, nil
+	return &capabilityport.CreateResult{
+		TaskID:  named,
+		Receipt: task.Receipt{State: task.Uncertain},
+	}, nil
 }
 
 // Follow is one whose intent was not stored yet.
-func (w waiting) Follow(ctx context.Context, _ capabilityport.HandoffParty, _ capabilityport.HandoffEffect) (task.Receipt, error) {
-	execution, cancel := handofffixture.Deadlines().Execution(ctx)
+func (w waiting) Follow(ctx context.Context, _ capabilityport.FollowParams) (task.Receipt, error) {
+	window := handofffixture.Deadlines().Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
 	close(w.began)
 	<-execution.Done()
 	return task.Receipt{}, domain.ErrUnavailable
 }
 
-func (w waiting) Reading(ctx context.Context, _ capabilityport.HandoffParty, _ task.Binding) (*capabilityport.HandoffGrant, error) {
+func (w waiting) Reading(ctx context.Context, _ capabilityport.ReadingParams) (*capabilityport.HandoffGrant, error) {
 	close(w.began)
 	<-ctx.Done()
 	return nil, domain.ErrUnavailable
@@ -1062,10 +1091,13 @@ func TestEachSlotKeepsItsOwnTasksAndOperationsAfterRestart(t *testing.T) {
 	second := e.started(task.ClaudeLocal, "second")
 	e.Codex.End("second", task.Completed, "two")
 	e = e.restart()
-	if _, err := e.Observation.Sweep(ctx, "", nil); err != nil {
+	if _, err := e.Observation.Sweep(ctx, capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if recovered, err := e.Store.Read(ctx, second); err != nil || recovered.Task.Lifecycle() != task.Completed || !task.ClaudeLocal.Owns(recovered.Task.Admission().Binding) {
+	if recovered, err := e.Store.FindTask(ctx, second); err != nil || recovered.Task.Lifecycle() != task.Completed || !task.ClaudeLocal.Owns(recovered.Task.Admission().Binding) {
 		t.Fatal("collection lost the stored client", recovered, err)
 	}
 	for _, example := range []struct {

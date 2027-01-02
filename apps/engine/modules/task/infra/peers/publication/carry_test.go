@@ -8,6 +8,7 @@ import (
 	"time"
 
 	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -18,7 +19,9 @@ import (
 // joinFunc answers what one publication carries.
 type joinFunc func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error)
 
-func (f joinFunc) Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
+func (f joinFunc) FindPublication(ctx context.Context, input capabilityport.FindPublicationParams) (*publication.Publication, error) {
+	facts, grant := input.Facts, input.Grant
+
 	return f(ctx, facts, grant)
 }
 

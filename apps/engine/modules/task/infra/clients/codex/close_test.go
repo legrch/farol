@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -77,7 +78,10 @@ func TestClientCloseBeforeStartPreventsOriginalLaunch(t *testing.T) {
 	if err := c.Close(ctx); err != nil {
 		t.Fatal("completed inert cleanup lost to later cancellation", err)
 	}
-	if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+	if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err == nil {
 		t.Fatal("Close before start allowed IO")
 	}
 	if b.launches.Load() != 0 || c.connection != nil || c.attempted {
@@ -181,7 +185,10 @@ func TestClientCloseRetainsRefusalFromEarlierProxyFailure(t *testing.T) {
 	b.releaseLaunch()
 	// Closed-pipe handshake fails before explicit Client.Close. proxy.fail must
 	// preserve the termination refusal rather than let a later nil Wait erase it.
-	if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+	if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err == nil {
 		t.Fatal("controlled failed proxy was usable")
 	}
 	reads, writes := p.reads.Load(), p.writes.Load()
@@ -189,7 +196,10 @@ func TestClientCloseRetainsRefusalFromEarlierProxyFailure(t *testing.T) {
 		if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal("earlier proxy failure lost its termination refusal", err)
 		}
-		_, _ = c.Observe(context.Background(), c.selection.Binding, completeRef())
+		_, _ = c.Observe(context.Background(), clientport.ObserveParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 	}
 	if b.launches.Load() != 1 || p.closes.Load() != 1 || p.waits.Load() != 1 || p.reads.Load() != reads || p.writes.Load() != writes {
 		t.Fatal("failed original proxy repeated cleanup, reconnected or performed new IO")
@@ -254,7 +264,10 @@ func TestClientCloseFailedOriginalLaunchStaysUnknownWithoutReplacement(t *testin
 				b.launchErr = domain.ErrUnknown
 			}
 			b.releaseLaunch()
-			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+			if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			}); err == nil {
 				t.Fatal("failed original launch was usable")
 			}
 			if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
@@ -267,7 +280,10 @@ func TestClientCloseFailedOriginalLaunchStaysUnknownWithoutReplacement(t *testin
 					if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 						t.Fatal("failed launch uncertainty was erased", err)
 					}
-					_, _ = c.Observe(context.Background(), c.selection.Binding, completeRef())
+					_, _ = c.Observe(context.Background(), clientport.ObserveParams{
+						Binding: c.selection.Binding,
+						At:      completeRef(),
+					})
 				}
 				if b.launches.Load() != 1 || c.connection != nil || p.closes.Load() != 0 || p.waits.Load() != 0 {
 					t.Fatal("failed original was replaced or invented")
@@ -313,7 +329,10 @@ func TestClientCloseAuthorityCallbackDoesNotWaitOnReadGate(t *testing.T) {
 				t.Cleanup(func() { _ = c.Close(context.Background()) })
 				read := make(chan error, 1)
 				go func() {
-					out, err := c.Observe(context.Background(), s.Binding, completeRef())
+					out, err := c.Observe(context.Background(), clientport.ObserveParams{
+						Binding: s.Binding,
+						At:      completeRef(),
+					})
 					if err == nil || out.Result != "" {
 						t.Error("authority callback Close disclosed late history")
 						err = errors.New("authority callback Close disclosed late history")
@@ -361,7 +380,10 @@ func clientCloseStartRead(t *testing.T, c *Client, b *clientCloseBoundary) <-cha
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		out, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+		out, err := c.Observe(context.Background(), clientport.ObserveParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 		if err == nil || out.Result != "" {
 			t.Error("closed original launch disclosed a history result")
 			err = errors.New("closed original launch disclosed a history result")
@@ -385,7 +407,10 @@ func assertClientCloseNoReplacement(t *testing.T, c *Client, b *clientCloseBound
 		if (want == nil && err != nil) || (want != nil && !errors.Is(err, want)) {
 			t.Fatal("Close changed its retained result", err, want)
 		}
-		if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+		if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		}); err == nil {
 			t.Fatal("closed original admitted a new read")
 		}
 	}

@@ -25,7 +25,7 @@ func TestAnAdmissionHoldsTheRegistry(t *testing.T) {
 	}
 	first := r.create(t, "create").Handle
 	r.start(t, "start")
-	if _, _, err := r.Create(context.Background(), capabilityport.NewTurn{
+	if _, err := r.Create(context.Background(), capabilityport.NewTurn{
 		OperationID: "follow",
 		SessionID:   "session",
 		Previous:    &first,
@@ -38,7 +38,7 @@ func TestAnAdmissionHoldsTheRegistry(t *testing.T) {
 func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 	ctx := context.Background()
 	create := func(r *registry) error {
-		_, _, err := r.Create(ctx, capabilityport.NewTurn{
+		_, err := r.Create(ctx, capabilityport.NewTurn{
 			OperationID: "operation",
 			SessionID:   "session",
 		})
@@ -71,11 +71,11 @@ func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 func TestAnOperationStaysSpentAfterAnAdmissionThatFailed(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
 	r.chats.live, r.chats.err = nil, errStep
-	if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != errStep {
+	if _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != errStep {
 		t.Fatal("the failure was not returned as it is", err)
 	}
 	r.chats.live, r.chats.err = &scriptedLive{}, nil
-	if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || len(r.chats.calls) != 1 {
+	if _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || len(r.chats.calls) != 1 {
 		t.Fatal(err, r.chats.calls)
 	}
 }
@@ -85,7 +85,7 @@ func TestACallerThatLeftSpendsNoOperation(t *testing.T) {
 	gone, leave := context.WithCancel(context.Background())
 	leave()
 	for _, ctx := range []context.Context{nil, gone} {
-		if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || r.retained(t) != 0 {
+		if _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || r.retained(t) != 0 {
 			t.Fatal(err, r.retained(t))
 		}
 	}
@@ -97,7 +97,7 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 	lost := errors.New("the reply was lost")
 	for want, admit := range map[string]func(*registry) error{
 		"create": func(r *registry) error {
-			_, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"})
+			_, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"})
 			return err
 		},
 		"authorized": func(r *registry) error {
@@ -106,10 +106,15 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 		},
 		"follow": func(r *registry) error {
 			previous := "previous"
-			if err := r.Retain(previous, turn.TurnBinding{}, &scriptedLive{}, nil); err != nil {
+			if err := r.Retain(RetainParams{
+				Handle:     previous,
+				Binding:    turn.TurnBinding{},
+				Live:       &scriptedLive{},
+				BeforeSend: nil,
+			}); err != nil {
 				t.Fatal(err)
 			}
-			_, _, err := r.Create(ctx, capabilityport.NewTurn{
+			_, err := r.Create(ctx, capabilityport.NewTurn{
 				OperationID: "operation",
 				Previous:    &previous,
 			})
@@ -139,8 +144,8 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 func TestAnAdmissionWithoutAConversationIsUnknown(t *testing.T) {
 	r := newRegistry(t)
 	r.chats.live = nil
-	if out, _, err := r.Create(context.Background(), capabilityport.NewTurn{OperationID: "operation"}); out != "" || err != errAdmissionUnknown || r.retained(t) != 0 || !r.spent(t, "operation") {
-		t.Fatal(out, err, r.retained(t))
+	if createResult, err := r.Create(context.Background(), capabilityport.NewTurn{OperationID: "operation"}); createResult != nil || err != errAdmissionUnknown || r.retained(t) != 0 || !r.spent(t, "operation") {
+		t.Fatal(createResult, err, r.retained(t))
 	}
 }
 
@@ -181,10 +186,11 @@ func TestAFollowUpInheritsItsPredecessor(t *testing.T) {
 		Selection:   selection.Selection{ModelID: "model"},
 		Resolution:  selection.ModelResolution{TranslationID: "translation"},
 	}
-	handle, binding, err := r.Create(ctx, asked)
+	createResult, err := r.Create(ctx, asked)
 	if err != nil {
 		t.Fatal(err)
 	}
+	handle, binding := createResult.Handle, createResult.Binding
 	second := admitted{handle, binding}
 	want := first.Binding
 	want.TurnID, want.OperationID, want.TurnGeneration = second.Binding.TurnID, "second", 2
@@ -217,15 +223,20 @@ func TestAPredecessorThatCannotBeFollowedIsRefused(t *testing.T) {
 			SessionID:      "session",
 			TurnGeneration: c.generation,
 		}
-		if err := r.Retain("previous", binding, scriptedAdmission(binding), nil); err != nil {
+		if err := r.Retain(RetainParams{
+			Handle:     "previous",
+			Binding:    binding,
+			Live:       scriptedAdmission(binding),
+			BeforeSend: nil,
+		}); err != nil {
 			t.Fatal(err)
 		}
-		if out, _, err := r.Create(ctx, capabilityport.NewTurn{
+		if createResult, err := r.Create(ctx, capabilityport.NewTurn{
 			OperationID: "operation",
 			SessionID:   c.session,
 			Previous:    &c.previous,
-		}); out != "" || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {
-			t.Fatal(name, out, err, r.chats.calls)
+		}); createResult != nil || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {
+			t.Fatal(name, createResult, err, r.chats.calls)
 		}
 	}
 }

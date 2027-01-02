@@ -9,12 +9,15 @@ package task_test
 import (
 	"cmp"
 	"context"
+
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
@@ -22,7 +25,7 @@ import (
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerpeerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -34,8 +37,6 @@ import (
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	taskpeerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -70,7 +71,7 @@ type ComputerIngress struct {
 	store             accessrepo.Held
 	native            computerclientport.Files
 	clock             clock.Clock
-	approvals         computerpeerport.IntentClock
+	approvals         peerport.IntentClock
 	peer              wire.Context
 	ownerID           string
 	computerID        string
@@ -142,8 +143,8 @@ func (s *ComputerIngress) publicationClock() clock.Clock {
 
 // approvalClock is the clock of the account approvals, the system's when none
 // was selected.
-func (s *ComputerIngress) approvalClock() computerpeerport.IntentClock {
-	return cmp.Or(s.approvals, computerpeerport.IntentClock(systemclock.System{}))
+func (s *ComputerIngress) approvalClock() peerport.IntentClock {
+	return cmp.Or(s.approvals, peerport.IntentClock(systemclock.System{}))
 }
 
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
@@ -182,7 +183,7 @@ type publishing struct {
 	withdrawn
 	SettingsRevision string
 	Approval         authority.Approval
-	Facts            *computerpeerport.DocumentFacts
+	Facts            *peerport.DocumentFacts
 	Renewable        bool
 }
 
@@ -276,8 +277,8 @@ type observedClients struct {
 	profile *TaskProfile
 }
 
-func (o observedClients) Open(selection taskclientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (taskclientport.ProfileClient, error) {
-	client, err := o.profile.clients.Open(selection, grant, dispatch)
+func (o observedClients) Open(input taskclientport.OpenParams) (taskclientport.ProfileClient, error) {
+	client, err := o.profile.clients.Open(input)
 	o.profile.original = client
 	o.profile.opened++
 	return client, err
@@ -289,9 +290,11 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		owner: owner,
 		chat:  chat,
 		journal: &admissioncap.Profile{
-			Journal:     journal,
-			Retire:      closeJournal,
-			NewStanding: func() taskclientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+			Journal: journal,
+			Retire:  closeJournal,
+			NewStanding: func() taskclientport.AdmissionStanding {
+				return &taskrepo.Standing{}
+			},
 		},
 		clients: clients,
 	}
@@ -311,8 +314,8 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		Clients:           observedClients{p},
 		Gate:              &p.gate,
 		Closed:            &p.closed,
-		Turns: handoffBuild(func(route capabilityport.SelectedJournal, over taskclientport.ProfileClient, auth taskpeerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
-			return p.build(route, over, auth, effects)
+		Turns: handoffBuild(func(input capabilityport.BuildParams) (capabilityport.HandoffTurn, error) {
+			return p.build(input)
 		}),
 		NewFlag: func() taskclientport.ProfileFlag { return &atomic.Bool{} },
 		Missing: childrepo.Missing,

@@ -53,8 +53,8 @@ type Admission struct {
 // Unknown publication fences writes; repeating an effect is never authorized.
 // Events cannot change receipt, lineage, task admission, pending or result state.
 type Journal interface {
-	Lookup(context.Context, string) (*OperationRecord, error)
-	Read(context.Context, string) (*Snapshot, error)
+	FindOperation(context.Context, string) (*OperationRecord, error)
+	FindTask(context.Context, string) (*Snapshot, error)
 	Admit(context.Context, AdmitParams) (*Admission, error)
 	Progress(context.Context, ProgressParams) error
 	Finish(context.Context, FinishParams) error

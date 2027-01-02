@@ -4,17 +4,20 @@ import (
 	"context"
 	"slices"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// NewTurn answers with the client.TurnFinder contract. An error never carries
+// FindNewTurn answers with the client.TurnFinder contract. An error never carries
 // what the host said.
-func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Reference, messageID string) (string, bool, error) {
+func (c *Client) FindNewTurn(parent context.Context, input clientport.FindNewTurnParams) (*string, error) {
+	b, known, messageID := input.Binding, input.Known, input.MessageID
+
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	defer leave()
 	// No message witness is asked for: it is held in memory, and only a start that
@@ -24,14 +27,14 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 	// newest-first order that finds what came after it.
 	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !codex.Identifier(known.ThreadID) ||
 		(known.TurnID != "" && (!codex.Identifier(known.TurnID) || !c.followup.valid(c.selection))) {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	if c.verify(ctx) != nil || c.ensure(ctx) != nil {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	if readThread(ctx, c.rpc, b, known.ThreadID) != nil {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	id, err := c.onlyTurnAfter(ctx, known)
 	if err == nil && id != "" {
@@ -42,9 +45,12 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 	}
 	// The pages are not atomic with the membership checked before them.
 	if err != nil || readThread(ctx, c.rpc, b, known.ThreadID) != nil || c.current(ctx, epoch) != nil {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
-	return id, id != "", nil
+	if id != "" {
+		return &id, nil
+	}
+	return nil, nil
 }
 
 // onlyTurnAfter names the one turn newer than the known one, which the same page

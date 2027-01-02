@@ -64,7 +64,10 @@ func join(t *testing.T, agents *agentcap.Capability, begin bool) <-chan found {
 	caller := joiner{context.Background(), &sync.Once{}, make(chan struct{})}
 	answered := make(chan found, 1)
 	go func() {
-		result, err := agents.Stored(caller, stored(), begin)
+		result, err := agents.Stored(caller, capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   begin,
+		})
 		answered <- found{result, err}
 	}()
 	await(t, caller.joined)
@@ -92,7 +95,10 @@ func TestStoredProvesTheBindingAnewAndAsksCodexForNoList(t *testing.T) {
 		w := newWorld()
 		// The model and the project are gone from the lists.
 		w.modelErr, w.listErr, w.projects = domain.ErrAgentModel, domain.ErrUnavailable, nil
-		got, err := w.capability(t).Stored(context.Background(), stored(), begin)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   begin,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +132,10 @@ func TestStoredRefusesAnotherBindingAndReadsNothing(t *testing.T) {
 		w := newWorld()
 		binding := stored()
 		change(&binding)
-		got, err := w.capability(t).Stored(context.Background(), binding, true)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: binding,
+			Begin:   true,
+		})
 		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrIdentity) || w.factsRead != 0 || len(w.calls) != 0 {
 			t.Error(name, err, w.factsRead, w.calls)
 		}
@@ -146,7 +155,10 @@ func TestStoredRefusesWhatIsNotApprovedBeforeAnyProcess(t *testing.T) {
 	} {
 		w := newWorld()
 		c.change(&w.facts)
-		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   true,
+		})
 		if got != (publication.Candidate{}) || !errors.Is(err, c.want) || len(w.calls) != 0 {
 			t.Error(name, err, w.calls)
 		}
@@ -168,7 +180,10 @@ func TestStoredRefusesAFolderThatIsNotTheBoundOneAndStartsNothing(t *testing.T) 
 	} {
 		w := newWorld()
 		c.change(w)
-		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   true,
+		})
 		if got != (publication.Candidate{}) || !errors.Is(err, c.want) || !slices.Equal(w.calls, []string{"repository"}) {
 			t.Error(name, err, w.calls)
 		}
@@ -181,7 +196,10 @@ func TestStoredAnswersTheEndOfTheCallerWhileItsFolderIsMeasured(t *testing.T) {
 	defer leave()
 	w.unfit["/work/repo"] = true
 	w.proven = func(string) { leave() }
-	_, err := w.capability(t).Stored(ctx, stored(), true)
+	_, err := w.capability(t).Stored(ctx, capabilityport.StoredParams{
+		Binding: stored(),
+		Begin:   true,
+	})
 	if !errors.Is(err, context.Canceled) || !slices.Equal(w.calls, []string{"repository"}) {
 		t.Fatal(err, w.calls)
 	}
@@ -198,7 +216,10 @@ func TestStoredWithoutBeginStartsNoServer(t *testing.T) {
 	} {
 		w := newWorld()
 		w.find = func(context.Context) (bool, error) { return false, c.err }
-		got, err := w.capability(t).Stored(context.Background(), stored(), false)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   false,
+		})
 		if got != (publication.Candidate{}) || !c.want(err) || w.count("find") != 1 || w.count("ensure") != 0 || w.count("select "+served.Path) != 0 {
 			t.Error(name, err, w.calls)
 		}
@@ -222,7 +243,10 @@ func TestStoredRefusesFactsThatMovedWhileItPrepared(t *testing.T) {
 				SHA256: expected.SHA256,
 			}, nil
 		}
-		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		got, err := w.capability(t).Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   true,
+		})
 		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrUnavailable) || w.count("select "+served.Path) != 1 {
 			t.Error(name, err, w.calls)
 		}
@@ -300,7 +324,10 @@ func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 	if err := agents.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := agents.Stored(context.Background(), stored(), true)
+	_, err := agents.Stored(context.Background(), capabilityport.StoredParams{
+		Binding: stored(),
+		Begin:   true,
+	})
 	if !errors.Is(err, domain.ErrUnavailable) || len(w.calls) != 0 {
 		t.Fatal(err, w.calls)
 	}
@@ -309,14 +336,23 @@ func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 func TestAgentWorkAnswersTheStoredUseCase(t *testing.T) {
 	w := newWorld()
 	var port capabilityport.AgentWork = w.capability(t)
-	got, err := port.Stored(context.Background(), stored(), false)
+	got, err := port.Stored(context.Background(), capabilityport.StoredParams{
+		Binding: stored(),
+		Begin:   false,
+	})
 	if err != nil || got.Binding.ProjectID != "one" || w.count("find") != 1 || w.count("ensure") != 0 {
 		t.Fatal(got, err, w.calls)
 	}
-	if _, err := port.Stored(context.Background(), stored(), true); err != nil || w.count("ensure") != 1 {
+	if _, err := port.Stored(context.Background(), capabilityport.StoredParams{
+		Binding: stored(),
+		Begin:   true,
+	}); err != nil || w.count("ensure") != 1 {
 		t.Fatal(err, w.calls)
 	}
-	if got, err := port.Stored(context.Background(), task.Binding{}, true); !errors.Is(err, domain.ErrIdentity) || got != (publication.Candidate{}) {
+	if got, err := port.Stored(context.Background(), capabilityport.StoredParams{
+		Binding: task.Binding{},
+		Begin:   true,
+	}); !errors.Is(err, domain.ErrIdentity) || got != (publication.Candidate{}) {
 		t.Fatal(got, err)
 	}
 }

@@ -23,13 +23,13 @@ func TestResolveFollowsLinksAndNamesWhyItCannot(t *testing.T) {
 		}
 	}
 	var files Client
-	if got, refusal := files.Resolve(good); got != file || refusal != "" {
-		t.Fatal(got, refusal)
+	if resolved := files.Resolve(good); resolved.Path != file || resolved.Refusal != "" {
+		t.Fatal(resolved.Path, resolved.Refusal)
 	}
-	if got, refusal := files.Resolve(dangling); got != "" || refusal != codex.Unreadable {
-		t.Fatal(got, refusal)
+	if resolved := files.Resolve(dangling); resolved.Path != "" || resolved.Refusal != codex.Unreadable {
+		t.Fatal(resolved.Path, resolved.Refusal)
 	}
-	if got, refusal := files.Resolve(loop); got != "" || refusal != codex.SymlinkLoop {
-		t.Fatal(got, refusal)
+	if resolved := files.Resolve(loop); resolved.Path != "" || resolved.Refusal != codex.SymlinkLoop {
+		t.Fatal(resolved.Path, resolved.Refusal)
 	}
 }

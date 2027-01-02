@@ -3,6 +3,8 @@
 package turn
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -12,13 +14,23 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Server holds the one owner of the live turns.
-type Server struct {
-	turns *turnsvc.Service
+type turns interface {
+	Acknowledge(context.Context, turnsvc.AcknowledgeCommand) error
+	AcknowledgeFrame(context.Context, turnsvc.AcknowledgeFrameCommand) (*turnsvc.AcknowledgeFrameResult, error)
+	Create(context.Context, turnsvc.CreateCommand) (*turnsvc.CreateResult, error)
+	Observe(context.Context, turnsvc.ObserveCommand) error
+	Read(context.Context, turnsvc.ReadQuery) (*turnsvc.ReadResult, error)
+	ReadEvents(context.Context, turnsvc.ReadEventsQuery) (*turnsvc.ReadEventsResult, error)
+	Start(context.Context, turnsvc.StartCommand) (*turnsvc.StartResult, error)
+	State(context.Context, turnsvc.StateQuery) (*turnsvc.StateResult, error)
 }
 
-// New returns the server over turns.
-func New(turns *turnsvc.Service) *Server {
+// Server holds the one owner of the live turns.
+type Server struct {
+	turns turns
+}
+
+func New(turns turns) *Server {
 	return &Server{turns}
 }
 

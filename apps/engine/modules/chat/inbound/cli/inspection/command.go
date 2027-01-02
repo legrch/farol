@@ -11,12 +11,16 @@ import (
 )
 
 // Record binds the host reply for one terminal observation.
-type Record func(context.Context, inspectionsvc.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error)
+type Record func(context.Context, inspectionsvc.RecordTerminalCommand, func(recovery.Acknowledgement) error) error
 
-// Bind installs the service that records the command and confirms its reply.
-func (d *Deps) Bind(service *inspectionsvc.Service) {
-	d.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspectionsvc.RecordTerminalResult, error) {
-		return inspectionsvc.For(service, acknowledge).RecordTerminal(ctx, cmd)
+type terminalRecords interface {
+	RecordTerminal(context.Context, inspectionsvc.RecordTerminalCommand) error
+}
+
+// Each invocation owns the reply channel until the host confirms that reply.
+func Bind[T terminalRecords](d *Deps, bind func(func(recovery.Acknowledgement) error) T) {
+	d.Record = func(ctx context.Context, cmd inspectionsvc.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) error {
+		return bind(acknowledge).RecordTerminal(ctx, cmd)
 	}
 }
 

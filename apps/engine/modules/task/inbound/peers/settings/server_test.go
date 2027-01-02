@@ -114,7 +114,8 @@ func TestContractRefusesWithoutResponse(t *testing.T) {
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {
-	var missing *settingssvc.Service
+	missing := settingssvc.New(nil, nil, nil)
+	missing = nil
 	raw := []byte(`{"status":"settings-invalid"}`)
 	failure(t, settingspeer.New(missing), context.Background(), settingspeer.Request{
 		Before:    raw,

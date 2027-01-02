@@ -3,6 +3,7 @@ package retirement
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
@@ -36,7 +37,11 @@ func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if err != nil {
 		return nil, err
 	}
-	captured, err := d.Owner.Capture(ctx, d.Binding, cmd.HandoffID, origin)
+	captured, err := d.Owner.Capture(ctx, capabilityport.CaptureHandoffParams{
+		Binding:   d.Binding,
+		HandoffID: cmd.HandoffID,
+		Origin:    origin,
+	})
 	if err != nil {
 		return nil, err
 	}

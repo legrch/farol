@@ -252,7 +252,9 @@ func TestIndependentInputsAndReturns(t *testing.T) {
 
 type staticDecoder struct{}
 
-func (staticDecoder) DecodePolicy([]byte) (*policy.Policy, error) { return fixture(), nil }
+func (staticDecoder) FindPolicy([]byte) (*policy.Policy, error) {
+	return fixture(), nil
+}
 func (staticDecoder) DecodeSelection([]byte) (policy.Request, error) {
 	return policy.Request{}, nil
 }

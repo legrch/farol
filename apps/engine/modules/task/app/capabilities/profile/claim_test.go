@@ -10,7 +10,10 @@ import (
 func TestClaimHoldsAnOperationForOneCall(t *testing.T) {
 	f := newHandoffFixture(t)
 	release := f.claim(t, "operation")
-	if again, err := f.profile.Claim("operation", func(context.Context) error { return nil }); again != nil || err != capabilityport.ErrHandoffHeld {
+	if again, err := f.profile.Claim(capabilityport.ClaimParams{
+		OperationID: "operation",
+		Caller:      func(context.Context) error { return nil },
+	}); again != nil || err != capabilityport.ErrHandoffHeld {
 		t.Fatal("claimed twice", err)
 	}
 	f.claim(t, "other")()
@@ -20,11 +23,24 @@ func TestClaimHoldsAnOperationForOneCall(t *testing.T) {
 	release()
 	f.claim(t, "operation")()
 	for name, refused := range map[string]func() (func(), error){
-		"caller": func() (func(), error) { return f.profile.Claim("operation", nil) },
-		"id":     func() (func(), error) { return f.profile.Claim("", func(context.Context) error { return nil }) },
+		"caller": func() (func(), error) {
+			return f.profile.Claim(capabilityport.ClaimParams{
+				OperationID: "operation",
+				Caller:      nil,
+			})
+		},
+		"id": func() (func(), error) {
+			return f.profile.Claim(capabilityport.ClaimParams{
+				OperationID: "",
+				Caller:      func(context.Context) error { return nil },
+			})
+		},
 		"closed": func() (func(), error) {
 			f.closed.Store(true)
-			return f.profile.Claim("operation", func(context.Context) error { return nil })
+			return f.profile.Claim(capabilityport.ClaimParams{
+				OperationID: "operation",
+				Caller:      func(context.Context) error { return nil },
+			})
 		},
 	} {
 		if name == "closed" {

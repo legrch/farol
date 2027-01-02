@@ -112,10 +112,10 @@ func boot(t *testing.T, root string, fences func(string) (clientport.ContextFenc
 
 func (l launched) end(t *testing.T) {
 	t.Helper()
-	if _, err := l.tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
+	if err := l.tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
 		t.Error(err)
 	}
-	if _, err := l.tasks.Close(ctx, registrysvc.CloseCommand{}); err != nil {
+	if err := l.tasks.Close(ctx, registrysvc.CloseCommand{}); err != nil {
 		t.Error(err)
 	}
 }
@@ -262,7 +262,10 @@ func raise(t *testing.T, root, operation, task string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fences.Raise(ctx, operation, task); err != nil {
+	if err := fences.Raise(ctx, clientport.RaiseParams{
+		OperationID: operation,
+		TaskID:      task,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -363,11 +366,14 @@ type failing struct {
 
 func (failing) Reconcile(context.Context, []clientport.FencedSummary) error { return os.ErrPermission }
 
-func (f failing) Raise(ctx context.Context, operation, task string) error {
+func (f failing) Raise(ctx context.Context, params clientport.RaiseParams) error {
 	if f.deaf {
 		return os.ErrPermission
 	}
-	return f.ContextFences.Raise(ctx, operation, task)
+	return f.ContextFences.Raise(ctx, clientport.RaiseParams{
+		OperationID: params.OperationID,
+		TaskID:      params.TaskID,
+	})
 }
 
 func unreconcilable(deaf bool) func(string) (clientport.ContextFences, error) {
@@ -655,7 +661,7 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	<-reconciling
 	closing, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if _, err := l.tasks.SealContexts(closing, registrysvc.SealContextsCommand{}); err != nil {
+	if err := l.tasks.SealContexts(closing, registrysvc.SealContextsCommand{}); err != nil {
 		t.Fatal("the close waited for a fence that was left held", err)
 	}
 	select {

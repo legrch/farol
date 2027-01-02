@@ -12,7 +12,6 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
@@ -43,7 +42,7 @@ func (s *steps) enter(name string) error {
 	return nil
 }
 
-func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selection.BrowserProfile, string) (*selection.Capture, error) {
+func (s *steps) Resolve(capabilityport.ResolveParams) (*selection.Capture, error) {
 	if err := s.enter("resolve"); err != nil || s.empty == "resolve" {
 		return nil, err
 	}
@@ -60,28 +59,28 @@ func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selectio
 	}, nil
 }
 
-func (s *steps) Open(account.Scope, clientport.AccountClock) (capabilityport.AccountOwner, error) {
+func (s *steps) Open(capabilityport.OpenParams) (capabilityport.AccountOwner, error) {
 	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (capabilityport.AccountGrant, error) {
+func (s *steps) Approve(_ context.Context, params capabilityport.ApproveParams) (capabilityport.AccountGrant, error) {
 	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
-	if id != "approval" || revision != 0 {
+	if params.ApprovalID != "approval" || params.ExpectedRevision != 0 {
 		return nil, errors.New("unexpected approval arguments")
 	}
 	return s, nil
 }
 
-func (s *steps) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
+func (s *steps) WithCurrent(_ context.Context, _ capabilityport.WithCurrentParams, inspect func(account.Approval) error) error {
 	return inspect(account.Approval{})
 }
 
-func (s *steps) Correlate(selection.Capture, account.Approval, approval.AccountObservation, uint64) (clientport.BrowserModel, error) {
+func (s *steps) Correlate(clientport.CorrelateParams) (clientport.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
@@ -201,10 +200,10 @@ func TestStartStopsAtAPortThatAnsweredNothing(t *testing.T) {
 // capability never does.
 type silent struct {
 	scriptedConsent
-	asked capabilityport.CaptureModelCommand
+	asked capabilityport.CaptureModelParams
 }
 
-func (s *silent) Capture(_ context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (s *silent) Capture(_ context.Context, cmd capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	s.asked = cmd
 	return nil, nil
 }

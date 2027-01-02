@@ -6,10 +6,10 @@ import (
 )
 
 func TestAnAcknowledgementReachesItsTurn(t *testing.T) {
-	passes(t, func(s *Service, ctx context.Context) (*AcknowledgeResult, error) {
+	passesError(t, func(s *Service, ctx context.Context) error {
 		return s.Acknowledge(ctx, AcknowledgeCommand{
 			Handle:   "handle",
 			ResultID: "result",
 		})
-	}, []any{"acknowledge", "handle", "result"}, &AcknowledgeResult{})
+	}, []any{"acknowledge", "handle", "result"})
 }

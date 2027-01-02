@@ -537,7 +537,12 @@ func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 		})
 	}
 	saves.Wait()
-	loaded, found, err := held.Load(background)
+	loadedPtr, err := held.FindStored(background)
+	found := loadedPtr != nil
+	var loaded conversation.Stored
+	if loadedPtr != nil {
+		loaded = *loadedPtr
+	}
 	if err != nil || !found || !bytes.Equal(content(t, target), written(t, loaded.Revision)) || len(names(t, target)) != 1 {
 		t.Fatal(found, err, names(t, target))
 	}
@@ -692,8 +697,8 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	// Nobody else gets the directory meanwhile.
 	other, err := New(filepath.Dir(filepath.Dir(target)))
 	must(t, err)
-	if _, busy, err := other.Own(background); !busy || err != nil {
-		t.Fatal(busy, err)
+	if ownResult, err := other.Own(background); err != nil || !ownResult.Busy {
+		t.Fatal(ownResult, err)
 	}
 	release()
 	if err := <-done; err != nil {

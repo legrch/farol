@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -194,7 +195,10 @@ func TestClientCleanupLateExitBeforeTimerDeliveryRemainsUnknown(t *testing.T) {
 	c, b := newClientCloseFixture(t, p)
 	// Use the original lazy launch and retained proxy; no replacement process.
 	b.releaseLaunch()
-	if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
+	if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err == nil {
 		t.Fatal("controlled failed proxy disclosed a result")
 	}
 	c.mu.Lock()

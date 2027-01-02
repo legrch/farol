@@ -22,8 +22,6 @@ import (
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
@@ -555,7 +553,10 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 		}
 	}
 	// A capture answers only its own approval and only while its pin still holds.
-	if _, err := captured.Dispatch(granted, f.models.asked[len(f.models.asked)-1].observation); err != nil {
+	if _, err := captured.Dispatch(consentcap.DispatchParams{
+		Approval:    granted,
+		Observation: f.models.asked[len(f.models.asked)-1].observation,
+	}); err != nil {
 		t.Fatal("Follow changed the startup capture", err)
 	}
 }
@@ -566,7 +567,10 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	f.owned(t, started.Handle)
 	m := f.consents.capture(t, 0)
 	granted, observation := f.models.asked[0].approval, f.models.asked[0].observation
-	check, err := m.Dispatch(granted, observation)
+	check, err := m.Dispatch(consentcap.DispatchParams{
+		Approval:    granted,
+		Observation: observation,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,13 +589,18 @@ type unansweredStart struct {
 	step string
 }
 
-func (u unansweredStart) Resolve(policy selection.TaskPolicy, request selection.ModelRequest, profiles []selection.BrowserProfile, principal string) (*selection.Capture, error) {
+func (u unansweredStart) Resolve(params capabilityport.ResolveParams) (*selection.Capture, error) {
 	if u.step == "resolve" {
 		return nil, nil
 	}
-	return u.ModelResolver.Resolve(policy, request, profiles, principal)
+	return u.ModelResolver.Resolve(capabilityport.ResolveParams{
+		Policy:    params.Policy,
+		Requested: params.Requested,
+		Profiles:  params.Profiles,
+		AccountID: params.AccountID,
+	})
 }
-func (u unansweredStart) Open(scope account.Scope, clock clientport.AccountClock) (capabilityport.AccountOwner, error) {
+func (u unansweredStart) Open(params capabilityport.OpenParams) (capabilityport.AccountOwner, error) {
 	return nil, nil
 }
 
@@ -620,7 +629,7 @@ type otherConsent struct {
 	captured capabilityport.CapturedModel
 }
 
-func (o otherConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (o otherConsent) Capture(context.Context, capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	return o.captured, nil
 }
 
@@ -629,7 +638,7 @@ type nilConsent struct {
 	turncap.Consent
 }
 
-func (n nilConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (n nilConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	captured, err := n.Consent.Capture(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -656,7 +665,7 @@ type silentConsent struct {
 	turncap.Consent
 }
 
-func (silentConsent) Bind(capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
+func (silentConsent) Bind(capabilityport.BindParams) (capabilityport.SendGuard, error) {
 	return nil, nil
 }
 
@@ -673,7 +682,7 @@ type speechlessConsent struct {
 	turncap.Consent
 }
 
-func (speechlessConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (speechlessConsent) Capture(context.Context, capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	return nil, errors.New("chat_model_capture_invalid")
 }
 
@@ -844,12 +853,17 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture selection.Capture, approved account.Approval, observed approval.AccountObservation, now uint64) (clientport.BrowserModel, error) {
+func (m *refusingModels) Correlate(params clientport.CorrelateParams) (clientport.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
 	}
-	return modelclient.Client{}.Correlate(capture, approved, observed, now)
+	return modelclient.Client{}.Correlate(clientport.CorrelateParams{
+		Capture:     params.Capture,
+		Approval:    params.Approval,
+		Observation: params.Observation,
+		NowMillis:   params.NowMillis,
+	})
 }
 
 // The start hands the captured model to the guard, and a follow-up turn keeps

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -258,13 +259,23 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 		t.Fatal("message", r, err)
 	}
 	// Where a turn stands is told, but not what it answered.
-	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) || seen.Result != "" {
+	if seen, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); !errors.Is(err, domain.ErrUnknown) || seen.Result != "" {
 		t.Fatal("a final answer was read", seen, err)
 	}
-	if got, err := c.Evidence(ctx, c.selection.Binding, completeRef()); err == nil {
+	if got, err := c.Evidence(ctx, clientport.EvidenceParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err == nil {
 		t.Fatal("evidence was read", got)
 	}
-	if turn, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "lost"); found || err == nil {
+	if turn, err := c.FindNewTurn(ctx, clientport.FindNewTurnParams{
+		Binding:   c.selection.Binding,
+		Known:     completeRef(),
+		MessageID: "lost",
+	}); turn != nil || err == nil {
 		t.Fatal("a transcript was searched", turn)
 	}
 	// The wire itself takes none of these, whoever asks the connection.
@@ -277,7 +288,10 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 		}
 	}
 	status = "inProgress"
-	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); err != nil || seen.Lifecycle != task.Running || seen.Result != "" {
+	if seen, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err != nil || seen.Lifecycle != task.Running || seen.Result != "" {
 		t.Fatal(seen, err)
 	}
 	r, err := c.Cancel(ctx, cancelDispatch(c.selection, "stop"), func(task.Reference) error { return nil })
@@ -285,7 +299,10 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	status = "interrupted"
-	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); err != nil || seen.Lifecycle != task.Interrupted {
+	if seen, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err != nil || seen.Lifecycle != task.Interrupted {
 		t.Fatal(seen, err)
 	}
 }
@@ -343,7 +360,10 @@ func TestSourceOnlyAStopOnlySelectionReachesItsBindingAlone(t *testing.T) {
 		if r.State != task.Rejected || len(f.seen("turn/interrupt")) != 0 {
 			t.Fatal(name, r)
 		}
-		if _, err := c.Observe(context.Background(), d.Intent.Binding, completeRef()); !errors.Is(err, domain.ErrIdentity) {
+		if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+			Binding: d.Intent.Binding,
+			At:      completeRef(),
+		}); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, err)
 		}
 	}
@@ -378,7 +398,10 @@ func TestSourceOnlyAMessageOverTheBoundIsAPageOnlyAsTheOpenAnswer(t *testing.T) 
 				}
 				return errors.New("the message took the place of the answer")
 			}
-			seen, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+			seen, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			if tc.unreadable {
 				if err != nil || !seen.Unreadable || seen.Lifecycle != task.Completed || seen.Result != "" {
 					t.Fatal("the page too large was not told", seen, err)

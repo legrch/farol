@@ -31,7 +31,9 @@ var _ capabilityport.TaskPublicationSources = Sources{}
 
 // Source maps the owner's answer value for value. A failure and an answer that
 // contradicts itself are refusals, never an absent source.
-func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, error) {
+func (s Sources) FindSource(ctx context.Context, input capabilityport.FindSourceParams) (*publication.Source, error) {
+	snapshot, nowMillis, journalOnly := input.Snapshot, input.NowMillis, input.JournalOnly
+
 	if s.Owner == nil {
 		return nil, domain.ErrUnavailable
 	}

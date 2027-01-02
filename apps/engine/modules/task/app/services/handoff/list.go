@@ -93,7 +93,10 @@ const maxRows = 50
 // listing is the reading grant of a listed binding, nil where its rows are left
 // out.
 func (c call) listing(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
-	reader, err := c.Access.Reading(ctx, c.by, binding)
+	reader, err := c.Access.Reading(ctx, capabilityport.ReadingParams{
+		Party:   c.by,
+		Binding: binding,
+	})
 	switch {
 	case task.RowAlone(err):
 		return nil, nil
@@ -106,7 +109,10 @@ func (c call) listing(ctx context.Context, binding task.Binding) (*capabilitypor
 // discloseJournal ends a list, for one of the grants whose rows it speaks of. A
 // grant that is lost by then withholds the whole list, whatever refused it.
 func (c call) discloseJournal(ctx context.Context, reader *capabilityport.HandoffGrant) error {
-	if c.Access.Reread(ctx, c.by, reader) != nil {
+	if c.Access.Reread(ctx, capabilityport.RereadParams{
+		Party:  c.by,
+		Reader: reader,
+	}) != nil {
 		return domain.ErrUnavailable
 	}
 	return c.by.Caller(ctx)

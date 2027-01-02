@@ -18,7 +18,7 @@ func (r *Route) Progress(ctx context.Context, p repoport.ProgressParams) error {
 	if op == nil || op.Settled {
 		return domain.ErrState
 	}
-	current, err := r.Read(ctx, o.taskID)
+	current, err := r.FindTask(ctx, o.taskID)
 	if err != nil {
 		return err
 	}

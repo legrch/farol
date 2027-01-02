@@ -125,9 +125,9 @@ func (r *Repo) HistoryPage(ctx context.Context, p repoport.HistoryPageParams) (*
 	return page, nil
 }
 
-// HistoryFind must validate even records after a match, and the exact current
+// FindHistory must validate even records after a match, and the exact current
 // anchor, before returning it. A missing owner/key pair returns nil,nil.
-func (r *Repo) HistoryFind(ctx context.Context, p repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
+func (r *Repo) FindHistory(ctx context.Context, p repoport.FindHistoryParams) (*repoport.HistoryMatch, error) {
 	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}

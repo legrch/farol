@@ -9,6 +9,11 @@ type RecoveryProfiles interface {
 
 // QualifiedRecoveryProfile retains one qualified profile until Close.
 type QualifiedRecoveryProfile interface {
-	Roots() (computer, chat recovery.RecoveryRoot, err error)
+	Roots() (*RootsResult, error)
 	Close() error
+}
+
+type RootsResult struct {
+	Computer recovery.RecoveryRoot
+	Chat     recovery.RecoveryRoot
 }

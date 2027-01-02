@@ -35,7 +35,7 @@ func (*memoryStore) HistoryPage(context.Context, repoport.HistoryPageParams) (*r
 	return nil, domain.ErrHandoffRefused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
+func (*memoryStore) FindHistory(context.Context, repoport.FindHistoryParams) (*repoport.HistoryMatch, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -277,7 +277,11 @@ func succeed(t *testing.T, store repoport.HandoffStore, value journal.Retirement
 		t.Fatal(err)
 	}
 	b := binding()
-	p, err := holder.Capture(ctx, b, "handoff", &fixtureOrigin{receipt: value})
+	p, err := holder.Capture(ctx, capabilityport.CaptureHandoffParams{
+		Binding:   b,
+		HandoffID: "handoff",
+		Origin:    &fixtureOrigin{receipt: value},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,12 +302,15 @@ func succeed(t *testing.T, store repoport.HandoffStore, value journal.Retirement
 	}
 	next := consumption()
 	records := &journalOpening{}
-	origin, err := holder.Open(ctx, records, func() (string, error) { return next.AttemptID, nil },
-		handoff.Start{
+	origin, err := holder.Open(ctx, handoffcap.OpenParams{
+		Opening:    records,
+		NewAttempt: func() (string, error) { return next.AttemptID, nil },
+		Start: handoff.Start{
 			Mode:                       handoff.StoreOpen,
 			Binding:                    next.NextBinding,
 			PreviousHostDrainConfirmed: true,
-		})
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +367,7 @@ func (s *historyStore) HistoryPage(_ context.Context, in repoport.HistoryPagePar
 	return p, nil
 }
 
-func (s *historyStore) HistoryFind(_ context.Context, p repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
+func (s *historyStore) FindHistory(_ context.Context, p repoport.FindHistoryParams) (*repoport.HistoryMatch, error) {
 	s.finds++
 	if s.hook != nil {
 		s.hook()
@@ -404,7 +411,7 @@ func (l *historyLease) WithCurrent(ctx context.Context, f func(capabilityport.Hi
 
 type historyResults struct {
 	want  repoport.ResultRead
-	value repoport.RetainRequest
+	value repoport.RetainParams
 	reads int
 	hook  func()
 	fault string
@@ -456,13 +463,13 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	}
 }
 
-func (*historyResults) Retain(context.Context, repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (*historyResults) Retain(context.Context, repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	panic("history cannot retain")
 }
 
 func (*historyResults) Fence(context.Context) error { panic("history cannot publish a result fence") }
 
-func (s *historyResults) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (s *historyResults) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
 	s.reads++
 	if q != s.want {
 		return nil, domain.ErrHandoffRefused
@@ -542,7 +549,7 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 			Result:      v.Snapshot.Result,
 			Publication: v.ResultPublication,
 		},
-		value: repoport.RetainRequest{
+		value: repoport.RetainParams{
 			Binding:      v.Binding,
 			Result:       v.Snapshot.Result,
 			Conversation: metadata,
@@ -663,7 +670,11 @@ func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 	r, s, _, results, next := historyFixture(t)
 	results.hook = func() {
 		b := next.origin.Anchor().Consumption.NextBinding
-		if _, err := next.owner.Capture(context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
+		if _, err := next.owner.Capture(context.Background(), capabilityport.CaptureHandoffParams{
+			Binding:   b,
+			HandoffID: "next-handoff",
+			Origin:    &fixtureOrigin{receipt: receipt(b)},
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

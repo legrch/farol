@@ -49,5 +49,10 @@ type TaskSettingsProjection struct {
 type TaskSettingsComparator interface {
 	// WorkspaceKey orders workspaces; equal keys mean equal saved facts.
 	WorkspaceKey(source.Workspace) (string, error)
-	Equal(before, candidate TaskSettingsProjection) (bool, error)
+	Equal(EqualParams) (bool, error)
+}
+
+type EqualParams struct {
+	Before    TaskSettingsProjection
+	Candidate TaskSettingsProjection
 }

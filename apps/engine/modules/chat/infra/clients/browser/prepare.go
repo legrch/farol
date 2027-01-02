@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func (a *Client) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (a *Client) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
@@ -37,7 +37,7 @@ func (a *Client) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse,
 	if r.Target.Mode == conversation.OwnedSaved && (b.Document.ProviderState != turn.ProviderBound || b.Document.ConversationID != r.Target.ConversationID) {
 		return nil, Unsettled
 	}
-	return &clientport.PrepareResponse{
+	return &clientport.PrepareResult{
 		Saved:     reply.Saved,
 		Readiness: clientport.Readiness(reply.Readiness),
 		Binding:   b,

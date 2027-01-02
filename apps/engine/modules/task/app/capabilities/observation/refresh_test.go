@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -24,7 +25,11 @@ func TestAnEndedTaskIsAsItIsStoredAndAsksNoCodex(t *testing.T) {
 			},
 		},
 	})}
-	now, observed, err := e.Observation.Refresh(context.Background(), &granted, before)
+	refreshed, err := e.Observation.Refresh(context.Background(), capabilityport.RefreshParams{
+		Grant:  &granted,
+		Before: before,
+	})
+	now, observed := refreshed.Snapshot, refreshed.Observed
 	if now != before || !observed || err != nil || len(e.Clients) != 0 {
 		t.Fatal(now, observed, err)
 	}

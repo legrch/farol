@@ -239,8 +239,8 @@ func (s *slow) Remove(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *slow) After(_ time.Duration, run func()) clientport.Alarm {
-	s.ring = run
+func (s *slow) After(params clientport.AfterParams) clientport.Alarm {
+	s.ring = params.Run
 	return unarmed{}
 }
 
@@ -301,9 +301,15 @@ func promptly(t *testing.T, command func() error) error {
 func refusal(t *testing.T, s *Capability, kind operation.Kind) (got string) {
 	t.Helper()
 	err := promptly(t, func() error {
-		answer, _, err := s.Current(ctx, kind, "w", "", "", facts())
+		currentResult, err := s.Current(ctx, capabilityport.CurrentParams{
+			Kind:      kind,
+			Workspace: "w",
+			ID:        "",
+			Shown:     "",
+			Facts:     facts(),
+		})
 		if err == nil {
-			got = answer
+			got = currentResult.Refusal
 		}
 		return err
 	})
@@ -352,7 +358,10 @@ func TestACancelDuringTheCopyLeavesNothing(t *testing.T) {
 	ended := begun(t, ctx, s, held)
 	var cancelled *capabilityport.PreparedCancellation
 	if err := promptly(t, func() (err error) {
-		cancelled, err = s.Cancel(ctx, one, false)
+		cancelled, err = s.Cancel(ctx, capabilityport.CancelParams{
+			ID:         one,
+			KeepRecord: false,
+		})
 		return err
 	}); err != nil || !cancelled.Removed {
 		t.Fatal(cancelled, err)

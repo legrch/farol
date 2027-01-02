@@ -19,7 +19,8 @@ type p struct {
 }
 
 func (p *p) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	execution, cancel := p.budget.Execution(ctx)
+	window := p.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
 	if err := p.budget.expired(execution); err != nil {
 		return task.Capabilities{}, err

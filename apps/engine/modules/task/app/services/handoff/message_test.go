@@ -80,7 +80,7 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 				command := stopping(id, "op", "gone")
 				_, err = e.sending(caller).Stop(context.Background(), command)
 			}
-			op, lookup := e.Store.Lookup(context.Background(), "gone")
+			op, lookup := e.Store.FindOperation(context.Background(), "gone")
 			if lookup != nil {
 				t.Fatal(lookup)
 			}
@@ -116,7 +116,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				asked := 0
 				refused = false
 				caller := func(context.Context) error {
-					if op, err := e.Store.Lookup(context.Background(), "gone"); err != nil || op == nil {
+					if op, err := e.Store.FindOperation(context.Background(), "gone"); err != nil || op == nil {
 						return err
 					}
 					if asked++; asked == at+1 || lasting && asked > at {
@@ -142,7 +142,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 					return out.Receipt, nil
 				}
 				told, err := ask(caller, "gone")
-				op, lookup := e.Store.Lookup(context.Background(), "gone")
+				op, lookup := e.Store.FindOperation(context.Background(), "gone")
 				if lookup != nil || op == nil || !op.Settled || op.Receipt.State == task.Uncertain {
 					t.Fatal(action, lasting, at, op, lookup)
 				}

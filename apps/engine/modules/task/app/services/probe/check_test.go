@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -18,7 +19,9 @@ type pick struct {
 	during   func()
 }
 
-func (p *pick) Pick(_ context.Context, name string, expected *codex.Expected) (codex.Probed, error) {
+func (p *pick) Pick(_ context.Context, input clientport.PickParams) (codex.Probed, error) {
+	name, expected := input.Name, input.Expected
+
 	p.calls, p.name, p.expected = p.calls+1, name, expected
 	if p.during != nil {
 		p.during()

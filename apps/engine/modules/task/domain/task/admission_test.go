@@ -164,7 +164,7 @@ func TestAnAdmissionStandsUnlessItsRunContradictsIt(t *testing.T) {
 	}
 }
 
-func TestATaskIsRestoredAsItWasStored(t *testing.T) {
+func TestATaskIsRehydratedAsItWasStored(t *testing.T) {
 	root := Root{
 		Path:               "/project",
 		Device:             "1",
@@ -188,13 +188,13 @@ func TestATaskIsRestoredAsItWasStored(t *testing.T) {
 		Binding: binding,
 		Run:     Run{Lifecycle: Unknown},
 	}
-	restored, err := Restore(stored)
+	rehydrated, err := Rehydrate(stored)
 	made, _ := New("task", binding, Parent{})
-	if err != nil || restored != made {
-		t.Fatal(restored, err)
+	if err != nil || rehydrated != made {
+		t.Fatal(rehydrated, err)
 	}
 	stored.Run.Lifecycle = Completed
-	if refused, err := Restore(stored); err != domain.ErrInvalid || refused != (Task{}) {
+	if refused, err := Rehydrate(stored); err != domain.ErrInvalid || refused != (Task{}) {
 		t.Fatal(refused, err)
 	}
 }

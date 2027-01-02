@@ -16,7 +16,7 @@ type RetirementTurn struct {
 	ReleasedRevision     uint64
 	Quiescence           turn.QuiescenceEvidence
 	Disposal             turn.DisposalEvidence
-	ResultPublication    ResultPublication `json:",omitzero"`
+	ResultPublication    ResultPublication
 }
 
 // Settled reports whether the turn, its revisions and its evidence leave nothing

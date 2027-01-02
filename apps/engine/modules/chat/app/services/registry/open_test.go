@@ -79,8 +79,12 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		}
 		first, parts := composed(t, directory)
 		// The file an earlier run left, written by the repository itself.
-		left, _, err := parts.Repository.Own(background)
-		if err != nil || left.Save(background, repoport.RegistrySaveParams{
+		ownResult, err := parts.Repository.Own(background)
+		if err != nil {
+			t.Fatal(err)
+		}
+		left := ownResult.Owned
+		if left.Save(background, repoport.RegistrySaveParams{
 			State: stored(tasks...),
 			At:    time.Now(),
 			Hold:  nil,
@@ -110,13 +114,17 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+		if err := first.Close(background, CloseCommand{}); err != nil {
+			t.Fatal(err)
+		}
 		second := New(parts)
 		again := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
 		if now, err := os.ReadFile(file); err != nil || !slices.Equal(now, written) || again.Revision != revision {
 			t.Fatal(err, again.Revision, string(now))
 		}
-		must[*CloseResult](t)(second.Close(background, CloseCommand{}))
+		if err := second.Close(background, CloseCommand{}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -317,7 +325,9 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 		TurnID:   turn,
 		Activity: &running,
 	}))
-	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+	if err := first.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 
 	second, _ := composed(t, directory)
 	restored := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
@@ -342,7 +352,9 @@ func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	_, err = second.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
-	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+	if err := first.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 	opened := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
 	if len(opened.Tasks) != 1 || opened.Tasks[0].Label != "ChatGPT task 1" {
 		t.Fatalf("%+v", opened.State)
@@ -380,12 +392,17 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 // read is what the file holds, as its owner loads it, zero for a refused one.
 func read(t *testing.T, repository repoport.Registry) conversation.Stored {
 	t.Helper()
-	held, busy, err := repository.Own(background)
-	if err != nil || busy {
+	ownResult, err := repository.Own(background)
+	if err != nil || ownResult.Busy {
 		return conversation.Stored{}
 	}
+	held := ownResult.Owned
 	defer held.Close()
-	state, _, err := held.Load(background)
+	statePtr, err := held.FindStored(background)
+	var state conversation.Stored
+	if statePtr != nil {
+		state = *statePtr
+	}
 	if err != nil {
 		return conversation.Stored{}
 	}

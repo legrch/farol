@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
@@ -378,9 +379,12 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 		disclosed bool
 	}, 1)
 	go func() {
-		out, err := c.Observe(ctx, f.selection.Binding, task.Reference{
-			ThreadID: "synthetic-thread",
-			TurnID:   "synthetic-turn",
+		out, err := c.Observe(ctx, clientport.ObserveParams{
+			Binding: f.selection.Binding,
+			At: task.Reference{
+				ThreadID: "synthetic-thread",
+				TurnID:   "synthetic-turn",
+			},
 		})
 		read <- struct {
 			err       error
@@ -450,9 +454,12 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 		if (!expired && err != nil) || (expired && !errors.Is(err, domain.ErrUnknown)) {
 			t.Fatal("retained original Close result changed", err)
 		}
-		if _, err := c.Observe(ctx, f.selection.Binding, task.Reference{
-			ThreadID: "synthetic-thread",
-			TurnID:   "synthetic-turn",
+		if _, err := c.Observe(ctx, clientport.ObserveParams{
+			Binding: f.selection.Binding,
+			At: task.Reference{
+				ThreadID: "synthetic-thread",
+				TurnID:   "synthetic-turn",
+			},
 		}); err == nil {
 			t.Fatal("closed original admitted another read")
 		}

@@ -27,7 +27,12 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 		}
 		return refuse
 	}
-	if err := r.Retain("live", turn.TurnBinding{}, live, check); err != nil {
+	if err := r.Retain(RetainParams{
+		Handle:     "live",
+		Binding:    turn.TurnBinding{},
+		Live:       live,
+		BeforeSend: check,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= 2; n++ {
@@ -48,14 +53,24 @@ func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 	var checks int
 	binding := turn.TurnBinding{TurnID: "same"}
 	kept, replacement := scriptedAdmission(binding), scriptedAdmission(binding)
-	if err := r.Retain("live", binding, kept, nil); err != nil {
+	if err := r.Retain(RetainParams{
+		Handle:     "live",
+		Binding:    binding,
+		Live:       kept,
+		BeforeSend: nil,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.sendPage(ctx, "live", 0); err != nil || kept.sent != 1 {
 		t.Fatal(err, kept.sent)
 	}
 	check := func(context.Context) error { checks++; return nil }
-	if err := r.Retain("live", binding, replacement, check); err != nil {
+	if err := r.Retain(RetainParams{
+		Handle:     "live",
+		Binding:    binding,
+		Live:       replacement,
+		BeforeSend: check,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.sendPage(ctx, "live", 0); err != nil || kept.sent != 1 || replacement.sent != 1 || checks != 1 {
@@ -64,9 +79,19 @@ func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 
 	// A replacement can win during the guard, even with the same live pointer.
 	replace := func(context.Context) error {
-		return r.Retain("live", binding, replacement, check)
+		return r.Retain(RetainParams{
+			Handle:     "live",
+			Binding:    binding,
+			Live:       replacement,
+			BeforeSend: check,
+		})
 	}
-	if err := r.Retain("live", binding, replacement, replace); err != nil {
+	if err := r.Retain(RetainParams{
+		Handle:     "live",
+		Binding:    binding,
+		Live:       replacement,
+		BeforeSend: replace,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.sendPage(ctx, "live", 0); err != capabilityport.ErrHandleRefused || replacement.sent != 1 || checks != 1 {
@@ -82,7 +107,12 @@ func TestSendReturnsTheFailureAsItIs(t *testing.T) {
 	handle := admitted.Handle
 	live.step = func(ctx context.Context, _ string) {
 		r.free(t, "send")
-		if err := r.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != capabilityport.ErrHandleRefused {
+		if err := r.Retain(RetainParams{
+			Handle:     handle,
+			Binding:    admitted.Binding,
+			Live:       scriptedAdmission(admitted.Binding),
+			BeforeSend: nil,
+		}); err != capabilityport.ErrHandleRefused {
 			t.Fatal("released a turn while its send was blocked", err)
 		}
 		if err := r.sendPage(ctx, handle, 0); err != capabilityport.ErrBusy {

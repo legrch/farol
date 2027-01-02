@@ -2,8 +2,9 @@ package admission
 
 import (
 	"errors"
-	"sync/atomic"
 	"testing"
+
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -14,8 +15,10 @@ import (
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	p := &Profile{
-		Journal:     j,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: j,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 	if o, err := p.Owner(""); o != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(o, err)
@@ -58,14 +61,16 @@ func TestProfileRetiresOnlyWhatItWasGiven(t *testing.T) {
 func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	j, m := filesystemFixture(t)
 	p := &Profile{
-		Journal:     j,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: j,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 	if p.Unreadable() {
 		t.Fatal("fresh journal unreadable")
 	}
 	m.damage([]byte("{"))
-	_, _ = j.Read(filesystemCtx, "task")
+	_, _ = j.FindTask(filesystemCtx, "task")
 	if !p.Unreadable() {
 		t.Fatal("read failure not reported")
 	}
@@ -75,16 +80,18 @@ func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
 	var profile capabilityport.ProfileJournal = &Profile{
-		Journal:     j,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: j,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	if op, err := profile.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Intent.TaskID != "task" {
+	if op, err := profile.FindOperation(filesystemCtx, "create"); err != nil || op == nil || op.Intent.TaskID != "task" {
 		t.Fatal(op, err)
 	}
-	if v, err := profile.Read(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID() != "task" {
+	if v, err := profile.FindTask(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID() != "task" {
 		t.Fatal(v, err)
 	}
 }

@@ -18,7 +18,7 @@ type ModelConsent interface {
 	// Capture records the account-scoped model before admission. A failure
 	// returns no capture, never an empty one; the start admits nothing on an
 	// answer with neither a capture nor an error.
-	Capture(context.Context, CaptureModelCommand) (CapturedModel, error)
+	Capture(context.Context, CaptureModelParams) (CapturedModel, error)
 }
 
 // ConversationConsent is what the admission of an approved conversation asks of
@@ -27,7 +27,7 @@ type ConversationConsent interface {
 	// Bind builds the Send guard of one conversation. The guard keeps the grant
 	// itself, so revoking or replacing the approval still refuses a later Send.
 	// The admission refuses an answer with neither a guard nor an error.
-	Bind(BindConversationCommand) (SendGuard, error)
+	Bind(BindParams) (SendGuard, error)
 }
 
 // SendGuard is the final Send guard of one conversation. The Chat owner calls it
@@ -43,8 +43,8 @@ type SendGuard interface {
 // approved account refuses that.
 type CapturedModel interface{}
 
-// CaptureModelCommand is one capture under the account's retained grant.
-type CaptureModelCommand struct {
+// CaptureModelParams is one capture under the account's retained grant.
+type CaptureModelParams struct {
 	Account     *ApprovedAccount
 	Capture     selection.Capture
 	Scope       account.Scope
@@ -52,8 +52,8 @@ type CaptureModelCommand struct {
 	Clock       clientport.AccountClock
 }
 
-// BindConversationCommand names the conversation a guard belongs to.
-type BindConversationCommand struct {
+// BindParams names the conversation a guard belongs to.
+type BindParams struct {
 	Account  *ApprovedAccount
 	Original turn.TurnBinding
 	Selected string

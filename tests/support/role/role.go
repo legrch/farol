@@ -283,7 +283,8 @@ func (r *Runtime) Retire(t *testing.T, handoff string) wire.CoreTerminalObservat
 // Record writes the observed exit into the closed profile, as the command
 // record-native-terminal does; reply is what the host does with the answer.
 func Record(ctx context.Context, launch Launch, observed wire.CoreTerminalObservation, reply func(wire.CoreRetirementAcknowledged) error) error {
-	_, err := container.ChatInspection(boot.BuildID).Record(ctx, inspectionsvc.RecordTerminalCommand{Profile: recovery.RecoveryProfile(launch.Profile),
+	return container.ChatInspection(boot.BuildID).Record(ctx, inspectionsvc.RecordTerminalCommand{
+		Profile: recovery.RecoveryProfile(launch.Profile),
 		Observation: recovery.TerminalObservation{
 			HandoffID:         observed.HandoffId,
 			ReceiptDigest:     observed.ReceiptDigest,
@@ -294,14 +295,14 @@ func Record(ctx context.Context, launch Launch, observed wire.CoreTerminalObserv
 			ExitCode:          observed.ExitCode,
 			Signal:            observed.Signal,
 			Forced:            observed.Forced,
-		}}, func(a recovery.Acknowledgement) error {
+		},
+	}, func(a recovery.Acknowledgement) error {
 		return reply(wire.CoreRetirementAcknowledged{
 			HandoffId:     a.HandoffID,
 			ReceiptDigest: a.ReceiptDigest,
 			AckDigest:     a.AckDigest,
 		})
 	})
-	return err
 }
 
 // Known is the reply of a host that got the answer.

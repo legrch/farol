@@ -348,11 +348,10 @@ func (h heldTurn) Send(ctx context.Context) error {
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{
+	return h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{
 		Handle:         h.id,
 		DeadlineMillis: deadline,
 	})
-	return err
 }
 
 func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
@@ -380,11 +379,10 @@ func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	return h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
 		Handle:   h.id,
 		ResultID: resultID,
 	})
-	return err
 }
 
 // prepare gives the oldest queued turn its page, which is the given one's: a Send

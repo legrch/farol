@@ -164,7 +164,7 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	for _, running := range []task.Task{outer, inner} {
-		before, err := again.Read(filesystemCtx, running.ID())
+		before, err := again.FindTask(filesystemCtx, running.ID())
 		if err != nil || before.Task != running {
 			t.Fatal(before, err)
 		}
@@ -237,7 +237,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 				}
 			}
 			writes, refused := m.writes, busy && !ended
-			before, err := j.Read(filesystemCtx, chat.ID())
+			before, err := j.FindTask(filesystemCtx, chat.ID())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,7 +327,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		before, err := j.Read(filesystemCtx, i.TaskID)
+		before, err := j.FindTask(filesystemCtx, i.TaskID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -370,7 +370,7 @@ func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		before, err := j.Read(filesystemCtx, launched.ID())
+		before, err := j.FindTask(filesystemCtx, launched.ID())
 		if err != nil {
 			t.Fatal(err)
 		}

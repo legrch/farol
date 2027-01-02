@@ -5,12 +5,13 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Observing is the grant over which Codex may be asked about the binding of a
 // row. begin lets a Codex be started for it.
-func (c *Capability) Observing(ctx context.Context, route capabilityport.HandoffGrants, binding task.Binding, begin bool) (*capabilityport.HandoffGrant, error) {
+func (c *Capability) Observing(ctx context.Context, input capabilityport.ObservingParams) (*capabilityport.HandoffGrant, error) {
+	route, binding, begin := input.Route, input.Binding, input.Begin
+
 	// The saved route goes first while it lasts.
 	if grant := c.covering(ctx, route, binding); grant != nil {
 		return grant, nil

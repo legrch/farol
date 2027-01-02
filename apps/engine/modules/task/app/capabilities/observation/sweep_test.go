@@ -16,7 +16,10 @@ import (
 
 func TestASweepFindsNothingInAnEmptyJournalAndWaitsForTheTurnstile(t *testing.T) {
 	e := handofffixture.Start(t)
-	if out, err := e.Observation.Sweep(context.Background(), "", nil); err != nil || out != (capabilityport.HandoffSwept{}) {
+	if out, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	}); err != nil || out != (capabilityport.HandoffSwept{}) {
 		t.Fatal(out, err)
 	}
 	release, err := e.Served.Hold(context.Background())
@@ -25,7 +28,10 @@ func TestASweepFindsNothingInAnEmptyJournalAndWaitsForTheTurnstile(t *testing.T)
 	}
 	defer release()
 	kept := e.Grant
-	if out, err := e.Observation.Sweep(context.Background(), "after", &kept); err != nil || out != (capabilityport.HandoffSwept{
+	if out, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: "after",
+		Kept:  &kept,
+	}); err != nil || out != (capabilityport.HandoffSwept{
 		Unfinished: true,
 		Last:       "after",
 		Grant:      &kept,
@@ -48,7 +54,7 @@ func TestCollectKeepsUnprovedLaunchPending(t *testing.T) {
 			t.Fatal("gave up on an unproved launch")
 		}
 	}
-	row, err := e.Store.Read(ctx, out.TaskID)
+	row, err := e.Store.FindTask(ctx, out.TaskID)
 	if err != nil || row.Pending != "op" || row.Task.Lifecycle() != task.Unknown || e.Codex.Sent() != 1 {
 		t.Fatal(row, err, e.Codex.Sent())
 	}
@@ -61,7 +67,10 @@ func TestCollectRequiresTheCurrentProfileGrant(t *testing.T) {
 	e = e.restart()
 	ctx := context.Background()
 	e.Grant.Control = false
-	if _, err := e.Observation.Sweep(ctx, "", nil); err != domain.ErrUnavailable {
+	if _, err := e.Observation.Sweep(ctx, capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	e.Grant.Control = true
@@ -142,7 +151,7 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 		if out := looked(t, e, "", nil); out.Last != ids[1] {
 			t.Fatal(out)
 		}
-		if found, err := e.Store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle() != task.Completed {
+		if found, err := e.Store.FindTask(t.Context(), ids[1]); err != nil || found.Task.Lifecycle() != task.Completed {
 			t.Fatal("the next task did not settle", found, err)
 		}
 	}
@@ -154,7 +163,10 @@ func TestAMissingCodexEndsTheLook(t *testing.T) {
 	w := e.Ways()
 	missing := &domain.CodexFailure{Code: codex.DaemonUnavailable}
 	w.Missing = func(task.Binding) error { return missing }
-	if _, err := e.Observation.Sweep(context.Background(), "", nil); !errors.Is(err, missing) || w.Looks() != 1 {
+	if _, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	}); !errors.Is(err, missing) || w.Looks() != 1 {
 		t.Fatal(err, w.Looks())
 	}
 }
@@ -169,7 +181,10 @@ func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
 	e.Codex.End("op", task.Completed, "answer")
 	before, clients := e.Bytes(), len(e.Clients)
 	w.Stale, w.Missing = domain.ErrUnavailable, func(task.Binding) error { return domain.ErrUnavailable }
-	if out, err := e.Observation.Sweep(context.Background(), "", first.Grant); err != domain.ErrUnavailable || out != (capabilityport.HandoffSwept{}) {
+	if out, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: "",
+		Kept:  first.Grant,
+	}); err != domain.ErrUnavailable || out != (capabilityport.HandoffSwept{}) {
 		t.Fatal(out, err)
 	}
 	if !bytes.Equal(before, e.Bytes()) || len(e.Clients) != clients || w.Looks() != 2 {

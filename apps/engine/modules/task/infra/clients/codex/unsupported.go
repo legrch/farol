@@ -55,8 +55,8 @@ func (*Daemon) Ensure(context.Context, clientport.CodexHost) (codex.Server, erro
 	return codex.Server{}, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 
-func (*Daemon) Find(context.Context, clientport.CodexHost) (codex.Server, bool, error) {
-	return codex.Server{}, false, &domain.CodexFailure{Code: codex.DaemonUnavailable}
+func (*Daemon) Find(context.Context, clientport.CodexHost) (*codex.Server, error) {
+	return nil, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 
 func (*Daemon) Close(context.Context) error {

@@ -3,6 +3,7 @@ package prepared
 import (
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -16,10 +17,17 @@ type judged struct {
 
 func ask(t *testing.T, s *Capability, kind operation.Kind, id string, facts task.Facts) judged {
 	t.Helper()
-	refusal, verdict, err := s.Current(ctx, kind, "w", id, "", facts)
+	currentResult, err := s.Current(ctx, capabilityport.CurrentParams{
+		Kind:      kind,
+		Workspace: "w",
+		ID:        id,
+		Shown:     "",
+		Facts:     facts,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	refusal, verdict := currentResult.Refusal, currentResult.Verdict
 	return judged{refusal, verdict}
 }
 
@@ -34,8 +42,18 @@ func TestWhetherAPreviewMayBeMade(t *testing.T) {
 		t.Fatal(got)
 	}
 	prepared(t, s, readonly(one))
-	refused, _, err := s.Current(ctx, operation.Attachment, "", "", one, facts())
-	if err != nil || refused != "CHATGPT_ATTACHMENT_PREVIEW_PENDING" {
+	currentResult, err := s.Current(ctx, capabilityport.CurrentParams{
+		Kind:      operation.Attachment,
+		Workspace: "",
+		ID:        "",
+		Shown:     one,
+		Facts:     facts(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := currentResult.Refusal
+	if refused != "CHATGPT_ATTACHMENT_PREVIEW_PENDING" {
 		t.Fatal(refused, err)
 	}
 	// An expired preview of the other kind holds nothing back.

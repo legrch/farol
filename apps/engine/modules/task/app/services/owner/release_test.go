@@ -26,7 +26,10 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 				t.Fatal(rows, err)
 			}
 			c := ReleaseCommand{Target: rows[0].Release}
-			held, err := e.Served.Claim("op", owner)
+			held, err := e.Served.Claim(capabilityport.ClaimParams{
+				OperationID: "op",
+				Caller:      owner,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,7 +94,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					t.Fatal(s)
 				}
 				e = e.restart()
-				op, err := e.Store.Lookup(ctx, "late")
+				op, err := e.Store.FindOperation(ctx, "late")
 				if err != nil || op.Settled || op.Receipt.State != task.Uncertain || op.Lineage != (task.Reference{
 					ThreadID: "thread-" + id,
 					TurnID:   "turn-late",

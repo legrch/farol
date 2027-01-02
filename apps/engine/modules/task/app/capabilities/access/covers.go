@@ -10,7 +10,9 @@ import (
 )
 
 // Covers asks the party about the folder of the grant.
-func (c *Capability) Covers(ctx context.Context, by capabilityport.HandoffParty, g *capabilityport.HandoffGrant) (bool, error) {
+func (c *Capability) Covers(ctx context.Context, input capabilityport.CoversParams) (bool, error) {
+	by, g := input.Party, input.Grant
+
 	// Control may reach a turn that writes, whatever the sandbox of this grant.
 	sandbox := g.Sandbox
 	if g.Control {

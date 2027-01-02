@@ -18,7 +18,7 @@ func TestAnAccountIsApprovedOnce(t *testing.T) {
 		}
 		w.heard("approve")
 		// Another observation is not the one that was asked about.
-		if _, err := w.service.Approve(ctx, ApproveCommand{
+		if err := w.service.Approve(ctx, ApproveCommand{
 			OperationID:  "approval",
 			ID:           id,
 			PrincipalKey: "key",
@@ -39,7 +39,7 @@ func TestNoAccountIsApprovedForAnotherPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = previewed(t)
-	if _, err := w.service.Approve(ctx, ApproveCommand{ID: "other"}); err != domain.ErrAccountUnconfirmed {
+	if err := w.service.Approve(ctx, ApproveCommand{ID: "other"}); err != domain.ErrAccountUnconfirmed {
 		t.Fatal(err)
 	}
 	w.heard()

@@ -1,6 +1,8 @@
 package clock
 
 import (
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+
 	"testing"
 	"time"
 )
@@ -8,8 +10,14 @@ import (
 func TestAlarmRunsOnceAfterItsDelayAndAStoppedOneDoesNot(t *testing.T) {
 	started := Client{}.Now()
 	rang := make(chan time.Time, 2)
-	Client{}.After(10*time.Millisecond, func() { rang <- Client{}.Now() })
-	stopped := Client{}.After(time.Hour, func() { rang <- time.Time{} })
+	Client{}.After(clientport.AfterParams{
+		Delay: 10 * time.Millisecond,
+		Run:   func() { rang <- Client{}.Now() },
+	})
+	stopped := Client{}.After(clientport.AfterParams{
+		Delay: time.Hour,
+		Run:   func() { rang <- time.Time{} },
+	})
 	if !stopped.Stop() || stopped.Stop() {
 		t.Fatal("a waiting alarm was not stopped once")
 	}

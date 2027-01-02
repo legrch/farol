@@ -6,24 +6,37 @@ import (
 	"errors"
 	"path/filepath"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"golang.org/x/sys/unix"
 )
 
 // Resolve follows every link of the name and spells the file as the platform
 // stores it, which is what the probe compares with.
-func (Client) Resolve(name string) (string, codex.Refusal) {
+func (Client) Resolve(name string) *clientport.ResolveResult {
 	var target unix.Stat_t
 	if err := unix.Stat(name, &target); errors.Is(err, unix.ELOOP) {
-		return "", codex.SymlinkLoop
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.SymlinkLoop,
+		}
 	}
 	resolved, err := filepath.EvalSymlinks(name)
 	if err != nil || !filepath.IsAbs(resolved) {
-		return "", codex.Unreadable
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.Unreadable,
+		}
 	}
 	canonical, err := stored(resolved)
 	if err != nil {
-		return "", codex.Unreadable
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.Unreadable,
+		}
 	}
-	return canonical, ""
+	return &clientport.ResolveResult{
+		Path:    canonical,
+		Refusal: "",
+	}
 }

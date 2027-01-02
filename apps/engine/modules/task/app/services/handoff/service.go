@@ -112,7 +112,8 @@ func seen[Out any](ctx context.Context, s *Service, ask operation[Out]) (*Out, e
 	}
 	defer leave()
 	// A read leaves nothing to settle, so an owner's Stop ends all of it.
-	reading, cancel := s.d.Budget.Execution(ctx)
+	window := s.d.Budget.Execution(ctx)
+	reading, cancel := window.Context, window.Cancel
 	defer cancel()
 	return leased(reading, s, s.d.Slot.Read, false, false, ask)
 }
@@ -128,10 +129,11 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 		return nil, err
 	}
 	defer leave()
-	ctx, cancel, err := s.d.Budget.Effect(ctx, millis)
+	budgeted, err := s.d.Budget.Effect(ctx, millis)
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := budgeted.Context, budgeted.Cancel
 	defer cancel()
 	// Reading the grant may make the scratch folder, which only a publication that
 	// still names a task may cause.
@@ -238,14 +240,17 @@ func (c call) told(ctx context.Context, taskID string) (*repoport.Snapshot, *cap
 	if !task.ID(taskID) {
 		return nil, nil, domain.ErrInvalid
 	}
-	found, err := c.Journal.Read(ctx, taskID)
+	found, err := c.Journal.FindTask(ctx, taskID)
 	if err != nil {
 		return nil, nil, domain.ErrUnknown
 	}
 	if found == nil || !c.own(found.Task.Binding(), found.Task.Parent(), found.Task.Admission().Binding) {
 		return nil, nil, task.Absent(c.Journal.Fenced())
 	}
-	grant, err := c.Access.Reading(ctx, c.by, found.Task.Binding())
+	grant, err := c.Access.Reading(ctx, capabilityport.ReadingParams{
+		Party:   c.by,
+		Binding: found.Task.Binding(),
+	})
 	if err != nil {
 		return nil, nil, c.concealed(err)
 	}
@@ -256,7 +261,10 @@ func (c call) told(ctx context.Context, taskID string) (*repoport.Snapshot, *cap
 // and the caller are asked again before the answer or the failure of the read is
 // told.
 func (c call) closing(ctx context.Context, reader *capabilityport.HandoffGrant, failed error) error {
-	if err := c.Access.Reread(ctx, c.by, reader); err != nil {
+	if err := c.Access.Reread(ctx, capabilityport.RereadParams{
+		Party:  c.by,
+		Reader: reader,
+	}); err != nil {
 		return c.concealed(err)
 	}
 	if err := c.by.Caller(ctx); err != nil {
@@ -299,11 +307,18 @@ func (s *Service) looking(ctx context.Context) (context.Context, context.CancelF
 // It is asked for before the turnstile, for finding a Codex takes seconds. A
 // launch that may only see starts no server.
 func (s *Service) witnessing(ctx context.Context, one call, binding task.Binding) *capabilityport.HandoffGrant {
-	grant, err := one.Access.Observing(ctx, s.d.Grants, binding, s.d.Rights.Create || s.d.Rights.Control)
+	grant, err := one.Access.Observing(ctx, capabilityport.ObservingParams{
+		Route:   s.d.Grants,
+		Binding: binding,
+		Begin:   s.d.Rights.Create || s.d.Rights.Control,
+	})
 	if err != nil {
 		return nil
 	}
-	if control, err := one.Access.Covers(ctx, one.by, grant); err != nil || !control {
+	if control, err := one.Access.Covers(ctx, capabilityport.CoversParams{
+		Party: one.by,
+		Grant: grant,
+	}); err != nil || !control {
 		return nil
 	}
 	return grant
@@ -317,17 +332,30 @@ func (c call) observe(ctx, looking context.Context, grant *capabilityport.Handof
 	if grant != nil {
 		if release := c.Lifetime.TryHold(looking); release != nil {
 			defer release()
-			now, err := c.Observation.Find(looking, grant, found.Task.ID())
+			now, err := c.Observation.Find(looking, capabilityport.FindParams{
+				Grant:  grant,
+				TaskID: found.Task.ID(),
+			})
 			observed := false
 			if err == nil {
-				now, observed, err = c.Observation.Refresh(looking, grant, now)
+				var refreshed *capabilityport.RefreshResult
+				refreshed, err = c.Observation.Refresh(looking, capabilityport.RefreshParams{
+					Grant:  grant,
+					Before: now,
+				})
+				if err == nil {
+					now, observed = refreshed.Snapshot, refreshed.Observed
+				}
 			}
 			if looking.Err() == nil {
 				return now, grant, observed, err
 			}
 			// The look may have stored something.
 			if ctx.Err() == nil {
-				if found, err = c.Observation.Find(ctx, grant, found.Task.ID()); err != nil {
+				if found, err = c.Observation.Find(ctx, capabilityport.FindParams{
+					Grant:  grant,
+					TaskID: found.Task.ID(),
+				}); err != nil {
 					return nil, nil, false, err
 				}
 			}

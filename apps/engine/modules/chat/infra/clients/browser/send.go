@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
-func (a *Client) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (a *Client) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	v := r.Verification
 	expected := browser.VerifySendCommand{
 		Binding:            r.Binding,
@@ -34,7 +34,7 @@ func (a *Client) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
 	default:
 		return nil, Unsettled
 	}
-	return &clientport.SendResponse{
+	return &clientport.SendResult{
 		Binding:        r.Binding,
 		VerificationID: reply.VerificationID,
 		Status:         clientport.SendStatus(reply.Status),

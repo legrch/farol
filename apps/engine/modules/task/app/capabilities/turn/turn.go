@@ -26,26 +26,30 @@ type turn struct {
 
 // The reads take only the execution part of the call: a look that used all of it
 // would leave no time to tell what is already known.
-func (t *turn) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
-	execution, cancel := t.budget.Execution(ctx)
+func (t *turn) Observe(ctx context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	window := t.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
-	return t.client.Observe(execution, binding, at)
+	return t.client.Observe(execution, input)
 }
 
-func (t *turn) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
-	execution, cancel := t.budget.Execution(ctx)
+func (t *turn) Lifecycle(ctx context.Context, input clientport.LifecycleParams) (task.Lifecycle, error) {
+	window := t.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
-	return t.client.Lifecycle(execution, binding, at)
+	return t.client.Lifecycle(execution, input)
 }
 
-func (t *turn) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
-	execution, cancel := t.budget.Execution(ctx)
+func (t *turn) FindNewTurn(ctx context.Context, input clientport.FindNewTurnParams) (*string, error) {
+	window := t.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
-	return t.client.NewTurn(execution, binding, known, messageID)
+	return t.client.FindNewTurn(execution, input)
 }
 
-func (t *turn) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
-	execution, cancel := t.budget.Execution(ctx)
+func (t *turn) FindSteering(ctx context.Context, input clientport.FindSteeringParams) (*string, error) {
+	window := t.budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
-	return t.client.Steered(execution, binding, at, messageID)
+	return t.client.FindSteering(execution, input)
 }

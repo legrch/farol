@@ -233,10 +233,11 @@ func (s *Service) apply(ctx context.Context, c change) (conversation.Registry, e
 	}
 	var hold clientport.Hold
 	if c.leased {
-		held, busy, err := s.parts.Lease.Acquire(ctx)
+		acquireResult, err := s.parts.Lease.Acquire(ctx)
 		if err != nil {
 			return none, ErrUnavailable
 		}
+		held, busy := acquireResult.Hold, acquireResult.Busy
 		if busy {
 			return none, errExcluded
 		}

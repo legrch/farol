@@ -11,6 +11,8 @@
 package operation
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -21,14 +23,19 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Server holds the one owner of the ledger.
-type Server struct {
-	ledger *operationsvc.Service
+type operations interface {
+	Acknowledge(context.Context, operationsvc.AcknowledgeCommand) (*operationsvc.AcknowledgeResult, error)
+	Read(context.Context, operationsvc.ReadQuery) (*operationsvc.ReadResult, error)
+	Recover(context.Context, operationsvc.RecoverCommand) (*operationsvc.RecoverResult, error)
 }
 
-// New returns the server over owner.
-func New(owner *operationsvc.Service) *Server {
-	return &Server{owner}
+// Server holds the one owner of the ledger.
+type Server struct {
+	operations operations
+}
+
+func New(operations operations) *Server {
+	return &Server{operations}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

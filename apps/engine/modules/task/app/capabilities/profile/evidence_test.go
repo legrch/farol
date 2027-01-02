@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -17,7 +18,9 @@ type evidenceClient struct {
 	read func(task.Binding, task.Reference) (task.TurnEvidence, error)
 }
 
-func (c *evidenceClient) Evidence(_ context.Context, b task.Binding, at task.Reference) (task.TurnEvidence, error) {
+func (c *evidenceClient) Evidence(_ context.Context, input clientport.EvidenceParams) (task.TurnEvidence, error) {
+	b, at := input.Binding, input.At
+
 	return c.read(b, at)
 }
 
@@ -46,7 +49,10 @@ func TestEvidenceIsReadOverAClientOfItsOwnAndClosed(t *testing.T) {
 		}, nil
 	}
 	for opened := 1; opened <= 2; opened++ {
-		got, err := f.profile.Evidence(context.Background(), f.scope("task"), at)
+		got, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+			Scope: f.scope("task"),
+			At:    at,
+		})
 		if err != nil || !reflect.DeepEqual(got, want) || len(f.opened) != opened || f.opened[opened-1].closes != 1 || len(f.profile.clients) != 0 {
 			t.Fatal(got, err, len(f.opened), len(f.profile.clients))
 		}
@@ -61,11 +67,17 @@ func TestEvidenceRefusesAnotherScopeAndAClosedLifetime(t *testing.T) {
 	f := newHandoffFixture(t)
 	other := f.scope("task")
 	other.Turn.OwnerID = "another"
-	if _, err := f.profile.Evidence(context.Background(), other, at); !errors.Is(err, domain.ErrIdentity) || len(f.opened) != 0 {
+	if _, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: other,
+		At:    at,
+	}); !errors.Is(err, domain.ErrIdentity) || len(f.opened) != 0 {
 		t.Fatal("another owner's turn", err, len(f.opened))
 	}
 	f.closed.Store(true)
-	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 0 {
+	if _, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: f.scope("task"),
+		At:    at,
+	}); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 0 {
 		t.Fatal("a closed lifetime", err, len(f.opened))
 	}
 }
@@ -94,18 +106,27 @@ func TestOneEvidenceReadAtATime(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.profile.Evidence(context.Background(), f.scope("task"), at)
+		_, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+			Scope: f.scope("task"),
+			At:    at,
+		})
 		done <- err
 	}()
 	<-reading
-	_, second := f.profile.Evidence(context.Background(), f.scope("task"), at)
+	_, second := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: f.scope("task"),
+		At:    at,
+	})
 	free := f.profile.TryHold(context.Background())
 	close(release)
 	if first := <-done; first != nil || !errors.Is(second, domain.ErrUnavailable) || free == nil || reads.Load() != 1 {
 		t.Fatal(first, second, free == nil, reads.Load())
 	}
 	free()
-	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); err != nil || len(f.opened) != 2 {
+	if _, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: f.scope("task"),
+		At:    at,
+	}); err != nil || len(f.opened) != 2 {
 		t.Fatal("the place was not given back", err, len(f.opened))
 	}
 }
@@ -127,10 +148,16 @@ func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 			},
 		}, nil
 	}
-	if got, err := f.profile.Evidence(context.Background(), f.scope("task"), at); err != nil || got.CommandCount != 1 {
+	if got, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: f.scope("task"),
+		At:    at,
+	}); err != nil || got.CommandCount != 1 {
 		t.Fatal("what was read is no less read", got, err)
 	}
-	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 1 || len(f.profile.clients) != 1 {
+	if _, err := f.profile.Evidence(context.Background(), capabilityport.EvidenceParams{
+		Scope: f.scope("task"),
+		At:    at,
+	}); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 1 || len(f.profile.clients) != 1 {
 		t.Fatal("another client beside one that did not close", err, len(f.opened), len(f.profile.clients))
 	}
 	if err := f.profile.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) || f.opened[0].closes != 1 {

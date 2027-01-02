@@ -28,7 +28,7 @@ type CreateResult struct {
 
 // Create admits one turn. After an error the turn may exist.
 func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
-	handle, binding, err := s.parts.Turns.Create(ctx, capabilityport.NewTurn{
+	createResult, err := s.parts.Turns.Create(ctx, capabilityport.NewTurn{
 		OperationID: cmd.OperationID,
 		SessionID:   cmd.SessionID,
 		Previous:    cmd.Previous,
@@ -40,6 +40,7 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 	if err != nil {
 		return nil, err
 	}
+	handle, binding := createResult.Handle, createResult.Binding
 	return &CreateResult{
 		Handle:  handle,
 		Binding: binding,

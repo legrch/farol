@@ -79,7 +79,7 @@ func (c *Capability) outcome(ctx context.Context, operation string, receipt task
 	if err == nil && receipt.State == task.Known {
 		return receipt, task.Settled, nil
 	}
-	op, lookup := c.d.Journal.Lookup(ctx, operation)
+	op, lookup := c.d.Journal.FindOperation(ctx, operation)
 	var journaled *task.Journaled
 	if op != nil {
 		journaled = &task.Journaled{

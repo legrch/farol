@@ -6,6 +6,8 @@
 package archive
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -15,14 +17,18 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Server holds the service of the retired replies.
-type Server struct {
-	archive *archivesvc.Service
+type archives interface {
+	List(context.Context, archivesvc.ListQuery) (*archivesvc.ListResult, error)
+	Read(context.Context, archivesvc.ReadQuery) (*archivesvc.ReadResult, error)
 }
 
-// New returns the server over archive.
-func New(archived *archivesvc.Service) *Server {
-	return &Server{archived}
+// Server holds the service of the retired replies.
+type Server struct {
+	archives archives
+}
+
+func New(archives archives) *Server {
+	return &Server{archives}
 }
 
 // Register puts the two reads on server. That publishes no method: boot lists

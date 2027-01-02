@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
@@ -28,7 +29,11 @@ type testClock struct {
 // The helpers keep each operation's values positional for the cases and refuse
 // a result that accompanies an error or is missing without one.
 func approveOn(s *Capability, ctx context.Context, id string, revision uint64, seen approval.AccountObservation) (*grant, error) {
-	out, err := s.Approve(ctx, id, revision, seen)
+	out, err := s.Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       id,
+		ExpectedRevision: revision,
+		Observation:      seen,
+	})
 	if (err == nil) == (out == nil) {
 		panic("result and error")
 	}
@@ -109,7 +114,11 @@ func revision(t *testing.T, s *Capability, want uint64) {
 func refused(t *testing.T, g *grant, ctx context.Context, scope account.Scope, id string, o approval.AccountObservation, want error) {
 	t.Helper()
 	called := false
-	err := g.WithCurrent(ctx, scope, id, o, func(account.Approval) error { called = true; return nil })
+	err := g.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       scope,
+		ApprovalID:  id,
+		Observation: o,
+	}, func(account.Approval) error { called = true; return nil })
 	if err != want || called {
 		t.Fatalf("refusal error=%v want=%v callback=%v", err, want, called)
 	}
@@ -119,7 +128,11 @@ func accepted(t *testing.T, g *grant, id string) account.Approval {
 	t.Helper()
 	var value account.Approval
 	count := 0
-	err := g.WithCurrent(context.Background(), testScope, id, observation(), func(v account.Approval) error {
+	err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  id,
+		Observation: observation(),
+	}, func(v account.Approval) error {
 		count++
 		value = v
 		return nil

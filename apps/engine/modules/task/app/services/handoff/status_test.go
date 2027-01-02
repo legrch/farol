@@ -5,9 +5,10 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -488,12 +489,12 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			e = e.restart()
 		}
 		told := map[string]task.Receipt{}
-		stored, err := e.Store.Lookup(context.Background(), "steer")
+		stored, err := e.Store.FindOperation(context.Background(), "steer")
 		if err != nil {
 			t.Fatal(err)
 		}
 		told["journal"] = stored.Receipt
-		now, err := e.Store.Read(context.Background(), id)
+		now, err := e.Store.FindTask(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -510,7 +511,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
 			t.Fatal("the list still waits for it", rows, err)
 		}
-		owner, err := admissioncap.New(e.Store, id, &atomic.Pointer[task.Standing]{})
+		owner, err := admissioncap.New(e.Store, id, &taskrepo.Standing{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -526,7 +527,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		routed, err := route.Lookup(context.Background(), "steer")
+		routed, err := route.FindOperation(context.Background(), "steer")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -535,11 +536,16 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks, err := handofffixture.Turns(t).Build(route, &handofffixture.CodexClient{}, grant.Authority, false)
+		tasks, err := handofffixture.Turns(t).Build(capabilityport.BuildParams{
+			Route:     route,
+			Over:      &handofffixture.CodexClient{},
+			Authority: grant.Authority,
+			Effects:   false,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		read, err := route.Lookup(context.Background(), "steer")
+		read, err := route.FindOperation(context.Background(), "steer")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -579,7 +585,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 func TestRunningObservationsKeepTheJournalRevision(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	before, err := e.Store.Read(context.Background(), id)
+	before, err := e.Store.FindTask(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,7 +600,7 @@ func TestRunningObservationsKeepTheJournalRevision(t *testing.T) {
 func TestTheEventsOfARunningTurnDoNotCostItsControl(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	op, err := e.Store.Lookup(context.Background(), "op")
+	op, err := e.Store.FindOperation(context.Background(), "op")
 	if err != nil || len(op.Events.Events) != 1 {
 		t.Fatal("the event is not stored", op, err)
 	}

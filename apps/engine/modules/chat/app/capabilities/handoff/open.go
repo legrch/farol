@@ -11,27 +11,33 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
+type OpenParams struct {
+	Opening    repoport.JournalOpening
+	NewAttempt func() (string, error)
+	Start      handoff.Start
+}
+
 // Open opens this backend's journal after checking the handoff head against the
 // store mode. First provisioning needs a never-used handoff and answers with no
 // origin. Every other start consumes exactly the recorded terminated handoff
 // for a new generation. Each refusal precedes every write, and no failure is
 // retried or answered by the other mode.
-func (s *Capability) Open(ctx context.Context, opening repoport.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
+func (s *Capability) Open(ctx context.Context, params OpenParams) (*Origin, error) {
 	head, err := s.store.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	switch start.Mode {
+	switch params.Start.Mode {
 	case handoff.StoreCreate:
 		if head == nil || head.Record != nil {
 			return nil, domain.ErrHandoffRefused
 		}
-		if err := opening.Create(ctx); err != nil {
+		if err := params.Opening.Create(ctx); err != nil {
 			return nil, err
 		}
 		return nil, nil
 	case handoff.StoreOpen:
-		return s.succeed(ctx, head, opening, newAttempt, start)
+		return s.succeed(ctx, head, params.Opening, params.NewAttempt, params.Start)
 	}
 	return nil, domain.ErrHandoffRefused
 }

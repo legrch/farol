@@ -109,10 +109,13 @@ func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	defer f.claim(t, "operation")()
 	done := make(chan error, 1)
 	go func() {
-		receipt, err := f.profile.Dispatch(context.Background(), f.scope("task"), capabilityport.HandoffEffect{
-			Action:      task.Create,
-			OperationID: "operation",
-			TaskID:      "task",
+		receipt, err := f.profile.Dispatch(context.Background(), capabilityport.DispatchParams{
+			Scope: f.scope("task"),
+			Effect: capabilityport.HandoffEffect{
+				Action:      task.Create,
+				OperationID: "operation",
+				TaskID:      "task",
+			},
 		})
 		if receipt.State != task.Uncertain {
 			t.Error("pending operation became known", receipt)

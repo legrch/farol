@@ -8,6 +8,7 @@ import (
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	inspectionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	recoveryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
 	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
@@ -42,7 +43,9 @@ func ChatInspection(buildID string) inspectioncli.Deps {
 		Now:       time.Now,
 	})
 	dependencies := inspectioncli.Deps{Now: time.Now}
-	dependencies.Bind(service)
+	inspectioncli.Bind(&dependencies, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
+		return inspectionsvc.For(service, reply)
+	})
 	return dependencies
 }
 

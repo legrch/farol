@@ -1,6 +1,10 @@
 package turn
 
-import "context"
+import (
+	"context"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+)
 
 // AcknowledgeCommand says that the result of a retained turn was delivered.
 type AcknowledgeCommand struct {
@@ -8,11 +12,9 @@ type AcknowledgeCommand struct {
 	ResultID string
 }
 
-type AcknowledgeResult struct{}
-
-func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
-	if err := s.parts.Turns.Acknowledge(ctx, cmd.Handle, cmd.ResultID); err != nil {
-		return nil, err
-	}
-	return &AcknowledgeResult{}, nil
+func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) error {
+	return s.parts.Turns.Acknowledge(ctx, capabilityport.AcknowledgeParams{
+		Handle:   cmd.Handle,
+		ResultID: cmd.ResultID,
+	})
 }

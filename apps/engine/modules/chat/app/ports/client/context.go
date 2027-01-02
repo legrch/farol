@@ -17,11 +17,16 @@ type FencedSummary struct {
 // runs while one is raised. A start reconciles it: after Reconcile exactly the
 // named summaries are fenced.
 type ContextFences interface {
-	Raise(ctx context.Context, operationID, taskID string) error
+	Raise(context.Context, RaiseParams) error
 	Lower(ctx context.Context, operationID string) error
 	Reconcile(context.Context, []FencedSummary) error
 	// Release takes down every fence of a task that is gone.
 	Release(ctx context.Context, taskID string) error
 	// Standing says whether any fence record stands.
 	Standing(ctx context.Context) (bool, error)
+}
+
+type RaiseParams struct {
+	OperationID string
+	TaskID      string
 }

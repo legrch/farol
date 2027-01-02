@@ -42,7 +42,10 @@ func TestSweepsNothingWithoutALoadedRegistry(t *testing.T) {
 	s, bound := swept(t)
 	before := files(t, s.layout.Root)
 	for _, unread := range []Inventory{{}, {Tasks: []string{"live"}}} {
-		got, err := s.Sweep(ctx, unread, func(task string) session.Binding { return bound[task] })
+		got, err := s.Sweep(ctx, repoport.SweepParams{
+			Live:       unread,
+			BindingFor: func(task string) session.Binding { return bound[task] },
+		})
 		check(t, err)
 		if len(got.Deleted) != 0 || got.Unreadable != 0 || len(got.Failed) != 0 {
 			t.Errorf("%+v", got)
@@ -66,17 +69,23 @@ func TestSweepsOnlyTheExactContextOfAClosedTask(t *testing.T) {
 		Loaded: true,
 		Tasks:  []string{"live"},
 	}
-	got, err := s.Sweep(ctx, live, product)
+	got, err := s.Sweep(ctx, repoport.SweepParams{
+		Live:       live,
+		BindingFor: product,
+	})
 	check(t, err)
 	if !slices.Equal(got.Deleted, []string{"closed"}) || !slices.Equal(got.Failed, []string{"held"}) || got.Unreadable != 1 {
 		t.Errorf("%+v", got)
 	}
 	for _, task := range []string{"live", "foreign", "held"} {
-		if _, found, err := s.Load(ctx, bound[task]); !found || err != nil {
-			t.Error(task, found, err)
+		if storedSession, err := s.FindSession(ctx, bound[task]); storedSession == nil || err != nil {
+			t.Error(task, storedSession != nil, err)
 		}
 	}
-	again, err := s.Sweep(ctx, live, product)
+	again, err := s.Sweep(ctx, repoport.SweepParams{
+		Live:       live,
+		BindingFor: product,
+	})
 	check(t, err)
 	if len(again.Deleted) != 0 {
 		t.Errorf("%+v", again)

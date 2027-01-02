@@ -29,6 +29,17 @@ type Observation struct {
 // Callback failure is binding.
 type Provider interface {
 	Supports(context.Context, task.Binding) (task.Capabilities, error)
-	DispatchObserved(context.Context, Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
-	Observe(context.Context, task.Binding, task.Reference) (Observation, error)
+	DispatchObserved(context.Context, DispatchObservedParams) (task.Receipt, error)
+	Observe(context.Context, ObserveParams) (Observation, error)
+}
+
+type DispatchObservedParams struct {
+	Dispatch Dispatch
+	Progress func(task.Reference) error
+	Record   func(context.Context, task.ExecutionEvent) error
+}
+
+type ObserveParams struct {
+	Binding task.Binding
+	At      task.Reference
 }

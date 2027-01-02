@@ -5,26 +5,32 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 // Current writes nothing.
-func (c *Capability) Current(ctx context.Context, kind operation.Kind, workspace, id, shown string, facts task.Facts) (refusal string, verdict task.Verdict, err error) {
+func (c *Capability) Current(ctx context.Context, params capabilityport.CurrentParams) (*capabilityport.CurrentResult, error) {
+	var refusal string
+	var verdict task.Verdict
+
 	unlock, err := c.lock(ctx)
 	if err != nil {
-		return "", task.Verdict{}, err
+		return nil, err
 	}
 	defer unlock()
-	if refused := c.admit(kind, workspace, shown, facts); refused != nil {
+	if refused := c.admit(params.Kind, params.Workspace, params.Shown, params.Facts); refused != nil {
 		var own *failure.Error
 		if !errors.As(refused, &own) {
-			return "", task.Verdict{}, refused
+			return nil, refused
 		}
 		refusal = own.Code()
 	}
-	if id != "" {
-		verdict = c.verdict(ctx, kind, id, facts)
+	if params.ID != "" {
+		verdict = c.verdict(ctx, params.Kind, params.ID, params.Facts)
 	}
-	return refusal, verdict, nil
+	return &capabilityport.CurrentResult{
+		Refusal: refusal,
+		Verdict: verdict,
+	}, nil
 }
