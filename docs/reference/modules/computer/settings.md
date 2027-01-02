@@ -95,9 +95,8 @@ the runtime through the connection service and the confirmation through
 `Prepare` of `app/capabilities/settings` after a successful status call on the
 connector socket. A new kind is refused until this list admits it.
 
-The Task route has no kind on the wire. Its one writer is `inbound/peers/route`,
-which saves what the Task module proved; a route that
-`computer.authority.change` states is refused like any other kind it cannot read.
+The Computer reads a Task route from saved settings. The desktop can remove it
+with `clearCodexRoute` through `computer.authority.change`.
 
 `publish` withdraws and publishes under the [reservation](authority.md) that a
 start of the connector takes. The core of a connector serves only the publication
@@ -173,8 +172,8 @@ record.
 ## What the caller still owns
 
 - Measuring: folder identity and Git metadata, the digest of the tunnel client,
-  the Codex route, and the dialogs that choose them. A Codex the desktop only
-  names: the engine [checks it](#how-a-codex-is-chosen).
+  the command to clear a saved Codex route, and the dialogs that choose a host.
+  The desktop only names a Codex: the engine [checks it](#how-a-codex-is-chosen).
 - Admission, and the sign-in that only a first Setup Finish needs. The change
   `journey` carries `signIn`: the ChatGPT page as it is at that moment and the
   check the owner made in setup, or null where the page moved on or other work is

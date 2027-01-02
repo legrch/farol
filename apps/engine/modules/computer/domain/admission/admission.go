@@ -56,7 +56,6 @@ var rules = map[Command]Rule{
 	"host.discover-codex":                   free,
 	"host.select-discovered-codex":          stopped,
 	"host.verify-codex":                     stopped,
-	"host.configure-codex-tasks":            stopped,
 	"host.clear-codex-tasks":                stopped,
 	"host.remove-codex":                     stopped,
 	"connector.select-client":               free,

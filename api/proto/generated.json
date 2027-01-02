@@ -29,7 +29,7 @@
   "api/proto/computer/v1/tunnel.proto": "5af56868b76439114873748b052c3af921080428d60647ca639caa45a7a24a9b",
   "api/proto/computer/v1/workspace.proto": "52b73549774fb61c7891972430360f05f3a152ecb375dc31e80bffcc2719b9e2",
   "api/proto/method/v1/name.proto": "63e3078fab2e61d7e544ea102a5ed22ce484973e71ef6e8c8f8a35bda6fb336e",
-  "api/proto/task/v1/codex.proto": "48ce0a1c5a526f61b1c57a9dfd8b32a34757974325c3e65987ecc147a4518499",
+  "api/proto/task/v1/codex.proto": "33f41c1cf3af0bd943031342965035a8796f538ef4f7fe87a393bdab103a825c",
   "api/proto/task/v1/handoff.proto": "5f53a526145a874662569a6ff2a3b4f18c57848ba602fecf8e4a89320a977687",
   "api/proto/task/v1/policy.proto": "e6385993e801a3c1f6b56145ff65992b6d5f993c4c982bf699744874f8e3fa8f",
   "gen/chat/v1/archive.pb.go": "5c3b2fff49a1a977e834ea89ef2f1f253c4dcacf3e32ffcae352bc2ae99a5946",
@@ -90,10 +90,10 @@
   "gen/computer/v1/tunnel.pb.go": "23cdcc910479bf54b5de8a2dac156968c18ff4d5638edfe77d99d8a5c47621b9",
   "gen/computer/v1/workspace.pb.go": "e8212d2baf137e01a0514ce68cacce45c9981240d82377967f8a4ff4a451e6e8",
   "gen/method/v1/name.pb.go": "af005a13d50643325a36a2e63ee2958c24e0cb7bcf8a788a37aa7a14e8516f44",
-  "gen/task/v1/codex.pb.go": "297f1d81c49ea1af2d4c744601d9eaba845c55ff35593bf730dd8ef1354d0560",
+  "gen/task/v1/codex.pb.go": "767e3838f41ca2eeffc000fd6282c2826bdb05bf804c96724c34571ac760f2ea",
   "gen/task/v1/handoff.pb.go": "d3f1380299420d4a5697ef1ca0c713194c9c7d7bf413254d80c420304d94093d",
   "gen/task/v1/policy.pb.go": "50d8608d892066ac13aac2ee67b6ca4762f6f7322a38362657ad4270446a04cb",
-  "gen/task/v1/taskv1connect/codex.connect.go": "d53590e36f8d13ed0d6bed8c18527baa41cf9a653b233d26c5c73ffd1e0b4a06",
+  "gen/task/v1/taskv1connect/codex.connect.go": "d03ece808c8e0a9b16a0ec2537b6c10b287a0ae75eb2ac58e5a85a7f7962ae45",
   "gen/task/v1/taskv1connect/handoff.connect.go": "9784ada55ac79ca1e691b0673b01b682de61d6f0cbde0082dace648ba4650532",
   "gen/task/v1/taskv1connect/policy.connect.go": "a647d6be2490600ca9db363a55c9e3e65cbcf3e769c2df564459af154697a07c"
 }

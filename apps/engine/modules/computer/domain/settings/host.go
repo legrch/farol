@@ -241,45 +241,7 @@ func TaskSourceMoved(before, after *document.Object) (uint64, bool) {
 	return max(before.Count("nativeHosts.generation")+1, after.Count("nativeHosts.generation")), true
 }
 
-// A route is approved for half a day at most.
-const routeLifetime = 12 * time.Hour
-
 const instant = "2006-01-02T15:04:05.000Z"
-
-// RecordRoute saves an owner-approved Task route of this exact revision, host,
-// Computer verification and folder.
-func RecordRoute(route *document.Object, revision uint64, now string) Change {
-	return func(d *document.Object) (*document.Object, error) {
-		at, err := time.ParseInLocation(instant, now, time.UTC)
-		if err != nil || d.Count("revision") != revision {
-			return nil, domain.ErrSettingsInput
-		}
-		id := route.Text("workspaceId")
-		workspace, _ := folderAt(d.List("computer.workspaces"), id)
-		verified := d.At("setup.computer.verified")
-		expires, millis := int64(route.Count("expiresAt")), at.UnixMilli()
-		if d.At("nativeHosts.codex.localVerification") == nil ||
-			route.Count("hostGeneration") != d.Count("nativeHosts.generation") ||
-			route.Count("computerGeneration") != d.Count("computer.generation") ||
-			verified == nil || verified.Text("workspaceId") != id ||
-			verified.Count("configRevision") != d.Count("computer.generation") ||
-			workspace.At("rootIdentity") == nil ||
-			workspace.At("gitMetadata") == nil || workspace.Text("gitMetadata.commonDirectory") != route.Text("gitCommonDirectory") ||
-			route.Text("execution.sandbox") == "workspace-write" && workspace.Text("access") != "write" ||
-			expires <= millis || expires > millis+routeLifetime.Milliseconds() {
-			return nil, domain.ErrSettingsInput
-		}
-		return bumped(d).With("nativeHosts.taskRoute", route), nil
-	}
-}
-
-// Routed puts the route itself into the document: when it was approved, and over
-// which revision, is no part of what it gives.
-func Routed(route *document.Object) Change {
-	return func(held *document.Object) (*document.Object, error) {
-		return held.With("nativeHosts.taskRoute", route), nil
-	}
-}
 
 // ClearRoute forgets the Task route.
 func ClearRoute(d *document.Object) (*document.Object, error) {

@@ -36,7 +36,6 @@ type world struct {
 	// loads fails that many of the next readings.
 	loads   int
 	moved   bool
-	ready   bool
 	held    bool
 	invalid bool
 	// approved says the access store ever held an approval; history fails that
@@ -53,10 +52,8 @@ type world struct {
 	// served says an approval is served: a withdrawal ends it, also a failed one.
 	served       bool
 	publications int
-	// published is the document of the last publication, judged the revision
-	// the model policy was last asked about.
+	// published is the document of the last publication.
 	published *document.Object
-	judged    uint64
 	// carried is the measurement the last publication or amendment was given. amend
 	// fails telling it, and gone says that nobody took what was told.
 	carried *settings.Controls
@@ -111,7 +108,7 @@ func open(t *testing.T, saved *document.Object) (*Capability, *world) {
 // started is an owner over what the world holds, as the next start finds it.
 func started(t *testing.T, w *world) (*Capability, *world) {
 	t.Helper()
-	s := New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	s.Initialize(context.Background(), false)
 	if !s.Attach(w) {

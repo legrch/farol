@@ -9,7 +9,6 @@ import (
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	modelpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
 	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/publication"
 	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
@@ -28,20 +27,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
-	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
-	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
@@ -76,7 +72,6 @@ type taskOwners struct {
 	handoff       *handoffcap.Capability
 	owner         *owner.Service
 	modelRollback *model.Service
-	codexRoute    *route.Service
 }
 
 // task is Task's owners.
@@ -106,10 +101,10 @@ func codexDiscovery(pick client.CodexPick) *discover.Capability {
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
-func taskReaders() (settingspeer.Client, modelpeer.Client) {
+func taskReaders() settingspeer.Client {
 	rule := modelPolicy()
 	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, rule, settingsclient.JSONComparator{}))
-	return settingspeer.New(current), modelpeer.New(policyapi.New(policysvc.New(policysvc.Deps{Policy: rule})))
+	return settingspeer.New(current)
 }
 
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
@@ -264,18 +259,6 @@ func ModelCalls(holder *model.Service, claim func(string) error) invocation.Grou
 		Procedures: []string{taskv1connect.ModelServiceRollbackProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(holder != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
-		},
-	}
-}
-
-// RouteCalls is the approval of the Codex route, where this launch has a connection.
-// claim spends an effect's operation ID.
-func RouteCalls(routes *route.Service, claim func(string) error) invocation.Group {
-	return invocation.Group{
-		Register:   func(server *connect.Server) { routerpc.New(routes).Register(server) },
-		Procedures: []string{taskv1connect.RouteServiceApproveProcedure, taskv1connect.RouteServiceRevokeProcedure},
-		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(routes != nil, func() map[string]envelope.Method { return routerpc.Methods(opened, claim) })}
 		},
 	}
 }

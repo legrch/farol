@@ -1011,10 +1011,9 @@ describe("Computer evidence approval generations", () => {
 });
 
 describe("Farol product configuration", () => {
-  it("roundtrips exact Codex read selection through the Settings command and save with generation guards", async () => {
+  it("reads a saved Codex selection and clears it through Settings", async () => {
     const root = await stateRoot();
     const store = new ProductSettingsStore({ root });
-    const file = () => fs.readFile(path.join(root, "config.json"), "utf8");
     const seed = new ProductConfigurationService(store, dependencies());
     await seed.initialize();
     const snapshot = seed.snapshot();
@@ -1079,8 +1078,6 @@ describe("Farol product configuration", () => {
         },
       },
     });
-    const service = new ProductConfigurationService(store, dependencies());
-    await service.initialize();
     const selection = {
       transport: "codex-shared-proxy/v1",
       socketPath: "/Users/example/private/codex.sock",
@@ -1098,62 +1095,19 @@ describe("Farol product configuration", () => {
       approvedAt: verifiedAt,
       expiresAt: Date.parse(verifiedAt) + 60_000,
     };
-    await expect(
-      service.recordCodexTaskRoute(selection),
-    ).resolves.toMatchObject({
-      ok: true,
-      snapshot: { settings: { nativeHosts: { taskRoute: selection } } },
-    });
-    const afterRoute = service.snapshot();
-    if (afterRoute.status !== "ready") throw new Error("settings missing");
-    const savedBeforeStale = await file();
-    await expect(
-      service.recordCodexTaskRoute(selection, afterRoute.settings.revision - 1),
-    ).resolves.toMatchObject({ ok: false });
-    await expect(file()).resolves.toBe(savedBeforeStale);
+    const prior = seed.snapshot();
+    if (prior.status !== "ready") throw new Error("settings missing");
     const exact = { ...selection, observeTurnId: "turn-exact_1" };
-    await expect(service.recordCodexTaskRoute(exact)).resolves.toMatchObject({
-      ok: true,
-      snapshot: { settings: { nativeHosts: { taskRoute: exact } } },
+    await seed.seed({
+      ...prior.settings,
+      nativeHosts: { ...prior.settings.nativeHosts, taskRoute: exact },
     });
-    const restarted = new ProductConfigurationService(store, dependencies());
-    await restarted.initialize();
-    expect(unordered(restarted.snapshot())).toEqual(
-      unordered(service.snapshot()),
-    );
-    const beforeInvalid = service.snapshot();
-    const saved = await file();
-    for (const invalid of [
-      { ...exact, observeThreadId: undefined },
-      { ...exact, observeTurnId: "" },
-      { ...exact, observeTurnId: "foreign/path" },
-      { ...exact, observeTurnId: null },
-    ]) {
-      await expect(
-        service.recordCodexTaskRoute(invalid),
-      ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-      expect(unordered(service.snapshot())).toEqual(unordered(beforeInvalid));
-    }
-    await expect(file()).resolves.toBe(saved);
-    await expect(
-      service.recordCodexTaskRoute({ ...exact, observeTurnId: "turn-later" }),
-    ).resolves.toMatchObject({
-      ok: true,
-      snapshot: {
-        settings: {
-          nativeHosts: { taskRoute: { ...exact, observeTurnId: "turn-later" } },
-        },
-      },
+    const service = new ProductConfigurationService(store, dependencies());
+    await service.initialize();
+    expect(service.snapshot()).toMatchObject({
+      status: "ready",
+      settings: { nativeHosts: { taskRoute: exact } },
     });
-    await expect(
-      service.recordCodexTaskRoute({ ...selection, hostGeneration: 1 }),
-    ).resolves.toMatchObject({ ok: false });
-    await expect(
-      service.recordCodexTaskRoute({
-        ...selection,
-        observeThreadId: "not-a-thread-id",
-      }),
-    ).resolves.toMatchObject({ ok: false });
     await expect(service.clearCodexTaskRoute()).resolves.toMatchObject({
       ok: true,
       snapshot: { settings: { nativeHosts: { taskRoute: null } } },

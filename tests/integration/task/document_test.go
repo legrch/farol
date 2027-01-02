@@ -26,14 +26,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
 	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -123,10 +120,10 @@ type idleConnector struct{ capability.AuthorityStarts }
 
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
-func taskReaders() (settingspeer.Client, model.Client) {
-	rules := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+func taskReaders() settingspeer.Client {
+	rules := policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
 	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, rules, settingsclient.JSONComparator{}))
-	return settingspeer.New(current), model.New(policyapi.New(policy.New(policy.Deps{Policy: rules})))
+	return settingspeer.New(current)
 }
 
 // A narrowing is written and never read back. Until the file is read again no
@@ -145,8 +142,8 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
-	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	tasks := taskReaders()
+	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -263,8 +260,8 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
-	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	tasks := taskReaders()
+	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}

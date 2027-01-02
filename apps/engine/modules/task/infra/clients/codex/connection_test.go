@@ -63,7 +63,7 @@ type running struct {
 
 func run(t *testing.T, proxy string) *running {
 	t.Helper()
-	root, err := os.MkdirTemp(temporaryRoot, "farol-route-")
+	root, err := os.MkdirTemp(temporaryRoot, "farol-catalogue-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func refusal(err error) domain.CodexFailure {
 	return *failed
 }
 
-func TestConnectionOnlyReadsProjectsAndOneThread(t *testing.T) {
+func TestConnectionReadsTheProjectList(t *testing.T) {
 	t.Setenv("CODEX_HOME", "/private/profile")
 	r := run(t, "")
 	r.said["project/list"] = func(params map[string]any) any {
@@ -226,20 +226,10 @@ func TestConnectionOnlyReadsProjectsAndOneThread(t *testing.T) {
 		}
 		return result(map[string]any{"data": []any{map[string]any{"id": "two", "roots": []any{}}}, "nextCursor": nil})
 	}
-	r.said["thread/read"] = func(params map[string]any) any {
-		if !reflect.DeepEqual(params, map[string]any{"threadId": "t", "includeTurns": false}) {
-			t.Error("thread/read ", params)
-		}
-		return result(map[string]any{"thread": map[string]any{"id": "t", "projectId": "one", "cwd": "/a"}})
-	}
 	attached := r.attach()
 	projects, err := attached.Projects(context.Background())
 	if err != nil || !reflect.DeepEqual(projects, []codex.Project{{ID: "one", Roots: []string{"/a"}}, {ID: "two"}}) {
 		t.Error(projects, err)
-	}
-	thread, err := attached.Thread(context.Background(), "t")
-	if err != nil || thread != (codex.Thread{ID: "t", ProjectID: "one", Directory: "/a"}) {
-		t.Error(thread, err)
 	}
 	if err := attached.Same(context.Background()); err != nil {
 		t.Error("the same host: ", err)
@@ -248,7 +238,7 @@ func TestConnectionOnlyReadsProjectsAndOneThread(t *testing.T) {
 		t.Error("close: ", err)
 	}
 	r.clean()
-	if got := r.seen(); got != "initialize initialized project/list project/list thread/read" {
+	if got := r.seen(); got != "initialize initialized project/list project/list" {
 		t.Error("asked ", got)
 	}
 	environment, _ := os.ReadFile(r.host.Executable + ".environment")
@@ -269,11 +259,11 @@ func (r *running) bytes(text string) {
 
 func TestConnectionLeavesTheOwnersQuestionsAlone(t *testing.T) {
 	r := run(t, "")
-	r.said["thread/read"] = func(map[string]any) any {
+	r.said["project/list"] = func(map[string]any) any {
 		return []map[string]any{{"id": "ask-1", "method": "execCommandApproval", "params": map[string]any{}}, {"id": 7, "method": "account/refresh", "params": map[string]any{}},
-			{"method": "turn/started", "params": map[string]any{}}, {"result": map[string]any{"thread": map[string]any{"id": "t", "projectId": "one", "cwd": "/a"}}}}
+			{"method": "turn/started", "params": map[string]any{}}, {"result": map[string]any{"data": []any{map[string]any{"id": "one", "roots": []any{}}}, "nextCursor": nil}}}
 	}
-	if _, err := r.attach().Thread(context.Background(), "t"); err != nil {
+	if _, err := r.attach().Projects(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(5 * time.Second); !strings.Contains(r.seen(), "-32601") && time.Now().Before(end); {
@@ -281,11 +271,5 @@ func TestConnectionLeavesTheOwnersQuestionsAlone(t *testing.T) {
 	}
 	if got := r.seen(); strings.Count(got, "-32601") != 1 {
 		t.Error("answered ", got)
-	}
-}
-
-func TestTheRouteConnectionsWorkBelowTheStateDirectory(t *testing.T) {
-	if got := NewRouteConnections("/state").scratch; got != "/state/codex-route" {
-		t.Fatal(got)
 	}
 }

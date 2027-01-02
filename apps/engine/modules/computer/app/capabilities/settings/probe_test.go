@@ -146,9 +146,10 @@ func TestALookThatFindsNothingLeavesTheCheckToTheNextPublication(t *testing.T) {
 			t.Fatal("checked without a route")
 		}
 		w.on = nil
-		// This fixture has no Git metadata for route admission. Install the
-		// already approved route before asking for the next publication.
-		outcome(t, change(t, s, request.Change{Edit: settings.Routed(route(t, "1"))}), Done, "")
+		// Install a saved route before the next publication.
+		outcome(t, change(t, s, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
+			return d.With("nativeHosts.taskRoute", route(t, "1")), nil
+		}}), Done, "")
 		s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 		if got := publishes(t, s); got.Status != Refused {
 			t.Fatal(got.Status)

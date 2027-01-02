@@ -2681,7 +2681,7 @@ const behavior = 'package turn\nfunc Valid(s string) bool { return s != "" }\n';
 describe("ADR-0002 migration rules", () => {
   it("GO_CLIENT_FILE refuses a bundle and a method under another name", () => {
     const clients = "apps/engine/modules/chat/infra/clients/clock";
-    const peers = "apps/engine/modules/task/infra/peers/route";
+    const peers = "apps/engine/modules/task/infra/peers/settings";
     const files = {
       [`${clients}/client.go`]: `package clock
 type Client struct{}
@@ -2689,7 +2689,8 @@ func New() *Client { return &Client{} }
 func (*Client) Now() {}
 func (Client) After() {}
 `,
-      [`${peers}/answer.go`]: "package route\nfunc (r Routes) Clear() {}\n",
+      [`${peers}/answer.go`]:
+        "package settings\nfunc (r Settings) Clear() {}\n",
     };
     denied(
       check({

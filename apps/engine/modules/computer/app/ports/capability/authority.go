@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -36,8 +35,6 @@ type AuthorityRecords interface {
 	// the change. The code unmade then returns, where there is one, says that a
 	// restart may give back what was taken away.
 	Announce(context.Context, request.Change) (unmade func(refused bool) (code string))
-	// SaveRoute saves the Task route over the revision its owner approved.
-	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) connector.Recorded
 }
 
 // AuthorityCodex is the settings document's owner as a command has a Codex checked

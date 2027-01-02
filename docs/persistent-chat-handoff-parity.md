@@ -275,12 +275,9 @@ connector restart. The send checks the admission deadline and current
 workspace again inside a cross-process fence lock shared with desktop summary
 raises. A crash or outcome-unknown after submitting the host request leaves
 that lock fail-closed for explicit recovery; a preflight refusal releases it.
-The approval of the Codex route measures the approved writer and the saved
-project in the Go engine and requires that both belong to one Git repository. It
-refuses symlinked, replaced or foreign roots. A Computer folder grant alone never
-creates a task. The engine asks an **already running** Codex through its own
-`codex app-server proxy --sock` command and never starts or stops the daemon. See
-[Codex route approval](reference/modules/task/README.md#codex-route-approval).
+New agent calls select a project from Codex. The engine can still resolve a
+Task source from an older profile until the owner clears it. See
+[saved Codex routes](reference/modules/task/README.md#saved-codex-routes).
 The source-only `inspectCodexHandoffHostContract` gate now checks the relevant
 installed-host schema methods and response fields, including
 `thread/items/list`, its turn filter, the typed final-answer phase, and

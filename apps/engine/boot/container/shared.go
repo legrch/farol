@@ -139,7 +139,6 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		ReadCalls(r.chat().reads),
 		BrowserCalls(r.chat().browser),
 		SessionCalls(r.fresh != nil, r.chat().session),
-		RouteCalls(r.task().codexRoute, claim),
 		ModelCalls(r.task().modelRollback, claim),
 		RegistryCalls(r.chat().tabs),
 		HandoffOwnerCalls(r.task().owner),
