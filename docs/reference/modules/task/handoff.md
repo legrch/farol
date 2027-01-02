@@ -88,7 +88,7 @@ A failed preparation of agent work is named, for nothing of a task was sent.
 `TASK_FULL_ACCESS_REQUIRED` and `TASK_AGENT_WORKSPACE_UNAVAILABLE` answer
 `refused`; `TASK_AGENT_PROJECT_UNAVAILABLE` and `TASK_AGENT_MODEL_UNAVAILABLE`
 answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
-`CODEX_HOST_NOT_CONFIGURED`, `CODEX_HOST_RECHECK_REQUIRED` and the codes of the
+`CODEX_HOST_NOT_CONFIGURED` and the codes of the
 check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
 server, not about a task. The checks before a send can also report
