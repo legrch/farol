@@ -1,6 +1,5 @@
-// Package hold lets go of a held admission after a while, or once its
-// connection ends.
+// Package hold lets go of a held admission once the connection that owns it ends.
 package hold
 
-// Client waits with the timers of the process.
+// Client registers what is to be released when a connection ends.
 type Client struct{}
