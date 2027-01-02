@@ -10,6 +10,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
+type AdmissionParams struct {
+	Fence   uint64
+	Current peerport.CurrentTaskAdmission
+}
+
+type CommitParams struct {
+	Fence    uint64
+	Activate bool
+	Install  func()
+}
+
 // IntentRoot is the root publication state as read intents use it. The
 // composition root owns its gates; each method names what the caller holds.
 type IntentRoot interface {
@@ -24,8 +35,8 @@ type IntentRoot interface {
 	// Withdrawing is a withdrawal under way, beside which nothing is claimed.
 	Withdrawing() bool
 	Active(uint64) bool
-	Admission(uint64, peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission
-	Commit(uint64, bool, func()) error
+	Admission(AdmissionParams) peerport.CurrentTaskAdmission
+	Commit(CommitParams) error
 	Poison()
 }
 

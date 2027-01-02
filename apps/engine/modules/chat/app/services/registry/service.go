@@ -29,7 +29,7 @@ type Deps struct {
 	Lease      clientport.Lease
 	Ready      peerport.TaskReady
 	Now        func() time.Time
-	NewID      func() (string, error)
+	IDs        clientport.IDs
 	Log        clientport.Log
 	// Gate serializes. Production supplies a mutex.
 	// Gate is held by one change from its check to its commit, its lease and its

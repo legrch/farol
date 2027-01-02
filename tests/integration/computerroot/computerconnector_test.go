@@ -127,15 +127,18 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorclient.Digest{}.CloseDigest(receipt)
 	}
-	_, err := s.Service.Close(ctx, connector.CloseCommand{
-		OperationID:        operation,
-		Binding:            receipt.Binding,
-		OriginalStopParent: parent,
-		Ordinary:           in.Reason == nil,
-		OwnerStop:          in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID:            id.OwnerID,
-		ComputerID:         id.ComputerID,
-	}, acknowledge)
+	_, err := s.Service.Close(ctx, computercapabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID:        operation,
+			Binding:            receipt.Binding,
+			OriginalStopParent: parent,
+			Ordinary:           in.Reason == nil,
+			OwnerStop:          in.Reason != nil && *in.Reason == "owner_stop",
+			OwnerID:            id.OwnerID,
+			ComputerID:         id.ComputerID,
+		},
+		Acknowledge: acknowledge,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +317,9 @@ func (j *connectorJournalFixture) WithdrawConnector(_ context.Context, id string
 
 // WithdrawConnectorForStop is the original Stop's withdrawal; it withdraws
 // as WithdrawConnector does.
-func (j *connectorJournalFixture) WithdrawConnectorForStop(ctx context.Context, _, id string) error {
+func (j *connectorJournalFixture) WithdrawConnectorForStop(ctx context.Context, params computercapabilityport.WithdrawConnectorForStopParams) error {
+	id := params.ParticipantID
+
 	return j.WithdrawConnector(ctx, id)
 }
 
@@ -409,7 +414,10 @@ func connectorGuardFree(s *computerConnector) bool {
 func guardFree(guard *publicationcap.Guard, within time.Duration) bool {
 	passed := make(chan struct{})
 	go func() {
-		_ = guard.WithConnectorCurrent(context.Background(), connector.Host{}, func(bool) error { return nil })
+		_ = guard.WithConnectorCurrent(context.Background(), computercapabilityport.WithConnectorCurrentParams{
+			Host:    connector.Host{},
+			Inspect: func(bool) error { return nil },
+		})
 		close(passed)
 	}()
 	select {
@@ -893,10 +901,13 @@ func TestComputerConnectorSurvivesACancelledGuardWait(t *testing.T) {
 			defer letGo()
 			held := make(chan struct{})
 			go func() {
-				_ = guard.WithConnectorCurrent(context.Background(), connector.Host{}, func(bool) error {
-					close(held)
-					<-release
-					return nil
+				_ = guard.WithConnectorCurrent(context.Background(), computercapabilityport.WithConnectorCurrentParams{
+					Host: connector.Host{},
+					Inspect: func(bool) error {
+						close(held)
+						<-release
+						return nil
+					},
 				})
 			}()
 			<-held
@@ -1333,7 +1344,10 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 	guard, host := connectorSlotHandle(t, s).Attachment().Guard, connectorSlotHandle(t, s).Host()
 	current := func() bool {
 		var live bool
-		if err := guard.WithConnectorCurrent(context.Background(), host, func(value bool) error { live = value; return nil }); err != nil {
+		if err := guard.WithConnectorCurrent(context.Background(), computercapabilityport.WithConnectorCurrentParams{
+			Host:    host,
+			Inspect: func(value bool) error { live = value; return nil },
+		}); err != nil {
 			t.Fatal(err)
 		}
 		return live

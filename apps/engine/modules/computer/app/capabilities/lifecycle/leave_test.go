@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -21,9 +22,15 @@ func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *te
 		}
 		member := join(t, s, a)
 		fail(repo)
-		first := s.Leave(ctx, member, false)
+		first := s.Leave(ctx, capabilityport.LeaveParams{
+			Member:            member,
+			EffectsUnresolved: false,
+		})
 		repo.unmark, repo.sync = nil, nil
-		second := s.Leave(ctx, member, false)
+		second := s.Leave(ctx, capabilityport.LeaveParams{
+			Member:            member,
+			EffectsUnresolved: false,
+		})
 		if !errors.Is(first, errDisk) || second != first {
 			t.Fatal(name, first, second)
 		}
@@ -41,7 +48,10 @@ func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *te
 		if err := s.WaitForStop(ctx); err != nil {
 			t.Fatal(name, "an ended member kept the lifetime", err)
 		}
-		if third := s.Leave(ctx, member, false); third != first {
+		if third := s.Leave(ctx, capabilityport.LeaveParams{
+			Member:            member,
+			EffectsUnresolved: false,
+		}); third != first {
 			t.Fatal(name, third)
 		}
 	}

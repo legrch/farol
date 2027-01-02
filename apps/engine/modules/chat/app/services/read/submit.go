@@ -138,7 +138,7 @@ func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
 
 // start captures the model and turns the intent into its queued turn.
 func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabilityport.Preview) (*Started, *failure.Error) {
-	resolving, err := s.parts.NewID()
+	resolving, err := s.parts.IDs.NewID()
 	if err != nil {
 		return nil, domain.ErrConversationRefused
 	}

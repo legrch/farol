@@ -7,7 +7,7 @@ import (
 
 func TestBusyWhileACheckHolds(t *testing.T) {
 	slot := New(&sync.Mutex{})
-	release, _ := slot.Check()
+	release := slot.Check()
 	if !slot.Busy() {
 		t.Fatal("a check does not show")
 	}

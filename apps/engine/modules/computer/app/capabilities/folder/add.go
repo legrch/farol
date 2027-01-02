@@ -4,7 +4,6 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -15,7 +14,9 @@ import (
 // without one, what the desktop picked just now. It measures the folder again
 // before it approves it, and names the approved folder, also one that was
 // approved before. Access is read where it is empty.
-func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Addition) (capabilityport.AuthorityAdded, error) {
+func (s *Capability) Add(ctx context.Context, params capabilityport.AddParams) (capabilityport.AuthorityAdded, error) {
+	asked := params.Addition
+
 	refuse := func(code string) (capabilityport.AuthorityAdded, error) {
 		return addition(connector.Declined(code)), nil
 	}

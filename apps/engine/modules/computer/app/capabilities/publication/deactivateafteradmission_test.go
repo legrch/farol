@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // The settings document's withdrawal lets the admission under way finish: it
@@ -16,7 +18,7 @@ func TestDeactivateAfterAdmissionWaitsForTheEffectsGate(t *testing.T) {
 	h.effects.Lock()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
+		_, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
 		done <- err
 	}()
 	// The bound, then the first pause between tries of the gate.
@@ -45,11 +47,11 @@ func TestDeactivateAfterAdmissionWithdrawsAfterTheBound(t *testing.T) {
 	defer h.effects.Unlock()
 	done := make(chan uint64, 1)
 	go func() {
-		fence, _, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
+		result, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
 		if err != nil {
 			t.Error(err)
 		}
-		done <- fence
+		done <- result.Fence
 	}()
 	<-h.timers.armed
 	<-h.timers.armed
@@ -66,14 +68,14 @@ func TestDeactivateAfterAdmissionDoesNotWaitWithoutOne(t *testing.T) {
 	h.effects.Lock()
 	defer h.effects.Unlock()
 	h.svc.activation.Active = true
-	fence, _, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
-	if made, _ := h.timers.counts(); err != nil || fence != 1 || h.svc.activation.Active || made != 0 {
-		t.Fatal(fence, err, made)
+	result, err := h.svc.DeactivateAfterAdmission(context.Background(), "op")
+	if made, _ := h.timers.counts(); err != nil || result.Fence != 1 || h.svc.activation.Active || made != 0 {
+		t.Fatal(result, err, made)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if fence, _, err = h.svc.DeactivateAfterAdmission(ended, "other"); fence != 0 || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
-		t.Fatal(fence, err)
+	if result, err = h.svc.DeactivateAfterAdmission(ended, "other"); result != nil || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
+		t.Fatal(result, err)
 	}
 }
 
@@ -88,7 +90,7 @@ func TestAWithdrawalUnderWayActivatesNothing(t *testing.T) {
 	h.effects.Lock()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := h.svc.DeactivateAfterAdmission(ctx, "op")
+		_, err := h.svc.DeactivateAfterAdmission(ctx, "op")
 		done <- err
 	}()
 	<-h.timers.armed
@@ -98,7 +100,11 @@ func TestAWithdrawalUnderWayActivatesNothing(t *testing.T) {
 	if !withdrawing() {
 		t.Fatal("no withdrawal stands during the wait")
 	}
-	if err := h.svc.Commit(3, true, nil); err != nil || h.svc.activation.Active || h.svc.unknown {
+	if err := h.svc.Commit(capabilityport.CommitParams{
+		Fence:    3,
+		Activate: true,
+		Install:  nil,
+	}); err != nil || h.svc.activation.Active || h.svc.unknown {
 		t.Fatal("the settling admission", err, h.svc.activation.Active)
 	}
 	// Even an active bit serves no reader.

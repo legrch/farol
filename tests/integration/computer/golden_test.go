@@ -29,6 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -321,7 +322,10 @@ func lifecycleOwner(t *testing.T, root string) owner {
 		defer cancel()
 		switch method {
 		case "prepare":
-			return said(current.Prepare(ctx, first, seen()), "done")
+			return said(current.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+				Digest: first,
+				Seen:   seen(),
+			}), "done")
 		case "join":
 			joining := lifecyclesvc.New(lifecyclesvc.Deps{
 				Gate: &sync.Mutex{},
@@ -352,8 +356,8 @@ func lifecycleOwner(t *testing.T, root string) owner {
 			}
 			return "stopping=" + strconv.FormatBool(result.Stopping) + " unconfirmed=" + strconv.FormatBool(result.Unconfirmed)
 		case "proof":
-			proof, ok := current.ConfirmedStop(ctx, seen())
-			if !ok {
+			proof := current.ConfirmedStop(ctx, seen())
+			if proof == nil {
 				return "none"
 			}
 			return "stop=" + proof.StopRevision + " preparation=" + proof.PreparationRevision

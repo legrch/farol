@@ -79,8 +79,8 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatalf("%+v", drained)
 	}
 	w.running = false
-	held, ok := reservationOf(s).HoldStart(context.Background())
-	if !ok {
+	held := reservationOf(s).HoldStart(context.Background())
+	if held == nil {
 		t.Fatal("start refused")
 	}
 	defer held()

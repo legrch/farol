@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -84,16 +85,20 @@ type reservation struct {
 	asked int
 }
 
-func (r *reservation) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
+func (r *reservation) ReserveKeyChange(context.Context) *capabilityport.ReserveKeyChangeResult {
 	r.asked++
 	if r.taken {
-		return nil, connector.Recorded{
-			Status: connector.RecordRefused,
-			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+			},
 		}
 	}
 	r.taken = true
-	return func() { r.taken = false }, connector.Recorded{}
+	return &capabilityport.ReserveKeyChangeResult{
+		Release: func() { r.taken = false },
+	}
 }
 
 func route(t *testing.T) routed {

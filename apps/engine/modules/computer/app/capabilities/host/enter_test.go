@@ -33,8 +33,8 @@ func TestTheSameOperationIsTheSameEntry(t *testing.T) {
 
 func TestNothingEntersWhileAQuietStands(t *testing.T) {
 	c := open(t)
-	first, _ := c.Quiet()
-	second, _ := c.Quiet()
+	first := c.Quiet()
+	second := c.Quiet()
 	for _, kind := range []host.Kind{host.ChatTask, host.CodexTask} {
 		if got := c.Enter("one", kind); got != host.Busy {
 			t.Fatal(got)

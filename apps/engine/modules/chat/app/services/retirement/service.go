@@ -4,10 +4,7 @@
 package retirement
 
 import (
-	"context"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -17,11 +14,7 @@ type Deps struct {
 	Gate    owner.Gate
 	Owner   capabilityport.HandoffPublisher
 	Binding handoff.Binding
-	// Freeze joins and freezes every owner of the lifetime in its order and
-	// returns the clean retirement of the retiring one.
-	Freeze func(context.Context) (repoport.CleanRetirement, error)
-	// Release joins the original reader; an unknown close forbids an ACK.
-	Release func() error
+	Drain   capabilityport.RetirementDrain
 }
 
 // Service holds the one claim and its publication, read and written under the

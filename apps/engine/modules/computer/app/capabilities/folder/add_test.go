@@ -16,7 +16,10 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	w.disk[added] = chosen().Identity
 	picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
 	expect(t, picked.Outcome, connector.RecordDone, "")
-	first := must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID}))
+	first := must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{SelectionID: picked.SelectionID},
+	}))
 	expect(t, first.Outcome(), connector.RecordDone, "")
 	if s.NewlyAdded(capabilityport.NewlyAddedParams{
 		WorkspaceID: folderA,
@@ -37,7 +40,10 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	if first.WorkspaceID == "" {
 		t.Fatal("the folder is not named")
 	}
-	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome(), connector.RecordRefused, folder.CodeSelection)
+	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{SelectionID: picked.SelectionID},
+	})).Outcome(), connector.RecordRefused, folder.CodeSelection)
 	// Approving it again names the same folder.
 	state, shown := s.state(ctx)
 	if saved := state.Folder(first.WorkspaceID); !shown || saved == nil || saved.Access != authority.ReadAccess {
@@ -45,13 +51,19 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	}
 	again := chosen()
 	again.Label = "Another label"
-	second := must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)}))
+	second := must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{Picked: measured(again)},
+	}))
 	if second.WorkspaceID != first.WorkspaceID {
 		t.Fatal(second.WorkspaceID, first.WorkspaceID)
 	}
 	// A second pick of an abandoned addition does not take that one up.
 	s.addedID = first.WorkspaceID
-	must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)}))
+	must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{Picked: measured(again)},
+	}))
 	if s.NewlyAdded(capabilityport.NewlyAddedParams{
 		WorkspaceID: first.WorkspaceID,
 		Generation:  s.addedGeneration,
@@ -63,7 +75,10 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 		Inode:  "41",
 	}
 	writes := w.called("add")
-	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)})).Outcome(), connector.RecordRefused, folder.CodeRootChanged)
+	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{Picked: measured(again)},
+	})).Outcome(), connector.RecordRefused, folder.CodeRootChanged)
 	if w.called("add") != writes {
 		t.Fatal("a replaced folder reached the writer")
 	}
@@ -87,7 +102,10 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	picked := chosen()
 	w.disk[added] = picked.Identity
 	approve := func(facts folder.Facts, asked authority.Addition) capabilityport.AuthorityAdded {
-		return must[capabilityport.AuthorityAdded](t)(s.Add(ctx, facts, asked))
+		return must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+			Facts:    facts,
+			Addition: asked,
+		}))
 	}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: picked}))
 	held := authority.Addition{

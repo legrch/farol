@@ -95,18 +95,20 @@ func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 			return
 		}
 		asked := s.deps.Now()
-		verdict, sampled := s.deps.Samples.Sample(ctx, original.RuntimeGeneration)
+		sample := s.deps.Samples.Sample(ctx, original.RuntimeGeneration)
 		if !current() {
 			return
 		}
-		if sampled {
+		var verdict connector.Verdict
+		if sample != nil {
+			verdict = *sample
 			s.sampled(ctx, connectorSample{
 				runtime: original.RuntimeGeneration,
 				state:   health(verdict),
 				took:    s.deps.Now().Sub(asked),
 			})
 		}
-		switch connector.Judge(verdict, sampled, number) {
+		switch connector.Judge(verdict, sample != nil, number) {
 		case connector.MoveLeave:
 			return
 		case connector.MoveRecord:
@@ -162,13 +164,13 @@ func (s *Capability) uncertain(ctx context.Context, original transport, epoch co
 	if !s.free(ctx) || !s.stands(ctx, original, original.Revision, false) {
 		return
 	}
-	end, held := s.deps.Reservation.HoldStart(ctx)
-	if !held {
+	end := s.deps.Reservation.HoldStart(ctx)
+	if end == nil {
 		return
 	}
 	defer end()
-	release, claimed := s.deps.Slot.Claim()
-	if !claimed {
+	release := s.deps.Slot.Claim()
+	if release == nil {
 		return
 	}
 	defer release()

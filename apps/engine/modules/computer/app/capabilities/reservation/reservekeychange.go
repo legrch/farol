@@ -11,17 +11,21 @@ import (
 // ReserveKeyChange takes the reservation and the connector's slot for a change of the
 // connector key. An unfinished original stop refuses it, and so does a desktop
 // that quits.
-func (s *Capability) ReserveKeyChange(ctx context.Context) (func(), connector.Recorded) {
+func (s *Capability) ReserveKeyChange(ctx context.Context) *capabilityport.ReserveKeyChangeResult {
 	if s == nil {
-		return nil, connector.Recorded{
-			Status: connector.RecordRefused,
-			Code:   codeTransition,
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   codeTransition,
+			},
 		}
 	}
 	ctx = context.WithoutCancel(ctx)
 	release, _ := s.try(capabilityport.HolderChange, admission.Configure)
 	if release == nil {
-		return nil, s.refused(ctx, codeTransition)
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: s.refused(ctx, codeTransition),
+		}
 	}
 	// Until the reservation is granted, every way out gives it back, a panic of
 	// a port included.
@@ -32,11 +36,15 @@ func (s *Capability) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 		}
 	}()
 	if s.deps.Desktop.Facts().Closed {
-		return nil, s.refused(ctx, codeTransition)
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: s.refused(ctx, codeTransition),
+		}
 	}
-	free, claimed := s.deps.Slot.Claim()
-	if !claimed {
-		return nil, s.refused(ctx, codeRunning)
+	free := s.deps.Slot.Claim()
+	if free == nil {
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: s.refused(ctx, codeRunning),
+		}
 	}
 	defer func() {
 		if !granted {
@@ -47,9 +55,13 @@ func (s *Capability) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 	case ledger.Pending():
 		// The reservation is held here, so no change is under way that would
 		// finish it. Also where the journal cannot be read, by what it last knew.
-		return nil, s.refused(ctx, codeStopUnfinished)
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: s.refused(ctx, codeStopUnfinished),
+		}
 	case err != nil:
-		return nil, s.refused(ctx, codeTransition)
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: s.refused(ctx, codeTransition),
+		}
 	}
 	both := func() {
 		defer release()
@@ -57,5 +69,8 @@ func (s *Capability) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 	}
 	reserved := s.answer(ctx, connector.RecordDone, "")
 	granted = true
-	return both, reserved
+	return &capabilityport.ReserveKeyChangeResult{
+		Release:  both,
+		Recorded: reserved,
+	}
 }

@@ -7,6 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
+type UseResult struct {
+	Tunnel clientport.Tunnel
+	Code   string
+}
+
 // TunnelOwner is the owner of the one tunnel client as the desktop's use cases
 // ask it.
 type TunnelOwner interface {
@@ -14,7 +19,7 @@ type TunnelOwner interface {
 	// is and for any host before there is one. It builds nothing.
 	Fits(tunnel.Host) string
 	// Use answers the owner of this host, and builds it for the first one.
-	Use(tunnel.Host) (clientport.Tunnel, string)
+	Use(tunnel.Host) *UseResult
 	// Judged is who judges what the desktop asks, nil for nobody.
 	Judged() TunnelJudge
 	// Shut reports that the owner is being closed: no work is taken any more.

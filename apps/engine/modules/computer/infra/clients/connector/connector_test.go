@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -174,7 +175,10 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := lifetime.Prepare(ctx, p.digest, now); err != nil {
+	if err := lifetime.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: p.digest,
+		Seen:   now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return p

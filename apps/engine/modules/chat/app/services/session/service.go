@@ -3,8 +3,7 @@
 package session
 
 import (
-	"context"
-
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -14,10 +13,10 @@ type Deps struct {
 	Gate  owner.Gate
 	Claim clientport.SessionGuard
 	// Drain joins and freezes every owner of the lifetime in its order.
-	Drain func(context.Context) error
-	// Interrupted reports that an earlier session left a command whose outcome
+	Drain capabilityport.SessionDrain
+	// History reports that an earlier session left a command whose outcome
 	// is unknown.
-	Interrupted func() bool
+	History clientport.ProcessHistory
 }
 
 // Service is the one close of one session.

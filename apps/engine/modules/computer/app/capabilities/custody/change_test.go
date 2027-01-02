@@ -21,7 +21,7 @@ func TestAKeyChangeOutlivesItsCaller(t *testing.T) {
 // nothing.
 func TestAKeyChangeHoldsTheAuthority(t *testing.T) {
 	s, f := composed(t)
-	command := capabilityport.KeyRequest{TunnelID: "tunnel_fixture"}
+	command := capabilityport.ChangeParams{TunnelID: "tunnel_fixture"}
 	f.refusal = "AUTHORITY_CHANGE_IN_PROGRESS"
 	out := s.Change(context.Background(), command)
 	if out.Status != connector.RecordRefused || out.Code != f.refusal || len(f.calls) != 0 {

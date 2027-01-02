@@ -104,11 +104,14 @@ func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
 	h := newHarness(t)
 	slot := h.open("first")
 	h.calls.take()
-	_, err := h.service.Close(context.Background(), connector.CloseCommand{
-		OperationID: "close",
-		Binding:     h.binding,
-		Ordinary:    true,
-	}, nil)
+	_, err := h.service.Close(context.Background(), capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID: "close",
+			Binding:     h.binding,
+			Ordinary:    true,
+		},
+		Acknowledge: nil,
+	})
 	if !errors.Is(err, errUnavailable) || h.service.current != slot || slot.Closing() {
 		t.Fatal("close without acknowledgement", err)
 	}
@@ -279,25 +282,31 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
 	h := newHarness(t)
 	h.open("earlier")
-	if _, err := h.service.Close(context.Background(), connector.CloseCommand{
-		OperationID:        "close-earlier",
-		Binding:            h.binding,
-		OwnerID:            "owner",
-		ComputerID:         "computer",
-		OriginalStopParent: "parent-earlier",
-	}, func(string) (string, error) { return "digest-earlier", nil }); err != nil {
+	if _, err := h.service.Close(context.Background(), capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID:        "close-earlier",
+			Binding:            h.binding,
+			OwnerID:            "owner",
+			ComputerID:         "computer",
+			OriginalStopParent: "parent-earlier",
+		},
+		Acknowledge: func(string) (string, error) { return "digest-earlier", nil },
+	}); err != nil {
 		t.Fatal(err)
 	}
 	h.open("first")
 	failed := func(string) (string, error) { return "", errors.New("encode") }
-	_, err := h.service.Close(context.Background(), connector.CloseCommand{
-		OperationID:        "close",
-		Binding:            h.binding,
-		Ordinary:           true,
-		OwnerID:            "owner",
-		ComputerID:         "computer",
-		OriginalStopParent: "parent",
-	}, failed)
+	_, err := h.service.Close(context.Background(), capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID:        "close",
+			Binding:            h.binding,
+			Ordinary:           true,
+			OwnerID:            "owner",
+			ComputerID:         "computer",
+			OriginalStopParent: "parent",
+		},
+		Acknowledge: failed,
+	})
 	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
@@ -335,11 +344,14 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	h.calls.take()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, err := h.service.Close(ctx, connector.CloseCommand{
-		OperationID: "close",
-		Binding:     h.binding,
-		Ordinary:    true,
-	}, func(string) (string, error) { return "", nil })
+	_, err := h.service.Close(ctx, capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID: "close",
+			Binding:     h.binding,
+			Ordinary:    true,
+		},
+		Acknowledge: func(string) (string, error) { return "", nil },
+	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}
@@ -660,7 +672,10 @@ func TestWithdrawalOutlivesCallerWaitingForPublication(t *testing.T) {
 						done <- h.service.Shutdown(ctx)
 						return
 					}
-					_, err := h.service.Close(ctx, cmd, func(string) (string, error) { return "digest", nil })
+					_, err := h.service.Close(ctx, capabilityport.StartSessionsCloseParams{
+						Command:     cmd,
+						Acknowledge: func(string) (string, error) { return "digest", nil },
+					})
 					done <- err
 				}()
 				<-ctx.Done()

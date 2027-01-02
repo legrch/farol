@@ -117,15 +117,18 @@ func (c *Capability) guarded(ctx context.Context, inspect func() error) error {
 	calls := 0
 	var callbackErr error
 	valid := false
-	err := c.guard.WithConnectorCurrent(ctx, c.launch.Host, func(current bool) error {
-		calls++
-		if calls != 1 || !current {
-			callbackErr = failure()
+	err := c.guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+		Host: c.launch.Host,
+		Inspect: func(current bool) error {
+			calls++
+			if calls != 1 || !current {
+				callbackErr = failure()
+				return callbackErr
+			}
+			valid = true
+			callbackErr = inspect()
 			return callbackErr
-		}
-		valid = true
-		callbackErr = inspect()
-		return callbackErr
+		},
 	})
 	if calls != 1 || !valid || err != nil && (callbackErr == nil || !errors.Is(err, callbackErr)) {
 		c.phase = unavailable

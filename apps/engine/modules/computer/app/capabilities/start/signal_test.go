@@ -36,7 +36,7 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	ctx := context.Background()
 	// The task under way is another's, so no signal looks further.
 	targetSlot := slotcap.New(&sync.Mutex{})
-	if _, free := targetSlot.Claim(); !free {
+	if free := targetSlot.Claim(); free == nil {
 		t.Fatal("a new slot is held")
 	}
 	last := connector.Session{

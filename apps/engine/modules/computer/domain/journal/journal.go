@@ -36,51 +36,51 @@ var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 // ShellVerified/current native readiness. RequestDigest includes the original
 // selected operation and fields. Both are computed by trusted composition.
 type Request struct {
-	OperationID        string `json:"operationId"`
-	RequestDigest      string `json:"requestDigest"`
-	ConsentDigest      string `json:"consentDigest"`
-	ProfileID          string `json:"profileId"`
-	OwnerID            string `json:"ownerId"`
-	ComputerID         string `json:"computerId"`
-	WorkspaceID        string `json:"workspaceId"`
-	Root               string `json:"root"`
-	ExpectedRevision   string `json:"expectedRevision"`
-	ExpectedGeneration string `json:"expectedGeneration"`
-	BootUUID           string `json:"bootUuid"`
-	HostLifetimeID     string `json:"hostLifetimeId"`
-	RecoveryParent     string `json:"recoveryParent,omitempty"`
+	OperationID        string
+	RequestDigest      string
+	ConsentDigest      string
+	ProfileID          string
+	OwnerID            string
+	ComputerID         string
+	WorkspaceID        string
+	Root               string
+	ExpectedRevision   string
+	ExpectedGeneration string
+	BootUUID           string
+	HostLifetimeID     string
+	RecoveryParent     string
 }
 
 // Receipt retains one effect's exact original-operation acknowledgement. A
 // receipt is never synthesized from current Settings or Store bytes.
 type Receipt struct {
-	EffectID string `json:"effectId"`
-	Digest   string `json:"digest"`
+	EffectID string
+	Digest   string
 }
 
 // Certificate is a completed logical transition, not an acknowledgement that
 // its publication, fsync/readback or caller RPC delivery was observed.
 type Certificate struct {
-	Kind          Phase   `json:"kind"`
-	RequestDigest string  `json:"requestDigest"`
-	ConsentDigest string  `json:"consentDigest"`
-	Settings      Receipt `json:"settings"`
-	Publication   Receipt `json:"publication"`
-	Cleanup       Receipt `json:"cleanup"`
+	Kind          Phase
+	RequestDigest string
+	ConsentDigest string
+	Settings      Receipt
+	Publication   Receipt
+	Cleanup       Receipt
 }
 
 // AdmissionLink was part of the ONE durable C4 child-admission publication.
 // It is not a consumed flag on the separately owned prerequisite file.
 // Schema-1 entries have no link and can never inherit an original Stop ACK.
 type AdmissionLink struct {
-	ParentOperationID  string `json:"parentOperationId"`
-	CertificateDigest  string `json:"certificateDigest"`
-	Mode               string `json:"mode"`
-	ChildIntentDigest  string `json:"childIntentDigest"`
-	FullRequestDigest  string `json:"fullRequestDigest"`
-	SettingsRevision   string `json:"settingsRevision"`
-	SettingsGeneration string `json:"settingsGeneration"`
-	SettingsDigest     string `json:"settingsDigest"`
+	ParentOperationID  string
+	CertificateDigest  string
+	Mode               string
+	ChildIntentDigest  string
+	FullRequestDigest  string
+	SettingsRevision   string
+	SettingsGeneration string
+	SettingsDigest     string
 }
 
 func validAdmissionLink(r Request, link AdmissionLink) bool {
@@ -95,24 +95,24 @@ func validAdmissionLink(r Request, link AdmissionLink) bool {
 }
 
 type Entry struct {
-	Request        Request        `json:"request"`
-	Parent         *AdmissionLink `json:"parent,omitempty"`
-	Phase          Phase          `json:"phase"`
-	Native         Receipt        `json:"native,omitempty"`
-	Withdraw       Receipt        `json:"withdrawIntent,omitempty"`
-	WithdrawAck    Receipt        `json:"withdrawAck,omitempty"`
-	Settings       Receipt        `json:"settingsIntent,omitempty"`
-	SettingsAck    Receipt        `json:"settingsAck,omitempty"`
-	Publication    Receipt        `json:"publishIntent,omitempty"`
-	PublicationAck Receipt        `json:"publishAck,omitempty"`
-	Cleanup        Receipt        `json:"closeIntent,omitempty"`
-	CleanupAck     Receipt        `json:"closeAck,omitempty"`
-	Certificate    *Certificate   `json:"certificate,omitempty"`
-	DischargedBy   string         `json:"dischargedBy,omitempty"`
+	Request        Request
+	Parent         *AdmissionLink
+	Phase          Phase
+	Native         Receipt
+	Withdraw       Receipt
+	WithdrawAck    Receipt
+	Settings       Receipt
+	SettingsAck    Receipt
+	Publication    Receipt
+	PublicationAck Receipt
+	Cleanup        Receipt
+	CleanupAck     Receipt
+	Certificate    *Certificate
+	DischargedBy   string
 }
 
 type Journal struct {
-	Entries []Entry `json:"entries"`
+	Entries []Entry
 }
 
 func validRequest(v Request) bool {

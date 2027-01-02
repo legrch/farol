@@ -257,21 +257,24 @@ func (r running) WithSnapshot(ctx context.Context, params repoport.WithSnapshotP
 			if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, b.seal) || !authority.SameApprovalPolicy(*v.Approval, b.approval) {
 				return denied
 			}
-			return b.guard.WithConnectorCurrent(ctx, b.host, func(current bool) error {
-				now := b.clock.Now()
-				if !current || ctx.Err() != nil {
-					return denied
-				}
-				if !now.Before(r.deadline) || !now.Before(v.Approval.ExpiresAt) {
-					return authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-				}
-				// The admitted lease, not the outer publication, fixes execution time.
-				participant := b.seal.Clone()
-				participant.Grant.ExpiresAt = r.deadline
-				return inspect(authority.Snapshot{
-					Participant: &participant,
-					Approval:    v.Approval,
-				})
+			return b.guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+				Host: b.host,
+				Inspect: func(current bool) error {
+					now := b.clock.Now()
+					if !current || ctx.Err() != nil {
+						return denied
+					}
+					if !now.Before(r.deadline) || !now.Before(v.Approval.ExpiresAt) {
+						return authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+					}
+					// The admitted lease, not the outer publication, fixes execution time.
+					participant := b.seal.Clone()
+					participant.Grant.ExpiresAt = r.deadline
+					return inspect(authority.Snapshot{
+						Participant: &participant,
+						Approval:    v.Approval,
+					})
+				},
 			})
 		},
 	})

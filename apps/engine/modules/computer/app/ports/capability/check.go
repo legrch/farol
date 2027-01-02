@@ -38,12 +38,12 @@ type CloseDigester interface {
 // CheckSlot is the connector's slot as a call claims it for as long as it lasts.
 // It is refused, without waiting, while a start, a drain or a change holds the
 // slot, and refuses each of them until released. Checks do not refuse each
-// other.
+// other. Check and Hold return nil when refused.
 type CheckSlot interface {
 	// Check claims it for one call.
-	Check() (release func(), ok bool)
+	Check() func()
 	// Hold claims it for a check that lasts between its calls. A Stop under way
 	// refuses it. ended is called where the owner's Stop or removal ended the
 	// hold; it may not wait for a call that claims the slot.
-	Hold(ended func()) (release func(), ok bool)
+	Hold(ended func()) func()
 }

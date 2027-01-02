@@ -190,6 +190,19 @@ type triedGate struct {
 	sync.Mutex
 }
 
+type turnIDs struct {
+	minted int
+	fixed  string
+}
+
+func (m *turnIDs) NewID() (string, error) {
+	if m.fixed != "" {
+		return m.fixed, nil
+	}
+	m.minted++
+	return fmt.Sprintf("id-%d", m.minted), nil
+}
+
 // registry is one capability over scripted conversations. Its IDs count up.
 type registry struct {
 	*Capability
@@ -206,7 +219,7 @@ func newRegistry(t *testing.T) *registry {
 		consent: &scriptedConsent{},
 		gate:    &triedGate{},
 	}
-	minted := 0
+
 	var err error
 	r.Capability, err = New(Deps{
 		Conversations:     r.chats,
@@ -219,7 +232,7 @@ func newRegistry(t *testing.T) *registry {
 		Clock:             &accountClock{now: 1},
 		Gate:              r.gate,
 		Pages:             &triedGate{},
-		NewID:             func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
+		IDs:               &turnIDs{},
 	})
 	if err != nil {
 		t.Fatal(err)

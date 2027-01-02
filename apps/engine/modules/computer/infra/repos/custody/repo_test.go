@@ -151,8 +151,11 @@ func (o *owner) Record(_ context.Context, change request.Change) connector.Recor
 }
 
 func (o *owner) Current(context.Context) *document.Object { return o.document }
-func (*owner) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
-	return func() {}, connector.Recorded{Status: connector.RecordDone}
+func (*owner) ReserveKeyChange(context.Context) *capabilityport.ReserveKeyChangeResult {
+	return &capabilityport.ReserveKeyChangeResult{
+		Release:  func() {},
+		Recorded: connector.Recorded{Status: connector.RecordDone},
+	}
 }
 func (*owner) State() connector.Process { return connector.Process{} }
 
@@ -356,7 +359,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				Left:      func(context.Context) error { return nil },
 			})
 			typed := connector.NewSecret(c.typed)
-			out := s.Change(context.Background(), capabilityport.KeyRequest{
+			out := s.Change(context.Background(), capabilityport.ChangeParams{
 				TunnelID: tunnelAfter,
 				Key:      &typed,
 			})
@@ -403,7 +406,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				Generation: held.Count("connectors.secureMcp.generation"),
 				Revision:   held.Count("revision"),
 			}
-			out = s.Change(context.Background(), capabilityport.KeyRequest{
+			out = s.Change(context.Background(), capabilityport.ChangeParams{
 				TunnelID: tunnelAfter,
 				Key:      &typed,
 				Named:    true,

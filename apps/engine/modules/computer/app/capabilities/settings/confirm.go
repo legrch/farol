@@ -29,8 +29,8 @@ func (s *Capability) Prepare(ctx context.Context, connectorGeneration string) fu
 		return nil
 	}
 	return func() {
-		release, ok := s.deps.HoldConfirmation(ctx)
-		if !ok {
+		release := s.deps.HoldConfirmation(ctx)
+		if release == nil {
 			return
 		}
 		defer release()

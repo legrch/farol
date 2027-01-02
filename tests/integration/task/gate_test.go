@@ -7,6 +7,7 @@ import (
 	"time"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -60,7 +61,12 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
 		func() error { _, _ = root.route.Selected(); return nil },
-		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
+		func() error {
+			return guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+				Host:    host,
+				Inspect: func(bool) error { return nil },
+			})
+		},
 		func() error { return root.claim("gate-claim") },
 	}
 	root.effects.Lock()

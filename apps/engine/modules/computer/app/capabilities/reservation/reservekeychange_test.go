@@ -18,7 +18,7 @@ type free struct {
 	capabilityport.Admissions
 }
 
-func (free) Claim() (func(), bool) { return func() {}, true }
+func (free) Claim() func() { return func() {} }
 
 func (free) State() connector.Process { return connector.Process{} }
 
@@ -34,23 +34,23 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		Stops:   free{},
 		Desktop: free{},
 	})
-	release, answer := asked.ReserveKeyChange(ctx)
-	if release == nil || answer.Status != connector.RecordDone {
-		t.Fatal(answer.Status, answer.Code)
+	answer := asked.ReserveKeyChange(ctx)
+	if answer.Release == nil || answer.Recorded.Status != connector.RecordDone {
+		t.Fatal(answer.Recorded.Status, answer.Recorded.Code)
 	}
-	if second, refused := asked.ReserveKeyChange(ctx); second != nil ||
-		refused.Status != connector.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
-		t.Fatal("two key changes", refused.Status, refused.Code)
+	if refused := asked.ReserveKeyChange(ctx); refused.Release != nil ||
+		refused.Recorded.Status != connector.RecordRefused || refused.Recorded.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("two key changes", refused.Recorded.Status, refused.Recorded.Code)
 	}
-	if _, held := asked.HoldChange(ctx); held {
+	if held := asked.HoldChange(ctx); held != nil {
 		t.Fatal("a change beside the key change")
 	}
-	release()
-	free, held := asked.HoldChange(ctx)
-	if !held {
+	answer.Release()
+	free := asked.HoldChange(ctx)
+	if free == nil {
 		t.Fatal("the released reservation was refused")
 	}
-	if beside, _ := asked.ReserveKeyChange(ctx); beside != nil {
+	if beside := asked.ReserveKeyChange(ctx).Release; beside != nil {
 		t.Fatal("a key change beside a change")
 	}
 	if beside, refused := asked.HoldPublication(ctx); beside != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
@@ -61,21 +61,21 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	if published == nil || refused != "" {
 		t.Fatal("the released reservation was refused", refused)
 	}
-	if _, held := asked.HoldChange(ctx); held {
+	if held := asked.HoldChange(ctx); held != nil {
 		t.Fatal("a change beside a publication")
 	}
 	published()
-	if again, _ := asked.ReserveKeyChange(ctx); again == nil {
+	if again := asked.ReserveKeyChange(ctx).Release; again == nil {
 		t.Fatal("the released reservation was refused")
 	}
 	// Without its owner nothing is reserved.
-	if none, refused := (*Capability)(nil).ReserveKeyChange(ctx); none != nil || refused.Status != connector.RecordRefused {
+	if refused := (*Capability)(nil).ReserveKeyChange(ctx); refused.Release != nil || refused.Recorded.Status != connector.RecordRefused {
 		t.Fatal(refused)
 	}
-	if _, held := (*Capability)(nil).HoldChange(ctx); held {
+	if held := (*Capability)(nil).HoldChange(ctx); held != nil {
 		t.Fatal("held without an owner")
 	}
-	if none, held := (*Capability)(nil).HoldStart(ctx); held || none != nil || !(*Capability)(nil).Held(ctx) {
+	if none := (*Capability)(nil).HoldStart(ctx); none != nil || !(*Capability)(nil).Held(ctx) {
 		t.Fatal("a start was let in without an owner")
 	}
 	if (*Capability)(nil).Stands(ctx) {

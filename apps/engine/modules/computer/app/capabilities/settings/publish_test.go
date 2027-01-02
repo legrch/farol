@@ -440,13 +440,13 @@ type holds struct {
 	asking int
 }
 
-func (h *holds) Hold(context.Context) (func(), bool) {
+func (h *holds) Hold(context.Context) func() {
 	h.asking++
 	if h.taken {
-		return nil, false
+		return nil
 	}
 	h.held++
-	return func() { h.held-- }, true
+	return func() { h.held-- }
 }
 
 func restore(t *testing.T, s *Capability, h *holds) Outcome {

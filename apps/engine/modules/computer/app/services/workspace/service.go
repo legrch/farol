@@ -94,7 +94,10 @@ func (s *Service) take(ctx context.Context, expected authority.Binding, kind aut
 	if err != nil {
 		return leased{}, err
 	}
-	access, err := route.Select(ctx, expected, kind)
+	access, err := route.Select(ctx, capabilityport.ReadRouteSelectParams{
+		Expected: expected,
+		Kind:     kind,
+	})
 	return s.bind(route, access, err)
 }
 

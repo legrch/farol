@@ -20,12 +20,27 @@ import (
 // them. Every one is in process: no step of a stop asks the desktop anything
 // but what Admissions already holds.
 
+// AuthorityRecordsStopParams is what the stopped document is written over.
+type AuthorityRecordsStopParams struct {
+	Selection settings.Selection
+	At        time.Time
+	// Admit records the intent before any save.
+	Admit func(context.Context, journal.StopSettingsPlan) error
+	// Current says the stop may still write. It is asked inside the turn.
+	Current func() bool
+}
+
+type AuthorityRecordsStopResult struct {
+	Recorded connector.Recorded
+	Receipt  journal.StopSettingsReceipt
+}
+
 // AuthorityRecords is the settings document's owner as a change uses it.
 type AuthorityRecords interface {
 	SettingsRecord
 	// Stop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
-	Stop(context.Context, StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt)
+	Stop(context.Context, AuthorityRecordsStopParams) *AuthorityRecordsStopResult
 	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
 	Miss(context.Context)
@@ -63,14 +78,29 @@ type CodexChecked struct {
 	Unchanged func(context.Context) bool
 }
 
+type AddParams struct {
+	Facts    folder.Facts
+	Addition authority.Addition
+}
+
+type FolderVerifyParams struct {
+	Facts        folder.Facts
+	Verification authority.Verification
+}
+
+type IdentifyResult struct {
+	Identity authority.RootIdentity
+	Unread   bool
+}
+
 // AuthorityFolders is the folders' owner as an admitted command has a folder
 // approved or verified.
 type AuthorityFolders interface {
-	Add(context.Context, folder.Facts, authority.Addition) (AuthorityAdded, error)
-	Verify(context.Context, folder.Facts, authority.Verification) (connector.AuthorityVerified, error)
+	Add(context.Context, AddParams) (AuthorityAdded, error)
+	Verify(context.Context, FolderVerifyParams) (connector.AuthorityVerified, error)
 	// Identify says which directory stands at an approved path, as
 	// ResumeFolders.Identify does.
-	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
+	Identify(ctx context.Context, root string) (*IdentifyResult, error)
 }
 
 // AuthorityAdded names the approved folder.
@@ -80,25 +110,26 @@ type AuthorityAdded struct {
 	Revision    uint64
 }
 
-// StoppedPublication is what the stopped document is written over.
-type StoppedPublication struct {
-	Selection settings.Selection
-	At        time.Time
-	// Admit records the intent before any save.
-	Admit func(context.Context, journal.StopSettingsPlan) error
-	// Current says the stop may still write. It is asked inside the turn.
-	Current func() bool
+type AdvanceParams struct {
+	ParentID string
+	Phase    journal.StopPhase
+	Closure  *journal.StopClosure
+	Plan     *journal.StopSettingsPlan
+	Saved    *journal.StopSettingsReceipt
+	Cleanup  *journal.StopCleanupReceipt
+}
+
+type OriginalStopBeginResult struct {
+	Entry journal.StopEntry
+	First bool
 }
 
 // OriginalStops is the owner of the durable record of original stops.
 type OriginalStops interface {
 	Status(context.Context) (journal.StopLedger, error)
-	Begin(context.Context, journal.StopRequest) (journal.StopEntry, bool, error)
-	Advance(
-		ctx context.Context, parentID string, phase journal.StopPhase,
-		closure *journal.StopClosure, plan *journal.StopSettingsPlan,
-		saved *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
-	) (journal.StopEntry, error)
+	// Begin grants permission to stop only for the first durable intent.
+	Begin(context.Context, journal.StopRequest) (*OriginalStopBeginResult, error)
+	Advance(context.Context, AdvanceParams) (journal.StopEntry, error)
 }
 
 // ConfirmedStop names a stop the lifecycle confirmed in this lifetime.
@@ -115,9 +146,9 @@ type ConfirmedStop struct {
 type ExecutionLifecycle interface {
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
-	// ConfirmedStop is the confirmation of the Stop of that revision; false
+	// ConfirmedStop is the confirmation of the Stop of that revision; nil
 	// where there is none, or it is not the newest any more.
-	ConfirmedStop(ctx context.Context, seen connector.StartRevision) (ConfirmedStop, bool)
+	ConfirmedStop(ctx context.Context, seen connector.StartRevision) *ConfirmedStop
 }
 
 // Closure is the original acknowledgement of one close of the connector.
@@ -167,8 +198,8 @@ type AuthorityStarts interface {
 // AuthoritySession is the open connector session as a change of the authority
 // asks about it.
 type AuthoritySession interface {
-	// Binding is the running connector's; false where none runs.
-	Binding() (identity.Binding, bool)
+	// Binding is the running connector's; nil where none runs.
+	Binding() *identity.Binding
 }
 
 // AuthoritySlot is the connector's one slot as a change of the authority uses
@@ -177,9 +208,9 @@ type AuthoritySlot interface {
 	CheckSlot
 	// Busy reports a task that holds the slot.
 	Busy() bool
-	// Claim takes the slot, so that no start, check or verification runs; false
+	// Claim takes the slot, so that no start, check or verification runs; nil
 	// where another task holds it.
-	Claim() (release func(), ok bool)
+	Claim() func()
 	// EndChecks ends the hold of every check that lasts between its calls.
 	EndChecks()
 }
@@ -201,30 +232,45 @@ type Held struct {
 	Running admission.Command
 }
 
+type TakeParams struct {
+	Holder  Holder
+	Command admission.Command
+}
+
+type TakeResult struct {
+	Release func()
+	Held    Held
+}
+
 // AuthorityReservation is the one reservation as the change of the authority
 // takes it.
 type AuthorityReservation interface {
-	// Take takes it without waiting. A nil release is a refusal, and held says
+	// Take takes it without waiting. A nil Release is a refusal, and Held says
 	// who has it.
-	Take(Holder, admission.Command) (release func(), held Held)
+	Take(TakeParams) *TakeResult
 	// Changing reports that somebody holds it now.
 	Changing() bool
+}
+
+type ReserveKeyChangeResult struct {
+	Release  func()
+	Recorded connector.Recorded
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key
 // change asks it. A key change crosses the settings and the private file: it
 // excludes a connector start and every authority change, and stops nothing.
 type KeyReservation interface {
-	// ReserveKeyChange answers without waiting. A nil release is a refusal and
-	// Recorded says which; otherwise release ends the reservation.
-	ReserveKeyChange(context.Context) (release func(), refused connector.Recorded)
+	// ReserveKeyChange answers without waiting. A nil Release is a refusal and
+	// Recorded says which; otherwise Release ends the reservation.
+	ReserveKeyChange(context.Context) *ReserveKeyChangeResult
 }
 
 // ChangeReservation is the owner of a change of the authority as a change asks
 // it that its own owner makes: nothing is stopped for it.
 type ChangeReservation interface {
-	// HoldChange answers without waiting; false where another holds it.
-	HoldChange(context.Context) (release func(), held bool)
+	// HoldChange answers without waiting; nil where another holds it.
+	HoldChange(context.Context) func()
 }
 
 // Admissions is what the desktop's own admissions say, as this process holds

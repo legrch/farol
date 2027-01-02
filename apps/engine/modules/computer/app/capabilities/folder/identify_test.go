@@ -7,11 +7,11 @@ import (
 
 // unreadOf measures the root that may hang and reports that nothing was found out.
 func unreadOf(ctx context.Context, t *testing.T, s *Capability) bool {
-	_, unread, err := s.Identify(ctx, hungRoot)
+	result, err := s.Identify(ctx, hungRoot)
 	if err != nil {
 		t.Error(err)
 	}
-	return unread
+	return result != nil && result.Unread
 }
 
 // The resume's measurement ends with its caller and leaves the root as one that

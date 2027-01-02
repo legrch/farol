@@ -41,3 +41,12 @@ type HandoffHistory interface {
 	Anchor() repoport.HistoryAnchor
 	WithCurrent(ctx context.Context, admitted func() error, read func(repoport.HandoffHistoryStore) error) error
 }
+
+type RetirementDrain interface {
+	Retire(context.Context) (repoport.CleanRetirement, error)
+	Handoff() error
+}
+
+type SessionDrain interface {
+	Session(context.Context) error
+}

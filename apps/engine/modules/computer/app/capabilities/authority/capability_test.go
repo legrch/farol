@@ -123,7 +123,7 @@ func (w *world) Miss(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
-func (w *world) Stop(ctx context.Context, stopped capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (w *world) Stop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	lost := connector.Recorded{
 		Status: connector.RecordUnknown,
 		Code:   codeWrite,
@@ -133,24 +133,35 @@ func (w *world) Stop(ctx context.Context, stopped capabilityport.StoppedPublicat
 		Code:   codeWrite,
 	}
 	if !stopped.Current() || !stopped.Current() {
-		return refused, journal.StopSettingsReceipt{}
+		return &capabilityport.AuthorityRecordsStopResult{
+			Recorded: refused,
+		}
 	}
 	next := w.saved.With("revision", w.saved.Count("revision")+1)
 	plan := stopped.Selection.Plan(w.saved, next)
 	if stopped.Admit(ctx, plan) != nil {
-		return lost, journal.StopSettingsReceipt{}
+		return &capabilityport.AuthorityRecordsStopResult{
+			Recorded: lost,
+		}
 	}
 	if !stopped.Current() || !stopped.Current() || w.reached("write") != nil {
-		return refused, journal.StopSettingsReceipt{}
+		return &capabilityport.AuthorityRecordsStopResult{
+			Recorded: refused,
+		}
 	}
 	w.saved = next
 	if !stopped.Current() {
-		return lost, journal.StopSettingsReceipt{}
+		return &capabilityport.AuthorityRecordsStopResult{
+			Recorded: lost,
+		}
 	}
-	return connector.Recorded{
-		Status:   connector.RecordDone,
-		Document: next,
-	}, settings.Receipt(plan)
+	return &capabilityport.AuthorityRecordsStopResult{
+		Recorded: connector.Recorded{
+			Status:   connector.RecordDone,
+			Document: next,
+		},
+		Receipt: settings.Receipt(plan),
+	}
 }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
@@ -161,19 +172,26 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	return ledger, w.reached("status")
 }
 
-func (w *world) Begin(_ context.Context, stopRequest journal.StopRequest) (journal.StopEntry, bool, error) {
+func (w *world) Begin(_ context.Context, stopRequest journal.StopRequest) (*capabilityport.OriginalStopBeginResult, error) {
 	w.stopped = stopRequest
 	stopRequest.RuntimeID, stopRequest.BackendGeneration, stopRequest.BuildID = "runtime", "backend", strings.Repeat("a", 64)
-	return journal.StopEntry{
-		Request: stopRequest,
-		Phase:   journal.StopEffectIntent,
-	}, true, w.reached("admit")
+	err := w.reached("admit")
+	if err != nil {
+		return nil, err
+	}
+	return &capabilityport.OriginalStopBeginResult{
+		Entry: journal.StopEntry{
+			Request: stopRequest,
+			Phase:   journal.StopEffectIntent,
+		},
+		First: true,
+	}, nil
 }
 
 func (w *world) Advance(
-	_ context.Context, _ string, phase journal.StopPhase, _ *journal.StopClosure, _ *journal.StopSettingsPlan,
-	_ *journal.StopSettingsReceipt, _ *journal.StopCleanupReceipt,
-) (journal.StopEntry, error) {
+	_ context.Context, params capabilityport.AdvanceParams) (journal.StopEntry, error) {
+	phase := params.Phase
+
 	return journal.StopEntry{Phase: phase}, w.reached(string(phase))
 }
 
@@ -188,12 +206,15 @@ func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
 
-func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
-	return capabilityport.ConfirmedStop{
+func (w *world) ConfirmedStop(context.Context, connector.StartRevision) *capabilityport.ConfirmedStop {
+	if !(!w.failures["confirmed"]) {
+		return nil
+	}
+	return &capabilityport.ConfirmedStop{
 		LifecycleID:         "lifecycle",
 		StopRevision:        "1",
 		PreparationRevision: "0",
-	}, !w.failures["confirmed"]
+	}
 }
 
 func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
@@ -215,9 +236,9 @@ func (w *world) State() connector.Process {
 	return state
 }
 
-func (w *world) Claim() (func(), bool) {
+func (w *world) Claim() func() {
 	if w.Busy() || w.failures["claim"] {
-		return nil, false
+		return nil
 	}
 	w.claimed = true
 	return func() {
@@ -226,16 +247,19 @@ func (w *world) Claim() (func(), bool) {
 			run()
 		}
 		w.claimed = false
-	}, true
+	}
 }
 
-func (w *world) Binding() (identity.Binding, bool) {
-	return identity.Binding{
+func (w *world) Binding() *identity.Binding {
+	if !(!w.failures["binding"]) {
+		return nil
+	}
+	return &identity.Binding{
 		BuildID:             strings.Repeat("a", 64),
 		BackendGeneration:   "backend",
 		RuntimeID:           "runtime",
 		ConnectorGeneration: cmp.Or(w.generation, "1"),
-	}, !w.failures["binding"]
+	}
 }
 
 // Halt is the one owner of the connector's stops, whose order its own package
@@ -324,7 +348,10 @@ func (w *wishes) Announce(ctx context.Context, change request.Change) func(bool)
 	return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
 }
 
-func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Addition) (capabilityport.AuthorityAdded, error) {
+func (w *wishes) Add(ctx context.Context, params capabilityport.AddParams) (capabilityport.AuthorityAdded, error) {
+	facts := params.Facts
+	asked := params.Addition
+
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
 	return capabilityport.AuthorityAdded{
@@ -334,7 +361,10 @@ func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Ad
 	}, w.fails
 }
 
-func (w *wishes) Verify(ctx context.Context, facts folder.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
+func (w *wishes) Verify(ctx context.Context, params capabilityport.FolderVerifyParams) (connector.AuthorityVerified, error) {
+	facts := params.Facts
+	asked := params.Verification
+
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
 	return connector.AuthorityVerified{
@@ -344,8 +374,11 @@ func (w *wishes) Verify(ctx context.Context, facts folder.Facts, asked authority
 	}, w.fails
 }
 
-func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
-	return authority.RootIdentity{}, false, w.fails
+func (w *wishes) Identify(context.Context, string) (*capabilityport.IdentifyResult, error) {
+	if w.fails != nil {
+		return nil, w.fails
+	}
+	return &capabilityport.IdentifyResult{}, nil
 }
 
 func open(t *testing.T) (*Capability, *world) {
@@ -427,8 +460,11 @@ func (o *owned) StopIdle(context.Context) (bool, error) {
 	return o.did, o.err
 }
 
-func (o *owned) Binding() (identity.Binding, bool) {
-	return identity.Binding{RuntimeID: "runtime"}, !o.unbound
+func (o *owned) Binding() *identity.Binding {
+	if !(!o.unbound) {
+		return nil
+	}
+	return &identity.Binding{RuntimeID: "runtime"}
 }
 
 func TestEveryAnswerShowsTheSettings(t *testing.T) {

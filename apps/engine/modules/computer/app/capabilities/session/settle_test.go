@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -174,11 +175,14 @@ func TestSettleAwaitsTheRenewalOfAnUnfinishedClose(t *testing.T) {
 	}
 	ctx, cancel := bounded()
 	defer cancel()
-	if _, err := h.service.Close(ctx, connector.CloseCommand{
-		OperationID: "close",
-		Binding:     h.binding,
-		Ordinary:    true,
-	}, func(string) (string, error) { return "", nil }); err == nil {
+	if _, err := h.service.Close(ctx, capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID: "close",
+			Binding:     h.binding,
+			Ordinary:    true,
+		},
+		Acknowledge: func(string) (string, error) { return "", nil },
+	}); err == nil {
 		t.Fatal("an unjoined renewal was told as closed")
 	}
 	again, stop := bounded()

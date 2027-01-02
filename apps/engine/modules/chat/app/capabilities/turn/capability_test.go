@@ -35,7 +35,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		"owners":        func(d *Deps) { d.Owners = nil },
 		"consent":       func(d *Deps) { d.Consent = nil },
 		"clock":         func(d *Deps) { d.Clock = nil },
-		"new id":        func(d *Deps) { d.NewID = nil },
+		"new id":        func(d *Deps) { d.IDs = nil },
 		"gate":          func(d *Deps) { d.Gate = nil },
 		"pages":         func(d *Deps) { d.Pages = nil },
 	} {

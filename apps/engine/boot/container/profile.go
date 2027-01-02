@@ -22,6 +22,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -52,7 +53,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		OwnerID:           owner,
 		ProfileID:         peer.ProfileId,
 		BackendGeneration: peer.BackendGeneration,
-		Bound:             func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+		Parent:            parentpeer.New(peer, owner, chat, envelope.ValidateValue, envelope.ValidID),
 		Journal: &admissioncap.Profile{
 			Journal: journal,
 			Retire:  journal.Close,
@@ -64,8 +65,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		Turns:   turns,
 		Gate:    &sync.Mutex{},
 		Closed:  &atomic.Bool{},
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: childrepo.Missing,
+		Flags:   profileclient.New(),
 	})
 	if err != nil {
 		return nil, errors.Join(err, journal.Close())

@@ -14,9 +14,12 @@ import (
 func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	ctx := context.Background()
 	free, holds, released := false, 0, 0
-	records, file := confirming(t, func(context.Context) (func(), bool) {
+	records, file := confirming(t, func(context.Context) func() {
 		holds++
-		return func() { released++ }, free
+		if !free {
+			return nil
+		}
+		return func() { released++ }
 	}, func() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) })
 	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
 	unchanged := func(label string) {
@@ -66,7 +69,7 @@ func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
 
 func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	ctx := context.Background()
-	records, file := confirming(t, func(context.Context) (func(), bool) { return func() {}, true }, time.Now)
+	records, file := confirming(t, func(context.Context) func() { return func() {} }, time.Now)
 	generation := file.saved.Count("connectors.secureMcp.generation")
 	choose := func(name string) {
 		t.Helper()
@@ -98,7 +101,7 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 }
 
 // confirming is an owner over a saved tunnel that may record a call of ChatGPT.
-func confirming(t *testing.T, hold func(context.Context) (func(), bool), now func() time.Time) (*settingscap.Capability, *memory) {
+func confirming(t *testing.T, hold func(context.Context) func(), now func() time.Time) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := settingscap.New(settingscap.Deps{

@@ -5,15 +5,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -47,15 +45,17 @@ func (h helper) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
 	}, nil
 }
 
-func (h helper) SampleHealth(context.Context, string) (*tunnel.Polling, string) {
+func (h helper) SampleHealth(context.Context, string) *capabilityport.SampleHealthResult {
 	h.note("health")
 	if h.judge != nil {
 		h.judge()
 	}
-	return &tunnel.Polling{RuntimeGeneration: "run"}, ""
+	return &capabilityport.SampleHealthResult{
+		Polling: &tunnel.Polling{RuntimeGeneration: "run"},
+	}
 }
 
-func (h helper) Polling(context.Context, identity.Binding, *uint64, *uint64, *uint64) (*clientport.ConnectorPolling, error) {
+func (h helper) Polling(context.Context, capabilityport.ConnectionPollingParams) (*clientport.ConnectorPolling, error) {
 	h.note("poll")
 	return &clientport.ConnectorPolling{
 		State:            "recent",

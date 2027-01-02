@@ -9,6 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
+type WithApprovalParams struct {
+	Publication identity.Publication
+	Inspect     func(*authority.Approval) error
+}
+
 // ConnectorSettings is the standing Settings consent a connector Open joins.
 // SettingsCurrent refuses unless the publication is the current Settings
 // publication; it reads no Store. RefreshApproval renews the current
@@ -19,7 +24,7 @@ import (
 type ConnectorSettings interface {
 	SettingsCurrent(context.Context, identity.Publication) error
 	RefreshApproval(context.Context) error
-	WithApproval(context.Context, identity.Publication, func(*authority.Approval) error) error
+	WithApproval(context.Context, WithApprovalParams) error
 }
 
 // PublicationGate serializes connector publication IO with the root's other
@@ -46,6 +51,33 @@ type ConnectorParticipant interface {
 	Reconnect(context.Context) (*authority.Binding, error)
 }
 
+type GuardResult[A any] struct {
+	Attachment A
+	Revocation ConnectorRevocation
+}
+
+type GuardParams struct {
+	Host        connector.Host
+	Publication identity.Publication
+	Fence       uint64
+}
+
+type OwnerParams[A any] struct {
+	Attachment A
+	Launch     ConnectorLaunch
+}
+
+type RouteParams[A, S any] struct {
+	Attachment A
+	Slot       S
+	Ceiling    connector.ExecutionCeiling
+}
+
+type ConnectorStartParams[A any] struct {
+	Attachment A
+	Binding    identity.Binding
+}
+
 // ConnectorParts builds the host parts of one slot that the Open never
 // inspects. A is the slot's attachment, built by Guard and handed back to
 // every later call. S is the slot itself, which the socket handlers are bound
@@ -59,10 +91,10 @@ type ConnectorParticipant interface {
 // failed start is still returned. AttachRenewal makes the slot's renewal the
 // root's current one, and Renew makes one bounded renewal attempt.
 type ConnectorParts[A, S any] interface {
-	Guard(host connector.Host, publication identity.Publication, fence uint64) (A, ConnectorRevocation)
-	Owner(A, ConnectorLaunch) (ConnectorParticipant, error)
-	Route(A, S, connector.ExecutionCeiling) error
-	Start(context.Context, A, identity.Binding) (clientport.ConnectorTransport, error)
+	Guard(GuardParams) *GuardResult[A]
+	Owner(OwnerParams[A]) (ConnectorParticipant, error)
+	Route(RouteParams[A, S]) error
+	Start(context.Context, ConnectorStartParams[A]) (clientport.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error
 }

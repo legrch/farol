@@ -11,16 +11,16 @@ func TestOneTaskHoldsTheSlot(t *testing.T) {
 	if slot.Busy() {
 		t.Fatal("a new slot is held")
 	}
-	release, ok := slot.Claim()
-	if !ok || !slot.Busy() {
+	release := slot.Claim()
+	if release == nil || !slot.Busy() {
 		t.Fatal("a free slot was not taken")
 	}
-	if second, ok := slot.Claim(); ok || second != nil {
+	if second := slot.Claim(); second != nil {
 		t.Fatal("two holders")
 	}
 	release()
-	next, ok := slot.Claim()
-	if !ok {
+	next := slot.Claim()
+	if next == nil {
 		t.Fatal("the released slot is not free")
 	}
 	release()
@@ -41,7 +41,7 @@ func TestOfManyClaimsOneWins(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			if _, ok := slot.Claim(); ok {
+			if release := slot.Claim(); release != nil {
 				won.Add(1)
 			}
 		}()

@@ -37,7 +37,9 @@ func (*opening) SettingsCurrent(context.Context, identity.Publication) error {
 	return nil
 }
 func (*opening) RefreshApproval(context.Context) error { return nil }
-func (*opening) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
+func (*opening) WithApproval(_ context.Context, params capabilityport.WithApprovalParams) error {
+	inspect := params.Inspect
+
 	return inspect(&authority.Approval{
 		OwnerID:    "owner",
 		ComputerID: "computer",
@@ -66,17 +68,24 @@ func (*opening) ValidOpened(connector.Opened) bool     { return true }
 func (*opening) EncodeLaunch(clientport.EncodeLaunchParams) ([]byte, error) {
 	return nil, nil
 }
-func (*opening) Guard(connector.Host, identity.Publication, uint64) (*Parts[methods], capabilityport.ConnectorRevocation) {
-	return &Parts[methods]{}, revocation{}
+func (*opening) Guard(capabilityport.GuardParams) *capabilityport.GuardResult[*Parts[methods]] {
+	return &capabilityport.GuardResult[*Parts[methods]]{
+		Attachment: &Parts[methods]{},
+		Revocation: revocation{},
+	}
 }
-func (o *opening) Owner(*Parts[methods], capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
+func (o *opening) Owner(capabilityport.OwnerParams[*Parts[methods]]) (capabilityport.ConnectorParticipant, error) {
 	return o, nil
 }
-func (o *opening) Route(_ *Parts[methods], slot *sessioncap.Slot[*Parts[methods]], _ connector.ExecutionCeiling) error {
+func (o *opening) Route(params capabilityport.RouteParams[*Parts[methods], *sessioncap.Slot[*Parts[methods]]]) error {
+	slot := params.Slot
+
 	o.slot = slot
 	return nil
 }
-func (o *opening) Start(_ context.Context, _ *Parts[methods], binding identity.Binding) (clientport.ConnectorTransport, error) {
+func (o *opening) Start(_ context.Context, params capabilityport.ConnectorStartParams[*Parts[methods]]) (clientport.ConnectorTransport, error) {
+	binding := params.Binding
+
 	return &endpoint{
 		of:      o,
 		binding: binding,

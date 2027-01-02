@@ -12,15 +12,15 @@ func TestSampledHealthIsTheCheckOfTheDesktop(t *testing.T) {
 	s := serve(t)
 	s.owned()
 	s.owner.ready, s.owner.polled = true, &tunnel.Polling{RuntimeGeneration: "run"}
-	if polling, refused := s.SampleHealth(t.Context(), "run"); polling != s.owner.polled || refused != "" {
-		t.Fatal(polling, refused)
+	if result := s.SampleHealth(t.Context(), "run"); result.Polling != s.owner.polled || result.Code != "" {
+		t.Fatal(result.Polling, result.Code)
 	}
 	s.judge.judged = capabilityport.TunnelJudgement{Refused: "CONNECTOR_DOCTOR_FAILED"}
-	if polling, refused := s.SampleHealth(t.Context(), "run"); polling != nil || refused != "CONNECTOR_DOCTOR_FAILED" {
-		t.Fatal(polling, refused)
+	if result := s.SampleHealth(t.Context(), "run"); result.Polling != nil || result.Code != "CONNECTOR_DOCTOR_FAILED" {
+		t.Fatal(result.Polling, result.Code)
 	}
 	s.judge.lost = errors.New("lost")
-	if _, refused := s.SampleHealth(t.Context(), "run"); refused != tunnel.CodeUnjudged {
-		t.Fatal(refused)
+	if result := s.SampleHealth(t.Context(), "run"); result.Code != tunnel.CodeUnjudged {
+		t.Fatal(result.Code)
 	}
 }

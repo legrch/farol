@@ -381,7 +381,7 @@ func (w *world) passes(check capabilityport.ResumeVerification) capabilityport.R
 	return capabilityport.ResumeAnswer{Status: connector.RecordDone}
 }
 
-func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
+func (w *world) Identify(context.Context, string) (*capabilityport.IdentifyResult, error) {
 	w.note("measure")
 	if w.measuring != nil {
 		w.measuring()
@@ -389,15 +389,20 @@ func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool,
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.unmeasured {
-		return authority.RootIdentity{}, true, nil
+		return &capabilityport.IdentifyResult{
+			Identity: authority.RootIdentity{},
+			Unread:   true,
+		}, nil
 	}
 	if w.missing {
-		return authority.RootIdentity{}, false, errors.New("GONE")
+		return nil, errors.New("GONE")
 	}
-	return authority.RootIdentity{
-		Device: "5",
-		Inode:  w.inode,
-	}, false, nil
+	return &capabilityport.IdentifyResult{
+		Identity: authority.RootIdentity{
+			Device: "5",
+			Inode:  w.inode,
+		},
+	}, nil
 }
 
 func (w *world) Facts() host.Facts {
@@ -409,18 +414,18 @@ func (w *world) Facts() host.Facts {
 func (w *world) Changed() { w.note("changed") }
 
 // Quiet answers over the same facts that Facts does.
-func (w *world) Quiet() (func(), bool) {
+func (w *world) Quiet() func() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.facts.Closed || w.facts.Task || w.configuring {
-		return nil, false
+		return nil
 	}
 	w.standing++
 	return func() {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.standing--
-	}, true
+	}
 }
 
 type hold struct {
@@ -436,7 +441,7 @@ func (h *hold) Claimed() bool { return h.Busy() }
 
 func (h *hold) EndChecks() {}
 
-func (h *hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }
+func (h *hold) HoldStart(context.Context) func() { return h.Claim() }
 
 func (h *hold) Busy() bool {
 	h.w.mu.Lock()
@@ -444,14 +449,14 @@ func (h *hold) Busy() bool {
 	return h.w.taken[h.name]
 }
 
-func (h *hold) Claim() (func(), bool) {
+func (h *hold) Claim() func() {
 	if h.w.taking != nil {
 		h.w.taking(h.name)
 	}
 	h.w.mu.Lock()
 	defer h.w.mu.Unlock()
 	if h.w.taken[h.name] || h.w.facts.Closed {
-		return nil, false
+		return nil
 	}
 	h.w.taken[h.name] = true
 	h.w.log = append(h.w.log, "hold:"+h.name)
@@ -460,7 +465,7 @@ func (h *hold) Claim() (func(), bool) {
 		defer h.w.mu.Unlock()
 		h.w.taken[h.name] = false
 		h.w.log = append(h.w.log, "release:"+h.name)
-	}, true
+	}
 }
 
 func (w *world) Ticker(time.Duration) (<-chan time.Time, func()) {
@@ -610,14 +615,13 @@ func unsettled(command *capabilityport.ConnectionLaunch) { command.Settled = fal
 
 func (w *world) view() connector.FolderCheck {
 	w.t.Helper()
-	check, _ := w.service.View(deadline(w.t))
+	check := w.service.View(deadline(w.t)).Check
 	return check
 }
 
 func (w *world) restoring() bool {
 	w.t.Helper()
-	_, restoring := w.service.View(deadline(w.t))
-	return restoring
+	return w.service.View(deadline(w.t)).Restoring
 }
 
 // The rules read the document the tests write.

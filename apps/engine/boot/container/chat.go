@@ -6,12 +6,12 @@ import (
 	"sync"
 
 	continuitycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	draincap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/drain"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	historycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
@@ -26,6 +26,7 @@ import (
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	clockclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	exchangeclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -79,11 +80,9 @@ func newChat(lifetime context.Context, r *container, stores *storageArea) *chatA
 			ProfileID:         stores.launch.Profile.ProfileID,
 			BackendGeneration: stores.generation,
 		},
-		stores:  stores,
-		owned:   stores.owned,
-		drain:   r.ending().Session,
-		freeze:  r.ending().Retire,
-		release: r.ending().Handoff,
+		stores: stores,
+		owned:  stores.owned,
+		drain:  r.ending(),
 	}
 }
 
@@ -96,10 +95,8 @@ type chatArea struct {
 	peer     wire.Context
 	stores   *storageArea
 	owned    *container
-	// The runtime's own operations that Chat's owners call back.
-	drain   func(context.Context) error
-	freeze  func(context.Context) (repoport.CleanRetirement, error)
-	release func() error
+	// The steps look up their owners when called, after startup has wired them.
+	drain *draincap.Capability
 	// The handoff owner and its binding, set by the handoff step.
 	handoffs *handoffcap.Capability
 	binding  handoff.Binding
@@ -120,7 +117,7 @@ func (a *chatArea) session() *sessionsvc.Service {
 			Claim: a.owned.fresh,
 			Drain: a.drain,
 			// The mutation journal is read later in the start, before anything is served.
-			Interrupted: func() bool { return a.owned.computer().historicalProcessUnknown },
+			History: a.owned.computer(),
 		})
 	})
 }
@@ -136,8 +133,7 @@ func (a *chatArea) retirement() *retirementsvc.Service {
 			Gate:    new(sync.Mutex),
 			Owner:   a.handoffs,
 			Binding: a.binding,
-			Freeze:  a.freeze,
-			Release: a.release,
+			Drain:   a.drain,
 		})
 	})
 }
@@ -336,7 +332,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 func tabs(state func(func(string) error) error, buildID string, contexts *continuitycap.Capability, computer *conversationpeer.Client) (*registrysvc.Service, error) {
 	parts := registrysvc.Deps{
 		Now:      systemclock.System{}.Now,
-		NewID:    id.Random{}.New,
+		IDs:      identityclient.New(id.Random{}.New),
 		Log:      log.Default(),
 		Gate:     &sync.Mutex{},
 		Contexts: contexts,

@@ -262,7 +262,7 @@ func (r records) Record(ctx context.Context, change request.Change) connector.Re
 // free is an authority that nobody else holds.
 type free struct{}
 
-func (free) HoldChange(context.Context) (func(), bool) { return func() {}, true }
+func (free) HoldChange(context.Context) func() { return func() {} }
 
 func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	r.arm("clear")
@@ -586,7 +586,10 @@ func (d *desktop) run(ctx context.Context) answered {
 				Identity: p.Identity,
 			}
 		}
-		result, err := approved.Add(ctx, d.facts, asked)
+		result, err := approved.Add(ctx, capabilityport.AddParams{
+			Facts:    d.facts,
+			Addition: asked,
+		})
 		must(d.t, err)
 		if result.WorkspaceID == "" {
 			return answered{outcome: result.Outcome()}
@@ -609,7 +612,10 @@ func (d *desktop) run(ctx context.Context) answered {
 		if a.Confirms != nil {
 			command.Confirms = &a.Confirms.RootIdentity
 		}
-		result, err := approved.Verify(ctx, d.facts, command)
+		result, err := approved.Verify(ctx, capabilityport.FolderVerifyParams{
+			Facts:        d.facts,
+			Verification: command,
+		})
 		must(d.t, err)
 		if result.Code != "" {
 			return answered{outcome: result.Outcome()}

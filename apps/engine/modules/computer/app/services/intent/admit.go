@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -117,7 +118,10 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, errAdmissionUnknown
 	}
-	route, err := s.deps.Route(s.deps.Root.Admission(fence, admitted), *participant, approval)
+	route, err := s.deps.Route(s.deps.Root.Admission(capabilityport.AdmissionParams{
+		Fence:   fence,
+		Current: admitted,
+	}), *participant, approval)
 	if err != nil {
 		s.deps.Root.Poison()
 		return nil, err
@@ -140,16 +144,20 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	}
 	// The route and the retained capture are installed with the fence held,
 	// before it activates; a crossed fence installs nothing and is unknown.
-	err = s.deps.Root.Commit(fence, true, func() {
-		route.Install()
-		retained := receipt
-		c.admission = &retained
-		c.issuer, c.clock = route.Issuer, route.Clock
-		c.access, c.activation, c.issue = route.Access, s.deps.Root, s.deps.Issue
-		c.seal = seal{
-			participant: participant.Clone(),
-			approval:    approval.Clone(),
-		}
+	err = s.deps.Root.Commit(capabilityport.CommitParams{
+		Fence:    fence,
+		Activate: true,
+		Install: func() {
+			route.Install()
+			retained := receipt
+			c.admission = &retained
+			c.issuer, c.clock = route.Issuer, route.Clock
+			c.access, c.activation, c.issue = route.Access, s.deps.Root, s.deps.Issue
+			c.seal = seal{
+				participant: participant.Clone(),
+				approval:    approval.Clone(),
+			}
+		},
 	})
 	if err != nil {
 		return nil, errAdmissionUnknown

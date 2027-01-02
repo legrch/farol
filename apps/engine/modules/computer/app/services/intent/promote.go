@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -168,7 +169,10 @@ func (c *preview) authorize(ctx context.Context, send peerport.IntentSend) error
 			return err
 		}
 	}
-	issuer, err := c.issue(c.access, c.activation.Admission(c.fence, admitted), c.clock, c.seal.participant, c.seal.approval)
+	issuer, err := c.issue(c.access, c.activation.Admission(capabilityport.AdmissionParams{
+		Fence:   c.fence,
+		Current: admitted,
+	}), c.clock, c.seal.participant, c.seal.approval)
 	if err != nil {
 		return err
 	}

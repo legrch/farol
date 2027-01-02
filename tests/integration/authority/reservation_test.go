@@ -34,12 +34,12 @@ func (*keyed) Facts() host.Facts                        { return host.Facts{} }
 func (*keyed) State() connector.Process                 { return connector.Process{} }
 func (k *keyed) Busy() bool                             { return k.busy || k.claimed }
 
-func (k *keyed) Claim() (func(), bool) {
+func (k *keyed) Claim() func() {
 	if k.Busy() {
-		return nil, false
+		return nil
 	}
 	k.claimed = true
-	return func() { k.claimed = false }, true
+	return func() { k.claimed = false }
 }
 
 func (k *keyed) Status(context.Context) (journal.StopLedger, error) {
@@ -80,8 +80,8 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 		Reservation: held,
 		Commanded:   func(context.Context, bool) {},
 	})
-	release, reserved := held.ReserveKeyChange(ctx)
-	if reserved.Status != connector.RecordDone || release == nil || !w.claimed {
+	reserved := held.ReserveKeyChange(ctx)
+	if reserved.Recorded.Status != connector.RecordDone || reserved.Release == nil || !w.claimed {
 		t.Fatal(reserved)
 	}
 	other, err := changes.Apply(ctx, authoritycap.ApplyCommand{Command: `{"kind":"computer.rename","name":"x"}`,
@@ -93,30 +93,30 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	if other.Status != authoritycap.Refused || other.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || other.HeldBy != capabilityport.HolderChange {
 		t.Fatal("a change beside the key change", other.Status, other.Code)
 	}
-	if release, again := held.ReserveKeyChange(ctx); release != nil || again.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
-		t.Fatal("two key changes", again.Code)
+	if again := held.ReserveKeyChange(ctx); again.Release != nil || again.Recorded.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("two key changes", again.Recorded.Code)
 	}
-	release()
+	reserved.Release()
 	if w.claimed {
 		t.Fatal("the slot is kept")
 	}
 	// Also where the journal can no longer be read.
 	for _, unread := range []bool{false, true} {
 		w.pending, w.unread = true, unread
-		if release, refused := held.ReserveKeyChange(ctx); release != nil || refused.Code != "AUTHORITY_STOP_UNFINISHED" || w.claimed {
-			t.Fatal("over an unfinished stop", refused.Code)
+		if refused := held.ReserveKeyChange(ctx); refused.Release != nil || refused.Recorded.Code != "AUTHORITY_STOP_UNFINISHED" || w.claimed {
+			t.Fatal("over an unfinished stop", refused.Recorded.Code)
 		}
 	}
 	w.pending = false
-	if release, refused := held.ReserveKeyChange(ctx); release != nil || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || w.claimed {
-		t.Fatal("over a journal that cannot be read", refused.Code)
+	if refused := held.ReserveKeyChange(ctx); refused.Release != nil || refused.Recorded.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || w.claimed {
+		t.Fatal("over a journal that cannot be read", refused.Recorded.Code)
 	}
 	w.unread, w.busy = false, true
-	if release, refused := held.ReserveKeyChange(ctx); release != nil || refused.Code != "CONNECTOR_ALREADY_RUNNING" {
-		t.Fatal("beside a connector task", refused.Code)
+	if refused := held.ReserveKeyChange(ctx); refused.Release != nil || refused.Recorded.Code != "CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("beside a connector task", refused.Recorded.Code)
 	}
 	w.busy = false
-	if release, free := held.ReserveKeyChange(ctx); release == nil {
-		t.Fatal("a refused key change kept the authority", free.Code)
+	if free := held.ReserveKeyChange(ctx); free.Release == nil {
+		t.Fatal("a refused key change kept the authority", free.Recorded.Code)
 	}
 }

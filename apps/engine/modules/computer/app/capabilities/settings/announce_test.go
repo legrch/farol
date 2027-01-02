@@ -709,7 +709,7 @@ func TestARestoreThatPublishesNothingHoldsNoAuthority(t *testing.T) {
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := false
-	s.deps.Hold = func(context.Context) (func(), bool) { held = true; return func() {}, true }
+	s.deps.Hold = func(context.Context) func() { held = true; return func() {} }
 	got := s.Restore(t.Context())
 	if got.Status != Done || !got.Owed || held {
 		t.Fatal(got, held)

@@ -100,11 +100,11 @@ func (c *Capability) named() (clientport.Tunnel, error) {
 	if !known {
 		return nil, failure.New(failure.Refused, tunnel.CodeUnusable)
 	}
-	owner, code := c.Use(host)
-	if code != "" {
-		return nil, failure.New(failure.Refused, code)
+	result := c.Use(host)
+	if result.Code != "" {
+		return nil, failure.New(failure.Refused, result.Code)
 	}
-	return owner, nil
+	return result.Tunnel, nil
 }
 
 // unowned asks about the client's folder before the first start.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -88,7 +89,11 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	original := *parts
 	defer func() { *parts = original }()
 
-	foreign, _ := connectorComposition(t).composed(t).Guard(connector.Host{}, identity.Publication{}, 1)
+	foreign := connectorComposition(t).composed(t).Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	}).Attachment
 	parts.Guard = foreign.Guard
 	if port.Ready() {
 		t.Fatal("guard of another root")
@@ -132,14 +137,22 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		}
 		return nil, dialled
 	}
-	parts, guard := c.Guard(connector.Host{}, identity.Publication{}, 1)
+	guarded := c.Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	})
+	parts, guard := guarded.Attachment, guarded.Revocation
 	if parts.Guard == nil || guard != capabilityport.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(in.root) {
 		t.Fatal("guard of another root")
 	}
 	parts.Methods = map[string]envelope.Method{"one": {}}
-	if _, err := c.Start(context.Background(), parts, identity.Binding{
-		RuntimeID:           "runtime",
-		ConnectorGeneration: "1",
+	if _, err := c.Start(context.Background(), capabilityport.ConnectorStartParams[*rootcap.Parts[map[string]envelope.Method]]{
+		Attachment: parts,
+		Binding: identity.Binding{
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "1",
+		},
 	}); err != dialled || bound.RuntimeId != "runtime" {
 		t.Fatal("start", err, bound)
 	}

@@ -180,7 +180,7 @@ func serve(t *testing.T) *served {
 // owned builds the owner of the host, as the first start does.
 func (s *served) owned() {
 	s.t.Helper()
-	if _, code := s.Use(at); code != "" {
+	if code := s.Use(at).Code; code != "" {
 		s.t.Fatal(code)
 	}
 }
@@ -196,7 +196,11 @@ func (s *served) check(runtime string) *tunnel.Check {
 
 // sampleOf is one sample of runtime by c.
 func sampleOf(ctx context.Context, c *Capability, runtime string) (connector.Verdict, bool) {
-	return c.Sample(ctx, runtime)
+	verdict := c.Sample(ctx, runtime)
+	if verdict == nil {
+		return "", false
+	}
+	return *verdict, true
 }
 
 func ownerOf(c *Capability, tunnelHost tunnel.Host) (clientport.Tunnel, error) {

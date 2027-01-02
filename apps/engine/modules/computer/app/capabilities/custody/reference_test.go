@@ -23,19 +23,19 @@ func TestReferenceNamesTheSavedKeyAlone(t *testing.T) {
 	ctx := context.Background()
 	s, f := composed(t)
 	f.stored = false
-	reference, stored, err := s.Reference(ctx)
-	if err != nil || stored || reference != "" {
-		t.Fatal(reference, stored, err)
+	reference, err := s.Reference(ctx)
+	if err != nil || reference != nil {
+		t.Fatal(reference, err)
 	}
 	f.stored, f.sweepErr = true, errors.New("busy")
-	reference, stored, err = s.Reference(ctx)
-	if err != nil || !stored || reference != "file:/keys/control-plane-api-key" {
-		t.Fatal(reference, stored, err)
+	reference, err = s.Reference(ctx)
+	if err != nil || reference == nil || *reference != "file:/keys/control-plane-api-key" {
+		t.Fatal(reference, err)
 	}
 	f.statusErr = errors.New("unsafe")
-	reference, stored, err = s.Reference(ctx)
-	if !errors.Is(err, f.statusErr) || stored {
-		t.Fatal(reference, stored, err)
+	reference, err = s.Reference(ctx)
+	if !errors.Is(err, f.statusErr) || reference != nil {
+		t.Fatal(reference, err)
 	}
 	if f.swept != 3 {
 		t.Fatal("the copies of a store that died were looked for", f.swept)
@@ -50,8 +50,8 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := New(Deps{Keys: file})
-	if reference, stored, err := keys.Reference(ctx); err != nil || stored || reference != "" {
-		t.Fatal(reference, stored, err)
+	if reference, err := keys.Reference(ctx); err != nil || reference != nil {
+		t.Fatal(reference, err)
 	}
 	const key = "fixture-runtime-key-000000000000"
 	if err := file.Store(connector.NewSecret(key)); err != nil {
@@ -63,8 +63,8 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The spelling the tunnel client was given by the desktop.
-	if reference, stored, err := keys.Reference(ctx); err != nil || !stored || reference != "file:"+saved {
-		t.Fatal(reference, stored, err)
+	if reference, err := keys.Reference(ctx); err != nil || reference == nil || *reference != "file:"+saved {
+		t.Fatal(reference, err)
 	}
 	if _, err := os.Lstat(died); !os.IsNotExist(err) {
 		t.Fatal("a copy of the key outlived a start", err)
@@ -73,9 +73,9 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 	if err := os.Chmod(saved, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	reference, stored, err := keys.Reference(ctx)
-	if err == nil || stored || reference != "" || strings.Contains(err.Error(), key) {
-		t.Fatal(reference, stored, err)
+	reference, err := keys.Reference(ctx)
+	if err == nil || reference != nil || strings.Contains(err.Error(), key) {
+		t.Fatal(reference, err)
 	}
 }
 
@@ -83,8 +83,8 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 // failure and nothing panics.
 func TestAMissingOwnerNamesNoKey(t *testing.T) {
 	var none *Capability
-	reference, stored, err := none.Reference(context.Background())
-	if !errors.Is(err, errKeys) || stored || reference != "" {
-		t.Fatal(reference, stored, err)
+	reference, err := none.Reference(context.Background())
+	if !errors.Is(err, errKeys) || reference != nil {
+		t.Fatal(reference, err)
 	}
 }

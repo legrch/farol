@@ -13,15 +13,28 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
+type unheldSession struct {
+	*testing.T
+}
+
+func (unheldSession) Interrupted() bool {
+	return true
+}
+
+func (u unheldSession) Session(context.Context) error {
+	u.Fatal("unheld claim reached drain")
+	return nil
+}
+
 // The status read is serialized and carries no operation. The close claims its
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	service := sessionsvc.New(sessionsvc.Deps{
-		Gate:        new(sync.Mutex),
-		Claim:       &freshrepo.Repo{},
-		Interrupted: func() bool { return true },
-		Drain:       func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
+		Gate:    new(sync.Mutex),
+		Claim:   &freshrepo.Repo{},
+		History: unheldSession{t},
+		Drain:   unheldSession{t},
 	})
 	open := func() map[string]envelope.Method {
 		methods, err := invocation.Open(container.SessionCalls(true, service))

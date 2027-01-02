@@ -111,7 +111,10 @@ func (s *Capability) acknowledged(ctx context.Context, operation string, current
 	}
 	bounded, cancel := s.WithTimeout(ctx, closeBound)
 	defer cancel()
-	if _, err := s.Sessions.Close(bounded, command, acknowledge); err != nil {
+	if _, err := s.Sessions.Close(bounded, capabilityport.StartSessionsCloseParams{
+		Command:     command,
+		Acknowledge: acknowledge,
+	}); err != nil {
 		return connector.CloseReceipt{}, "", err
 	}
 	return receipt, digest, nil

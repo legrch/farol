@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -24,7 +25,12 @@ func (h *harness) polling(q pollingSample) (*clientport.ConnectorPolling, error)
 }
 
 func (h *harness) pollingAt(ctx context.Context, q pollingSample) (*clientport.ConnectorPolling, error) {
-	return h.service.Polling(ctx, q.Binding, q.Cycles, q.Errors, q.LastSuccessMillis)
+	return h.service.Polling(ctx, capabilityport.ConnectionPollingParams{
+		Binding:           q.Binding,
+		Cycles:            q.Cycles,
+		Failures:          q.Errors,
+		LastSuccessMillis: q.LastSuccessMillis,
+	})
 }
 
 func (h *harness) namedPolling() pollingSample {

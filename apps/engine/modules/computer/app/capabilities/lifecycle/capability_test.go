@@ -176,7 +176,12 @@ func within(t *testing.T, patience time.Duration) context.Context {
 	return bounded
 }
 
-func prepare(s *Capability, digest string) error { return s.Prepare(ctx, digest, current(s)) }
+func prepare(s *Capability, digest string) error {
+	return s.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: digest,
+		Seen:   current(s),
+	})
+}
 
 func confirm(s *Capability, wait time.Duration) error {
 	bounded := ctx
@@ -257,7 +262,10 @@ func serve(root string, leave bool) int {
 	}
 	if leave {
 		faulty.unmark = errDisk
-		if err := s.Leave(ctx, joined, false); err == nil {
+		if err := s.Leave(ctx, capabilityport.LeaveParams{
+			Member:            joined,
+			EffectsUnresolved: false,
+		}); err == nil {
 			return 5
 		}
 	}

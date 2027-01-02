@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,7 +21,10 @@ func TestASuccessorsStartCountsWithTheRestarts(t *testing.T) {
 		for number := range taken {
 			restarts[number] = s.deps.Now().UnixMilli()
 		}
-		s.Inherit(restarts, true)
+		s.Inherit(capabilityport.InheritParams{
+			Restarts:  restarts,
+			Successor: true,
+		})
 		outcome := run(t, s, connector.ResumeAtLaunch)
 		state := s.State()
 		if taken < connector.RestartLimit {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -39,7 +40,10 @@ func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, seen := range []connector.StartRevision{before, {Lifetime: "other", Stop: current(s).Stop}, {}} {
-		err := s.Prepare(ctx, b, seen)
+		err := s.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+			Digest: b,
+			Seen:   seen,
+		})
 		if !errors.Is(err, domain.ErrLifecycleStopped) || failure.Of(err) != failure.Refused {
 			t.Fatal(seen, err)
 		}

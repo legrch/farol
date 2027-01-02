@@ -271,37 +271,42 @@ func (d *bench) ConfirmStop(_ context.Context, seen connector.StartRevision) err
 	}
 	return err
 }
-func (d *bench) ConfirmedStop(_ context.Context, seen connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
-	return capabilityport.ConfirmedStop{
-			LifecycleID:         id("a1"),
-			StopRevision:        "1",
-			PreparationRevision: "0",
-		},
-		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
+func (d *bench) ConfirmedStop(_ context.Context, seen connector.StartRevision) *capabilityport.ConfirmedStop {
+	if !(seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none") {
+		return nil
+	}
+	return &capabilityport.ConfirmedStop{
+		LifecycleID:         id("a1"),
+		StopRevision:        "1",
+		PreparationRevision: "0",
+	}
 }
 
 func (d *bench) Busy() bool    { return d.plan.Busy || d.claimed }
 func (d *bench) Claimed() bool { return d.claimed }
 func (d *bench) EndChecks()    {}
-func (d *bench) Claim() (func(), bool) {
+func (d *bench) Claim() func() {
 	if d.Busy() {
-		return nil, false
+		return nil
 	}
 	d.claimed = true
-	return func() { d.claimed = false }, true
+	return func() { d.claimed = false }
 }
 
 // The connector of a row's desktop: the tunnel owner and the session owner
 // under the real owner of the connector's stops.
 
-func (d *bench) Binding() (identity.Binding, bool) {
-	return identity.Binding{
+func (d *bench) Binding() *identity.Binding {
+	if !(d.plan.Binding != "none") {
+		return nil
+	}
+	return &identity.Binding{
 		BuildID:             buildID,
 		ProfileID:           "profile",
 		BackendGeneration:   "backend",
 		RuntimeID:           "runtime",
 		ConnectorGeneration: cmp.Or(d.generation, "1"),
-	}, d.plan.Binding != "none"
+	}
 }
 func (d *bench) close() (connector.Closure, error) {
 	if err := d.note("connector:close"); err != nil {
@@ -362,13 +367,16 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (identity.Binding, bool)            { return s.d.Binding() }
-func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
+func (s session) Binding() *identity.Binding            { return s.d.Binding() }
+func (session) LimitReached(context.Context) *time.Time { return nil }
 func (s session) Last() connector.Session {
-	binding, open := s.Binding()
+	binding := s.Binding()
+	if binding == nil {
+		return connector.Session{}
+	}
 	return connector.Session{
-		Binding: binding,
-		Open:    open,
+		Binding: *binding,
+		Open:    true,
 	}
 }
 func (s session) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
@@ -438,7 +446,7 @@ type reserved struct {
 	d *bench
 }
 
-func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
+func (r reserved) HoldStart(ctx context.Context) func() {
 	return r.d.reservation.HoldStart(ctx)
 }
 func (r reserved) Held(ctx context.Context) bool {
@@ -455,7 +463,9 @@ func (d *bench) Revision(context.Context) (connector.StartRevision, error) {
 		Stop:     d.stops,
 	}, nil
 }
-func (d *bench) Prepare(context.Context, string, connector.StartRevision) error { return errSynthetic }
+func (d *bench) Prepare(context.Context, capabilityport.LifecyclePrepareParams) error {
+	return errSynthetic
+}
 
 func (d *bench) Status(context.Context) (journal.StopLedger, error) {
 	if err := d.note("status"); err != nil {
@@ -471,11 +481,7 @@ func (d *bench) Status(context.Context) (journal.StopLedger, error) {
 }
 
 // handed keeps what the journal was given, without the members that it fills.
-func (d *bench) handed(value any) {
-	raw, err := json.Marshal(value)
-	must(d.t, err)
-	var members map[string]any
-	must(d.t, json.Unmarshal(raw, &members))
+func (d *bench) handed(members map[string]any) {
 	for name, member := range members {
 		if member == "" {
 			delete(members, name)
@@ -484,10 +490,37 @@ func (d *bench) handed(value any) {
 	d.journal = append(d.journal, members)
 }
 
-func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (journal.StopEntry, bool, error) {
-	d.handed(asked)
+func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (*capabilityport.OriginalStopBeginResult, error) {
+	d.handed(map[string]any{
+		"operationId":         asked.OperationID,
+		"requestDigest":       asked.RequestDigest,
+		"commandKind":         asked.CommandKind,
+		"commandDigest":       asked.CommandDigest,
+		"purpose":             asked.Purpose,
+		"profileId":           asked.ProfileID,
+		"ownerId":             asked.OwnerID,
+		"computerId":          asked.ComputerID,
+		"workspaceId":         asked.WorkspaceID,
+		"root":                asked.Root,
+		"consentDigest":       asked.ConsentDigest,
+		"expectedRevision":    asked.ExpectedRevision,
+		"computerGeneration":  asked.ComputerGeneration,
+		"connectorGeneration": asked.ConnectorGeneration,
+		"settingsDigest":      asked.SettingsDigest,
+		"bootUuid":            asked.BootUUID,
+		"hostLifetimeId":      asked.HostLifetimeID,
+		"backendGeneration":   asked.BackendGeneration,
+		"runtimeId":           asked.RuntimeID,
+		"buildId":             asked.BuildID,
+		"stopEffectId":        asked.StopEffectID,
+		"settingsEffectId":    asked.SettingsEffectID,
+		"cleanupEffectId":     asked.CleanupEffectID,
+		"childOperationId":    asked.ChildOperationID,
+		"childMode":           asked.ChildMode,
+		"childIntentDigest":   asked.ChildIntentDigest,
+	})
 	if err := d.note("admit"); err != nil {
-		return journal.StopEntry{}, false, err
+		return nil, err
 	}
 	asked.RuntimeID, asked.BackendGeneration, asked.BuildID = "runtime", "backend", buildID
 	switch d.plan.Mismatch {
@@ -498,24 +531,71 @@ func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (journal.Sto
 	case "build":
 		asked.BuildID = strings.Repeat("b", 64)
 	}
-	return journal.StopEntry{
-		Request: asked,
-		Phase:   journal.StopEffectIntent,
-	}, true, nil
+	return &capabilityport.OriginalStopBeginResult{
+		Entry: journal.StopEntry{
+			Request: asked,
+			Phase:   journal.StopEffectIntent,
+		},
+		First: true,
+	}, nil
 }
 
 func (d *bench) Advance(
-	_ context.Context, parentID string, phase journal.StopPhase, closure *journal.StopClosure,
-	intent *journal.StopSettingsPlan, saved *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
-) (journal.StopEntry, error) {
-	d.handed(struct {
-		Parent  string                       `json:"parentOperationId"`
-		Phase   journal.StopPhase            `json:"phase"`
-		Closure *journal.StopClosure         `json:"closure,omitempty"`
-		Intent  *journal.StopSettingsPlan    `json:"settingsIntent,omitempty"`
-		Saved   *journal.StopSettingsReceipt `json:"settingsAck,omitempty"`
-		Cleanup *journal.StopCleanupReceipt  `json:"cleanupAck,omitempty"`
-	}{parentID, phase, closure, intent, saved, cleanup})
+	_ context.Context, params capabilityport.AdvanceParams) (journal.StopEntry, error) {
+	parentID := params.ParentID
+	phase := params.Phase
+	closure := params.Closure
+	intent := params.Plan
+	saved := params.Saved
+	cleanup := params.Cleanup
+
+	members := map[string]any{
+		"parentOperationId": parentID,
+		"phase":             string(phase),
+	}
+	if closure != nil {
+		members["closure"] = map[string]any{
+			"effectId":            closure.EffectID,
+			"backendGeneration":   closure.BackendGeneration,
+			"runtimeId":           closure.RuntimeID,
+			"lifecycleId":         closure.LifecycleID,
+			"stopRevision":        closure.StopRevision,
+			"preparationRevision": closure.PreparationRevision,
+			"closureOperationId":  closure.ClosureOperationID,
+			"closureDigest":       closure.ClosureDigest,
+		}
+	}
+	if intent != nil {
+		members["settingsIntent"] = map[string]any{
+			"effectId":            intent.EffectID,
+			"expectedRevision":    intent.ExpectedRevision,
+			"expectedDigest":      intent.ExpectedDigest,
+			"nextRevision":        intent.NextRevision,
+			"nextDigest":          intent.NextDigest,
+			"computerGeneration":  intent.ComputerGeneration,
+			"connectorGeneration": intent.ConnectorGeneration,
+			"consentDigest":       intent.ConsentDigest,
+		}
+	}
+	if saved != nil {
+		members["settingsAck"] = map[string]any{
+			"effectId":            saved.EffectID,
+			"revision":            saved.Revision,
+			"documentDigest":      saved.DocumentDigest,
+			"computerGeneration":  saved.ComputerGeneration,
+			"connectorGeneration": saved.ConnectorGeneration,
+			"consentDigest":       saved.ConsentDigest,
+		}
+	}
+	if cleanup != nil {
+		members["cleanupAck"] = map[string]any{
+			"effectId":          cleanup.EffectID,
+			"backendGeneration": cleanup.BackendGeneration,
+			"runtimeId":         cleanup.RuntimeID,
+			"digest":            cleanup.Digest,
+		}
+	}
+	d.handed(members)
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
 
@@ -619,8 +699,8 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	before := d.digest()
 	ctx := context.Background()
 	if c.Plan.Held {
-		held, ok := d.reservation.HoldStart(ctx)
-		if !ok {
+		held := d.reservation.HoldStart(ctx)
+		if held == nil {
 			t.Fatal("start refused")
 		}
 		defer held()
@@ -634,11 +714,11 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			// The key change's owner asks for the authority itself.
 			if keyed {
-				release, refused := d.reservation.ReserveKeyChange(ctx)
-				if release == nil {
-					return refused, nil
+				refused := d.reservation.ReserveKeyChange(ctx)
+				if refused.Release == nil {
+					return refused.Recorded, nil
 				}
-				defer release()
+				defer refused.Release()
 			}
 			must(t, d.note("apply"))
 			switch d.plan.Apply {
@@ -705,9 +785,9 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if d.claimed {
 		t.Error("the connector's slot is kept")
 	}
-	_, acquired := d.reservation.HoldChange(ctx)
-	if acquired == c.Plan.Held {
-		t.Error("unexpected reservation state", acquired)
+	acquired := d.reservation.HoldChange(ctx)
+	if (acquired == nil) != c.Plan.Held {
+		t.Error("unexpected reservation state", acquired != nil)
 	}
 }
 

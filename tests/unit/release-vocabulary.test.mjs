@@ -47,13 +47,13 @@ it.each([
 it.each([
   [
     "computer-access",
-    "apps/engine/modules/computer/domain/journal/journal.go",
+    "apps/engine/modules/computer/infra/repos/access/journal.go",
     'json:"withdrawIntent,omitempty"',
     'json:"aNewMember,omitempty"',
   ],
   [
     "computer-access",
-    "apps/engine/modules/computer/domain/journal/request.go",
+    "apps/engine/modules/computer/infra/repos/access/ledger.go",
     'json:"stopEffectId"',
     'json:"aNewMember"',
   ],
@@ -144,6 +144,22 @@ it("leaves out the fields of a repository method's params", () => {
     )["task-journal"];
   expect(grown("ProgressParams")).not.toContain("ANewMember");
   expect(grown("OperationRecord")).toContain("ANewMember");
+});
+
+// Computer's repositories store rows of their own, so a field its domain gains is
+// no stored word. One the release knew under its Go name is not lost either.
+it("tells a field of Computer's domain from a stored word", () => {
+  const file = "apps/engine/modules/computer/domain/journal/request.go";
+  const changed = currentVocabulary((found, text) =>
+    found === file
+      ? text.replace(
+          "type StopRequest struct {",
+          "type StopRequest struct {\n\tANewMember string",
+        )
+      : text,
+  );
+  expect(changed["computer-access"]).toContain("ANewMember?");
+  expect(undecided(release.stores, changed, decided)).toEqual({});
 });
 
 // A result says what a method answers, and its fields are no stored words either.

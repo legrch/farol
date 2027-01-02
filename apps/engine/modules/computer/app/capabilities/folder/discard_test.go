@@ -20,6 +20,9 @@ func TestAPickEnds(t *testing.T) {
 	} {
 		picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
 		ends()
-		expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome(), connector.RecordRefused, folder.CodeSelection)
+		expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+			Facts:    folder.Facts{},
+			Addition: authority.Addition{SelectionID: picked.SelectionID},
+		})).Outcome(), connector.RecordRefused, folder.CodeSelection)
 	}
 }

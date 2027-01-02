@@ -13,7 +13,7 @@ import (
 func TestAStartReadsTheOriginalStops(t *testing.T) {
 	owner, _, _ := originalStopService()
 	var stops capabilityport.StartStops = owner
-	if _, _, err := owner.Begin(context.Background(), originalStopSelection()); err != nil {
+	if _, err := owner.Begin(context.Background(), originalStopSelection()); err != nil {
 		t.Fatal(err)
 	}
 	ledger, err := stops.Status(context.Background())

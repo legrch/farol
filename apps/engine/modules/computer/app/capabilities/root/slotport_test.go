@@ -8,6 +8,7 @@ import (
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -50,8 +51,16 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 			t.Fatal("writes", tc)
 		}
 	}
-	foreign, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, identity.Publication{}, 1)
-	own, _ := c.Guard(connector.Host{}, identity.Publication{}, 1)
+	foreign := New(newFixture(t).dependencies()).Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	}).Attachment
+	own := c.Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	}).Attachment
 	parts.Guard = foreign.Guard
 	if !home.Guarded(parts) || home.Joins(parts) {
 		t.Fatal("guard of another root")

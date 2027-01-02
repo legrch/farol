@@ -67,15 +67,15 @@ func (w *world) State() connector.Process {
 	}
 }
 
-func (w *world) Claim() (func(), bool) {
+func (w *world) Claim() func() {
 	if w.busy || w.claimed || w.checking {
-		return nil, false
+		return nil
 	}
 	w.claimed = true
 	return func() {
 		w.reached("freed")
 		w.claimed = false
-	}, true
+	}
 }
 
 func open(t *testing.T) (*Capability, *world) {
@@ -109,7 +109,7 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 		s, w := open(t)
 		w.on[point] = func() { panic(point) }
 		panics(func() {
-			release, _ := s.ReserveKeyChange(context.Background())
+			release := s.ReserveKeyChange(context.Background()).Release
 			release()
 		})
 		if point == "read" {
@@ -117,7 +117,7 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 			w.on[point] = func() { panic(point) }
 			panics(func() { _, _ = s.HoldPublication(context.Background()) })
 		}
-		if held, _ := s.Take(capabilityport.HolderStart, ""); held == nil {
+		if held := s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release; held == nil {
 			t.Error(point, "the authority is kept")
 		}
 		if point != "freed" && w.claimed {

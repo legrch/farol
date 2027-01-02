@@ -237,7 +237,10 @@ func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
 func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 	w, s := opened(t, "ready")
 	verified := func(facts folder.Facts, asked authority.Verification) connector.AuthorityVerified {
-		return must[connector.AuthorityVerified](t)(s.Verify(context.Background(), facts, asked))
+		return must[connector.AuthorityVerified](t)(s.Verify(context.Background(), capabilityport.FolderVerifyParams{
+			Facts:        facts,
+			Verification: asked,
+		}))
 	}
 	if got := verified(folder.Facts{Connecting: true}, authority.Verification{WorkspaceID: folderA}); got.Status != connector.RecordRefused || got.Code != folder.CodeConnector {
 		t.Fatalf("%+v", got)
@@ -275,14 +278,20 @@ func TestGuideVerificationFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 		Generation:  new(w.doc.Count("computer.generation")),
 	}
 	w.doc = w.doc.With("revision", w.doc.Count("revision")+1)
-	got := must[connector.AuthorityVerified](t)(a.Verify(ctx, folder.Facts{}, asked))
+	got := must[connector.AuthorityVerified](t)(a.Verify(ctx, capabilityport.FolderVerifyParams{
+		Facts:        folder.Facts{},
+		Verification: asked,
+	}))
 	if got.Status != connector.RecordDone || got.Code != "" {
 		t.Fatal(got)
 	}
 	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
 	delete(w.disk, "/farol-folders/a")
 	before := w.doc
-	got = must[connector.AuthorityVerified](t)(a.Verify(ctx, folder.Facts{}, asked))
+	got = must[connector.AuthorityVerified](t)(a.Verify(ctx, capabilityport.FolderVerifyParams{
+		Facts:        folder.Facts{},
+		Verification: asked,
+	}))
 	if got.Status != connector.RecordRefused || got.Code != folder.CodeRootChanged || w.called("withdraw") != 0 || w.doc != before {
 		t.Fatal(got, w.calls)
 	}
@@ -317,12 +326,14 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 		before = w.doc
 		if kind == "verify" {
 			step.CheckID = s.deps.NewID()
-			got := must[connector.AuthorityVerified](t)(s.Verify(t.Context(), folder.Facts{},
-				authority.Verification{
+			got := must[connector.AuthorityVerified](t)(s.Verify(t.Context(), capabilityport.FolderVerifyParams{
+				Facts: folder.Facts{},
+				Verification: authority.Verification{
 					WorkspaceID: folderB,
 					CheckID:     step.CheckID,
 					Generation:  step.Generation,
-				}))
+				},
+			}))
 			if got.Status != connector.RecordDone || got.Code != "" {
 				t.Fatal(got)
 			}

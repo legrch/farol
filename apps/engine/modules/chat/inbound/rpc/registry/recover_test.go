@@ -10,6 +10,7 @@ import (
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -56,7 +57,7 @@ func keeping(t *testing.T, kept *contexts) host {
 		Repository: repository,
 		Lease:      held,
 		Now:        clock.System{}.Now,
-		NewID:      id.Random{}.New,
+		IDs:        identityclient.New(id.Random{}.New),
 		Log:        silent{},
 		Gate:       &sync.Mutex{},
 		Contexts:   kept,

@@ -7,7 +7,6 @@ import (
 )
 
 // HoldStart takes the reservation for a connector start.
-func (s *Capability) HoldStart(context.Context) (func(), bool) {
-	release, _ := s.Take(capabilityport.HolderStart, "")
-	return release, release != nil
+func (s *Capability) HoldStart(context.Context) func() {
+	return s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release
 }

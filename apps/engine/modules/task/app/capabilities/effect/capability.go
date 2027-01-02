@@ -29,8 +29,8 @@ type Deps struct {
 	IDs       clientport.IDs
 	Clock     clock.Clock
 	Budget    capabilityport.Budget
-	// Launched is called after every launch that had a grant.
-	Launched func()
+	// Launches is notified after every launch that had a grant.
+	Launches capabilityport.LaunchObserver
 }
 
 type Capability struct {
@@ -38,7 +38,7 @@ type Capability struct {
 }
 
 func New(d Deps) (*Capability, error) {
-	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
+	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launches == nil {
 		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

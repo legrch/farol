@@ -24,6 +24,11 @@ type lifetime struct {
 	checks int
 }
 
+func (l *lifetime) Session(context.Context) error {
+	l.record("drain")
+	return l.drain
+}
+
 func (l *lifetime) Verify() error {
 	l.checks++
 	l.record("verify")
@@ -46,10 +51,7 @@ func (l *lifetime) service() *Service {
 		l.built = New(Deps{
 			Gate:  &l.gate,
 			Claim: l,
-			Drain: func(context.Context) error {
-				l.record("drain")
-				return l.drain
-			},
+			Drain: l,
 		})
 	}
 	return l.built

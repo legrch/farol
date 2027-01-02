@@ -3,6 +3,7 @@ package start
 import (
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -10,7 +11,10 @@ import (
 func TestNoStartAfterTheLaunchCountsAsASuccessors(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.opened = nil
-	s.Inherit(connector.Restarts{}, true)
+	s.Inherit(capabilityport.InheritParams{
+		Restarts:  connector.Restarts{},
+		Successor: true,
+	})
 	s.Launched()
 	outcome := run(t, s, connector.ResumeAtLaunch)
 	state := s.State()

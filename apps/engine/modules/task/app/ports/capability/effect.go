@@ -62,3 +62,7 @@ type OfferedParams struct {
 	Grant *HandoffGrant
 	Found *repoport.Snapshot
 }
+
+type LaunchObserver interface {
+	Launched()
+}

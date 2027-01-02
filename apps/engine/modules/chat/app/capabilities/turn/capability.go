@@ -42,8 +42,8 @@ type Deps struct {
 	Consent  Consent
 	// Clock is the account clock of every start and of every page step.
 	Clock clientport.AccountClock
-	// NewID mints handles, tasks, turns, participants and approvals.
-	NewID func() (string, error)
+	// IDs mints handles, tasks, turns, participants and approvals.
+	IDs clientport.IDs
 	// Gate guards the registry and the spent operations. An admission holds it
 	// from its claim to its entry; no step of a turn that is there does.
 	Gate owner.Gate
@@ -74,7 +74,7 @@ type Capability struct {
 // New is inert: it calls no dependency.
 func New(parts Deps) (*Capability, error) {
 	if parts.Conversations == nil || parts.ProfileID == "" || parts.BackendGeneration == "" || parts.OwnerID == "" ||
-		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.NewID == nil || parts.Gate == nil || parts.Pages == nil {
+		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.IDs == nil || parts.Gate == nil || parts.Pages == nil {
 		return nil, errDependencies
 	}
 	return &Capability{
@@ -176,7 +176,7 @@ func (c *Capability) admit(ctx context.Context, asked capabilityport.NewTurn, ac
 	var handle, task, turnID, participant string
 	for _, id := range []*string{&handle, &task, &turnID, &participant} {
 		var err error
-		if *id, err = c.parts.NewID(); err != nil {
+		if *id, err = c.parts.IDs.NewID(); err != nil {
 			return "", turn.TurnBinding{}, err
 		}
 	}

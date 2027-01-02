@@ -4,10 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -182,8 +181,7 @@ func (s *Capability) live(ctx context.Context) bool {
 	if connection.Live(s.deps.Starts.State()) {
 		return true
 	}
-	_, restoring := s.deps.Resume.View(ctx)
-	return restoring
+	return s.deps.Resume.View(ctx).Restoring
 }
 
 // clientEnded reports whether the confirmed halt has ended the client of the

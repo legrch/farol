@@ -46,7 +46,10 @@ type guard struct {
 
 // WithConnectorCurrent, like the real guard, reads a done request as not
 // current once it holds its gate.
-func (g *guard) WithConnectorCurrent(c context.Context, host connector.Host, cb func(bool) error) error {
+func (g *guard) WithConnectorCurrent(c context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	host := params.Host
+	cb := params.Inspect
+
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	if g.check != nil {
@@ -164,7 +167,10 @@ func (j *journal) ResumeConnector(_ context.Context, v capabilityport.ConnectorL
 	}
 	return result, nil
 }
-func (j *journal) WithdrawConnectorForStop(_ context.Context, parentID, id string) error {
+func (j *journal) WithdrawConnectorForStop(_ context.Context, params capabilityport.WithdrawConnectorForStopParams) error {
+	parentID := params.ParentID
+	id := params.ParticipantID
+
 	j.gate.Lock()
 	defer j.gate.Unlock()
 	j.stops = append(j.stops, parentID+" "+id)
@@ -703,7 +709,10 @@ func TestMissingGuardAndCancelledPublicationFailClosed(t *testing.T) {
 
 type guardFunc func(context.Context, connector.Host, func(bool) error) error
 
-func (f guardFunc) WithConnectorCurrent(c context.Context, h connector.Host, cb func(bool) error) error {
+func (f guardFunc) WithConnectorCurrent(c context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	h := params.Host
+	cb := params.Inspect
+
 	return f(c, h, cb)
 }
 

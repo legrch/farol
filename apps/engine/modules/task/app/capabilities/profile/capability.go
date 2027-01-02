@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -25,8 +26,8 @@ type Deps struct {
 	OwnerID           string
 	ProfileID         string
 	BackendGeneration string
-	// Bound reports that composition still joins this owner, backend and Chat.
-	Bound   func() bool
+	// Parent reports that composition still joins this owner, backend and Chat.
+	Parent  peerport.Parent
 	Journal capabilityport.ProfileJournal
 	Clients clientport.ProfileClients
 	// Gate serializes retained state. Production supplies a mutex.
@@ -34,10 +35,8 @@ type Deps struct {
 	Closed clientport.ProfileFlag
 	// Turns composes each turn over a client of the lifetime.
 	Turns capabilityport.HandoffTurns
-	// NewFlag returns a fresh atomic flag for one handoff operation.
-	NewFlag func() clientport.ProfileFlag
-	// Missing reports an absent port, a typed nil included.
-	Missing func(any) bool
+	// Flags returns a fresh atomic flag for one handoff operation.
+	Flags clientport.ProfileFlags
 }
 
 // Capability retains what one lifetime serves. Retained state is written only
@@ -95,7 +94,7 @@ type turn struct {
 // New is inert: it opens no journal and no client. Without the turns or the flags
 // there is no lifetime.
 func New(d Deps) (*Capability, error) {
-	if d.Turns == nil || d.NewFlag == nil {
+	if d.Turns == nil || d.Flags == nil {
 		return nil, domain.ErrUnavailable
 	}
 	return &Capability{
@@ -136,13 +135,13 @@ func (c *Capability) seal(ctx context.Context, in *capabilityport.HandoffScope) 
 	}
 	b, g := in.Turn, in.Grant
 	admission := task.AdmissionBinding(b)
-	if g == nil || !admission.Valid() || c.d.Missing(g.Selection) || c.d.Missing(g.Authority) {
+	if g == nil || !admission.Valid() || g.Selection == nil || g.Authority == nil {
 		return domain.ErrInvalid
 	}
 	grant := *g
 	in.Grant = &grant
 	binding := grant.Selection.Binding()
-	if !c.own(grant.Origin) || b.OwnerID != c.d.OwnerID || !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || !c.d.Bound() {
+	if !c.own(grant.Origin) || b.OwnerID != c.d.OwnerID || !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || !c.d.Parent.Bound() {
 		return domain.ErrIdentity
 	}
 	if !grant.See || c.d.Clients == nil || c.d.Journal == nil || c.d.Journal.Unreadable() {

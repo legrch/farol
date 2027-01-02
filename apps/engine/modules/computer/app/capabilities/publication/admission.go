@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -11,7 +12,10 @@ import (
 // fence revision is active. It captures that revision, not a mutable flag:
 // a later reactivation never revives an older admitted operation or its
 // disclosure. A nil current is refused when the admission is used.
-func (s *Capability) Admission(fence uint64, current peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission {
+func (s *Capability) Admission(params capabilityport.AdmissionParams) peerport.CurrentTaskAdmission {
+	fence := params.Fence
+	current := params.Current
+
 	return &activated{
 		s:       s,
 		fence:   fence,

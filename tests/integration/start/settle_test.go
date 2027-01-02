@@ -7,10 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -133,8 +132,8 @@ func (quiet) Ended(bool)                                                        
 func (quiet) GivesBack() domain.ConnectorRefusal                                      { return "" }
 func (quiet) Suspend()                                                                {}
 func (quiet) Wake()                                                                   {}
-func (quiet) View(context.Context) (connector.FolderCheck, bool) {
-	return "", false
+func (quiet) View(context.Context) *capabilityport.ViewResult {
+	return &capabilityport.ViewResult{}
 }
 func (quiet) Close(context.Context) error                     { return nil }
 func (quiet) Ticker(time.Duration) (<-chan time.Time, func()) { return nil, func() {} }

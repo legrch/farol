@@ -12,8 +12,8 @@ func TestTheReservationIsAskedWithoutBeingTaken(t *testing.T) {
 	if taken() {
 		t.Fatal("a fresh owner holds nothing")
 	}
-	held, ok := s.HoldStart(ctx)
-	if !ok || held == nil || !taken() || !taken() {
+	held := s.HoldStart(ctx)
+	if held == nil || !taken() || !taken() {
 		t.Fatal("a hold is not seen, or asking freed it")
 	}
 	held()

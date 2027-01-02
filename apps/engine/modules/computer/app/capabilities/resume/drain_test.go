@@ -275,16 +275,16 @@ type lost struct {
 	refused string
 }
 
-func (l lost) Held(context.Context) bool                { return false }
-func (l lost) Stands(context.Context) bool              { return false }
-func (l lost) Busy() bool                               { return false }
-func (l lost) Claimed() bool                            { return false }
-func (l lost) EndChecks()                               {}
-func (l lost) HoldStart(context.Context) (func(), bool) { return l.Claim() }
+func (l lost) Held(context.Context) bool        { return false }
+func (l lost) Stands(context.Context) bool      { return false }
+func (l lost) Busy() bool                       { return false }
+func (l lost) Claimed() bool                    { return false }
+func (l lost) EndChecks()                       {}
+func (l lost) HoldStart(context.Context) func() { return l.Claim() }
 
-func (l lost) Claim() (func(), bool) {
+func (l lost) Claim() func() {
 	if l.name == l.refused {
-		return nil, false
+		return nil
 	}
 	return (&hold{l.w, l.name}).Claim()
 }

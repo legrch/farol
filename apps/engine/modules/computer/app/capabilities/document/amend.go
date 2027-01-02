@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -21,11 +22,14 @@ func (d *Capability) Amend(ctx context.Context, params peerport.AmendParams) (bo
 		return false, nil
 	}
 	facts := documentFacts(saved, d.dependencies.Now(), measured)
-	amended, err := d.dependencies.Root.Amend(ctx, *served, func(ctx context.Context, approval authority.Approval) (any, error) {
-		return d.dependencies.Tasks.Carry(ctx, peerport.CarryParams{
-			Facts:    facts,
-			Approval: approval,
-		})
+	amended, err := d.dependencies.Root.Amend(ctx, capabilityport.AmendParams{
+		Publication: *served,
+		Choose: func(ctx context.Context, approval authority.Approval) (any, error) {
+			return d.dependencies.Tasks.Carry(ctx, peerport.CarryParams{
+				Facts:    facts,
+				Approval: approval,
+			})
+		},
 	})
 	if err != nil {
 		return false, err

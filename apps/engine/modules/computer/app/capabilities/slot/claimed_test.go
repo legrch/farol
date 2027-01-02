@@ -7,12 +7,12 @@ import (
 
 func TestClaimedSaysAClaimAlone(t *testing.T) {
 	slot := New(&sync.Mutex{})
-	release, _ := slot.Check()
+	release := slot.Check()
 	if slot.Claimed() {
 		t.Fatal("a check reads as a claim")
 	}
 	release()
-	claim, _ := slot.Claim()
+	claim := slot.Claim()
 	if !slot.Claimed() {
 		t.Fatal("a claim does not show")
 	}

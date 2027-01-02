@@ -57,7 +57,10 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 	if err != nil || seen.Lifetime == "" || seen.Stop != 0 {
 		t.Fatal(seen, err)
 	}
-	if err := owner.Prepare(ctx, digest, seen); err != nil {
+	if err := owner.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: digest,
+		Seen:   seen,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	first := begin(t, owner)
@@ -65,13 +68,16 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 		t.Fatal(first)
 	}
 	// A preparation asked before this Stop is refused under its code.
-	if err := owner.Prepare(ctx, "b"+digest[1:], seen); !errors.Is(err, domain.ErrLifecycleStopped) {
+	if err := owner.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: "b" + digest[1:],
+		Seen:   seen,
+	}); !errors.Is(err, domain.ErrLifecycleStopped) {
 		t.Fatal(err)
 	}
 	if pending, err := owner.HasUnconfirmedStop(ctx); err != nil || !pending {
 		t.Fatal(pending, err)
 	}
-	if _, ok := owner.ConfirmedStop(ctx, first); ok {
+	if proof := owner.ConfirmedStop(ctx, first); proof != nil {
 		t.Fatal("proven before its confirmation")
 	}
 	if err := owner.WaitForStop(ctx); err != nil {
@@ -80,13 +86,13 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 	if err := owner.ConfirmStop(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	proof, ok := owner.ConfirmedStop(ctx, first)
-	if !ok || proof != (capabilityport.ConfirmedStop{
+	proof := owner.ConfirmedStop(ctx, first)
+	if proof == nil || *proof != (capabilityport.ConfirmedStop{
 		LifecycleID:         first.Lifetime,
 		StopRevision:        "1",
 		PreparationRevision: "1",
 	}) {
-		t.Fatal(proof, ok)
+		t.Fatal(proof)
 	}
 	if pending, err := owner.HasUnconfirmedStop(ctx); err != nil || pending {
 		t.Fatal(pending, err)
@@ -94,7 +100,7 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 
 	// A newer Stop takes the older proof away, and confirms under its own.
 	second := begin(t, owner)
-	if _, ok := owner.ConfirmedStop(ctx, first); ok {
+	if proof := owner.ConfirmedStop(ctx, first); proof != nil {
 		t.Fatal("an older Stop is still proven")
 	}
 	if err := owner.ConfirmStop(ctx, first); err == nil {
@@ -103,10 +109,10 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 	if err := owner.ConfirmStop(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := owner.ConfirmedStop(ctx, first); ok {
+	if proof := owner.ConfirmedStop(ctx, first); proof != nil {
 		t.Fatal("the newer proof answered for the older Stop")
 	}
-	if _, ok := owner.ConfirmedStop(ctx, second); !ok {
+	if proof := owner.ConfirmedStop(ctx, second); proof == nil {
 		t.Fatal("not proven")
 	}
 
@@ -114,7 +120,7 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 	if pending, err := other.HasUnconfirmedStop(ctx); err != nil || !pending {
 		t.Fatal(pending, err)
 	}
-	if _, ok := other.ConfirmedStop(ctx, second); ok {
+	if proof := other.ConfirmedStop(ctx, second); proof != nil {
 		t.Fatal("another lifetime proves it")
 	}
 	if err := other.ConfirmStop(ctx, second); err == nil {

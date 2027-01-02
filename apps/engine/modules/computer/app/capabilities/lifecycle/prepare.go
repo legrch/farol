@@ -3,16 +3,19 @@ package lifecycle
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Prepare admits the members of one new launch contract and revokes every other
 // one. One asked under an older revision is refused. A Stop that arrives while
 // it runs wins: admission stays closed and this contract is never admitted.
-func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.StartRevision) error {
+func (s *Capability) Prepare(ctx context.Context, params capabilityport.LifecyclePrepareParams) error {
+	digest := params.Digest
+	seen := params.Seen
+
 	if !lifecycle.Digest(digest) {
 		return domain.ErrLifecycleDigest
 	}

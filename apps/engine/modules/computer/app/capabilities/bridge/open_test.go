@@ -19,28 +19,28 @@ import (
 func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 	ctx := context.Background()
 	for name, test := range map[string]struct {
-		break_ func(*starting, *capabilityport.OpenRequest)
+		break_ func(*starting, *capabilityport.StartSessionOpenParams)
 		want   domain.OpenError
 		// next is the code of the following open, empty where it is let through.
 		next string
 	}{
-		"no publication": {func(p *starting, _ *capabilityport.OpenRequest) {
+		"no publication": {func(p *starting, _ *capabilityport.StartSessionOpenParams) {
 			p.publicationErr = errors.New("SECURE_MCP_WORKSPACE_REQUIRED")
 		},
 			domain.OpenError{Code: "SECURE_MCP_WORKSPACE_REQUIRED"}, ""},
-		"a request of no shape": {func(_ *starting, r *capabilityport.OpenRequest) { r.IntentDigest = "short" },
+		"a request of no shape": {func(_ *starting, r *capabilityport.StartSessionOpenParams) { r.IntentDigest = "short" },
 			domain.OpenError{Code: codeInvalidOpen}, ""},
-		"refused before publication": {func(p *starting, _ *capabilityport.OpenRequest) { p.ownerErr = errors.New("no owner") },
+		"refused before publication": {func(p *starting, _ *capabilityport.StartSessionOpenParams) { p.ownerErr = errors.New("no owner") },
 			domain.OpenError{Code: codeRefused}, ""},
 		// A refusal of the publication itself leaves the slot behind: the desktop
 		// cannot tell it from a lost one.
-		"a refused publication": {func(p *starting, _ *capabilityport.OpenRequest) {
+		"a refused publication": {func(p *starting, _ *capabilityport.StartSessionOpenParams) {
 			p.publishErr = &domain.AuthorityFailure{Code: "COMPUTER_AUTHORITY_REFUSED"}
 		}, domain.OpenError{
 			Code:    "connector_open_unconfirmed",
 			Unknown: true,
 		}, codeBusy},
-		"a lost publication": {func(p *starting, _ *capabilityport.OpenRequest) { p.publishErr = errors.New("lost") },
+		"a lost publication": {func(p *starting, _ *capabilityport.StartSessionOpenParams) { p.publishErr = errors.New("lost") },
 			domain.OpenError{
 				Code:    "connector_open_unconfirmed",
 				Unknown: true,
@@ -52,7 +52,7 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 		if _, err := s.Open(ctx, request); openFailure(t, err) != test.want {
 			t.Fatal(name, err)
 		}
-		if _, open := s.Binding(); open {
+		if binding := s.Binding(); binding != nil {
 			t.Fatal(name, "a failed open names a session")
 		}
 		published := p.count("publish")

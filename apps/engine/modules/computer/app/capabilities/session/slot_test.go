@@ -208,7 +208,9 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	}
 }
 
-func (g guardDouble) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
+func (g guardDouble) WithConnectorCurrent(_ context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	inspect := params.Inspect
+
 	return inspect(true)
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -57,12 +58,15 @@ func TestGuardJoinsTheRootGatesInOrder(t *testing.T) {
 	join := func() (<-chan [3]bool, <-chan error) {
 		inside, done := make(chan [3]bool, 1), make(chan error, 1)
 		go func() {
-			done <- g.WithConnectorCurrent(ctx, guardHost, func(current bool) error {
-				inside <- [3]bool{mutexHeld(&own), mutexHeld(&h.fence), mutexHeld(&h.state)}
-				if !current {
-					return errors.New("not current")
-				}
-				return nil
+			done <- g.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+				Host: guardHost,
+				Inspect: func(current bool) error {
+					inside <- [3]bool{mutexHeld(&own), mutexHeld(&h.fence), mutexHeld(&h.state)}
+					if !current {
+						return errors.New("not current")
+					}
+					return nil
+				},
 			})
 		}()
 		return inside, done
@@ -149,7 +153,10 @@ func TestGuardCurrentness(t *testing.T) {
 			g := NewGuard(h.svc, &sync.Mutex{}, lifetime, guardHost, guardPublication, 1)
 			want := change(g, h, &host, end, endLifetime)
 			var got *bool
-			if err := g.WithConnectorCurrent(ctx, host, func(current bool) error { got = &current; return nil }); err != nil || got == nil || *got != want {
+			if err := g.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+				Host:    host,
+				Inspect: func(current bool) error { got = &current; return nil },
+			}); err != nil || got == nil || *got != want {
 				t.Fatal("currentness", got, want, err)
 			}
 		})
@@ -162,14 +169,23 @@ func TestGuardRefusesAndPassesTheInspectionError(t *testing.T) {
 	h := guarded(t)
 	g := NewGuard(h.svc, &sync.Mutex{}, context.Background(), guardHost, guardPublication, 1)
 	var none context.Context
-	if err := g.WithConnectorCurrent(none, guardHost, func(bool) error { return nil }); err != errUnavailable {
+	if err := g.WithConnectorCurrent(none, capabilityport.WithConnectorCurrentParams{
+		Host:    guardHost,
+		Inspect: func(bool) error { return nil },
+	}); err != errUnavailable {
 		t.Fatal("nil context", err)
 	}
-	if err := g.WithConnectorCurrent(context.Background(), guardHost, nil); err != errUnavailable {
+	if err := g.WithConnectorCurrent(context.Background(), capabilityport.WithConnectorCurrentParams{
+		Host:    guardHost,
+		Inspect: nil,
+	}); err != errUnavailable {
 		t.Fatal("nil callback", err)
 	}
 	refused := errors.New("refused")
-	if err := g.WithConnectorCurrent(context.Background(), guardHost, func(bool) error { return refused }); err != refused {
+	if err := g.WithConnectorCurrent(context.Background(), capabilityport.WithConnectorCurrentParams{
+		Host:    guardHost,
+		Inspect: func(bool) error { return refused },
+	}); err != refused {
 		t.Fatal(err)
 	}
 }

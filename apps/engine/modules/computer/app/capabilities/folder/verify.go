@@ -17,7 +17,10 @@ import (
 // Verify binds the folder by the owner's explicit act, inspects it under the
 // exact published approval and records what it saw, only if the folder is still
 // the one measured.
-func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
+func (s *Capability) Verify(ctx context.Context, params capabilityport.FolderVerifyParams) (connector.AuthorityVerified, error) {
+	facts := params.Facts
+	asked := params.Verification
+
 	v := &verification{
 		s:     s,
 		facts: facts,
@@ -26,8 +29,8 @@ func (s *Capability) Verify(ctx context.Context, facts folder.Facts, asked autho
 	// Refused at once while a start or a change is under way, as while a
 	// connector runs; none begins until this ends.
 	if s.deps.Slot != nil {
-		release, free := s.deps.Slot.Check()
-		if !free {
+		release := s.deps.Slot.Check()
+		if release == nil {
 			return v.refuse(folder.CodeConnector), nil
 		}
 		defer release()

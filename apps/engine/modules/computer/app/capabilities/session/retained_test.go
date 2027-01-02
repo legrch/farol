@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -250,7 +251,9 @@ type commandGuard struct {
 
 func (g *commandGuard) Close() { g.closed = true }
 
-func (g *commandGuard) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
+func (g *commandGuard) WithConnectorCurrent(_ context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	inspect := params.Inspect
+
 	return inspect(!g.closed)
 }
 

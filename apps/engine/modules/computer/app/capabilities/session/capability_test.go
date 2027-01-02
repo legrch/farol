@@ -345,7 +345,10 @@ func (h *harness) close(operation string, change func(*connector.CloseCommand)) 
 	if change != nil {
 		change(&cmd)
 	}
-	recovery, err := h.service.Close(context.Background(), cmd, acknowledge)
+	recovery, err := h.service.Close(context.Background(), capabilityport.StartSessionsCloseParams{
+		Command:     cmd,
+		Acknowledge: acknowledge,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -4,9 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -14,6 +13,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
+
+type InheritParams struct {
+	Restarts  connector.Restarts
+	Successor bool
+}
 
 // The owners around the life of the connection, as the owner's commands and the
 // window use them. Every one is in process.
@@ -96,7 +100,7 @@ type ConnectionStarts interface {
 	Stop(ctx context.Context, asked ConnectionStop) ConnectionStopped
 	// Inherit counts the starts of a lost connector that the cores before this one
 	// made, and with successor the start of this launch as one more.
-	Inherit(restarts connector.Restarts, successor bool)
+	Inherit(InheritParams)
 	// Launched ends the launch: a later start counts as a successor's no more.
 	Launched()
 	// Waited takes the Begun of a resume's start or a recovery that only waited
@@ -126,6 +130,11 @@ type ConnectionLaunch struct {
 	Successor bool
 }
 
+type ViewResult struct {
+	Check     connector.FolderCheck
+	Restoring bool
+}
+
 // ConnectionResume is what Farol does by itself with the saved connection.
 type ConnectionResume interface {
 	// Launch answers the outcome of its run. An error is the end
@@ -150,7 +159,7 @@ type ConnectionResume interface {
 	Wake()
 	// View is what the window says about an unknown file mark, and whether Farol
 	// is giving the saved connection back by itself.
-	View(context.Context) (check connector.FolderCheck, restoring bool)
+	View(context.Context) *ViewResult
 	Close(context.Context) error
 }
 
@@ -163,10 +172,10 @@ type KeyChange struct {
 	Recovery *connector.KeyRecovery
 }
 
-// KeyRequest is a change the owner asks for by itself. One that is not Named
+// ChangeParams is a change the owner asks for by itself. One that is not Named
 // settles whatever is retained; a Named one says which Recovery it settles, or
 // none.
-type KeyRequest struct {
+type ChangeParams struct {
 	TunnelID string
 	Key      *connector.Secret
 	Named    bool
@@ -225,12 +234,24 @@ type ConnectionDiscovery interface {
 	Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
 }
 
+type SampleHealthResult struct {
+	Polling *tunnel.Polling
+	Code    string
+}
+
 // ConnectionHealth samples the runtime under its open binding.
 type ConnectionHealth interface {
-	SampleHealth(context.Context, string) (*tunnel.Polling, string)
+	SampleHealth(context.Context, string) *SampleHealthResult
+}
+
+type ConnectionPollingParams struct {
+	Binding           identity.Binding
+	Cycles            *uint64
+	Failures          *uint64
+	LastSuccessMillis *uint64
 }
 
 // ConnectionCounters reads the polling counters of the sampled session.
 type ConnectionCounters interface {
-	Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*clientport.ConnectorPolling, error)
+	Polling(context.Context, ConnectionPollingParams) (*clientport.ConnectorPolling, error)
 }

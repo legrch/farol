@@ -27,15 +27,15 @@ const (
 )
 
 type StopEntry struct {
-	Request        StopRequest          `json:"request"`
-	Phase          StopPhase            `json:"phase"`
-	Closure        *StopClosure         `json:"closure,omitempty"`
-	SettingsIntent *StopSettingsPlan    `json:"settingsIntent,omitempty"`
-	SettingsAck    *StopSettingsReceipt `json:"settingsAck,omitempty"`
-	CleanupAck     *StopCleanupReceipt  `json:"cleanupAck,omitempty"`
-	Refusal        string               `json:"refusal,omitempty"`
-	UnresolvedAt   StopPhase            `json:"unresolvedAt,omitempty"`
-	Uncertainty    string               `json:"uncertainty,omitempty"`
+	Request        StopRequest
+	Phase          StopPhase
+	Closure        *StopClosure
+	SettingsIntent *StopSettingsPlan
+	SettingsAck    *StopSettingsReceipt
+	CleanupAck     *StopCleanupReceipt
+	Refusal        string
+	UnresolvedAt   StopPhase
+	Uncertainty    string
 }
 
 func stopDecimal(s string, zero bool) bool {

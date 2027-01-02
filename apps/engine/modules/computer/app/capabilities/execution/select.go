@@ -4,11 +4,13 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // Select takes the one lease of an ordinary operation that expects a binding.
-func (c *Capability) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (capabilityport.ExecutionAccessRepository, error) {
+func (c *Capability) Select(ctx context.Context, params capabilityport.ReadRouteSelectParams) (capabilityport.ExecutionAccessRepository, error) {
+	expected := params.Expected
+	kind := params.Kind
+
 	if c == nil || c.Clock == nil {
 		return nil, unavailable()
 	}

@@ -123,12 +123,15 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 	if !rule.Changes() {
 		return apply()
 	}
-	release, held := s.deps.Reservation.Take(capabilityport.HolderChange, kind)
-	if release == nil {
-		result.Held = held
+	taken := s.deps.Reservation.Take(capabilityport.TakeParams{
+		Holder:  capabilityport.HolderChange,
+		Command: kind,
+	})
+	if taken.Release == nil {
+		result.Held = taken.Held
 		return s.refused(ctx, codeTransition)
 	}
-	defer release()
+	defer taken.Release()
 	// The first look named the refusal without the reservation. A start may have
 	// run whole since, and a Quit begun, so the facts are judged again now that
 	// no other holder can move them.
@@ -188,8 +191,8 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 	// connector begins between its Stop and the end of the change. A
 	// verification of a folder claims the slot itself, as the check it is.
 	if kind != admission.VerifyFolder {
-		free, claimed := s.deps.Slot.Claim()
-		if !claimed {
+		free := s.deps.Slot.Claim()
+		if free == nil {
 			return s.refused(ctx, admission.ConnectorStop)
 		}
 		defer free()
@@ -264,10 +267,10 @@ func (s *Capability) facts() admission.Facts {
 // stopIdle asks the start owner for the lifecycle's Stop of an idle connector.
 func (s *Capability) stopIdle(ctx context.Context) (bool, error) {
 	// No tunnel runs, so an open session is that of a client that died.
-	_, open := s.deps.Session.Binding()
+	binding := s.deps.Session.Binding()
 	asked, err := s.deps.Starts.StopIdle(ctx)
 	if asked && err == nil {
-		s.deps.Ended(open)
+		s.deps.Ended(binding != nil)
 	}
 	return asked, err
 }

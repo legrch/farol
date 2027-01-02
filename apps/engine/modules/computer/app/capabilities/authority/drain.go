@@ -59,8 +59,8 @@ func (s *Capability) drained(
 	if s.deps.Slot.Busy() || s.deps.Starts.State().Starting {
 		return s.refused(ctx, codeTransition)
 	}
-	free, claimed := s.deps.Slot.Claim()
-	if !claimed {
+	free := s.deps.Slot.Claim()
+	if free == nil {
 		return s.refused(ctx, codeTransition)
 	}
 	defer free()
@@ -75,8 +75,8 @@ func (s *Capability) drained(
 	}
 	requested, named := command.Member("workspaceId")
 	target := drainedFolder(saved, requested)
-	binding, bound := s.deps.Session.Binding()
-	if named && target == nil || !bound || !s.deps.Starts.State().Running {
+	binding := s.deps.Session.Binding()
+	if named && target == nil || binding == nil || !s.deps.Starts.State().Running {
 		return s.refused(ctx, codeTransition)
 	}
 	// The journal takes the settings of a stop only under the generation of the
@@ -88,7 +88,7 @@ func (s *Capability) drained(
 	d := &drain{
 		s:         s,
 		result:    result,
-		binding:   binding,
+		binding:   *binding,
 		consent:   settings.ConsentDigest(saved),
 		revision:  saved.Count("revision"),
 		computer:  saved.Count("computer.generation"),
@@ -204,9 +204,12 @@ func (d *drain) stop(ctx context.Context) step {
 	halted, err := d.s.halt(ctx, capabilityport.OriginalHalt{Parent: d.request.OperationID,
 		Admit: func(ctx context.Context) bool {
 			d.admitted = true
-			entry, first, err := deps.Stops.Begin(ctx, d.request)
-			admitted = entry.Request
-			return err == nil && first && entry.Phase == journal.StopEffectIntent &&
+			begun, err := deps.Stops.Begin(ctx, d.request)
+			if err != nil {
+				return false
+			}
+			admitted = begun.Entry.Request
+			return begun.First && begun.Entry.Phase == journal.StopEffectIntent &&
 				admitted.RuntimeID == d.binding.RuntimeID &&
 				admitted.BackendGeneration == d.binding.BackendGeneration && admitted.BuildID == d.binding.BuildID
 		}})
@@ -215,8 +218,8 @@ func (d *drain) stop(ctx context.Context) step {
 	}
 	closure := halted.Closure
 	// A proof counts only where it is of the Stop this halt began.
-	stopped, ok := deps.Lifecycle.ConfirmedStop(ctx, halted.Revision)
-	if !ok || !closure.Closed || closure.RuntimeID != admitted.RuntimeID ||
+	stopped := deps.Lifecycle.ConfirmedStop(ctx, halted.Revision)
+	if stopped == nil || !closure.Closed || closure.RuntimeID != admitted.RuntimeID ||
 		closure.BackendGeneration != admitted.BackendGeneration {
 		return unconfirmed
 	}
@@ -237,7 +240,7 @@ func (d *drain) stop(ctx context.Context) step {
 // then records the cleanup and completes the original stop.
 func (d *drain) record(ctx context.Context) step {
 	deps := d.s.deps
-	recorded, receipt := deps.Records.Stop(ctx, capabilityport.StoppedPublication{
+	stopped := deps.Records.Stop(ctx, capabilityport.AuthorityRecordsStopParams{
 		Selection: settings.Selection{
 			EffectID:            d.request.SettingsEffectID,
 			ExpectedRevision:    d.revision,
@@ -248,19 +251,23 @@ func (d *drain) record(ctx context.Context) step {
 		},
 		At: deps.Now(),
 		Admit: func(ctx context.Context, plan journal.StopSettingsPlan) error {
-			_, err := deps.Stops.Advance(ctx, d.request.OperationID, journal.StoppedSettingsIntent, nil, &plan, nil, nil)
+			_, err := deps.Stops.Advance(ctx, capabilityport.AdvanceParams{
+				ParentID: d.request.OperationID,
+				Phase:    journal.StoppedSettingsIntent,
+				Plan:     &plan,
+			})
 			return err
 		},
 		Current: func() bool { return d.holds(ctx) },
 	})
-	if recorded.Status != Done {
+	if stopped.Recorded.Status != Done {
 		return unconfirmed
 	}
 	d.result.SettingsStopped = true
-	if d.advance(ctx, journal.StoppedSettingsAcknowledged, nil, nil, &receipt, nil) != confirmed {
+	if d.advance(ctx, journal.StoppedSettingsAcknowledged, nil, nil, &stopped.Receipt, nil) != confirmed {
 		return unconfirmed
 	}
-	revision, err := strconv.ParseUint(receipt.Revision, 10, 64)
+	revision, err := strconv.ParseUint(stopped.Receipt.Revision, 10, 64)
 	if err != nil {
 		return unconfirmed
 	}
@@ -290,7 +297,14 @@ func (d *drain) advance(
 	ctx context.Context, phase journal.StopPhase, closure *journal.StopClosure, plan *journal.StopSettingsPlan,
 	saved *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
 ) step {
-	if _, err := d.s.deps.Stops.Advance(ctx, d.request.OperationID, phase, closure, plan, saved, cleanup); err != nil {
+	if _, err := d.s.deps.Stops.Advance(ctx, capabilityport.AdvanceParams{
+		ParentID: d.request.OperationID,
+		Phase:    phase,
+		Closure:  closure,
+		Plan:     plan,
+		Saved:    saved,
+		Cleanup:  cleanup,
+	}); err != nil {
 		return unconfirmed
 	}
 	return confirmed

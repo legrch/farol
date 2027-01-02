@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -51,7 +52,10 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*publication.Pr
 // with a receipt over the codec's digest of the exact published approval.
 func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 	h, prepare := publishable(t)
-	out, err := h.svc.Publish(context.Background(), "op", prepare)
+	out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+		Operation: "op",
+		Prepare:   prepare,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +169,10 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 				ctx = context.Background()
 			}
 			before := h.svc.known
-			out, err := h.svc.Publish(ctx, "op", wrapped)
+			out, err := h.svc.Publish(ctx, capabilityport.DocumentPublishParams{
+				Operation: "op",
+				Prepare:   wrapped,
+			})
 			if out != (identity.Publication{}) || !tc.want(err) || called != tc.called || (called && !held) {
 				t.Fatal(out, err, called, held)
 			}
@@ -227,7 +234,10 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, prepare := publishable(t)
 			tc.edit(h)
-			out, err := h.svc.Publish(context.Background(), "op", prepare)
+			out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+				Operation: "op",
+				Prepare:   prepare,
+			})
 			if out != (identity.Publication{}) || !errors.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.svc.known, h.claimed)
 			}
@@ -245,13 +255,19 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, prepare := publishable(t)
 			fail(h)
-			if _, err := h.svc.Publish(context.Background(), "op", prepare); err == nil {
+			if _, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+				Operation: "op",
+				Prepare:   prepare,
+			}); err == nil {
 				t.Fatal("published")
 			}
 			h.updateErr, h.statusErr = nil, nil
 			fence := h.svc.activation.Revision
 			again := edit(func(p *publication.Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
-			out, err := h.svc.Publish(context.Background(), "again", again)
+			out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+				Operation: "again",
+				Prepare:   again,
+			})
 			if out != (identity.Publication{}) || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
 			}
@@ -268,7 +284,10 @@ func TestPublishNeverConfirmsAWrappedRevision(t *testing.T) {
 	h, prepare := publishable(t)
 	h.status.Revision = 0
 	wrapped := edit(func(p *publication.Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
-	out, err := h.svc.Publish(context.Background(), "op", wrapped)
+	out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+		Operation: "op",
+		Prepare:   wrapped,
+	})
 	if out != (identity.Publication{}) || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
 		t.Fatal(out, err, h.svc.unknown)
 	}

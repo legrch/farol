@@ -64,8 +64,8 @@ type around struct {
 	reading func()
 }
 
-func (a *around) Facts() host.Facts     { return a.facts }
-func (a *around) Quiet() (func(), bool) { panic("a check takes no quiet") }
+func (a *around) Facts() host.Facts { return a.facts }
+func (a *around) Quiet() func()     { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
@@ -78,7 +78,7 @@ func (a *around) Record(ctx context.Context, change request.Change) connector.Re
 func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
 	return a.owner.Announce(ctx, change)
 }
-func (a *around) Stop(context.Context, capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (a *around) Stop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	panic("a check stops nothing")
 }
 func (a *around) Status(context.Context) (journal.StopLedger, error) {
@@ -87,11 +87,10 @@ func (a *around) Status(context.Context) (journal.StopLedger, error) {
 	}
 	return journal.StopLedger{}, nil
 }
-func (a *around) Begin(context.Context, journal.StopRequest) (journal.StopEntry, bool, error) {
+func (a *around) Begin(context.Context, journal.StopRequest) (*capabilityport.OriginalStopBeginResult, error) {
 	panic("a check begins no stop")
 }
-func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.StopClosure,
-	*journal.StopSettingsPlan, *journal.StopSettingsReceipt, *journal.StopCleanupReceipt) (journal.StopEntry, error) {
+func (a *around) Advance(context.Context, capabilityport.AdvanceParams) (journal.StopEntry, error) {
 	panic("a check advances no stop")
 }
 
@@ -100,8 +99,8 @@ type lifecycle struct {
 }
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
-	return capabilityport.ConfirmedStop{}, false
+func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) *capabilityport.ConfirmedStop {
+	return nil
 }
 
 type connectorOwner struct {
@@ -110,9 +109,9 @@ type connectorOwner struct {
 	a *around
 }
 
-func (c connectorOwner) State() connector.Process          { return connector.Process{Running: c.a.running} }
-func (c connectorOwner) Busy() bool                        { return false }
-func (c connectorOwner) Binding() (identity.Binding, bool) { return identity.Binding{}, false }
+func (c connectorOwner) State() connector.Process   { return connector.Process{Running: c.a.running} }
+func (c connectorOwner) Busy() bool                 { return false }
+func (c connectorOwner) Binding() *identity.Binding { return nil }
 
 func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 	c.a.asked = append(c.a.asked, "begin")
@@ -314,7 +313,7 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 		code  string
 	}{
 		"reserved": {func(a *around, _ *authoritycap.Capability) {
-			if _, ok := a.reservation.HoldStart(context.Background()); !ok {
+			if release := a.reservation.HoldStart(context.Background()); release == nil {
 				panic("start refused")
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
@@ -349,7 +348,7 @@ func TestTheFoldersOwnerJudgesTheCheck(t *testing.T) {
 	}
 	// A connector operation that took the slot refuses it before the commit.
 	folders, a, _ = checking(t)
-	if _, ok := a.slot.Claim(); !ok {
+	if release := a.slot.Claim(); release == nil {
 		t.Fatal("the slot was taken")
 	}
 	answer = folders.Verify(ctx, a.asks())
@@ -472,14 +471,17 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		Commands:     authority.NoCommands,
 		ExpiresAt:    time.UnixMilli(time.Now().Add(time.Minute).UnixMilli()),
 	}
-	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{
-			Approval:         approval,
-			Fence:            fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision),
-			SettingsRevision: "1",
-			Renewable:        true,
-		}, nil
+	if _, err := root.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: "publish",
+		Prepare: func(context.Context) (*publication.Prepared, error) {
+			return &publication.Prepared{
+				Approval:         approval,
+				Fence:            fmt.Sprint(fence),
+				ExpectedRevision: fmt.Sprint(revision),
+				SettingsRevision: "1",
+				Renewable:        true,
+			}, nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -508,14 +510,14 @@ type idle struct {
 	capabilityport.ResumeConnector
 }
 
-func (idle) State() connector.Process                 { return connector.Process{} }
-func (idle) Held(context.Context) bool                { return false }
-func (idle) Stands(context.Context) bool              { return false }
-func (idle) HoldStart(context.Context) (func(), bool) { return func() {}, true }
-func (idle) Busy() bool                               { return false }
-func (idle) Claimed() bool                            { return false }
-func (idle) EndChecks()                               {}
-func (idle) Claim() (func(), bool)                    { return func() {}, true }
+func (idle) State() connector.Process         { return connector.Process{} }
+func (idle) Held(context.Context) bool        { return false }
+func (idle) Stands(context.Context) bool      { return false }
+func (idle) HoldStart(context.Context) func() { return func() {} }
+func (idle) Busy() bool                       { return false }
+func (idle) Claimed() bool                    { return false }
+func (idle) EndChecks()                       {}
+func (idle) Claim() func()                    { return func() {} }
 
 // manual is a timer the test fires.
 type manual struct {
@@ -621,9 +623,9 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if len(check.answers) != 2 || check.answers[1].Status != connector.RecordUnknown {
 				t.Fatal(check.answers)
 			}
-			seen, restoring := again.View(ctx)
-			if seen != connector.FailedFolder {
-				t.Fatal(seen, restoring)
+			view := again.View(ctx)
+			if view.Check != connector.FailedFolder {
+				t.Fatal(view)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -694,9 +696,9 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if losses == 1 {
 				return
 			}
-			seen, restoring := again.View(ctx)
-			if seen != connector.FailedFolder {
-				t.Fatal(seen, restoring)
+			view := again.View(ctx)
+			if view.Check != connector.FailedFolder {
+				t.Fatal(view)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -826,9 +828,9 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if err := <-idle; err != nil {
 		t.Fatal("what was queued did not run", err)
 	}
-	view, restoring := again.View(within)
-	if view != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
-		t.Fatal(view, restoring, a.Current(ctx).Count("revision"), before)
+	view := again.View(within)
+	if view.Check != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
+		t.Fatal(view, a.Current(ctx).Count("revision"), before)
 	}
 	if err := again.Close(within); err != nil {
 		t.Fatal("the resume did not close", err)

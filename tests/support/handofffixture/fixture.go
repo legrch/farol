@@ -28,6 +28,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	launchclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/launch"
+	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/id"
@@ -416,14 +418,13 @@ func (e *Engine) Run(g capabilityport.HandoffGrant) *Engine {
 		OwnerID:           g.Origin.OwnerID,
 		ProfileID:         g.Origin.ProfileID,
 		BackendGeneration: g.Origin.BackendGeneration,
-		Bound:             func() bool { return true },
+		Parent:            joined{},
 		Journal:           journal,
 		Clients:           next,
 		Gate:              &sync.Mutex{},
 		Closed:            &atomic.Bool{},
 		Turns:             Turns(e.T),
-		NewFlag:           func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing:           func(v any) bool { return v == nil },
+		Flags:             profileclient.New(),
 	})
 	if err != nil {
 		e.T.Fatal(err)
@@ -476,7 +477,7 @@ func (e *Engine) Changing(looks capabilityport.HandoffObservation, launched func
 		IDs:         id.Random{},
 		Clock:       e,
 		Budget:      Deadlines(),
-		Launched:    launched,
+		Launches:    launchclient.New(launched),
 		Projects:    e.Agency,
 	})
 	if err != nil {
@@ -542,4 +543,10 @@ func Renumbered(g capabilityport.HandoffGrant) capabilityport.HandoffGrant {
 	chosen.Bound.Project.Device, chosen.Bound.Writer.Device = "9", "9"
 	g.Selection = chosen
 	return g
+}
+
+type joined struct{}
+
+func (joined) Bound() bool {
+	return true
 }

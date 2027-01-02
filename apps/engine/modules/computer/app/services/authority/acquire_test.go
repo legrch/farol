@@ -48,7 +48,7 @@ func TestTheCheckHoldsTheSlot(t *testing.T) {
 		t.Fatal("held after its release")
 	}
 	// The slot is another's, which no check waits for.
-	free, _ := targetSlot.Claim()
+	free := targetSlot.Claim()
 	if got := acquire(t, s, ctx); got.Status != connector.RecordRefused || got.Code != "CONNECTOR_ALREADY_RUNNING" || got.ID != "" {
 		t.Fatalf("%+v", got)
 	}

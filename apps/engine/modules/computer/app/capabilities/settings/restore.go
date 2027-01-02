@@ -135,8 +135,8 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		return s.done()
 	}
 	// The authority is taken before the turn, as every change takes them.
-	release, held := s.deps.Hold(ctx)
-	if !held {
+	release := s.deps.Hold(ctx)
+	if release == nil {
 		return s.refused(codeAuthority)
 	}
 	defer release()

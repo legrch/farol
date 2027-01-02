@@ -72,13 +72,13 @@ func (a *attempt) checkLimit(intent connector.StartIntent) capabilityport.Connec
 	// Asked before anything is stopped, so that the limit is a certain refusal:
 	// also where a recovery already stopped what it lost, and recorded that.
 	// The question may wait behind the session's work: a Stop ends the wait.
-	reopens, reached := deps.Session.LimitReached(a.ctx)
+	reopens := deps.Session.LimitReached(a.ctx)
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	if reached {
+	if reopens != nil {
 		limited := answer(connector.RecordRefused, capabilityport.CodeStartLimit)
-		limited.RetryAt = reopens
+		limited.RetryAt = *reopens
 		return limited
 	}
 	// The connector may be what ends the core each time. What the lost one ran

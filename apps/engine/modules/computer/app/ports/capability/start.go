@@ -28,8 +28,8 @@ type StartRecords interface {
 // StartReservation is the owner of a change of the authority as a start asks
 // it. Nothing waits for the reservation.
 type StartReservation interface {
-	// HoldStart takes it for a connector start; false where another holds it.
-	HoldStart(context.Context) (release func(), ok bool)
+	// HoldStart takes it for a connector start; nil where another holds it.
+	HoldStart(context.Context) func()
 	// Held reports that somebody holds it now, or that nobody can say: it keeps
 	// others out.
 	Held(context.Context) bool
@@ -42,8 +42,8 @@ type StartReservation interface {
 // start, check and verification. Checks and verifications claim it through
 // CheckSlot.
 type StartSlot interface {
-	// Claim takes it without waiting; false where another task holds it.
-	Claim() (release func(), ok bool)
+	// Claim takes it without waiting; nil where another task holds it.
+	Claim() func()
 	// Busy reports that somebody holds it now, a check included.
 	Busy() bool
 	// Claimed reports that it is claimed alone: a caller that holds it so finds
@@ -69,6 +69,11 @@ type StartStops interface {
 // domain/connector, whose codes replay what the desktop answered.
 const CodeStartLimit = "CONNECTOR_START_LIMIT"
 
+type LifecyclePrepareParams struct {
+	Digest string
+	Seen   connector.StartRevision
+}
+
 // StartLifecycle is the owner of the processes that execute Computer calls. A
 // preparation and a confirmation carry the revision their asker saw last and are
 // refused once it is not the current one, so neither speaks over a newer Stop.
@@ -77,25 +82,13 @@ type StartLifecycle interface {
 	Revision(context.Context) (connector.StartRevision, error)
 	// Prepare admits the launch contract of that digest. A refused one leaves the
 	// stop marker as it is.
-	Prepare(ctx context.Context, digest string, seen connector.StartRevision) error
+	Prepare(context.Context, LifecyclePrepareParams) error
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
 	// BeginStop answers the revision of its Stop.
 	BeginStop(context.Context) (connector.StartRevision, error)
 	WaitForStop(context.Context) error
 	ConfirmStop(ctx context.Context, seen connector.StartRevision) error
-}
-
-// OpenRequest asks for one connector session.
-type OpenRequest struct {
-	RequestID           string
-	OperationID         string
-	RuntimeID           string
-	ComputerGeneration  uint64
-	ConnectorGeneration uint64
-	IntentDigest        string
-	// RecoveryFrom is the closed binding a recovery replaces.
-	RecoveryFrom *identity.Binding
 }
 
 // Opened is the launch contract of an opened session.
@@ -114,17 +107,29 @@ type CloseOrder struct {
 	ClientGone bool
 }
 
+// StartSessionOpenParams asks for one connector session.
+type StartSessionOpenParams struct {
+	RequestID           string
+	OperationID         string
+	RuntimeID           string
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+	IntentDigest        string
+	// RecoveryFrom is the closed binding a recovery replaces.
+	RecoveryFrom *identity.Binding
+}
+
 // StartSession is the connector session of the Go backend.
 type StartSession interface {
 	// Open answers a *domain.OpenError where it can say how it ended; any
 	// other error may have published.
-	Open(context.Context, OpenRequest) (Opened, error)
+	Open(context.Context, StartSessionOpenParams) (Opened, error)
 	// LimitReached reports that an Open would be refused for the number made
 	// already, and when one is admitted again: nothing is stopped or written for
 	// a start then.
-	LimitReached(context.Context) (reopens time.Time, reached bool)
-	// Binding is the open session's; false where none is open.
-	Binding() (identity.Binding, bool)
+	LimitReached(context.Context) *time.Time
+	// Binding is the open session's; nil where none is open.
+	Binding() *identity.Binding
 	// Last is the open session or the last one closed, from memory.
 	Last() connector.Session
 	// Close closes the session. Nothing open is no error, but refuses an order
@@ -147,16 +152,16 @@ type StartTunnel interface {
 
 // StartSamples takes one passive sample of the running transport and judges it.
 type StartSamples interface {
-	// Sample is false where no sample was taken. A backend that cannot be asked,
+	// Sample is nil where no sample was taken. A backend that cannot be asked,
 	// or answers badly, is a sample of unknown verdict.
-	Sample(ctx context.Context, runtimeGeneration string) (connector.Verdict, bool)
+	Sample(ctx context.Context, runtimeGeneration string) *connector.Verdict
 }
 
 // StartKeys is the private file of the control plane key.
 type StartKeys interface {
-	// Reference names the saved key for the tunnel client; stored is false where
+	// Reference names the saved key for the tunnel client; nil is returned where
 	// none is saved.
-	Reference(context.Context) (reference string, stored bool, err error)
+	Reference(context.Context) (*string, error)
 }
 
 // LaunchRecovery is what the launch recovery of the execution fence concluded.

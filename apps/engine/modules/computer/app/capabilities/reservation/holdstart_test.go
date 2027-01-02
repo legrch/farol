@@ -14,15 +14,15 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 	if reservation.Held(ctx) || reservation.Stands(ctx) {
 		t.Fatal("a fresh owner holds nothing")
 	}
-	release, ok := reservation.HoldStart(ctx)
-	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
+	release := reservation.HoldStart(ctx)
+	if release == nil || !reservation.Held(ctx) || !reservation.Stands(ctx) {
 		t.Fatal("a start did not take a free reservation")
 	}
-	free, other := reservation.Take(capabilityport.HolderChange, "")
-	if free != nil || other.HeldBy != capabilityport.HolderStart {
+	other := reservation.Take(capabilityport.TakeParams{Holder: capabilityport.HolderChange})
+	if other.Release != nil || other.Held.HeldBy != capabilityport.HolderStart {
 		t.Fatal(other)
 	}
-	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
+	if again := reservation.HoldStart(ctx); again != nil {
 		t.Fatal("it was given twice")
 	}
 	release()
@@ -30,11 +30,11 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 		t.Fatal("the released reservation is still held")
 	}
 	// Held by another, a start is refused, and its old release frees nothing.
-	change, _ := reservation.Take(capabilityport.HolderChange, "")
+	change := reservation.Take(capabilityport.TakeParams{Holder: capabilityport.HolderChange}).Release
 	if change == nil {
 		t.Fatal("change refused")
 	}
-	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
+	if again := reservation.HoldStart(ctx); again != nil {
 		t.Fatal("a second holder was let in")
 	}
 	release()

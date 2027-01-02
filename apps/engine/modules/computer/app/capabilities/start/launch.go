@@ -111,8 +111,8 @@ func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) 
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	reference, stored, err := deps.Keys.Reference(a.kept)
-	if err != nil || !stored {
+	reference, err := deps.Keys.Reference(a.kept)
+	if err != nil || reference == nil {
 		fault := connector.StartFault{Stage: connector.StageCredential}
 		if err == nil {
 			fault.Code = "CONNECTOR_CREDENTIAL_MISSING"
@@ -130,5 +130,5 @@ func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) 
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	return a.open(held, selected, reference)
+	return a.open(held, selected, *reference)
 }

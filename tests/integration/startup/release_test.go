@@ -53,15 +53,15 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The first call of a start builds the owner.
-			owner, code := c.Use(tunnel.Host{
+			used := c.Use(tunnel.Host{
 				Root: "/root",
 				Home: "/home",
 				Temp: "/temp",
 			})
-			if code != "" {
-				t.Fatal(code, runtime.Close())
+			if used.Code != "" {
+				t.Fatal(used.Code, runtime.Close())
 			}
-			if err := owner.Verify(context.Background(), tunnel.Executable{}); err != nil {
+			if err := used.Tunnel.Verify(context.Background(), tunnel.Executable{}); err != nil {
 				t.Fatal(errors.Join(err, runtime.Close()))
 			}
 			if err := runtime.Close(); !errors.Is(err, ended) {

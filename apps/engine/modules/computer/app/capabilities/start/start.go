@@ -3,9 +3,8 @@ package start
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -80,13 +79,13 @@ func (s *Capability) admitted(ctx context.Context, run *attempt, intent connecto
 		if s.deps.Slot.Busy() {
 			return refused(domain.ErrConnectorRunning)
 		}
-		end, held := s.deps.Reservation.HoldStart(ctx)
-		if !held {
+		end := s.deps.Reservation.HoldStart(ctx)
+		if end == nil {
 			return refused(domain.ErrConnectorAuthority)
 		}
 		defer end()
-		release, claimed := s.deps.Slot.Claim()
-		if !claimed {
+		release := s.deps.Slot.Claim()
+		if release == nil {
 			return refused(domain.ErrConnectorRunning)
 		}
 		defer release()

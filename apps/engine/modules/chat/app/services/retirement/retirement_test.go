@@ -70,32 +70,44 @@ func (g *trackingGate) Lock() { g.Mutex.Lock(); g.inside = true }
 
 func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
+type recordingDrain struct {
+	*retirementCells
+	t       *testing.T
+	service *Service
+}
+
+func (d *recordingDrain) Retire(context.Context) (repoport.CleanRetirement, error) {
+	d.freezes++
+	if !d.service.attempted || !d.gate.inside {
+		d.t.Fatal("froze before the claim or outside the gate")
+	}
+	if d.freeze != nil {
+		return nil, d.freeze
+	}
+	return &fixtureOrigin{receipt: receipt(binding())}, nil
+}
+
+func (d *recordingDrain) Handoff() error {
+	d.releases++
+	if !d.gate.inside {
+		d.t.Fatal("released outside the gate")
+	}
+	return d.release
+}
+
 func (c *retirementCells) retirement(t *testing.T, owner capabilityport.HandoffPublisher) *Service {
 	t.Helper()
-	var retirement *Service
-	retirement = New(Deps{
+	drain := &recordingDrain{
+		retirementCells: c,
+		t:               t,
+	}
+	drain.service = New(Deps{
 		Gate:    &c.gate,
 		Owner:   owner,
 		Binding: binding(),
-		Freeze: func(context.Context) (repoport.CleanRetirement, error) {
-			c.freezes++
-			if !retirement.attempted || !c.gate.inside {
-				t.Fatal("froze before the claim or outside the gate")
-			}
-			if c.freeze != nil {
-				return nil, c.freeze
-			}
-			return &fixtureOrigin{receipt: receipt(binding())}, nil
-		},
-		Release: func() error {
-			c.releases++
-			if !c.gate.inside {
-				t.Fatal("released outside the gate")
-			}
-			return c.release
-		},
+		Drain:   drain,
 	})
-	return retirement
+	return drain.service
 }
 
 type fixtureOrigin struct {

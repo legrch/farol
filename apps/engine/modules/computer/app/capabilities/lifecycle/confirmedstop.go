@@ -11,13 +11,13 @@ import (
 
 // ConfirmedStop is the owner's proof where it is of that revision's Stop. It
 // only observes: it reads no marker.
-func (s *Capability) ConfirmedStop(_ context.Context, seen connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
+func (s *Capability) ConfirmedStop(_ context.Context, seen connector.StartRevision) *capabilityport.ConfirmedStop {
 	var now capabilityport.LaunchState
 	s.with(func(state *lifecycle.State) { now = s.proof(state) })
 	if now.Proof == nil || now.Proof.Lifetime != seen.Lifetime || now.Proof.Stop != seen.Stop {
-		return capabilityport.ConfirmedStop{}, false
+		return nil
 	}
-	return capabilityport.ConfirmedStop{LifecycleID: now.Proof.Lifetime,
+	return &capabilityport.ConfirmedStop{LifecycleID: now.Proof.Lifetime,
 		StopRevision:        strconv.Itoa(now.Proof.Stop),
-		PreparationRevision: strconv.Itoa(now.Proof.Preparation)}, true
+		PreparationRevision: strconv.Itoa(now.Proof.Preparation)}
 }

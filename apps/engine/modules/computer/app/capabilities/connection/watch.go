@@ -82,7 +82,8 @@ func (s *Capability) look(ctx context.Context) (*WatchResult, <-chan struct{}, b
 		Busy:     s.deps.Busy(),
 		Reserved: s.deps.Taken(),
 	}
-	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
+	view := s.deps.Resume.View(context.WithoutCancel(ctx))
+	seen.Folder, seen.Restoring = view.Check, view.Restoring
 	if launching && !seen.Restoring {
 		s.launched()
 	}

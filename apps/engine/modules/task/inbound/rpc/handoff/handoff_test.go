@@ -34,6 +34,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	launchclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/launch"
+	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -359,14 +361,13 @@ func running(t *testing.T) *engine {
 			OwnerID:           "owner",
 			ProfileID:         "profile",
 			BackendGeneration: "generation",
-			Bound:             func() bool { return true },
+			Parent:            joined{},
 			Journal:           kept,
 			Clients:           e.publication,
 			Gate:              &sync.Mutex{},
 			Closed:            &atomic.Bool{},
 			Turns:             turns(t),
-			NewFlag:           func() clientport.ProfileFlag { return &atomic.Bool{} },
-			Missing:           func(v any) bool { return v == nil },
+			Flags:             profileclient.New(),
 		})
 		if err != nil {
 			return nil, err
@@ -426,7 +427,7 @@ func running(t *testing.T) *engine {
 				IDs:         id.Random{},
 				Clock:       e.publication,
 				Budget:      deadlines(),
-				Launched:    launched,
+				Launches:    launchclient.New(launched),
 				Projects:    e.publication,
 			})
 			return capabilityport.HandoffParts{
@@ -755,3 +756,9 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 
 // idle is a step of an owner that has nothing to end.
 func idle(context.Context) error { return nil }
+
+type joined struct{}
+
+func (joined) Bound() bool {
+	return true
+}

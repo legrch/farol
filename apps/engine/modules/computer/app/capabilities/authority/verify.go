@@ -29,12 +29,15 @@ func (s *Capability) Verify(ctx context.Context, verification capabilityport.Res
 			if deps.Runtime != nil {
 				runtime = deps.Runtime()
 			}
-			checked, err := deps.Folders.Verify(ctx, folder.Facts{Connecting: deps.Slot.Busy(),
-				Closed: facts.Closed}, authority.Verification{
-				WorkspaceID: verification.WorkspaceID,
-				Revision:    verification.Revision,
-				Confirms:    verification.Confirms,
-				Runtime:     runtime,
+			checked, err := deps.Folders.Verify(ctx, capabilityport.FolderVerifyParams{
+				Facts: folder.Facts{Connecting: deps.Slot.Busy(),
+					Closed: facts.Closed},
+				Verification: authority.Verification{
+					WorkspaceID: verification.WorkspaceID,
+					Revision:    verification.Revision,
+					Confirms:    verification.Confirms,
+					Runtime:     runtime,
+				},
 			})
 			if err != nil {
 				return connector.Recorded{}, err

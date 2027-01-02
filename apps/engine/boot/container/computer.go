@@ -66,6 +66,10 @@ type computerOwners struct {
 	connectionOwners
 }
 
+func (c *computerOwners) Interrupted() bool {
+	return c.historicalProcessUnknown
+}
+
 // computer is Computer's owners.
 func (r *container) computer() *computerOwners {
 	return &r.computers

@@ -238,9 +238,12 @@ func (d *desktop) set(change facts) {
 
 // Quiet answers over the facts that Facts reads and, as the recorded drain, is
 // no step of its own.
-func (d *desktop) Quiet() (func(), bool) {
+func (d *desktop) Quiet() func() {
 	busy := d.flag("closed") || d.flag("task")
-	return func() {}, !busy
+	if !(!busy) {
+		return nil
+	}
+	return func() {}
 }
 
 func (d *desktop) flag(name string) bool {
@@ -563,16 +566,18 @@ func (d *desktop) Drain(context.Context) capabilityport.ConnectionAnswer {
 	return capabilityport.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
+func (d *desktop) Identify(context.Context, string) (*capabilityport.IdentifyResult, error) {
 	call, _ := d.answer("measure", nil, "")
 	d.note("measure")
 	d.during("measure", call)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.inode == nil {
-		return authority.RootIdentity{}, false, errors.New("unmeasured")
+		return nil, errors.New("unmeasured")
 	}
-	return *d.inode, false, nil
+	return &capabilityport.IdentifyResult{
+		Identity: *d.inode,
+	}, nil
 }
 
 func (d *desktop) Facts() host.Facts {
@@ -591,18 +596,18 @@ type hold struct {
 
 // The one hold stands for the authority's reservation and for the connector's
 // slot, each asked in its own words.
-func (h hold) Held(context.Context) bool                { return h.Busy() }
-func (h hold) Stands(context.Context) bool              { return h.Busy() }
-func (h hold) Claimed() bool                            { return h.Busy() }
-func (h hold) EndChecks()                               {}
-func (h hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }
+func (h hold) Held(context.Context) bool        { return h.Busy() }
+func (h hold) Stands(context.Context) bool      { return h.Busy() }
+func (h hold) Claimed() bool                    { return h.Busy() }
+func (h hold) EndChecks()                       {}
+func (h hold) HoldStart(context.Context) func() { return h.Claim() }
 
 func (h hold) Busy() bool { return h.d.flag(h.name) || h.d.flag("own "+h.name) }
 
-func (h hold) Claim() (func(), bool) {
+func (h hold) Claim() func() {
 	// The authority reservation does not know of Quit; the connector's slot does.
 	if h.Busy() || h.name == "slot" && h.d.flag("closed") {
-		return nil, false
+		return nil
 	}
 	h.d.mu.Lock()
 	h.d.flags["own "+h.name] = true
@@ -613,7 +618,7 @@ func (h hold) Claim() (func(), bool) {
 		h.d.mu.Lock()
 		defer h.d.mu.Unlock()
 		h.d.flags["own "+h.name] = false
-	}, true
+	}
 }
 
 func (d *desktop) Timer(after time.Duration) (<-chan time.Time, func() bool) {
@@ -655,7 +660,7 @@ func (d *desktop) idle() {
 
 // view is what a command's reply tells the window.
 func (d *desktop) view() json.RawMessage {
-	check, _ := d.service.View(context.Background())
+	check := d.service.View(context.Background()).Check
 	if check == "" {
 		return json.RawMessage("null")
 	}

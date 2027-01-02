@@ -13,12 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/tests/support/changes"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -28,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 var build = strings.Repeat("a", 64)
@@ -102,7 +101,7 @@ type world struct {
 	ids        int
 	verdicts   []connector.Verdict
 	generation string
-	opened     []capabilityport.OpenRequest
+	opened     []capabilityport.StartSessionOpenParams
 	orders     []capabilityport.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
@@ -292,15 +291,15 @@ func (w *world) asked(question string) {
 	}
 }
 
-func (w *world) HoldStart(context.Context) (func(), bool) {
+func (w *world) HoldStart(context.Context) func() {
 	w.asked("hold")
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.reserved {
-		return nil, false
+		return nil
 	}
 	w.reserved = true
-	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }, true
+	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }
 }
 func (w *world) Held(context.Context) bool {
 	w.asked("held")
@@ -314,15 +313,15 @@ func (w *world) Stands(context.Context) bool {
 	defer w.mu.Unlock()
 	return w.reserved
 }
-func (w *world) Claim() (func(), bool) {
+func (w *world) Claim() func() {
 	w.asked("claim")
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.claimed || w.shared {
-		return nil, false
+		return nil
 	}
 	w.claimed = true
-	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
+	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }
 }
 func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
 
@@ -362,7 +361,9 @@ func (w *world) Revision(context.Context) (connector.StartRevision, error) {
 	w.asked("revision")
 	return w.revision(), nil
 }
-func (w *world) Prepare(_ context.Context, _ string, seen connector.StartRevision) error {
+func (w *world) Prepare(_ context.Context, params capabilityport.LifecyclePrepareParams) error {
+	seen := params.Seen
+
 	w.prepared = seen
 	if err := w.port("prepare"); err != nil {
 		return err
@@ -407,7 +408,7 @@ type sessions struct {
 	w *world
 }
 
-func (s sessions) Open(ctx context.Context, openRequest capabilityport.OpenRequest) (capabilityport.Opened, error) {
+func (s sessions) Open(ctx context.Context, openRequest capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	s.w.opened = append(s.w.opened, openRequest)
 	switch s.w.call("open") {
 	case "":
@@ -432,15 +433,16 @@ func (s sessions) Open(ctx context.Context, openRequest capabilityport.OpenReque
 	}, nil
 }
 
-func (s sessions) Binding() (identity.Binding, bool) {
+func (s sessions) Binding() *identity.Binding {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	if s.w.binding == nil {
-		return identity.Binding{}, false
+		return nil
 	}
-	return *s.w.binding, true
+	binding := *s.w.binding
+	return &binding
 }
-func (s sessions) LimitReached(ctx context.Context) (time.Time, bool) {
+func (s sessions) LimitReached(ctx context.Context) *time.Time {
 	// A hook makes it a question that waits behind the session's work: it has no
 	// answer until its context ends.
 	if hook := s.w.hooks["limit"]; hook != nil {
@@ -450,14 +452,14 @@ func (s sessions) LimitReached(ctx context.Context) (time.Time, bool) {
 		case <-time.After(time.Minute):
 			panic("the limit question outlived its withdrawal")
 		}
-		return time.Time{}, false
+		return nil
 	}
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	if s.w.answers["limit"] == "" {
-		return time.Time{}, false
+		return nil
 	}
-	return reopens, true
+	return &reopens
 }
 
 // reopens is when the fake session admits an open again.
@@ -641,26 +643,28 @@ func (c tunnels) State() tunnel.State {
 	return seen
 }
 
-func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {
+func (w *world) Sample(context.Context, string) *connector.Verdict {
 	w.call("sample")
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if len(w.verdicts) == 0 {
-		return "", false
+		return nil
 	}
 	verdict := w.verdicts[0]
 	w.verdicts = w.verdicts[1:]
-	return verdict, true
+	sample := connector.Verdict(verdict)
+	return &sample
 }
 
-func (w *world) Reference(context.Context) (string, bool, error) {
+func (w *world) Reference(context.Context) (*string, error) {
 	switch w.call("key") {
 	case "":
-		return "file:/key", true, nil
+		reference := "file:/key"
+		return &reference, nil
 	case "missing":
-		return "", false, nil
+		return nil, nil
 	}
-	return "", false, errors.New("synthetic")
+	return nil, errors.New("synthetic")
 }
 func (w *world) Facts() host.Facts {
 	w.mu.Lock()

@@ -107,8 +107,8 @@ func TestANewKeySettlesTheFenceOfALostChange(t *testing.T) {
 }
 
 func TestAStandingFenceStaysWhereAnythingElseIsUnknown(t *testing.T) {
-	set := func(path string, value any) func(*fake, *capabilityport.KeyRequest) {
-		return func(f *fake, _ *capabilityport.KeyRequest) { f.document = f.document.With(path, value) }
+	set := func(path string, value any) func(*fake, *capabilityport.ChangeParams) {
+		return func(f *fake, _ *capabilityport.ChangeParams) { f.document = f.document.With(path, value) }
 	}
 	record := func(text string) *document.Object {
 		value, err := document.Decode([]byte(text))
@@ -120,18 +120,18 @@ func TestAStandingFenceStaysWhereAnythingElseIsUnknown(t *testing.T) {
 	}
 	running := `{"state":"%s","runtimeGeneration":"` + runtimeID + `","computerGeneration":3,"buildId":"` + build + `","connectorGeneration":3,"observedAt":"t"}`
 	for name, c := range map[string]struct {
-		change func(*fake, *capabilityport.KeyRequest)
+		change func(*fake, *capabilityport.ChangeParams)
 		code   string
 	}{
-		"no key":                 {func(_ *fake, c *capabilityport.KeyRequest) { c.Key = nil }, "CONNECTOR_RECOVERY_STALE"},
-		"another generation":     {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.Generation++ }, "CONNECTOR_RECOVERY_STALE"},
-		"another revision":       {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.Revision-- }, "CONNECTOR_RECOVERY_STALE"},
-		"a key nobody holds":     {func(_ *fake, c *capabilityport.KeyRequest) { c.Recovery.TunnelID = &c.TunnelID }, "CONNECTOR_RECOVERY_STALE"},
+		"no key":                 {func(_ *fake, c *capabilityport.ChangeParams) { c.Key = nil }, "CONNECTOR_RECOVERY_STALE"},
+		"another generation":     {func(_ *fake, c *capabilityport.ChangeParams) { c.Recovery.Generation++ }, "CONNECTOR_RECOVERY_STALE"},
+		"another revision":       {func(_ *fake, c *capabilityport.ChangeParams) { c.Recovery.Revision-- }, "CONNECTOR_RECOVERY_STALE"},
+		"a key nobody holds":     {func(_ *fake, c *capabilityport.ChangeParams) { c.Recovery.TunnelID = &c.TunnelID }, "CONNECTOR_RECOVERY_STALE"},
 		"a saved runtime":        {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "ready"))), "CONNECTOR_RECOVERY_STALE"},
 		"an unknown runtime":     {set("connectors.secureMcp.runtime", record(fmt.Sprintf(running, "outcome_unknown"))), "CONNECTOR_RECOVERY_STALE"},
-		"a running client":       {func(f *fake, _ *capabilityport.KeyRequest) { f.running = true }, "CONNECTOR_STOP_REQUIRED"},
-		"an unresolved start":    {func(f *fake, _ *capabilityport.KeyRequest) { f.unresolved = true }, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
-		"a client that was left": {func(f *fake, _ *capabilityport.KeyRequest) { f.left = true }, "CONNECTOR_ALREADY_RUNNING"},
+		"a running client":       {func(f *fake, _ *capabilityport.ChangeParams) { f.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"an unresolved start":    {func(f *fake, _ *capabilityport.ChangeParams) { f.unresolved = true }, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+		"a client that was left": {func(f *fake, _ *capabilityport.ChangeParams) { f.left = true }, "CONNECTOR_ALREADY_RUNNING"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := lost(t)

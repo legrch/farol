@@ -512,7 +512,10 @@ func (r *observed) Native() clientport.Workspace {
 	return r.Files
 }
 
-func (r *observed) Select(_ context.Context, expected authority.Binding, kind authority.Capability) (capabilityport.ExecutionAccessRepository, error) {
+func (r *observed) Select(_ context.Context, params capabilityport.ReadRouteSelectParams) (capabilityport.ExecutionAccessRepository, error) {
+	expected := params.Expected
+	kind := params.Kind
+
 	r.expected = expected
 	r.kinds = append(r.kinds, kind)
 	if r.after != nil {

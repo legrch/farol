@@ -18,16 +18,16 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 		"running":  {func(w *world, _ *Capability) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
 		"starting": {func(w *world, _ *Capability) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
 		"a start that holds the authority": {func(_ *world, s *Capability) {
-			_, _ = s.Take(capabilityport.HolderStart, "")
+			s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart})
 		}, "CONNECTOR_STOP_REQUIRED"},
 		// The owner's Connect starts under the hold of its key change.
 		"a start under a key change": {func(w *world, s *Capability) {
-			_, _ = s.ReserveKeyChange(ctx)
+			s.ReserveKeyChange(ctx)
 			w.starting = true
 		}, "CONNECTOR_STOP_REQUIRED"},
-		"a key change": {func(_ *world, s *Capability) { _, _ = s.ReserveKeyChange(ctx) }, codeTransition},
+		"a key change": {func(_ *world, s *Capability) { s.ReserveKeyChange(ctx) }, codeTransition},
 		"another change": {func(_ *world, s *Capability) {
-			_, _ = s.Take(capabilityport.HolderChange, "")
+			s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderChange})
 		}, codeTransition},
 	} {
 		s, w := open(t)
@@ -46,11 +46,11 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 	if code != "" || release == nil {
 		t.Fatal(code)
 	}
-	if start, _ := s.Take(capabilityport.HolderStart, ""); start != nil {
+	if start := s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release; start != nil {
 		t.Fatal("a start beside a publication")
 	}
 	release()
-	if start, _ := s.Take(capabilityport.HolderStart, ""); start == nil {
+	if start := s.Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release; start == nil {
 		t.Fatal("the publication kept the authority")
 	}
 }

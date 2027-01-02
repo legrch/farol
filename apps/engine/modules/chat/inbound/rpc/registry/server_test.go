@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -102,7 +103,7 @@ func serveWith(t *testing.T, directory string, newID func() (string, error)) hos
 		Repository: repository,
 		Lease:      held,
 		Now:        clock.System{}.Now,
-		NewID:      newID,
+		IDs:        identityclient.New(newID),
 		Log:        silent{},
 		Gate:       &sync.Mutex{},
 	})

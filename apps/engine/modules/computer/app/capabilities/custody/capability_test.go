@@ -135,15 +135,20 @@ func (f *fake) Store(value connector.Secret) error {
 }
 
 // ReserveKeyChange is the authority owner: refusal, where set, is its answer.
-func (f *fake) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
+func (f *fake) ReserveKeyChange(context.Context) *capabilityport.ReserveKeyChangeResult {
 	if f.refusal != "" {
-		return nil, connector.Recorded{
-			Status: connector.RecordRefused,
-			Code:   f.refusal,
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   f.refusal,
+			},
 		}
 	}
 	f.reserved++
-	return func() { f.reserved-- }, connector.Recorded{Status: connector.RecordDone}
+	return &capabilityport.ReserveKeyChangeResult{
+		Release:  func() { f.reserved-- },
+		Recorded: connector.Recorded{Status: connector.RecordDone},
+	}
 }
 
 func (f *fake) State() connector.Process {
@@ -203,8 +208,8 @@ type Setup struct {
 	Recovery *connector.KeyRecovery
 }
 
-func asked(tunnelID string, key *connector.Secret, setup *Setup) capabilityport.KeyRequest {
-	keyRequest := capabilityport.KeyRequest{
+func asked(tunnelID string, key *connector.Secret, setup *Setup) capabilityport.ChangeParams {
+	keyRequest := capabilityport.ChangeParams{
 		TunnelID: tunnelID,
 		Key:      key,
 	}

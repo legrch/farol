@@ -17,7 +17,7 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	} {
 		c := open(t)
 		under(c)
-		if release, ok := c.Quiet(); ok || release != nil {
+		if release := c.Quiet(); release != nil {
 			t.Fatal(name)
 		}
 	}
@@ -49,8 +49,8 @@ func TestEntriesRacingTheQuiet(t *testing.T) {
 		go func() {
 			defer work.Done()
 			for range 200 {
-				release, ok := c.Quiet()
-				if !ok {
+				release := c.Quiet()
+				if release == nil {
 					continue
 				}
 				stands.Add(1)
@@ -63,7 +63,7 @@ func TestEntriesRacingTheQuiet(t *testing.T) {
 		}()
 	}
 	work.Wait()
-	if _, ok := c.Quiet(); broken.Load() != 0 || c.Facts().Task || !ok {
+	if release := c.Quiet(); broken.Load() != 0 || c.Facts().Task || release == nil {
 		t.Fatal(broken.Load(), c.Facts())
 	}
 }

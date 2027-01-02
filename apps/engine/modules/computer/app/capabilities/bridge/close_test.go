@@ -22,7 +22,7 @@ import (
 func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	ctx := context.Background()
 	s, p := started(t)
-	if _, open := s.Binding(); open {
+	if binding := s.Binding(); binding != nil {
 		t.Fatal("nothing was opened")
 	}
 	if last := s.Last(); last != (connector.Session{}) {
@@ -42,8 +42,8 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 		RuntimeID:           "first",
 		ConnectorGeneration: "7",
 	}
-	if binding, open := s.Binding(); !open || binding != want {
-		t.Fatal(binding, open)
+	if binding := s.Binding(); binding == nil || *binding != want {
+		t.Fatal(binding)
 	}
 	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (domain.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
 		t.Fatal("a second open beside the first", err)
@@ -79,7 +79,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if got := p.log[1:]; !slices.Equal(got, []string{"session closed", "endpoint retired"}) {
 		t.Fatal("one close", got)
 	}
-	if _, open := s.Binding(); open {
+	if binding := s.Binding(); binding != nil {
 		t.Fatal("the closed session is still named")
 	}
 	// Nothing open is no error, and nothing is asked.
@@ -158,7 +158,7 @@ func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 		if want := 1; p.count("session closed") > want || test.closes && p.count("session closed") != asked {
 			t.Fatal(name, p.log)
 		}
-		if _, open := s.Binding(); open || s.Last() != (connector.Session{}) {
+		if binding := s.Binding(); binding != nil || s.Last() != (connector.Session{}) {
 			t.Fatal(name, "a session is still named", s.Last())
 		}
 		published := p.count("publish")
@@ -242,7 +242,7 @@ func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
 	if closure, err := s.Close(ctx, capabilityport.CloseOrder{}); err == nil || closure.Closed {
 		t.Fatal(closure, err)
 	}
-	if _, open := s.Binding(); !open {
+	if binding := s.Binding(); binding == nil {
 		t.Fatal("a session not known to be closed is forgotten")
 	}
 	if _, err := s.Close(ctx, capabilityport.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) || p.count("session closed") != 1 {
@@ -491,7 +491,7 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 		if closure != (connector.Closure{}) || !errors.Is(err, tc.err) || len(sessions.got) != tc.asked {
 			t.Fatal(name, closure, err, len(sessions.got))
 		}
-		if _, open := s.Binding(); !open || !s.blocked {
+		if binding := s.Binding(); binding == nil || !s.blocked {
 			t.Fatal(name, "the session is not known to be closed")
 		}
 	}
@@ -503,9 +503,15 @@ type closes struct {
 	commands []connector.CloseCommand
 }
 
-func (c *closes) Close(ctx context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (c *closes) Close(ctx context.Context, params capabilityport.StartSessionsCloseParams) (string, error) {
+	command := params.Command
+	acknowledge := params.Acknowledge
+
 	c.commands = append(c.commands, command)
-	return c.StartSessions.Close(ctx, command, acknowledge)
+	return c.StartSessions.Close(ctx, capabilityport.StartSessionsCloseParams{
+		Command:     command,
+		Acknowledge: acknowledge,
+	})
 }
 
 // timed records what was left of each close's own bound.
@@ -514,13 +520,19 @@ type timed struct {
 	left []time.Duration
 }
 
-func (s *timed) Close(ctx context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (s *timed) Close(ctx context.Context, params capabilityport.StartSessionsCloseParams) (string, error) {
+	command := params.Command
+	acknowledge := params.Acknowledge
+
 	deadline, bounded := ctx.Deadline()
 	if !bounded || ctx.Err() != nil {
 		return "", errors.New("closed under no bound of its own")
 	}
 	s.left = append(s.left, time.Until(deadline))
-	return s.StartSessions.Close(ctx, command, acknowledge)
+	return s.StartSessions.Close(ctx, capabilityport.StartSessionsCloseParams{
+		Command:     command,
+		Acknowledge: acknowledge,
+	})
 }
 
 type closing struct {

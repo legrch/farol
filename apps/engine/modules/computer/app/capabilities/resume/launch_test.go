@@ -4,9 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -154,8 +153,8 @@ func TestTheConnectionIsAnsweredByTheResumeOwner(t *testing.T) {
 	if refusal := connection.GivesBack(); refusal != domain.ErrConnectorStart {
 		t.Fatal(refusal)
 	}
-	if check, restoring := connection.View(ctx); check == connector.FailedFolder || restoring {
-		t.Fatal(check, restoring)
+	if view := connection.View(ctx); view.Check == connector.FailedFolder || view.Restoring {
+		t.Fatal(view.Check, view.Restoring)
 	}
 	if err := connection.Stop(ctx); err != nil {
 		t.Fatal(err)

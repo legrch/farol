@@ -25,8 +25,8 @@ import (
 // after the read.
 func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	out := connector.LaunchWithdrawal{}
-	release, held := s.deps.Authority.HoldChange(ctx)
-	if !held {
+	release := s.deps.Authority.HoldChange(ctx)
+	if release == nil {
 		out.Status, out.Code = connector.RecordRefused, folder.CodeAuthority
 		return out
 	}

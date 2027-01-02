@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -45,14 +46,24 @@ func (s State) Unknown() bool              { return s.root.Unknown() }
 func (s State) Retiring() bool             { return s.root.Retiring() }
 func (s State) Inactive(fence uint64) bool { return s.root.Inactive(fence) }
 func (s State) Activate(fence uint64) error {
-	return s.root.Commit(fence, true, nil)
+	return s.root.Commit(capabilityport.CommitParams{
+		Fence:    fence,
+		Activate: true,
+		Install:  nil,
+	})
 }
 
 func (s State) Withdraw() (uint64, error) { return s.root.Withdraw() }
 
 // Cross makes the root unknown, as a known effect that crossed a withdrawal
 // does: nothing is installed and the fence does not move.
-func (s State) Cross() { _ = s.root.Commit(0, false, nil) }
+func (s State) Cross() {
+	_ = s.root.Commit(capabilityport.CommitParams{
+		Fence:    0,
+		Activate: false,
+		Install:  nil,
+	})
+}
 
 // acknowledging is a Store that takes one publication and keeps nothing: it
 // answers the revision after the one written, so the Store under it stays as
@@ -93,14 +104,17 @@ func (s State) Publish(store *accessrepo.Held, record publication.Known) (identi
 	saved := *store
 	*store = &acknowledging{Held: saved}
 	defer func() { *store = saved }()
-	return s.root.Publish(context.Background(), record.Publication.PublishOperationID, func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{
-			Approval:         record.Approval,
-			Task:             record.Task,
-			Fence:            strconv.FormatUint(fence, 10),
-			ExpectedRevision: strconv.FormatUint(written-1, 10),
-			SettingsRevision: record.Publication.SettingsRevision,
-			Renewable:        record.Renewable,
-		}, nil
+	return s.root.Publish(context.Background(), capabilityport.DocumentPublishParams{
+		Operation: record.Publication.PublishOperationID,
+		Prepare: func(context.Context) (*publication.Prepared, error) {
+			return &publication.Prepared{
+				Approval:         record.Approval,
+				Task:             record.Task,
+				Fence:            strconv.FormatUint(fence, 10),
+				ExpectedRevision: strconv.FormatUint(written-1, 10),
+				SettingsRevision: record.Publication.SettingsRevision,
+				Renewable:        record.Renewable,
+			}, nil
+		},
 	})
 }

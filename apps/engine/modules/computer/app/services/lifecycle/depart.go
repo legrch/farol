@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -23,5 +24,8 @@ func (c *Service) Depart(ctx context.Context, cmd DepartCommand) error {
 		return domain.ErrLifecycleBusy
 	}
 	c.left = true
-	return c.deps.Root.Leave(ctx, c.member, cmd.EffectsUnresolved)
+	return c.deps.Root.Leave(ctx, capabilityport.LeaveParams{
+		Member:            c.member,
+		EffectsUnresolved: cmd.EffectsUnresolved,
+	})
 }

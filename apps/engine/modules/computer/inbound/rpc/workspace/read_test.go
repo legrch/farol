@@ -788,9 +788,15 @@ type checkedRead struct {
 	owner string
 }
 
-func (r *checkedRead) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (capabilityport.ExecutionAccessRepository, error) {
+func (r *checkedRead) Select(ctx context.Context, params capabilityport.ReadRouteSelectParams) (capabilityport.ExecutionAccessRepository, error) {
+	expected := params.Expected
+	kind := params.Kind
+
 	if expected.TaskEpoch != 9007199254740993 || expected.OwnerID != r.owner || kind != authority.Read {
 		r.t.Fatalf("lost parsed binding: %+v %s", expected, kind)
 	}
-	return r.Route.Select(ctx, expected, kind)
+	return r.Route.Select(ctx, capabilityport.ReadRouteSelectParams{
+		Expected: expected,
+		Kind:     kind,
+	})
 }

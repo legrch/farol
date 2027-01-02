@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -144,7 +145,10 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := lifetime.Prepare(t.Context(), launch.SHA256, revision); err != nil {
+		if err := lifetime.Prepare(t.Context(), capabilityport.LifecyclePrepareParams{
+			Digest: launch.SHA256,
+			Seen:   revision,
+		}); err != nil {
 			t.Fatal(err)
 		}
 		member, err := entry.Open(t.Context(), launch.Opened.Endpoint)

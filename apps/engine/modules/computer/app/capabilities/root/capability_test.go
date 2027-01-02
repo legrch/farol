@@ -132,7 +132,11 @@ func (f *fixture) dependencies() Deps[methods] {
 
 func TestNewAsksNothingOfItsDependencies(t *testing.T) {
 	c := New(Deps[methods]{})
-	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, identity.Publication{}, 1)
+	parts := New(newFixture(t).dependencies()).Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	}).Attachment
 	if c == nil || parts.Owner != nil || parts.Route != nil || parts.Methods != nil || parts.Built != nil || parts.Renewal != nil {
 		t.Fatal("parts written before their port", parts)
 	}

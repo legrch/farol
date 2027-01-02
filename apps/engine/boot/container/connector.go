@@ -25,7 +25,6 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -310,7 +309,11 @@ func (c *ConnectorParts) Methods() map[string]envelope.Method {
 
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
-func (c *Connector) Route(parts *rootcap.Parts[map[string]envelope.Method], slot *sessioncap.Slot[*rootcap.Parts[map[string]envelope.Method]], ceiling connector.ExecutionCeiling) error {
+func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Parts[map[string]envelope.Method], *sessioncap.Slot[*rootcap.Parts[map[string]envelope.Method]]]) error {
+	parts := params.Attachment
+	slot := params.Slot
+	ceiling := params.Ceiling
+
 	native := c.Native()
 	route, err := executioncap.NewRoute(c.Journal, parts.Owner, ceiling, native, c.Clock)
 	if err != nil {
@@ -357,6 +360,9 @@ func (c *Connector) Route(parts *rootcap.Parts[map[string]envelope.Method], slot
 }
 
 // Start starts the slot's endpoint with its socket methods.
-func (c *Connector) Start(lifetime context.Context, parts *rootcap.Parts[map[string]envelope.Method], binding identity.Binding) (clientport.ConnectorTransport, error) {
+func (c *Connector) Start(lifetime context.Context, params computercapabilityport.ConnectorStartParams[*rootcap.Parts[map[string]envelope.Method]]) (clientport.ConnectorTransport, error) {
+	parts := params.Attachment
+	binding := params.Binding
+
 	return c.Dial(lifetime, connectorclient.BindingToWire(binding), parts.Methods)
 }

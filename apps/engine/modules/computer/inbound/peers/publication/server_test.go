@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -86,7 +87,10 @@ func publish(t *testing.T, service *publicationcap.Capability) {
 			ExpectedRevision: "0",
 		}, nil
 	}
-	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
+	if _, err := service.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: "publication",
+		Prepare:   prepare,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +100,11 @@ func published(t *testing.T) (*publicationcap.Capability, *Server) {
 	t.Helper()
 	service := root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	publish(t, service)
-	if err := service.Commit(3, true, nil); err != nil {
+	if err := service.Commit(capabilityport.CommitParams{
+		Fence:    3,
+		Activate: true,
+		Install:  nil,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return service, New(service)
@@ -302,7 +310,7 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if _, _, err := service.DeactivateAfterAdmission(context.Background(), "document-change"); err != nil {
+		if _, err := service.DeactivateAfterAdmission(context.Background(), "document-change"); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -415,7 +423,10 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 	if got := current(t, c).ExpiresAt; !got.IsZero() {
 		t.Fatal("without a publication", got)
 	}
-	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
+	if _, err := service.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: "publication",
+		Prepare:   prepare,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := current(t, c).ExpiresAt; !got.Equal(approval.ExpiresAt) {

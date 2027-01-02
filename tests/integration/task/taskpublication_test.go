@@ -713,7 +713,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 			done := make(chan error, 1)
 			arrange(p, func() {
 				go func() {
-					_, _, err := p.ingress.root.DeactivateAfterAdmission(ctx, "document-change")
+					_, err := p.ingress.root.DeactivateAfterAdmission(ctx, "document-change")
 					done <- err
 				}()
 				select {
@@ -781,7 +781,7 @@ func pendingWithdrawal(t *testing.T, root *ComputerIngress) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := root.root.DeactivateAfterAdmission(context.Background(), "document-change")
+		_, err := root.root.DeactivateAfterAdmission(context.Background(), "document-change")
 		done <- err
 	}()
 	for deadline := time.Now().Add(time.Second); !root.root.Withdrawing(); time.Sleep(time.Millisecond) {

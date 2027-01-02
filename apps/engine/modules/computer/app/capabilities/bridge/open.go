@@ -13,7 +13,7 @@ import (
 // Open asks the session once. What the session says published nothing is
 // refused as if it was never sent; every other failure of an asked open is
 // unknown, whatever class it carries, since a slot may be left behind it.
-func (s *Capability) Open(ctx context.Context, in capabilityport.OpenRequest) (capabilityport.Opened, error) {
+func (s *Capability) Open(ctx context.Context, in capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	s.State.Lock()
 	if s.pending || s.blocked || s.current != nil {
 		s.State.Unlock()
@@ -70,7 +70,7 @@ func (s *Capability) Open(ctx context.Context, in capabilityport.OpenRequest) (c
 // request is the open as the session takes it, or the refusal that sends
 // nothing. An open that is sent consumes the last closure, which a recovery
 // needs settled, unused and exactly its own.
-func (s *Capability) request(ctx context.Context, in capabilityport.OpenRequest) (connector.OpenCommand, error) {
+func (s *Capability) request(ctx context.Context, in capabilityport.StartSessionOpenParams) (connector.OpenCommand, error) {
 	none := connector.OpenCommand{}
 	publishing, cancel := s.WithTimeout(ctx, publishBound)
 	defer cancel()

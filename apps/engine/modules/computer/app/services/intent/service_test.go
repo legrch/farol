@@ -121,7 +121,10 @@ func (w *world) Active(fence uint64) bool {
 	return w.active && !w.unknown && fence == w.fence
 }
 
-func (w *world) Admission(fence uint64, current peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission {
+func (w *world) Admission(params capabilityport.AdmissionParams) peerport.CurrentTaskAdmission {
+	fence := params.Fence
+	current := params.Current
+
 	return currentFunc(func(ctx context.Context, inspect func(*authority.Binding) error) error {
 		if err := w.at("activation"); err != nil {
 			return err
@@ -133,7 +136,11 @@ func (w *world) Admission(fence uint64, current peerport.CurrentTaskAdmission) p
 	})
 }
 
-func (w *world) Commit(fence uint64, activate bool, install func()) error {
+func (w *world) Commit(params capabilityport.CommitParams) error {
+	fence := params.Fence
+	activate := params.Activate
+	install := params.Install
+
 	if err := w.at("commit"); err != nil {
 		return err
 	}

@@ -93,7 +93,7 @@ type StopWriter struct {
 
 // Stop is the owner's stop turn under the publication of an owner's stop over
 // the selected revision.
-func (s *Capability) Stop(ctx context.Context, stopped capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (s *Capability) Stop(ctx context.Context, stopped capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	revision := stopped.Selection.ExpectedRevision
 	at := stamp(stopped.At)
 	writer := StopWriter{
@@ -108,7 +108,10 @@ func (s *Capability) Stop(ctx context.Context, stopped capabilityport.StoppedPub
 		}),
 	}
 	result := writer.Stop(ctx, stopped.Selection)
-	return result.recorded(), result.Receipt
+	return &capabilityport.AuthorityRecordsStopResult{
+		Recorded: result.recorded(),
+		Receipt:  result.Receipt,
+	}
 }
 
 // noFence is a write with nothing of the caller's to ask.

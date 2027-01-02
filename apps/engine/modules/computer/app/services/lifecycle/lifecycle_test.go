@@ -104,7 +104,10 @@ func current(t *testing.T, s *lifecyclecap.Capability) connector.StartRevision {
 
 func prepare(t *testing.T, s *lifecyclecap.Capability) error {
 	t.Helper()
-	return s.Prepare(ctx, a, current(t, s))
+	return s.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: a,
+		Seen:   current(t, s),
+	})
 }
 
 func stop(t *testing.T, s *lifecyclecap.Capability) {

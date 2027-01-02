@@ -202,8 +202,11 @@ func (k keys) Store(value connector.Secret) error {
 
 // ReserveKeyChange grants: what the authority refuses is recorded in the rows
 // of tests/integration/authority.
-func (d *desktop) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
-	return func() {}, connector.Recorded{Status: connector.RecordDone}
+func (d *desktop) ReserveKeyChange(context.Context) *capabilityport.ReserveKeyChangeResult {
+	return &capabilityport.ReserveKeyChangeResult{
+		Release:  func() {},
+		Recorded: connector.Recorded{Status: connector.RecordDone},
+	}
 }
 
 func (d *desktop) State() connector.Process {
@@ -305,7 +308,7 @@ func (d *desktop) run(ctx context.Context) (string, connector.RecordStatus, *con
 		d.write()
 		return "ok", 0, nil
 	case "configure", "setup":
-		command := capabilityport.KeyRequest{}
+		command := capabilityport.ChangeParams{}
 		d.arg("tunnelId", &command.TunnelID)
 		var key *string
 		if d.arg("key", &key) && key != nil {
@@ -451,7 +454,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 			}
 			change := func(key string, named *connector.KeyRecovery) capabilityport.KeyAnswer {
 				secret := connector.NewSecret(key)
-				return d.service.Change(context.Background(), capabilityport.KeyRequest{
+				return d.service.Change(context.Background(), capabilityport.ChangeParams{
 					TunnelID: "tunnel_entered",
 					Key:      &secret,
 					Named:    named != nil,

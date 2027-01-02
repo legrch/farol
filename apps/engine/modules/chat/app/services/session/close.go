@@ -18,7 +18,7 @@ func (s *Service) Close(ctx context.Context, cmd CloseCommand) error {
 		return Refused
 	}
 	s.attempted = true
-	if d.Claim.Verify() != nil || d.Drain(ctx) != nil || d.Claim.Verify() != nil {
+	if d.Claim.Verify() != nil || d.Drain.Session(ctx) != nil || d.Claim.Verify() != nil {
 		return Unconfirmed
 	}
 	return nil

@@ -3,11 +3,8 @@
     {
       "why": "The rules of one command moved into the process domain the codec imports: refusal codes and reasons answered to the caller, and members of the in-memory refusal and window values. The journal codec writes none of them: it stores the reservation intent and the completed result, neither of which carries a refusal or a window.",
       "added": [
-        "NativeRefusalReason",
         "PROCESS_INPUT_INVALID",
         "PROCESS_RESULT_UNAVAILABLE",
-        "Tail",
-        "Unknown",
         "admission_policy",
         "confinement_policy",
         "cwd_fence",
@@ -22,7 +19,7 @@
     },
     {
       "why": "Full is the in-memory seal flag. Only a Full operation writes full in its reservation and terminal intent. The previous release rejects an unknown seal member, so it cannot resume or replay that operation. Restricted records keep their exact encoding.",
-      "added": ["Full", "full"]
+      "added": ["full"]
     },
     {
       "why": "The retired diagnostic used these in-memory record fields, lock label and refusal codes. The journal codec never stored them.",
@@ -67,48 +64,19 @@
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": [
-        "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN",
-        "Offset",
-        "Stream",
-        "mutations-leftovers"
-      ]
+      "added": ["COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "mutations-leftovers"]
     },
     {
       "why": "Answers of the process service, declared with its types and written into no record.",
       "gone": ["already_terminal", "requested"]
     },
     {
-      "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
-      "added": ["EndedLeftRunning"]
-    },
-    {
-      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
-      "added": ["Excluded"]
-    },
-    {
       "why": "Inputs of a file operation, which the receipt is compared with, and a refusal of such an input. The codec writes a receipt member by member and admits neither this code nor this source (codec.go, v1Failure).",
-      "added": [
-        "COMPUTER_INVALID_REQUEST",
-        "Content",
-        "Edits",
-        "ExpectedSHA256",
-        "NewText",
-        "OldText",
-        "contract"
-      ]
+      "added": ["COMPUTER_INVALID_REQUEST", "contract"]
     },
     {
       "why": "Commands in the background: a result names the connection it belongs to and the bytes that the rolling output dropped. Records without them read as before; an older release cannot read a record that has them.",
-      "added": [
-        "ConnectionID",
-        "StderrDropped",
-        "StdoutDropped",
-        "chatgpt",
-        "connectionId",
-        "stderrDropped",
-        "stdoutDropped"
-      ]
+      "added": ["chatgpt", "connectionId", "stderrDropped", "stdoutDropped"]
     },
     {
       "why": "Words of the removed self-test's records and refusals. Nothing writes them now. The records a release wrote stay on disk unchanged, so that release reads them as before; this build recognises their kinds and versions only to pass over them (infra/repos/mutation/retired.go).",
@@ -178,11 +146,11 @@
     },
     {
       "why": "The answer about one edit (the phase, how it was published and its receipt) uses the receipt and the failure of the record itself, so the reader of the source follows it from the record. It is told to the caller and never stored: the codec writes the record alone, under the keys it always had.",
-      "added": ["Publication", "durable", "memory_only"]
+      "added": ["durable", "memory_only"]
     },
     {
       "why": "Only a command or an edit of a local Claude stores client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. Client is the in-memory field.",
-      "added": ["Client", "claude-local", "client"]
+      "added": ["claude-local", "client"]
     },
     {
       "why": "The answer of an admission whose ID a stored command already has. It is a status between the repository and its caller; the journal writes nothing then.",
@@ -190,10 +158,6 @@
     }
   ],
   "computer-access": [
-    {
-      "why": "A fact Computer computes for each question about an agent's folder (authority.AgentAccess). The domain package the codec imports declares it, and no file holds it.",
-      "added": ["Stored"]
-    },
     {
       "why": "The previous release rejects an unknown command choice when reading an approval or a grant. Only explicit full consent writes this choice. Existing command choices retain their exact encoding.",
       "added": ["full"]
@@ -203,17 +167,12 @@
       "gone": [
         "Binding",
         "COMPUTER_ACCESS_INSPECTION_CALLBACK_REFUSED",
-        "Digest",
         "Status"
       ]
     },
     {
       "why": "Words of the release's reader of a consent, which no composition ever built: its proof in memory, a comparison and an error it answered. The store's own members and states are the same.",
-      "gone": [
-        "SettingsRevision",
-        "WORKSPACE_TRANSITION_OUTCOME_UNKNOWN",
-        "settled"
-      ]
+      "gone": ["WORKSPACE_TRANSITION_OUTCOME_UNKNOWN", "settled"]
     },
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
@@ -235,14 +194,9 @@
       "added": ["first.tmp"]
     },
     {
-      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
-      "added": ["Excluded"]
-    },
-    {
       "why": "Names and values of the evidence about a workspace folder and of the check over it. No command of any release reached either, so no file holds them; every member of a stored transition is still read.",
       "gone": [
         "00000000-0000-0000-0000-000000000000",
-        "ConsentDigest",
         "Evidence",
         "Saved",
         "WORKSPACE_CURRENT_QUALIFICATION_UNAVAILABLE",
@@ -314,7 +268,6 @@
         "Bindings",
         "CallerDelivery",
         "LogicalOutcome",
-        "OperationID",
         "StoreRevision",
         "WORKSPACE_CURRENT_NATIVE_CUSTODY_UNKNOWN",
         "WORKSPACE_TRANSITION_PENDING",
@@ -325,13 +278,9 @@
       "why": "The launch of a connector and its host in memory (connector.Host, ConnectorLaunch, ConnectorPublication). They moved out of the store's package with the owner of the connector's participant; no codec of any release wrote them.",
       "gone": [
         "Admission",
-        "BackendGeneration",
-        "BuildID",
-        "ConnectorGeneration",
         "Host",
         "LaunchDigest",
         "OriginalPublished",
-        "RuntimeID",
         "TurnCorrelation"
       ]
     }
@@ -360,7 +309,7 @@
     },
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
-      "added": ["0123456789abcdef", "Key", "Value"]
+      "added": ["0123456789abcdef"]
     },
     {
       "why": "When ChatGPT first called over the saved tunnel and key. It replaces the one-time check. A release before this one does not read such a file; there is no update that could go back to one.",
@@ -1560,10 +1509,7 @@
         "EXECUTION_FENCE_MUTATION_HELD",
         "EXECUTION_FENCE_RECORD_INVALID",
         "EXECUTION_FENCE_UNAVAILABLE",
-        "EXECUTION_FENCE_UNCONFIRMED",
-        "ID",
-        "RaisedAt",
-        "Task"
+        "EXECUTION_FENCE_UNCONFIRMED"
       ]
     }
   ]

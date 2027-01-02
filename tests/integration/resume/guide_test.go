@@ -23,8 +23,8 @@ type offlineGuide struct {
 func (offlineGuide) OwnerStops() uint64 { return 0 }
 func (offlineGuide) OwesGuide() bool    { return false }
 
-func (c connectorOwner) Claim() (func(), bool) { return c.a.slot.Claim() }
-func (c connectorOwner) EndChecks()            { c.a.slot.EndChecks() }
+func (c connectorOwner) Claim() func() { return c.a.slot.Claim() }
+func (c connectorOwner) EndChecks()    { c.a.slot.EndChecks() }
 
 type intervening struct {
 	*authoritycap.Capability

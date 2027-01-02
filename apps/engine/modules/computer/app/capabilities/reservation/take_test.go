@@ -8,41 +8,52 @@ import (
 
 func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
 	s, _ := open(t)
-	hold := func(holder capabilityport.Holder) (func(), capabilityport.Held) { return s.Take(holder, "") }
-	start, _ := hold(capabilityport.HolderStart)
-	if start == nil {
+	hold := func(holder capabilityport.Holder) *capabilityport.TakeResult {
+		return s.Take(capabilityport.TakeParams{
+			Holder: holder,
+		})
+	}
+	start := hold(capabilityport.HolderStart)
+	if start.Release == nil {
 		t.Fatal("a free reservation was refused")
 	}
 	// Nothing waits: this returns while the first still holds.
-	if release, second := hold(capabilityport.HolderChange); release != nil || second.HeldBy != capabilityport.HolderStart {
-		t.Fatal("two holders", second.HeldBy)
+	if second := hold(capabilityport.HolderChange); second.Release != nil || second.Held.HeldBy != capabilityport.HolderStart {
+		t.Fatal("two holders", second.Held.HeldBy)
 	}
-	start()
-	change, _ := hold(capabilityport.HolderChange)
-	if change == nil {
+	if again := hold(capabilityport.HolderStart); again.Release != nil {
+		t.Fatal("the same holder took the reservation twice")
+	}
+	start.Release()
+	change := hold(capabilityport.HolderChange)
+	if change.Release == nil {
 		t.Fatal("a released reservation was refused")
 	}
 	// A release of the earlier hold releases nothing of the later one.
-	start()
-	if release, third := hold(capabilityport.HolderStart); release != nil || third.HeldBy != capabilityport.HolderChange {
-		t.Fatal("a stale release freed the reservation", third.HeldBy)
+	start.Release()
+	if third := hold(capabilityport.HolderStart); third.Release != nil || third.Held.HeldBy != capabilityport.HolderChange {
+		t.Fatal("a stale release freed the reservation", third.Held.HeldBy)
 	}
 }
 
 func TestAHoldNeedsAKnownHolder(t *testing.T) {
 	s, _ := open(t)
-	hold := func(holder capabilityport.Holder) (func(), capabilityport.Held) { return s.Take(holder, "") }
+	hold := func(holder capabilityport.Holder) *capabilityport.TakeResult {
+		return s.Take(capabilityport.TakeParams{
+			Holder: holder,
+		})
+	}
 	for _, holder := range []capabilityport.Holder{"", "someone", "agent-admission"} {
-		got, _ := hold(holder)
-		if got != nil {
+		got := hold(holder)
+		if got.Release != nil {
 			t.Fatal("held for", holder)
 		}
 	}
 	for _, holder := range []capabilityport.Holder{capabilityport.HolderChange, capabilityport.HolderStart} {
-		got, _ := hold(holder)
-		if got == nil {
+		got := hold(holder)
+		if got.Release == nil {
 			t.Fatal("refused for", holder)
 		}
-		got()
+		got.Release()
 	}
 }

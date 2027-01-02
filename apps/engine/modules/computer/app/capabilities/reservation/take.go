@@ -2,15 +2,19 @@ package reservation
 
 import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 )
 
 // Take takes the reservation for a change or a connector start, and nothing for
 // another holder. It also protects the end of a start after Quit. Callers
 // admitting new work check the desktop.
-func (s *Capability) Take(holder capabilityport.Holder, command admission.Command) (func(), capabilityport.Held) {
+func (s *Capability) Take(params capabilityport.TakeParams) *capabilityport.TakeResult {
+	holder := params.Holder
 	if s == nil || (holder != capabilityport.HolderChange && holder != capabilityport.HolderStart) {
-		return nil, capabilityport.Held{}
+		return &capabilityport.TakeResult{}
 	}
-	return s.try(holder, command)
+	release, held := s.try(holder, params.Command)
+	return &capabilityport.TakeResult{
+		Release: release,
+		Held:    held,
+	}
 }

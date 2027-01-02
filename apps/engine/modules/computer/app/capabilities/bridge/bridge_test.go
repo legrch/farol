@@ -96,7 +96,9 @@ func (p *starting) SettingsCurrent(context.Context, identity.Publication) error 
 
 func (p *starting) RefreshApproval(context.Context) error { return p.refreshErr }
 
-func (p *starting) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
+func (p *starting) WithApproval(_ context.Context, params capabilityport.WithApprovalParams) error {
+	inspect := params.Inspect
+
 	return inspect(&authority.Approval{
 		OwnerID:      "owner",
 		ComputerID:   "computer",
@@ -144,19 +146,24 @@ func (p *starting) EncodeLaunch(clientport.EncodeLaunchParams) ([]byte, error) {
 	return []byte("launch"), nil
 }
 
-func (p *starting) Guard(connector.Host, identity.Publication, uint64) (struct{}, capabilityport.ConnectorRevocation) {
-	return struct{}{}, p
+func (p *starting) Guard(capabilityport.GuardParams) *capabilityport.GuardResult[struct{}] {
+	return &capabilityport.GuardResult[struct{}]{
+		Attachment: struct{}{},
+		Revocation: p,
+	}
 }
 
-func (p *starting) Owner(struct{}, capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
+func (p *starting) Owner(capabilityport.OwnerParams[struct{}]) (capabilityport.ConnectorParticipant, error) {
 	return p, p.ownerErr
 }
 
-func (p *starting) Route(struct{}, *sessioncap.Slot[struct{}], connector.ExecutionCeiling) error {
+func (p *starting) Route(capabilityport.RouteParams[struct{}, *sessioncap.Slot[struct{}]]) error {
 	return nil
 }
 
-func (p *starting) Start(_ context.Context, _ struct{}, binding identity.Binding) (clientport.ConnectorTransport, error) {
+func (p *starting) Start(_ context.Context, params capabilityport.ConnectorStartParams[struct{}]) (clientport.ConnectorTransport, error) {
+	binding := params.Binding
+
 	return &startingTransport{
 		p:       p,
 		binding: binding,
@@ -327,7 +334,7 @@ type startSessions struct {
 	// onClose runs inside Close, before it answers.
 	onClose func(func(string) (string, error)) error
 	// limit answers OpenLimit where a test has something to say of it.
-	limit func(context.Context) (time.Time, bool, error)
+	limit func(context.Context) (*time.Time, error)
 }
 
 func (s *startSessions) Open(_ context.Context, cmd connector.OpenCommand) (connector.Opened, error) {
@@ -338,11 +345,11 @@ func (s *startSessions) Open(_ context.Context, cmd connector.OpenCommand) (conn
 	return s.open, nil
 }
 
-func (s *startSessions) OpenLimit(ctx context.Context) (time.Time, bool, error) {
+func (s *startSessions) OpenLimit(ctx context.Context) (*time.Time, error) {
 	if s.limit != nil {
 		return s.limit(ctx)
 	}
-	return time.Time{}, false, nil
+	return nil, nil
 }
 
 func (s *startSessions) Settle(_ context.Context, clientGone bool) error {
@@ -350,7 +357,10 @@ func (s *startSessions) Settle(_ context.Context, clientGone bool) error {
 	return s.err
 }
 
-func (s *startSessions) Close(_ context.Context, cmd connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (s *startSessions) Close(_ context.Context, params capabilityport.StartSessionsCloseParams) (string, error) {
+	cmd := params.Command
+	acknowledge := params.Acknowledge
+
 	s.got = append(s.got, cmd)
 	if s.onClose != nil {
 		if err := s.onClose(acknowledge); err != nil {
@@ -360,8 +370,8 @@ func (s *startSessions) Close(_ context.Context, cmd connector.CloseCommand, ack
 	return "", s.err
 }
 
-func startRequest(operation, runtime string) capabilityport.OpenRequest {
-	return capabilityport.OpenRequest{
+func startRequest(operation, runtime string) capabilityport.StartSessionOpenParams {
+	return capabilityport.StartSessionOpenParams{
 		RequestID:           "request-" + operation,
 		OperationID:         operation,
 		RuntimeID:           runtime,
@@ -415,7 +425,9 @@ func (h *heldSessions) Open(_ context.Context, command connector.OpenCommand) (c
 	}, nil
 }
 
-func (h *heldSessions) Close(_ context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (h *heldSessions) Close(_ context.Context, params capabilityport.StartSessionsCloseParams) (string, error) {
+	acknowledge := params.Acknowledge
+
 	h.closes.Add(1)
 	h.asked <- "close"
 	if err := <-h.answer; err != nil {
@@ -438,7 +450,7 @@ func holding(t *testing.T) (*Capability, *heldSessions) {
 	return s, owner
 }
 
-func (s *Capability) openAside(request capabilityport.OpenRequest) <-chan error {
+func (s *Capability) openAside(request capabilityport.StartSessionOpenParams) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := s.Open(context.Background(), request)

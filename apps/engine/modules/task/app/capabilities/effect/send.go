@@ -124,7 +124,7 @@ func (c *Capability) change(ctx context.Context, by capabilityport.HandoffParty,
 		})
 		// The turnstile is free. Even an unknown launch may have started.
 		if grant != nil {
-			c.d.Launched()
+			c.d.Launches.Launched()
 		}
 	}
 	if err != nil {

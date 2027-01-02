@@ -2,7 +2,6 @@ package profile
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -288,12 +287,20 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+func (f *fixture) Bound() bool {
+	return f.bound
+}
+
+func (*fixture) NewFlag() clientport.ProfileFlag {
+	return &atomic.Bool{}
+}
+
 func (f *fixture) dependencies() Deps {
 	return Deps{
 		OwnerID:           "owner",
 		ProfileID:         "profile",
 		BackendGeneration: "generation",
-		Bound:             func() bool { return f.bound },
+		Parent:            f,
 		Journal:           f,
 		Clients:           f,
 		Gate:              &f.gate,
@@ -301,11 +308,7 @@ func (f *fixture) dependencies() Deps {
 		Turns: buildFunc(func(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 			return f.build(route, over, authority, effects)
 		}),
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: func(v any) bool {
-			value := reflect.ValueOf(v)
-			return v == nil || value.Kind() == reflect.Pointer && value.IsNil()
-		},
+		Flags: f,
 	}
 }
 
@@ -516,7 +519,7 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 	f := newFixture(t)
 	turns, flags := f.dependencies(), f.dependencies()
-	turns.Turns, flags.NewFlag = nil, nil
+	turns.Turns, flags.Flags = nil, nil
 	for name, d := range map[string]Deps{
 		"nothing": {},
 		"turns":   turns,
@@ -549,4 +552,16 @@ func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	}
 	change(&s)
 	return restored(t, s)
+}
+
+func TestSealRefusesAGrantWithoutItsPorts(t *testing.T) {
+	f := newHandoffFixture(t)
+	selection, authority := f.scope("task"), f.scope("task")
+	selection.Grant.Selection = nil
+	authority.Grant.Authority = nil
+	for _, scope := range []capabilityport.HandoffScope{selection, authority} {
+		if err := f.profile.seal(context.Background(), &scope); err != domain.ErrInvalid {
+			t.Fatal("admitted a grant without a port", err)
+		}
+	}
 }

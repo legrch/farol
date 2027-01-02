@@ -497,10 +497,16 @@ func (r *checkedSearch) Current() (capabilityport.ReadRoute, error) {
 	return r, nil
 }
 
-func (r *checkedSearch) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (capabilityport.ExecutionAccessRepository, error) {
+func (r *checkedSearch) Select(ctx context.Context, params capabilityport.ReadRouteSelectParams) (capabilityport.ExecutionAccessRepository, error) {
+	expected := params.Expected
+	kind := params.Kind
+
 	(*r.calls)++
 	if expected.TaskEpoch != 9007199254740993 || kind != authority.Search {
 		r.t.Fatal("counter narrowed or wrong capability")
 	}
-	return r.issuer.Select(ctx, expected, kind)
+	return r.issuer.Select(ctx, capabilityport.ReadRouteSelectParams{
+		Expected: expected,
+		Kind:     kind,
+	})
 }

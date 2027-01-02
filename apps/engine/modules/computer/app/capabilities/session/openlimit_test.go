@@ -24,14 +24,14 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	h.calls.take()
 	reached := func() bool {
 		t.Helper()
-		until, reached, err := h.service.OpenLimit(context.Background())
+		until, err := h.service.OpenLimit(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if reached == until.IsZero() {
-			t.Fatal("the time of the next open", until, reached)
+		if until != nil && until.IsZero() {
+			t.Fatal("the time of the next open", until)
 		}
-		return reached
+		return until != nil
 	}
 	if !reached() {
 		t.Fatal("a spent window reads as room")

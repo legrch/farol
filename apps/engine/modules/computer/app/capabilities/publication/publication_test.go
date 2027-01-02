@@ -157,14 +157,17 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 			RestrictionSource: authority.ComputerApprovalSource,
 		})
 	}
-	if _, err = p.Publish(ctx, fmt.Sprintf("publish-%d", p.operation), func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{
-			Approval:         approval,
-			Fence:            fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision),
-			SettingsRevision: "8",
-			Renewable:        true,
-		}, nil
+	if _, err = p.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: fmt.Sprintf("publish-%d", p.operation),
+		Prepare: func(context.Context) (*publication.Prepared, error) {
+			return &publication.Prepared{
+				Approval:         approval,
+				Fence:            fmt.Sprint(fence),
+				ExpectedRevision: fmt.Sprint(revision),
+				SettingsRevision: "8",
+				Renewable:        true,
+			}, nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

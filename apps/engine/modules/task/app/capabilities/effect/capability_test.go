@@ -96,6 +96,8 @@ func stopping(taskID, dispatchID, operation string) capabilityport.HandoffEffect
 	return handofffixture.Stopping(taskID, dispatchID, operation)
 }
 
+func (*engine) Launched() {}
+
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := start(t)
 	whole := effectcap.Deps{
@@ -108,7 +110,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		IDs:         id.Random{},
 		Clock:       e,
 		Budget:      handofffixture.Deadlines(),
-		Launched:    func() {},
+		Launches:    e,
 		Projects:    e.Agency,
 	}
 	if c, err := effectcap.New(whole); c == nil || err != nil {
@@ -127,7 +129,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		"ids":         func(d *effectcap.Deps) { d.IDs = nil },
 		"clock":       func(d *effectcap.Deps) { d.Clock = nil },
 		"budget":      func(d *effectcap.Deps) { d.Budget = nil },
-		"launched":    func(d *effectcap.Deps) { d.Launched = nil },
+		"launched":    func(d *effectcap.Deps) { d.Launches = nil },
 	} {
 		d := whole
 		missing(&d)

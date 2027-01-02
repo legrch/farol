@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -112,7 +113,10 @@ func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
 	go func() { done <- prepare(s, b) }()
 	time.Sleep(60 * time.Millisecond)
 	stop(t, s)
-	if err := s.Leave(ctx, member, false); err != nil {
+	if err := s.Leave(ctx, capabilityport.LeaveParams{
+		Member:            member,
+		EffectsUnresolved: false,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; !errors.Is(err, domain.ErrLifecycleStopped) {
