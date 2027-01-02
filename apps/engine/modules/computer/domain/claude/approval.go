@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -13,25 +14,33 @@ func Approve(grant Grant, computer authority.Approval, sandboxed map[string]bool
 	if !grant.Enabled || !grant.Valid() {
 		return authority.Approval{}, false
 	}
+	files := []authority.Capability{authority.List, authority.Read, authority.Search}
+	for _, required := range files {
+		if !slices.Contains(computer.Capabilities, required) {
+			return authority.Approval{}, false
+		}
+	}
 	out := authority.Approval{
 		OwnerID: computer.OwnerID, ComputerID: computer.ComputerID, Generation: computer.Generation,
 		FilePolicy: computer.FilePolicy, ExpiresAt: computer.ExpiresAt,
 		Network: authority.NoNetwork, Commands: authority.NoCommands,
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search},
+		Capabilities: files,
 	}
 	chosen := make(map[string]authority.Access, len(grant.Folders))
 	for _, folder := range grant.Folders {
 		chosen[folder.WorkspaceID] = folder.Access
 	}
 	shell := grant.Commands == authority.WorkspaceCommands &&
-		computer.Commands.Includes(authority.WorkspaceCommands) && computer.FilePolicy == authority.RootScopedFiles
+		computer.Commands.Includes(authority.WorkspaceCommands) && computer.FilePolicy == authority.RootScopedFiles &&
+		slices.Contains(computer.Capabilities, authority.Shell)
+	canWrite := slices.Contains(computer.Capabilities, authority.Write)
 	write := false
 	for _, workspace := range computer.Workspaces {
 		access, ok := chosen[workspace.WorkspaceID]
 		if !ok {
 			continue
 		}
-		if access != authority.WriteAccess || workspace.Access != authority.WriteAccess {
+		if !canWrite || access != authority.WriteAccess || workspace.Access != authority.WriteAccess {
 			workspace.Access = authority.ReadAccess
 		}
 		write = write || workspace.Access == authority.WriteAccess
@@ -48,7 +57,10 @@ func Approve(grant Grant, computer authority.Approval, sandboxed map[string]bool
 	}
 	var overlap bool
 	out.ExcludedPaths, overlap = exclusions(out.Workspaces, computer.ExcludedPaths)
-	shell = shell && !overlap
+	if len(out.ExcludedPaths) > authority.ApprovedExclusions {
+		return authority.Approval{}, false
+	}
+	shell = shell && len(out.Workspaces) == len(chosen) && !overlap
 	for i := range out.Workspaces {
 		out.Workspaces[i].ShellVerified = shell
 	}
@@ -63,36 +75,50 @@ func Approve(grant Grant, computer authority.Approval, sandboxed map[string]bool
 }
 
 // An unselected folder can still exclude files reachable through a chosen root.
-// Keep each denial once per workspace so authority can validate the approval.
+// Derive merges the Store's selected exclusions first, then the admission's.
+// Keep that order so both approvals produce the same participant.
 func exclusions(workspaces []authority.ApprovedWorkspace, paths []authority.Exclusion) ([]authority.Exclusion, bool) {
 	selected := make(map[string]bool, len(workspaces))
 	for _, workspace := range workspaces {
 		selected[workspace.WorkspaceID] = true
 	}
 	var out []authority.Exclusion
-	seen := make(map[[2]string]bool)
-	add := func(exclusion authority.Exclusion) {
-		key := [2]string{exclusion.WorkspaceID, exclusion.Path}
-		if !seen[key] {
-			seen[key] = true
+	for _, exclusion := range paths {
+		if selected[exclusion.WorkspaceID] {
 			out = append(out, exclusion)
 		}
 	}
+	original := len(out)
 	overlap := false
 	for _, exclusion := range paths {
 		if selected[exclusion.WorkspaceID] {
-			add(exclusion)
 			continue
 		}
 		for _, workspace := range workspaces {
 			path, ok := excludedPath(workspace.Root, exclusion.Path)
-			if ok {
-				overlap = true
-				add(authority.Exclusion{WorkspaceID: workspace.WorkspaceID, Path: path, RestrictionSource: exclusion.RestrictionSource})
+			if !ok {
+				continue
 			}
+			overlap = true
+			out = addRemapped(out, original, authority.Exclusion{
+				WorkspaceID: workspace.WorkspaceID, Path: path, RestrictionSource: exclusion.RestrictionSource,
+			})
 		}
 	}
 	return out, overlap
+}
+
+// A later parent can replace earlier remaps, but the Store keeps every original.
+func addRemapped(paths []authority.Exclusion, original int, candidate authority.Exclusion) []authority.Exclusion {
+	for _, existing := range paths {
+		if existing.WorkspaceID == candidate.WorkspaceID && authority.ComparableWithin(existing.Path, candidate.Path) {
+			return paths
+		}
+	}
+	remapped := slices.DeleteFunc(paths[original:], func(existing authority.Exclusion) bool {
+		return existing.WorkspaceID == candidate.WorkspaceID && authority.ComparableWithin(candidate.Path, existing.Path)
+	})
+	return append(paths[:original+len(remapped)], candidate)
 }
 
 // Authority compares denials loosely but validates them under the exact root.

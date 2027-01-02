@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -139,6 +140,85 @@ func TestCommandsRequireProofForBothFolders(t *testing.T) {
 			slices.Contains(got.Capabilities, authority.Shell) || got.Workspaces[0].ShellVerified || got.Workspaces[1].ShellVerified {
 			t.Errorf("only %s proven: %+v", id, got)
 		}
+	}
+}
+
+func TestRemovedFolderStillEnablesCommandsWhenAllRemainingFoldersAreProven(t *testing.T) {
+	computer := computerApproval()
+	computer.Workspaces = computer.Workspaces[:1]
+	got, ok := Approve(choices(), computer, map[string]bool{firstID: true, secondID: true})
+	if !ok || len(got.Workspaces) != 1 || got.Workspaces[0].WorkspaceID != secondID ||
+		got.Workspaces[0].ShellVerified || got.Commands != authority.NoCommands ||
+		!slices.Equal(got.Capabilities, []authority.Capability{authority.List, authority.Read, authority.Search}) {
+		t.Fatal("expected only file access to the remaining folder", got)
+	}
+}
+
+func TestApprovalAddsMissingComputerCapabilities(t *testing.T) {
+	g := choices()
+	g.Folders[1].Access = authority.WriteAccess
+	for _, missing := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Shell, authority.Write} {
+		t.Run(string(missing), func(t *testing.T) {
+			computer := computerApproval()
+			i := slices.Index(computer.Capabilities, missing)
+			computer.Capabilities = slices.Delete(computer.Capabilities, i, i+1)
+			got, ok := Approve(g, computer, map[string]bool{firstID: true, secondID: true})
+			if missing == authority.List || missing == authority.Read || missing == authority.Search {
+				if ok || !reflect.DeepEqual(got, authority.Approval{}) {
+					t.Fatal("approved without required file capability", got)
+				}
+				return
+			}
+			if !ok || len(got.Workspaces) != 2 || slices.Contains(got.Capabilities, missing) {
+				t.Fatal("expected the remaining capabilities", got)
+			}
+			if missing == authority.Write && (got.Workspaces[0].Access != authority.ReadAccess || got.Workspaces[1].Access != authority.ReadAccess || got.Commands != authority.WorkspaceCommands) {
+				t.Fatal("expected read access and restricted commands", got)
+			}
+			if missing == authority.Shell && (got.Commands != authority.NoCommands || got.Workspaces[0].ShellVerified || got.Workspaces[1].ShellVerified || got.Workspaces[0].Access != authority.WriteAccess) {
+				t.Fatal("expected write access without commands", got)
+			}
+		})
+	}
+}
+
+func TestRemappingExceedsTheExclusionLimit(t *testing.T) {
+	computer := computerApproval()
+	computer.Workspaces[0].Root = "/other/second"
+	computer.Workspaces[1].Root = "/other/second/first"
+	computer.ExcludedPaths = nil
+	for i := range authority.ApprovedExclusions / 2 {
+		computer.ExcludedPaths = append(computer.ExcludedPaths, authority.Exclusion{
+			WorkspaceID: otherID, Path: fmt.Sprintf("/other/second/first/private%d", i),
+		})
+	}
+	got, ok := Approve(choices(), computer, nil)
+	if !ok || len(got.ExcludedPaths) != authority.ApprovedExclusions {
+		t.Fatal("expected the exact limit", len(got.ExcludedPaths))
+	}
+	computer.ExcludedPaths = append(computer.ExcludedPaths, authority.Exclusion{WorkspaceID: otherID, Path: "/other/second/extra"})
+	if got, ok := Approve(choices(), computer, nil); ok || !reflect.DeepEqual(got, authority.Approval{}) {
+		t.Fatal("accepted too many exclusions", len(got.ExcludedPaths))
+	}
+}
+
+func TestNestedRemappedExclusionsConsumeTheLimit(t *testing.T) {
+	computer := computerApproval()
+	computer.Workspaces[0].Root = "/other/second"
+	computer.ExcludedPaths = []authority.Exclusion{
+		{WorkspaceID: otherID, Path: "/other/second/private/sub"},
+		{WorkspaceID: otherID, Path: "/other/second/private"},
+		{WorkspaceID: otherID, Path: "/other/second/private/another"},
+		{WorkspaceID: otherID, Path: "/other/second/hidden/sub"},
+		{WorkspaceID: secondID, Path: "/other/second/hidden"},
+	}
+	want := []authority.Exclusion{
+		{WorkspaceID: secondID, Path: "/other/second/hidden"},
+		{WorkspaceID: secondID, Path: "/other/second/private"},
+	}
+	got, ok := Approve(choices(), computer, nil)
+	if !ok || !slices.Equal(got.ExcludedPaths, want) {
+		t.Fatalf("got %v, want %v", got.ExcludedPaths, want)
 	}
 }
 

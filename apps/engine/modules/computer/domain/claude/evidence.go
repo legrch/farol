@@ -7,9 +7,10 @@ import (
 )
 
 // Sandboxed lists the folders with current proof for restricted commands.
-func Sandboxed(computer snapshot.Computer, readiness snapshot.Readiness) map[string]bool {
+func Sandboxed(computer snapshot.Computer, readiness snapshot.Readiness, build string) map[string]bool {
 	proven := make(map[string]bool)
-	if computer.FilePolicy != authority.RootScopedFiles {
+	if computer.FilePolicy != authority.RootScopedFiles || build == "" ||
+		readiness.Verified == nil || readiness.Verified.BuildID != build {
 		return proven
 	}
 	for _, workspace := range computer.Workspaces {

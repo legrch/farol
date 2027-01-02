@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
@@ -156,6 +157,54 @@ func connectorOverView(t *testing.T, v *View) *Capability {
 		t.Fatal(err)
 	}
 	return c
+}
+
+func TestViewPublicationKeepsTheParticipantWhenParentExclusionsComeFirst(t *testing.T) {
+	for _, order := range []string{"parent first", "child first"} {
+		t.Run(order, func(t *testing.T) {
+			store, view, choice, in := fullStore(t)
+			status, err := store.Status(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := in.Approval.Clone()
+			owner.Generation++
+			parent := authority.ApprovedWorkspace{
+				WorkspaceID: "22222222-2222-4222-8222-222222222222", Root: "/parent", Access: authority.ReadAccess,
+				RootIdentity: authority.RootIdentity{Device: "1", Inode: "3"},
+			}
+			child := owner.Workspaces[0]
+			child.Root = "/parent/work"
+			owner.Workspaces = []authority.ApprovedWorkspace{parent, child}
+			owner.ExcludedPaths = []authority.Exclusion{
+				{WorkspaceID: parent.WorkspaceID, Path: child.Root + "/private", RestrictionSource: authority.ComputerApprovalSource},
+				{WorkspaceID: child.WorkspaceID, Path: child.Root + "/hidden", RestrictionSource: authority.ComputerApprovalSource},
+			}
+			if order == "child first" {
+				owner.Workspaces[0], owner.Workspaces[1] = child, parent
+				owner.ExcludedPaths[0], owner.ExcludedPaths[1] = owner.ExcludedPaths[1], owner.ExcludedPaths[0]
+			}
+			if err := store.UpdateApproval(t.Context(), repo.ApprovalParams{Revision: status.Revision, Approval: owner}); err != nil {
+				t.Fatal(err)
+			}
+			narrow, ok := choice.Project(owner)
+			if !ok {
+				t.Fatal("refused the child folder")
+			}
+			in.Approval = *narrow
+			in.Admission.ComputerGeneration = owner.Generation
+			in.Admission.Policy, in.Participant.MutationOwnership = connector.LaunchPolicy(*narrow, false, false)
+			want := participantOf(*narrow, in.Admission, in.Participant)
+			got, err := connectorOverView(t, view).PublishConnector(t.Context(), in)
+			if err != nil || !got.OriginalPublished {
+				t.Fatal("publication failed", err)
+			}
+			stored := snapshotOf(t, store, want.ParticipantID)
+			if !reflect.DeepEqual(got.Participant, want) || !reflect.DeepEqual(stored.Participant, &want) {
+				t.Fatalf("published %+v, stored %+v, want %+v", got.Participant, stored.Participant, want)
+			}
+		})
+	}
 }
 
 func TestViewResumeRequiresTheSameProjection(t *testing.T) {

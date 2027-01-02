@@ -48,9 +48,27 @@ func TestSandboxed(t *testing.T) {
 			if row.want {
 				want[firstID] = true
 			}
-			if got := Sandboxed(computer, row.ready); !maps.Equal(got, want) {
+			if got := Sandboxed(computer, row.ready, "current"); !maps.Equal(got, want) {
 				t.Fatalf("sandboxed = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestSandboxedAcceptsSavedProofFromAnotherRunningBuild(t *testing.T) {
+	root := authority.RootIdentity{Device: "1", Inode: "3"}
+	check := snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "A", RootIdentity: root}
+	computer := snapshot.Computer{
+		Generation: 4, Commands: authority.FullCommands, FilePolicy: authority.RootScopedFiles,
+		Workspaces: []snapshot.Workspace{{WorkspaceID: firstID, RootIdentity: &root, AccessCheck: &check}},
+	}
+	ready := snapshot.Readiness{Reachable: snapshot.Reachable, Verified: &snapshot.Verification{ConfigRevision: 4, BuildID: "A"}}
+	if !Sandboxed(computer, ready, "A")[firstID] {
+		t.Fatal("expected proof for the matching build")
+	}
+	for _, build := range []string{"B", ""} {
+		if got := Sandboxed(computer, ready, build); len(got) != 0 {
+			t.Errorf("running build %q accepted proof from A: %v", build, got)
+		}
 	}
 }
