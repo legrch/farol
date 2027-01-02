@@ -8,31 +8,32 @@ import (
 )
 
 // The connector record and what a connector rule answers, with the names the
-// file stores.
+// file stores. The exported ones are also what a command of a connector rule is
+// given and what the facts of a revision are read as.
 type (
-	savedSelection struct {
+	SavedSelection struct {
 		ExecutablePath   string `json:"executablePath"`
 		ExecutableSHA256 string `json:"executableSha256"`
 		Version          string `json:"version"`
 		Protocol         string `json:"protocol"`
 	}
 	savedClient struct {
-		savedSelection
+		SavedSelection
 		VerifiedAt string `json:"verifiedAt"`
 	}
-	savedApp struct {
+	SavedApp struct {
 		Name                string `json:"name"`
 		TunnelID            string `json:"tunnelId"`
 		ConnectorGeneration uint64 `json:"connectorGeneration"`
 	}
-	savedObservation struct {
+	SavedObservation struct {
 		State              connector.RuntimeState `json:"state"`
 		RuntimeGeneration  string                 `json:"runtimeGeneration"`
 		ComputerGeneration uint64                 `json:"computerGeneration"`
 		BuildID            string                 `json:"buildId"`
 	}
 	savedRuntime struct {
-		savedObservation
+		SavedObservation
 		ConnectorGeneration uint64 `json:"connectorGeneration"`
 		ObservedAt          string `json:"observedAt"`
 	}
@@ -41,17 +42,17 @@ type (
 		ConnectorGeneration uint64 `json:"connectorGeneration"`
 		ConfirmedAt         string `json:"confirmedAt"`
 	}
-	savedConnector struct {
+	SavedConnector struct {
 		Generation   uint64               `json:"generation"`
 		Profile      string               `json:"profile"`
 		TunnelID     *string              `json:"tunnelId"`
 		TunnelClient *savedClient         `json:"tunnelClient"`
 		Credential   connector.Credential `json:"credential"`
-		ChatGPTApp   *savedApp            `json:"chatgptApp,omitempty"`
+		ChatGPTApp   *SavedApp            `json:"chatgptApp,omitempty"`
 		Runtime      *savedRuntime        `json:"runtime"`
 		Confirmation *savedConfirmation   `json:"confirmed"`
 	}
-	savedReadiness struct {
+	SavedReadiness struct {
 		Visited        bool                  `json:"visited"`
 		Skipped        bool                  `json:"skipped"`
 		Configured     bool                  `json:"configured"`
@@ -80,8 +81,8 @@ type (
 	savedSettings struct {
 		Revision  uint64         `json:"revision"`
 		Computer  savedComputer  `json:"computer"`
-		Connector savedConnector `json:"connector"`
-		Connect   savedReadiness `json:"connect"`
+		Connector SavedConnector `json:"connector"`
+		Connect   SavedReadiness `json:"connect"`
 	}
 	// writtenConnector holds the connector fields that change. A nil field keeps
 	// the saved value.
@@ -90,14 +91,14 @@ type (
 		TunnelID     *renewed[string]            `json:"tunnelId,omitempty"`
 		TunnelClient *renewed[savedClient]       `json:"tunnelClient,omitempty"`
 		Credential   *connector.Credential       `json:"credential,omitempty"`
-		ChatGPTApp   *renewed[savedApp]          `json:"chatgptApp,omitempty"`
+		ChatGPTApp   *renewed[SavedApp]          `json:"chatgptApp,omitempty"`
 		Runtime      *renewed[savedRuntime]      `json:"runtime,omitempty"`
 		Confirmation *renewed[savedConfirmation] `json:"confirmed,omitempty"`
 	}
 	writtenDelta struct {
 		Revision  *uint64           `json:"revision,omitempty"`
 		Connector *writtenConnector `json:"connector,omitempty"`
-		Connect   *savedReadiness   `json:"connect,omitempty"`
+		Connect   *SavedReadiness   `json:"connect,omitempty"`
 	}
 )
 
@@ -129,7 +130,7 @@ func renew[T, S any](next *connector.Next[T], spell func(T) S) *renewed[S] {
 func SpellRecord(delta connector.Delta) any {
 	out := writtenDelta{
 		Revision: delta.Revision,
-		Connect:  (*savedReadiness)(delta.Connect),
+		Connect:  (*SavedReadiness)(delta.Connect),
 	}
 	if c := delta.Connector; c != nil {
 		out.Connector = &writtenConnector{
@@ -137,7 +138,7 @@ func SpellRecord(delta connector.Delta) any {
 			TunnelID:     renew(c.TunnelID, func(id string) string { return id }),
 			TunnelClient: renew(c.TunnelClient, spellClient),
 			Credential:   c.Credential,
-			ChatGPTApp:   renew(c.ChatGPTApp, func(a connector.AppSelection) savedApp { return savedApp(a) }),
+			ChatGPTApp:   renew(c.ChatGPTApp, func(a connector.AppSelection) SavedApp { return SavedApp(a) }),
 			Runtime:      renew(c.Runtime, spellRuntime),
 			Confirmation: renew(c.Confirmation, func(h connector.Confirmation) savedConfirmation { return savedConfirmation(h) }),
 		}
@@ -147,14 +148,14 @@ func SpellRecord(delta connector.Delta) any {
 
 func spellClient(client connector.TunnelClient) savedClient {
 	return savedClient{
-		savedSelection: savedSelection(client.ClientSelection),
+		SavedSelection: SavedSelection(client.ClientSelection),
 		VerifiedAt:     client.VerifiedAt,
 	}
 }
 
 func spellRuntime(runtime connector.Runtime) savedRuntime {
 	return savedRuntime{
-		savedObservation:    savedObservation(runtime.RuntimeObservation),
+		SavedObservation:    SavedObservation(runtime.RuntimeObservation),
 		ConnectorGeneration: runtime.ConnectorGeneration,
 		ObservedAt:          runtime.ObservedAt,
 	}
@@ -164,8 +165,8 @@ func (s savedSettings) value() connector.Settings {
 	return connector.Settings{
 		Revision:  s.Revision,
 		Computer:  s.Computer.value(),
-		Connector: s.Connector.value(),
-		Connect:   connector.Readiness(s.Connect),
+		Connector: s.Connector.Value(),
+		Connect:   s.Connect.Value(),
 	}
 }
 
@@ -200,27 +201,50 @@ func (w savedWorkspace) value() connector.Workspace {
 	return out
 }
 
-func (c savedConnector) value() connector.Connector {
+// Value is the record as the connector rules read it.
+func (c SavedConnector) Value() connector.Connector {
 	out := connector.Connector{
 		Generation:   c.Generation,
 		Profile:      c.Profile,
 		TunnelID:     c.TunnelID,
 		Credential:   c.Credential,
-		ChatGPTApp:   (*connector.AppSelection)(c.ChatGPTApp),
 		Confirmation: (*connector.Confirmation)(c.Confirmation),
 	}
 	if client := c.TunnelClient; client != nil {
 		out.TunnelClient = &connector.TunnelClient{
-			ClientSelection: connector.ClientSelection(client.savedSelection),
+			ClientSelection: client.SavedSelection.Value(),
 			VerifiedAt:      client.VerifiedAt,
 		}
 	}
+	if app := c.ChatGPTApp; app != nil {
+		out.ChatGPTApp = new(app.Value())
+	}
 	if runtime := c.Runtime; runtime != nil {
 		out.Runtime = &connector.Runtime{
-			RuntimeObservation:  connector.RuntimeObservation(runtime.savedObservation),
+			RuntimeObservation:  runtime.SavedObservation.Value(),
 			ConnectorGeneration: runtime.ConnectorGeneration,
 			ObservedAt:          runtime.ObservedAt,
 		}
 	}
 	return out
+}
+
+// Value is the Connect step.
+func (r SavedReadiness) Value() connector.Readiness {
+	return connector.Readiness(r)
+}
+
+// Value is the chosen tunnel client.
+func (s SavedSelection) Value() connector.ClientSelection {
+	return connector.ClientSelection(s)
+}
+
+// Value is the chosen ChatGPT app.
+func (a SavedApp) Value() connector.AppSelection {
+	return connector.AppSelection(a)
+}
+
+// Value is what a start or probe saw.
+func (o SavedObservation) Value() connector.RuntimeObservation {
+	return connector.RuntimeObservation(o)
 }

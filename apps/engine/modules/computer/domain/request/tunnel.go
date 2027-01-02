@@ -3,6 +3,7 @@ package request
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 type record func(connector.Settings, change) (connector.Delta, error)
@@ -26,8 +27,8 @@ type tunnel struct {
 
 // records are the connector rules by the name a command gives them.
 var records = map[string]record{
-	"selectClient": with(func(s connector.Settings, in clientSelection, now string) (connector.Delta, error) {
-		return connector.SelectClient(s, connector.ClientSelection(in), now)
+	"selectClient": with(func(s connector.Settings, in settings.SavedSelection, now string) (connector.Delta, error) {
+		return connector.SelectClient(s, in.Value(), now)
 	}),
 	"selectTunnel": with(func(s connector.Settings, in tunnel, _ string) (connector.Delta, error) {
 		return connector.SelectTunnel(s, in.TunnelID)
@@ -49,11 +50,11 @@ var records = map[string]record{
 	}, _ string) (connector.Delta, error) {
 		return connector.ReleaseCredential(s, in.Generation, in.Revision)
 	}),
-	"selectApp": with(func(s connector.Settings, in appSelection, _ string) (connector.Delta, error) {
-		return connector.SelectApp(s, connector.AppSelection(in))
+	"selectApp": with(func(s connector.Settings, in settings.SavedApp, _ string) (connector.Delta, error) {
+		return connector.SelectApp(s, in.Value())
 	}),
-	"observeRuntime": with(func(s connector.Settings, in observation, now string) (connector.Delta, error) {
-		return connector.ObserveRuntime(s, connector.RuntimeObservation(in), now)
+	"observeRuntime": with(func(s connector.Settings, in settings.SavedObservation, now string) (connector.Delta, error) {
+		return connector.ObserveRuntime(s, in.Value(), now)
 	}),
 	"publishStop": with(connector.PublishStop),
 }
