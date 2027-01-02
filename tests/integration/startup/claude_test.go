@@ -114,8 +114,12 @@ func recordedLocal(s *session, kind, file string) {
 	for {
 		shown := answered[wire.OperationLogSnapshotResponse](s, "", "operation.log.snapshot", wire.OperationLogSnapshotRequest{Writer: "desktop"})
 		var rows []struct {
-			Source, Kind, Outcome string
-			Target                struct{ RelativePath string }
+			Source  string
+			Kind    string
+			Outcome string
+			Target  struct {
+				RelativePath string
+			}
 		}
 		if err := json.Unmarshal(shown.Entries, &rows); err != nil {
 			s.t.Fatal(err)
