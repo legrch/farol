@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { appcast, keychainKey } from "../../tooling/appcast.mjs";
+import {
+  appcast,
+  keychainArguments,
+  keychainKey,
+} from "../../tooling/appcast.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
   productBundleName,
@@ -439,6 +443,24 @@ it.each([
   expect(() => keychainKey(output)).toThrow(/^APPCAST_KEYCHAIN_KEY_INVALID$/u);
 });
 
+it("asks the login keychain alone", () => {
+  expect(keychainArguments("/Users/owner")).toEqual([
+    "find-generic-password",
+    "-s",
+    "https://sparkle-project.org",
+    "-a",
+    "farol",
+    "-w",
+    "/Users/owner/Library/Keychains/login.keychain-db",
+  ]);
+});
+
+it("refuses a malformed packaged key before the key is read", () => {
+  release("1.0.0", "100", pub.slice(0, -2));
+  key = path.join(root, "absent.pem");
+  expect(() => make()).toThrow("APPCAST_PUBLIC_KEY_INVALID");
+});
+
 it.each(["private.pem", "./keychain", "Keychain"])(
   "refuses the key argument %s",
   (value) => {
@@ -458,6 +480,7 @@ it("reads the key only after the release, previous feed and output pass", () => 
   expect(() => make(previous, path.join(root, "no", "feed.xml"))).toThrow(
     "APPCAST_OUTPUT_INVALID",
   );
+  expect(() => make(previous, next + "/")).toThrow("APPCAST_OUTPUT_INVALID");
   expect(() => make(previous, next)).toThrow("APPCAST_KEY_FILE_INVALID");
   publish({ arch: "x64" });
   expect(() => make(previous, next)).toThrow("APPCAST_RELEASE_INVALID");

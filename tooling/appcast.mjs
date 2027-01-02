@@ -52,21 +52,27 @@ export function keychainKey(output) {
   });
 }
 
+// The login keychain is named: another one in the search list may hold an item of
+// the same name.
+export const keychainArguments = (home) => [
+  "find-generic-password",
+  "-s",
+  "https://sparkle-project.org",
+  "-a",
+  "farol",
+  "-w",
+  path.join(home, "Library", "Keychains", "login.keychain-db"),
+];
+
 // macOS may ask the owner to allow the read. The value stays in memory.
 function keychain() {
+  const home = os.homedir();
   const { status, error, stdout } = spawnSync(
     "/usr/bin/security",
-    [
-      "find-generic-password",
-      "-s",
-      "https://sparkle-project.org",
-      "-a",
-      "farol",
-      "-w",
-    ],
+    keychainArguments(home),
     {
       encoding: "utf8",
-      env: { HOME: os.homedir(), PATH: "/usr/bin:/bin" },
+      env: { HOME: home, PATH: "/usr/bin:/bin" },
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 120_000,
       killSignal: "SIGKILL",
@@ -290,7 +296,8 @@ function newFile(file) {
   try {
     fs.accessSync(path.dirname(file), fs.constants.W_OK);
     requireValue(
-      fs.statSync(path.dirname(file)).isDirectory() &&
+      !file.endsWith(path.sep) &&
+        fs.statSync(path.dirname(file)).isDirectory() &&
         !fs.lstatSync(file, { throwIfNoEntry: false }),
     );
   } catch {
@@ -400,11 +407,9 @@ export function appcast([command, ...args]) {
       "APPCAST_ARGUMENT_INVALID",
     );
     release = readRelease(values.release);
+    const packaged = publicKey(release.publicEdKey);
     if (values.previous !== "none") {
-      const previous = readFeed(
-        feedFile(values.previous),
-        publicKey(release.publicEdKey),
-      );
+      const previous = readFeed(feedFile(values.previous), packaged);
       try {
         assertAboveLastUnsigned(release, previous);
       } catch {
