@@ -3,7 +3,7 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 077
-SIGNING_TEAM_ID=''
+SIGNING_TEAM_ID='86WTRL7VG2'
 
 usage='Usage: scripts/install.sh [--replace] <version|latest>'
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

@@ -14,11 +14,11 @@ at least as high as those in the installed copy.
 
 ## Identity
 
-| Value     | Rule                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------- |
-| Team ID   | One pinned value, `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs`. It is empty now, and empty fails closed. |
-| Bundle ID | `io.github.legrch.farol`, unchanged.                                                                          |
-| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused.             |
+| Value     | Rule                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| Team ID   | `86WTRL7VG2`, pinned as `SIGNING_TEAM_ID` in `tooling/signing-policy.mjs` and in the installer.   |
+| Bundle ID | `io.github.legrch.farol`, unchanged.                                                              |
+| Identity  | `Developer ID Application: <name> (<Team ID>)`. Another team, or an ad hoc signature, is refused. |
 
 The explicit designated requirement of a component with identifier `ID` and team
 `TEAM` is:
@@ -163,8 +163,8 @@ describes the bytes before signing is called raw: `rawArtifactSha256`,
 Format 1 is always unsigned and format 2 is always signed and notarized; any other
 combination is invalid.
 
-These words choose what is checked. They never prove it. The team is still
-unpinned, so the release tools refuse signed packages in production. The producer
+These words choose what is checked. They never prove it. The release tools and
+the installer accept a signed package only with the pinned team. The producer
 uses the private `signed-derivative.json` beside the app to check both the source
 and the restored copy. Only the declaration digest goes in the ZIP.
 
@@ -172,8 +172,8 @@ and the restored copy. Only the declaration digest goes in the ZIP.
 
 Both numbers of a signed release, version and build version, are strictly higher than
 those of the last unsigned release. The pair is pinned in
-`tooling/last-unsigned-release.json` (0.5.34, build 89) and moves with every further
-unsigned release until a team is pinned. `sign-package.mjs` refuses before it signs,
+`tooling/last-unsigned-release.json` (0.5.34, build 89). The team is pinned, so the
+pair stays where it is. `sign-package.mjs` refuses before it signs,
 and `prepare-release-archive.py` refuses a signed package again, both with
 `SIGNED_VERSION_NOT_ABOVE_UNSIGNED`.
 

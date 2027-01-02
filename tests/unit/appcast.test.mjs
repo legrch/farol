@@ -21,8 +21,8 @@ import {
   releaseRepository,
 } from "../../tooling/verify-release-assets.mjs";
 
-// Synthetic ZIP metadata exercises the feed contract only. The production
-// team remains unpinned until the owner selects it.
+// Synthetic ZIP metadata exercises the feed contract only, under a team of its
+// own instead of the pinned one.
 vi.mock("../../tooling/signing-policy.mjs", async (importOriginal) => ({
   ...(await importOriginal()),
   SIGNING_TEAM_ID: "TESTTEAM01",
