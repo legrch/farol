@@ -40,7 +40,7 @@ func TestAdmitRequiresSettlementAndAConfirmedWithdrawal(t *testing.T) {
 
 func TestAdmitAndWithdrawRequireAKnownClientAndLedger(t *testing.T) {
 	h := newHarness(t)
-	for _, service := range []*Capability{New(Deps{}), rootOver(h, &rootRecords{})} {
+	for _, service := range []*Capability{unowned(), rootOver(h, &rootRecords{})} {
 		commandfixture.Unknown(t, service.Withdraw(t.Context(), identity.ClaudeLocal))
 		commandfixture.Unknown(t, service.Admit(identity.ClaudeLocal))
 	}

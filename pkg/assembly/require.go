@@ -41,7 +41,7 @@ func Complete[D any](deps D) D {
 			value = value.Elem()
 		}
 		switch value.Kind() {
-		case reflect.Interface, reflect.Func, reflect.Pointer, reflect.Map, reflect.Slice:
+		case reflect.Interface, reflect.Func, reflect.Pointer, reflect.Map, reflect.Slice, reflect.Chan:
 			emptySecret := value.Type() == reflect.TypeFor[[]byte]() && value.Len() == 0
 			if value.IsNil() || emptySecret {
 				missing = append(missing, field.Name)

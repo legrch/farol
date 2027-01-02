@@ -74,7 +74,7 @@ type ConnectorParts struct {
 	Native  func() clientport.Files
 	Clock   clock.Clock
 	timers  clientport.Timers
-	// AuditFilter comes from trusted composition. Nil withholds all text.
+	// AuditFilter comes from trusted composition.
 	AuditFilter output.Filter
 	// Log serves both the desktop and each authorized socket.
 	Log auditrpc.Pipes
@@ -174,7 +174,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		}},
 		connectorOwners: connectorOwners{connectorcap.Session[*rootcap.Parts[map[string]envelope.Method]]{}},
 	}
-	c.Capability = rootcap.New(rootcap.Deps[map[string]envelope.Method]{
+	c.Capability = rootcap.New(complete(rootcap.Deps[map[string]envelope.Method]{
 		Publications: base,
 		Lifetime:     lifetime,
 		Journal:      c,
@@ -184,7 +184,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Gate:         connectorclient.Guards{},
 		Sessions:     c,
 		Deadlines:    systemclock.System{},
-	})
+	}))
 	var err error
 	c.Service, err = sessioncap.New(sessioncap.Deps[*rootcap.Parts[map[string]envelope.Method]]{
 		Client:        deps.client,
@@ -216,17 +216,17 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 
 // Edits binds the late writer and shell selection for this root.
 func (c *ConnectorParts) Edits() *writecap.Capability {
-	return writecap.New(writecap.Deps{
+	return writecap.New(complete(writecap.Deps{
 		Writer:   c.edits,
 		Identity: c.identify,
 		Shell:    c,
-	})
+	}))
 }
 
 // Commands binds the root ledger once for the log, the desktop and every slot.
 func (c *ConnectorParts) Commands() *commandcap.Capability {
 	c.commandOnce.Do(func() {
-		c.owner = commandcap.New(commandcap.Deps{
+		c.owner = commandcap.New(complete(commandcap.Deps{
 			Writer:   c.commands,
 			Identity: c.identify,
 			Clock:    c,
@@ -235,7 +235,7 @@ func (c *ConnectorParts) Commands() *commandcap.Capability {
 			Filter:   connectorclient.Audit(c.AuditFilter),
 			Codec:    connectorclient.AuditCodec{},
 			Slots:    c.auditSlots,
-		})
+		}))
 	})
 	return c.owner
 }
@@ -253,7 +253,7 @@ func (c *ConnectorParts) Writes() *mutationsvc.Service {
 
 // Runs uses the shared collector and the observation port of this slot.
 func (c *Connector) Runs() *processsvc.Service {
-	return processsvc.New(processsvc.Deps{
+	return processsvc.New(complete(processsvc.Deps{
 		Commands: c.Commands(),
 		Engine: processcap.New(complete(processcap.Deps{Gate: connectorclient.Locks{},
 			Clock: c})),
@@ -263,7 +263,7 @@ func (c *Connector) Runs() *processsvc.Service {
 		Filter:   connectorclient.Audit(c.AuditFilter),
 		Timers:   systemclock.System{},
 		Slots:    c.auditSlots,
-	})
+	}))
 }
 
 // Shutdown ends only this slot. The backend closes its log after settlement.

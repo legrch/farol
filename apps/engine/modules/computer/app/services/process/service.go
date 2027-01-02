@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Deps are the ports of the connector process operations. Without the
-// Commands, or while they are not ready, every operation refuses.
+// Deps are the ports of the connector process operations. While the Commands
+// are not ready, every operation refuses.
 type Deps struct {
 	// Commands are the attempts on the root's operation ledger.
 	Commands capabilityport.Commands
@@ -30,7 +30,7 @@ type Deps struct {
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
 	Observe clientport.ObservationSource
-	// Filter projects audit text; nil makes audit text unavailable.
+	// Filter projects audit text.
 	Filter clientport.TextMask
 	Timers clientport.Timers
 	// Slots bounds the audit workers shared by command and terminal
@@ -69,7 +69,7 @@ func For(c *Service, slot capabilityport.Slot, selected capabilityport.ShellSele
 
 // slot reports a ready slot of this root.
 func (c *Service) slot(slot capabilityport.Slot) bool {
-	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity.Identity().ProfileID
+	return c != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity.Identity().ProfileID
 }
 
 func (c *Service) valid(id string) bool {

@@ -166,7 +166,7 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 		state  string
 		text   string
 	}{
-		{"unavailable", nil, "unavailable", ""},
+		{"refused", refusedAudit, "unavailable", ""},
 		{"filtered", func(s string) (string, error) { return s, nil }, "filtered", "[REDACTED]"},
 		{"failure", func(string) (string, error) { panic("PRIVATE-PANIC") }, "unavailable", ""},
 	} {

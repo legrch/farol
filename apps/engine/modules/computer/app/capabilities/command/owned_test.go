@@ -84,7 +84,7 @@ func TestOwnedVisibilityAndState(t *testing.T) {
 }
 
 func TestOwnedDistinguishesMissingAndUnreadableLedger(t *testing.T) {
-	if rows, err := New(Deps{}).Owned(); err != nil || len(rows) != 0 {
+	if rows, err := unowned().Owned(); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 	_, err := rootOver(newHarness(t), &rootRecords{}).Owned()

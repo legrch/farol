@@ -52,6 +52,7 @@ func newHarness(t *testing.T) *harness {
 		}),
 		Clock:    currentClockStub(func() clock.Clock { return owned.Clock }),
 		Timers:   commandfixture.Timers{},
+		Filter:   scalarStub{},
 		Codec:    commandfixture.Measured{},
 		Lifetime: context.Background(),
 		Slots:    make(chan struct{}, 2),
@@ -123,6 +124,11 @@ func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
 	if got := WriterOf(records, repository); got.Records != Records(records) || got.Repository != repoport.ProcessJournal(repository) {
 		t.Fatal("writer", got)
 	}
+}
+
+// unowned is the attempts of a composition without a mutation owner.
+func unowned() *Capability {
+	return New(Deps{Writer: writerStub(func() Writer { return Writer{} })})
 }
 
 // staged is the state of an attempt as the tests of this package set and read

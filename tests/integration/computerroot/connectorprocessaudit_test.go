@@ -47,7 +47,7 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 
 func TestProcessEndDoesNotDiscloseRawOutput(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	s.AuditFilter = nil // Explicitly exercise the unavailable-filter path.
+	s.AuditFilter = refusedAudit // Explicitly exercise the unavailable-audit path.
 	publisher := &connectorProcessPublisherDouble{
 		connectorProcessJournalDouble: journal,
 		s:                             s,
@@ -186,7 +186,7 @@ func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 		s.mutations().dependencies.Repository = publisher
 		child.stdoutData, child.stderrData = []byte("password=PRIVATE-STDOUT"), []byte("token=PRIVATE-STDERR")
 		if !filterAvailable {
-			s.AuditFilter = nil
+			s.AuditFilter = refusedAudit
 		}
 		command := "password=PRIVATE-COMMAND"
 		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "secret-audit", "call", child.selectLaunch, command)
@@ -369,11 +369,11 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	}
 }
 
-// Without a filter the observed fact keeps its terminal facts and reports
-// every excerpt unavailable, in exact bytes.
-func TestProcessEndExactBytesWithoutFilter(t *testing.T) {
+// With a filter that fails the observed fact keeps its terminal facts and
+// reports every excerpt unavailable, in exact bytes.
+func TestProcessEndExactBytesWithAFailingFilter(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	s.AuditFilter = nil
+	s.AuditFilter = refusedAudit
 	publisher := &connectorProcessPublisherDouble{
 		connectorProcessJournalDouble: journal,
 		s:                             s,
@@ -388,8 +388,13 @@ func TestProcessEndExactBytesWithoutFilter(t *testing.T) {
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
 	want := `{"operationId":"` + start.OperationID + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":7,` +
 		`"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
-		`"auditDetails":{"command":{"state":"unavailable","reason":"filter_unavailable"},"stdout":{"state":"unavailable","reason":"filter_unavailable"},"stderr":{"state":"unavailable","reason":"filter_unavailable"}}}`
+		`"auditDetails":{"command":{"state":"unavailable","reason":"filter_failed"},"stdout":{"state":"unavailable","reason":"filter_failed"},"stderr":{"state":"unavailable","reason":"filter_failed"}}}`
 	if got := string(processEndBytes(t, s, start.OperationID, build, runtime)); got != want {
 		t.Fatal(got)
 	}
+}
+
+// refusedAudit is a filter that fails every text.
+func refusedAudit(string) (string, error) {
+	return "", errors.New("refused")
 }

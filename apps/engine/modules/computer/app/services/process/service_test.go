@@ -68,12 +68,15 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 		Identity: identityStub(identity),
 		Clock:    testClockPort(func() clock.Clock { return owned.Clock }),
 		Timers:   commandfixture.Timers{},
+		Filter:   plainAudit{},
 		Codec:    commandfixture.Measured{},
 		Lifetime: t.Context(),
 		Slots:    slots,
 	}
 	h.d = Deps{
 		Engine:   commandfixture.Engine(nil, owned.Clock),
+		Observe:  observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") }),
+		Filter:   plainAudit{},
 		Identity: identityStub(identity),
 		Claim:    consumeStub(func(id string) error { l.Claims = append(l.Claims, id); return l.Claim }),
 		Timers:   commandfixture.Timers{},
@@ -228,8 +231,14 @@ func (i spiedInput) End(params capabilityport.CommandEndParams) {
 	})
 }
 
-func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
-	c := New(Deps{})
+func TestConnectorWithoutALedgerRefusesEveryOperation(t *testing.T) {
+	commands := commandcap.New(commandcap.Deps{Writer: commandWriterStub(func() commandcap.Writer { return commandcap.Writer{} })})
+	c := New(Deps{
+		Commands: commands,
+		Filter:   plainAudit{},
+		Timers:   commandfixture.Timers{},
+		Slots:    make(chan struct{}, 1),
+	})
 	ctx := context.Background()
 	slot := &commandfixture.Slot{
 		Live:   true,
@@ -243,19 +252,19 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 			RelativeCwd: ".",
 		},
 	}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
-		t.Fatal("start without ports")
+		t.Fatal("start without a ledger")
 	}
 	if _, err := For(c, slot, nil).ReadProcess(ctx, ReadProcessQuery{OperationID: "op"}); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
-		t.Fatal("read without ports")
+		t.Fatal("read without a ledger")
 	}
 	if _, err := For(c, slot, nil).CancelProcess(ctx, CancelProcessCommand{
 		CancelOperationID: "c",
 		OperationID:       "op",
 		Handle:            "h",
 	}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
-		t.Fatal("cancel without ports")
+		t.Fatal("cancel without a ledger")
 	}
-	if err := commandcap.New(commandcap.Deps{}).DrainProcesses(ctx); err != nil {
+	if err := commands.DrainProcesses(ctx); err != nil {
 		t.Fatal("drain without a ledger has nothing to do")
 	}
 }
@@ -269,7 +278,6 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") })
 	h.journal = nil
 	c := New(h.d)
 	if c.d.Commands.Ready() {

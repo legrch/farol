@@ -94,11 +94,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	for name, edit := range map[string]func(*ownerInputs){
 		"root":      func(d *ownerInputs) { d.ID = mutationcap.RootID{} },
 		"typed nil": func(d *ownerInputs) { d.ID = mutationcap.RootOf((*ownerRoot)(nil)) },
-		"identity":  func(d *ownerInputs) { d.Identity = nil },
-		"renew":     func(d *ownerInputs) { d.Renew = nil },
-		"authority": func(d *ownerInputs) { d.Authority = nil },
-		"clock":     func(d *ownerInputs) { d.Clock = nil },
-		"fallback":  func(d *ownerInputs) { d.Fallback = nil },
 		"profile": func(d *ownerInputs) {
 			d.Identity = computerfixture.Identity(func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{
@@ -111,7 +106,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"native":     func(d *ownerInputs) { d.Writes.Native = nil },
 		"digester":   func(d *ownerInputs) { d.Writes.Digester = nil },
 		"claim set":  func(d *ownerInputs) { d.Claims = nil },
-		"claim":      func(d *ownerInputs) { d.Claim = nil },
 	} {
 		d := ownerDependencies(t)
 		edit(&d)
@@ -130,6 +124,58 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	owner.Writes.Digester = nil
 	if owner.Ready() {
 		t.Fatal("the ledger did not read the write owners it holds now")
+	}
+}
+
+// A root that misses an input is a mistake in the assembly: it stops the
+// container, which names the owner and the input.
+func TestOwnerWithoutAnInputStopsTheAssembly(t *testing.T) {
+	var unset *ownerClock
+	for name, row := range map[string]struct {
+		missing string
+		edit    func(*ownerInputs)
+	}{
+		"identity": {
+			missing: "mutation: missing Identity",
+			edit:    func(d *ownerInputs) { d.Identity = nil },
+		},
+		"renew": {
+			missing: "mutation: missing Renew",
+			edit:    func(d *ownerInputs) { d.Renew = nil },
+		},
+		"authority": {
+			missing: "mutation: missing Authority",
+			edit:    func(d *ownerInputs) { d.Authority = nil },
+		},
+		"clock": {
+			missing: "mutation: missing Clock",
+			edit:    func(d *ownerInputs) { d.Clock = nil },
+		},
+		"fallback": {
+			missing: "mutation: missing Fallback",
+			edit:    func(d *ownerInputs) { d.Fallback = nil },
+		},
+		"fallback as a nil pointer": {
+			missing: "mutation: missing Fallback",
+			edit:    func(d *ownerInputs) { d.Fallback = unset },
+		},
+		"claim": {
+			missing: "owner: missing Claim",
+			edit:    func(d *ownerInputs) { d.Claim = nil },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := ownerDependencies(t)
+			row.edit(&d)
+			defer func() {
+				want := "computer/app/capabilities/" + row.missing
+				if got := recover(); got != want {
+					t.Fatalf("panic = %v, want %q", got, want)
+				}
+			}()
+			owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
+			t.Error("an incomplete root was assembled", owner, err)
+		})
 	}
 }
 

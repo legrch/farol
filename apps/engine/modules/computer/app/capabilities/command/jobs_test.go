@@ -32,7 +32,7 @@ func TestJobsAreTheFullCommandsOfTheConnection(t *testing.T) {
 	if len(got) != 2 || got["listed"] != "running" || got["unknown"] != "unknown" {
 		t.Fatal(got)
 	}
-	if New(Deps{}).Jobs("configured") != nil {
+	if unowned().Jobs("configured") != nil {
 		t.Fatal("jobs without a ledger")
 	}
 }

@@ -184,7 +184,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, unheard{})
 	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
@@ -330,7 +330,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, unheard{})
 	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
@@ -515,3 +515,8 @@ type noDocument struct {
 }
 
 func (noDocument) Current(context.Context) *document.Object { return nil }
+
+// unheard is a listener of publications that does nothing.
+type unheard struct{}
+
+func (unheard) Wake() {}

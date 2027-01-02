@@ -11,9 +11,8 @@ import (
 // Without this root's own ledger nothing is admitted or looked at.
 func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 	for name, writer := range map[string]func() Writer{
-		"no connector": nil,
-		"no owner":     func() Writer { return Writer{} },
-		"foreign":      func() Writer { return Writer{Records: ownRecords{view: newLedger()}} },
+		"no owner": func() Writer { return Writer{} },
+		"foreign":  func() Writer { return Writer{Records: ownRecords{view: newLedger()}} },
 		"unread": func() Writer {
 			return Writer{
 				Records: unreadRecords{},
@@ -27,11 +26,7 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 			}
 		},
 	} {
-		var d Deps
-		if writer != nil {
-			d.Writer = writerStub(writer)
-		}
-		c := New(d)
+		c := New(Deps{Writer: writerStub(writer)})
 		if c.Ready() {
 			t.Fatal(name, "ready")
 		}

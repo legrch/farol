@@ -34,7 +34,7 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 	// A slot of no Open holds no parts: the test gives them to the home of one.
 	parts := &Parts[methods]{}
 	home := c.home
-	if !home.Composed() || home.Guarded(parts) || home.Routed(parts) {
+	if home.Guarded(parts) || home.Routed(parts) {
 		t.Fatal("empty parts")
 	}
 	for _, tc := range []struct {

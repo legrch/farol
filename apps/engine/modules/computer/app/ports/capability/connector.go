@@ -81,7 +81,6 @@ type ConnectorJournal interface {
 
 // SlotHome reads each fact from the root when the slot asks for it.
 type SlotHome[A any] interface {
-	Composed() bool
 	Writes() bool
 	Guarded(A) bool
 	Joins(A) bool

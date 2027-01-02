@@ -124,11 +124,12 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	}))
 	next.Initialize(t.Context(), false)
 	next.Attach(documentcap.New(documentcap.Deps{
-		Root:  c.root,
-		Gate:  &sync.Mutex{},
-		Tasks: tasks,
-		IDs:   connectorrpc.IDs{},
-		Now:   time.Now,
+		Root:      c.root,
+		Gate:      &sync.Mutex{},
+		Tasks:     tasks,
+		Published: unheard{},
+		IDs:       connectorrpc.IDs{},
+		Now:       time.Now,
 	}))
 	next.Enable(t.Context(), true)
 	published := next.Publish(t.Context(), settingscap.Left{})

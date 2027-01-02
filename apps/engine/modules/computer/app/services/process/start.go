@@ -204,9 +204,6 @@ func (on Slotted) ForStart(confirm func(context.Context) error) starter {
 // terminal projection and stays bounded even if a filter never returns.
 func (c *Service) filter(ctx context.Context, value string) output.CommandExcerpt {
 	filter := c.d.Filter
-	if filter == nil {
-		return output.ProjectCommand(value, nil)
-	}
 	select {
 	case c.d.Slots <- struct{}{}:
 	default:

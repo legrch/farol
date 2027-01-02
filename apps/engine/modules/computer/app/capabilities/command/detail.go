@@ -59,14 +59,7 @@ func (c *call) project(p *Attempt, result process.Completion) {
 
 // projectInSlot runs the projection on the audit worker the caller took.
 func (c *call) projectInSlot(p *Attempt, result process.Completion) {
-	var filter output.Filter
-	if c.d.Filter != nil {
-		filter = c.d.Filter.Mask
-	}
-	var size output.Size
-	if c.d.Codec != nil {
-		size = c.d.Codec.Size
-	}
+	filter, size := c.d.Filter.Mask, c.d.Codec.Size
 	go func() {
 		defer func() { <-c.d.Slots; close(p.auditDone) }()
 		details, available := output.Details(result, p.auditCommand, filter, size)
