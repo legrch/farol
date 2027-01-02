@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -50,7 +51,7 @@ func (s *Repo) publications(binding session.Binding) ([]document.Publication, er
 	}
 	var out []document.Publication
 	for _, name := range entries {
-		if !prefixed(name, "publication-") {
+		if !disk.Prefixed(name, "publication-") {
 			continue
 		}
 		original, found, err := s.intent(filepath.Join(directory, name), binding)
@@ -96,7 +97,7 @@ func (s *Repo) observe(binding session.Binding, operationID string) (Observation
 			return none, refused(publicationConflict)
 		}
 		// Either may have been named by a write that was not proven.
-		file := Keyed(s.layout.Checkpoints(binding), checkpoint.CheckpointID)
+		file := disk.Keyed(s.layout.Checkpoints(binding), checkpoint.CheckpointID)
 		for _, proven := range []string{path, file} {
 			if err := s.resynced(proven); err != nil {
 				return none, err

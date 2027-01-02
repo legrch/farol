@@ -3,9 +3,9 @@ package session
 import (
 	"context"
 	"os"
-	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -29,7 +29,7 @@ func (s *Repo) ListTasks(ctx context.Context) ([]session.TaskBinding, error) {
 	}
 	var listed []session.TaskBinding
 	for _, name := range entries {
-		if !document.Hexadecimal(name, keyLength) {
+		if !document.Hexadecimal(name, disk.KeyLength) {
 			continue
 		}
 		stored, found, err := s.read(s.layout.Tasks()+"/"+name+"/session.json", s.limits.SessionClass())
@@ -37,7 +37,7 @@ func (s *Repo) ListTasks(ctx context.Context) ([]session.TaskBinding, error) {
 		case err != nil:
 			listed = append(listed, session.TaskBinding{Key: name})
 		case !found:
-			asked, err := names(attemptsIn(s.layout.Tasks() + "/" + name))
+			asked, err := names(disk.AttemptsIn(s.layout.Tasks() + "/" + name))
 			listed = append(listed, session.TaskBinding{
 				Key:      name,
 				Unstored: err == nil && len(asked) == 0,
@@ -74,12 +74,7 @@ func (s *Repo) deleteTask(ctx context.Context, binding session.Binding) error {
 	if err := s.over(ctx, binding); err != nil {
 		return err
 	}
-	s.durable.Range(func(path, _ any) bool {
-		if strings.HasPrefix(path.(string), directory) {
-			s.durable.Delete(path)
-		}
-		return true
-	})
+	s.durable.Forget(directory)
 	// A removal that stops part way leaves what it left.
 	if err := os.RemoveAll(directory); err != nil {
 		return unproven(err)

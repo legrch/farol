@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -31,7 +32,7 @@ func TestARecordUnderAnotherIdIsNotTheCheckpoint(t *testing.T) {
 	s := opened(t, root(t))
 	check(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-1", 1)))
 	directory := s.layout.Checkpoints(binding)
-	put(t, Keyed(directory, "checkpoint-2"), files(t, directory)[document.CheckpointKey("checkpoint-1")+".json"], 0o600)
+	put(t, disk.Keyed(directory, "checkpoint-2"), files(t, directory)[document.CheckpointKey("checkpoint-1")+".json"], 0o600)
 	_, _, err := s.checkpoint(binding, "checkpoint-2")
 	refusal(t, err, "CHECKPOINT_ID_MISMATCH")
 }
@@ -46,13 +47,13 @@ func TestACheckpointWrittenMeanwhileIsComparedNotReplaced(t *testing.T) {
 		if !identical {
 			other.Content.Goal = "another"
 		}
-		s.disk.around = func(step string, do func() error) error {
+		s.disk = disk.Over(func(step string, do func() error) error {
 			if step == "publish" {
-				s.disk.around = nil
+				s.disk = disk.Over(disk.Direct)
 				check(t, opened(t, s.layout.Root).PutCheckpoint(ctx, other))
 			}
 			return do()
-		}
+		})
 		err := s.PutCheckpoint(ctx, stored)
 		if identical {
 			check(t, err)
@@ -65,19 +66,19 @@ func TestACheckpointWrittenMeanwhileIsComparedNotReplaced(t *testing.T) {
 func TestAFailedPruningLeavesTheWriteUnproven(t *testing.T) {
 	s := opened(t, root(t), func(l *Limits) { l.Retention = 1 })
 	check(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-1", 1000)))
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == "directory" {
-			s.disk.around = func(step string, do func() error) error {
+			s.disk = disk.Over(func(step string, do func() error) error {
 				if step == "directory" {
 					return errors.New("no sync")
 				}
 				return do()
-			}
+			})
 		}
 		return do()
-	}
+	})
 	doubt(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-2", 2000)), "no sync")
-	s.disk.around = nil
+	s.disk = disk.Over(disk.Direct)
 	if _, found, err := s.checkpoint(binding, "checkpoint-2"); !found || err != nil {
 		t.Error(found, err)
 	}
@@ -90,13 +91,13 @@ func TestARepeatedCheckpointIsMadeDurable(t *testing.T) {
 	s := opened(t, root(t))
 	stored := loose(t, binding, "checkpoint-1", 1000)
 	broken, steps := "directory", []string(nil)
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == broken {
 			return errors.New("no sync")
 		}
 		steps = append(steps, step)
 		return do()
-	}
+	})
 	doubt(t, s.PutCheckpoint(ctx, stored), "")
 	if _, found, err := s.checkpoint(binding, "checkpoint-1"); err != nil || !found {
 		t.Fatal("not named", found, err)

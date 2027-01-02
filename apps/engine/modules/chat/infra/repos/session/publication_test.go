@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -115,12 +116,12 @@ func TestAPublicationFoundAfterAnUnprovenOneIsMadeDurable(t *testing.T) {
 	_, request := pending(t, s)
 	published(t, s, request)
 	broken := ""
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == broken {
 			return errors.New("no sync")
 		}
 		return do()
-	}
+	})
 	for _, broken = range []string{"sync", "directory"} {
 		got, err := s.observe(binding, asked.OperationID)
 		doubt(t, err, "")

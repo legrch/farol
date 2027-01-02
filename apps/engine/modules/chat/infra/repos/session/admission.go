@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -24,7 +25,7 @@ func (s *Repo) admission(path string) (session.Admission, bool, error) {
 // boundary and by its epoch.
 func (s *Repo) admissionFiles(a session.Admission) (string, string) {
 	return filepath.Join(s.layout.Boundaries(a.Binding), document.BoundaryKey(a.Request.Source, a.Request.SourceBoundary)+".json"),
-		filepath.Join(s.layout.Epochs(a.Binding), epochName(a.SourceEpoch))
+		filepath.Join(s.layout.Epochs(a.Binding), disk.EpochName(a.SourceEpoch))
 }
 
 // AdmitAttempt takes the lease of the session and admits one compaction for its source
@@ -36,7 +37,7 @@ func (s *Repo) AdmitAttempt(ctx context.Context, asked session.Admission) (sessi
 	if err := begin(ctx); err != nil {
 		return none, err
 	}
-	if asked.SourceEpoch < 1 || asked.SourceEpoch > largest {
+	if asked.SourceEpoch < 1 || asked.SourceEpoch > disk.Largest {
 		return none, refused(admissionEpoch)
 	}
 	// Deletion of the task reads and removes what is written here.
@@ -136,7 +137,7 @@ func (s *Repo) withdraw(asked session.Admission) error {
 	}
 	// Its kept original goes with it, unless the next one is asked from it.
 	if operation := held.Request.OperationID; operation != asked.Request.OperationID {
-		if err := s.remove(Keyed(s.layout.Originals(held.Binding), operation)); err != nil {
+		if err := s.remove(disk.Keyed(s.layout.Originals(held.Binding), operation)); err != nil {
 			return err
 		}
 	}
@@ -159,11 +160,11 @@ func (s *Repo) abandoned(binding session.Binding, current session.Session, store
 		return false, nil
 	}
 	operation := admitted.Request.OperationID
-	_, attempted, err := s.attempt(Keyed(s.layout.Attempts(binding), operation), binding)
+	_, attempted, err := s.attempt(disk.Keyed(s.layout.Attempts(binding), operation), binding)
 	if err != nil || attempted {
 		return false, err
 	}
-	_, summarized, err := s.summary(Keyed(s.layout.Summaries(binding), operation), binding)
+	_, summarized, err := s.summary(disk.Keyed(s.layout.Summaries(binding), operation), binding)
 	return !summarized && err == nil, err
 }
 

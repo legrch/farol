@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -31,7 +32,7 @@ func (s *Repo) checkpoint(binding session.Binding, id string) (session.Envelope,
 	if !session.Named(id) {
 		return session.Envelope{}, false, refused(checkpointIDInvalid)
 	}
-	envelope, found, err := s.checkpointFile(Keyed(s.layout.Checkpoints(binding), id), binding)
+	envelope, found, err := s.checkpointFile(disk.Keyed(s.layout.Checkpoints(binding), id), binding)
 	if err == nil && found && envelope.CheckpointID != id {
 		return session.Envelope{}, false, refused(checkpointIDMismatch)
 	}
@@ -58,7 +59,7 @@ func (s *Repo) checkpoints(binding session.Binding) ([]storedCheckpoint, error) 
 	}
 	var out []storedCheckpoint
 	for _, name := range entries {
-		if !keyed(name) {
+		if !disk.IsKeyed(name) {
 			continue
 		}
 		path := filepath.Join(directory, name)
@@ -86,7 +87,7 @@ func (s *Repo) PutCheckpoint(ctx context.Context, envelope session.Envelope) err
 	if err := s.directory(s.layout.Checkpoints(valid.Binding)); err != nil {
 		return err
 	}
-	path := Keyed(s.layout.Checkpoints(valid.Binding), valid.CheckpointID)
+	path := disk.Keyed(s.layout.Checkpoints(valid.Binding), valid.CheckpointID)
 	existing, found, err := s.checkpointFile(path, valid.Binding)
 	if err != nil {
 		return err
@@ -125,7 +126,7 @@ func (s *Repo) DeleteCheckpoint(ctx context.Context, p repoport.DeleteCheckpoint
 			return refused(checkpointPublished)
 		}
 	}
-	return s.remove(Keyed(s.layout.Checkpoints(p.Binding), p.ID))
+	return s.remove(disk.Keyed(s.layout.Checkpoints(p.Binding), p.ID))
 }
 
 // createCheckpoint writes a checkpoint, and accepts the same one written by

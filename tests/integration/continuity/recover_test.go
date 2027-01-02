@@ -246,7 +246,7 @@ func sent(t *testing.T, root, task string, fenced bool) {
 		SourceBoundary: "boundary",
 		Phase:          session.PossibleSend,
 	}
-	path := sessionrepo.Keyed(sessionrepo.Layout{Root: filepath.Join(root, storeName)}.Attempts(attempt.Binding), attempt.OperationID)
+	path := retained.AttemptPath(filepath.Join(root, storeName), attempt.Binding, attempt.OperationID)
 	if err := retained.Write(path, retained.Attempt(attempt)); err != nil {
 		t.Fatal(err)
 	}

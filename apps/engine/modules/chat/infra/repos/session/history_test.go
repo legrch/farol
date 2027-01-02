@@ -9,6 +9,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -28,7 +29,7 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	for _, operation := range []string{"operation-1", "operation-2"} {
-		laid(t, Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, session.Prepared)))
+		laid(t, disk.Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, session.Prepared)))
 	}
 	if got, err := s.ListAttempts(ctx, binding); len(got) != 2 || err != nil {
 		t.Fatal(got, err)
@@ -40,7 +41,7 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	if got, err := s.ListAttempts(ctx, binding); len(got) != 1 || err != nil {
 		t.Fatal(got, err)
 	}
-	put(t, Keyed(s.layout.Attempts(binding), "operation-3"), "{", 0o600)
+	put(t, disk.Keyed(s.layout.Attempts(binding), "operation-3"), "{", 0o600)
 	_, err := s.ListAttempts(ctx, binding)
 	refusal(t, err, "CONTEXT_SUMMARY_ATTEMPT_CORRUPT")
 	_, err = s.FindAttempt(ctx, repoport.TraceParams{
@@ -62,13 +63,13 @@ func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, er
 	paused, resume, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var stood atomic.Bool
 	var told sync.Once
-	store.disk.around = func(step string, do func() error) error {
+	store.disk = disk.Over(func(step string, do func() error) error {
 		if step == "create" && stood.CompareAndSwap(false, true) {
 			close(paused)
 			<-resume
 		}
 		return do()
-	}
+	})
 	store.contended = func() { told.Do(func() { close(waiting) }) }
 	one, two := make(chan error, 1), make(chan error, 1)
 	go func() { one <- first(store) }()

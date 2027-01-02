@@ -1,6 +1,8 @@
 //go:build darwin || linux
 
-package session
+// Package disk keeps the record files of the context store: their layout under
+// the root, their budgets, and their bounded read and atomic write.
+package disk
 
 import (
 	"context"
@@ -38,17 +40,22 @@ type Stored struct {
 	Data  []byte
 }
 
-// Disk reads and writes record files. Its zero value is ready.
-type Disk struct {
-	// around runs each step of a write. Tests fail or observe one.
-	around func(step string, do func() error) error
+// Runner runs one step of a write.
+type Runner func(step string, do func() error) error
+
+// Direct runs the step.
+func Direct(_ string, do func() error) error {
+	return do()
 }
 
-func (d Disk) step(name string, do func() error) error {
-	if d.around != nil {
-		return d.around(name, do)
-	}
-	return do()
+// Disk reads and writes record files.
+type Disk struct {
+	step Runner
+}
+
+// Over is the Disk whose writes run their steps through run.
+func Over(run Runner) Disk {
+	return Disk{step: run}
 }
 
 func open(path string, flags int, mode uint32) (*os.File, error) {
@@ -176,7 +183,7 @@ func (d Disk) finish(path string, class Class) error {
 	if err := unix.Unlink(matches[0]); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
-	if err := d.sync(directory); err != nil {
+	if err := d.Sync(directory); err != nil {
 		return err
 	}
 	if done, err := alone(); !done {
@@ -192,7 +199,8 @@ func temporaryPrefix(path string) string {
 	return "." + filepath.Base(path) + ".tmp-"
 }
 
-func (d Disk) sync(directory string) error {
+// Sync makes the removal or the new name of a file in directory durable.
+func (d Disk) Sync(directory string) error {
 	return d.syncStep("directory", directory)
 }
 
@@ -218,7 +226,7 @@ func (d Disk) Resync(path string) error {
 	if err != nil {
 		return err
 	}
-	return d.sync(filepath.Dir(path))
+	return d.Sync(filepath.Dir(path))
 }
 
 // Hold takes the exclusive kernel lock of directory, waiting at most patience.
@@ -359,7 +367,7 @@ func (d Disk) publish(path string, class Class, data []byte, check func() error,
 		}
 	}
 	named = false
-	if err := d.sync(directory); err != nil {
+	if err := d.Sync(directory); err != nil {
 		return unproven(err)
 	}
 	return nil

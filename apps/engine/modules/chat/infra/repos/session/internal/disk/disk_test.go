@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package session
+package disk
 
 import (
 	"errors"
@@ -151,7 +151,7 @@ func TestFileRows(t *testing.T) {
 				class = limits.OriginalClass()
 			}
 			arrange(t, file, text[kind], shape)
-			stored, found, err := Disk{}.Read(file, class)
+			stored, found, err := Over(Direct).Read(file, class)
 			verdict := "absent"
 			switch {
 			case errors.Is(err, unix.ELOOP):
@@ -189,20 +189,20 @@ func TestReadRefusesAPipeAndAPathThroughAFile(t *testing.T) {
 	pipe := filepath.Join(directory, "session.json")
 	check(t, unix.Mkfifo(pipe, 0o600))
 	class := Defaults().SessionClass()
-	if _, _, err := (Disk{}).Read(pipe, class); err == nil || err.Error() != "CONTEXT_STATE_UNSAFE" {
+	if _, _, err := Over(Direct).Read(pipe, class); err == nil || err.Error() != "CONTEXT_STATE_UNSAFE" {
 		t.Errorf("pipe: %v", err)
 	}
-	if _, found, err := (Disk{}).Read(filepath.Join(pipe, "session.json"), class); found || !errors.Is(err, unix.ENOTDIR) {
+	if _, found, err := Over(Direct).Read(filepath.Join(pipe, "session.json"), class); found || !errors.Is(err, unix.ENOTDIR) {
 		t.Errorf("through a file: %v %v", found, err)
 	}
 	// A create-only record follows the directory's link count, which decides
 	// the code but never lets it be read.
 	sealed := filepath.Join(directory, "record.json")
 	check(t, os.Mkdir(sealed, 0o700))
-	if _, found, err := (Disk{}).Read(sealed, Defaults().OriginalClass()); found || err == nil {
+	if _, found, err := Over(Direct).Read(sealed, Defaults().OriginalClass()); found || err == nil {
 		t.Errorf("directory: %v %v", found, err)
 	}
-	if _, found, err := (Disk{}).Read(filepath.Join(directory, "none", "session.json"), class); found || err != nil {
+	if _, found, err := Over(Direct).Read(filepath.Join(directory, "none", "session.json"), class); found || err != nil {
 		t.Errorf("missing directory: %v %v", found, err)
 	}
 }
@@ -215,13 +215,13 @@ func TestFinishingAPublicationSyncsTheDirectory(t *testing.T) {
 	arrange(t, file, "{}\n", "twice")
 	fault := errors.New("no sync")
 	synced := 0
-	disk := Disk{around: func(step string, do func() error) error {
+	disk := Over(func(step string, do func() error) error {
 		synced++
 		if step != "directory" {
 			t.Errorf("step %s", step)
 		}
 		return fault
-	}}
+	})
 	if _, _, err := disk.Read(file, class); !errors.Is(err, fault) || synced != 1 {
 		t.Errorf("%v after %d syncs", err, synced)
 	}
@@ -238,7 +238,7 @@ func TestFinishingRefusesWhatItCannotComplete(t *testing.T) {
 	file := filepath.Join(root(t), "record.json")
 	arrange(t, file, "{}\n", "twice")
 	check(t, os.Chmod(file, 0o640))
-	if _, _, err := (Disk{}).Read(file, class); err == nil || err.Error() != incomplete {
+	if _, _, err := Over(Direct).Read(file, class); err == nil || err.Error() != incomplete {
 		t.Errorf("shared mode: %v", err)
 	}
 	if os.Geteuid() == 0 {
@@ -249,7 +249,7 @@ func TestFinishingRefusesWhatItCannotComplete(t *testing.T) {
 	check(t, os.Chmod(file, 0o600))
 	for _, mode := range []os.FileMode{0o500, 0o300} {
 		check(t, os.Chmod(directory, mode))
-		if _, found, err := (Disk{}).Read(file, class); found || !errors.Is(err, fs.ErrPermission) {
+		if _, found, err := Over(Direct).Read(file, class); found || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("directory %v: %v %v", mode, found, err)
 		}
 	}
@@ -263,11 +263,11 @@ func TestReadersFinishOnePublicationTogether(t *testing.T) {
 		var group sync.WaitGroup
 		read := func() {
 			defer group.Done()
-			if stored, found, err := (Disk{}).Read(file, class); err != nil || (found && string(stored.Data) != "{}\n") {
+			if stored, found, err := Over(Direct).Read(file, class); err != nil || (found && string(stored.Data) != "{}\n") {
 				t.Errorf("%v %v %q", found, err, stored.Data)
 			}
 		}
-		disk := Disk{around: func(step string, do func() error) error {
+		disk := Over(func(step string, do func() error) error {
 			err := do()
 			if step == "publish" {
 				for range 8 {
@@ -276,7 +276,7 @@ func TestReadersFinishOnePublicationTogether(t *testing.T) {
 				}
 			}
 			return err
-		}}
+		})
 		check(t, disk.Create(file, class, []byte("{}\n"), nil))
 		group.Wait()
 		if names := listed(t, filepath.Dir(file)); !slices.Equal(names, []string{"record.json"}) {
@@ -307,7 +307,7 @@ func TestAWriteIsDoneOnlyAfterItsDirectorySync(t *testing.T) {
 			directory := root(t)
 			file := filepath.Join(directory, "record.json")
 			var steps []string
-			disk := Disk{around: func(step string, do func() error) error {
+			disk := Over(func(step string, do func() error) error {
 				steps = append(steps, step)
 				_, err := os.Lstat(file)
 				named := err == nil
@@ -325,7 +325,7 @@ func TestAWriteIsDoneOnlyAfterItsDirectorySync(t *testing.T) {
 					}
 				}
 				return do()
-			}}
+			})
 			check(t, w.write(disk, file, Class{Maximum: 3}, []byte("{}\n"), nil))
 			if !slices.Equal(steps, w.steps) {
 				t.Errorf("steps %v", steps)
@@ -354,7 +354,7 @@ func TestAFailedStepIsRefusedOrUnproven(t *testing.T) {
 				if !exclusive {
 					put(t, file, "old\n", 0o600)
 				}
-				disk := Disk{around: func(step string, do func() error) error {
+				disk := Over(func(step string, do func() error) error {
 					if step != failing {
 						return do()
 					}
@@ -363,7 +363,7 @@ func TestAFailedStepIsRefusedOrUnproven(t *testing.T) {
 						_ = do()
 					}
 					return fault
-				}}
+				})
 				err := w.write(disk, file, Class{Maximum: 4}, []byte("new\n"), nil)
 				kind, unchanged := failure.Refused, true
 				switch failing {
@@ -391,19 +391,19 @@ func TestAFailedStepIsRefusedOrUnproven(t *testing.T) {
 func TestATemporaryThatCannotBeDiscardedStaysRefused(t *testing.T) {
 	directory := root(t)
 	file := filepath.Join(directory, "record.json")
-	disk := Disk{around: func(step string, do func() error) error {
+	disk := Over(func(step string, do func() error) error {
 		if step == "write" || step == "discard" {
 			return errors.New(step)
 		}
 		return do()
-	}}
+	})
 	if err := disk.Replace(file, Class{Maximum: 4}, []byte("new\n"), nil); failure.Of(err) != failure.Refused {
 		t.Error(err)
 	}
 	if names := listed(t, directory); len(names) != 1 || !temporaryName.MatchString(names[0]) {
 		t.Errorf("%v", names)
 	}
-	if _, found, err := (Disk{}).Read(file, Defaults().SessionClass()); found || err != nil {
+	if _, found, err := Over(Direct).Read(file, Defaults().SessionClass()); found || err != nil {
 		t.Errorf("a leftover is not a record: %v %v", found, err)
 	}
 }
@@ -414,7 +414,7 @@ func TestATakenNameIsRefusedOnlyForAnotherRecord(t *testing.T) {
 	for _, linked := range []bool{true, false} {
 		directory := root(t)
 		file := filepath.Join(directory, "record.json")
-		disk := Disk{around: func(step string, do func() error) error {
+		disk := Over(func(step string, do func() error) error {
 			if step != "publish" {
 				return do()
 			}
@@ -425,7 +425,7 @@ func TestATakenNameIsRefusedOnlyForAnotherRecord(t *testing.T) {
 				Op:  "link",
 				Err: unix.EEXIST,
 			}
-		}}
+		})
 		err := disk.Create(file, Class{Maximum: 4}, []byte("new\n"), nil)
 		if errors.Is(err, ErrExists) || failure.Of(err) != failure.Unknown {
 			t.Errorf("linked=%v: %v kind %v", linked, err, failure.Of(err))
@@ -449,19 +449,19 @@ func TestWriteBoundsChecksAndExclusivity(t *testing.T) {
 			Oversized: "CONTEXT_STATE_OVERSIZED",
 			Maximum:   4,
 		}
-		err := w.write(Disk{}, file, class, []byte("large"), nil)
+		err := w.write(Over(Direct), file, class, []byte("large"), nil)
 		if err == nil || err.Error() != class.Oversized || failure.Of(err) != failure.Refused {
 			t.Errorf("%s over budget: %v", name, err)
 		}
-		err = w.write(Disk{}, file, class, []byte("new\n"), func() error { return refusal })
+		err = w.write(Over(Direct), file, class, []byte("new\n"), func() error { return refusal })
 		if !errors.Is(err, refusal) || err.Error() != refusal.Error() || failure.Of(err) != failure.Refused {
 			t.Errorf("%s check: %v", name, err)
 		}
 		if names := listed(t, directory); len(names) != 0 {
 			t.Errorf("%s: refused but wrote %v", name, names)
 		}
-		check(t, w.write(Disk{}, file, class, []byte("new\n"), func() error { return nil }))
-		err = w.write(Disk{}, file, class, []byte("two\n"), nil)
+		check(t, w.write(Over(Direct), file, class, []byte("new\n"), func() error { return nil }))
+		err = w.write(Over(Direct), file, class, []byte("two\n"), nil)
 		data := must(os.ReadFile(file))(t)
 		if name == "create" {
 			if err != ErrExists || failure.Of(err) != failure.Refused || string(data) != "new\n" {
@@ -473,37 +473,8 @@ func TestWriteBoundsChecksAndExclusivity(t *testing.T) {
 		if names := listed(t, directory); !slices.Equal(names, []string{"record.json"}) {
 			t.Errorf("%s: %v", name, names)
 		}
-		if err := w.write(Disk{}, filepath.Join(directory, "none", "record.json"), class, []byte("new\n"), nil); failure.Of(err) != failure.Refused {
+		if err := w.write(Over(Direct), filepath.Join(directory, "none", "record.json"), class, []byte("new\n"), nil); failure.Of(err) != failure.Refused {
 			t.Errorf("%s without a directory: %v", name, err)
-		}
-	}
-}
-
-func TestDirectoryIsPrivate(t *testing.T) {
-	base := root(t)
-	mode := func(path string) os.FileMode { return must(os.Lstat(path))(t).Mode().Perm() }
-	made := filepath.Join(base, "a", "b")
-	check(t, Disk{}.Directory(made))
-	if mode(made) != 0o700 || mode(filepath.Dir(made)) != 0o700 {
-		t.Errorf("made %v %v", mode(made), mode(filepath.Dir(made)))
-	}
-	check(t, os.Chmod(made, 0o755))
-	check(t, Disk{}.Directory(made))
-	if mode(made) != 0o700 {
-		t.Errorf("repaired %v", mode(made))
-	}
-	link := filepath.Join(base, "link")
-	check(t, os.Symlink(made, link))
-	file := filepath.Join(base, "file")
-	put(t, file, "x", 0o600)
-	for path, code := range map[string]string{
-		link:                     unsafeDirectory,
-		file:                     unsafeDirectory,
-		filepath.Join(file, "c"): writeRefused,
-	} {
-		err := Disk{}.Directory(path)
-		if err == nil || err.Error() != code || failure.Of(err) != failure.Refused {
-			t.Errorf("%s: %v want %s", path, err, code)
 		}
 	}
 }
@@ -675,13 +646,13 @@ func TestRewritesTheTypeScriptTreeUnchanged(t *testing.T) {
 		}
 		seen[kind] = true
 		path := filepath.Join(directory, e.path)
-		stored, found, err := Disk{}.Read(path, class)
+		stored, found, err := Over(Direct).Read(path, class)
 		if err != nil || !found {
 			t.Fatalf("%s: %v %v", e.path, found, err)
 		}
 		data, err := rewritten[kind](stored.Value, binding)
 		check(t, err)
-		check(t, Disk{}.Replace(path, class, data, nil))
+		check(t, Over(Direct).Replace(path, class, data, nil))
 	}
 	// The lock is released in the tree, so it is the one kind left over.
 	if len(seen) != len(rewritten)-1 {
@@ -709,7 +680,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	if !ok {
 		t.Fatal("request")
 	}
-	directory, limits, disk := root(t), Defaults(), Disk{}
+	directory, limits, disk := root(t), Defaults(), Over(Direct)
 	layout := Layout{directory}
 	in := func(path string) string {
 		check(t, disk.Directory(path))

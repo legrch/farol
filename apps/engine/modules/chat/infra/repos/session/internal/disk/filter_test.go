@@ -1,4 +1,4 @@
-package session
+package disk
 
 import (
 	"strings"
@@ -18,12 +18,12 @@ func TestFilterNames(t *testing.T) {
 		"." + key + ".json.tmp-00":     {},
 		key[1:] + ".json":              {},
 	} {
-		got := [3]bool{keyed(name), prefixed(name, "publication-"), operationRecord(name)}
+		got := [3]bool{IsKeyed(name), Prefixed(name, "publication-"), OperationRecord(name)}
 		if got != want {
 			t.Errorf("%q: %v", name, got)
 		}
 	}
-	if epochName(12) != "12.json" {
-		t.Error(epochName(12))
+	if EpochName(12) != "12.json" {
+		t.Error(EpochName(12))
 	}
 }
