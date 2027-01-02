@@ -90,7 +90,7 @@ func TestFixtureServesTheLiveTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The registry makes its state directory private itself.
-	call, end := served(t, faultSettings{}, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
+	call, end := served(t, faultSettings{}, "serve", "--state-directory", filepath.Join(directory, "state"))
 	for _, method := range []string{"task.registry.open", "task.registry.admit"} {
 		if got := call(method, `{}`); got.Status != "ok" {
 			t.Fatal(method, got)
@@ -114,7 +114,7 @@ func TestFixtureServesTheSettingsAndTheLogAndRecordsWhatItReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state")}
+	args := []string{"serve", "--state-directory", filepath.Join(directory, "state")}
 	set := faultSettings{received: filepath.Join(directory, "received")}
 	call, end := served(t, set, args...)
 	if got := call("computer.settings.document.change", change); got.Status != "ok" || !strings.Contains(string(got.Data), `"status":"done"`) {
@@ -165,7 +165,7 @@ func TestAHeldRequestIsReadAndWaits(t *testing.T) {
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	call, end := served(t, set, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
+	call, end := served(t, set, "serve", "--state-directory", filepath.Join(directory, "state"))
 	answered := make(chan string, 1)
 	go func() { answered <- call("operation.log.append", event).Status }()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
@@ -192,21 +192,12 @@ func TestAHeldRequestIsReadAndWaits(t *testing.T) {
 	}
 }
 
-func TestFixtureWithoutAStateDirectoryRefusesTheLiveTasks(t *testing.T) {
-	call, end := served(t, faultSettings{}, "serve", "--profile", "profile")
-	got := call("task.registry.open", `{}`)
-	if got.Status != "unavailable" || got.Code == nil || *got.Code != "TASK_STATE_UNAVAILABLE" {
-		t.Fatal(got)
-	}
-	if code := end(); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-}
-
-func TestFixtureRefusesARelativeStateDirectory(t *testing.T) {
+func TestFixtureRefusesALaunchWithoutAStateDirectory(t *testing.T) {
 	input, _ := io.Pipe()
 	_, output := io.Pipe()
-	if code := run([]string{"--state-directory", "relative"}, faultSettings{}, input, output, io.Discard); code != 2 {
-		t.Fatal(code)
+	for _, args := range [][]string{{"serve"}, {"--state-directory"}, {"--state-directory", "relative"}} {
+		if code := run(args, faultSettings{}, input, output, io.Discard); code != 2 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
 	}
 }

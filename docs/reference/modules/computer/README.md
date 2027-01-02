@@ -107,7 +107,10 @@ existing directory of mode 0700, owned by the user and reached without a link.
   refused as any served connection refuses it. A caller that does not know the
   profile ID greets with `unstated` and reads it from the answer.
 
-`farol serve --profile <id>` without a state directory serves no native profile.
+`farol serve --check-settings <path>` checks the saved settings of a state
+directory and takes no other flag. It answers one handshake, for the profile
+`settings-check`, and serves no native profile
+([startup recovery](../../../startup-recovery.md)).
 One-shot commands over a profile (recovery, slot and helper commands) still name
 it with `--profile`, `--profile-root`, `--profile-device` and `--profile-inode`.
 

@@ -29,16 +29,19 @@ func newGeneration() (string, error) {
 	return hex.EncodeToString(bytes[:]), nil
 }
 
+// settingsCheck is the profile that the handshake of a settings check names.
+const settingsCheck = "settings-check"
+
 // check serves a start that only checked the settings: a handshake and the
 // status, with no profile and nothing composed.
-func check(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+func check(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error {
 	generation, err := newGeneration()
 	if err != nil {
 		return computerlaunchcli.Unconfirmed(err)
 	}
 	server, err := desktopserver.New(desktopserver.Config{
 		BuildID:    BuildID,
-		ProfileID:  profileID,
+		ProfileID:  settingsCheck,
 		Generation: generation,
 	})
 	if err != nil {
@@ -47,7 +50,7 @@ func check(ctx context.Context, profileID string, in io.ReadCloser, out io.Write
 	return server.Serve(ctx, in, out)
 }
 
-func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
+func serve(ctx context.Context, launch computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
 	generation, err := newGeneration()
 	if err != nil {
 		return computerlaunchcli.Unconfirmed(err)
@@ -81,11 +84,11 @@ func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Laun
 		}
 		server, err := desktopserver.New(desktopserver.Config{
 			BuildID:          BuildID,
-			ProfileID:        profileID,
+			ProfileID:        launch.Profile.ProfileID,
 			Generation:       generation,
 			Methods:          methods,
-			SavedSettings:    launch != nil && launch.SavedSettings,
-			ProfileMutations: launch.Mutations(),
+			SavedSettings:    launch.SavedSettings,
+			ProfileMutations: launch.SettingsMutations,
 		})
 		if err != nil {
 			return computerlaunchcli.Unconfirmed(err)

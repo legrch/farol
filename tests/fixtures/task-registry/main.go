@@ -14,8 +14,8 @@
 package main
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -52,6 +52,9 @@ import (
 )
 
 const fixtureBuild = "task-registry-peer"
+
+// fixtureProfile is the profile the handshake names.
+const fixtureProfile = "profile"
 
 // has is whether the folder of faults has a file of that name.
 func has(folder, name string) bool {
@@ -163,31 +166,16 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 	return methods
 }
 
-// compose is the server and the one step that closes what it serves. Without a
-// state directory nothing has a file, as in `farol serve`.
-func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := registrysvc.Deps{
-		Setup: taskSetup{},
-		Now:   clock.System{}.Now,
-		IDs:   identityclient.New(id.Random{}.New),
-		Log:   log.New(diagnostic, "", 0),
-		Gate:  &sync.Mutex{},
+// compose is the server and the one step that closes what it serves.
+func compose(ctx context.Context, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
+	if !filepath.IsAbs(directory) {
+		return nil, nil, errors.New("state directory")
 	}
-	state := func(build func(string) error) error {
-		if directory == "" {
-			return nil
-		}
-		return build(directory)
+	files, err := registryrepo.New(directory)
+	if err != nil {
+		return nil, nil, err
 	}
-	err := state(func(directory string) (err error) {
-		files, err := registryrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		parts.Repository = holding{files, set.faults}
-		parts.Lease, err = leaseclient.NewAdmission(directory, fixtureBuild)
-		return err
-	})
+	lease, err := leaseclient.NewAdmission(directory, fixtureBuild)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -196,42 +184,38 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks := registrysvc.New(parts)
-	var closing lifetime.Step = func() error {
-		return tasks.CloseRegistry(context.Background())
-	}
-	var documents, logged map[string]envelope.Method
-	err = state(func(directory string) (err error) {
-		documents, err = settingsDocument(ctx, directory, generation)
-		if err != nil {
-			return err
-		}
-		ops, err := operationsLog(ctx, directory, generation)
-		if err != nil {
-			return err
-		}
-		logged = ops.Host()
-		closeTasks := closing
-		closing = func() error {
-			defer ops.Close()
-			return closeTasks()
-		}
-		return nil
+	tasks := registrysvc.New(registrysvc.Deps{
+		Setup:      taskSetup{},
+		Repository: holding{files, set.faults},
+		Lease:      lease,
+		Now:        clock.System{}.Now,
+		IDs:        identityclient.New(id.Random{}.New),
+		Log:        log.New(diagnostic, "", 0),
+		Gate:       &sync.Mutex{},
 	})
+	documents, err := settingsDocument(ctx, directory, generation)
 	if err != nil {
 		return nil, nil, err
+	}
+	ops, err := operationsLog(ctx, directory, generation)
+	if err != nil {
+		return nil, nil, err
+	}
+	closing := func() error {
+		defer ops.Close()
+		return tasks.CloseRegistry(context.Background())
 	}
 	live, err := invocation.Open(container.RegistryCalls(tasks))
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, err := envelope.Merge(live, held(documents, set.faults), held(logged, set.faults))
+	methods, err := envelope.Merge(live, held(documents, set.faults), held(ops.Host(), set.faults))
 	if err != nil {
 		return nil, nil, err
 	}
 	server, err := desktopserver.New(desktopserver.Config{
 		BuildID:    fixtureBuild,
-		ProfileID:  profile,
+		ProfileID:  fixtureProfile,
 		Generation: generation,
 		Methods:    methods,
 	})
@@ -282,7 +266,7 @@ func run(args []string, set faultSettings, in io.ReadCloser, out io.WriteCloser,
 		fmt.Fprintln(diagnostic, "fixture_record_failed")
 		return 2
 	}
-	server, closing, err := compose(ctx, cmp.Or(option(args, "--profile"), "profile"), option(args, "--state-directory"), set, diagnostic)
+	server, closing, err := compose(ctx, option(args, "--state-directory"), set, diagnostic)
 	if err != nil {
 		fmt.Fprintln(diagnostic, "fixture_composition_failed")
 		return 2

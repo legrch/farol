@@ -60,10 +60,10 @@ import (
 )
 
 // operationsLog is the log of this launch's state directory, with the reading
-// of process ends over it. A launch without one has a log that refuses every
-// call and runs nothing.
+// of process ends over it.
 func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.ProcessEnds) *operationscap.Capability {
 	parts := auditcap.Deps{
+		Repository:  auditrepo.New(auditrepo.Folder(a.launch.StateDirectory), audit.Kept, time.Now),
 		Ends:        ends,
 		Clock:       accessrepo.Clock{},
 		Limits:      audit.Kept,
@@ -71,16 +71,12 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		Gate:        &sync.Mutex{},
 		Interrupted: a.owned.computer(),
 	}
-	_ = a.launch.State(func(directory string) error {
-		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
-		return nil
-	})
 	return operationscap.New(lifetime, complete(operationscap.Deps{
 		Log:    auditcap.New(parts),
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
-		Stored: parts.Repository != nil,
+		Stored: true,
 	}))
 }
 
@@ -260,12 +256,12 @@ func (r *container) startSettings(ctx context.Context, area *settingsArea) (err 
 	r.computer().ingress.processes, r.computer().shared.shellRefusal = area.readShell()
 	// wire: that owner's one delivery of the pending edit, over the writer of the
 	// state directory.
-	return area.launch.State(func(string) error { return r.startDelivery(area) })
+	return r.startDelivery(area)
 }
 
 // startDelivery composes pending edit delivery over the mutation owner, for the
-// folder commands and for retirement to freeze. A launch without that owner or
-// without a state directory keeps the nil delivery, which cannot observe a result.
+// folder commands and for retirement to freeze. A launch without that owner
+// keeps the nil delivery, which cannot observe a result.
 func (r *container) startDelivery(area *settingsArea) (err error) {
 	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(deliverycap.Record(area.writer,
 		settings.Scope{
@@ -280,11 +276,10 @@ func (r *container) checkRoots() error {
 	return err
 }
 
-// openSettings opens the settings document when this start serves a state
-// directory, its mutation route when the launch qualified one, and the folder
-// commands over both.
+// openSettings opens the settings document of the state directory, its mutation
+// route when the launch qualified one, and the folder commands over both.
 func (r *container) openSettings(ctx context.Context, area *settingsArea) error {
-	err := area.launch.State(func(directory string) error { return r.startDocument(ctx, area, directory) })
+	err := r.startDocument(ctx, area, area.launch.StateDirectory)
 	if err != nil {
 		return err
 	}
@@ -293,12 +288,12 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 		return err
 	}
 	// wire: the folder commands, the change of the authority and the connection.
-	return area.launch.State(func(directory string) error { return r.startFolders(area, directory) })
+	return r.startFolders(area, area.launch.StateDirectory)
 }
 
-// startFolders composes the folder commands of a launch that serves a settings
-// document: its writer records them and the published approval serves their
-// reads. The delivery owner reads retained outcomes.
+// startFolders composes the folder commands over the settings document: its
+// writer records them and the published approval serves their reads. The delivery
+// owner reads retained outcomes.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	area.writer.BindShell(r.computer().shared.shellRefusal)
 	owners := newAuthority(r, directory, area.writer)

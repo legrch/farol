@@ -38,125 +38,104 @@ import (
 )
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
-// task, Computer's read intents and the sender of the turns they become. A
-// launch without a state directory has no prepared task, and so none.
-func readOnlyTask(state func(func(string) error) error, previews *previewcap.Capability, ready *preparedcap.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *readsvc.Service, err error) {
-	err = state(func(string) error {
-		deps := readsvc.Deps{
-			Previews: previews,
-			Tasks:    ready,
-			Models:   selectioncap.New(),
-			Intents:  chatintentpeer.New(computerintentpeer.New(intentsvc.Previews{Service: computer.intents}), workspacepeer.New(computer.files).Read, envelope.NewID),
-			Sender:   chat.Live,
-			Clock:    systemclock.System{},
-			IDs:      identityclient.New(envelope.NewID),
-		}
-		owned = readsvc.New(complete(deps))
-		return nil
-	})
-	return owned, err
+// task, Computer's read intents and the sender of the turns they become.
+func readOnlyTask(previews *previewcap.Capability, ready *preparedcap.Capability, chat *ChatIngress, computer *ComputerIngress) *readsvc.Service {
+	return readsvc.New(complete(readsvc.Deps{
+		Previews: previews,
+		Tasks:    ready,
+		Models:   selectioncap.New(),
+		Intents:  chatintentpeer.New(computerintentpeer.New(intentsvc.Previews{Service: computer.intents}), workspacepeer.New(computer.files).Read, envelope.NewID),
+		Sender:   chat.Live,
+		Clock:    systemclock.System{},
+		IDs:      identityclient.New(envelope.NewID),
+	}))
 }
 
 // savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
 // state directory and beside the ledger, and the service over it for the callers
-// of the module. It reads nothing until the host asks; a launch without a state
-// directory has none, and its calls are refused.
-func (r *container) savedChatOwner(state func(func(string) error) error, previews *previewcap.Capability, book *ledgercap.Capability) (owned *conversationsvc.Service, saved *retainedcap.Capability, err error) {
-	err = state(func(directory string) error {
-		records, err := conversationrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		saved = retainedcap.New(complete(retainedcap.Deps{
-			Gate:     &sync.Mutex{},
-			Records:  records,
-			Clock:    clockclient.Client{},
-			Log:      log.Default(),
-			Previews: previews,
-			Shared:   book,
-			Settings: chatconversationpeer.New(computerconversationpeer.New(r.computer().settings)),
-		}))
-		owned = conversationsvc.New(complete(conversationsvc.Deps{Saved: saved}))
-		return nil
-	})
-	return owned, saved, err
+// of the module. It reads nothing until the host asks.
+func (r *container) savedChatOwner(directory string, previews *previewcap.Capability, book *ledgercap.Capability) (*conversationsvc.Service, *retainedcap.Capability, error) {
+	records, err := conversationrepo.New(directory)
+	if err != nil {
+		return nil, nil, err
+	}
+	saved := retainedcap.New(complete(retainedcap.Deps{
+		Gate:     &sync.Mutex{},
+		Records:  records,
+		Clock:    clockclient.Client{},
+		Log:      log.Default(),
+		Previews: previews,
+		Shared:   book,
+		Settings: chatconversationpeer.New(computerconversationpeer.New(r.computer().settings)),
+	}))
+	return conversationsvc.New(complete(conversationsvc.Deps{Saved: saved})), saved, nil
 }
 
 // preparedTask is the one owner of the prepared ChatGPT task, with its private
 // copies in the state directory, and the service over it for the callers of the
-// module. It touches nothing until the host asks; a launch without a state
-// directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, book *ledgercap.Capability, saved *retainedcap.Capability) (owned *tasksvc.Service, ready *preparedcap.Capability, err error) {
-	err = state(func(directory string) error {
-		copies, err := stagingrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		ready = preparedcap.New(complete(preparedcap.Deps{
-			Gate:   &sync.Mutex{},
-			Ledger: book,
-			Saved:  saved,
-			Files:  copies,
-			Clock:  clockclient.Client{},
-			Log:    log.Default(),
-		}))
-		owned = tasksvc.New(complete(tasksvc.Deps{Prepared: ready}))
-		return nil
-	})
-	return owned, ready, err
+// module. It touches nothing until the host asks.
+func preparedTask(directory string, book *ledgercap.Capability, saved *retainedcap.Capability) (*tasksvc.Service, *preparedcap.Capability, error) {
+	copies, err := stagingrepo.New(directory)
+	if err != nil {
+		return nil, nil, err
+	}
+	ready := preparedcap.New(complete(preparedcap.Deps{
+		Gate:   &sync.Mutex{},
+		Ledger: book,
+		Saved:  saved,
+		Files:  copies,
+		Clock:  clockclient.Client{},
+		Log:    log.Default(),
+	}))
+	return tasksvc.New(complete(tasksvc.Deps{Prepared: ready})), ready, nil
 }
 
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
 // over the state directory, and the service over it for the callers of the
-// module. It touches nothing until the host asks; a launch without a state
-// directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string, area *settingscap.Capability) (owned *operationsvc.Service, book *ledgercap.Capability, err error) {
-	err = state(func(directory string) error {
-		records, err := operationrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		held, err := leaseclient.NewAdmission(directory, buildID)
-		if err != nil {
-			return err
-		}
-		book = ledgercap.New(complete(ledgercap.Deps{
-			Observations: chatobservationpeer.New(computerobservationpeer.New(area)),
-			Gate:         &sync.Mutex{},
-			Records:      records,
-			Lease:        held,
-			Clock:        clockclient.Client{},
-			Log:          log.Default(),
-		}))
-		owned = operationsvc.New(complete(operationsvc.Deps{Ledger: book}))
-		return nil
-	})
-	return owned, book, err
+// module. It touches nothing until the host asks.
+func chatOperations(directory, buildID string, area *settingscap.Capability) (*operationsvc.Service, *ledgercap.Capability, error) {
+	records, err := operationrepo.New(directory)
+	if err != nil {
+		return nil, nil, err
+	}
+	held, err := leaseclient.NewAdmission(directory, buildID)
+	if err != nil {
+		return nil, nil, err
+	}
+	book := ledgercap.New(complete(ledgercap.Deps{
+		Observations: chatobservationpeer.New(computerobservationpeer.New(area)),
+		Gate:         &sync.Mutex{},
+		Records:      records,
+		Lease:        held,
+		Clock:        clockclient.Client{},
+		Log:          log.Default(),
+	}))
+	return operationsvc.New(complete(operationsvc.Deps{Ledger: book})), book, nil
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
 // the owners of the saved conversation, of the prepared task and of the read-only
 // task. All act when asked.
-func (r *container) openOperations(state func(func(string) error) error, buildID string) (err error) {
+func (r *container) openOperations(directory, buildID string) (err error) {
 	var book *ledgercap.Capability
-	r.chat().operations, book, err = chatOperations(state, buildID, r.computer().settings)
+	r.chat().operations, book, err = chatOperations(directory, buildID, r.computer().settings)
 	if err != nil {
 		return err
 	}
 	// The saved conversation and the read-only task share this one preview.
 	previews := previewcap.New(&sync.Mutex{})
 	var saved *retainedcap.Capability
-	r.chat().savedChat, saved, err = r.savedChatOwner(state, previews, book)
+	r.chat().savedChat, saved, err = r.savedChatOwner(directory, previews, book)
 	if err != nil {
 		return err
 	}
 	var ready *preparedcap.Capability
-	r.chat().prepared, ready, err = preparedTask(state, book, saved)
+	r.chat().prepared, ready, err = preparedTask(directory, book, saved)
 	if err != nil {
 		return err
 	}
-	r.chat().reads, err = readOnlyTask(state, previews, ready, r.chat().conversations, r.computer().ingress)
-	return err
+	r.chat().reads = readOnlyTask(previews, ready, r.chat().conversations, r.computer().ingress)
+	return nil
 }
 
 // SupportCalls is the support report, where this launch has a publisher of it. claim

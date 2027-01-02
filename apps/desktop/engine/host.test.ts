@@ -18,7 +18,10 @@ import {
   type CoreArtifactDeclaration,
 } from "../resources/attested.ts";
 import type { BrowserDriver } from "./bridge/chat/browser.ts";
-import { nativeArguments } from "./bridge/process/launch.ts";
+import {
+  nativeArguments,
+  type NativeCoreLaunch,
+} from "./bridge/process/launch.ts";
 import type { Client } from "./bridge/client.ts";
 import { BridgeError } from "./bridge/errors.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../resources/core.ts";
@@ -293,6 +296,8 @@ function transport(fault?: Fault) {
 let settings: ProductSettings;
 let selection: DesktopCoreSelection;
 let start: MockInstance<AttestedCore["start"]>;
+// The launch of the first start; a settings check has none of these fields.
+const launched = () => start.mock.calls[0]![1] as NativeCoreLaunch;
 function shellSelection(): DesktopCoreSelection {
   const core = {
     ...structuredClone(artifact),
@@ -618,7 +623,7 @@ describe("normal Go host startup", () => {
     const f = transport();
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(selection);
-    expect(start.mock.calls[0]![1]).not.toHaveProperty("codexRead");
+    expect(launched()).not.toHaveProperty("codexRead");
     await host.close();
   });
 
@@ -628,7 +633,7 @@ describe("normal Go host startup", () => {
     const f = transport();
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(selection);
-    const native = start.mock.calls[0]![1]!;
+    const native = launched();
     expect(native.stateDirectory).toBe(selection.stateRoot);
     expect(nativeArguments(native).join(" ")).toContain(
       `--state-directory ${selection.stateRoot}`,
@@ -644,7 +649,7 @@ describe("normal Go host startup", () => {
       ...selection,
       computerId: () => undefined,
     });
-    const native = start.mock.calls[0]![1]!;
+    const native = launched();
     expect(native).not.toHaveProperty("computerId");
     expect(nativeArguments(native)).not.toContain("--computer");
     expect(selection.settings).not.toHaveBeenCalled();
@@ -661,7 +666,7 @@ describe("normal Go host startup", () => {
       input.codexRead = { hostId: "codex", trustedTemp: "/replacement/tmp" };
     });
     const host = await startDesktopGoCore(input);
-    const native = start.mock.calls[0]![1]!;
+    const native = launched();
     expect(native.codexRead).toEqual({
       hostId: "codex",
       trustedTemp: "/app/tmp",
@@ -704,7 +709,7 @@ describe("normal Go host startup", () => {
     const f = transport();
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(input);
-    const native = start.mock.calls[0]![1]!;
+    const native = launched();
     const payload = JSON.parse(Buffer.from(native.shellMetadata!).toString());
     expect(payload.BuildID).toBe(artifact.build.buildId);
     expect(payload).not.toHaveProperty("ProfileID");
@@ -821,7 +826,7 @@ describe("normal Go host startup", () => {
       undefined,
     );
     expect(start).toHaveBeenCalledTimes(1);
-    expect(start.mock.calls[0]![1]!.shellMetadata).toBeInstanceOf(Uint8Array);
+    expect(launched().shellMetadata).toBeInstanceOf(Uint8Array);
     expect(host.shellAvailable).toBe(true);
     await host.close();
     expect(host.shellAvailable).toBe(false);
@@ -927,7 +932,7 @@ describe("normal Go host startup", () => {
     start.mockResolvedValue(f.client);
     const host = await startDesktopGoCore(input);
     const payload = JSON.parse(
-      Buffer.from(start.mock.calls[0]![1]!.shellMetadata!).toString(),
+      Buffer.from(launched().shellMetadata!).toString(),
     );
     expect(payload.Support.OSBuild).toBe(
       shellFixture.declaration.qualification.osBuild,
@@ -951,7 +956,7 @@ describe("normal Go host startup", () => {
   it("starts no process where the owner withholds it at the spawn", async () => {
     let spawned = false;
     start.mockImplementation(async (_deadline, native) => {
-      native!.beforeSpawn?.();
+      (native as NativeCoreLaunch).beforeSpawn?.();
       spawned = true;
       return transport().client;
     });
@@ -971,12 +976,12 @@ describe("normal Go host startup", () => {
     const f = transport();
     start.mockImplementation(async (_deadline, native) => {
       f.events.push("start");
-      native!.beforeSpawn?.();
+      (native as NativeCoreLaunch).beforeSpawn?.();
       return f.client;
     });
     const compiledResources = { synthetic: "independent-resource-selection" };
     const host = await startDesktopGoCore({ ...selection, compiledResources });
-    expect(start.mock.calls[0]![1]).not.toHaveProperty("shellMetadata");
+    expect(launched()).not.toHaveProperty("shellMetadata");
     expect(ports.runtime).not.toHaveBeenCalled();
     expect(ports.resources).toHaveBeenCalledExactlyOnceWith(
       selection.artifactRoot,
@@ -1064,7 +1069,7 @@ describe("normal Go host startup", () => {
       return outcome;
     });
     start.mockImplementation(async (_deadline, native) => {
-      native!.beforeSpawn?.();
+      (native as NativeCoreLaunch).beforeSpawn?.();
       return f.client;
     });
     await expect(startDesktopGoCore(selection)).rejects.toMatchObject({
@@ -1495,7 +1500,7 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
     startupPurpose: "fresh",
     previousHostDrainConfirmed: false,
   });
-  const native = start.mock.calls[0]![1]!;
+  const native = launched();
   expect(native.startupMode).toBe("fresh");
   expect(native.shellMetadata).toBeDefined();
   const payload = JSON.parse(Buffer.from(native.shellMetadata!).toString());

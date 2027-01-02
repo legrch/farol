@@ -118,7 +118,7 @@ func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("CONTEXT_SESSION_LEFT", left)
-			call, end := served(t, "serve", "--profile", "profile", "--state-directory", directory)
+			call, end := served(t, "serve", "--state-directory", directory)
 			state := recovered(t, call)
 			if len(state.Tasks) != 1 || state.Tasks[0].TaskId != LeftTask {
 				t.Fatalf("%+v", state)
@@ -146,12 +146,12 @@ func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
 	}
 }
 
-func TestFixtureWithoutAStateDirectoryHasNoOwner(t *testing.T) {
-	call, end := served(t, "serve", "--profile", "profile")
-	if got := call("task.context.recover", `{}`); got.Status != "refused" {
-		t.Fatal(got)
-	}
-	if code := end(); code != 0 {
-		t.Fatalf("exit %d", code)
+func TestFixtureRefusesALaunchWithoutAStateDirectory(t *testing.T) {
+	input, _ := io.Pipe()
+	_, output := io.Pipe()
+	for _, args := range [][]string{{"serve"}, {"--state-directory"}, {"--state-directory", "relative"}} {
+		if code := run(args, input, output, io.Discard); code != 2 {
+			t.Fatalf("%v: exit %d", args, code)
+		}
 	}
 }

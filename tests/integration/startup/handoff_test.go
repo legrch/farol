@@ -46,7 +46,7 @@ func selected(t *testing.T, started nativeLaunch) nativeLaunch {
 // pipe and no method of the connector.
 func TestACodexSlotAddsTheOwnersMethodsAndNoneOfTheConnector(t *testing.T) {
 	want := slices.Sorted(slices.Values(slices.Concat(retiringMethods, ownerMethods)))
-	started := stateful(t, launchFixture(t, true))
+	started := launchFixture(t, true)
 	started.HostLifetimeID, started.ChildLaunchID, started.SettingsMutations = "host-1", "child-1", true
 	if got, _ := registeredMethods(t, selected(t, started)); !slices.Equal(got, want) {
 		t.Fatal("registered", got)
@@ -56,7 +56,7 @@ func TestACodexSlotAddsTheOwnersMethodsAndNoneOfTheConnector(t *testing.T) {
 // Composing the handoff of a launch starts and writes nothing: the account's
 // home, the scratch parent and the agents' work folder stay as they were.
 func TestComposingTheHandoffStartsNothing(t *testing.T) {
-	started := stateful(t, launchFixture(t, false))
+	started := launchFixture(t, false)
 	started.Home = filepath.Join(started.Profile.Root, "account")
 	if err := os.Mkdir(started.Home, 0o700); err != nil {
 		t.Fatal(err)

@@ -32,7 +32,7 @@ type session struct {
 
 func begin(t *testing.T) *session {
 	t.Helper()
-	launch := stateful(t, launchFixture(t, false))
+	launch := launchFixture(t, false)
 	// The owner the desktop names, whose approval the settings writer publishes.
 	launch.OwnerID = "owner-desktop"
 	return beginOn(t, launch)

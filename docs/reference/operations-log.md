@@ -19,7 +19,7 @@ the original sources and skip a row with an unfamiliar source.
 Desktop and the Go MCP process only record. `apps/desktop/operations` says what
 happened and sends it: Desktop over its host pipe, the MCP process over its
 admitted connector socket. It decides nothing about a row. A launch without a
-core, or without a state directory, records nothing.
+core records nothing.
 
 | Method                      | What it does                                                                                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |

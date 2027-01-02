@@ -46,6 +46,9 @@ export function copyNativeCodexReadLaunch(
   });
 }
 
+// A start that only checks the saved settings of a state directory.
+export type SettingsCheck = Readonly<{ checkSettings: string }>;
+
 // The engine opens the profile of the state directory itself, and names it in
 // its handshake.
 export interface NativeCoreLaunch {

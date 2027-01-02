@@ -13,6 +13,7 @@ import {
 import type { Client } from "../engine/bridge/client.ts";
 import { BridgeError } from "../engine/bridge/errors.ts";
 import { spawnCore } from "../engine/bridge/process/spawn.ts";
+import type { NativeCoreLaunch } from "../engine/bridge/process/launch.ts";
 
 import { recordTerminal } from "../engine/bridge/chat/recorder.ts";
 vi.mock("../engine/bridge/chat/recorder.ts", async (importOriginal) => ({
@@ -80,6 +81,11 @@ function declaration(bytes: Buffer): CoreArtifactDeclaration {
   };
 }
 const mockSpawn = vi.mocked(spawnCore);
+const native: NativeCoreLaunch = {
+  stateDirectory: "/private/state",
+  home: "/synthetic/home",
+  ownerId: "owner",
+};
 let root: string;
 const states: string[] = [];
 let executable: string;
@@ -114,7 +120,7 @@ afterEach(() => {
     fs.rmSync(state, { recursive: true, force: true });
 });
 async function refused(core: AttestedCore, code: string): Promise<void> {
-  const result = core.start();
+  const result = core.start(2000, native);
   await expect(result).rejects.toBeInstanceOf(BridgeError);
   await expect(result).rejects.toMatchObject({ state: "refused", code });
   expect(mockSpawn).not.toHaveBeenCalled();
@@ -401,20 +407,36 @@ describe("disposable file verification before mocked spawn", () => {
       expect(path).toBe(executable);
       return client;
     });
-    expect(await new AttestedCore(artifact, expected).start(1234)).toBe(client);
+    expect(await new AttestedCore(artifact, expected).start(1234, native)).toBe(
+      client,
+    );
     expect(mockSpawn).toHaveBeenCalledExactlyOnceWith(
       executable,
       "disposable-profile",
       "accepted-build",
       1234,
+      native,
     );
     expect(close).not.toHaveBeenCalled();
+  });
+  it("hands a settings check to spawnCore as it was asked", async () => {
+    const check = { checkSettings: "/private/state" };
+    await new AttestedCore(artifact, expected).start(1234, check);
+    expect(mockSpawn).toHaveBeenCalledExactlyOnceWith(
+      executable,
+      "disposable-profile",
+      "accepted-build",
+      1234,
+      check,
+    );
   });
   it("hashes the full file across more than one buffer", async () => {
     const bytes = nativeBytes(65536 + 37);
     bytes[65536] = 42;
     replaceFixture(bytes);
-    expect(await new AttestedCore(artifact, expected).start()).toBe(client);
+    expect(await new AttestedCore(artifact, expected).start(2000, native)).toBe(
+      client,
+    );
     expect(mockSpawn).toHaveBeenCalledTimes(1);
   });
   it("handles simulated short reads without treating a partial header as executable text", async () => {
@@ -425,7 +447,9 @@ describe("disposable file verification before mocked spawn", () => {
         length: Math.min(options?.length ?? buffer.byteLength, 7),
       }),
     );
-    expect(await new AttestedCore(artifact, expected).start()).toBe(client);
+    expect(await new AttestedCore(artifact, expected).start(2000, native)).toBe(
+      client,
+    );
     expect(mockSpawn).toHaveBeenCalledTimes(1);
   });
   it("refuses simulated premature EOF and closes the descriptor", async () => {
@@ -620,8 +644,8 @@ describe("one-shot Child delegation", () => {
         }),
     );
     const core = new AttestedCore(artifact, expected);
-    const pending = core.start();
-    await expect(core.start()).rejects.toMatchObject({
+    const pending = core.start(2000, native);
+    await expect(core.start(2000, native)).rejects.toMatchObject({
       state: "refused",
       code: "core_start_consumed",
     });
@@ -631,8 +655,8 @@ describe("one-shot Child delegation", () => {
   });
   it("never starts again after the returned Client is closed", async () => {
     const core = new AttestedCore(artifact, expected);
-    await (await core.start()).close();
-    await expect(core.start()).rejects.toMatchObject({
+    await (await core.start(2000, native)).close();
+    await expect(core.start(2000, native)).rejects.toMatchObject({
       state: "refused",
       code: "core_start_consumed",
     });
@@ -644,7 +668,7 @@ describe("one-shot Child delegation", () => {
     const core = new AttestedCore(invalid, expected);
     await refused(core, "invalid_core_artifact");
     invalid.schema = artifact.schema;
-    await expect(core.start()).rejects.toMatchObject({
+    await expect(core.start(2000, native)).rejects.toMatchObject({
       code: "core_start_consumed",
     });
     expect(mockSpawn).not.toHaveBeenCalled();
@@ -653,11 +677,11 @@ describe("one-shot Child delegation", () => {
     "refuses invalid deadline %s before spawn and consumes admission",
     async (timeoutMs) => {
       const core = new AttestedCore(artifact, expected);
-      await expect(core.start(timeoutMs)).rejects.toMatchObject({
+      await expect(core.start(timeoutMs, native)).rejects.toMatchObject({
         state: "refused",
         code: "invalid_deadline",
       });
-      await expect(core.start()).rejects.toMatchObject({
+      await expect(core.start(2000, native)).rejects.toMatchObject({
         code: "core_start_consumed",
       });
       expect(mockSpawn).not.toHaveBeenCalled();
@@ -673,8 +697,8 @@ describe("one-shot Child delegation", () => {
     async (error) => {
       mockSpawn.mockRejectedValueOnce(error);
       const core = new AttestedCore(artifact, expected);
-      await expect(core.start()).rejects.toBe(error);
-      await expect(core.start()).rejects.toMatchObject({
+      await expect(core.start(2000, native)).rejects.toBe(error);
+      await expect(core.start(2000, native)).rejects.toMatchObject({
         code: "core_start_consumed",
       });
       expect(mockSpawn).toHaveBeenCalledTimes(1);
@@ -685,9 +709,9 @@ describe("one-shot Child delegation", () => {
     const error = new BridgeError("unknown", "backend_cleanup_unconfirmed");
     close.mockRejectedValueOnce(error);
     const core = new AttestedCore(artifact, expected);
-    const result = await core.start();
+    const result = await core.start(2000, native);
     await expect(result.close()).rejects.toBe(error);
-    await expect(core.start()).rejects.toMatchObject({
+    await expect(core.start(2000, native)).rejects.toMatchObject({
       code: "core_start_consumed",
     });
     expect(mockSpawn).toHaveBeenCalledTimes(1);

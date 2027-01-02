@@ -239,6 +239,25 @@ describe("native backend launch binding", () => {
     expect(client.cleanupState).toBe("confirmed");
   });
 
+  it("names only the settings to check, and shakes hands for that profile", async () => {
+    const { handshake } = fixture();
+    const client = await spawnCore("/owned/backend", "profile", "test", 1000, {
+      checkSettings: "/private/state",
+    });
+    expect(spawn).toHaveBeenCalledExactlyOnceWith(
+      "/owned/backend",
+      ["serve", "--check-settings", "/private/state"],
+      {
+        env: engineEnvironment(process.env),
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    expect(handshake.mock.calls[0]?.[0]).toMatchObject({
+      profileId: "profile",
+    });
+    await client.close();
+  });
+
   it("tells the caller before it spawns, and spawns nothing when that refuses", async () => {
     const { native } = fixture();
     const refusal = new Error("not now");

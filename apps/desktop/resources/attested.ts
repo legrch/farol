@@ -10,7 +10,10 @@ export type {
 } from "./verifier.ts";
 import type { Client } from "../engine/bridge/client.ts";
 import { BridgeError } from "../engine/bridge/errors.ts";
-import type { NativeCoreLaunch } from "../engine/bridge/process/launch.ts";
+import type {
+  NativeCoreLaunch,
+  SettingsCheck,
+} from "../engine/bridge/process/launch.ts";
 import { spawnCore } from "../engine/bridge/process/spawn.ts";
 import {
   protocolMajor,
@@ -108,9 +111,8 @@ export class AttestedCore {
   ) {}
   // Caller retains a native selection when artifact validation refuses before spawnCore.
   start(
-    timeoutMs = 2000,
-    native?: NativeCoreLaunch,
-    checkSettings?: string,
+    timeoutMs: number,
+    start: NativeCoreLaunch | SettingsCheck,
   ): Promise<Client> {
     if (this.consumed)
       return Promise.reject(new BridgeError("refused", "core_start_consumed"));
@@ -123,26 +125,18 @@ export class AttestedCore {
       verification.bind(artifact, expected);
       const executable = verification.verifyBinary(expected);
       this.verified = expected;
+      const native = "checkSettings" in start ? undefined : start;
       const stateDirectory = native?.stateDirectory;
       const hostLifetimeId = native?.hostLifetimeId;
       const childLaunchId = native?.childLaunchId;
       // spawnCore alone performs the one handshake and any owned-child cleanup.
       // Propagate its original rejection, including cleanup unknown, unchanged.
-      const args: [
-        native?: NativeCoreLaunch | undefined,
-        checkSettings?: string,
-      ] =
-        checkSettings !== undefined
-          ? [native, checkSettings]
-          : native
-            ? [native]
-            : [];
       return spawnCore(
         executable,
         expected.profileId,
         expected.build.buildId,
         timeoutMs,
-        ...args,
+        start,
       ).then((client) => {
         this.child = client;
         if (

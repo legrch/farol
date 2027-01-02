@@ -240,32 +240,26 @@ func (a *chatArea) openHistory() error {
 }
 
 // Contexts is what one launch keeps of the context of task conversations. It is
-// the only one that opens the context store. A launch without a state directory
-// has no store: nothing is recovered and nothing is concluded of the fence.
-func Contexts(state func(func(string) error) error, fences func(directory string) (clientport.ContextFences, error)) (*continuitycap.Capability, error) {
-	var recovery *continuitycap.Capability
-	err := state(func(directory string) error {
-		// The name the desktop app's store had: an old profile opens.
-		store, err := sessionrepo.New(sessionrepo.Folder(directory), sessionrepo.Defaults())
-		if err != nil {
-			return err
-		}
-		root, err := fences(directory)
-		if err != nil {
-			return err
-		}
-		recovery = continuitycap.New(complete(continuitycap.Deps{
-			Store:   store,
-			Tasks:   store,
-			Traces:  store,
-			Fences:  root,
-			Clock:   clockclient.Client{},
-			IDs:     sessionrepo.IDs{},
-			Records: sessionrepo.NewRecovery(directory),
-		}))
-		return nil
-	})
-	return recovery, err
+// the only one that opens the context store.
+func Contexts(directory string, fences func(directory string) (clientport.ContextFences, error)) (*continuitycap.Capability, error) {
+	// The name the desktop app's store had: an old profile opens.
+	store, err := sessionrepo.New(sessionrepo.Folder(directory), sessionrepo.Defaults())
+	if err != nil {
+		return nil, err
+	}
+	root, err := fences(directory)
+	if err != nil {
+		return nil, err
+	}
+	return continuitycap.New(complete(continuitycap.Deps{
+		Store:   store,
+		Tasks:   store,
+		Traces:  store,
+		Fences:  root,
+		Clock:   clockclient.Client{},
+		IDs:     sessionrepo.IDs{},
+		Records: sessionrepo.NewRecovery(directory),
+	})), nil
 }
 
 // openJournal opens this start's journal the one way Chat selects for it.
@@ -325,27 +319,24 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 }
 
 // tabs is the one owner of the ChatGPT tabs of this run. It opens nothing
-// until the host calls task.registry.open; a launch without a state directory
-// gives it no repository, and that call is refused.
-func tabs(state func(func(string) error) error, buildID string, contexts *continuitycap.Capability, computer *conversationpeer.Client) (*registrysvc.Service, error) {
-	parts := registrysvc.Deps{
-		Now:      systemclock.System{}.Now,
-		IDs:      identityclient.New(id.Random{}.New),
-		Log:      log.Default(),
-		Gate:     &sync.Mutex{},
-		Contexts: contexts,
-		Setup:    computer,
-	}
-	err := state(func(directory string) (err error) {
-		parts.Repository, err = registryrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		parts.Lease, err = leaseclient.NewAdmission(directory, buildID)
-		return err
-	})
+// until the host calls task.registry.open.
+func tabs(directory string, buildID string, contexts *continuitycap.Capability, computer *conversationpeer.Client) (*registrysvc.Service, error) {
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		return nil, err
 	}
-	return registrysvc.New(parts), nil
+	lease, err := leaseclient.NewAdmission(directory, buildID)
+	if err != nil {
+		return nil, err
+	}
+	return registrysvc.New(registrysvc.Deps{
+		Repository: repository,
+		Lease:      lease,
+		Now:        systemclock.System{}.Now,
+		IDs:        identityclient.New(id.Random{}.New),
+		Log:        log.Default(),
+		Gate:       &sync.Mutex{},
+		Contexts:   contexts,
+		Setup:      computer,
+	}), nil
 }

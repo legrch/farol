@@ -1067,8 +1067,7 @@ Go alone decides the two states under the launch root that say whether work may
 start and whether a Stop is proven. Names, bytes, modes, lock protocol and
 archive layout are the ones TypeScript wrote, so a root left by an older version,
 or by its crash, is read as before, and an older process that still holds a lock
-is respected. A core without a state directory admits no member and serves no
-launch method.
+is respected.
 
 | State                                                   | Owner (`app/services`) | Files (`infra/repos`) |
 | ------------------------------------------------------- | ---------------------- | --------------------- |

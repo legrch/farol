@@ -81,7 +81,7 @@ type launched struct {
 // boot starts a launch over root. fences replaces the launch root's fence.
 func boot(t *testing.T, root string, fences func(string) (clientport.ContextFences, error)) launched {
 	t.Helper()
-	contexts, err := container.Contexts(func(build func(string) error) error { return build(root) }, fences)
+	contexts, err := container.Contexts(root, fences)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
+func TestDecodeTakesOneExactPair(t *testing.T) {
 	var host, temp Flag
-	if selected, err := Decode(host, temp, false); selected != nil || err != nil {
+	if selected, err := Decode(host, temp); selected != nil || err != nil {
 		t.Fatal("absent pair", selected, err)
 	}
 	if err := host.Set("codex"); err != nil || host.String() != "codex" || host.Count != 1 {
@@ -16,7 +16,7 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 	if err := temp.Set("/app/tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{
+	if selected, err := Decode(host, temp); err != nil || selected == nil || *selected != (Read{
 		HostID:      "codex",
 		TrustedTemp: "/app/tmp",
 	}) {
@@ -25,21 +25,19 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 	twice := host
 	_ = twice.Set("codex")
 	for name, c := range map[string]struct {
-		host   Flag
-		temp   Flag
-		native bool
+		host Flag
+		temp Flag
 	}{
-		"nonnative":      {host, temp, false},
-		"host-only":      {host, Flag{}, true},
-		"temp-only":      {Flag{}, temp, true},
-		"duplicate-host": {twice, temp, true},
+		"host-only":      {host, Flag{}},
+		"temp-only":      {Flag{}, temp},
+		"duplicate-host": {twice, temp},
 		"duplicate-temp": {host, Flag{
 			Value: "/app/tmp",
 			Count: 2,
-		}, true},
-		"empty-pair": {Flag{Count: 1}, Flag{Count: 1}, true},
+		}},
+		"empty-pair": {Flag{Count: 1}, Flag{Count: 1}},
 	} {
-		if selected, err := Decode(c.host, c.temp, c.native); selected != nil || err == nil || err.Error() != "CODEX_READ_LAUNCH_INVALID" {
+		if selected, err := Decode(c.host, c.temp); selected != nil || err == nil || err.Error() != "CODEX_READ_LAUNCH_INVALID" {
 			t.Fatal(name, selected, err)
 		}
 	}
@@ -53,7 +51,7 @@ func TestDecodeRefusesOtherHostsAndUncanonicalParents(t *testing.T) {
 		}, Flag{
 			Value: "/app/tmp",
 			Count: 1,
-		}, true); err == nil || selected != nil {
+		}); err == nil || selected != nil {
 			t.Fatal("invalid host accepted", host)
 		}
 	}
@@ -64,7 +62,7 @@ func TestDecodeRefusesOtherHostsAndUncanonicalParents(t *testing.T) {
 		}, Flag{
 			Value: path,
 			Count: 1,
-		}, true); err == nil || selected != nil {
+		}); err == nil || selected != nil {
 			t.Fatal("invalid canonical parent accepted")
 		}
 	}
