@@ -36,7 +36,8 @@ class FixtureIsolation(unittest.TestCase):
                    "GIT_CONFIG_NOSYSTEM":"1", "GIT_CONFIG_GLOBAL":os.devnull, "GIT_OPTIONAL_LOCKS":"0"}
             def own_git(*args):
                 return subprocess.check_output(["/usr/bin/git", "-c", "core.hooksPath=/dev/null",
-                    "-c", "commit.gpgSign=false", "-c", "init.templateDir=", "-c", "user.name=Victim Fixture",
+                    "-c", "commit.gpgSign=false", "-c", "init.templateDir=", "-c", "maintenance.auto=false",
+                    "-c", "user.name=Victim Fixture",
                     "-c", "user.email=victim@example.invalid", "-C",str(victim),*args],env=env)
             own_git("init","-q");(victim/"tracked.txt").write_text("original\n")
             own_git("add",".");own_git("commit","-qm","fixture baseline")

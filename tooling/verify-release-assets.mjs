@@ -1,4 +1,4 @@
-import { SIGNING_TEAM_ID } from "./signing-policy.mjs";
+import { assertAboveLastUnsigned, SIGNING_TEAM_ID } from "./signing-policy.mjs";
 import { productName } from "./harness-identity.ts";
 // Check only the public handoff. The existing archive producer owns package
 // authentication, extraction and physical identity verification.
@@ -65,6 +65,7 @@ export async function verifyReleaseAssets(
     !/^[a-f0-9]{64}$/u.test(manifest.archiveSha256 ?? "")
   )
     throw Error("RELEASE_ASSET_IDENTITY_INVALID");
+  if (signed) assertAboveLastUnsigned(manifest);
   const entries = fs
     .readdirSync(directory)
     .filter((name) => name !== "private")
