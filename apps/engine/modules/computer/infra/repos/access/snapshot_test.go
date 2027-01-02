@@ -14,6 +14,8 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *testing.T) {
@@ -91,7 +93,7 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 						var err error
 						switch kind {
 						case "approval":
-							a := approval(f.approval)
+							a := document.CopyApproval(f.approval)
 							a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
 							err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 								Revision: 2,
@@ -184,12 +186,12 @@ func TestPrivateNativeStateRefusesUnsafeFilesAndExternalChanges(t *testing.T) {
 			case "truncated":
 				err = os.WriteFile(file, raw[:len(raw)/2], 0600)
 			case "oversized":
-				err = os.WriteFile(file, make([]byte, maxStateBytes+1), 0600)
+				err = os.WriteFile(file, make([]byte, 1024*1024+1), 0600)
 			case "valid-replacement":
 				n := f.store.current
 				n.Revision++
 				var changed []byte
-				changed, err = encodeState(testBinding, n)
+				changed, err = document.EncodeState(testBinding, n)
 				if err == nil {
 					err = os.WriteFile(filepath.Join(f.root, "replacement"), changed, 0600)
 				}
@@ -216,7 +218,7 @@ func TestPrivateNativeStateRefusesUnsafeFilesAndExternalChanges(t *testing.T) {
 				Inspect:       func(authority.Snapshot) error { called++; return nil },
 			})
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-			if called != 0 || OutcomeUnknown(err) {
+			if called != 0 || fault.OutcomeUnknown(err) {
 				t.Fatal("unsafe source became missing authority or disclosed state")
 			}
 		})

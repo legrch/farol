@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -92,7 +93,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	commits := 0
-	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
+	f.faults.SyncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.WithdrawOriginalStop(ctx, original.OperationID)
 	requireUnknownAtTheDesktop(t, err)
 	var first *domain.AuthorityFailure
@@ -157,7 +158,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	defer cancel()
 	commits := 0
 	// Cancel during the last sync so the Store sees it on readback.
-	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
+	f.faults.SyncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.Withdraw(ctx)
 	requireUnknownAtTheDesktop(t, err)
 	var first *domain.AuthorityFailure
@@ -208,10 +209,10 @@ func TestNativeConnectorJournalRefusalBeforeRevocationStaysRefused(t *testing.T)
 func TestNativeConnectorJournalUnknownRevocationCommitStaysUnknown(t *testing.T) {
 	f := fixtureState(t)
 	owner := publishedOwner(t, f)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
 	err := owner.Withdraw(context.Background())
 	requireUnknownAtTheDesktop(t, err)
-	if !OutcomeUnknown(err) || hasFailureCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
+	if !fault.OutcomeUnknown(err) || hasFailureCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("the Store classification was replaced", err)
 	}
 }

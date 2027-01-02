@@ -1,13 +1,15 @@
-package access
+package disk
 
 import (
 	"errors"
 	"io"
 	"os"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // witnessed names a journal that has a permanent witness of its first presence,
@@ -20,7 +22,8 @@ type witnessed struct {
 	prefix  string
 }
 
-var stopJournal = witnessed{stopLedgerName, stopWitnessName, stopWitnessPayload, ".computer-stop-prerequisite-"}
+// StopJournal is the Stop ledger with its witness.
+var StopJournal = witnessed{stopLedgerName, stopWitnessName, stopWitnessPayload, ".computer-stop-prerequisite-"}
 
 // first is the private name of a journal's first write, which no other write
 // uses: it stands only while the journal never had its name.
@@ -30,7 +33,7 @@ func (w witnessed) first() string {
 
 // stage writes raw whole and synced under a private name. It takes no name a
 // reader knows, so whatever fails here has published nothing.
-func (d *disk) stage(temporary string, raw []byte) error {
+func (d *Disk) stage(temporary string, raw []byte) error {
 	if err := unix.Unlinkat(d.dir, temporary, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		return err
 	}
@@ -53,31 +56,25 @@ func (d *disk) stage(temporary string, raw []byte) error {
 }
 
 // mark publishes the witness whole or not at all, and durably.
-func (d *disk) mark(w witnessed) error {
+func (d *Disk) mark(w witnessed) error {
 	temporary, err := descriptor.Name(w.prefix, 16, ".tmp")
 	if err != nil {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	if err = d.stage(temporary, []byte(w.payload)); err != nil {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
-	if err = d.publishMark(d.dir, temporary, w.witness); err != nil {
+	if err = d.operations.PublishMark(d.dir, temporary, w.witness); err != nil {
 		removed := unix.Unlinkat(d.dir, temporary, 0)
 		// The private name is gone: the rename took effect, whatever it
 		// reported, and the witness may stand.
 		if errors.Is(removed, unix.ENOENT) {
-			return &CommitFailure{
-				Unknown: true,
-				cause:   err,
-			}
+			return fault.Unknown(err)
 		}
-		return refuse(err, removed)
+		return fault.Refuse(err, removed)
 	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{
-			Unknown: true,
-			cause:   err,
-		}
+	if err = d.operations.SyncDirectory(d.dir); err != nil {
+		return fault.Unknown(err)
 	}
 	return nil
 }
@@ -88,77 +85,65 @@ func (d *disk) mark(w witnessed) error {
 // the witness may have its name, a failure takes the bytes away and leaves a
 // journal that was never there. From there on the bytes stay, the only good copy
 // of what the witness stands for: after a kill, or a failure that answers
-// unknown, the next opening's finish names them.
-func (d *disk) begin(w witnessed, raw []byte) error {
+// unknown, the next opening's Finish names them.
+func (d *Disk) begin(w witnessed, raw []byte) error {
 	if err := d.check(); err != nil {
 		return err
 	}
 	var standing unix.Stat_t
 	if err := unix.Fstatat(d.dir, w.name, &standing, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
-		return refuse(unix.EEXIST, err)
+		return fault.Refuse(unix.EEXIST, err)
 	}
 	if err := d.stage(w.first(), raw); err != nil {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	// A witness that already has its name refuses here.
 	if err := d.mark(w); err != nil {
-		if OutcomeUnknown(err) {
+		if fault.OutcomeUnknown(err) {
 			return err
 		}
 		if removed := unix.Unlinkat(d.dir, w.first(), 0); removed != nil && !errors.Is(removed, unix.ENOENT) {
-			return &CommitFailure{
-				Unknown: true,
-				cause:   errors.Join(err, removed),
-			}
+			return fault.Unknown(errors.Join(err, removed))
 		}
 		return err
 	}
 	if err := descriptor.RenameNew(d.dir, w.first(), w.name); err != nil {
-		return &CommitFailure{
-			Unknown: true,
-			cause:   err,
-		}
+		return fault.Unknown(err)
 	}
-	if err := d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{
-			Unknown: true,
-			cause:   err,
-		}
+	if err := d.operations.SyncDirectory(d.dir); err != nil {
+		return fault.Unknown(err)
 	}
 	return nil
 }
 
-// finish names the bytes of a first write that was stopped between its witness
+// Finish names the bytes of a first write that was stopped between its witness
 // and its journal's name. They were synced before the witness was made and are
 // under the name only that write uses. holds says they are a whole first journal
 // of this store; whatever else is there is left, and the journal stays missing.
-func (d *disk) finish(w witnessed, maximum int64, holds func([]byte) bool) (err error) {
+func (d *Disk) Finish(w witnessed, maximum int64, holds func([]byte) bool) (err error) {
 	fd, err := unix.Openat(d.dir, w.first(), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	file := os.NewFile(uintptr(fd), w.first())
 	defer func() {
 		if closed := d.closeFile(file); closed != nil {
-			err = refuse(err, closed)
+			err = fault.Refuse(err, closed)
 		}
 	}()
 	info, err := descriptor.Stat(fd)
 	if err != nil || !private(info, unix.S_IFREG, 0600) || info.Nlink != 1 || info.Size < 1 || maximum > 0 && info.Size > maximum {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	raw, err := limit.Read(file, info.Size)
 	if err != nil || !holds(raw) {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	if err = descriptor.RenameNew(d.dir, w.first(), w.name); err != nil {
-		return refuse(err)
+		return fault.Refuse(err)
 	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{
-			Unknown: true,
-			cause:   err,
-		}
+	if err = d.operations.SyncDirectory(d.dir); err != nil {
+		return fault.Unknown(err)
 	}
 	return d.check()
 }

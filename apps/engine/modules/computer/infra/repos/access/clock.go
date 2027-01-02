@@ -3,6 +3,7 @@ package access
 import (
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	kitclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -14,7 +15,7 @@ func (s *Repo) now() (time.Time, error) {
 	now := s.clock.Now()
 	ms := now.UnixMilli()
 	if ms <= 0 || ms > 9007199254740991 {
-		return time.Time{}, unavailable()
+		return time.Time{}, fault.Unavailable()
 	}
 	return now, nil
 }

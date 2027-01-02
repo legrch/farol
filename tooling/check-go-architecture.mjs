@@ -223,7 +223,7 @@ const words = new Set(
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
     assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
-    origin recorders reach sparkle supervise walk scan change executable argument place report`
+    origin recorders reach sparkle supervise walk scan change executable argument place report fault`
     .trim()
     .split(/\s+/u),
 );

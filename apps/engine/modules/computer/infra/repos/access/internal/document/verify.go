@@ -1,4 +1,4 @@
-package access
+package document
 
 import (
 	"strings"
@@ -8,7 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-func identifier(v string, max int) bool {
+// Identifier reports a short printable name.
+func Identifier(v string, max int) bool {
 	if v == "" || len([]rune(v)) > max || !utf8.ValidString(v) {
 		return false
 	}
@@ -19,10 +20,14 @@ func identifier(v string, max int) bool {
 	}
 	return true
 }
-func validBinding(b Binding) bool {
-	return identifier(b.ProfileID, 120) && identifier(b.OwnerID, 80) && identifier(b.ComputerID, 120)
+
+// ValidBinding reports whether b can name a store.
+func ValidBinding(b Binding) bool {
+	return Identifier(b.ProfileID, 120) && Identifier(b.OwnerID, 80) && Identifier(b.ComputerID, 120)
 }
-func absolute(v string) bool {
+
+// Absolute reports a canonical absolute path within the stored limits.
+func Absolute(v string) bool {
 	if len(v) <= 1 || len(v) > 4096 || !authority.CanonicalPath(v) || !utf8.ValidString(v) {
 		return false
 	}
@@ -38,24 +43,28 @@ func absolute(v string) bool {
 	}
 	return true
 }
+
 func expiry(v time.Time) bool {
 	ms := v.UnixMilli()
 	return ms > 0 && ms <= 9007199254740991 && v.Equal(time.UnixMilli(ms))
 }
+
 func source(v authority.Source) bool {
 	return v == "" || v == authority.ComputerApprovalSource || v == authority.TaskAdmissionSource || v == authority.TaskGrantSource || v == authority.OwnerRestrictionSource || v == authority.UnknownSource
 }
+
 func exclusions(v []authority.Exclusion) bool {
 	if len(v) > 32 {
 		return false
 	}
 	for _, e := range v {
-		if !identifier(e.WorkspaceID, 120) || !absolute(e.Path) || !source(e.RestrictionSource) {
+		if !Identifier(e.WorkspaceID, 120) || !Absolute(e.Path) || !source(e.RestrictionSource) {
 			return false
 		}
 	}
 	return true
 }
+
 func permissions(c []authority.Capability, n authority.Network, cmd authority.Commands) bool {
 	if len(c) == 0 || len(c) > 7 || !cmd.ValidNetwork(n) {
 		return false
@@ -74,7 +83,9 @@ func permissions(c []authority.Capability, n authority.Network, cmd authority.Co
 	}
 	return true
 }
-func validPolicy(p authority.Policy) bool {
+
+// ValidPolicy reports whether p can be stored.
+func ValidPolicy(p authority.Policy) bool {
 	if !p.FilePolicy.Valid() || len(p.Workspaces) > 32 || !exclusions(p.ExcludedPaths) || !expiry(p.ExpiresAt) {
 		return false
 	}
@@ -86,7 +97,7 @@ func validPolicy(p authority.Policy) bool {
 	}
 	seen := map[string]bool{}
 	for _, s := range p.Workspaces {
-		if !identifier(s.WorkspaceID, 120) || seen[s.WorkspaceID] || !absolute(s.Root) || (s.Access != authority.ReadAccess && s.Access != authority.WriteAccess) || !source(s.RestrictionSource) {
+		if !Identifier(s.WorkspaceID, 120) || seen[s.WorkspaceID] || !Absolute(s.Root) || (s.Access != authority.ReadAccess && s.Access != authority.WriteAccess) || !source(s.RestrictionSource) {
 			return false
 		}
 		seen[s.WorkspaceID] = true
@@ -100,7 +111,7 @@ func validPolicy(p authority.Policy) bool {
 				return false
 			}
 			for _, p := range s.Paths {
-				if !absolute(p) || !authority.Within(s.Root, p) {
+				if !Absolute(p) || !authority.Within(s.Root, p) {
 					return false
 				}
 			}
@@ -117,7 +128,9 @@ func validPolicy(p authority.Policy) bool {
 	})
 	return err == nil
 }
-func validApproval(a authority.Approval, b Binding) bool {
+
+// ValidApproval reports whether a can be stored for b.
+func ValidApproval(a authority.Approval, b Binding) bool {
 	if !a.FilePolicy.Valid() || a.OwnerID != b.OwnerID || a.ComputerID != b.ComputerID || len(a.Workspaces) > 32 || !exclusions(a.ExcludedPaths) || !expiry(a.ExpiresAt) {
 		return false
 	}
@@ -129,7 +142,7 @@ func validApproval(a authority.Approval, b Binding) bool {
 	}
 	seen := map[string]bool{}
 	for _, w := range a.Workspaces {
-		if !identifier(w.WorkspaceID, 120) || seen[w.WorkspaceID] || !absolute(w.Root) || (w.Access != authority.ReadAccess && w.Access != authority.WriteAccess) {
+		if !Identifier(w.WorkspaceID, 120) || seen[w.WorkspaceID] || !Absolute(w.Root) || (w.Access != authority.ReadAccess && w.Access != authority.WriteAccess) {
 			return false
 		}
 		seen[w.WorkspaceID] = true
@@ -138,7 +151,7 @@ func validApproval(a authority.Approval, b Binding) bool {
 				return false
 			}
 		}
-		if w.GitMetadata != nil && (!absolute(w.GitMetadata.GitDirectory) || !absolute(w.GitMetadata.CommonDirectory)) {
+		if w.GitMetadata != nil && (!Absolute(w.GitMetadata.GitDirectory) || !Absolute(w.GitMetadata.CommonDirectory)) {
 			return false
 		}
 	}
@@ -173,9 +186,10 @@ func validApproval(a authority.Approval, b Binding) bool {
 	}, time.UnixMilli(1))
 	return err == nil
 }
+
 func validParticipant(p authority.Participant, b Binding) bool {
 	g := p.Grant
-	if !identifier(p.ParticipantID, 120) || (p.ParentParticipantID != "" && !identifier(p.ParentParticipantID, 120)) || g.OwnerID != b.OwnerID || g.ComputerID != b.ComputerID || !identifier(g.SessionID, 120) || !identifier(g.TaskID, 120) || !identifier(g.AuthorityID, 120) || !validPolicy(g.Policy) {
+	if !Identifier(p.ParticipantID, 120) || (p.ParentParticipantID != "" && !Identifier(p.ParentParticipantID, 120)) || g.OwnerID != b.OwnerID || g.ComputerID != b.ComputerID || !Identifier(g.SessionID, 120) || !Identifier(g.TaskID, 120) || !Identifier(g.AuthorityID, 120) || !ValidPolicy(g.Policy) {
 		return false
 	}
 	_, err := authority.Create(g, authority.ParticipantAdmission{

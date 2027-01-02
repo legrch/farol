@@ -8,6 +8,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // transitionRestricted reports whether a pending Stop or a stored transition
@@ -46,20 +49,20 @@ func (s *Repo) transitionRestricted() bool {
 // would go unnoticed.
 func (s *Repo) checkStorage(ctx context.Context) error {
 	if ctx == nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
 	if s.closed || s.poisoned {
-		return unavailable()
+		return fault.Unavailable()
 	}
-	raw, err := s.disk.read()
-	if err != nil || digest(raw) != s.digest {
+	raw, err := s.disk.Read()
+	if err != nil || disk.Digest(raw) != s.digest {
 		s.poisoned = true
-		return refuse(err)
+		return fault.Refuse(err)
 	}
-	marked, err := s.disk.journalMarked()
+	marked, err := s.disk.JournalMarked()
 	if err != nil {
 		s.poisoned = true
 		return err
@@ -67,17 +70,17 @@ func (s *Repo) checkStorage(ctx context.Context) error {
 	if s.journalPresent {
 		if !marked {
 			s.poisoned = true
-			return unavailable()
+			return fault.Unavailable()
 		}
-		data, e := s.disk.readJournal()
-		if e != nil || digest(data) != s.journalDigest {
+		data, e := s.disk.ReadJournal()
+		if e != nil || disk.Digest(data) != s.journalDigest {
 			s.poisoned = true
-			return refuse(e)
+			return fault.Refuse(e)
 		}
 	} else if marked {
 		// The transition owner does not adopt a journal installed by another task.
 		s.poisoned = true
-		return unavailable()
+		return fault.Unavailable()
 	}
 	if err := s.checkStopStorage(); err != nil {
 		return err
@@ -101,14 +104,14 @@ func (s *Repo) TransitionStatus(ctx context.Context) (journal.Custody, error) {
 }
 
 func (s *Repo) restoreJournal() error {
-	marked, err := s.disk.journalMarked()
+	marked, err := s.disk.JournalMarked()
 	if err != nil {
 		return err
 	}
-	raw, err := s.disk.readJournal()
+	raw, err := s.disk.ReadJournal()
 	if errors.Is(err, os.ErrNotExist) {
 		if marked {
-			return unavailable()
+			return fault.Unavailable()
 		}
 		s.journal = journal.Journal{Entries: []journal.Entry{}}
 		return nil // legacy: no continuity may be inferred from absence
@@ -116,20 +119,20 @@ func (s *Repo) restoreJournal() error {
 	if err != nil {
 		return err
 	}
-	parsed, err := decodeJournal(s.binding, raw)
+	parsed, err := document.DecodeJournal(s.binding, raw)
 	if err != nil {
 		return err
 	}
-	if err = s.disk.qualifyJournal(raw); err != nil {
+	if err = s.disk.QualifyJournal(raw); err != nil {
 		return err
 	}
 	if !marked { // crash after first intent but before marker durability
-		if err = s.disk.markJournal(); err != nil {
+		if err = s.disk.MarkJournal(); err != nil {
 			return err
 		}
 	}
 	s.journal = parsed
-	s.journalDigest = digest(raw)
+	s.journalDigest = disk.Digest(raw)
 	s.journalPresent = true
 	return nil
 }

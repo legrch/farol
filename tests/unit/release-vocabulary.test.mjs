@@ -47,13 +47,13 @@ it.each([
 it.each([
   [
     "computer-access",
-    "apps/engine/modules/computer/infra/repos/access/journal.go",
+    "apps/engine/modules/computer/infra/repos/access/internal/document/journal.go",
     'json:"withdrawIntent,omitempty"',
     'json:"aNewMember,omitempty"',
   ],
   [
     "computer-access",
-    "apps/engine/modules/computer/infra/repos/access/ledger.go",
+    "apps/engine/modules/computer/infra/repos/access/internal/document/ledger.go",
     'json:"stopEffectId"',
     'json:"aNewMember"',
   ],

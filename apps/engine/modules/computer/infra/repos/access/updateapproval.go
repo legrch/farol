@@ -4,6 +4,7 @@ import (
 	"context"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // These methods are a trusted composition seam, not wire methods. Approval
@@ -23,7 +24,7 @@ func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, params repopor
 	withPublication := params.Publish
 
 	if withPublication == nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }

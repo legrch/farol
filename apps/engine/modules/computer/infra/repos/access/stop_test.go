@@ -3,47 +3,26 @@ package access
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/tests/support/stopfixture"
 )
 
 // These are disposable real-store/on-disk fixtures. They do not exercise the
 // native lifecycle owner, TS Settings writer, IPC, Darwin, or production boot.
 func stopStoreRequest(f stateFixture, n int) journal.StopRequest {
-	id := func(offset int) string {
-		return fmt.Sprintf("00000000-0000-4000-8000-%012d", n*10+offset)
-	}
-	return journal.StopRequest{
-		OperationID:         id(1),
-		RequestDigest:       strings.Repeat("a", 64),
-		CommandKind:         "computer.update-access",
-		CommandDigest:       strings.Repeat("b", 64),
-		Purpose:             "workspace-change",
-		ProfileID:           testBinding.ProfileID,
-		OwnerID:             testBinding.OwnerID,
-		ComputerID:          testBinding.ComputerID,
-		WorkspaceID:         "work",
-		Root:                f.workspace,
-		ConsentDigest:       strings.Repeat("c", 64),
-		ExpectedRevision:    "1",
-		ComputerGeneration:  "3",
-		ConnectorGeneration: "2",
-		SettingsDigest:      strings.Repeat("d", 64),
-		BootUUID:            "22222222-2222-4222-8222-222222222222",
-		HostLifetimeID:      "host",
-		BackendGeneration:   "backend",
-		RuntimeID:           "runtime",
-		BuildID:             strings.Repeat("e", 64),
-		StopEffectID:        id(2),
-		SettingsEffectID:    id(3),
-		CleanupEffectID:     id(4),
-	}
+	return stopfixture.Request(testBinding.ProfileID, testBinding.OwnerID, testBinding.ComputerID, f.workspace, n)
 }
+
 func admittedStop(t *testing.T, f stateFixture, n int) journal.StopRequest {
 	t.Helper()
 	r := stopStoreRequest(f, n)
@@ -127,7 +106,7 @@ func TestStopStrictRestoreRefusesMissingForeignAndMalformedWitnessOrLedger(t *te
 
 func TestStopLedgerCannotBePresentWithoutIndependentFirstWitness(t *testing.T) {
 	f := fixtureState(t)
-	raw, err := encodeStopLedger(testBinding, journal.StopLedger{Entries: []journal.StopEntry{}})
+	raw, err := document.EncodeStopLedger(testBinding, journal.StopLedger{Entries: []journal.StopEntry{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +244,7 @@ func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) 
 	before := f.store.stopLedgerDigest
 	linked, link := linkTransition(t, f, child, parent.OperationID, journal.Intent)
 	f.store = linked
-	raw, err := f.store.disk.readJournal()
+	raw, err := f.store.disk.ReadJournal()
 	if err != nil || !bytes.Contains(raw, []byte(`"schema":2`)) {
 		t.Fatal("linked C4 is not of the strict schema 2", err)
 	}
@@ -389,4 +368,201 @@ func stopAt(t *testing.T, f stateFixture, n int, phase journal.StopPhase) journa
 		advance()
 	}
 	return r
+}
+
+// laidJournal is the files of a journal that has a witness of its first
+// presence: its name, its witness with that content, and the private name of its
+// first write.
+type laidJournal struct {
+	name    string
+	witness string
+	payload string
+	first   string
+}
+
+var laidStop = laidJournal{stopLedgerName, stopWitnessName, stopWitnessPayload, stopFirstName}
+
+func layWitness(t *testing.T, f stateFixture, w laidJournal) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.root, w.witness), []byte(w.payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func layFirst(t *testing.T, f stateFixture, w laidJournal, raw []byte) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.root, w.first), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A first write killed between its witness and its journal's name is finished
+// by the next opening from its own bytes; anything else in that place leaves
+// the orphan refused, and nothing is finished without the witness.
+func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
+	stops := func(t *testing.T, f stateFixture) []byte {
+		t.Helper()
+		_, raw, err := f.store.admission(stopStoreRequest(f, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	for name, entry := range map[string]struct {
+		witnessed laidJournal
+		bytes     func(*testing.T, stateFixture) []byte
+	}{"stop": {laidStop, stops}} {
+		for _, left := range []string{"whole", "cut short", "no witness"} {
+			t.Run(name+", "+left, func(t *testing.T) {
+				f := fixtureState(t)
+				approve(t, f)
+				w := entry.witnessed
+				raw := entry.bytes(t, f)
+				if left == "cut short" {
+					raw = raw[:len(raw)/2]
+				}
+				if left != "no witness" {
+					layWitness(t, f, w)
+				}
+				layFirst(t, f, w, raw)
+				if err := f.store.Close(); err != nil {
+					t.Fatal(err)
+				}
+				s, err := Open(f.root, testBinding, f.clock)
+				if s != nil {
+					t.Cleanup(func() {
+						if err := s.Close(); err != nil {
+							t.Error(err)
+						}
+					})
+				}
+				named, namedErr := os.ReadFile(filepath.Join(f.root, w.name))
+				_, firstErr := os.Lstat(filepath.Join(f.root, w.first))
+				switch left {
+				case "whole":
+					if err != nil || string(named) != string(raw) || !os.IsNotExist(firstErr) {
+						t.Fatal("not finished", err, namedErr, firstErr)
+					}
+				case "cut short":
+					if err == nil || !os.IsNotExist(namedErr) || firstErr != nil {
+						t.Fatal("part of a journal took its name", err, namedErr, firstErr)
+					}
+				default:
+					if err != nil || !os.IsNotExist(namedErr) || !os.IsNotExist(firstErr) {
+						t.Fatal("a journal without its witness", err, namedErr, firstErr)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Bytes that could not have been a first write stand in for no lost journal.
+func TestOnlyAFirstWriteIsFinished(t *testing.T) {
+	for name, entry := range map[string]struct {
+		witnessed laidJournal
+		bytes     func(*testing.T, stateFixture) []byte
+	}{
+		"an empty stop ledger": {laidStop, func(t *testing.T, _ stateFixture) []byte {
+			raw, err := document.EncodeStopLedger(testBinding, journal.StopLedger{Entries: []journal.StopEntry{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}},
+		"a stop past its admission": {laidStop, func(t *testing.T, f stateFixture) []byte {
+			r := admittedStop(t, f, 1)
+			entry, _ := f.store.stops.Find(r.OperationID)
+			entry.Phase = journal.StopEffectIntent
+			if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); err != nil {
+				t.Fatal(err)
+			}
+			ledger := filepath.Join(f.root, stopLedgerName)
+			raw, err := os.ReadFile(ledger)
+			if err == nil {
+				err = errors.Join(os.Remove(ledger), os.Remove(filepath.Join(f.root, stopWitnessName)))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fixtureState(t)
+			approve(t, f)
+			w := entry.witnessed
+			raw := entry.bytes(t, f)
+			layWitness(t, f, w)
+			layFirst(t, f, w, raw)
+			if err := f.store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := Open(f.root, testBinding, f.clock); err == nil {
+				s.Close()
+				t.Fatal("taken for a first write")
+			}
+			if _, err := os.Lstat(filepath.Join(f.root, w.name)); !os.IsNotExist(err) {
+				t.Fatal("the bytes took the journal's name", err)
+			}
+		})
+	}
+}
+
+func TestStopRestoreRequiresExactCurrentFileAndDirectorySync(t *testing.T) {
+	for _, kind := range []string{"stop-file-sync", "stop-directory-sync"} {
+		t.Run(kind, func(t *testing.T) {
+			f := fixtureState(t)
+			admittedStop(t, f, 1)
+			if err := f.store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			fileSyncs, directorySyncs := 0, 0
+			factory := func(root string) (*disk.Disk, error) {
+				operations := disk.Native()
+				operations.SyncSnapshot = func(fd int) error {
+					fileSyncs++
+					if kind == "stop-file-sync" && fileSyncs == 2 {
+						return unix.EIO
+					}
+					return unix.Fsync(fd)
+				}
+				operations.SyncDirectory = func(fd int) error {
+					directorySyncs++
+					if kind == "stop-directory-sync" && directorySyncs == 2 {
+						return unix.EIO
+					}
+					return unix.Fsync(fd)
+				}
+				return disk.Open(context.Background(), root, operations)
+			}
+			reopened, err := openWithDisk(f.root, testBinding, f.clock, false, factory)
+			if reopened != nil {
+				reopened.Close()
+				t.Fatal("failed stop qualification returned usable authority")
+			}
+			if err == nil || fileSyncs < 1 || directorySyncs < 1 {
+				t.Fatal("restore did not reject original stop durability fault", err)
+			}
+		})
+	}
+}
+
+func TestStopWitnessAndLedgerHardlinksNeverQualify(t *testing.T) {
+	for _, target := range []string{stopWitnessName, stopLedgerName} {
+		t.Run(target, func(t *testing.T) {
+			f := fixtureState(t)
+			admittedStop(t, f, 1)
+			if err := f.store.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(filepath.Join(f.root, target), filepath.Join(f.home, "alias")); err != nil {
+				t.Fatal(err)
+			}
+			if restored, err := Open(f.root, testBinding, f.clock); err == nil {
+				restored.Close()
+				t.Fatal("a hardlinked protected custody record was accepted")
+			}
+		})
+	}
 }

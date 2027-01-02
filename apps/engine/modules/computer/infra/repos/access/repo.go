@@ -4,15 +4,16 @@ package access
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // Repo is the profile's sole current Computer authority owner. The trusted
@@ -23,9 +24,9 @@ import (
 type Repo struct {
 	mutex            sync.Mutex
 	binding          Binding
-	disk             *disk
+	disk             *disk.Disk
 	clock            clock.Clock
-	current          state
+	current          document.State
 	digest           [32]byte
 	journal          journal.Journal
 	journalPresent   bool
@@ -48,37 +49,9 @@ type Repo struct {
 
 var _ repoport.AccessRepository = (*Repo)(nil)
 
-// CommitFailure preserves the distinction between an unavailable owner and a
-// possibly published authority update. Its Error text uses the existing safe
-// refusal vocabulary; Is/As retain causes, which must not be logged. It never
-// authorizes automatic replay.
-type CommitFailure struct {
-	Unknown bool
-	cause   error
-}
-
-func (e *CommitFailure) Error() string {
-	return unavailable().Error()
-}
-
-func (e *CommitFailure) Unwrap() error {
-	return errors.Join(unavailable(), e.cause)
-}
-
-// Kind is Unknown for a possibly published update, so it is never reported as a
-// refusal, and Refused otherwise to keep the wire status refused with
-// COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing that to Unavailable is a
-// separate error-migration decision.
-func (e *CommitFailure) Kind() kernel.Kind {
-	if e == nil || e.Unknown {
-		return kernel.Unknown
-	}
-	return kernel.Refused
-}
-func OutcomeUnknown(err error) bool {
-	var failure *CommitFailure
-	return errors.As(err, &failure) && failure.Unknown
-}
+// The two types of the packages below that code outside this folder names.
+type Binding = document.Binding
+type CommitFailure = fault.CommitFailure
 
 type Status struct {
 	Revision        uint64
@@ -102,19 +75,19 @@ func OpenMode(ctx context.Context, mode, root string, binding Binding, now clock
 }
 
 func open(ctx context.Context, root string, b Binding, now clock.Clock, create bool) (*Repo, error) {
-	if !validBinding(b) || now == nil {
-		return nil, unavailable()
+	if !document.ValidBinding(b) || now == nil {
+		return nil, fault.Unavailable()
 	}
-	return openWithDisk(root, b, now, create, func(root string) (*disk, error) {
-		return openDiskWithin(ctx, root, nativeCleanup{})
+	return openWithDisk(root, b, now, create, func(root string) (*disk.Disk, error) {
+		return disk.Open(ctx, root, disk.Native())
 	})
 }
 
 // Only package tests inject native receipt failures into the real disk adapter.
 // Production callers cannot select a weaker restore path.
-func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk func(string) (*disk, error)) (*Repo, error) {
-	if !validBinding(b) || now == nil {
-		return nil, unavailable()
+func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk func(string) (*disk.Disk, error)) (*Repo, error) {
+	if !document.ValidBinding(b) || now == nil {
+		return nil, fault.Unavailable()
 	}
 	d, err := openDisk(root)
 	if err != nil {
@@ -126,23 +99,23 @@ func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk
 		clock:   now,
 	}
 	fail := func(primary error) (*Repo, error) {
-		return nil, refuse(primary, d.close())
+		return nil, fault.Refuse(primary, d.Close())
 	}
 	if create {
-		initial := state{Participants: map[string]retainedParticipant{}}
-		raw, err := encodeState(b, initial)
+		initial := document.State{Participants: map[string]document.RetainedParticipant{}}
+		raw, err := document.EncodeState(b, initial)
 		if err != nil {
 			return fail(err)
 		}
-		if err = d.create(raw); err != nil {
+		if err = d.Create(raw); err != nil {
 			return fail(err)
 		}
 	}
-	raw, err := d.read()
+	raw, err := d.Read()
 	if err != nil {
 		return fail(err)
 	}
-	if s.current, err = decodeState(b, raw); err != nil {
+	if s.current, err = document.DecodeState(b, raw); err != nil {
 		return fail(err)
 	}
 	s.earlier, s.removed = map[string]bool{}, map[string]bool{}
@@ -151,17 +124,17 @@ func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk
 	}
 	// An unknown publication cannot lose its fence merely because visible bytes
 	// can be decoded. Restore must qualify those exact bytes before activation.
-	if err = d.confirm(raw); err != nil {
+	if err = d.Confirm(raw); err != nil {
 		return fail(err)
 	}
-	s.digest = digest(raw)
+	s.digest = disk.Digest(raw)
 	if err = s.restoreJournal(); err != nil {
 		return fail(err)
 	}
 	if err = s.restoreStopLedger(); err != nil {
 		return fail(err)
 	}
-	d.sweep()
+	d.Sweep()
 	return s, nil
 }
 func (s *Repo) check(ctx context.Context) error {
@@ -174,9 +147,9 @@ func (s *Repo) check(ctx context.Context) error {
 		// The refusal names a pending original Stop, so that who was refused
 		// need not ask afterwards, when the Stop may be over.
 		if s.stopPresent && s.stops.Pending() {
-			return refuse(domain.ErrStopPending)
+			return fault.Refuse(domain.ErrStopPending)
 		}
-		return unavailable()
+		return fault.Unavailable()
 	}
 	return nil
 }
@@ -187,55 +160,58 @@ func (s *Repo) Close() error {
 	s.closed = true
 	// No original effect admission survives lifetime retirement.
 	s.activeStopID = ""
-	return s.disk.close()
+	return s.disk.Close()
 }
-func (s *Repo) next(ctx context.Context, revision uint64) (state, error) {
+func (s *Repo) next(ctx context.Context, revision uint64) (document.State, error) {
 	if err := s.check(ctx); err != nil {
-		return state{}, err
+		return document.State{}, err
 	}
 	return s.nextState(revision)
 }
-func (s *Repo) nextState(revision uint64) (state, error) {
+func (s *Repo) nextState(revision uint64) (document.State, error) {
 	if revision != s.current.Revision || revision == ^uint64(0) {
-		return state{}, unavailable()
+		return document.State{}, fault.Unavailable()
 	}
 	n := s.current
 	n.Revision++
-	n.Participants = make(map[string]retainedParticipant, len(s.current.Participants))
+	n.Participants = make(map[string]document.RetainedParticipant, len(s.current.Participants))
 	for id, p := range s.current.Participants {
-		n.Participants[id] = retainedParticipant{participant(p.Value), p.Revoked}
+		n.Participants[id] = document.RetainedParticipant{
+			Value:   document.CopyParticipant(p.Value),
+			Revoked: p.Revoked,
+		}
 	}
 	if n.Approval != nil {
-		a := approval(*n.Approval)
+		a := document.CopyApproval(*n.Approval)
 		n.Approval = &a
 	}
 	return n, nil
 }
-func (s *Repo) commit(ctx context.Context, n state) error {
+func (s *Repo) commit(ctx context.Context, n document.State) error {
 	return s.commitWithPublication(ctx, n, nil)
 }
 
-func (s *Repo) commitWithPublication(ctx context.Context, n state, withPublication func(func() error) error) error {
+func (s *Repo) commitWithPublication(ctx context.Context, n document.State, withPublication func(func() error) error) error {
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
-	raw, err := encodeNextState(s.binding, s.current, n)
+	raw, err := document.EncodeNextState(s.binding, s.current, n)
 	if err != nil {
 		return err
 	}
 	// The same decoder gates restore and ingress, including graph and bounds.
-	if _, err = decodeState(s.binding, raw); err != nil {
+	if _, err = document.DecodeState(s.binding, raw); err != nil {
 		return err
 	}
-	if err = s.disk.writeWithPublication(raw, s.digest, withPublication); err != nil {
+	if err = s.disk.WriteWithPublication(raw, s.digest, withPublication); err != nil {
 		// Only the sole pre-publication refusal is known clean. A later cleanup
 		// failure may wrap that refusal and must still poison this owner.
-		if _, refused := err.(*publicationRefusal); !refused {
+		if _, refused := err.(*fault.PublicationRefusal); !refused {
 			s.poisoned = true
 		}
 		return err
 	}
 	s.current = n
-	s.digest = digest(raw)
+	s.digest = disk.Digest(raw)
 	return nil
 }

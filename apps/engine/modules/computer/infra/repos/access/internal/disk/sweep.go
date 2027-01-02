@@ -1,4 +1,4 @@
-package access
+package disk
 
 import (
 	"os"
@@ -11,12 +11,12 @@ import (
 // published.
 var unpublished = regexp.MustCompile(`^(?:\.computer-(?:access|transition|stop-prerequisite)-(?:[0-9a-f]{32}|first))\.tmp$`)
 
-// sweep removes what a killed or failed write of this store left under its
+// Sweep removes what a killed or failed write of this store left under its
 // private name. The held lock makes this owner the only writer, so none is a
 // write under way. Only a private file of exactly such a name goes: whatever
 // else is there stays, for an exact inventory to refuse. A failure leaves the
 // leftover, which every reader of the store passes by.
-func (d *disk) sweep() {
+func (d *Disk) Sweep() {
 	// The listing only names candidates: each is judged and removed through the
 	// held directory.
 	entries, err := os.ReadDir(d.root)

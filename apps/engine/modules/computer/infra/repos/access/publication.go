@@ -5,6 +5,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // Held is the access Store a root holds. WithOwnerApproval is its protected read
@@ -98,5 +99,5 @@ func (p Publication) UpdateApprovalWithPublication(ctx context.Context, input re
 
 // OutcomeUnknown reports a Store error whose effect may have happened.
 func (p Publication) OutcomeUnknown(err error) bool {
-	return OutcomeUnknown(err)
+	return fault.OutcomeUnknown(err)
 }

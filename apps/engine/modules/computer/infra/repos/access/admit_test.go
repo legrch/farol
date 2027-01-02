@@ -29,6 +29,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -686,9 +688,9 @@ func TestNativeConnectorJournalUnknownCommitNeverReturnsOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	f.store.disk.syncDirectory = func(int) error { calls++; return unix.EIO }
+	f.faults.SyncDirectory = func(int) error { calls++; return unix.EIO }
 	out, err := r.PublishConnector(context.Background(), connectorInput(f))
-	if !OutcomeUnknown(err) || out.OriginalPublished || calls != 1 || kernel.Of(err) != kernel.Unknown {
+	if !fault.OutcomeUnknown(err) || out.OriginalPublished || calls != 1 || kernel.Of(err) != kernel.Unknown {
 		t.Fatal("unknown publication accepted", out, err, calls)
 	}
 	if out, err = r.PublishConnector(context.Background(), connectorInput(f)); err == nil || out.OriginalPublished || calls != 1 {
@@ -709,7 +711,7 @@ func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) 
 	defer cancel()
 	// The store gate never reads ctx again once it holds the committed bytes, so
 	// the cancel lands exactly between Admit's success and the readback.
-	f.store.disk.syncDirectory = func(fd int) error { cancel(); return unix.Fsync(fd) }
+	f.faults.SyncDirectory = func(fd int) error { cancel(); return unix.Fsync(fd) }
 	before := status(t, f.store).Revision
 	out, err := r.PublishConnector(ctx, connectorInput(f))
 	if err == nil || out.OriginalPublished {
@@ -768,7 +770,7 @@ func TestNativeConnectorJournalCleanAdmitRefusalStaysRefused(t *testing.T) {
 		t.Fatal("full store published", out, err)
 	}
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if kernel.Of(err) != kernel.Refused || OutcomeUnknown(err) {
+	if kernel.Of(err) != kernel.Refused || fault.OutcomeUnknown(err) {
 		t.Fatal("clean Admit refusal became unknown", err)
 	}
 }
@@ -818,7 +820,7 @@ func TestNativeConnectorJournalWrongProfileRefusesBeforePublication(t *testing.T
 // by this holder and none revoked: nothing of it is provably gone.
 func fill(t *testing.T, f stateFixture) {
 	t.Helper()
-	for i := range maxParticipants {
+	for i := range document.MaxParticipants {
 		admission, member := f.admission, f.participant
 		admission.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
 		if _, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
@@ -920,10 +922,10 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	}
 
 	held := 0
-	for held < maxParticipants && admit(held) == nil {
+	for held < document.MaxParticipants && admit(held) == nil {
 		held++
 	}
-	if held < 8 || held >= maxParticipants {
+	if held < 8 || held >= document.MaxParticipants {
 		t.Fatal("not the byte bound", held)
 	}
 	unchanged(func() error { return admit(held) })
@@ -960,14 +962,14 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	reopen(t, &f)
 	admission = later
 	next := held + 1
-	for next <= maxParticipants && admit(next) == nil {
+	for next <= document.MaxParticipants && admit(next) == nil {
 		next++
 	}
-	if next > maxParticipants || len(f.store.current.Participants) == 0 {
+	if next > document.MaxParticipants || len(f.store.current.Participants) == 0 {
 		t.Fatal("not the byte bound", next, len(f.store.current.Participants))
 	}
 	reopen(t, &f)
-	if err := admit(maxParticipants + 1); err != nil {
+	if err := admit(document.MaxParticipants + 1); err != nil {
 		t.Fatal("refused for members that are gone", err)
 	}
 	if len(f.store.current.Participants) != 1 {
@@ -1023,7 +1025,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 	// full fills the places that the named participants leave free.
 	full := func(t *testing.T, f stateFixture) {
 		t.Helper()
-		for i := 0; len(f.store.current.Participants) < maxParticipants; i++ {
+		for i := 0; len(f.store.current.Participants) < document.MaxParticipants; i++ {
 			if err := admit(t, f, fmt.Sprintf("filler-%d", i)); err != nil {
 				t.Fatal(i, err)
 			}
@@ -1111,7 +1113,7 @@ func TestNativeConnectorConnectsForMoreSessionsThanTheStoreHolds(t *testing.T) {
 			f.approval.ExpiresAt = f.clock.Now().Add(1000 * 24 * time.Hour)
 			approve(t, f)
 			ctx := context.Background()
-			for day := range maxParticipants + 40 {
+			for day := range document.MaxParticipants + 40 {
 				if quits != nil {
 					reopen(t, &f)
 					f.clock.ms.Add((24 * time.Hour).Milliseconds())
@@ -1133,7 +1135,7 @@ func TestNativeConnectorConnectsForMoreSessionsThanTheStoreHolds(t *testing.T) {
 					}
 				}
 			}
-			if len(f.store.current.Participants) > maxParticipants {
+			if len(f.store.current.Participants) > document.MaxParticipants {
 				t.Fatal(len(f.store.current.Participants))
 			}
 			if err := predecessorAcceptsState(f.root, testBinding); err != nil {

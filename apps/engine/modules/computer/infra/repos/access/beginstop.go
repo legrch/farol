@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
 )
 
 // BeginStop admits only the original parent. The FIRST durable witness and
@@ -36,15 +37,15 @@ func (s *Repo) BeginStop(ctx context.Context, request journal.StopRequest) (jour
 		return journal.StopEntry{}, false, err
 	}
 	if !s.stopPresent {
-		err = s.disk.beginStopLedger(raw)
+		err = s.disk.BeginStopLedger(raw)
 	} else {
-		err = s.disk.updateStopLedger(raw, s.stopLedgerDigest)
+		err = s.disk.UpdateStopLedger(raw, s.stopLedgerDigest)
 	}
 	if err != nil {
 		s.poisoned = true
 		return journal.StopEntry{}, false, err
 	}
-	s.stops, s.stopLedgerDigest, s.stopPresent = next, digest(raw), true
+	s.stops, s.stopLedgerDigest, s.stopPresent = next, disk.Digest(raw), true
 	if ctx.Err() != nil {
 		// A late confirmed publication after cancellation is not permission
 		// to start Stop; retain the original fenced record on disk.

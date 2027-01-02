@@ -2,11 +2,17 @@ package access
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
+	"github.com/legrch/farol/tests/support/closeprobe"
 )
 
 func TestARefusedStoredJournalSynthesizesNoApproval(t *testing.T) {
@@ -22,7 +28,7 @@ func TestStoredJournalChangedUnderAStoreClosesIt(t *testing.T) {
 	ctx := context.Background()
 	for name, change := range map[string]func(string) error{
 		"replaced": func(path string) error {
-			raw, err := os.ReadFile(filepath.Join("testdata", "refused-prepared.json"))
+			raw, err := os.ReadFile(filepath.Join("internal", "document", "testdata", "refused-prepared.json"))
 			if err != nil {
 				return err
 			}
@@ -129,5 +135,48 @@ func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t 
 	}
 	if _, err := reopened.Status(ctx); err == nil {
 		t.Fatal("restart bypassed unresolved original")
+	}
+}
+
+func TestReadCloseFailureCannotReturnBytesOrDiscloseSnapshot(t *testing.T) {
+	for _, direct := range []bool{false, true} {
+		t.Run(fmt.Sprintf("direct=%t", direct), func(t *testing.T) {
+			f := fixtureState(t)
+			p := closeprobe.New(t)
+			cause := &closeprobe.Receipt{Owner: "read"}
+			p.FileFaultAt, p.FileCause = 1, cause
+			f.faults.CloseFD, f.faults.CloseFile = p.CloseFD, p.CloseFile
+			var err error
+			if direct {
+				var raw []byte
+				raw, err = f.store.disk.Read()
+				if raw != nil {
+					t.Fatal("uncertain read returned bytes")
+				}
+			} else {
+				var value Status
+				value, err = f.store.Status(context.Background())
+				if value != (Status{}) || !f.store.poisoned {
+					t.Fatal("uncertain read returned a live status")
+				}
+			}
+			if fault.OutcomeUnknown(err) || !errors.Is(err, cause) {
+				t.Fatal("lost read close receipt was hidden")
+			}
+			closeprobe.SafeStoreError(t, err)
+			visits := 0
+			if err := f.store.WithSnapshot(context.Background(), repoport.WithSnapshotParams{
+				ParticipantID: "main",
+				Inspect:       func(authority.Snapshot) error { visits++; return nil },
+			}); err == nil || visits != 0 || p.FileCalls != 1 {
+				t.Fatal("owner reused/disclosed state after uncertain read cleanup")
+			}
+			first := f.store.Close()
+			if !errors.Is(first, cause) || f.store.Close() != first {
+				t.Fatal("later Close erased read cleanup uncertainty")
+			}
+			closeprobe.SafeStoreError(t, first)
+			assertConsumed(t, f.store.disk, p, 2)
+		})
 	}
 }

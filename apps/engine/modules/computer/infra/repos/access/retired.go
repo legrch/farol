@@ -2,6 +2,9 @@ package access
 
 import (
 	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
 )
 
 // ForgetReleasedStop drops the released Stop: the owner has connected over what
@@ -17,14 +20,14 @@ func (s *Repo) ForgetReleasedStop(ctx context.Context) error {
 	if !held {
 		return nil
 	}
-	raw, err := encodeStopLedger(s.binding, next)
+	raw, err := document.EncodeStopLedger(s.binding, next)
 	if err != nil {
 		return err
 	}
-	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
+	if err = s.disk.UpdateStopLedger(raw, s.stopLedgerDigest); err != nil {
 		s.poisoned = true
 		return err
 	}
-	s.stops, s.stopLedgerDigest = next, digest(raw)
+	s.stops, s.stopLedgerDigest = next, disk.Digest(raw)
 	return nil
 }

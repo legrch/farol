@@ -587,7 +587,8 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 		SettingsRevision: "2",
 		Approval:         p.grant,
 	})
-	if out != nil || !accessrepo.OutcomeUnknown(err) {
+	var lost *accessrepo.CommitFailure
+	if out != nil || !errors.As(err, &lost) || !lost.Unknown {
 		t.Fatal("unknown commit", out, err)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != 4 || p.ingress.rootState().Active() || !reflect.DeepEqual(p.ingress.known(), retained) || p.store.updates != 2 {

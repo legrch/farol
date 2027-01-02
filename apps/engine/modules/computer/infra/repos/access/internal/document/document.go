@@ -1,10 +1,13 @@
-package access
+// Package document holds the stored forms of the access store and their limits.
+// It touches no file.
+package document
 
 import (
 	"strconv"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 type document struct {
@@ -18,14 +21,17 @@ type document struct {
 	Approval     *approvalValue              `json:"approval"`
 	Participants map[string]participantValue `json:"participants"`
 }
+
 type rootValue struct {
 	Device string `json:"device"`
 	Inode  string `json:"inode"`
 }
+
 type gitValue struct {
 	GitDirectory    string `json:"gitDirectory"`
 	CommonDirectory string `json:"commonDirectory"`
 }
+
 type workspaceValue struct {
 	WorkspaceID        string           `json:"workspaceId"`
 	Root               string           `json:"root"`
@@ -35,6 +41,7 @@ type workspaceValue struct {
 	GitHistoryApproved bool             `json:"gitHistoryApproved"`
 	ShellVerified      bool             `json:"shellVerified"`
 }
+
 type scopeValue struct {
 	WorkspaceID       string           `json:"workspaceId"`
 	Root              string           `json:"root"`
@@ -43,11 +50,13 @@ type scopeValue struct {
 	Access            authority.Access `json:"access"`
 	RestrictionSource authority.Source `json:"restrictionSource"`
 }
+
 type exclusionValue struct {
 	WorkspaceID       string           `json:"workspaceId"`
 	Path              string           `json:"path"`
 	RestrictionSource authority.Source `json:"restrictionSource"`
 }
+
 type policyValue struct {
 	FilePolicy    *authority.FilePolicy  `json:"filePolicy,omitempty"`
 	Workspaces    []scopeValue           `json:"workspaces"`
@@ -57,6 +66,7 @@ type policyValue struct {
 	Commands      authority.Commands     `json:"commands"`
 	ExpiresAt     int64                  `json:"expiresAt"`
 }
+
 type approvalValue struct {
 	FilePolicy    *authority.FilePolicy  `json:"filePolicy,omitempty"`
 	OwnerID       string                 `json:"ownerId"`
@@ -69,6 +79,7 @@ type approvalValue struct {
 	Commands      authority.Commands     `json:"commands"`
 	ExpiresAt     int64                  `json:"expiresAt"`
 }
+
 type participantValue struct {
 	ParticipantID       string              `json:"participantId"`
 	ParentParticipantID string              `json:"parentParticipantId"`
@@ -92,10 +103,11 @@ func decimal(v uint64) string {
 func counter(v string) (uint64, error) {
 	n, err := strconv.ParseUint(v, 10, 64)
 	if err != nil || decimal(n) != v {
-		return 0, refuse(err)
+		return 0, fault.Refuse(err)
 	}
 	return n, nil
 }
+
 func encodeExclusions(in []authority.Exclusion) []exclusionValue {
 	out := make([]exclusionValue, len(in))
 	for i, v := range in {
@@ -103,6 +115,7 @@ func encodeExclusions(in []authority.Exclusion) []exclusionValue {
 	}
 	return out
 }
+
 func decodeExclusions(in []exclusionValue) []authority.Exclusion {
 	out := make([]authority.Exclusion, len(in))
 	for i, v := range in {
@@ -123,12 +136,14 @@ func encodeFilePolicy(p authority.FilePolicy) *authority.FilePolicy {
 	}
 	return &p
 }
+
 func decodeFilePolicy(p *authority.FilePolicy) authority.FilePolicy {
 	if p == nil {
 		return authority.LegacyProtectedFiles
 	}
 	return *p
 }
+
 func encodePolicy(p authority.Policy) policyValue {
 	v := policyValue{
 		FilePolicy:    encodeFilePolicy(p.FilePolicy),
@@ -144,6 +159,7 @@ func encodePolicy(p authority.Policy) policyValue {
 	}
 	return v
 }
+
 func decodePolicy(v policyValue) authority.Policy {
 	p := authority.Policy{
 		FilePolicy:    decodeFilePolicy(v.FilePolicy),
@@ -166,7 +182,9 @@ func decodePolicy(v policyValue) authority.Policy {
 	}
 	return p
 }
-func encodeApproval(a authority.Approval) *approvalValue {
+
+// EncodeApproval is the stored form of an approval.
+func EncodeApproval(a authority.Approval) *approvalValue {
 	v := &approvalValue{
 		FilePolicy:    encodeFilePolicy(a.FilePolicy),
 		OwnerID:       a.OwnerID,
@@ -194,6 +212,7 @@ func encodeApproval(a authority.Approval) *approvalValue {
 	}
 	return v
 }
+
 func decodeApproval(v *approvalValue) (*authority.Approval, error) {
 	if v == nil {
 		return nil, nil
@@ -235,7 +254,9 @@ func decodeApproval(v *approvalValue) (*authority.Approval, error) {
 	}
 	return a, nil
 }
-func encodeParticipant(p authority.Participant, revoked bool) participantValue {
+
+// EncodeParticipant is the stored form of a participant.
+func EncodeParticipant(p authority.Participant, revoked bool) participantValue {
 	g := p.Grant
 	return participantValue{
 		ParticipantID:       p.ParticipantID,
@@ -254,7 +275,7 @@ func encodeParticipant(p authority.Participant, revoked bool) participantValue {
 	}
 }
 
-func stateDocument(b Binding, s state) document {
+func stateDocument(b Binding, s State) document {
 	d := document{
 		Schema:       1,
 		ProfileID:    b.ProfileID,
@@ -266,10 +287,10 @@ func stateDocument(b Binding, s state) document {
 		Participants: map[string]participantValue{},
 	}
 	if s.Approval != nil {
-		d.Approval = encodeApproval(*s.Approval)
+		d.Approval = EncodeApproval(*s.Approval)
 	}
 	for id, r := range s.Participants {
-		d.Participants[id] = encodeParticipant(r.Value, r.Revoked)
+		d.Participants[id] = EncodeParticipant(r.Value, r.Revoked)
 	}
 	return d
 }

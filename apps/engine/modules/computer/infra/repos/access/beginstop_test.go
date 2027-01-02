@@ -14,6 +14,8 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -22,12 +24,12 @@ import (
 func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 	ctx := context.Background()
 	for name, entry := range map[string]struct {
-		witnessed witnessed
+		witnessed laidJournal
 		write     func(stateFixture) error
 		stands    func(*Repo) bool
 	}{
 		"stop": {
-			stopJournal,
+			laidStop,
 			func(f stateFixture) error {
 				_, _, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1))
 				return err
@@ -46,7 +48,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 				blocked := filepath.Join(f.root, w.name)
 				// A rename that took effect and reported a failure all the same.
 				if point == "the witness's rename" {
-					f.store.disk.publishMark = func(dir int, temporary, name string) error {
+					f.faults.PublishMark = func(dir int, temporary, name string) error {
 						if err := descriptor.RenameNew(dir, temporary, name); err != nil {
 							return err
 						}
@@ -54,7 +56,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 					}
 				}
 				// The first directory sync is the witness's.
-				f.store.disk.syncDirectory = func(fd int) error {
+				f.faults.SyncDirectory = func(fd int) error {
 					if point == "the witness's durability" {
 						return unix.EIO
 					}
@@ -64,13 +66,13 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 					}
 					return unix.Fsync(fd)
 				}
-				if err := entry.write(f); !OutcomeUnknown(err) {
+				if err := entry.write(f); !fault.OutcomeUnknown(err) {
 					t.Fatal("not unknown", err)
 				}
 				if err := entry.write(f); err == nil {
 					t.Fatal("written again after an unknown outcome")
 				}
-				if _, err := os.Lstat(filepath.Join(f.root, w.first())); err != nil {
+				if _, err := os.Lstat(filepath.Join(f.root, w.first)); err != nil {
 					t.Fatal("the bytes are gone", err)
 				}
 				if point == "the journal's name" {
@@ -173,7 +175,7 @@ func TestStopLateContextCancellationAfterDurableAdmissionNeverGivesDispatch(t *t
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	syncs := 0
-	f.store.disk.syncDirectory = func(fd int) error {
+	f.faults.SyncDirectory = func(fd int) error {
 		syncs++
 		if err := unix.Fsync(fd); err != nil {
 			return err
@@ -214,12 +216,12 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := encodeStopLedger(testBinding, withAdmission)
+	raw, err := document.EncodeStopLedger(testBinding, withAdmission)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Leave 100 bytes beyond admission: Stop intent fits, its original closure does not.
-	remaining := stopLedgerMaxBytes - len(raw) - 100
+	remaining := document.StopLedgerMaxBytes - len(raw) - 100
 	for i := range history.Entries {
 		extra := remaining
 		if extra > 4094 {
@@ -249,14 +251,14 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = encodeStopLedger(testBinding, withAdmission)
-	if err != nil || len(raw) != stopLedgerMaxBytes-100 {
+	raw, err = document.EncodeStopLedger(testBinding, withAdmission)
+	if err != nil || len(raw) != document.StopLedgerMaxBytes-100 {
 		t.Fatal("admission fixture", len(raw), err)
 	}
 	withIntent := withAdmission.Clone()
 	last := &withIntent.Entries[len(withIntent.Entries)-1]
 	last.Phase = journal.StopEffectIntent
-	if _, err := encodeStopLedger(testBinding, withIntent); err != nil {
+	if _, err := document.EncodeStopLedger(testBinding, withIntent); err != nil {
 		t.Fatal("Stop intent should fit", err)
 	}
 	last.Phase = journal.StopAcknowledged
@@ -273,15 +275,15 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	if !withIntent.Valid() {
 		t.Fatal("invalid closure fixture")
 	}
-	if _, err := encodeStopLedger(testBinding, withIntent); err == nil {
+	if _, err := document.EncodeStopLedger(testBinding, withIntent); err == nil {
 		t.Fatal("fixture must exhaust capacity at original Stop ACK")
 	}
-	historyRaw, err := encodeStopLedger(testBinding, history)
+	historyRaw, err := document.EncodeStopLedger(testBinding, history)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Seed canonical retained history through the protected disk publication.
-	if err := f.store.disk.beginStopLedger(historyRaw); err != nil {
+	if err := f.store.disk.BeginStopLedger(historyRaw); err != nil {
 		t.Fatal(err)
 	}
 	// The oldest history makes room: the admitted Stop can be completed.
@@ -299,7 +301,7 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 		t.Fatal("not the oldest entries went", kept)
 	}
 	written, err := os.ReadFile(filepath.Join(f.root, stopLedgerName))
-	if err != nil || !stopCompletionCapacity(written, state.Ledger.Entries[kept-1]) {
+	if err != nil || !document.StopCompletionCapacity(written, state.Ledger.Entries[kept-1]) {
 		t.Fatal("admitted unfinishable Stop", err)
 	}
 }
@@ -350,7 +352,7 @@ func TestStopLateCancellationAfterPhasePublicationRevokesRightAndPreservesOrigin
 	r := admittedStop(t, f, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	f.store.disk.syncDirectory = func(fd int) error {
+	f.faults.SyncDirectory = func(fd int) error {
 		if err := unix.Fsync(fd); err != nil {
 			return err
 		}
@@ -388,14 +390,14 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	// The refusal names the Stop, so that who was refused need not ask again,
 	// when the Stop may be over.
 	if _, err := f.store.Status(ctx); !errors.Is(err, domain.ErrStopPending) || failure.Of(err) != failure.Refused ||
-		err.Error() != unavailable().Error() {
+		err.Error() != fault.Unavailable().Error() {
 		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
 	}
 	// A publication asked now is refused before any write, and says so.
 	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
 		Revision: f.store.current.Revision,
 		Approval: f.approval.Clone(),
-	}); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
+	}); failure.Of(err) != failure.Refused || fault.OutcomeUnknown(err) {
 		t.Fatal("a refusal under a pending Stop reads as an unknown write", err)
 	}
 	c4, err := f.store.TransitionStatus(ctx)
@@ -452,8 +454,8 @@ func TestStopFirstPresenceUnknownDoesNotPermitMissingLedgerAsFresh(t *testing.T)
 	f := fixtureState(t)
 	ctx := context.Background()
 	original := stopStoreRequest(f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if _, first, err := f.store.BeginStop(ctx, original); err == nil || first || !OutcomeUnknown(err) || f.store.activeStopID != "" {
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
+	if _, first, err := f.store.BeginStop(ctx, original); err == nil || first || !fault.OutcomeUnknown(err) || f.store.activeStopID != "" {
 		t.Fatal("lost first witness minted an original Stop right", err)
 	}
 	if _, _, err := f.store.BeginStop(ctx, original); err == nil {
@@ -483,14 +485,14 @@ func TestStopFirstLedgerUnknownRetainsOriginalAfterRestart(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	calls := 0
-	f.store.disk.syncDirectory = func(fd int) error {
+	f.faults.SyncDirectory = func(fd int) error {
 		calls++
 		if calls == 2 {
 			return unix.EIO
 		}
 		return unix.Fsync(fd)
 	}
-	if _, first, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1)); err == nil || first || !OutcomeUnknown(err) || f.store.activeStopID != "" {
+	if _, first, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1)); err == nil || first || !fault.OutcomeUnknown(err) || f.store.activeStopID != "" {
 		t.Fatal("lost first ledger confirmation minted Stop dispatch", err)
 	}
 	if calls != 2 {
@@ -624,8 +626,8 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 func TestStopUnknownRefusalPublicationCannotRegrantOriginalRight(t *testing.T) {
 	f := fixtureState(t)
 	r := admittedStop(t, f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if err := refuseStop(context.Background(), f.store, r.OperationID); !OutcomeUnknown(err) {
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
+	if err := refuseStop(context.Background(), f.store, r.OperationID); !fault.OutcomeUnknown(err) {
 		t.Fatal("unconfirmed refusal publication was not unknown", err)
 	}
 	if f.store.activeStopID != "" || !f.store.poisoned {

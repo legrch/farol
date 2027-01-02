@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 func (s *Repo) RevokeParticipant(ctx context.Context, id string) error {
@@ -27,12 +29,12 @@ func (s *Repo) RevokeParticipant(ctx context.Context, id string) error {
 		return committedUnknown(err)
 	}
 	if s.current.Revision != n.Revision || !s.current.Participants[id].Revoked && !s.removed[id] {
-		return committedUnknown(unavailable())
+		return committedUnknown(fault.Unavailable())
 	}
 	return nil
 }
 
-func revokeFamily(n state, participantID string) {
+func revokeFamily(n document.State, participantID string) {
 	revoked := map[string]bool{participantID: true}
 	for changed := true; changed; {
 		changed = false

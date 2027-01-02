@@ -5,6 +5,8 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 func (s *Repo) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
@@ -17,14 +19,14 @@ func (s *Repo) WithSnapshot(ctx context.Context, params repoport.WithSnapshotPar
 		return err
 	}
 	if inspect == nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	snapshot := authority.Snapshot{}
 	if current, ok := s.current.Participants[id]; ok && !current.Revoked {
-		p := participant(current.Value)
+		p := document.CopyParticipant(current.Value)
 		snapshot.Participant = &p
 		if s.current.Approval != nil {
-			a := approval(*s.current.Approval)
+			a := document.CopyApproval(*s.current.Approval)
 			snapshot.Approval = &a
 		}
 	}

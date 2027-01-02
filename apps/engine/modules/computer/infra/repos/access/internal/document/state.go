@@ -1,11 +1,11 @@
-package access
+package document
 
 import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // The private snapshot is not a wire protocol or a replacement journal. It
@@ -24,30 +24,39 @@ import (
 // the guard holds over 20,000 of them; every Store call rereads and hashes the
 // whole snapshot, which bounds that cost too.
 const maxStateBytes = 1024 * 1024
-const maxParticipants = 256
-const maxReadStateBytes = 16 * 1024 * 1024
 
+// MaxParticipants is the most participants that a write adds up to.
+const MaxParticipants = 256
+
+// MaxReadStateBytes guards a read of the snapshot against corruption.
+const MaxReadStateBytes = 16 * 1024 * 1024
+
+// Binding names the profile, owner and Computer whose store this is.
 type Binding struct {
 	ProfileID  string
 	OwnerID    string
 	ComputerID string
 }
-type state struct {
+
+// State is the current view that a snapshot holds.
+type State struct {
 	Revision     uint64
 	Generation   uint64
 	SeenApproval bool
 	Approval     *authority.Approval
-	Participants map[string]retainedParticipant
+	Participants map[string]RetainedParticipant
 }
-type retainedParticipant struct {
+
+// RetainedParticipant is a participant and whether it is revoked.
+type RetainedParticipant struct {
 	Value   authority.Participant
 	Revoked bool
 }
 
 func marshalDocument(d document) ([]byte, error) {
 	raw, err := json.Marshal(d)
-	if err != nil || len(raw)+1 > maxReadStateBytes {
-		return nil, refuse(err)
+	if err != nil || len(raw)+1 > MaxReadStateBytes {
+		return nil, fault.Refuse(err)
 	}
 	return append(raw, '\n'), nil
 }
@@ -55,30 +64,32 @@ func marshalDocument(d document) ([]byte, error) {
 // encodeDocument is the only writer encoding; it never exceeds the 0.5.24
 // bounds, even when the current state came from a later release's snapshot.
 func encodeDocument(d document) ([]byte, error) {
-	if len(d.Participants) > maxParticipants {
-		return nil, refuse()
+	if len(d.Participants) > MaxParticipants {
+		return nil, fault.Refuse()
 	}
 	raw, err := marshalDocument(d)
 	if err != nil || len(raw) > maxStateBytes {
-		return nil, refuse(err)
+		return nil, fault.Refuse(err)
 	}
 	return raw, nil
 }
-func encodeState(b Binding, s state) ([]byte, error) {
+
+// EncodeState is the bytes of a snapshot within the write bounds.
+func EncodeState(b Binding, s State) ([]byte, error) {
 	return encodeDocument(stateDocument(b, s))
 }
 
-// encodeNextState encodes a write of next over previous. Only a write that
+// EncodeNextState encodes a write of next over previous. Only a write that
 // adds nothing to a snapshot already above a 0.5.24 bound skips the write
 // bounds, so that a revocation or a renewal is never refused there: it keeps a
 // count above the bound, or adds neither a participant nor a byte beside its
 // revision number. It stays within the read guard and canonical.
-func encodeNextState(b Binding, previous, next state) ([]byte, error) {
+func EncodeNextState(b Binding, previous, next State) ([]byte, error) {
 	kept := len(next.Participants) <= len(previous.Participants)
-	if kept && len(next.Participants) > maxParticipants {
+	if kept && len(next.Participants) > MaxParticipants {
 		return marshalDocument(stateDocument(b, next))
 	}
-	raw, err := encodeState(b, next)
+	raw, err := EncodeState(b, next)
 	if err == nil || !kept {
 		return raw, err
 	}
@@ -91,19 +102,21 @@ func encodeNextState(b Binding, previous, next state) ([]byte, error) {
 	}
 	return marshalDocument(stateDocument(b, next))
 }
-func decodeState(b Binding, raw []byte) (state, error) {
-	s := state{Participants: map[string]retainedParticipant{}}
+
+// DecodeState reads a snapshot and refuses all that is not canonical and valid.
+func DecodeState(b Binding, raw []byte) (State, error) {
+	s := State{Participants: map[string]RetainedParticipant{}}
 	var d document
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if len(raw) > maxReadStateBytes {
-		return s, unavailable()
+	if len(raw) > MaxReadStateBytes {
+		return s, fault.Unavailable()
 	}
 	if err := dec.Decode(&d); err != nil {
-		return s, refuse(err)
+		return s, fault.Refuse(err)
 	}
 	if d.Schema != 1 || d.ProfileID != b.ProfileID || d.OwnerID != b.OwnerID || d.ComputerID != b.ComputerID || d.Participants == nil {
-		return s, unavailable()
+		return s, fault.Unavailable()
 	}
 	var err error
 	if s.Revision, err = counter(d.Revision); err != nil {
@@ -117,10 +130,10 @@ func decodeState(b Binding, raw []byte) (state, error) {
 		return s, err
 	}
 	if !s.SeenApproval && (s.Generation != 0 || s.Approval != nil || len(d.Participants) != 0) {
-		return s, unavailable()
+		return s, fault.Unavailable()
 	}
-	if s.Approval != nil && (!validApproval(*s.Approval, b) || s.Approval.Generation != s.Generation) {
-		return s, unavailable()
+	if s.Approval != nil && (!ValidApproval(*s.Approval, b) || s.Approval.Generation != s.Generation) {
+		return s, fault.Unavailable()
 	}
 	for id, v := range d.Participants {
 		epoch, err := counter(v.TaskEpoch)
@@ -150,9 +163,9 @@ func decodeState(b Binding, raw []byte) (state, error) {
 			},
 		}
 		if id != p.ParticipantID || !validParticipant(p, b) || gen > s.Generation {
-			return s, unavailable()
+			return s, fault.Unavailable()
 		}
-		s.Participants[id] = retainedParticipant{p, v.Revoked}
+		s.Participants[id] = RetainedParticipant{p, v.Revoked}
 	}
 	// Preserve only the optional legacy field presence from the input. Every
 	// other field must still match the canonical, validated state encoding;
@@ -168,7 +181,7 @@ func decodeState(b Binding, raw []byte) (state, error) {
 	}
 	canonical, err := marshalDocument(current)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return s, refuse(err)
+		return s, fault.Refuse(err)
 	}
 	for id, r := range s.Participants {
 		seen := map[string]bool{id: true}
@@ -176,12 +189,12 @@ func decodeState(b Binding, raw []byte) (state, error) {
 		for p.ParentParticipantID != "" {
 			parent, ok := s.Participants[p.ParentParticipantID]
 			if !ok || seen[p.ParentParticipantID] || (!r.Revoked && parent.Revoked) || parent.Value.Grant.Identity != r.Value.Grant.Identity || parent.Value.Grant.AuthorityID != r.Value.Grant.AuthorityID {
-				return s, unavailable()
+				return s, fault.Unavailable()
 			}
 			child := p
 			ceiling := parent.Value
 			if child.Grant.FilePolicy != ceiling.Grant.FilePolicy || child.Grant.ComputerGeneration != ceiling.Grant.ComputerGeneration || child.Grant.ComputerID != ceiling.Grant.ComputerID || child.Grant.ExpiresAt.After(ceiling.Grant.ExpiresAt) {
-				return s, unavailable()
+				return s, fault.Unavailable()
 			}
 			narrowed, err := authority.Delegate(ceiling, authority.Delegation{
 				ParticipantAdmission: authority.ParticipantAdmission{
@@ -198,7 +211,7 @@ func decodeState(b Binding, raw []byte) (state, error) {
 				},
 			})
 			if err != nil {
-				return s, refuse(err)
+				return s, fault.Refuse(err)
 			}
 			for _, required := range narrowed.Grant.ExcludedPaths {
 				found := false
@@ -209,7 +222,7 @@ func decodeState(b Binding, raw []byte) (state, error) {
 					}
 				}
 				if !found {
-					return s, unavailable()
+					return s, fault.Unavailable()
 				}
 			}
 			seen[p.ParentParticipantID] = true
@@ -219,22 +232,15 @@ func decodeState(b Binding, raw []byte) (state, error) {
 	return s, nil
 }
 
-func unavailable() *domain.AuthorityFailure {
-	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-}
-func invalid() *domain.AuthorityFailure {
-	return authority.Fail("AUTHORITY_INFLATION_DENIED", "task-admission")
-}
-
-// participant is a copy that shares nothing with value.
-func participant(value authority.Participant) authority.Participant {
+// CopyParticipant is a copy that shares nothing with value.
+func CopyParticipant(value authority.Participant) authority.Participant {
 	value.Grant = value.Grant.Clone()
 	return value
 }
 
-// approval is a copy that shares nothing with value. An empty list becomes an
+// CopyApproval is a copy that shares nothing with value. An empty list becomes an
 // absent one, as the stored form has it.
-func approval(value authority.Approval) authority.Approval {
+func CopyApproval(value authority.Approval) authority.Approval {
 	value.Workspaces = append([]authority.ApprovedWorkspace(nil), value.Workspaces...)
 	for i, workspace := range value.Workspaces {
 		if workspace.GitMetadata != nil {

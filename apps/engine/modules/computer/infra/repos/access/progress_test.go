@@ -5,9 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"golang.org/x/sys/unix"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 func TestStopUpdateUnknownAfterRenameRemainsPendingThroughReopen(t *testing.T) {
@@ -16,8 +18,8 @@ func TestStopUpdateUnknownAfterRenameRemainsPendingThroughReopen(t *testing.T) {
 	r := admittedStop(t, f, 1)
 	e, _ := f.store.stops.Find(r.OperationID)
 	e.Phase = journal.StopEffectIntent
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if err := f.store.AdvanceStop(ctx, r.OperationID, e); !OutcomeUnknown(err) {
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
+	if err := f.store.AdvanceStop(ctx, r.OperationID, e); !fault.OutcomeUnknown(err) {
 		t.Fatal("possible Stop intent rename was reclassified as safe", err)
 	}
 	if err := f.store.AdvanceStop(ctx, r.OperationID, e); err == nil {
@@ -75,10 +77,10 @@ func TestStopCancelledAdvanceBeforePublicationRevokesOriginalRuntimeRight(t *tes
 func TestStopUnknownPublicationRevokesRightWithoutReplayingAfterReopen(t *testing.T) {
 	f := fixtureState(t)
 	r := admittedStop(t, f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
 	entry, _ := f.store.stops.Find(r.OperationID)
 	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); !OutcomeUnknown(err) {
+	if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); !fault.OutcomeUnknown(err) {
 		t.Fatal("possibly published original intent was not outcome-unknown", err)
 	}
 	if f.store.activeStopID != "" || !f.store.poisoned {

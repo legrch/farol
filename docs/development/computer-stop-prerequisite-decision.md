@@ -59,7 +59,7 @@ Relevant existing owners:
   a historical cross-process ACK.
 - Existing `ProductConfigurationService` and `ProductSettingsStore`: sole Settings
   writer and conditional publication. Generic commit/read fallback is insufficient.
-- `apps/engine/modules/computer/infra/repos/access/{store,journal,transition}.go`: protected
+- `apps/engine/modules/computer/infra/repos/access/{repo,transition}.go` and `internal/disk`: protected
   Computer owner, lifetime lock, bounded canonical WAL and classified publication.
 - The unwired migration coordinator of that time (`app/services/migration`,
   since removed) took a boolean prerequisite, which does not bind an original
