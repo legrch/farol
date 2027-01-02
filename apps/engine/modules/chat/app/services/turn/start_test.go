@@ -41,10 +41,7 @@ func TestAStartReachesTheOwnerWhole(t *testing.T) {
 // An account that is not the confirmed one is refused before the owner is asked.
 func TestAStartOfAnotherAccountReachesNoOwner(t *testing.T) {
 	o := &owner{}
-	s, err := New(Deps{Turns: o})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New(Deps{Turns: o})
 	out, err := s.StartTurn(context.Background(), StartTurnCommand{
 		ConfirmedPrincipalKey: "other",
 		Observation:           approval.AccountObservation{PrincipalKey: "principal"},

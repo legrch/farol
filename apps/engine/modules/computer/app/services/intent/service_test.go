@@ -470,14 +470,11 @@ func newWorld(t *testing.T) *world {
 		revision: 4,
 		now:      time.UnixMilli(1900000000000),
 	}
-	service, err := New(w.dependencies())
-	if err != nil {
+	service := New(w.dependencies())
+	if err := Attach(service, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = Attach(service, chatFake{w, "attached"}); err != nil {
-		t.Fatal(err)
-	}
-	if err = Share(service, chatFake{w, "shared"}, chatHost, rootIdentity); err != nil {
+	if err := Share(service, chatFake{w, "shared"}, chatHost, rootIdentity); err != nil {
 		t.Fatal(err)
 	}
 	w.service = service
@@ -556,32 +553,9 @@ func outcome(err error) string {
 // A new owner holds no Chat and no consumed ID, and only Attach and Share give
 // it one: nothing else of a root composition can.
 func TestNewOwnerHoldsNoChatAndNoConsumedID(t *testing.T) {
-	s, err := New((&world{}).dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New((&world{}).dependencies())
 	if s.chat != nil || s.shared != nil || len(s.captured) != 0 || len(s.tasks)+len(s.turns) != 0 {
 		t.Fatal("a new owner holds Chat or Task membership")
-	}
-}
-
-func TestNewRefusesAMissingDependency(t *testing.T) {
-	w := &world{}
-	strip := []func(*Deps){
-		func(d *Deps) { d.Effects = nil }, func(d *Deps) { d.State = nil },
-		func(d *Deps) { d.Root = nil }, func(d *Deps) { d.Claim = nil },
-		func(d *Deps) { d.ClaimAdmission = nil },
-		func(d *Deps) { d.Store = nil }, func(d *Deps) { d.Identity = nil },
-		func(d *Deps) { d.Clock = nil }, func(d *Deps) { d.Approvals = nil },
-		func(d *Deps) { d.IDs = nil },
-		func(d *Deps) { d.Execution = nil },
-	}
-	for i, drop := range strip {
-		d := w.dependencies()
-		drop(&d)
-		if s, err := New(d); s != nil || !errors.Is(err, errDependencies) {
-			t.Fatal(i, s, err)
-		}
 	}
 }
 
@@ -600,18 +574,15 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if _, err := w.service.AdmitIntent(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
 		t.Fatal("preview admitted outside the shared Chat", err, w.log)
 	}
-	late, err := New(w.dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = late.AdmitIntent(ctx, admitCommand("admit")); !refusal.Is(err, workspace.Unavailable()) {
+	late := New(w.dependencies())
+	if _, err := late.AdmitIntent(ctx, admitCommand("admit")); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("admitted without Chat", err)
 	}
 	// An unshared Chat admits, but nothing can look its preview up, and it can
 	// no longer be shared.
 	w.unknown, w.active = false, false
 	w.revision = 4
-	if err = Attach(late, chatFake{w, "attached"}); err != nil {
+	if err := Attach(late, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
 	out, err := late.AdmitIntent(ctx, admitCommand("late"))
@@ -631,10 +602,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 
 func TestSharedChatIsOnlyThatOfItsOwnRoot(t *testing.T) {
 	w := newWorld(t)
-	service, err := New(w.dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := New(w.dependencies())
 	foreign, stranger := chatHost, chatHost
 	foreign.BackendGeneration, stranger.Owner = "other", "other"
 	for name, host := range map[string]ChatHost{

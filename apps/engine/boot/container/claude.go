@@ -29,15 +29,12 @@ func (r *container) startLocal(directory string) error {
 	if err != nil {
 		return err
 	}
-	view, err := grantcap.NewView(grantcap.ViewDeps{
+	view := grantcap.NewView(complete(grantcap.ViewDeps{
 		Store:      accessrepo.NewPublication(func() accessrepo.Held { return owners.store }),
 		Projection: owners.settings,
-	})
-	if err != nil {
-		return err
-	}
+	}))
 	root := lifecyclerepo.LocalRoot(directory)
-	session := bridgecap.New(bridgecap.Deps{
+	session := bridgecap.New(complete(bridgecap.Deps{
 		Sessions:      local.Service,
 		Home:          local.Edits(),
 		Publication:   owners.ingress.root,
@@ -47,8 +44,8 @@ func (r *container) startLocal(directory string) error {
 		Deadlines:     systemclock.System{},
 		Closes:        new(sync.Mutex),
 		State:         new(sync.Mutex),
-	})
-	owners.claude = claudesvc.New(claudesvc.Deps{
+	}))
+	owners.claude = claudesvc.New(complete(claudesvc.Deps{
 		Settings:    owners.settings,
 		Publication: owners.ingress.root,
 		View:        view,
@@ -61,7 +58,7 @@ func (r *container) startLocal(directory string) error {
 		Root:        root,
 		BuildID:     r.buildID,
 		IDs:         profilerepo.Repo{},
-	})
+	}))
 	return owners.claude.FollowClaude(r.lifetime.Context(), claudesvc.FollowClaudeCommand{Background: true})
 }
 

@@ -91,10 +91,7 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 		cause  error
 	}{
 		"no chat": {root(func(w *world) {
-			service, err := New(w.dependencies())
-			if err != nil {
-				t.Fatal(err)
-			}
+			service := New(w.dependencies())
 			w.service = service
 		}), workspace.Unavailable()},
 		"retiring":          {root(func(w *world) { w.retiring = true }), workspace.Unavailable()},

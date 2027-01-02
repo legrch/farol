@@ -22,14 +22,11 @@ type ViewDeps struct {
 	Projection capabilityport.ApprovalProjection
 }
 
-func NewView(d ViewDeps) (*View, error) {
-	if d.Store == nil || d.Projection == nil {
-		return nil, unavailable()
-	}
+func NewView(d ViewDeps) *View {
 	return &View{
 		store:      d.Store,
 		projection: d.Projection,
-	}, nil
+	}
 }
 
 func (v *View) project(a *authority.Approval) *authority.Approval {

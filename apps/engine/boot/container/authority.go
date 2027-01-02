@@ -99,7 +99,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	stage := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := bridgecap.New(bridgecap.Deps{
+	session := bridgecap.New(complete(bridgecap.Deps{
 		Sessions:      r.computer().chatGPT.Service,
 		Home:          r.computer().chatGPT.Edits(),
 		Publication:   r.computer().ingress.root,
@@ -109,19 +109,19 @@ func (a *authorityArea) compose() {
 		Deadlines:     systemclock.System{},
 		Closes:        new(sync.Mutex),
 		State:         new(sync.Mutex),
-	})
+	}))
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
 	a.tunnel = r.computer().tunnel
 	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
-	a.reservation = reservationcap.New(reservationcap.Deps{
+	a.reservation = reservationcap.New(complete(reservationcap.Deps{
 		Desktop: a.facts,
 		Slot:    a.slot,
 		Stops:   r.computer().ingress.stopOwner,
 		Starts:  a.starts,
 		Records: a.settings,
-	})
-	a.authority = authoritycap.New(authoritycap.Deps{
+	}))
+	a.authority = authoritycap.New(complete(authoritycap.Deps{
 		Observer:    a,
 		Runtime:     a.facts,
 		Records:     a.settings,
@@ -140,14 +140,14 @@ func (a *authorityArea) compose() {
 		Connection:  r,
 		Now:         time.Now,
 		IDs:         profilerepo.Repo{},
-	})
-	a.holds = authoritysvc.New(authoritysvc.Deps{
+	}))
+	a.holds = authoritysvc.New(complete(authoritysvc.Deps{
 		Timers:  connectorclient.Holds{},
 		Desktop: a.facts,
 		Slot:    a.slot,
 		IDs:     profilerepo.Repo{},
-	})
-	a.starts.Capability = startcap.New(startcap.Deps{
+	}))
+	a.starts.Capability = startcap.New(complete(startcap.Deps{
 		Records:     a.settings,
 		Reservation: a.reservation,
 		Slot:        a.slot,
@@ -169,7 +169,7 @@ func (a *authorityArea) compose() {
 		Now:         time.Now,
 		IDs:         profilerepo.Repo{},
 		Waits:       systemclock.System{},
-	})
+	}))
 }
 
 // connectorMCP wires the local server command into the tunnel client.
@@ -183,13 +183,13 @@ func connectorMCP() clientport.TunnelMCP {
 // Tunnel is the connector's tunnel client of one backend with the desktop's use
 // cases over it. Its owner is built for the host the desktop names.
 func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
-	caller := tunnelcap.New(tunnelcap.Deps{
+	caller := tunnelcap.New(complete(tunnelcap.Deps{
 		Factory: tunnelclient.Factory{},
-	})
-	return caller, tunnelsvc.New(tunnelsvc.Deps{
+	}))
+	return caller, tunnelsvc.New(complete(tunnelsvc.Deps{
 		Tunnel: caller,
 		Timers: systemclock.System{},
-	})
+	}))
 }
 
 // LaunchFacts is what this process knows of the desktop as a launch asks it.
@@ -199,7 +199,7 @@ func (a *authorityArea) LaunchFacts() folder.Facts {
 
 // codexCheck checks a Codex, one that the owner picked or the chosen one.
 func codexCheck(directory string) *probesvc.Service {
-	return probesvc.New(probesvc.Deps{Probe: probeclient.NewCheck(directory)})
+	return probesvc.New(complete(probesvc.Deps{Probe: probeclient.NewCheck(directory)}))
 }
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.
@@ -218,7 +218,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().approved, r.computer().folders = area.folders, area.commands
 	booking := area.reservation
 	owner := area.starts.Capability
-	reopen := resumecap.New(resumecap.Deps{
+	reopen := resumecap.New(complete(resumecap.Deps{
 		Records:    area.settings,
 		Checks:     area.settings,
 		Connector:  owner,
@@ -230,9 +230,9 @@ func (r *container) startConnection(area *authorityArea) error {
 		Timers:     systemclock.System{},
 		BuildID:    r.buildID,
 		Now:        time.Now,
-	})
+	}))
 	area.resume = reopen
-	r.computer().connection = connectioncap.New(connectioncap.Deps{
+	r.computer().connection = connectioncap.New(complete(connectioncap.Deps{
 		Discovery:   area.tunnel,
 		Build:       area.facts,
 		Clients:     area.settings,
@@ -250,8 +250,8 @@ func (r *container) startConnection(area *authorityArea) error {
 		Timers:      systemclock.System{},
 		BuildID:     r.buildID,
 		Now:         time.Now,
-	})
-	r.computer().folderGuide = guidesvc.New(guidesvc.Deps{
+	}))
+	r.computer().folderGuide = guidesvc.New(complete(guidesvc.Deps{
 		Settings:   area.settings,
 		Authority:  area.authority,
 		Folder:     area.folders,
@@ -259,7 +259,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Resume:     reopen,
 		BuildID:    r.buildID,
 		IDs:        profilerepo.Repo{},
-	})
+	}))
 	// connect: the tunnel's owner asks the connection's.
 	r.computer().tunnel.Judge(r.computer().connection)
 	return nil

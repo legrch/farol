@@ -46,8 +46,7 @@ type Capability struct {
 // New is inert. A launch without an agent profile or host refuses each request.
 // lifetime is the engine's: a preparation ends with it.
 func New(lifetime context.Context, d Deps) *Capability {
-	if lifetime == nil || d.Publication == nil || d.Hosts == nil || d.Daemon == nil || d.Connections == nil || d.Folders == nil ||
-		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.Deadlines == nil {
+	if lifetime == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" {
 		return &Capability{}
 	}
 	life, end := context.WithCancel(lifetime)

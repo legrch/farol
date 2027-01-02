@@ -72,7 +72,7 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledgercap.New(ledgercap.Deps{
+	journal := ledgercap.New(ledgercap.Deps{
 		Observations: observations(savedObservation),
 		Gate:         &sync.Mutex{},
 		Records:      repository,
@@ -80,13 +80,7 @@ func serve(t *testing.T, directory string) host {
 		Clock:        clockclient.Client{},
 		Log:          silent{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	service, err := operationsvc.New(operationsvc.Deps{Ledger: journal})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := operationsvc.New(operationsvc.Deps{Ledger: journal})
 	return host{t, journal, served(t, service)}
 }
 
@@ -568,11 +562,7 @@ func savedObservation(context.Context, peerport.Observation) error { return nil 
 
 // over is the service as boot builds it, over the ledger of these ports.
 func over(parts ledgercap.Deps) (operations, error) {
-	journal, err := ledgercap.New(parts)
-	if err != nil {
-		return nil, err
-	}
-	return operationsvc.New(operationsvc.Deps{Ledger: journal})
+	return operationsvc.New(operationsvc.Deps{Ledger: ledgercap.New(parts)}), nil
 }
 
 // observations is Computer's writer of page evidence, which answers as a test

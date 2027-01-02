@@ -51,8 +51,8 @@ func readOnlyTask(state func(func(string) error) error, previews *previewcap.Cap
 			Clock:    systemclock.System{},
 			IDs:      identityclient.New(envelope.NewID),
 		}
-		owned, err = readsvc.New(deps)
-		return err
+		owned = readsvc.New(complete(deps))
+		return nil
 	})
 	return owned, err
 }
@@ -67,7 +67,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		if err != nil {
 			return err
 		}
-		saved, err = retainedcap.New(retainedcap.Deps{
+		saved = retainedcap.New(complete(retainedcap.Deps{
 			Gate:     &sync.Mutex{},
 			Records:  records,
 			Clock:    clockclient.Client{},
@@ -75,12 +75,9 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 			Previews: previews,
 			Shared:   book,
 			Settings: chatconversationpeer.New(computerconversationpeer.New(r.computer().settings)),
-		})
-		if err != nil {
-			return err
-		}
-		owned, err = conversationsvc.New(conversationsvc.Deps{Saved: saved})
-		return err
+		}))
+		owned = conversationsvc.New(complete(conversationsvc.Deps{Saved: saved}))
+		return nil
 	})
 	return owned, saved, err
 }
@@ -95,19 +92,16 @@ func preparedTask(state func(func(string) error) error, book *ledgercap.Capabili
 		if err != nil {
 			return err
 		}
-		ready, err = preparedcap.New(preparedcap.Deps{
+		ready = preparedcap.New(complete(preparedcap.Deps{
 			Gate:   &sync.Mutex{},
 			Ledger: book,
 			Saved:  saved,
 			Files:  copies,
 			Clock:  clockclient.Client{},
 			Log:    log.Default(),
-		})
-		if err != nil {
-			return err
-		}
-		owned, err = tasksvc.New(tasksvc.Deps{Prepared: ready})
-		return err
+		}))
+		owned = tasksvc.New(complete(tasksvc.Deps{Prepared: ready}))
+		return nil
 	})
 	return owned, ready, err
 }
@@ -126,19 +120,16 @@ func chatOperations(state func(func(string) error) error, buildID string, area *
 		if err != nil {
 			return err
 		}
-		book, err = ledgercap.New(ledgercap.Deps{
+		book = ledgercap.New(complete(ledgercap.Deps{
 			Observations: chatobservationpeer.New(computerobservationpeer.New(area)),
 			Gate:         &sync.Mutex{},
 			Records:      records,
 			Lease:        held,
 			Clock:        clockclient.Client{},
 			Log:          log.Default(),
-		})
-		if err != nil {
-			return err
-		}
-		owned, err = operationsvc.New(operationsvc.Deps{Ledger: book})
-		return err
+		}))
+		owned = operationsvc.New(complete(operationsvc.Deps{Ledger: book}))
+		return nil
 	})
 	return owned, book, err
 }

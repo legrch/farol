@@ -42,7 +42,7 @@ func (c *ChatIngress) Owner() string { return c.owner }
 // the same lifecycle, so that the handles of one belong to the other, and the
 // service over that owner.
 func NewChatIngress(chat *lifecyclecap.Capability, peer wire.Context, holder string) (*ChatIngress, error) {
-	live, err := turncap.New(turncap.Deps{
+	live, err := turncap.New(complete(turncap.Deps{
 		Conversations:     chat,
 		ProfileID:         peer.ProfileId,
 		BackendGeneration: peer.BackendGeneration,
@@ -54,14 +54,11 @@ func NewChatIngress(chat *lifecyclecap.Capability, peer wire.Context, holder str
 		IDs:               identityclient.New(envelope.NewID),
 		Gate:              &sync.Mutex{},
 		Pages:             &sync.Mutex{},
-	})
+	}))
 	if err != nil {
 		return nil, err
 	}
-	turns, err := turnsvc.New(turnsvc.Deps{Turns: live})
-	if err != nil {
-		return nil, err
-	}
+	turns := turnsvc.New(complete(turnsvc.Deps{Turns: live}))
 	facade := conversationpeer.New(chat)
 	return &ChatIngress{
 		Turns:   conversationpeer.NewTurns(live),

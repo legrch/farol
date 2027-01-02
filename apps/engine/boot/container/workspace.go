@@ -113,12 +113,12 @@ func (slotAccess) Stopped(call context.Context) func(context.Context) bool {
 // after the connector.
 func (o *computerOwners) supportOver(log computercapabilityport.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
-		return evidencerpc.New(evidencesvc.New(evidencesvc.Deps{
+		return evidencerpc.New(evidencesvc.New(complete(evidencesvc.Deps{
 			Log:      log,
 			Settings: o.settings,
 			Files:    evidencerepo.Repo{},
 			Timers:   systemclock.System{},
-		}))
+		})))
 	}
 }
 

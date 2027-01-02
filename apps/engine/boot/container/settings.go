@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -54,7 +56,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/progress"
-	"github.com/legrch/netgex/rpc"
 )
 
 // operationsLog is the log of this launch's state directory, with the reading
@@ -73,13 +74,13 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
 		return nil
 	})
-	return operationscap.New(lifetime, operationscap.Deps{
+	return operationscap.New(lifetime, complete(operationscap.Deps{
 		Log:    auditcap.New(parts),
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
 		Stored: parts.Repository != nil,
-	})
+	}))
 }
 
 // settingsArea wires the Settings mutation route of a profile qualified for
@@ -139,7 +140,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks := taskReaders()
-	area.writer = settingscap.New(settingscap.Deps{
+	area.writer = settingscap.New(complete(settingscap.Deps{
 		Claude:    settingscap.NewClaude(area.launch.OwnerID, heldStore(r.computer().ingress.held), &atomic.Pointer[settingscap.Choices]{}),
 		Documents: files,
 		Held:      files.Held(),
@@ -159,7 +160,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		CodexFiles:  filesystemclient.Codex{},
 		Refusals:    r.computer().log,
 		BuildID:     r.buildID,
-	})
+	}))
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
 	area.writer.Initialize(ctx, fresh)
@@ -183,14 +184,14 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 	if err != nil {
 		return err
 	}
-	r.computer().custody = custodycap.New(custodycap.Deps{
+	r.computer().custody = custodycap.New(complete(custodycap.Deps{
 		Authority: &r.computer().reserving,
 		Records:   area.writer,
 		Display:   area.writer,
 		Keys:      keys,
 		Process:   &r.computer().starting,
 		Tunnel:    r.computer().tunnel,
-	})
+	}))
 	return nil
 }
 
@@ -209,21 +210,21 @@ func (a *settingsArea) readShell() (capabilityport.ShellSelector, domain.NativeR
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
 func SettingsReads(root *publicationcap.Capability, browsing *browsecap.Capability) *browsesvc.Service {
-	return browsesvc.New(browsesvc.Deps{
+	return browsesvc.New(complete(browsesvc.Deps{
 		Folders: browsing,
 		Renew:   root,
 		Lease:   root,
-	})
+	}))
 }
 
 // Browsing is the reading of approved folders over the parts a root holds when a
 // call reads them.
 func Browsing(held accessrepo.Root, root *publicationcap.Capability) *browsecap.Capability {
-	return browsecap.New(browsecap.Deps{
+	return browsecap.New(complete(browsecap.Deps{
 		Publication: root,
 		Native:      held,
 		Clock:       held,
-	})
+	}))
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
@@ -301,7 +302,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	area.writer.BindShell(r.computer().shared.shellRefusal)
 	owners := newAuthority(r, directory, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
-	owners.folders = foldercap.New(foldercap.Deps{
+	owners.folders = foldercap.New(complete(foldercap.Deps{
 		Records:   records,
 		Roots:     folderrepo.Roots{},
 		Browser:   browser,
@@ -314,7 +315,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Deadlines: systemclock.System{},
 		Slot:      r.computer().slot,
 		Authority: &r.computer().reserving,
-	})
+	}))
 	owners.commands = foldersvc.New(foldersvc.Deps{
 		Records: records,
 		Edits:   r.computer().settingsDelivery,

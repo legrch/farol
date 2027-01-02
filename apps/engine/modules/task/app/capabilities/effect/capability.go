@@ -38,7 +38,7 @@ type Capability struct {
 }
 
 func New(d Deps) (*Capability, error) {
-	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launches == nil {
+	if d.Origin == (codex.ProfileOrigin{}) {
 		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

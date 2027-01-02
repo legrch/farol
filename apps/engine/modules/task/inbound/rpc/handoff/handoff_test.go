@@ -389,7 +389,7 @@ func running(t *testing.T) *engine {
 	e.shared = lifetimecap.New(nil, profileOpens(func() (capabilityport.Profile, error) {
 		e.opens++
 		kept = journal(t)
-		made, err := profilecap.New(profilecap.Deps{
+		return profilecap.New(profilecap.Deps{
 			OwnerID:           "owner",
 			ProfileID:         "profile",
 			BackendGeneration: "generation",
@@ -400,11 +400,7 @@ func running(t *testing.T) *engine {
 			Closed:            &atomic.Bool{},
 			Turns:             turns(t),
 			Flags:             profileclient.New(),
-		})
-		if err != nil {
-			return nil, err
-		}
-		return made, nil
+		}), nil
 	}), systemclock.System{}, time.Now)
 	leased := func(write bool) func(context.Context) (*capabilityport.HandoffLease, error) {
 		return func(context.Context) (*capabilityport.HandoffLease, error) {

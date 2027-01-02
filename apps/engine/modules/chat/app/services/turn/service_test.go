@@ -90,10 +90,7 @@ func (o *owner) AcknowledgeFrame(_ context.Context, params capabilityport.Acknow
 func passes[R any](t *testing.T, use func(*Service, context.Context) (*R, error), asked []any, want *R) {
 	t.Helper()
 	o := &owner{}
-	s, err := New(Deps{Turns: o})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New(Deps{Turns: o})
 	if out, err := use(s, context.Background()); err != nil || !reflect.DeepEqual(out, want) || !reflect.DeepEqual(o.asked, asked) {
 		t.Fatal(out, err, o.asked)
 	}
@@ -106,10 +103,7 @@ func passes[R any](t *testing.T, use func(*Service, context.Context) (*R, error)
 func passesError(t *testing.T, use func(*Service, context.Context) error, asked []any) {
 	t.Helper()
 	o := &owner{}
-	s, err := New(Deps{Turns: o})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := New(Deps{Turns: o})
 	if err := use(s, context.Background()); err != nil || !reflect.DeepEqual(o.asked, asked) {
 		t.Fatal(err, o.asked)
 	}
@@ -119,8 +113,10 @@ func passesError(t *testing.T, use func(*Service, context.Context) error, asked 
 	}
 }
 
-func TestAServiceNeedsTheTurns(t *testing.T) {
-	if s, err := New(Deps{}); s != nil || err != errDependencies {
-		t.Fatal(s, err)
+func TestNewCallsNoPort(t *testing.T) {
+	o := &owner{}
+	New(Deps{Turns: o})
+	if o.asked != nil {
+		t.Fatal(o.asked)
 	}
 }

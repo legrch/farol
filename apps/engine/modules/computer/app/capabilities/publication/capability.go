@@ -132,11 +132,6 @@ var errDependencies = errors.New("publication: missing dependency")
 // New returns the Capability over its ports, with a fresh fence at revision
 // zero and no publication, and builds its claim set.
 func New(d Deps) (*Capability, error) {
-	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Store == nil ||
-		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.IDs == nil ||
-		d.Native == nil {
-		return nil, errDependencies
-	}
 	s := &Capability{
 		effects:    d.Effects,
 		projection: d.Projection,

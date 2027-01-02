@@ -130,12 +130,12 @@ func (a *chatArea) session() *sessionsvc.Service {
 // delivery ACK, and independently confirmed browser settlement.
 func (a *chatArea) retirement() *retirementsvc.Service {
 	return a.retirements.Get(func() *retirementsvc.Service {
-		return retirementsvc.New(retirementsvc.Deps{
+		return retirementsvc.New(complete(retirementsvc.Deps{
 			Gate:    new(sync.Mutex),
 			Owner:   a.handoffs,
 			Binding: a.binding,
 			Drain:   a.drain,
-		})
+		}))
 	})
 }
 
@@ -179,14 +179,14 @@ func (a *chatArea) openResults(ctx context.Context) (*resultrepo.Repo, error) {
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
 func (a *chatArea) startLifecycle(ctx context.Context, physical *browserclient.Client) (*lifecyclecap.Capability, error) {
-	return lifecyclecap.New(ctx, a.scope, lifecyclecap.Deps{
+	return lifecyclecap.New(ctx, a.scope, complete(lifecyclecap.Deps{
 		Gate:             &sync.Mutex{},
 		Journal:          a.owned.chat().records,
 		Browser:          physical,
 		Results:          a.owned.chat().results,
 		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 		Codec:            lifecyclerepo.Codec{},
-	})
+	}))
 }
 
 // conversations are the live turns over the started lifecycle.
@@ -230,10 +230,10 @@ func (a *chatArea) openHistory() error {
 			return err
 		},
 		Archive: func() (err error) {
-			owned.chat().retiredArchive, err = archivesvc.New(a.scope, archivesvc.Deps{
+			owned.chat().retiredArchive, err = archivesvc.New(a.scope, complete(archivesvc.Deps{
 				Authority: owned.chat().historyAuthority,
 				Store:     resultrepo.NewRetiredArchive(resultrepo.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID)),
-			})
+			}))
 			return err
 		},
 	})
@@ -254,7 +254,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		recovery = continuitycap.New(continuitycap.Deps{
+		recovery = continuitycap.New(complete(continuitycap.Deps{
 			Store:   store,
 			Tasks:   store,
 			Traces:  store,
@@ -262,7 +262,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 			Clock:   clockclient.Client{},
 			IDs:     sessionrepo.IDs{},
 			Records: sessionrepo.NewRecovery(directory),
-		})
+		}))
 		return nil
 	})
 	return recovery, err

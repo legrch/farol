@@ -325,7 +325,7 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			before := d.file()
 			records, err := operationrepo.New(d.state)
 			must(t, err)
-			s, err := New(Deps{
+			s := New(Deps{
 				Observations: observations(savedObservation),
 				Gate:         &sync.Mutex{},
 				Records:      records,
@@ -333,7 +333,6 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 				Clock:        d.clock,
 				Log:          d.log,
 			})
-			must(t, err)
 			result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
 				Fresh:     fresh,
 				Partition: "",

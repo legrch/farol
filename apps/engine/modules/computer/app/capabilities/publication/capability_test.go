@@ -269,30 +269,9 @@ func mutexHeld(m *sync.Mutex) bool {
 	return true
 }
 
-func TestNewRequiresEveryPort(t *testing.T) {
+func TestNewRefusesAnUnbuiltClaimSet(t *testing.T) {
 	h := &harness{}
 	full := h.dependencies()
-	for name, edit := range map[string]func(*Deps){
-		"effects":    func(d *Deps) { d.Effects = nil },
-		"projection": func(d *Deps) { d.Projection = nil },
-		"fence":      func(d *Deps) { d.Fence = nil },
-		"state":      func(d *Deps) { d.State = nil },
-		"claims":     func(d *Deps) { d.Claims = nil },
-		"store":      func(d *Deps) { d.Store = nil },
-		"codec":      func(d *Deps) { d.Codec = nil },
-		"identity":   func(d *Deps) { d.Identity = nil },
-		"clock":      func(d *Deps) { d.Clock = nil },
-		"timers":     func(d *Deps) { d.Timers = nil },
-		"ids":        func(d *Deps) { d.IDs = nil },
-
-		"native": func(d *Deps) { d.Native = nil },
-	} {
-		d := full
-		edit(&d)
-		if s, err := New(d); !errors.Is(err, errDependencies) || s != nil {
-			t.Fatal(name, err)
-		}
-	}
 	d := full
 	d.Claims = claimsStub(func(Gate, func() bool) (func(string) error, error) { return nil, nil })
 	if s, err := New(d); !errors.Is(err, errDependencies) || s != nil {

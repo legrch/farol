@@ -26,8 +26,6 @@ var (
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
 	// errUnconfirmed: an intent may be stored, so no Send follows.
 	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
-	// errDependencies refuses a capability without one of its ports.
-	errDependencies = errors.New("the prepared task capability needs all its ports")
 )
 
 // Deps are a Capability's ports; all are required.
@@ -65,11 +63,8 @@ type Capability struct {
 }
 
 // New is inert: it calls no port.
-func New(parts Deps) (*Capability, error) {
-	if parts.Gate == nil || parts.Ledger == nil || parts.Saved == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, errDependencies
-	}
-	return &Capability{parts: parts}, nil
+func New(parts Deps) *Capability {
+	return &Capability{parts: parts}
 }
 
 var _ capabilityport.Prepared = (*Capability)(nil)

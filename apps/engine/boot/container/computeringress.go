@@ -127,12 +127,12 @@ func (s *ComputerIngress) compose() (err error) {
 	s.published = computerpublicationpeer.New(s.root)
 	s.browsing = Browsing(s.held, s.root)
 	var route *executioncap.Holder
-	s.intents, route, err = ComputerIntents(s.held, s.root, s)
-	s.files = workspacesvc.New(workspacesvc.Deps{
+	s.intents, route = ComputerIntents(s.held, s.root, s)
+	s.files = workspacesvc.New(complete(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
 		Route: route,
-	})
-	return err
+	}))
+	return nil
 }
 
 // ComputerPublication builds a root's publication service over the root's lock
@@ -142,7 +142,7 @@ func (s *ComputerIngress) compose() (err error) {
 // and a claim stay one serialized decision.
 func ComputerPublication(held accessrepo.Root) (root *publicationcap.Capability, claimSet *claimcap.Capability, err error) {
 	builder := &publicationcap.Builder{Operations: held}
-	root, err = publicationcap.New(publicationcap.Deps{
+	root, err = publicationcap.New(complete(publicationcap.Deps{
 		Effects:    held.Effects,
 		Projection: held.Projection,
 		Fence:      held.Fence,
@@ -155,7 +155,7 @@ func ComputerPublication(held accessrepo.Root) (root *publicationcap.Capability,
 		Timers:     systemclock.System{},
 		IDs:        connectorrpc.Operations{},
 		Native:     held,
-	})
+	}))
 	return root, builder.Set, err
 }
 
@@ -195,9 +195,9 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, claims capabilityport.AdmissionClaims) (*intentsvc.Service, *executioncap.Holder, error) {
+func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, claims capabilityport.AdmissionClaims) (*intentsvc.Service, *executioncap.Holder) {
 	holder := executioncap.NewHolder(held.State, root)
-	intents, err := intentsvc.New(intentsvc.Deps{
+	intents := intentsvc.New(complete(intentsvc.Deps{
 		Effects:        held.Effects,
 		State:          held.State,
 		Root:           root,
@@ -213,8 +213,8 @@ func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, clai
 			Root:   held,
 			Clock:  accessrepo.Clock{},
 		},
-	})
-	return intents, holder, err
+	}))
+	return intents, holder
 }
 
 // Methods registers everything once before Server.New copies the registry.

@@ -25,6 +25,11 @@ type container struct {
 	tasks     taskOwners
 }
 
+// complete reports every absent dependency before handing a module its inputs.
+func complete[D any](deps D) D {
+	return assembly.Complete(deps)
+}
+
 // required checks the owners of this launch before it can serve.
 func (r *container) required(launch computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config]) error {
 	needs := launch.Required()

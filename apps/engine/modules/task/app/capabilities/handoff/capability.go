@@ -78,12 +78,8 @@ type Capability struct {
 	told   error // what the one end of the handoff told
 }
 
-// New is nil without what opens the lifetime and what bounds its end. The owners
-// are asked for their end when it comes.
+// New is inert. The owners are asked for their end when it comes.
 func New(d Deps) *Capability {
-	if d.Open == nil || d.Clock == nil || d.Deadlines == nil {
-		return nil
-	}
 	c := &Capability{
 		rights:    d.Rights,
 		clock:     d.Clock,

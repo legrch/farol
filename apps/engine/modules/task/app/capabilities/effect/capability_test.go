@@ -98,7 +98,7 @@ func stopping(taskID, dispatchID, operation string) capabilityport.HandoffEffect
 
 func (*engine) Launched() {}
 
-func TestNewNeedsEveryPort(t *testing.T) {
+func TestNewNeedsAnOrigin(t *testing.T) {
 	e := start(t)
 	whole := effectcap.Deps{
 		Origin:      e.Grant.Origin,
@@ -116,25 +116,9 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	if c, err := effectcap.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
-	for name, missing := range map[string]func(*effectcap.Deps){
-		"origin": func(d *effectcap.Deps) {
-			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
-		},
-		"projects":    func(d *effectcap.Deps) { d.Projects = nil },
-		"journal":     func(d *effectcap.Deps) { d.Journal = nil },
-		"lifetime":    func(d *effectcap.Deps) { d.Lifetime = nil },
-		"access":      func(d *effectcap.Deps) { d.Access = nil },
-		"observation": func(d *effectcap.Deps) { d.Observation = nil },
-		"revisions":   func(d *effectcap.Deps) { d.Revisions = nil },
-		"ids":         func(d *effectcap.Deps) { d.IDs = nil },
-		"clock":       func(d *effectcap.Deps) { d.Clock = nil },
-		"budget":      func(d *effectcap.Deps) { d.Budget = nil },
-		"launched":    func(d *effectcap.Deps) { d.Launches = nil },
-	} {
-		d := whole
-		missing(&d)
-		if c, err := effectcap.New(d); c != nil || err != domain.ErrUnavailable {
-			t.Fatal(name, c, err)
-		}
+	without := whole
+	without.Origin.OwnerID, without.Origin.ProfileID, without.Origin.BackendGeneration = "", "", ""
+	if c, err := effectcap.New(without); c != nil || err != domain.ErrUnavailable {
+		t.Fatal(c, err)
 	}
 }

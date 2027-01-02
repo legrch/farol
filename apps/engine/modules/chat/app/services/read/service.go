@@ -13,16 +13,12 @@ package read
 
 import (
 	"context"
-	"errors"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
-
-// errDependencies refuses a service without one of its ports.
-var errDependencies = errors.New("the read-only task service needs all its ports")
 
 // Deps are a Service's ports; all are required.
 type Deps struct {
@@ -42,11 +38,8 @@ type Service struct {
 }
 
 // New is inert: it calls no port.
-func New(parts Deps) (*Service, error) {
-	if parts.Previews == nil || parts.Tasks == nil || parts.Intents == nil || parts.Models == nil || parts.Sender == nil || parts.Clock == nil || parts.IDs == nil {
-		return nil, errDependencies
-	}
-	return &Service{parts: parts}, nil
+func New(parts Deps) *Service {
+	return &Service{parts: parts}
 }
 
 func (s *Service) discard(ctx context.Context, held *capabilityport.Preview) error {

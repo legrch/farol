@@ -35,10 +35,7 @@ func TestACleanUpThatFailsEndsTheTakingInOfFiles(t *testing.T) {
 
 func TestRestartDoesNotRestorePreviewApproval(t *testing.T) {
 	earlier, e := held(t)
-	restarted, err := New(earlier.parts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	restarted := New(earlier.parts)
 	if err := restarted.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}

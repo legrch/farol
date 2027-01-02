@@ -7,23 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func TestNewNeedsWhatOpensAndEndsTheLifetime(t *testing.T) {
-	if New(parts()) == nil {
-		t.Fatal("not composed")
-	}
-	for name, without := range map[string]func(*Deps){
-		"opening":   func(d *Deps) { d.Open = nil },
-		"clock":     func(d *Deps) { d.Clock = nil },
-		"deadlines": func(d *Deps) { d.Deadlines = nil },
-	} {
-		d := parts()
-		without(&d)
-		if New(d) != nil {
-			t.Fatal("composed without", name)
-		}
-	}
-}
-
 // Without the right to see only the owner calls: where nothing was called, the
 // end of the run has no lifetime to end.
 func TestNothingCalledWithoutTheRightToSeeEndsNoLifetime(t *testing.T) {

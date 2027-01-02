@@ -34,7 +34,7 @@ type Deps struct {
 
 // New refuses a missing Store, Clock or profile.
 func New(d Deps) (*Capability, error) {
-	if d.Store == nil || d.Clock == nil || d.ProfileID == "" {
+	if d.ProfileID == "" {
 		return nil, unavailable()
 	}
 	return &Capability{

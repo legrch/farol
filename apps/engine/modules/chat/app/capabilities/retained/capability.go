@@ -13,7 +13,6 @@ package retained
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -32,9 +31,6 @@ var (
 	// errUnconfirmed: the record may or may not have changed. It is never
 	// answered as done or as refused.
 	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_CONVERSATION_STATE_FAILED")
-
-	// errDependencies refuses a capability without one of its ports.
-	errDependencies = errors.New("the saved conversation capability needs all its ports")
 )
 
 // Deps are a Capability's ports; all are required.
@@ -75,11 +71,8 @@ func (c *Capability) known() conversation.Known {
 }
 
 // New is inert: it calls no port.
-func New(parts Deps) (*Capability, error) {
-	if parts.Previews == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, errDependencies
-	}
-	return &Capability{parts: parts}, nil
+func New(parts Deps) *Capability {
+	return &Capability{parts: parts}
 }
 
 var _ capabilityport.Saved = (*Capability)(nil)
