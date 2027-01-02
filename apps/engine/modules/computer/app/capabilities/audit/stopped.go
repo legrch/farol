@@ -9,9 +9,6 @@ import (
 // Stopped writes the end of a stop that Stop began, once; confirmed is that
 // every other owner closed. recorded says that the end is on disk.
 func (c *Capability) Stopped(ctx context.Context, confirmed bool) (recorded bool, err error) {
-	if err := c.open(); err != nil {
-		return false, err
-	}
 	if err := ready(ctx); err != nil {
 		return false, err
 	}

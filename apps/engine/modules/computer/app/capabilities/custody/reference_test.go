@@ -78,13 +78,3 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 		t.Fatal(reference, err)
 	}
 }
-
-// A launch with no state directory has no owner: a start hears the store's
-// failure and nothing panics.
-func TestAMissingOwnerNamesNoKey(t *testing.T) {
-	var none *Capability
-	reference, err := none.Reference(context.Background())
-	if !errors.Is(err, errKeys) || reference != nil {
-		t.Fatal(reference, err)
-	}
-}

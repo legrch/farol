@@ -28,6 +28,7 @@ import (
 	"github.com/legrch/farol/tests/support/settingsfixture"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
@@ -140,13 +141,13 @@ func operationsLog(ctx context.Context, directory, generation string) (auditrpc.
 		Generation: generation,
 		Gate:       &sync.Mutex{},
 		Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
+		Ends:       unread{},
 	})
 	return auditrpc.Open(operationscap.New(ctx, operationscap.Deps{
 		Log:    served,
 		Timers: clock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
-		Stored: true,
 	}))
 }
 
@@ -192,6 +193,7 @@ func compose(ctx context.Context, directory string, set faultSettings, diagnosti
 		IDs:        identityclient.New(id.Random{}.New),
 		Log:        log.New(diagnostic, "", 0),
 		Gate:       &sync.Mutex{},
+		Contexts:   noContexts{},
 	})
 	documents, err := settingsDocument(ctx, directory, generation)
 	if err != nil {
@@ -300,3 +302,17 @@ type taskSetup struct{}
 func (taskSetup) TaskReady(context.Context) bool {
 	return true
 }
+
+// unread knows no process's end.
+type unread struct{}
+
+func (unread) ProcessEnd(context.Context, audit.Reference) *audit.Fact { return nil }
+
+// noContexts keeps nothing of the tasks' conversations.
+type noContexts struct{}
+
+func (noContexts) Recover(context.Context, capabilityport.RecoverContextParams) (capabilityport.ContextRecovery, error) {
+	return capabilityport.ContextRecovery{}, errors.New("no context")
+}
+
+func (noContexts) Delete(context.Context, string) error { return errors.New("no context") }

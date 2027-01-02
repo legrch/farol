@@ -71,11 +71,10 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		Interrupted: a.owned.computer(),
 	}
 	return operationscap.New(lifetime, complete(operationscap.Deps{
-		Log:    auditcap.New(parts),
+		Log:    auditcap.New(complete(parts)),
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
-		Stored: true,
 	}))
 }
 
@@ -353,8 +352,8 @@ func SettingsMutations(held accessrepo.Root, root *publicationcap.Capability, cl
 	}, held, claimSet)
 }
 
-// SettingsCalls is the settings document, where this launch has its owner. claim spends
-// an effect's operation ID in the document's own set.
+// SettingsCalls is the settings document. claim spends an effect's operation ID in
+// the document's own set.
 func SettingsCalls(area *settingscap.Capability, spend func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { settingsrpc.New(area).Register(server) },
@@ -364,13 +363,13 @@ func SettingsCalls(area *settingscap.Capability, spend func(string) error) invoc
 			computerv1connect.SettingsServiceNextProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(area != nil, func() map[string]envelope.Method { return settingsrpc.Methods(opened, spend) })}
+			return []map[string]envelope.Method{settingsrpc.Methods(opened, spend)}
 		},
 	}
 }
 
-// CustodyCalls is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
-// operation ID.
+// CustodyCalls is the connector key. Every answer carries what state reads; claim
+// spends an effect's operation ID.
 func CustodyCalls(keeper *custodycap.Capability, state func(context.Context) (*computerv1.SettingsState, error), spend func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(keeper, state).Register(server) },
@@ -379,7 +378,7 @@ func CustodyCalls(keeper *custodycap.Capability, state func(context.Context) (*c
 			computerv1connect.CustodyServiceSettleProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(keeper != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, spend) })}
+			return []map[string]envelope.Method{custodyrpc.Methods(opened, spend)}
 		},
 	}
 }

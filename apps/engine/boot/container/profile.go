@@ -83,7 +83,7 @@ func taskPublication(published *computerpublicationpeer.Server) taskpublicationp
 	return taskpublicationpeer.New(published, envelope.ValidID)
 }
 
-// LaunchCalls is what the desktop asks of the launch root, where this launch has one.
+// LaunchCalls is what the desktop asks of the launch root.
 func LaunchCalls(lifetime *lifecyclecap.Capability, gate *fencecap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { launchrpc.New(lifetime, gate).Register(server) },

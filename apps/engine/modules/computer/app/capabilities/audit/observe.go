@@ -12,9 +12,6 @@ import (
 // cannot be trusted is not asked for again. Calls do not overlap. recorded is what
 // the turn's write answered, empty where it wrote nothing.
 func (c *Capability) Observe(ctx context.Context) (recorded string, err error) {
-	if err := c.open(); err != nil {
-		return "", err
-	}
 	if err := ready(ctx); err != nil {
 		return "", err
 	}
@@ -55,9 +52,6 @@ func (c *Capability) next() (audit.Reference, bool) {
 	c.publish()
 	if c.Clock.Now().Sub(c.pruned) >= audit.Day {
 		c.prune()
-	}
-	if c.Ends == nil {
-		return audit.Reference{}, false
 	}
 	if c.known {
 		return c.observer.Next(c.executions, c.Clock.Now().UnixMilli())

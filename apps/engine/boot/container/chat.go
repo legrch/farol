@@ -329,7 +329,7 @@ func tabs(directory string, buildID string, contexts *continuitycap.Capability, 
 	if err != nil {
 		return nil, err
 	}
-	return registrysvc.New(registrysvc.Deps{
+	return registrysvc.New(complete(registrysvc.Deps{
 		Repository: repository,
 		Lease:      lease,
 		Now:        systemclock.System{}.Now,
@@ -338,5 +338,5 @@ func tabs(directory string, buildID string, contexts *continuitycap.Capability, 
 		Gate:       &sync.Mutex{},
 		Contexts:   contexts,
 		Setup:      computer,
-	}), nil
+	})), nil
 }

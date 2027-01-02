@@ -17,9 +17,6 @@ import (
 // that the registry was really read.
 func (c *Capability) Recover(ctx context.Context, params capabilityport.RecoverContextParams) (capabilityport.ContextRecovery, error) {
 	var none capabilityport.ContextRecovery
-	if c == nil {
-		return none, errNoStore
-	}
 	end, err := c.take(ctx)
 	if err != nil {
 		return none, err

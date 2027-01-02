@@ -14,9 +14,7 @@ import (
 // Deps are what one connection is admitted with.
 type Deps struct {
 	// gate guards the membership. No other connection has it.
-	Gate gate.Gate
-	// Root is nil where the launch has no root to admit to: every join is
-	// refused, and with it every call.
+	Gate   gate.Gate
 	Root   capabilityport.LaunchRoot
 	Fence  capabilityport.ExecutionFence
 	Timers clientport.Timers

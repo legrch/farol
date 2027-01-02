@@ -101,29 +101,6 @@ func spent(t *testing.T, methods map[string]envelope.Method, operation string, r
 	}
 }
 
-func TestOnlyAComposedLaunchHasAServer(t *testing.T) {
-	composed, absent := new(struct{}), (*struct{})(nil)
-	for name, got := range map[string]*Server{
-		"no settings": Where(absent, func() *Server { return New(&publisher{}) }),
-		"no report":   Where(composed, nil),
-		"no server":   Where(composed, func() *Server { return nil }),
-	} {
-		if got != nil {
-			t.Fatal(name, got)
-		}
-		// Its procedure is bound all the same.
-		server := connect.NewServer()
-		got.Register(server)
-		if _, err := rpc.Bind(server, invocation.Name, computerv1connect.EvidenceServiceExportProcedure); err != nil {
-			t.Fatal(name, err)
-		}
-	}
-	held := New(&publisher{})
-	if got := Where(composed, func() *Server { return held }); got != held {
-		t.Fatal(got)
-	}
-}
-
 func TestARepeatedOperationWritesNothing(t *testing.T) {
 	p := &publisher{}
 	methods := served(t, p, once())

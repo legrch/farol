@@ -106,6 +106,7 @@ func serveWith(t *testing.T, directory string, newID func() (string, error)) hos
 		IDs:        identityclient.New(newID),
 		Log:        silent{},
 		Gate:       &sync.Mutex{},
+		Contexts:   &contexts{err: errors.New("no context")},
 	})
 	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)

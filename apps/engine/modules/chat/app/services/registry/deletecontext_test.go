@@ -22,8 +22,4 @@ func TestOnlyTheContextOfATaskThatIsGoneIsDeleted(t *testing.T) {
 	if _, err := fresh(t).s.DeleteContext(background, DeleteContextCommand{ID: "gone"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	// Without anything that keeps contexts, none is deleted.
-	if got := must[*DeleteContextResult](t)(opened(t).s.DeleteContext(background, DeleteContextCommand{ID: "gone"})); got.Deleted {
-		t.Fatal("deleted")
-	}
 }

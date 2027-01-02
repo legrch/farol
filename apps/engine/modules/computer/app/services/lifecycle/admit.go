@@ -15,11 +15,8 @@ type AdmitMemberCommand struct {
 func (c *Service) AdmitMember(ctx context.Context, cmd AdmitMemberCommand) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
-	switch {
-	case c.member != nil || c.left:
+	if c.member != nil || c.left {
 		return domain.ErrLifecycleJoined
-	case c.deps.Root == nil:
-		return domain.ErrLifecycleAbsent
 	}
 	joined, err := c.deps.Root.Join(ctx, cmd.Digest)
 	if err != nil {

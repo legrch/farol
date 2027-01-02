@@ -19,9 +19,6 @@ var errExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
 // Snapshot is one page of the retained log: the first one, or the one at cursor.
 // known is the revision the reader already holds. It never prunes.
 func (c *Capability) Snapshot(ctx context.Context, params capabilityport.SnapshotParams) (*audit.Page, error) {
-	if err := c.open(); err != nil {
-		return nil, err
-	}
 	if err := ready(ctx); err != nil {
 		return nil, err
 	}

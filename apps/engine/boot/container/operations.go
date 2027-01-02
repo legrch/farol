@@ -138,14 +138,13 @@ func (r *container) openOperations(directory, buildID string) (err error) {
 	return nil
 }
 
-// SupportCalls is the support report, where this launch has a publisher of it. claim
-// spends the operation ID of a report.
+// SupportCalls is the support report. claim spends the operation ID of a report.
 func SupportCalls(server *evidencerpc.Server, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register:   server.Register,
 		Procedures: []string{computerv1connect.EvidenceServiceExportProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(server != nil, func() map[string]envelope.Method { return evidencerpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{evidencerpc.Methods(opened, claim)}
 		},
 	}
 }

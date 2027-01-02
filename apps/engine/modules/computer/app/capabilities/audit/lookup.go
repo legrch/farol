@@ -12,9 +12,6 @@ import (
 func (c *Capability) Lookup(ctx context.Context, params capabilityport.LookupParams) (*capabilityport.LookupResult, error) {
 	query := params.Query
 
-	if err := c.open(); err != nil {
-		return nil, err
-	}
 	if ready(ctx) != nil || params.Authorize == nil || !query.Client.Valid() || !audit.RequestID(query.RequestID) {
 		return only(audit.Unavailable)
 	}

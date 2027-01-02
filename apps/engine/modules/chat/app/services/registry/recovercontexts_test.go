@@ -142,7 +142,4 @@ func TestARecoveryThatCannotBeAskedIsRefused(t *testing.T) {
 	if _, err := w.s.RecoverContexts(background); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
 		t.Fatal(err)
 	}
-	if _, err := opened(t).s.RecoverContexts(background); !errors.Is(err, errUnready) {
-		t.Fatal(err)
-	}
 }

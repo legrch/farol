@@ -210,23 +210,6 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 	}
 }
 
-func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
-	timers := &fake.Timers{}
-	l := New(t.Context(), Deps{
-		Log:    auditcap.New(auditcap.Deps{Gate: &sync.Mutex{}}),
-		Timers: timers,
-		Gate:   &sync.Mutex{},
-	})
-	if len(timers.Durations()) != 0 {
-		t.Fatal("work without a log")
-	}
-	if _, _, err := l.Drain(t.Context(), "", nil); !refusedAs(err, "OPERATION_LOG_UNAVAILABLE") {
-		t.Fatal(err)
-	}
-	l.Close()
-	l.Stopped(true)
-}
-
 func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 	s, store, now := composed(t)
 	timers := &fake.Timers{}
@@ -234,7 +217,6 @@ func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 		Log:    s,
 		Timers: timers,
 		Gate:   &sync.Mutex{},
-		Stored: true,
 	})
 	now.now = now.now.Add(audit.Day)
 	pruned := store.pruned
@@ -396,10 +378,6 @@ func TestTheWorkEndsWithItsLifetime(t *testing.T) {
 	end()
 	if !work.stop(context.Background()) || !work.stop(context.Background()) || !timers.Stopped(0) {
 		t.Fatal("still running")
-	}
-	var absent *runner
-	if !absent.stop(context.Background()) {
-		t.Fatal("nothing to stop")
 	}
 }
 

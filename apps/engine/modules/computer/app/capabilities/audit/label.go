@@ -12,9 +12,6 @@ import (
 // current ones otherwise. The index is current from here on, whether or not the
 // file could be replaced, which saved tells.
 func (c *Capability) Label(ctx context.Context, params capabilityport.LabelParams) (*capabilityport.LabelResult, error) {
-	if err := c.open(); err != nil {
-		return nil, err
-	}
 	if err := ready(ctx); err != nil {
 		return nil, err
 	}

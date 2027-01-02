@@ -45,13 +45,6 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 	if err := beginOf(lifetime, ctx, true, false, start); err != nil || unconfirmed() {
 		t.Fatal("a fresh start left the Stop unconfirmed", err)
 	}
-	// A launch without a state directory has no root to pass anything in.
-	if err := beginOf(nil, ctx, true, true, start); err != nil || started != 3 {
-		t.Fatal(started, err)
-	}
-	if err := beginOf(nil, ctx, false, false, func(context.Context) error { return errDisk }); !errors.Is(err, errDisk) {
-		t.Fatal(err)
-	}
 }
 
 // A closed-lifetime claim excludes a fresh core before its admission callback.

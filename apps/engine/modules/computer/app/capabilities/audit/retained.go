@@ -12,9 +12,6 @@ import (
 // anything, without the stored counts of writer, whose owner holds newer ones.
 // It keeps no page and never prunes.
 func (c *Capability) Retained(ctx context.Context, params capabilityport.RetainedParams) (audit.Read, error) {
-	if err := c.open(); err != nil {
-		return audit.Read{}, err
-	}
 	if err := ready(ctx); err != nil {
 		return audit.Read{}, err
 	}

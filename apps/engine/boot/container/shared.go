@@ -17,7 +17,6 @@ import (
 	computerfencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
@@ -101,16 +100,15 @@ func (l launchOwners) fences(string) (chatclientport.ContextFences, error) {
 	return chatfencepeer.New(computerfencepeer.New(l.fence)), nil
 }
 
-// ConnectorMembers admits connections to one slot under the shared fence. Without
-// a root and a fence it admits none, so this owner is not checked for them.
+// ConnectorMembers admits connections to one slot under the shared fence.
 func ConnectorMembers(root capabilityport.LaunchRoot, gate *fencecap.Capability) socket.Sessions {
 	return lifecyclerpc.Sessions(func() (lifecyclerpc.Membership, lifecyclerpc.Bind) {
-		member := lifecyclesvc.New(lifecyclesvc.Deps{
+		member := lifecyclesvc.New(complete(lifecyclesvc.Deps{
 			Gate:   &sync.Mutex{},
 			Root:   root,
 			Fence:  gate,
 			Timers: systemclock.System{},
-		})
+		}))
 		return member, func(run func(context.Context, lifecyclesvc.Under)) lifecyclesvc.Serving {
 			return lifecyclesvc.For(member, run)
 		}
@@ -189,7 +187,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		AuthorityCalls(r.computer().authority, r.computer().holds, state, claim),
 		ConnectionCalls(r.computer().connection, state, claim),
 		ConnectorCalls(r.computer().chatGPT.Service),
-		SupportCalls(evidencerpc.Where(r.computer().settings, r.computer().support), claim),
+		SupportCalls(r.computer().support(), claim),
 	)
 }
 

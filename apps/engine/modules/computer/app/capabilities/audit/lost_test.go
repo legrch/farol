@@ -12,6 +12,4 @@ func TestLostRowsAreCountedAndStoredAtOnce(t *testing.T) {
 	if store.counters["owner"].DroppedEntries != 2 {
 		t.Fatal(store.counters)
 	}
-	var absent *Capability
-	absent.Lost(audit.Counters{DroppedEntries: 1})
 }

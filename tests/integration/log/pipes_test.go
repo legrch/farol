@@ -48,7 +48,6 @@ func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 		Timers: timers,
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
-		Stored: true,
 		Log: auditcap.New(auditcap.Deps{
 			Repository: store,
 			Clock:      fake.Clock{At: time.UnixMilli(1_790_000_000_000)},

@@ -267,8 +267,7 @@ func (r *container) startConnection(area *authorityArea) error {
 }
 
 // AuthorityCalls is the change of the Computer's authority and the holds that exclude
-// one, where this launch has their owner. An answer carries what state reads; claim
-// spends an effect's operation ID.
+// one. An answer carries what state reads; claim spends an effect's operation ID.
 func AuthorityCalls(change *authoritycap.Capability, holds *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(registered *connect.Server) { authorityrpc.New(change, holds, state).Register(registered) },
@@ -278,14 +277,13 @@ func AuthorityCalls(change *authoritycap.Capability, holds *authoritysvc.Service
 			computerv1connect.AuthorityServiceReleaseAuthorityProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(change != nil && holds != nil, func() map[string]envelope.Method { return authorityrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{authorityrpc.Methods(opened, claim)}
 		},
 	}
 }
 
-// FoldersCalls are the owner's folder commands, where this launch has their owner.
-// The answer of a command carries what state reads; claim spends an effect's
-// operation ID.
+// FoldersCalls are the owner's folder commands. The answer of a command carries
+// what state reads; claim spends an effect's operation ID.
 func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), guided *guidesvc.Service,
 	claim func(string) error) invocation.Group {
 	return invocation.Group{
@@ -301,8 +299,8 @@ func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, st
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) }),
-				envelope.When(guided != nil, func() map[string]envelope.Method { return folderrpc.GuideMethods(opened, claim) }),
+				folderrpc.Methods(opened, claim),
+				folderrpc.GuideMethods(opened, claim),
 			}
 		},
 	}

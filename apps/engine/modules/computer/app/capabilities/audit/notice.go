@@ -10,9 +10,6 @@ import (
 // read whole can tell that a notice is not there yet. It settles, replays and
 // changes nothing of the commands themselves.
 func (c *Capability) Notice(ctx context.Context) (recorded bool, err error) {
-	if err := c.open(); err != nil {
-		return false, err
-	}
 	if err := ready(ctx); err != nil {
 		return false, err
 	}

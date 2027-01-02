@@ -15,9 +15,6 @@ import (
 // GivenUp tells whether the answer to this batch was given up, and is nil where
 // the writer always waits for it.
 func (c *Capability) Append(ctx context.Context, params capabilityport.AppendParams) (*capabilityport.AppendResult, error) {
-	if err := c.open(); err != nil {
-		return nil, err
-	}
 	if err := ready(ctx); err != nil {
 		return nil, err
 	}

@@ -208,58 +208,6 @@ func appended(t *testing.T, s *Capability, entries ...[]byte) []string {
 	return appended.Entries
 }
 
-func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
-	s := New(Deps{
-		Clock: &clock{start},
-		Gate:  &sync.Mutex{},
-	})
-	ctx := context.Background()
-	appended, a := s.Append(ctx, capabilityport.AppendParams{
-		Writer:   "",
-		Items:    nil,
-		Counters: nil,
-		GivenUp:  nil,
-	})
-	labelled, b := s.Label(ctx, capabilityport.LabelParams{
-		Set:        false,
-		Workspaces: nil,
-	})
-	_, c := s.Flush(ctx, capabilityport.FlushParams{
-		Writer:   "",
-		Counters: nil,
-	})
-	_, d := s.Snapshot(ctx, capabilityport.SnapshotParams{
-		Writer: "",
-		Known:  "",
-		Cursor: "",
-	})
-	found, e := s.Lookup(ctx, capabilityport.LookupParams{
-		Query:     audit.LookupQuery{},
-		Authorize: nil,
-	})
-	_, f := s.Observe(ctx)
-	_, g := s.Stop(ctx)
-	_, h := s.Stopped(ctx, false)
-	_, i := s.Retained(ctx, capabilityport.RetainedParams{
-		Writer: "",
-		Labels: nil,
-	})
-	if appended != nil {
-		t.Error("unavailable append", appended)
-	}
-	if labelled != nil {
-		t.Error("unavailable labels", labelled)
-	}
-	if found != nil {
-		t.Error("unavailable lookup", found)
-	}
-	for n, err := range []error{a, b, c, d, e, f, g, h, i} {
-		if !errors.Is(err, errUnavailable) {
-			t.Error(n, err)
-		}
-	}
-}
-
 func TestACanceledCallStartsNothing(t *testing.T) {
 	s, store, _ := composed(t)
 	ctx, cancel := context.WithCancel(context.Background())

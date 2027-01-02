@@ -30,8 +30,6 @@ func (s *Service) OpenRegistry(ctx context.Context, cmd OpenRegistryCommand) (*O
 		return &OpenRegistryResult{view(s.state)}, nil
 	case s.fenced, s.closed:
 		return nil, ErrUnavailable
-	case s.parts.Repository == nil:
-		return nil, errUnready
 	}
 	ownResult, err := s.parts.Repository.OwnRegistry(ctx)
 	if err != nil || ownResult.Busy {

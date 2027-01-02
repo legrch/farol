@@ -9,7 +9,7 @@ import (
 )
 
 func TestPublishedIsWhatTheSocketServes(t *testing.T) {
-	served := slices.Sorted(maps.Keys(openedWith(t, composed(nil)).SocketFor(identity.ChatGPT, nil)))
+	served := slices.Sorted(maps.Keys(openedWith(t, composed(&memory{})).SocketFor(identity.ChatGPT, nil)))
 	if got := slices.Sorted(maps.Keys(Published())); !slices.Equal(got, served) {
 		t.Fatal("published and served methods differ", got, served)
 	}
