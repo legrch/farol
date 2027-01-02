@@ -8,6 +8,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -16,31 +17,31 @@ import (
 // must still check their current authority before and after this observation.
 func ObserveRoot(ctx context.Context, selected workspace.Root) (workspace.Root, error) {
 	if ctx == nil {
-		return workspace.Root{}, refusal("WORKSPACE_INVALID_REQUEST")
+		return workspace.Root{}, walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return workspace.Root{}, err
 	}
 	place := clientport.Descriptor{
 		Root:         selected.Path,
 		ApprovedRoot: selected,
 	}
-	fd, err := openRoot(place)
+	fd, err := walk.OpenRoot(place)
 	if err != nil {
 		return workspace.Root{}, err
 	}
 	defer unix.Close(fd)
 	opened, err := descriptor.Stat(fd)
 	if err != nil {
-		return workspace.Root{}, refusal("WORKSPACE_PATH_REFUSED")
+		return workspace.Root{}, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return workspace.Root{}, err
 	}
-	if err := recheckRoot(place, opened); err != nil {
+	if err := walk.RecheckRoot(place, opened); err != nil {
 		return workspace.Root{}, err
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return workspace.Root{}, err
 	}
 	return workspace.Root{

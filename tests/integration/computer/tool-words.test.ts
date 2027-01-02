@@ -68,7 +68,7 @@ const fileBytes = () => go("domain/mutation/operation", "MaxBytes = N");
 const output = () => go("domain/process/observation", "MaximumOutput = N");
 const window = () => go("domain/process/observation", "WindowBytes = N");
 const searchFile = () =>
-  go("infra/clients/filesystem/limit", "searchFileBytes +=\\s*N");
+  go("infra/clients/filesystem/internal/scan/limit", "searchFileBytes +=\\s*N");
 const whole = () => go("infra/clients/filesystem/client", "maxReadBytes = N");
 const commandBytes = () =>
   go("infra/clients/shell/client", "len\\(request\\.Command\\) > N");
@@ -105,12 +105,12 @@ const said = (): Record<string, string[]> => ({
     `At most ${size(go("app/services/workspace/bootstrap", "bytes > N"))} of instructions`,
   ],
   computer_workspace_search: [
-    `bounded to ${go("infra/clients/filesystem/input", "units > N")} UTF-8 bytes`,
+    `bounded to ${go("infra/clients/filesystem/internal/scan/input", "units > N")} UTF-8 bytes`,
     `over ${size(searchFile())}`,
-    `at most ${size(go("infra/clients/filesystem/limit", "searchTotalBytes +=\\s*N"))}`,
-    `about ${go("infra/clients/filesystem/limit", "searchTime +=\\s*N \\* time\\.Second")} seconds`,
-    `at most ${go("infra/clients/filesystem/limit", "searchMatches +=\\s*N")} matches`,
-    `at most ${go("infra/clients/filesystem/limit", "searchLineRunes +=\\s*N")} Unicode scalars`,
+    `at most ${size(go("infra/clients/filesystem/internal/scan/limit", "searchTotalBytes +=\\s*N"))}`,
+    `about ${go("infra/clients/filesystem/internal/scan/limit", "SearchTime +=\\s*N \\* time\\.Second")} seconds`,
+    `at most ${go("infra/clients/filesystem/internal/scan/limit", "searchMatches +=\\s*N")} matches`,
+    `at most ${go("infra/clients/filesystem/internal/scan/limit", "searchLineRunes +=\\s*N")} Unicode scalars`,
   ],
   computer_shell_start: [
     `after ${go("domain/authority/lifetime", "ProcessExecutionLifetime = N \\* time\\.Minute")} minutes`,
@@ -171,7 +171,7 @@ it("names as refused only patterns that Go's own test refuses", async () => {
     (tool) => tool.name === "computer_workspace_search",
   )!.description!;
   const refused = fs.readFileSync(
-    "apps/engine/modules/computer/infra/clients/filesystem/input_test.go",
+    "apps/engine/modules/computer/infra/clients/filesystem/internal/scan/input_test.go",
     "utf8",
   );
   for (const pattern of ["(a+)+", "(ab|cd)+", "https?|ftp", "a+b+"]) {
@@ -284,7 +284,10 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     newText: "b".repeat(bytes - 1),
   });
   const most = go("domain/mutation/operation", "MaxEdits = N");
-  const pattern = go("infra/clients/filesystem/input", "units > N");
+  const pattern = go(
+    "infra/clients/filesystem/internal/scan/input",
+    "units > N",
+  );
 
   // At the limit the request leaves for Go.
   for (const [name, args] of [
@@ -293,6 +296,8 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     edit(Array.from({ length: most }, () => pair(2))),
     edit([pair(argumentBytes)]),
     search("a".repeat(pattern)),
+    // The words promise bytes, and a letter may take two.
+    search("é".repeat(pattern / 2)),
   ]) {
     const before = model.asked.length;
     await model.call(name, args);
@@ -310,6 +315,7 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     [edit([pair(argumentBytes + 1)]), "together may take at most 256 KiB"],
     [edit([{ oldText: "a", newText: "a" }]), "must differ from newText"],
     [search("a".repeat(pattern + 1)), String(pattern)],
+    [search("é".repeat(pattern / 2 + 1)), String(pattern)],
     [search("a", "../x"), "no . or .. part"],
     [search("a", "a//b"), "doubled /"],
     [search("a", "a\nb"), "control character"],

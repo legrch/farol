@@ -12,16 +12,17 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
 func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clientport.ListResult, error) {
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return nil, err
 	}
-	parts, err := components(request.RelativePath, false, true)
+	parts, err := walk.Components(request.RelativePath, false, true)
 	if err != nil {
 		return nil, err
 	}
@@ -29,15 +30,15 @@ func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clie
 	if err != nil {
 		return nil, err
 	}
-	if p.denies(parts) || p.exact != nil {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+	if p.Denies(parts) || p.Exact != nil {
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
-	root, binding, err := openedRoot(request.Workspace)
+	root, binding, err := walk.OpenedRoot(request.Workspace)
 	if err != nil {
 		return nil, err
 	}
 	defer unix.Close(root)
-	fd, err := walk(root, parts)
+	fd, err := walk.Walk(root, parts)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clie
 	defer file.Close()
 	before, err := descriptor.Stat(fd)
 	if err != nil {
-		return nil, refusal("WORKSPACE_PATH_REFUSED")
+		return nil, walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
 	names, overflow, err := boundedNames(ctx, file)
 	if err != nil {
@@ -72,17 +73,17 @@ func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clie
 		Binding:   binding,
 	}
 	for _, name := range names {
-		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
+		if _, err := walk.Components(name, false, false); err != nil || strings.Contains(name, "/") {
 			result.Unshown.Unnamed++
 			continue
 		}
 		target := append(append([]string{}, parts...), name)
-		if p.denies(target) {
+		if p.Denies(target) {
 			continue
 		}
 		var child unix.Stat_t
 		if err := unix.Fstatat(fd, name, &child, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return nil, refusal("WORKSPACE_RACE_DETECTED")
+			return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 		}
 		switch child.Mode & unix.S_IFMT {
 		case unix.S_IFDIR:
@@ -109,13 +110,13 @@ func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clie
 		w.afterRead()
 	}
 	after, err := descriptor.Stat(fd)
-	if err != nil || !stable(before, after) {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+	if err != nil || !walk.Stable(before, after) {
+		return nil, walk.Refusal("WORKSPACE_RACE_DETECTED")
 	}
-	if err := recheckBinding(request.Workspace, binding); err != nil {
+	if err := walk.RecheckBinding(request.Workspace, binding); err != nil {
 		return nil, err
 	}
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -129,7 +130,7 @@ func boundedNames(ctx context.Context, reader nameReader) ([]string, bool, error
 	names := make([]string, 0)
 	overflow := false
 	for {
-		if err := cancelled(ctx); err != nil {
+		if err := walk.Cancelled(ctx); err != nil {
 			return nil, false, err
 		}
 		batch, err := reader.Readdirnames(1000)
@@ -144,7 +145,7 @@ func boundedNames(ctx context.Context, reader nameReader) ([]string, bool, error
 			break
 		}
 		if err != nil {
-			return nil, false, refusal("WORKSPACE_PATH_REFUSED")
+			return nil, false, walk.Refusal("WORKSPACE_PATH_REFUSED")
 		}
 	}
 	if overflow {

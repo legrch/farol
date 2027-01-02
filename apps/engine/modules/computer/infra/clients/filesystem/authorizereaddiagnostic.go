@@ -4,16 +4,17 @@ import (
 	"context"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem/internal/walk"
 )
 
 func (w *Client) AuthorizeReadDiagnostic(ctx context.Context, request clientport.ReadParams) error {
-	if err := cancelled(ctx); err != nil {
+	if err := walk.Cancelled(ctx); err != nil {
 		return err
 	}
 	if request.Range != nil {
-		return refusal("WORKSPACE_INVALID_REQUEST")
+		return walk.Refusal("WORKSPACE_INVALID_REQUEST")
 	}
-	parts, err := components(request.RelativePath, false, false)
+	parts, err := walk.Components(request.RelativePath, false, false)
 	if err != nil {
 		return err
 	}
@@ -21,8 +22,8 @@ func (w *Client) AuthorizeReadDiagnostic(ctx context.Context, request clientport
 	if err != nil {
 		return err
 	}
-	if p.denies(parts) || !p.permitsFile(request.RelativePath) {
-		return refusal("WORKSPACE_PATH_REFUSED")
+	if p.Denies(parts) || !p.PermitsFile(request.RelativePath) {
+		return walk.Refusal("WORKSPACE_PATH_REFUSED")
 	}
-	return cancelled(ctx)
+	return walk.Cancelled(ctx)
 }
