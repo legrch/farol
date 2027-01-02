@@ -1,6 +1,6 @@
 # User guides
 
-Use [Start](../start/README.md) for the first connection and sample folder. These guides assume an accepted running installation; they do not fill the open first-install gate.
+Use [Start](../start/README.md) for the first connection and sample folder. These guides assume a running installation.
 
 | Goal                                                    | Guide                                           |
 | ------------------------------------------------------- | ----------------------------------------------- |

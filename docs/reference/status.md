@@ -1,17 +1,20 @@
 # Current capability and distribution status
 
-Evidence refreshed **15 October 2026**. Runtime source snapshot: `5dc8fbbc940c17f30f2b3364d7e5e119252c648e`. These are separate source, package and installed observations. The owner's external acceptance remains **PENDING**.
+This page describes Farol 0.6.0. It separates what the source does from what was witnessed on a Mac.
 
-## Delivery identities
+## Distribution
 
-| State                    | Verified identity and scope                                                                                                                                                                                                                                                                                   | Remaining boundary                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Public release           | Latest GitHub release checked: [v0.2.3](https://github.com/legrch/farol/releases/tag/v0.2.3), published 12 October. Apple Silicon ZIP, release manifest and checksums; unsigned and not notarized.                                                                                                            | No public 0.2.7 asset or DMG. Download availability does not qualify first installation.                                         |
-| Installed internal build | `/Applications/Farol.app`, bundle `io.github.legrch.farol`, **0.2.7 / build 36**, source `12fd195d1b98acae0d3008a1cfcdfc6bc4bad82b`, build ID `2f30a2a592348bd6bfa30960e0cb3e683ad14c71ccfc529a0c4eb4e7eaba3cc9`. Actual relaunch, Go readiness, connector reconnection and ordinary local Git were verified. | Exact owner installation and approved toolchain, not a new-recipient or every-Mac acceptance result.                             |
-| Integrated source        | `5dc8fbbc940c17f30f2b3364d7e5e119252c648e` is in `main` and was pushed to the authorized source remote. Source still declares 0.2.7 / build 36.                                                                                                                                                               | Source delivery is not a public binary release or replacement of the installed app.                                              |
-| Separate source package  | Same version/build, source `5dc8fbbc940c17f30f2b3364d7e5e119252c648e`, build ID `ee1254f87424ac150615bffc449c628af6417e9936c63ecae8e68ad1edde6a0a`; clean committed packaging passed.                                                                                                                         | Not installed in Dev or production, signed, notarized, or clean-Mac qualified. Same version numbers do not mean identical bytes. |
+- Releases are on [GitHub](https://github.com/legrch/farol/releases). The package is for Apple Silicon Macs.
+- From 0.6.0 releases are signed with the Developer ID of team `86WTRL7VG2` and notarized by Apple. Earlier releases are unsigned.
+- From 0.6.0 a signed Farol [updates itself](../guides/updates.md). It keeps no earlier version.
+- A clean-Mac macOS matrix is not qualified. Neither are Intel Macs, Windows or Linux.
+- The signed release is not yet witnessed on a Mac: see [the open checks](install-readiness.md).
+
+Farol includes Electron's Node runtime, the Go backend and the connection helper. The package also carries `computer-safe-open.py`, which nothing runs ([runtime dependencies](../development/runtime-dependencies.md)).
 
 ## User-facing capabilities
+
+The witnesses below are from builds before 0.6.0. They do not qualify the 0.6.0 bytes.
 
 | Capability                          | Confirmed scope and limits                                                                                                                                                                                                                                                                              |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,27 +23,15 @@ Evidence refreshed **15 October 2026**. Runtime source snapshot: `5dc8fbbc940c17
 | Shell results and lifecycle         | stdout/stderr, exit status, retained result after Quit/relaunch/reconnect, and controlled cancellation were checked. Root exit and drained output do not establish universal descendant cleanup; installed cleanup evidence remains unverified. Installed timeout-specific acceptance is still pending. |
 | Arbitrary project hooks             | Not broadly qualified. Selected Python/toolchain paths are pinned; arbitrary Python installations, Go/TypeScript hooks and writable executables are not implicitly authorized.                                                                                                                          |
 | Git SSH / remote operations         | Not available through the current generic Shell: network authority is `none` and SSH is not selected. A source push performed by the development host does not qualify Farol transport.                                                                                                                 |
-| Task / Agent workflows              | Task tools are not registered in the production connector. Contracts and fixture tests are not shipping lifecycle controls.                                                                                                                                                                             |
+| Task / Agent workflows              | The normal task lifecycle is not available: the task tools refuse. Contracts and fixture tests are not shipping lifecycle controls.                                                                                                                                                                     |
 | PDF / image preview and transfer    | Separate implementation remains unaccepted; no installed/live availability claim.                                                                                                                                                                                                                       |
 | Models / Chat continuation          | Draft source and account observations do not qualify dynamic model switching or durable provider continuation.                                                                                                                                                                                          |
 | Activity history                    | Current React view is bounded and window-local. Durable, authorized cross-origin activity is still product work.                                                                                                                                                                                        |
 | Connection receipt                  | Actual successful commands prove their individual route. The Setup attachment receipt was separately `not_checked`; do not label the whole wizard accepted from a command result.                                                                                                                       |
 | Sleep / broad network recovery      | Dedicated real-device and current-build qualification remains pending. Injected events do not establish hardware behavior.                                                                                                                                                                              |
 
-## Public download and macOS support
-
-The assessed public ZIP is 332,772,616 bytes, SHA-256 `5ca2bd9003f2b9c79d35e5aca7e4295280cb265fc2ebea8300a3f7b76b6063e6`; GitHub metadata agrees. Native assessment of a disposable extracted copy found no usable code signature. No Gatekeeper override or quarantine removal was used. The exact Finder warning/Move to Trash sequence was not reproduced.
-
-Current source derives the advertised **macOS 13.0** floor from authenticated Electron 44.4.2 metadata; the separate source package agrees. The installed internal package still advertises 12.0 in its outer plist, while its bundled Electron requires 13.0. Neither declaration proves support on every Mac at that version. A clean-machine support and prerequisite matrix remains open; Intel, Windows and Linux are not qualified.
-
-Electron/Node and the Go backend are packaged. In Go-aware builds Computer file operations run through the Go backend with no Python fallback; `safe_open.py` stays packaged, undispatched, with pinned bytes ([runtime dependencies](../development/runtime-dependencies.md)). This is source selection, not installed acceptance. Ordinary Git qualification is tied to selected native resources. TypeScript agent orchestration also remains active; the existence of Go modules does not prove those routes have switched.
-
-## Acceptance still required
-
-The [first-install checklist](install-readiness.md) covers signing/notarization, native runtime prerequisites, and, on a clean Mac, deleting the old application and installing a new version over the kept profile. There is no current Developer ID Application signing identity; actual signing/notary qualification requires the owner-managed Apple enrollment and credentials as well as the remaining source work.
-
 A direct conversation does not outlive its engine in the window. After the engine was replaced, the window still shows the old conversation as open and holds a new one off until it is loaded again ([what a lost engine leaves](../desktop-core.md)). Still to build before a shipped build opens the direct conversation: the owner begins a new one without a reload, and the old transcript stays readable, marked as ended.
 
-A new version is [installed by hand](../guides/updates.md). [Documentation verification](documentation-verification.md) records this refresh's evidence and limits; [acceptance history](acceptance-history.md) retains older observations.
+[Documentation verification](documentation-verification.md) records the sources of the guides; [acceptance history](acceptance-history.md) retains older observations.
 
 [Technical references](README.md) · [Documentation](../README.md)

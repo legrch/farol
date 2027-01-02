@@ -473,7 +473,7 @@ release with `{draft:false, prerelease:<selected channel flag>, make_latest:<"tr
 the selected draft/assets/tag quiescent during this final read gate; the API
 provides no atomic compare-and-swap here.
 
-The release remains unsigned and not notarized (D16). Denied/unknown HTTP,
+This workflow's build is unsigned and not notarized (D16); [signed releases](../release-publication.md#signed-releases) are made outside it. Denied/unknown HTTP,
 timeouts and partial effects remain terminal: retain private evidence and
 reconcile, with no retry or overwrite. No token, response headers, presigned
 URL or full private API body is logged. Mocked regression tests prove local

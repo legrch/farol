@@ -1,6 +1,6 @@
 # Release
 
-The release module supervises the packaged desktop. A native macOS package with the update framework can [update on a drained Quit](update.md). Other packages are [updated by hand](../../../guides/updates.md).
+The release module supervises the packaged desktop. A native macOS package with the update framework can [update on a drained Quit](update.md); signed releases from 0.6.0 carry it. Other packages are [updated by hand](../../../guides/updates.md).
 
 The [native launcher](signed-package.md) stays at `Contents/MacOS/Farol` for the desktop's lifetime. It runs the release command in its own process through `boot/launcher`. The default unsigned script and existing installations still enter the same command through `farol-backend run-desktop-launcher`.
 

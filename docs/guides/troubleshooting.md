@@ -5,6 +5,7 @@ Begin with the visible state in Farol. Record the version/build and exact error 
 | Symptom                                     | First check                                                  |
 | ------------------------------------------- | ------------------------------------------------------------ |
 | Farol will not open                         | [Startup](#farol-will-not-open)                              |
+| Farol does not update                       | [Updates](#farol-does-not-update)                            |
 | **Connection helper needed**                | [Helper discovery](#connection-helper-needed)                |
 | Tunnel or key is refused                    | [Tunnel and credentials](#tunnel-or-credentials-are-refused) |
 | Local connection works but ChatGPT does not | [Attachment](#chatgpt-cannot-reach-this-mac)                 |
@@ -13,11 +14,15 @@ Begin with the visible state in Farol. Record the version/build and exact error 
 
 ## Farol will not open
 
-The package is unsigned and not notarized. Retain the macOS warning and check [installation status](../start/installation.md). A verified checksum does not resolve a Gatekeeper or first-install/adoption issue.
+Releases from 0.6.0 are signed and notarized; earlier ones are not. Retain the macOS warning and do not remove quarantine. Download the [latest release](https://github.com/legrch/farol/releases/latest) again or use the [install command](../start/installation.md). A matching checksum does not resolve a Gatekeeper refusal.
 
 Closing a window leaves Farol running. If changing between already accepted builds, quit the exact running Farol normally with **Command+Q** after settling work. Different or unverifiable builds are refused rather than silently joined. Do not launch parallel copies or replace an occupied app to force startup.
 
 `SETTINGS_CORRUPT` after a downgrade can mean that newer settings were preserved rather than rewritten. Keep the settings and return to the newer compatible build. Ask for scoped help instead of deleting the profile.
+
+## Farol does not update
+
+Read the row under **Version** in **Settings → General**. [What each message means](updates.md#how-farol-updates-itself). Without that row, this copy cannot update itself: [replace it by hand](updates.md#replace-farol-by-hand). If an update was ready but the version did not change after Quit, open Farol again and wait for the next check.
 
 ## Connection helper needed
 

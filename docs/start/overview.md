@@ -43,6 +43,6 @@ Farol's saved access and ChatGPT's tool-confirmation choices serve different pur
 
 ## What do I need first?
 
-An accepted running Farol installation, an Apple Silicon Mac, and a ChatGPT workspace with the required connection features. The public build is unsigned and not notarized; the supported fresh-install and trusted-update path is still under qualification. Do not treat the setup animations as an installer or live acceptance evidence.
+A running Farol installation, an Apple Silicon Mac, and a ChatGPT workspace with the required connection features. From 0.6.0, Farol is signed, notarized by Apple and updates itself. Do not treat the setup animations as an installer or live acceptance evidence.
 
 [Check installation status →](installation.md) · [Connect an existing installation →](first-connection.md) · [Start](README.md)

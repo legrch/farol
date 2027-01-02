@@ -1,6 +1,6 @@
 # Develop Farol from source
 
-This is the developer path. Downloading and installing an app have their own [installation gates](../reference/install-readiness.md). Read [AGENTS.md](../../AGENTS.md) before changing this repository.
+This is the developer path. Downloading and installing an app are in [installation](../start/installation.md). Read [AGENTS.md](../../AGENTS.md) before changing this repository.
 
 ## Toolchain and ordinary Dev
 

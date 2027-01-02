@@ -1,12 +1,12 @@
 # GitHub release contract
 
-New binary releases and producer manifest validation use the single selected `legrch/farol` repository. Historical `legrch/farol-releases` records remain local recovery evidence. This contract does not create a release, install an app or authorize publication of private source/history. Farol does not look for releases itself: a new version is [installed by hand](guides/updates.md).
+New binary releases and producer manifest validation use the single selected `legrch/farol` repository. Historical `legrch/farol-releases` records remain local recovery evidence. This contract does not create a release, install an app or authorize publication of private source/history. From 0.6.0 a signed Farol reads the [update feed](development/appcast.md#where-the-feed-lives) of the Latest release and [updates itself](guides/updates.md).
 
 ## Producer contract
 
 Before publishing, the platform record that `tooling/shell-platform.json` names must have its native qualification on macOS. The packaging gate compares only the hashes, so a record without one passes it; `tooling/release-candidate.mjs` then refuses to prepare or publish the release while the record's id says `NOT-QUALIFIED`. [The process reference](reference/modules/computer/infra/process.md) says which records are qualified.
 
-Publish an accepted release under `v<version>`, with a single `farol-release.json` asset and a single `Farol-<version>-darwin-arm64.zip` asset. A signed release (format 2) also has a single `appcast.xml` asset, signed with the pinned update key for the package in that ZIP; an unsigned release has none. Installed copies read `https://github.com/legrch/farol/releases/latest/download/appcast.xml`, so a signed stable release without it leaves them without an answer. The assets must be fully uploaded before the release is exposed to the intended channel. Changed bytes require a new version. The manifest is strict JSON with these fields:
+Publish an accepted release under `v<version>`, with a single `farol-release.json` asset and a single `Farol-<version>-darwin-arm64.zip` asset. A signed release (format 2) also has a single `appcast.xml` asset, signed with the pinned update key for the package in that ZIP; an unsigned release has none. Installed copies read `https://github.com/legrch/farol/releases/latest/download/appcast.xml`, so a signed stable release without it leaves them without an answer. The release also carries `SHA256SUMS`. The assets must be fully uploaded before the release is exposed to the intended channel. Changed bytes require a new version. The manifest is strict JSON with these fields:
 
 | Field                                         | Meaning                                                                                            |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |

@@ -191,6 +191,20 @@ from exact clean committed bytes.
 See [`github-release-contract.md`](./github-release-contract.md) for the owning
 publication contract.
 
+## Signed releases
+
+From 0.6.0 a release is signed with Developer ID, notarized and stable. The
+hosted workflow builds an unsigned package, so the signed files are made on the
+Mac that holds the certificate and the update key:
+
+1. [Build Sparkle and write `updates.json`](development/sparkle.md), with the
+   release feed URL.
+2. `task package -- --launcher=native --updates=/absolute/updates.json --go-inputs=/absolute/inputs.json`.
+3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`
+   ([what it does](reference/modules/release/signed-package.md#order)).
+4. Prepare the assets, [make and check the feed](development/appcast.md) in the
+   order given [above](#preparing-public-release-assets).
+
 ## Private qualified draft publication (D31)
 
 The hosted build is source/package evidence. A `v*` push or an explicit
@@ -239,23 +253,22 @@ This source change performs no staging, tag push, dispatch or publication.
    the uploaded asset IDs, names and sizes. Never include `private/` or
    recursively upload the output directory.
 
-   This example is for an owner-beta candidate. For an ordinary stable version,
-   omit `--prerelease` and use an unsigned stable title. Both routes stay private
-   drafts until separately qualified and explicitly published.
+   This example is for a signed stable release. It stays a private draft until
+   separately qualified and explicitly published.
 
    ```sh
    gh release create "v<version>" \
-     --repo legrch/farol --draft --verify-tag --prerelease --latest=false \
-     --title "Farol v<version> (unsigned prerelease)" \
-     --notes "Unsigned and not notarized (D16)." \
+     --repo legrch/farol --draft --verify-tag --latest=false \
+     --title "Farol v<version>" \
+     --notes "Signed with Developer ID and notarized by Apple." \
      "<qualified-output>/Farol-<version>-darwin-arm64.zip" \
      "<qualified-output>/farol-release.json" \
-     "<qualified-output>/SHA256SUMS"
+     "<qualified-output>/SHA256SUMS" \
+     "<qualified-output>/appcast.xml"
    ```
 
-   A signed release is a stable one. Use a title and notes that say so, omit
-   `--prerelease`, and name `"<qualified-output>/appcast.xml"` as the fourth
-   file.
+   A signed release is a stable one, so `--prerelease` is absent. An unsigned
+   release has no `appcast.xml`.
 
 4. Hash the unmodified qualified local `farol-release.json` with SHA256. After
    the tag build succeeds and the staged draft identities are verified, select
