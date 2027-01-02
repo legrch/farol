@@ -7,11 +7,11 @@ import { createSupportWithoutCore } from "../engine/evidence";
 import { coreArtifactRoot } from "../engine/start";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
-import type { NavigationStep } from "./navigation";
+import type { NavigationStep } from "./window/navigation";
 import type { ServiceStep } from "./services";
-import type { StatusStep } from "./status";
+import type { StatusStep } from "./window/status";
 import type { TaskStep } from "./tasks";
-import type { ViewStep } from "./views";
+import type { ViewStep } from "./window/views";
 
 // The configuration host; see apps/desktop/settings/assembly. Every owner
 // it reads is built before this step, and it starts nothing.

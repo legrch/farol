@@ -17,7 +17,7 @@ import type {
   ComputerConfigurationCommand,
   createConfigurationComputer,
 } from "../computer/commands";
-import type { createConfigurationConnector } from "../computer/connector/commands";
+import type { createConfigurationConnector } from "../computer/connector/command/commands";
 import type { createConfigurationHost } from "../computer/host";
 import type { createConfigurationModel } from "./model/commands";
 import type { createConfigurationSupport } from "./support/commands";

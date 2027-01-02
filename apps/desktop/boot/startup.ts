@@ -14,7 +14,7 @@ import { withStartupPromotionLease } from "../host/startup/promotion";
 import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
-import { presentDesktop, warmBrowser } from "./present";
+import { presentDesktop, warmBrowser } from "./window/present";
 import { recoverChat } from "./recover";
 import { composeRestart } from "./restart";
 import { armQuit, resumeConnector } from "./quit";

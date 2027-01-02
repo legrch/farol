@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
 import { Client } from "../../apps/desktop/engine/bridge/client";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/channel/frame";
 import type { Request } from "../../apps/desktop/engine/bridge/wire";
 
 // Real framed Client, in-memory pipes only. No Go, Electron, physical effect,

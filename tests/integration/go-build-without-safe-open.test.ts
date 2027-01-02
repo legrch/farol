@@ -14,7 +14,7 @@ describe("main process and renderer wiring", () => {
     // The status step still lends the compiled declaration it reads that from.
     expect(
       fs
-        .readFileSync("apps/desktop/boot/status.ts", "utf8")
+        .readFileSync("apps/desktop/boot/window/status.ts", "utf8")
         .replace(/\s+/gu, " "),
     ).toContain(
       "compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV,",

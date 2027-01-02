@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createConnectorCommands } from "../../../computer/connector/command";
+import { createConnectorCommands } from "../../../computer/connector/command/command";
 import { openAdmission } from "../../../../../tests/support/desktop-admission";
 import { settings } from "../../../../../tests/renderer/fixture";
 import { identity } from "../../../../../tests/support/setup";

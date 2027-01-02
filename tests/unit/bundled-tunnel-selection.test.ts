@@ -4,7 +4,7 @@ import {
   createExecutableHost,
   type ExecutableHostPorts,
 } from "../../apps/desktop/host/computer/executable";
-import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/client";
+import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/command/client";
 
 // Executes the actual composition functions with controlled ports. This is
 // selection/refusal evidence, not native execution or upstream qualification.

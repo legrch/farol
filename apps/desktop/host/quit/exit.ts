@@ -1,5 +1,5 @@
 import type { QuitTerminal } from "./terminal";
-import type { QuitTraceEvent } from "./trace";
+import type { QuitTraceEvent } from "./record/trace";
 
 export type QuitExitPorts = Readonly<{
   trace: () => Readonly<{ record(event: QuitTraceEvent): void }> | null;

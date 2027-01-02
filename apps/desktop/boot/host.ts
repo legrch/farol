@@ -8,13 +8,13 @@ import { composeAuthority, type AuthorityStep } from "./authority";
 import { composeChat, type ChatStep } from "./chat";
 import { composeConfiguration } from "./configuration";
 import type { DesktopSteps } from "./steps";
-import { composeNavigation, type NavigationStep } from "./navigation";
+import { composeNavigation, type NavigationStep } from "./window/navigation";
 import { composeServices, type ServiceStep } from "./services";
 import { composeShell, type ShellStep } from "./shell";
 import { startDesktop } from "./startup";
-import { composeStatus, type StatusStep } from "./status";
+import { composeStatus, type StatusStep } from "./window/status";
 import { composeTasks, type TaskStep } from "./tasks";
-import { composeViews, type ViewStep } from "./views";
+import { composeViews, type ViewStep } from "./window/views";
 
 // The host composition: each step builds its owners in the order below and
 // borrows any later one through a function read when a call runs.

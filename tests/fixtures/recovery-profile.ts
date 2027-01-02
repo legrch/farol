@@ -6,7 +6,7 @@ import {
   AttestedCore,
   parseCoreArtifactDeclaration,
 } from "../../apps/desktop/resources/attested";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake";
 import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings";
 import {
   ProductSettingsStore,

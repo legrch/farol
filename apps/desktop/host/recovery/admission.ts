@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parseJSON } from "../../engine/bridge/frame";
+import { parseJSON } from "../../engine/bridge/channel/frame";
 import { randomUUID } from "node:crypto";
 import * as files from "./files";
 import {

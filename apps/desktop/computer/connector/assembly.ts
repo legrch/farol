@@ -7,7 +7,7 @@ import type { DesktopAdmission } from "../../host/admission";
 import type { connectorCells } from "../../host/state";
 import type { OperationsStore } from "../../operations/store";
 import { createConnectorPing } from "./ping";
-import { createConnectorCommands } from "./command";
+import { createConnectorCommands } from "./command/command";
 import { ComputerLifetime } from "./lifetime";
 import { connectorSupervisor } from "./supervisor";
 

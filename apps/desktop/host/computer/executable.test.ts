@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductConfigurationResultSchema } from "../../ipc/configuration/contract";
-import { TUNNEL_CLIENT } from "../../computer/connector/client";
+import { TUNNEL_CLIENT } from "../../computer/connector/command/client";
 import { createExecutableHost, type ExecutableHostPorts } from "./executable";
 
 // The choice of a Codex, and that of a tunnel client with its verification, over

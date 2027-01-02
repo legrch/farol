@@ -7,7 +7,7 @@ import {
   remainingMillis,
   type Call,
 } from "./call.ts";
-import { Decoder } from "./frame.ts";
+import { Decoder } from "./channel/frame.ts";
 
 const call = (given: Partial<Call> = {}): Call => ({
   method: "task.registry.read",

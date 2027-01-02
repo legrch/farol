@@ -14,7 +14,7 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
 } from "../../apps/desktop/ipc/task/task";
-import type { BackendLifecycleObservation } from "../../apps/desktop/engine/bridge/lifecycle";
+import type { BackendLifecycleObservation } from "../../apps/desktop/engine/bridge/process/lifecycle";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 
 type Mapped<T> = Exclude<T, OperationOutcomeCode> extends never ? true : false;

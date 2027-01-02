@@ -1,7 +1,7 @@
 import {
   responseCorrelation,
   type BackendLifecycleObservation,
-} from "./bridge/lifecycle";
+} from "./bridge/process/lifecycle";
 import type { QualificationObservation } from "../resources/metrics";
 import type { SupportEnd } from "./bridge/wire";
 import type { OperationsStore } from "../operations/store";

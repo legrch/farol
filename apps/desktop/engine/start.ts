@@ -1,6 +1,6 @@
 import type { PublicationEvidence } from "./bridge/computer/settings";
 import type { BuildIdentity } from "../ipc/shell/identity";
-import { StartAbandoned } from "./bridge/abandon";
+import { StartAbandoned } from "./bridge/process/abandon";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,

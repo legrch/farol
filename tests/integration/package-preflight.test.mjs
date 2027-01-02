@@ -58,8 +58,11 @@ it("preserves the retained package on missing core or nested update inputs", asy
       recursive: true,
     });
     await fs.copyFile(
-      path.join(tooling, "../apps/desktop/computer/connector/client.ts"),
-      path.join(desktop, "computer/connector/client.ts"),
+      path.join(
+        tooling,
+        "../apps/desktop/computer/connector/command/client.ts",
+      ),
+      path.join(desktop, "computer/connector/command/client.ts"),
     );
     const notices = path.join(root, "resources/native/go");
     await fs.mkdir(notices, { recursive: true });
