@@ -9,13 +9,24 @@ build identity, manifest and release must name one build. The
 archive producer owns the Apple signature and ticket checks. The feed commands
 run offline with Node and the system Python 3 ZIP and plist readers.
 
-Keep a single unencrypted Ed25519 PKCS#8 PEM file outside the release folder.
-Use a regular file owned by the current user with mode `0600`. Supply its path
-as `--key`. The corresponding public key is the base64 encoding of the 32 raw
-bytes configured when [building with Sparkle](sparkle.md).
+`make` takes the private key from `--key` in one of two forms.
+
+- `--key=keychain` reads the generic password with service
+  `https://sparkle-project.org` and account `farol` from the login keychain.
+  Its value is the base64 of the 32-byte Ed25519 seed, as Sparkle stores it.
+  macOS may ask the owner to allow the read, and the tool waits up to 120
+  seconds. The real key stays in the keychain: do not export it to a file.
+- `--key=/absolute/key.pem` reads a single unencrypted Ed25519 PKCS#8 PEM file.
+  Keep it outside the release folder, as a regular file owned by the current
+  user with mode `0600`.
+
+The tool reads the key only after the release, the previous feed, the versions
+and the output path pass. The corresponding public key is the base64 encoding of
+the 32 raw bytes configured when [building with Sparkle](sparkle.md), and it
+must match the one in the packaged app.
 
 ```sh
-node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=/absolute/key.pem --out=/absolute/appcast.xml
+node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=keychain --out=/absolute/appcast.xml
 node tooling/appcast.mjs check --release=/absolute/release --appcast=/absolute/appcast.xml --public-key="$PUBLIC_ED_KEY"
 ```
 
