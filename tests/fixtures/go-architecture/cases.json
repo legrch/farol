@@ -441,14 +441,14 @@
   {
     "name": "cross-layer same-operation alias from domain/turn",
     "files": {
-      "apps/engine/modules/chat/inbound/peers/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/domain/turn\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/inbound/peers/turn/contract.go": "package turn\nimport \"github.com/legrch/farol/apps/engine/modules/chat/domain/turn\"\ntype ReadRequest = turn.ReadRequest\n",
       "apps/engine/modules/chat/domain/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
         "file": "apps/engine/modules/chat/inbound/peers/turn/contract.go",
-        "detail": "DTO alias ReadRequest = operation.ReadRequest"
+        "detail": "DTO alias ReadRequest = turn.ReadRequest"
       }
     ],
     "blocking": []

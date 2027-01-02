@@ -601,6 +601,10 @@ domain packages keep their plain name. Append the folder's role to the package
 name once, so `turn` in `app/services` becomes `turnsvc` and `turnsvc` stays
 `turnsvc`. Omit the alias when the package already has the required name.
 
+The generated code of a module goes by the module's name: `gen/chat/v1` is
+`chat`. A file that also imports a domain package of that name calls the
+generated one `chatv1`.
+
 | Folder                         | Role     |
 | ------------------------------ | -------- |
 | `domain`                       | none     |

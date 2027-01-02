@@ -6284,15 +6284,15 @@ describe("ADR-0002 names of imported packages", () => {
 
   it("only counts until a scope is migrated, then blocks", () => {
     const files = {
-      [user]: importing(["task/domain/turn", "x"]),
-      [`${module}task/domain/turn/turn.go`]: "package turn\n",
+      [user]: importing(["task/app/services/turn", "x"]),
+      [`${module}task/app/services/turn/turn.go`]: "package turn\n",
     };
     const plainRun = run(files, []);
     expect(plainRun.status).toBe(0);
     expect(plainRun.stdout).not.toContain("REPORT GO_IMPORT_NAME");
     expect(plainRun.stdout).toMatch(/^GO_IMPORT_NAME +1 .* 1$/mu);
     expect(run(files, ["--rule", "GO_IMPORT_NAME"]).stdout).toContain(
-      `REPORT GO_IMPORT_NAME ${user}: imports ${at("task/domain/turn")} as x; its name is turn`,
+      `REPORT GO_IMPORT_NAME ${user}: imports ${at("task/app/services/turn")} as x; its name is turnsvc`,
     );
     const empty = enforcement({
       migrated: migrate("GO_IMPORT_NAME"),
