@@ -5,18 +5,35 @@ Start with the ZIP and `farol-release.json` from the
 Use the directory that holds both files. The tool requires the pinned Developer
 ID team, a notarized format 2 release and its signed package metadata. The feed
 URL and key come from the packaged `Info.plist`, as Sparkle reads them, and the
-build identity, manifest and release must name one build. The
+build identity, manifest and release must name one build. `make` refuses a
+package whose key or feed URL differs from the ones pinned in
+`tooling/signing-policy.mjs`, before it asks for the private key. The
 archive producer owns the Apple signature and ticket checks. The feed commands
 run offline with Node and the system Python 3 ZIP and plist readers.
 
-Keep a single unencrypted Ed25519 PKCS#8 PEM file outside the release folder.
-Use a regular file owned by the current user with mode `0600`. Supply its path
-as `--key`. The corresponding public key is the base64 encoding of the 32 raw
-bytes configured when [building with Sparkle](sparkle.md).
+`make` takes the private key from `--key` in one of two forms.
+
+- `--key=keychain` reads the generic password with service
+  `https://sparkle-project.org` and account `farol` from the login keychain.
+  Its value is the base64 of the 32-byte Ed25519 seed, as Sparkle stores it.
+  macOS may ask the owner to allow the read, and the tool waits up to 120
+  seconds. The real key stays in the keychain: do not export it to a file.
+- `--key=/absolute/key.pem` reads a single unencrypted Ed25519 PKCS#8 PEM file.
+  Keep it outside the release folder, as a regular file owned by the current
+  user with mode `0600`.
+
+The tool reads the key only after the release, the previous feed, the versions
+and the output path pass. The corresponding public key is the base64 encoding of
+the 32 raw bytes configured when [building with Sparkle](sparkle.md), and it
+must match the one in the packaged app.
+
+Write the feed into the release directory. A signed release has four files:
+the ZIP, `farol-release.json`, `SHA256SUMS` and `appcast.xml`. Run
+`node tooling/verify-release-assets.mjs /absolute/release` after `make`.
 
 ```sh
-node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=/absolute/key.pem --out=/absolute/appcast.xml
-node tooling/appcast.mjs check --release=/absolute/release --appcast=/absolute/appcast.xml --public-key="$PUBLIC_ED_KEY"
+node tooling/appcast.mjs make --release=/absolute/release --previous=/absolute/previous.xml --key=keychain --out=/absolute/release/appcast.xml
+node tooling/appcast.mjs check --release=/absolute/release --appcast=/absolute/release/appcast.xml --public-key="$PUBLIC_ED_KEY"
 ```
 
 Use `--previous=none` only for the first feed. For every later release, supply
