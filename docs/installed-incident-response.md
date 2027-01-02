@@ -6,8 +6,10 @@ work and broad acceptance or repeated formal review cycles.
 ## Restore first
 
 1. Establish the exact installed path, version, observed failure, and owned
-   process state. Preserve the existing application, profile, workspaces,
-   connection settings, journals, and recovery evidence using recoverable moves.
+   process state. Preserve the profile, workspaces, connection settings,
+   journals, and recovery evidence using recoverable moves. Record the
+   application's version; any earlier version can be installed again from its
+   release.
 2. Select a known working package or a bounded hotfix. Run relevant regression,
    type, and static checks, inspect the owned diff, and commit coherent source.
    Build with `task package` from clean committed bytes; retain compiler,
@@ -18,7 +20,9 @@ work and broad acceptance or repeated formal review cycles.
 4. Restore the owner's authorized installation promptly: quit Farol and put the
    working application at `/Applications/Farol.app`
    ([install a new version](guides/updates.md)). Keep the recovery evidence until
-   the replacement has been read back and launched.
+   the replacement has been read back and launched. A local build is unsigned and
+   does not update itself; the installer refuses an unsigned release over a
+   signed application.
 5. Verify the installed application's startup and connection, then perform
    bounded real Computer checks: files, Bash/Git, process cancellation, and
    reconnect. Record source, packaged, installed, and live results separately.
@@ -48,8 +52,8 @@ from executing an embedded vendor runtime directly.
 When the owner retires an old installation, stop only its positively identified
 processes and remove that exact bundle from the active installation path using
 recoverable custody. Unregister the retired bundle's path. Preserve its source,
-profile and uncertain-operation evidence. Keep one canonical installed path;
-retain replacement custody outside ordinary application launch locations.
+profile and uncertain-operation evidence. Keep one canonical installed path and
+no copy of a retired application.
 Do not alter unrelated Dock entries or choose between identically named icons
 without confirming their target identity.
 

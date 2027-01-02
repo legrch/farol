@@ -26,15 +26,15 @@ Install the latest stable release from Terminal:
 curl -fsSL https://raw.githubusercontent.com/legrch/farol/main/scripts/install.sh | sh -s -- latest
 ```
 
-It finds the newest release, downloads it, verifies the checksums and the release tree, installs Farol and opens it. Then [connect it to ChatGPT](#connect-chatgpt-step-by-step).
+It finds the newest release, downloads it, checks the files, the signature and Apple's notarization, installs Farol and opens it. Then [connect it to ChatGPT](#connect-chatgpt-step-by-step).
 
 ![Paste the install command in Terminal, watch the release download and verify, see the Farol icon bounce in the Dock, and continue in the Setup screen](docs/media/guide/output/Farol-install-dark.gif)
 
 > [!IMPORTANT]
-> **Farol is in beta and is not signed or notarized by Apple yet.** You need an Apple Silicon Mac and a ChatGPT account or workspace that offers **Developer mode and Tunnel connections**. [What the installer checks](docs/start/installation.md).
+> **Farol is in beta.** From 0.6.0 it is signed with an Apple Developer ID and notarized by Apple. You need an Apple Silicon Mac and a ChatGPT account or workspace that offers **Developer mode and Tunnel connections**. [What the installer checks](docs/start/installation.md).
 
 > [!TIP]
-> **Already have Farol installed?** Quit it with **Command+Q**, then use `--replace latest` to [install a new version](docs/guides/updates.md). Your data stays in your profile.
+> **Coming from 0.5.34 or older?** Install 0.6.0 once by hand: quit Farol with **Command+Q**, then run the command with `--replace latest`. Your profile, settings and sign-in stay. From then on Farol [updates itself](docs/guides/updates.md).
 
 <a id="what-can-i-do-with-it"></a>
 
@@ -86,7 +86,7 @@ _All animations are illustrations with synthetic data, not screen recordings or 
 | **Access to OpenAI Platform**                          | You create a tunnel and a restricted key there during setup.                                        |
 | **A small, non-sensitive folder to try first**         | You can add real projects afterwards.                                                               |
 
-Prefer to download by hand? Inspect the [release assets](https://github.com/legrch/farol/releases/latest), then run `shasum -a 256 -c SHA256SUMS` next to the ZIP, `farol-release.json` and `SHA256SUMS`. A matching checksum does not establish developer identity or notarization. If macOS refuses the app, keep the warning: removing quarantine or disabling Gatekeeper is not an installation step.
+Prefer to download by hand? Get the ZIP from the [latest release](https://github.com/legrch/farol/releases/latest), unzip it and move **Farol.app** to **Applications**. [Installation details](docs/start/installation.md#3-find-the-public-download). If macOS refuses the app, keep the warning: removing quarantine or disabling Gatekeeper is not an installation step.
 
 ## Connect ChatGPT step by step
 
@@ -205,7 +205,7 @@ Start with the state Farol actually shows, and note the version and exact error.
 
 | What you see                                                    | What to do first                                                                                                                                                                 |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **macOS refuses to open Farol**                                 | Keep the warning. The app is unsigned and not notarized; do not remove quarantine or disable Gatekeeper.                                                                         |
+| **macOS refuses to open Farol**                                 | Keep the warning and do not remove quarantine or disable Gatekeeper. Download Farol again from the latest release. Releases before 0.6.0 are unsigned.                           |
 | **Connection helper needed**                                    | Read the cause in **Connect this Mac**. Farol uses its bundled helper; installing an unrelated tunnel-client does not repair it.                                                 |
 | **Tunnel or key refused**                                       | Check the intended ChatGPT workspace and tunnel ID. Use a Restricted key with Tunnels Read + Use. If **Key saved** appears, the blank field is intentional.                      |
 | **Farol is connected, but ChatGPT cannot reach it**             | Select the plugin attached to the same tunnel and Farol instance, and reuse it rather than creating another. A local Connected status does not establish the ChatGPT attachment. |
@@ -220,7 +220,7 @@ More in [Connection troubleshooting](docs/guides/troubleshooting.md).
 
 ## New versions
 
-Closing the window leaves Farol running. Quit it with **Command+Q**, then run the install command with `--replace latest` to update and reopen it. Your data stays. [Install a new version](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
+Farol checks for a new version one minute after it starts and then once a day. It prepares the update in the background and installs it when you quit with **Command+Q**. To install and reopen at once, choose **Restart and Update** in **Settings → General**. Closing the window leaves Farol running. [Install a new version](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
 
 ## Go deeper
 
@@ -237,6 +237,6 @@ This page is the guide. These pages hold the exceptional detail:
 
 After `task package` builds a verified packaged candidate, `task run` opens its isolated launch snapshot; `task dev` is the separate development lane.
 
-[Development and contributing](docs/development/README.md) · [Technical references](docs/reference/README.md) · [Go module indexes](docs/reference/modules/README.md) · [First-install readiness](docs/reference/install-readiness.md) · [Animation sources](docs/media/guide/README.md)
+[Development and contributing](docs/development/README.md) · [Technical references](docs/reference/README.md) · [Go module indexes](docs/reference/modules/README.md) · [0.6.0 checks on a Mac](docs/reference/install-readiness.md) · [Animation sources](docs/media/guide/README.md)
 
-The [dated capability reference](docs/reference/status.md) separates source, package and installed evidence. Tasks, Agent workflows, Git SSH and PDF transfer still require separate acceptance.
+The [capability reference](docs/reference/status.md) lists what works and what does not yet. Tasks, Agent workflows, Git SSH and PDF transfer still require separate acceptance.

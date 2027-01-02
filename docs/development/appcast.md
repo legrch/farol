@@ -50,4 +50,12 @@ key. Both commands print the version, build and packaged `updates.feedUrl` as
 JSON. Compare that URL with the intended destination. The enclosure always
 points to the versioned GitHub release ZIP. Publishing is a separate step.
 
+## Where the feed lives
+
+Installed copies read
+`https://github.com/legrch/farol/releases/latest/download/appcast.xml`.
+So every signed release carries its `appcast.xml` as an asset. A Latest release
+without it leaves installed copies unable to check. Take the previous feed from
+that address; the first one, for 0.6.0, has `--previous=none`.
+
 [Development](README.md)

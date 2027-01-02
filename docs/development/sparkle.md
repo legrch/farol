@@ -22,12 +22,13 @@ because the app ended. It replaces the app only by an atomic swap.
 
 Check that `sparkle.json` lists the arm64 Release framework, Autoupdate and
 Updater.app. Keep the receipt next to `Sparkle.framework`. Supply the directory
-in an absolute JSON file with exactly these fields. Replace the illustrative
-key with the canonical base64 encoding of the feed's 32-byte public Ed25519 key.
+in an absolute JSON file with exactly these fields. The feed URL below is
+the one of Farol releases. Replace the illustrative key with the canonical base64
+encoding of the feed's 32-byte public Ed25519 key.
 
 ```json
 {
-  "feedUrl": "https://example.org/farol/appcast.xml",
+  "feedUrl": "https://github.com/legrch/farol/releases/latest/download/appcast.xml",
   "publicEdKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
   "framework": "/absolute/patched"
 }

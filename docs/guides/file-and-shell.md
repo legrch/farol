@@ -18,7 +18,7 @@ Installed beta evidence covers catalogue/bootstrap, reads and specific guarded c
 
 ## Shell and ordinary Git
 
-A qualified internal installation has completed real ChatGPT → Farol → native Git commits with an unchanged symlinked `commit-msg` hook using an `env`/Python shebang. Controlled fixtures separately verify accepted and rejected commits, normal configuration, system attributes and linked worktrees. Check [the exact installed build and limits](../reference/status.md); the older public download does not inherit this evidence.
+A qualified internal installation has completed real ChatGPT → Farol → native Git commits with an unchanged symlinked `commit-msg` hook using an `env`/Python shebang. Controlled fixtures separately verify accepted and rejected commits, normal configuration, system attributes and linked worktrees. Check [the exact installed build and limits](../reference/status.md); another build does not inherit this evidence.
 
 Review **Commands** in **Setup → Workspaces** before asking ChatGPT to run anything.
 

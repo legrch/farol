@@ -1,8 +1,8 @@
 # Signed package
 
 What a Developer ID build of Farol is, in which order it is made, and what every
-reader must check. Unsigned packages stay as they are until the owner switches. One
-build is either unsigned or signed.
+reader must check. Releases are signed from 0.6.0 on. A local `task package`
+build stays unsigned. One build is either unsigned or signed.
 
 Marks: **[today]** is in the code now, **[part 2]** is still to be written in the
 VM reader, **[certificate]** can be proven only

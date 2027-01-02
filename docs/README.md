@@ -25,8 +25,8 @@ Farol gives a connected ChatGPT app access to selected folders on a Mac. The [Fa
 
 ## Status and development
 
-[Current capability status](reference/status.md) distinguishes the public release, installed observations, source candidates and planned work. [First-install readiness](reference/install-readiness.md) is the concrete blocker checklist for the Lead.
+[Current capability status](reference/status.md) says what works and what does not yet. [0.6.0 checks on a Mac](reference/install-readiness.md) lists what is still to be witnessed.
 
-[Development](development/README.md) covers source setup, verification and contributions. [Technical references](reference/README.md) retain architecture, contracts and historical acceptance evidence. [Documentation verification](reference/documentation-verification.md) records this guide's source pins and remaining product acceptance.
+[Development](development/README.md) covers source setup, verification and contributions. [Technical references](reference/README.md) retain architecture, contracts and historical acceptance evidence. [Documentation verification](reference/documentation-verification.md) records where this guide's statements come from.
 
 [Go module documentation](reference/modules/README.md) indexes Computer, Chat, Task and Release contracts. [Design records](design/README.md) distinguish current presentation from historical studies and asset provenance. Follow the [documentation layout](development/documentation.md) when adding or moving a document.

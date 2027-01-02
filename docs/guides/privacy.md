@@ -30,7 +30,9 @@ Durable operation identities preserve uncertainty when a reply is lost. An unkno
 
 ## Distribution trust
 
-The current app is unsigned and not notarized. Published SHA-256 checks compare downloaded bytes with the published checksum, but do not establish an Apple-verified developer identity, notarization or an accepted update baseline. Read [First installation](../start/installation.md) before using a downloaded copy.
+Releases from 0.6.0 are signed with an Apple Developer ID and notarized by Apple. Earlier releases are not. A SHA-256 check only compares downloaded bytes with the published checksum. See [installation](../start/installation.md#4-understand-the-macos-security-status).
+
+A signed Farol asks GitHub for its update feed one minute after it starts, then daily, and when you ask it to check. It downloads a newer version from the GitHub release. It sends no system profile. It accepts only a feed and a download signed with Farol's update key.
 
 Farol Dev and the installed app use separate profiles and connections. Keep their grants, tunnels and keys separate. The historical owner guard is a protected-path fingerprint, not a filesystem sandbox or a general guarantee of isolation.
 
