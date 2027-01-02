@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 	"github.com/legrch/farol/tests/support/stopfixture"
 )
 
@@ -454,6 +455,41 @@ func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A first write that took its name while the folder was not confirmed may or may
+// not stand: the opening says so, keeps the cause, and gives out no store.
+func TestAFinishedFirstWriteWithoutItsFolderSyncIsUnknown(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	_, raw, err := f.store.admission(stopStoreRequest(f, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	layWitness(t, f, laidStop)
+	layFirst(t, f, laidStop, raw)
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	named := filepath.Join(f.root, laidStop.name)
+	operations := disk.Native()
+	operations.SyncDirectory = func(fd int) error {
+		if _, err := os.Lstat(named); err == nil {
+			return unix.EIO
+		}
+		return unix.Fsync(fd)
+	}
+	s, err := openWithDisk(f.root, testBinding, f.clock, false, faulted(&operations))
+	if s != nil {
+		s.Close()
+		t.Fatal("an unconfirmed ledger gave out a store")
+	}
+	if !fault.OutcomeUnknown(err) || !errors.Is(err, unix.EIO) {
+		t.Fatal("the unknown outcome or its cause is lost", err)
+	}
+	if _, err := os.Lstat(named); err != nil {
+		t.Fatal("the ledger did not take its name", err)
 	}
 }
 
