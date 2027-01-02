@@ -13,9 +13,9 @@ const (
 	taskRetained = Code("CONTEXT_PUBLICATION_TASK_RETAINED")
 )
 
-// Tasks lists every task directory by the binding its session names. One whose
+// ListTasks lists every task directory by the binding its session names. One whose
 // session cannot say is unreadable: its owner is unknown.
-func (s *Repo) Tasks(ctx context.Context) ([]TaskBinding, error) {
+func (s *Repo) ListTasks(ctx context.Context) ([]TaskBinding, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}

@@ -14,10 +14,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-// PrepareCommand previews one picked file. OperationID is the admission's own
+// PreparePreviewCommand previews one picked file. OperationID is the admission's own
 // and ID that of the task. Shown is the preview the desktop still shows, and
 // Facts are those the preparation was begun with.
-type PrepareCommand struct {
+type PreparePreviewCommand struct {
 	OperationID string
 	ID          string
 	Shown       string
@@ -31,21 +31,21 @@ type PrepareCommand struct {
 	Facts       task.Facts
 }
 
-// PrepareResult is what the preview shows of the file and of its time.
-type PrepareResult struct {
+// PreparePreviewResult is what the preview shows of the file and of its time.
+type PreparePreviewResult struct {
 	Until      time.Time
 	Bytes      uint64
 	Characters int
 }
 
-// Prepare admits the intent, reads the file under it, writes the prompt and
+// PreparePreview admits the intent, reads the file under it, writes the prompt and
 // holds the preview. Whatever stops it after the admission takes the intent back
 // first, and is then a refusal; an intent that was not taken back is unknown.
 //
 // A held preview that the desktop does not show, because the answer that made it
 // was lost, can be discarded by nobody. It is taken back first, and nothing is
 // admitted before that is known.
-func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+func (s *Service) PreparePreview(ctx context.Context, cmd PreparePreviewCommand) (*PreparePreviewResult, error) {
 	held, err := s.parts.Previews.FindAndHold()
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ const (
 )
 
 // fill reads the file, writes the prompt and has the task held.
-func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capabilityport.Preview) (*PrepareResult, error) {
+func (s *Service) fill(ctx context.Context, cmd PreparePreviewCommand, next *capabilityport.Preview) (*PreparePreviewResult, error) {
 	file, err := s.parts.Intents.Read(ctx, peerport.ReadParams{
 		Receipt:   next.Receipt,
 		Workspace: cmd.Workspace,
@@ -126,7 +126,7 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability
 		return nil, err
 	}
 	until := prepareResult.Until
-	return &PrepareResult{
+	return &PreparePreviewResult{
 		Until:      until,
 		Bytes:      file.Bytes,
 		Characters: prompt.Characters,

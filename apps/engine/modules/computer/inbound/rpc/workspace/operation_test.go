@@ -53,19 +53,19 @@ type unused struct{}
 func (unused) AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
 	panic("unexpected diagnostic")
 }
-func (unused) Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (unused) ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 	panic("unexpected read")
 }
-func (unused) List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+func (unused) ListEntries(context.Context, workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) {
 	panic("unexpected list")
 }
-func (unused) Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+func (unused) SearchFiles(context.Context, workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) {
 	panic("unexpected search")
 }
-func (unused) Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+func (unused) ListWorkspaces(context.Context, workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) {
 	panic("unexpected catalogue")
 }
-func (unused) Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+func (unused) BootstrapWorkspace(context.Context, workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
 	panic("unexpected bootstrap")
 }
 
@@ -74,10 +74,10 @@ type useCases struct {
 	unused
 	calls     int
 	entered   func()
-	list      func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	search    func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
-	catalogue func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
-	bootstrap func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
+	list      func(workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error)
+	search    func(workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error)
+	catalogue func(workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error)
+	bootstrap func(workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error)
 }
 
 func (u *useCases) enter() {
@@ -87,22 +87,22 @@ func (u *useCases) enter() {
 	}
 }
 
-func (u *useCases) List(_ context.Context, query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+func (u *useCases) ListEntries(_ context.Context, query workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) {
 	u.enter()
 	return u.list(query)
 }
 
-func (u *useCases) Search(_ context.Context, query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+func (u *useCases) SearchFiles(_ context.Context, query workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) {
 	u.enter()
 	return u.search(query)
 }
 
-func (u *useCases) Catalogue(_ context.Context, query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+func (u *useCases) ListWorkspaces(_ context.Context, query workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) {
 	u.enter()
 	return u.catalogue(query)
 }
 
-func (u *useCases) Bootstrap(_ context.Context, query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+func (u *useCases) BootstrapWorkspace(_ context.Context, query workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
 	u.enter()
 	return u.bootstrap(query)
 }
@@ -113,10 +113,12 @@ type answers func(*useCases)
 // failing answers with err.
 func failing(err error) answers {
 	return func(u *useCases) {
-		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) { return nil, err }
-		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) { return nil, err }
-		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) { return nil, err }
-		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) { return nil, err }
+		u.list = func(workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) { return nil, err }
+		u.search = func(workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) { return nil, err }
+		u.catalogue = func(workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) { return nil, err }
+		u.bootstrap = func(workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
+			return nil, err
+		}
 	}
 }
 
@@ -149,44 +151,44 @@ func (d dispatch) owner(ctx context.Context, expected authority.Binding, staying
 	return use, nil
 }
 
-func (d dispatch) Read(ctx context.Context, q workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (d dispatch) ReadFile(ctx context.Context, q workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
 	}
-	return use.Read(ctx, q)
+	return use.ReadFile(ctx, q)
 }
 
-func (d dispatch) List(ctx context.Context, q workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+func (d dispatch) ListEntries(ctx context.Context, q workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
 	}
-	return use.List(ctx, q)
+	return use.ListEntries(ctx, q)
 }
 
-func (d dispatch) Search(ctx context.Context, q workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+func (d dispatch) SearchFiles(ctx context.Context, q workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
 	}
-	return use.Search(ctx, q)
+	return use.SearchFiles(ctx, q)
 }
 
-func (d dispatch) Catalogue(ctx context.Context, q workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+func (d dispatch) ListWorkspaces(ctx context.Context, q workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) {
 	use, err := d.owner(ctx, q.Expected, true)
 	if err != nil {
 		return nil, err
 	}
-	return use.Catalogue(ctx, q)
+	return use.ListWorkspaces(ctx, q)
 }
 
-func (d dispatch) Bootstrap(ctx context.Context, q workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+func (d dispatch) BootstrapWorkspace(ctx context.Context, q workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
 	use, err := d.owner(ctx, q.Expected, true)
 	if err != nil {
 		return nil, err
 	}
-	return use.Bootstrap(ctx, q)
+	return use.BootstrapWorkspace(ctx, q)
 }
 
 func (d dispatch) AuthorizeReadDiagnostic(ctx context.Context, q workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
@@ -707,7 +709,7 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 				}
 				use := &useCases{entered: entered}
 				failing(context.Canceled)(use)
-				reads := &readUse{answer: func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+				reads := &readUse{answer: func(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 					entered()
 					return nil, context.Canceled
 				}}
@@ -752,11 +754,11 @@ func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
 		for _, how := range []string{"answered", "refused", "panicked"} {
 			t.Run(call.name+" "+how, func(t *testing.T) {
 				use := &useCases{}
-				lists(func(*workspacesvc.ListResult) {})(use)
-				finds(func(*workspacesvc.SearchResult) {})(use)
-				catalogues(func(*workspacesvc.CatalogueResult) {})(use)
-				bootstraps(func(*workspacesvc.BootstrapResult) {})(use)
-				reads := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
+				lists(func(*workspacesvc.ListEntriesResult) {})(use)
+				finds(func(*workspacesvc.SearchFilesResult) {})(use)
+				catalogues(func(*workspacesvc.ListWorkspacesResult) {})(use)
+				bootstraps(func(*workspacesvc.BootstrapWorkspaceResult) {})(use)
+				reads := &readUse{answer: gives(func(*workspacesvc.ReadFileResult) {})}
 				method := call.serve(opened(t))(func(context.Context) (workspaces, error) {
 					switch {
 					case how == "panicked":

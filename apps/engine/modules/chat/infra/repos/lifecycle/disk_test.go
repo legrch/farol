@@ -295,15 +295,15 @@ type nativeLostACKJournal struct {
 	retireCalls int
 }
 
-func (j *nativeLostACKJournal) OpenFresh(ctx context.Context, s journal.Scope) (*repoport.JournalHead, error) {
-	return j.repository.OpenFresh(ctx, s)
+func (j *nativeLostACKJournal) OpenJournal(ctx context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+	return j.repository.OpenJournal(ctx, s)
 }
-func (j *nativeLostACKJournal) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
-	return j.repository.Commit(ctx, w)
+func (j *nativeLostACKJournal) CommitJournal(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+	return j.repository.CommitJournal(ctx, w)
 }
-func (j *nativeLostACKJournal) Retire(ctx context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (j *nativeLostACKJournal) RetireJournal(ctx context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	j.retireCalls++
-	receipt, err := j.repository.Retire(ctx, w)
+	receipt, err := j.repository.RetireJournal(ctx, w)
 	if err != nil {
 		return nil, err
 	}

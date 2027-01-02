@@ -49,24 +49,24 @@ func (p *settingsProbe) settings() *Service {
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	cause := errors.New("cause")
-	held := ListCommand{
+	held := ListFolderCommand{
 		Publication:  identity.Publication{PublishOperationID: "publish"},
 		WorkspaceID:  "work",
 		RelativePath: ".",
 	}
 	for name, test := range map[string]struct {
-		change func(*settingsProbe, *ListCommand)
+		change func(*settingsProbe, *ListFolderCommand)
 		calls  []string
 		// unread is the code of a failed reading, and err any other failure.
 		unread string
 		err    error
 	}{
-		"complete":          {func(*settingsProbe, *ListCommand) {}, []string{"renew", "lease publish", "list"}, "", nil},
-		"without workspace": {func(p *settingsProbe, _ *ListCommand) { p.native.calls = -1 }, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", nil},
-		"renewal":           {func(p *settingsProbe, _ *ListCommand) { p.renew = cause }, []string{"renew"}, "", cause},
-		"lease":             {func(p *settingsProbe, _ *ListCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
-		"unapproved folder": {func(_ *settingsProbe, cmd *ListCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
-		"disk": {func(p *settingsProbe, _ *ListCommand) {
+		"complete":          {func(*settingsProbe, *ListFolderCommand) {}, []string{"renew", "lease publish", "list"}, "", nil},
+		"without workspace": {func(p *settingsProbe, _ *ListFolderCommand) { p.native.calls = -1 }, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", nil},
+		"renewal":           {func(p *settingsProbe, _ *ListFolderCommand) { p.renew = cause }, []string{"renew"}, "", cause},
+		"lease":             {func(p *settingsProbe, _ *ListFolderCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
+		"unapproved folder": {func(_ *settingsProbe, cmd *ListFolderCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
+		"disk": {func(p *settingsProbe, _ *ListFolderCommand) {
 			p.native.list = func(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
@@ -74,7 +74,7 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	} {
 		p, cmd := &settingsProbe{fixture: newFixture()}, held
 		test.change(p, &cmd)
-		out, err := p.settings().List(context.Background(), cmd)
+		out, err := p.settings().ListFolder(context.Background(), cmd)
 		if !slices.Equal(p.calls, test.calls) {
 			t.Error(name, "asked", p.calls)
 		}
@@ -173,7 +173,7 @@ func newFixture() *fixture {
 		}}
 }
 
-func assertFailure(t *testing.T, result *ListResult, err error, code string) {
+func assertFailure(t *testing.T, result *ListFolderResult, err error, code string) {
 	t.Helper()
 	var failure *domain.AuthorityFailure
 	if result != nil || !errors.As(err, &failure) || failure == nil || failure.Code != code {

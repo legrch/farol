@@ -171,9 +171,9 @@ type recordingJournal struct {
 	contexts []context.Context
 }
 
-func (r *recordingJournal) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (r *recordingJournal) CommitJournal(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	r.contexts = append(r.contexts, ctx)
-	return r.journalFixture.Commit(ctx, w)
+	return r.journalFixture.CommitJournal(ctx, w)
 }
 
 // A caller that leaves during the queueing write fences nothing: neither entry

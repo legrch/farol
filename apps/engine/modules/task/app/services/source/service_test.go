@@ -14,7 +14,7 @@ func TestSourceIsUnavailableWithoutItsDecoderOrResolver(t *testing.T) {
 		sourcesvc.New(nil, modelResolver()),
 		sourcesvc.New(settingsclient.JSONDecoder{}, nil),
 	} {
-		o, e := s.Resolve(t.Context(), sourcesvc.ResolveQuery{
+		o, e := s.ResolveSource(t.Context(), sourcesvc.ResolveSourceQuery{
 			Settings:  input,
 			NowMillis: now,
 		})

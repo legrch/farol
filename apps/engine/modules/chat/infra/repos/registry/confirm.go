@@ -14,10 +14,10 @@ var (
 	errCrossed = errors.New("the stored state is neither the new one nor the old one")
 )
 
-// Confirm reads the target on the held directory and, only where it is next,
+// ConfirmRegistry reads the target on the held directory and, only where it is next,
 // syncs the directory: a state that can be read is not yet one that survives a
 // crash.
-func (o *owned) Confirm(ctx context.Context, p repoport.ConfirmParams) error {
+func (o *owned) ConfirmRegistry(ctx context.Context, p repoport.ConfirmRegistryParams) error {
 	o.calls.Lock()
 	defer o.calls.Unlock()
 	if err := o.usable(ctx); err != nil {

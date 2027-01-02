@@ -74,7 +74,7 @@ func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecut
 	}
 	operation := invocation.Operation(ctx)
 	path, _ := target(op)
-	out, err := s.writes().Mutate(ctx, mutationsvc.MutateCommand{
+	out, err := s.writes().MutateWorkspace(ctx, mutationsvc.MutateWorkspaceCommand{
 		OperationID: operation,
 		CallID:      call,
 		Request:     command,

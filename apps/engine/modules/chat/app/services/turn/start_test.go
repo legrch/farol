@@ -12,7 +12,7 @@ import (
 )
 
 func TestAStartReachesTheOwnerWhole(t *testing.T) {
-	cmd := StartCommand{
+	cmd := StartTurnCommand{
 		OperationID:           "operation",
 		ConfirmedPrincipalKey: "principal",
 		SessionID:             "session",
@@ -31,8 +31,8 @@ func TestAStartReachesTheOwnerWhole(t *testing.T) {
 		Profiles:    cmd.Profiles,
 		Observation: cmd.Observation,
 	}
-	passes(t, func(s *Service, ctx context.Context) (*StartResult, error) { return s.Start(ctx, cmd) },
-		[]any{"start", asked}, &StartResult{
+	passes(t, func(s *Service, ctx context.Context) (*StartTurnResult, error) { return s.StartTurn(ctx, cmd) },
+		[]any{"start", asked}, &StartTurnResult{
 			Handle:  "handle",
 			Binding: binding,
 		})
@@ -45,7 +45,7 @@ func TestAStartOfAnotherAccountReachesNoOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Start(context.Background(), StartCommand{
+	out, err := s.StartTurn(context.Background(), StartTurnCommand{
 		ConfirmedPrincipalKey: "other",
 		Observation:           approval.AccountObservation{PrincipalKey: "principal"},
 	})

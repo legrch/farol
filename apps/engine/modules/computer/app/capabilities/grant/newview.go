@@ -70,12 +70,12 @@ func (v *View) WithSnapshot(ctx context.Context, params repoport.WithSnapshotPar
 	})
 }
 
-func (v *View) Status(ctx context.Context) (repoport.ApprovalStatus, error) {
-	return v.store.Status(ctx)
+func (v *View) ReadApprovalStatus(ctx context.Context) (repoport.ApprovalStatus, error) {
+	return v.store.ReadApprovalStatus(ctx)
 }
 
-func (v *View) Admit(ctx context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
-	return v.store.Admit(ctx, params)
+func (v *View) AdmitParticipant(ctx context.Context, params repoport.AdmitParticipantParams) (*authority.Participant, error) {
+	return v.store.AdmitParticipant(ctx, params)
 }
 
 func (v *View) RevokeParticipant(ctx context.Context, id string) error {

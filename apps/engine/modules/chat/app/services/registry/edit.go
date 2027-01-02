@@ -7,21 +7,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-// EditCommand is one edit of the owner's: a new label or a new pin.
-type EditCommand struct {
+// EditTaskCommand is one edit of the owner's: a new label or a new pin.
+type EditTaskCommand struct {
 	ID     string
 	TurnID string
 	Label  *string
 	Pinned *bool
 }
 
-type EditResult struct {
+type EditTaskResult struct {
 	Change
 }
 
-// Edit renames or pins a task. A pin can reorder the tasks, which only a read of
+// EditTask renames or pins a task. A pin can reorder the tasks, which only a read of
 // the whole state shows.
-func (s *Service) Edit(ctx context.Context, cmd EditCommand) (*EditResult, error) {
+func (s *Service) EditTask(ctx context.Context, cmd EditTaskCommand) (*EditTaskResult, error) {
 	next, err := s.apply(ctx, change{transition: of(cmd.ID, cmd.TurnID, func(r conversation.Registry) (conversation.Registry, error) {
 		switch {
 		case cmd.Label != nil && cmd.Pinned == nil:
@@ -34,5 +34,5 @@ func (s *Service) Edit(ctx context.Context, cmd EditCommand) (*EditResult, error
 	if err != nil {
 		return nil, err
 	}
-	return &EditResult{changed(next, cmd.ID)}, nil
+	return &EditTaskResult{changed(next, cmd.ID)}, nil
 }

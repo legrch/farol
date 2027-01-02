@@ -93,9 +93,9 @@ func (s *holder) historyScan(ctx context.Context, a repoport.HistoryAnchor, owne
 	return total, nil
 }
 
-// HistoryPage returns independent value projections in immutable consumed-chain
+// ReadHistoryPage returns independent value projections in immutable consumed-chain
 // order, then the operation order already required by Record.Validate.
-func (r *Repo) HistoryPage(ctx context.Context, p repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
+func (r *Repo) ReadHistoryPage(ctx context.Context, p repoport.ReadHistoryPageParams) (*repoport.HistoryPage, error) {
 	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}

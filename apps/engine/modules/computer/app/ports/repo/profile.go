@@ -4,22 +4,22 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 
 // Profiles is the native profile of a state directory.
 type Profiles interface {
-	// RefuseNewer refuses a profile that a newer build wrote. It makes nothing.
-	RefuseNewer(directory string) error
-	// Recorded is the Computer the profile already names, or none.
-	Recorded(directory string) string
+	// RefuseNewerProfile refuses a profile that a newer build wrote. It makes nothing.
+	RefuseNewerProfile(directory string) error
+	// ReadComputer is the Computer the profile already names, or none.
+	ReadComputer(directory string) string
 	// AdmitHome refuses a HOME that no launch may select.
 	AdmitHome(home string) error
-	// Open opens the profile for the Computer and makes what a profile no
+	// OpenProfile opens the profile for the Computer and makes what a profile no
 	// engine has served still lacks.
-	Open(OpenParams) (OpenedProfile, error)
+	OpenProfile(OpenProfileParams) (OpenedProfile, error)
 	// NewID is the identifier of a new Computer.
 	NewID() string
 	// ValidNewID says whether an identifier may name a new Computer.
 	ValidNewID(string) bool
 }
 
-type OpenParams struct {
+type OpenProfileParams struct {
 	Directory  string
 	ComputerID string
 }

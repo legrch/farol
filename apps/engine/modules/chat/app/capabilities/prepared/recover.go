@@ -17,7 +17,7 @@ func (c *Capability) Recover(ctx context.Context) error {
 	if c.held != nil || c.pending != nil {
 		return ErrUnavailable
 	}
-	if err := c.parts.Files.Sweep(ctx); err != nil {
+	if err := c.parts.Files.SweepFiles(ctx); err != nil {
 		c.broken = true
 		return domain.ErrAttachmentStaging
 	}

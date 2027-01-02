@@ -38,8 +38,8 @@ func (alone) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return false, nil
 }
 
-// Approved says that a missing file is a lost one: nothing is saved over none.
-func (alone) Approved(context.Context) (bool, error) { return true, nil }
+// HasApproval says that a missing file is a lost one: nothing is saved over none.
+func (alone) HasApproval(context.Context) (bool, error) { return true, nil }
 
 type asked struct {
 	Kind     string  `json:"kind"`

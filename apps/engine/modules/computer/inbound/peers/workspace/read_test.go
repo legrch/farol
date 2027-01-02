@@ -11,16 +11,16 @@ import (
 
 // held keeps the query of the last read and what it answers with.
 type held struct {
-	query workspacesvc.ReadQuery
+	query workspacesvc.ReadFileQuery
 	err   error
 }
 
-func (h *held) Read(_ context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (h *held) ReadFile(_ context.Context, query workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 	h.query = query
 	if h.err != nil {
 		return nil, h.err
 	}
-	return &workspacesvc.ReadResult{
+	return &workspacesvc.ReadFileResult{
 		Text:  "text",
 		Bytes: 4,
 	}, nil
@@ -52,7 +52,7 @@ func TestReadAsksForTheFileAndAnswersUnderTheNamesOfItsRequest(t *testing.T) {
 	}) {
 		t.Fatal(out, err)
 	}
-	if owner.query != (workspacesvc.ReadQuery{
+	if owner.query != (workspacesvc.ReadFileQuery{
 		Expected: authority.Binding{
 			Identity: authority.Identity{
 				OwnerID:   "o",

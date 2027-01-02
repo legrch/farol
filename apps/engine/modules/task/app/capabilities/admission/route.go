@@ -43,7 +43,7 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBindi
 		return domain.ErrIdentity
 	}
 	// Another task's operation may have fenced the shared journal since.
-	if o.store.Fenced() {
+	if o.store.IsFenced() {
 		return domain.ErrUnavailable
 	}
 	b := r.Selection()
@@ -84,7 +84,7 @@ func (r *Route) Sendable(action task.Action) error {
 	if action != task.Cancel && action != task.Deliver && r.binding.TaskEpoch <= seen.ClosedEpoch {
 		return domain.ErrState
 	}
-	if r.owner.store.Fenced() {
+	if r.owner.store.IsFenced() {
 		return domain.ErrUnavailable
 	}
 	return nil

@@ -36,7 +36,7 @@ func (c *Capability) complete(ctx context.Context, held retained, named bool, tu
 	if key == nil || tunnelID != held.tunnelID || key.Digest() != held.digest {
 		return c.supersede(ctx, held, named, tunnelID, key)
 	}
-	digest, err := c.deps.Keys.Digest()
+	digest, err := c.deps.Keys.DigestCredential()
 	if err != nil {
 		return c.refused(ctx, codeStore)
 	}
@@ -92,7 +92,7 @@ func (c *Capability) adopt(ctx context.Context, left retained, tunnelID string, 
 	if now := c.standing(ctx); now == nil || *now != left {
 		return c.refused(ctx, codeStale)
 	}
-	err := c.deps.Keys.Store(key)
+	err := c.deps.Keys.SaveCredential(key)
 	if errors.Is(err, repoport.CredentialKept) {
 		// This attempt wrote nothing. The fence is the earlier change's and stays.
 		return c.refused(ctx, codeStore)
@@ -102,7 +102,7 @@ func (c *Capability) adopt(ctx context.Context, left retained, tunnelID string, 
 	if err != nil {
 		return c.unknown(ctx, codeCredential)
 	}
-	digest, err := c.deps.Keys.Digest()
+	digest, err := c.deps.Keys.DigestCredential()
 	if err != nil || digest == nil || *digest != key.Digest() {
 		return c.unknown(ctx, codeCredential)
 	}

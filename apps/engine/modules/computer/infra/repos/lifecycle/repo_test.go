@@ -40,13 +40,13 @@ func TestNewTakesAnAbsoluteRoot(t *testing.T) {
 
 func TestEnsureRefusesARootOthersReachOrReachedThroughALink(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(repo.root, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Ensure(); !errors.Is(err, domain.ErrLifecycleUnsafe) {
+	if err := repo.EnsureDirectory(); !errors.Is(err, domain.ErrLifecycleUnsafe) {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(repo.root, 0o700); err != nil {
@@ -60,32 +60,32 @@ func TestEnsureRefusesARootOthersReachOrReachedThroughALink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := through.Ensure(); !errors.Is(err, domain.ErrLifecycleUnsafe) {
+	if err := through.EnsureDirectory(); !errors.Is(err, domain.ErrLifecycleUnsafe) {
 		t.Fatal(err)
 	}
 }
 
 func TestListingsAndIdentity(t *testing.T) {
 	repo := fixture(t)
-	if fenced, err := repo.Fenced(); err != nil || len(fenced) != 0 {
+	if fenced, err := repo.ListFences(); err != nil || len(fenced) != 0 {
 		t.Fatal(fenced, err)
 	}
-	if _, err := repo.Entries(); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := repo.ListMarkers(); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"b", "a"} {
-		if _, err := repo.Mark(name); err != nil {
+		if _, err := repo.CreateMarker(name); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if names, err := repo.Entries(); err != nil || !slices.Equal(names, []string{"a", "b"}) {
+	if names, err := repo.ListMarkers(); err != nil || !slices.Equal(names, []string{"a", "b"}) {
 		t.Fatal(names, err)
 	}
-	first, err := repo.Identity()
-	second, again := repo.Identity()
+	first, err := repo.NewIdentity()
+	second, again := repo.NewIdentity()
 	v4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 	if err != nil || again != nil || first == second || !v4.MatchString(first) {
 		t.Fatal(first, second, err, again)

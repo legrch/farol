@@ -382,7 +382,7 @@ func TestAnotherSourcesEndDoesNotSettleAStart(t *testing.T) {
 	if !ok {
 		t.Fatal("invalid earlier end")
 	}
-	if err := store.Append([]audit.Entry{prior}); err != nil {
+	if err := store.AppendEntries([]audit.Entry{prior}); err != nil {
 		t.Fatal(err)
 	}
 	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "ChatGPT" {

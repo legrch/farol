@@ -9,17 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-type PrepareCommand struct {
+type PrepareRetirementCommand struct {
 	HandoffID string
 }
 
-type PrepareResult struct {
+type PrepareRetirementResult struct {
 	Publication handoff.Publication
 }
 
-// Prepare claims the one attempt before the first freeze step, so no failure
+// PrepareRetirement claims the one attempt before the first freeze step, so no failure
 // makes it available again.
-func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+func (r *Service) PrepareRetirement(ctx context.Context, cmd PrepareRetirementCommand) (*PrepareRetirementResult, error) {
 	d := r.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
@@ -45,5 +45,5 @@ func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, err
 	}
 	r.publication = captured
-	return &PrepareResult{Publication: *captured}, nil
+	return &PrepareRetirementResult{Publication: *captured}, nil
 }

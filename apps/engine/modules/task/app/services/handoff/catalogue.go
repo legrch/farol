@@ -11,38 +11,36 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type CatalogueQuery struct{}
-
-// CatalogueResult has the projects an agent may be started in now. Reason is the
+// ReadCatalogueResult has the projects an agent may be started in now. Reason is the
 // code of why there is none, and empty beside a project. Partial says that the
 // list was full.
-type CatalogueResult struct {
+type ReadCatalogueResult struct {
 	Projects []Project
 	Reason   string
 	Partial  bool
 }
 
-func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
-	return seen(ctx, s, func(ctx context.Context, one call) (*CatalogueResult, error) {
+func (s *Service) ReadCatalogue(ctx context.Context) (*ReadCatalogueResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ReadCatalogueResult, error) {
 		if err := asked(ctx, one.by.Caller); err != nil {
 			return nil, err
 		}
 		// A launch that may not create starts no server to list anything.
 		if !s.d.Rights.Creates() {
-			return &CatalogueResult{Reason: domain.ErrUnsupported.Error()}, nil
+			return &ReadCatalogueResult{Reason: domain.ErrUnsupported.Error()}, nil
 		}
 		listed, err := one.Projects.Projects(ctx)
 		// What the publication refuses is why there is no project. Any other
 		// failure is the call's, so that preparing never reads as none.
 		for _, refusal := range []error{domain.ErrFullAccess, domain.ErrAgentWorkspace} {
 			if errors.Is(err, refusal) {
-				return &CatalogueResult{Reason: refusal.Error()}, nil
+				return &ReadCatalogueResult{Reason: refusal.Error()}, nil
 			}
 		}
 		if err != nil {
 			return nil, err
 		}
-		out := &CatalogueResult{}
+		out := &ReadCatalogueResult{}
 		for _, candidate := range listed.Candidates {
 			covered, err := one.Access.Offers(ctx, capabilityport.OffersParams{
 				Party:     one.by,

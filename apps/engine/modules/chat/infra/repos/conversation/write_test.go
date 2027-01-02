@@ -80,7 +80,7 @@ func TestSaveNeverCallsAnUnprovenWriteRefused(t *testing.T) {
 	for _, tc := range failing(t, opened(t)) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
-			if r.Save(ctx, before) != "written" {
+			if r.SaveConversation(ctx, before) != "written" {
 				t.Fatal("no earlier record")
 			}
 			for _, each := range failing(t, r) {
@@ -88,7 +88,7 @@ func TestSaveNeverCallsAnUnprovenWriteRefused(t *testing.T) {
 					each.inject()
 				}
 			}
-			if answer := r.Save(ctx, after); string(answer) != tc.answer {
+			if answer := r.SaveConversation(ctx, after); string(answer) != tc.answer {
 				t.Fatal(answer)
 			}
 			root := records(r)
@@ -117,7 +117,7 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 	stop()
 	t.Run("cancelled", func(t *testing.T) {
 		r := opened(t)
-		if answer := r.Save(stopped, record); answer != "refused" {
+		if answer := r.SaveConversation(stopped, record); answer != "refused" {
 			t.Fatal(answer)
 		}
 		if _, err := os.Lstat(r.state); !errors.Is(err, os.ErrNotExist) {
@@ -128,7 +128,7 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 		r := opened(t)
 		broken := record
 		broken.OperationID = "x"
-		if answer := r.Save(context.Background(), broken); answer != "refused" || content(t, r) != "" {
+		if answer := r.SaveConversation(context.Background(), broken); answer != "refused" || content(t, r) != "" {
 			t.Fatal(answer)
 		}
 	})
@@ -155,10 +155,10 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if answer := r.Save(context.Background(), record); answer != "refused" {
+			if answer := r.SaveConversation(context.Background(), record); answer != "refused" {
 				t.Fatal(answer)
 			}
-			if answer := r.Clear(context.Background()); answer != "refused" {
+			if answer := r.DeleteConversation(context.Background()); answer != "refused" {
 				t.Fatal(answer)
 			}
 			is, err := os.Lstat(target)
@@ -208,12 +208,12 @@ func TestSaveLeavesAForeignTemporaryEntry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
-			if r.Save(ctx, before) != "written" {
+			if r.SaveConversation(ctx, before) != "written" {
 				t.Fatal("no earlier record")
 			}
 			temporary := ""
 			tc.inject(r, &temporary)
-			if answer := r.Save(ctx, after); string(answer) != tc.answer {
+			if answer := r.SaveConversation(ctx, after); string(answer) != tc.answer {
 				t.Fatal(answer)
 			}
 			left, err := os.ReadFile(filepath.Join(records(r), temporary))

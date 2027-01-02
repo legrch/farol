@@ -9,12 +9,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func acquire(t *testing.T, s *Service, connection context.Context) *AcquireResult {
+func acquire(t *testing.T, s *Service, connection context.Context) *AcquireHoldResult {
 	t.Helper()
 	// The request ends before its hold does.
 	request, end := context.WithCancel(context.Background())
 	defer end()
-	result, err := s.Acquire(request, AcquireCommand{Connection: connection})
+	result, err := s.AcquireHold(request, AcquireHoldCommand{Connection: connection})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func acquire(t *testing.T, s *Service, connection context.Context) *AcquireResul
 
 func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 	t.Helper()
-	if err := s.Release(context.Background(), ReleaseCommand{
+	if err := s.ReleaseHold(context.Background(), ReleaseHoldCommand{
 		ID:         id,
 		Connection: connection,
 	}); err != nil {

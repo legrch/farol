@@ -106,28 +106,28 @@ func (u *unreadable) at(point string) {
 	}
 }
 
-func (u *unreadable) Load() (*document.Object, error) {
+func (u *unreadable) LoadDocument() (*document.Object, error) {
 	u.at("load")
 	if u.fails() {
 		return nil, errSynthetic
 	}
-	return u.Repo.Load()
+	return u.Repo.LoadDocument()
 }
 
-func (u *unreadable) Room() error {
+func (u *unreadable) CheckRoom() error {
 	u.at("room")
 	if u.isFull() {
 		return errSynthetic
 	}
-	return u.Repo.Room()
+	return u.Repo.CheckRoom()
 }
 
-func (u *unreadable) Save(p repoport.SaveParams) (bool, error) {
+func (u *unreadable) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	u.at("save")
 	if u.isFull() {
 		return false, errSynthetic
 	}
-	attempted, err := u.Repo.Save(p)
+	attempted, err := u.Repo.SaveDocument(p)
 	if attempted && err == nil {
 		u.set(func() { u.failing, u.armed = u.armed, 0 })
 	}
@@ -316,7 +316,7 @@ func compose(t *testing.T) *composed {
 	}))
 
 	records := c.owner
-	measured, err := folderrepo.Roots{}.Identity(work)
+	measured, err := folderrepo.Roots{}.IdentifyRoot(work)
 	must(t, err)
 	if added := records.Record(ctx, request.Added(settings.AddCommand{
 		WorkspaceID:  composedFolder,
@@ -468,7 +468,7 @@ func (c *composed) restored() wire.SettingsDocumentState {
 
 func (c *composed) saved() *document.Object {
 	c.t.Helper()
-	held, err := c.file.Repo.Load()
+	held, err := c.file.Repo.LoadDocument()
 	must(c.t, err)
 	return held
 }
@@ -904,7 +904,7 @@ func TestCommandConsentOrder(t *testing.T) {
 					BuildID:    composedBuild,
 					IDs:        fixtureIDs(profile.NewID),
 				})
-				started, err := owner.Guide(t.Context(), guidesvc.GuideCommand{Request: choice})
+				started, err := owner.GuideFolder(t.Context(), guidesvc.GuideFolderCommand{Request: choice})
 				must(t, err)
 				if started.State != "running" {
 					t.Fatal(started)
@@ -918,9 +918,9 @@ func TestCommandConsentOrder(t *testing.T) {
 					c.off("second")
 				}
 				release()
-				var answer *guidesvc.ObserveResult
+				var answer *guidesvc.ObserveGuideResult
 				for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
-					answer, err = owner.Observe(t.Context(), guidesvc.ObserveCommand{OperationID: choice.OperationID})
+					answer, err = owner.ObserveGuide(t.Context(), guidesvc.ObserveGuideCommand{OperationID: choice.OperationID})
 					must(t, err)
 					if answer.State != "running" {
 						break

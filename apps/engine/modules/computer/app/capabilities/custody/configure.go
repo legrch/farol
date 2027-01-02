@@ -104,7 +104,7 @@ func (c *Capability) absent(ctx context.Context, state connector.Process) bool {
 
 // retunnel saves the tunnel beside the key that is already there.
 func (c *Capability) retunnel(ctx context.Context, tunnelID string) capabilityport.KeyAnswer {
-	stored, err := c.deps.Keys.Stored()
+	stored, err := c.deps.Keys.HasCredential()
 	if err != nil {
 		return c.refused(ctx, codeStore)
 	}
@@ -141,7 +141,7 @@ func (c *Capability) replace(ctx context.Context, tunnelID string, key connector
 		return c.unknown(ctx, codeCredential)
 	}
 	generation, revision := begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
-	switch err := c.deps.Keys.Store(key); {
+	switch err := c.deps.Keys.SaveCredential(key); {
 	case errors.Is(err, repoport.CredentialKept):
 		// Only a failure over which the file provably holds the old key leaves
 		// that key in place.

@@ -86,7 +86,7 @@ func main() {
 	records := make([]stored, 0, 33)
 	for i := 1; i <= 33; i++ {
 		text := fmt.Sprintf("Synthetic stored reply %02d\n<script>plain text only</script>\nOutcome remains unconfirmed. ✓", i)
-		q := repoport.RetainParams{
+		q := repoport.RetainResultParams{
 			Binding: turn.TurnBinding{
 				ProfileID:         profileID,
 				BackendGeneration: generation,
@@ -106,7 +106,7 @@ func main() {
 			},
 			Payload: []byte(text),
 		}
-		receipt, err := owner.Retain(ctx, q)
+		receipt, err := owner.RetainResult(ctx, q)
 		must(err)
 		records = append(records, stored{
 			Operation: q.Binding.OperationID,
@@ -114,7 +114,7 @@ func main() {
 			Text:      text,
 		})
 	}
-	must(owner.Fence(ctx))
+	must(owner.FenceResults(ctx))
 	must(owner.Close())
 	// The unknown fence stands beside the copies, and each commit names its
 	// record's publication digest under the record's key.

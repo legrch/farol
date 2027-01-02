@@ -121,14 +121,14 @@ func reopenFixture(t *testing.T, n *Repo, s *resultStorageFixture, scope journal
 	}
 	return next
 }
-func resultReadFixture(r *repoport.RetainReceipt) repoport.ResultRead {
-	return repoport.ResultRead{
+func resultReadFixture(r *repoport.RetainReceipt) repoport.ReadResultParams {
+	return repoport.ReadResultParams{
 		Binding:     r.Binding,
 		Result:      r.Result,
 		Publication: r.Publication,
 	}
 }
-func conversationResultFixture() repoport.RetainParams {
+func conversationResultFixture() repoport.RetainResultParams {
 	q := requestFixture()
 	s := selection.Selection{
 		Provider:  "farol",
@@ -168,28 +168,28 @@ func conversationResultFixture() repoport.RetainParams {
 
 func TestDurableResultFailedUnknownMarkerBoundaryRemainsUnqualified(t *testing.T) {
 	n, s, _ := durableFixture(t, TextLimits())
-	r, err := n.Retain(context.Background(), requestFixture())
+	r, err := n.RetainResult(context.Background(), requestFixture())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.poisonErr = Unknown
-	if err := n.Fence(context.Background()); !errors.Is(err, Unknown) {
+	if err := n.FenceResults(context.Background()); !errors.Is(err, Unknown) {
 		t.Fatal("failed marker claimed success", err)
 	}
-	if err := n.Fence(context.Background()); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
+	if err := n.FenceResults(context.Background()); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
 		t.Fatal("failed fence retried", err)
 	}
-	if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
+	if _, err := n.ReadResult(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
 		t.Fatal("live owner unfenced", err)
 	}
 	// Deliberate limit: valid committed bytes plus a marker that never persisted
 	// cannot reveal a lost caller outcome to a new process. Boot/journal service
 	// must deny reopening/exposure without independent original terminal evidence.
 	next := reopenFixture(t, n, s, n.scope)
-	if _, err := next.Read(context.Background(), resultReadFixture(r)); err != nil {
+	if _, err := next.ReadResult(context.Background(), resultReadFixture(r)); err != nil {
 		t.Fatal("fixture no longer models impossible reload boundary", err)
 	}
-	if _, err := next.Retain(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
+	if _, err := next.RetainResult(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
 		t.Fatal("reload upgraded retry", err)
 	}
 }
@@ -209,7 +209,7 @@ func TestDurableResultCancellationCloseAndConcurrentBounds(t *testing.T) {
 			q := requestFixture()
 			q.Binding.OperationID = fmt.Sprintf("operation-%d", i)
 			q.Payload = []byte{byte(i)}
-			_, err := n.Retain(context.Background(), q)
+			_, err := n.RetainResult(context.Background(), q)
 			errs <- err
 		}(i)
 	}
@@ -227,7 +227,7 @@ func TestDurableResultCancellationCloseAndConcurrentBounds(t *testing.T) {
 		t.Fatal("concurrency escaped bounds")
 	}
 	cancel()
-	if _, err := n.Retain(context.Background(), requestFixture()); !errors.Is(err, Unavailable) {
+	if _, err := n.RetainResult(context.Background(), requestFixture()); !errors.Is(err, Unavailable) {
 		t.Fatal("ended lifetime used", err)
 	}
 	if err := n.Close(); err != nil {
@@ -272,8 +272,8 @@ func bindingFixture() turn.TurnBinding {
 	}
 }
 
-func requestFixture() repoport.RetainParams {
-	return repoport.RetainParams{
+func requestFixture() repoport.RetainResultParams {
+	return repoport.RetainResultParams{
 		Binding: bindingFixture(),
 		Result: turn.Result{
 			ID:      "result",

@@ -8,17 +8,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
-// ServeCommand says what a call is to the membership.
-type ServeCommand struct {
+// ServeCallCommand says what a call is to the membership.
+type ServeCallCommand struct {
 	Class Class
 	// SaysOutcome is set for a settling change that reports its own outcome.
 	SaysOutcome bool
 }
 
-// Serve runs the call of the member by the rules of its class, or refuses it
+// ServeCall runs the call of the member by the rules of its class, or refuses it
 // without running it. An error of a call that ran takes the place of what the
 // call answered.
-func (on Serving) Serve(ctx context.Context, cmd ServeCommand) error {
+func (on Serving) ServeCall(ctx context.Context, cmd ServeCallCommand) error {
 	c := on.service
 	if !c.enter(1) {
 		return domain.ErrLifecycleUnjoined

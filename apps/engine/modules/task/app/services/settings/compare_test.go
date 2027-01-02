@@ -52,7 +52,7 @@ const fixtureJSON = `{
 
 // compared keeps the old value shape; a result beside an error is refused.
 func compared(s *settingssvc.Service, ctx context.Context, before, candidate []byte) (bool, error) {
-	out, err := s.Compare(ctx, settingssvc.CompareQuery{
+	out, err := s.CompareSettings(ctx, settingssvc.CompareSettingsQuery{
 		Before:    before,
 		Candidate: candidate,
 	})

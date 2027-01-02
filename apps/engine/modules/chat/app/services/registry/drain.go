@@ -2,21 +2,19 @@ package registry
 
 import "context"
 
-type DrainCommand struct{}
-
-type DrainResult struct {
+type DrainRegistryResult struct {
 	Revision uint64
 }
 
-// Drain stops new admissions and edits for the rest of the process. The
+// DrainRegistry stops new admissions and edits for the rest of the process. The
 // results of work already started are still taken. It answers once the running
 // save has ended.
-func (s *Service) Drain(context.Context, DrainCommand) (*DrainResult, error) {
+func (s *Service) DrainRegistry(context.Context) (*DrainRegistryResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if !s.opened {
 		return nil, ErrUnavailable
 	}
 	s.draining = true
-	return &DrainResult{Revision: s.state.Revision()}, nil
+	return &DrainRegistryResult{Revision: s.state.Revision()}, nil
 }

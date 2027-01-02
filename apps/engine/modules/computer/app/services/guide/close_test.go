@@ -29,15 +29,15 @@ func TestCloseJoinsDispatchedStepAndAdmitsNoMore(t *testing.T) {
 	}
 	withdraw := f.req
 	withdraw.OperationID, withdraw.Access, withdraw.Commands, withdraw.FilePolicy = "withdraw", "read", "", ""
-	if reply, _ := f.Guide(context.Background(), GuideCommand{Request: withdraw}); reply.State != "busy" || reply.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+	if reply, _ := f.GuideFolder(context.Background(), GuideFolderCommand{Request: withdraw}); reply.State != "busy" || reply.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(reply)
 	}
-	got, _ := f.Observe(context.Background(), ObserveCommand{"first"})
+	got, _ := f.ObserveGuide(context.Background(), ObserveGuideCommand{"first"})
 	if got.State != "running" || got.Step != "access" {
 		t.Fatal(got)
 	}
 	go func() {
-		_ = f.Close(context.Background(), CloseCommand{})
+		_ = f.CloseGuide(context.Background(), CloseGuideCommand{})
 		close(joined)
 	}()
 	for {
@@ -76,7 +76,7 @@ func TestSealLetsConnectionWithdrawStartBeforeJoin(t *testing.T) {
 	ctx := context.Background()
 	sealed := make(chan struct{})
 	go func() {
-		_ = f.Close(ctx, CloseCommand{SealOnly: true})
+		_ = f.CloseGuide(ctx, CloseGuideCommand{SealOnly: true})
 		close(sealed)
 	}()
 	select {
@@ -90,7 +90,7 @@ func TestSealLetsConnectionWithdrawStartBeforeJoin(t *testing.T) {
 		t.Fatal("sealed guide admitted work")
 	}
 	close(withdraw)
-	_ = f.Close(ctx, CloseCommand{})
+	_ = f.CloseGuide(ctx, CloseGuideCommand{})
 	if f.active != nil || f.results["first"].answer.Reconnected {
 		t.Fatal("start not joined")
 	}

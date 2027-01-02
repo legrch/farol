@@ -10,24 +10,24 @@ import (
 // The reads pass on capability.ErrBusy, after which the same read may be asked
 // again.
 
-// ReadQuery asks for the result of a retained turn.
-type ReadQuery struct {
+// ReadTurnQuery asks for the result of a retained turn.
+type ReadTurnQuery struct {
 	Handle string
 }
 
-type ReadResult struct {
+type ReadTurnResult struct {
 	Binding turn.TurnBinding
 	Result  conversation.Result
 }
 
-// Read reads the result of a turn that has ended.
-func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+// ReadTurn reads the result of a turn that has ended.
+func (s *Service) ReadTurn(ctx context.Context, q ReadTurnQuery) (*ReadTurnResult, error) {
 	reading, err := s.parts.Turns.Read(ctx, q.Handle)
 	if err != nil {
 		return nil, err
 	}
 	binding, result := reading.Binding, reading.Result
-	return &ReadResult{
+	return &ReadTurnResult{
 		Binding: binding,
 		Result:  result,
 	}, nil

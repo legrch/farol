@@ -10,10 +10,10 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func (o *ownerScript) Release(_ context.Context, c ownersvc.ReleaseCommand) (*ownersvc.ReleaseResult, error) {
+func (o *ownerScript) ReleaseHandoff(_ context.Context, c ownersvc.ReleaseHandoffCommand) (*ownersvc.ReleaseHandoffResult, error) {
 	o.called++
 	o.release = c.Target
-	return &ownersvc.ReleaseResult{ReleasedAt: millis("2026-12-30T12:00:00Z")}, o.err
+	return &ownersvc.ReleaseHandoffResult{ReleasedAt: millis("2026-12-30T12:00:00Z")}, o.err
 }
 
 func TestReleaseEchoesExactlyTheRowAndReturnsTheRecordedTime(t *testing.T) {

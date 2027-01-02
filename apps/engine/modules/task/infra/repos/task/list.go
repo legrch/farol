@@ -10,10 +10,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// List copies every retained task in the order of the IDs. It reads the image
+// ListTasks copies every retained task in the order of the IDs. It reads the image
 // once and publishes nothing. While writes are fenced the image may lack the last
 // create, so the list is unknown, as a missing ID is to FindOperation and FindTask.
-func (j *Filesystem) List(ctx context.Context) ([]repoport.ProfileTask, error) {
+func (j *Filesystem) ListTasks(ctx context.Context) ([]repoport.ProfileTask, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)

@@ -7,7 +7,7 @@ import (
 )
 
 func TestBindingKeepsEveryFieldAndRendersCountersAsDecimals(t *testing.T) {
-	s := &transcript{page: &historysvc.ListResult{
+	s := &transcript{page: &historysvc.ListAnswersResult{
 		Offset: 32,
 		Total:  40,
 		Entries: []historysvc.Entry{

@@ -113,7 +113,7 @@ func TestRetiredRecordsStartReopenAndAdmit(t *testing.T) {
 		if writes := r.UnsettledWrites(); len(writes) != 0 {
 			t.Fatal(n, "a retired record was listed as an unsettled write", writes)
 		}
-		admitted, err := r.Admit(context.Background(), ownerEdit(t, operation))
+		admitted, err := r.AdmitMutation(context.Background(), ownerEdit(t, operation))
 		if err != nil || admitted.Status != repoport.MutationAdmitted {
 			t.Fatal(n, "new mutation", admitted.Status, err)
 		}
@@ -231,7 +231,7 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 	r, root := freshStoreOver(t, retiredSelection(), records)
 	for _, operation := range []string{"00000000-0000-4000-8000-000000000099", "00000000-0000-4000-8000-0000000000aa", "00000000-0000-4000-8000-0000000000cc"} {
 		edit := ownerEdit(t, operation)
-		admitted, err := r.Admit(context.Background(), edit)
+		admitted, err := r.AdmitMutation(context.Background(), edit)
 		if err != nil || admitted.Status != repoport.MutationExisting || admitted.Record == nil {
 			t.Fatal(operation, admitted.Status, err)
 		}
@@ -239,7 +239,7 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 		if held.Identity != edit.Binding().Identity || held == edit.Binding() {
 			t.Fatal(operation, "held binding", held)
 		}
-		loaded, err := r.Load(context.Background(), held.Identity)
+		loaded, err := r.LoadMutation(context.Background(), held.Identity)
 		if err != nil || loaded == nil || loaded.Binding() != held {
 			t.Fatal(operation, "load", err)
 		}
@@ -250,7 +250,7 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code(t, r.Save(context.Background(), refused), "WORKSPACE_MUTATION_BINDING_MISMATCH")
+		code(t, r.SaveMutation(context.Background(), refused), "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 	storedBytes(t, root, records)
 }
@@ -264,7 +264,7 @@ func TestRetiredRunAndMarkerHoldNoEditKey(t *testing.T) {
 	}
 	r, root := freshStoreOver(t, retiredSelection(), records)
 	for _, operation := range []string{"00000000-0000-4000-8000-000000000099", "00000000-0000-4000-8000-0000000000aa", "00000000-0000-4000-8000-0000000000cc"} {
-		admitted, err := r.Admit(context.Background(), ownerEdit(t, operation))
+		admitted, err := r.AdmitMutation(context.Background(), ownerEdit(t, operation))
 		if err != nil || admitted.Status != repoport.MutationAdmitted {
 			t.Fatal(operation, admitted.Status, err)
 		}

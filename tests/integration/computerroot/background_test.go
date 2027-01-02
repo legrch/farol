@@ -90,7 +90,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	defer cancel()
 	home := t.TempDir()
 	original := processsvc.For(s.Runs(), slot, fullSelection(t, s, access, home))
-	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
+	out, err := original.ForStart(confirmedStart).StartProcess(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,16 +110,16 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 		t.Fatal("configuration replacement kept the old connection")
 	}
 	on := processsvc.For(s.Runs(), replacement, nil)
-	if list, err := on.List(ctx, processsvc.ListQuery{}); err != nil || len(list.Jobs) != 0 {
+	if list, err := on.ListProcesses(ctx); err != nil || len(list.Jobs) != 0 {
 		t.Fatal("foreign list", list, err)
 	}
-	if _, err := on.Read(ctx, processsvc.ReadQuery{
+	if _, err := on.ReadProcess(ctx, processsvc.ReadProcessQuery{
 		OperationID: "job",
 		Handle:      handle,
 	}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("foreign read", err)
 	}
-	if _, err := on.Input(ctx, processsvc.InputCommand{
+	if _, err := on.SendInput(ctx, processsvc.SendInputCommand{
 		OperationID:      "job",
 		InputOperationID: "write",
 		Handle:           handle,
@@ -127,7 +127,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	}); err == nil {
 		t.Fatal("foreign input")
 	}
-	if _, err := on.Cancel(ctx, processsvc.CancelCommand{
+	if _, err := on.CancelProcess(ctx, processsvc.CancelProcessCommand{
 		OperationID:       "job",
 		CancelOperationID: "stop",
 		Handle:            handle,
@@ -142,8 +142,8 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 }
 
 // fullStart is the one full command of these tests.
-func fullStart(cwd string) processsvc.StartCommand {
-	return processsvc.StartCommand{
+func fullStart(cwd string) processsvc.StartProcessCommand {
+	return processsvc.StartProcessCommand{
 		OperationID: "job",
 		CallID:      "start",
 		Full:        true,
@@ -184,13 +184,13 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	first := s.SlotPort(connectorSlotHandle(t, s))
 	home := t.TempDir()
 	original := processsvc.For(s.Runs(), first, fullSelection(t, s, access, home))
-	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
+	out, err := original.ForStart(confirmedStart).StartProcess(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal("start", err)
 	}
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
-	if _, err := original.List(ctx, processsvc.ListQuery{}); err == nil {
+	if _, err := original.ListProcesses(ctx); err == nil {
 		t.Fatal("withdrawn slot disclosed commands")
 	}
 	// Let the native 100 ms authority watcher run with no transport.
@@ -204,11 +204,11 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	next := s.SlotPort(connectorSlotHandle(t, s))
 	on := processsvc.For(s.Runs(), next, nil)
 	handle := out.Handle
-	list, err := on.List(ctx, processsvc.ListQuery{})
+	list, err := on.ListProcesses(ctx)
 	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != process.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
 		t.Fatal("resume", list, err)
 	}
-	if _, err := on.Input(ctx, processsvc.InputCommand{
+	if _, err := on.SendInput(ctx, processsvc.SendInputCommand{
 		OperationID:      "job",
 		Handle:           handle,
 		InputOperationID: "write",
@@ -217,7 +217,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 		t.Fatal("input", err)
 	}
 	for {
-		result, err := on.Read(ctx, processsvc.ReadQuery{
+		result, err := on.ReadProcess(ctx, processsvc.ReadProcessQuery{
 			OperationID: "job",
 			Handle:      handle,
 		})
@@ -233,7 +233,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if _, err := on.Cancel(ctx, processsvc.CancelCommand{
+	if _, err := on.CancelProcess(ctx, processsvc.CancelProcessCommand{
 		OperationID:       "job",
 		Handle:            handle,
 		CancelOperationID: "stop",
@@ -262,7 +262,7 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), fullSelection(t, s, access, home))
-	if _, err := on.ForStart(confirmedStart).Start(ctx, fullStart(home)); err != nil {
+	if _, err := on.ForStart(confirmedStart).StartProcess(ctx, fullStart(home)); err != nil {
 		t.Fatal("start", err)
 	}
 	done := processCollectionDone(s, "job")
@@ -271,21 +271,21 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 		Commands:  s.Commands(),
 		Deadlines: systemclock.System{},
 	})
-	list, err := commands.List(ctx, ownersvc.ListQuery{})
+	list, err := commands.ListProcesses(ctx)
 	if err != nil || len(list.Commands) != 1 {
 		t.Fatal("list", list, err)
 	}
 	if got := list.Commands[0]; got.OperationID != "job" || got.Folder != home || got.Text != "exec /bin/cat" || got.State != process.OwnedRunning || !got.CanStop {
 		t.Fatalf("%+v", got)
 	}
-	if out, err := commands.Stop(ctx, ownersvc.StopCommand{
+	if out, err := commands.StopProcess(ctx, ownersvc.StopProcessCommand{
 		OperationID: "job",
 		Client:      identity.ChatGPT,
 	}); err != nil || out.Ended {
 		t.Fatal("stop", out, err)
 	}
 	awaitProcessCollectionDone(t, done)
-	if list, err = commands.List(ctx, ownersvc.ListQuery{}); err != nil || len(list.Commands) != 0 {
+	if list, err = commands.ListProcesses(ctx); err != nil || len(list.Commands) != 0 {
 		t.Fatalf("after the stop %+v %v", list, err)
 	}
 }
@@ -301,7 +301,7 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), fullSelection(t, s, access, home))
 	result := make(chan error, 1)
 	go func() {
-		_, err := on.ForStart(confirmedStart).Start(ctx, fullStart(home))
+		_, err := on.ForStart(confirmedStart).StartProcess(ctx, fullStart(home))
 		result <- err
 	}()
 	await := func(marker string) {

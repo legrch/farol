@@ -42,7 +42,7 @@ var (
 // New names this owner's lifetime, so that a proof of its Stop is told from
 // another owner's.
 func New(files repoport.Lifecycle, history capabilityport.ShellHistory) (*Capability, error) {
-	id, err := files.Identity()
+	id, err := files.NewIdentity()
 	if err != nil {
 		return nil, lifecycle.Refused(err)
 	}
@@ -90,7 +90,7 @@ func released(err error, lock repoport.LifetimeLock) error {
 // inactive holds that every member marker is whole. It is asked under the
 // exclusive lock, which excludes every living member: what is left is history.
 func (s *Capability) inactive() error {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListMarkers()
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (s *Capability) inactive() error {
 		return err
 	}
 	for _, name := range members {
-		there, err := s.files.Marker(name)
+		there, err := s.files.HasMarker(name)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *Capability) inactive() error {
 }
 
 func (s *Capability) settled() error {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListMarkers()
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (s *Capability) settled() error {
 }
 
 func (s *Capability) clean() error {
-	fenced, err := s.files.Fenced()
+	fenced, err := s.files.ListFences()
 	if err != nil {
 		return err
 	}
@@ -129,15 +129,15 @@ func (s *Capability) clean() error {
 // revoke ends every prepared contract. It runs with the lifetime held alone.
 // wrote is set once a revocation was made.
 func (s *Capability) revoke(wrote *bool) error {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListMarkers()
 	if err != nil {
 		return err
 	}
 	return lifecycle.Revocations(entries, func(prepared, revoked string) error {
-		if _, err := s.files.Revocable(prepared); err != nil {
+		if _, err := s.files.HasRevocableMarker(prepared); err != nil {
 			return err
 		}
-		created, err := s.files.Mark(revoked)
+		created, err := s.files.CreateMarker(revoked)
 		*wrote = *wrote || created
 		return err
 	})
@@ -145,7 +145,7 @@ func (s *Capability) revoke(wrote *bool) error {
 
 // marked holds that a Stop closed admission.
 func (s *Capability) marked() error {
-	there, err := s.files.Marker(lifecycle.Stopping)
+	there, err := s.files.HasMarker(lifecycle.Stopping)
 	if err == nil && !there {
 		err = domain.ErrLifecycleStop
 	}
@@ -154,11 +154,11 @@ func (s *Capability) marked() error {
 
 func (s *Capability) leave(member *member, unresolved bool) error {
 	if !unresolved {
-		if err := s.files.Unmark(member.marker); err != nil {
+		if err := s.files.DeleteMarker(member.marker); err != nil {
 			return lifecycle.Refused(err)
 		}
 	}
-	if err := s.files.Sync(); err != nil {
+	if err := s.files.SyncDirectory(); err != nil {
 		return lifecycle.Doubtful(err)
 	}
 	return released(nil, member.lock)
@@ -187,7 +187,7 @@ func (s *Capability) proven(ctx context.Context, wait time.Duration, current fun
 	if wait <= 0 {
 		wait = patience
 	}
-	lock, err := s.files.Lock(ctx, repoport.LockParams{
+	lock, err := s.files.LockLifetime(ctx, repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      wait,
 	})

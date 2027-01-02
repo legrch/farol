@@ -82,7 +82,7 @@ func processAdapter(t *testing.T, r *Repo, s process.ConnectorScope) repoport.Pr
 }
 func processReceipt(t *testing.T, a repoport.ProcessReservation, i process.Intent, status repoport.ReservationStatus) {
 	t.Helper()
-	out, err := a.Reserve(context.Background(), i)
+	out, err := a.ReserveProcess(context.Background(), i)
 	if err != nil || out == nil || out.Status != status || out.Intent.OperationID != i.OperationID || out.Intent.Binding != i.Binding || out.Intent.Seal != i.Seal || !out.Intent.Deadline.Equal(i.Deadline) {
 		t.Fatalf("receipt: %#v %v", out, err)
 	}
@@ -97,7 +97,7 @@ func TestConnectorProcessFreshDuplicateAndRetainedLifetime(t *testing.T) {
 	original := s
 	s.Host.LaunchDigest = strings.Repeat("c", 64)
 	s.CallID = "changed"
-	out, err := a.Reserve(context.Background(), i)
+	out, err := a.ReserveProcess(context.Background(), i)
 	if err != nil || out.Status != repoport.Reserved || out.Intent != i {
 		t.Fatal("fresh receipt did not retain exact original intent", out, err)
 	}
@@ -121,7 +121,7 @@ func TestConnectorProcessConcurrentAdaptersOnePermit(t *testing.T) {
 	for range 32 {
 		a := processAdapter(t, r, s)
 		wg.Go(func() {
-			receipt, err := a.Reserve(context.Background(), i)
+			receipt, err := a.ReserveProcess(context.Background(), i)
 			errs <- err
 			if receipt != nil {
 				out <- receipt.Status
@@ -193,7 +193,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 			key, _ := recordKey(processIdentity(s, i.OperationID))
 			before := bytes.Clone(m.files[key])
 			change(&s, &i)
-			out, err := processAdapter(t, r, s).Reserve(context.Background(), i)
+			out, err := processAdapter(t, r, s).ReserveProcess(context.Background(), i)
 			code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
 			if out != nil || !errors.Is(err, repoport.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 || !bytes.Equal(before, m.files[key]) || r.fenced {
 				t.Fatal("conflict wrote or changed lifetime")
@@ -225,13 +225,13 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 				a := processAdapter(t, r, s)
 				if processFirst {
 					processReceipt(t, a, i, repoport.Reserved)
-					out, err := r.Admit(context.Background(), state)
+					out, err := r.AdmitMutation(context.Background(), state)
 					if err != nil || out.Status != repoport.MutationHeld || out.Record != nil {
 						t.Fatal("the edit did not recognize the command", out, err)
 					}
 				} else {
 					admitted(t, r, state)
-					out, err := a.Reserve(context.Background(), i)
+					out, err := a.ReserveProcess(context.Background(), i)
 					code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 					if out != nil || !errors.Is(err, repoport.ErrOperationRecorded) {
 						t.Fatal("process admitted v3")
@@ -286,20 +286,20 @@ func TestConnectorProcessPublicationFaultFencesSameRepository(t *testing.T) {
 					}
 				}
 			}
-			out, err := a.Reserve(ctx, i)
+			out, err := a.ReserveProcess(ctx, i)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if out != nil || !r.fenced {
 				t.Fatal("unknown returned permit")
 			}
 			checks, reads := m.checks, m.reads
-			_, err = processAdapter(t, r, s).Reserve(context.Background(), i)
+			_, err = processAdapter(t, r, s).ReserveProcess(context.Background(), i)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			_, _, ordinary := fixture()
-			_, err = r.Admit(context.Background(), ordinary)
+			_, err = r.AdmitMutation(context.Background(), ordinary)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = r.Load(context.Background(), ordinary.Binding().Identity)
+			_, err = r.LoadMutation(context.Background(), ordinary.Binding().Identity)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			code(t, r.Save(context.Background(), completed(t, ordinary)), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+			code(t, r.SaveMutation(context.Background(), completed(t, ordinary)), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if m.creates != 1 || m.replaces != 0 || m.checks != checks || m.reads != reads {
 				t.Fatal("fenced repository retried IO")
 			}
@@ -341,7 +341,7 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 			case "read-error":
 				m.afterCreate = func() { m.readErr = errors.New("failed") }
 			}
-			out, err := a.Reserve(ctx, i)
+			out, err := a.ReserveProcess(ctx, i)
 			switch mode {
 			case "visible":
 				if err != nil || out == nil || out.Status != repoport.Existing || r.fenced {
@@ -402,7 +402,7 @@ func TestConnectorProcessBeforeCreateAndClose(t *testing.T) {
 				m.files[key] = []byte("bad")
 				want = "WORKSPACE_MUTATION_STATE_CORRUPT"
 			}
-			out, err := a.Reserve(ctx, i)
+			out, err := a.ReserveProcess(ctx, i)
 			code(t, err, want)
 			if out != nil || m.creates != 0 || m.replaces != 0 || r.fenced {
 				t.Fatal("pre-create refusal changed store")
@@ -680,10 +680,10 @@ func TestConnectorProcessOrdinaryFenceAlsoBlocksReservation(t *testing.T) {
 	r, m, s, i := processFixture()
 	_, _, state := fixture()
 	m.createErr = errors.New("lost ordinary ACK")
-	_, err := r.Admit(context.Background(), state)
+	_, err := r.AdmitMutation(context.Background(), state)
 	code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	beforeChecks, beforeReads := m.checks, m.reads
-	out, err := processAdapter(t, r, s).Reserve(context.Background(), i)
+	out, err := processAdapter(t, r, s).ReserveProcess(context.Background(), i)
 	code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if out != nil || m.creates != 1 || m.replaces != 0 || m.checks != beforeChecks || m.reads != beforeReads {
 		t.Fatal("process escaped shared ordinary fence")
@@ -699,10 +699,10 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	var admission repoport.MutationAdmission
 	var reserveErr, admitErr error
 	wg.Go(func() {
-		receipt, reserveErr = a.Reserve(t.Context(), i)
+		receipt, reserveErr = a.ReserveProcess(t.Context(), i)
 	})
 	wg.Go(func() {
-		admission, admitErr = r.Admit(t.Context(), state)
+		admission, admitErr = r.AdmitMutation(t.Context(), state)
 	})
 	wg.Wait()
 	if admitErr != nil || m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
@@ -883,7 +883,7 @@ func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
 			change(&s, &i)
 			a, err := r.ConnectorProcessReservation(s)
 			if err == nil {
-				_, err = a.Reserve(t.Context(), i)
+				_, err = a.ReserveProcess(t.Context(), i)
 			}
 			code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 			if m.checks+m.reads+m.creates+m.replaces+m.closes != 0 {
@@ -973,7 +973,7 @@ func TestAChangeOfClientCannotReserveTheOperationAgain(t *testing.T) {
 	r, m, scope, intent := processFixture()
 	processReceipt(t, processAdapter(t, r, scope), intent, repoport.Reserved)
 	scope.Host.Client = identity.ClaudeLocal
-	got, err := processAdapter(t, r, scope).Reserve(t.Context(), intent)
+	got, err := processAdapter(t, r, scope).ReserveProcess(t.Context(), intent)
 	code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	if got != nil || !errors.Is(err, repoport.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 {
 		t.Fatal("a client change minted a permit", got, err)
@@ -1014,7 +1014,7 @@ func TestEditLosesToACommandPublishedDuringCreate(t *testing.T) {
 		m.afterRead = nil
 		m.files[key] = raw
 	}
-	out, err := r.Admit(t.Context(), edit)
+	out, err := r.AdmitMutation(t.Context(), edit)
 	if err != nil || out.Status != repoport.MutationHeld || out.Record != nil || r.fenced || m.creates != 1 {
 		t.Fatal("racing command did not retain the operation", out, err, r.fenced)
 	}

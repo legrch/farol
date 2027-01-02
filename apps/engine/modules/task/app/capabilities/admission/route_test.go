@@ -20,7 +20,7 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
 	i, next := filesystemCreate(t, task.Codex)
-	if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -91,7 +91,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 				t.Fatal(err)
 			}
 			fail(t, j, m, other)
-			if !j.Fenced() {
+			if !j.IsFenced() {
 				t.Fatal("the shared journal is not fenced")
 			}
 			reads, called := m.reads.Load(), false
@@ -109,7 +109,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		o, _ := New(m, "task", &taskrepo.Standing{})
 		r, _ := o.Select(ownerSelection())
 		i, next := filesystemCreate(t, task.Codex)
-		if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+		if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: next,

@@ -12,18 +12,18 @@ import (
 // providers.
 type AdmissionJournal interface {
 	Journal
-	// Fenced and Unreadable answer from memory, without waiting for a writer or
+	// IsFenced and Unreadable answer from memory, without waiting for a writer or
 	// doing IO, and never turn false again. Fenced means nothing more can be
 	// published; Unreadable means a read of the retained state has failed.
-	Fenced() bool
-	Unreadable() bool
-	// List names every retained task and changes nothing.
-	List(context.Context) ([]ProfileTask, error)
-	// RejectUnstarted compares the snapshot and verifies empty create lineage
+	IsFenced() bool
+	IsUnreadable() bool
+	// ListTasks names every retained task and changes nothing.
+	ListTasks(context.Context) ([]ProfileTask, error)
+	// RejectUnstartedTask compares the snapshot and verifies empty create lineage
 	// in the same write that closes the pending admission.
-	RejectUnstarted(context.Context, Snapshot) error
-	// Release compares the owner's exact selection and records only its time.
-	Release(context.Context, ReleaseParams) (uint64, error)
+	RejectUnstartedTask(context.Context, Snapshot) error
+	// ReleaseTask compares the owner's exact selection and records only its time.
+	ReleaseTask(context.Context, ReleaseTaskParams) (uint64, error)
 }
 
 // ProfileAdmissions is the admission journal of one profile lifetime, which
@@ -33,7 +33,7 @@ type ProfileAdmissions interface {
 	Close() error
 }
 
-type ReleaseParams struct {
+type ReleaseTaskParams struct {
 	// Owner is the ID of the owner whose selection Target is.
 	Owner  string
 	Target task.Release

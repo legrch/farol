@@ -182,11 +182,11 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		own, err := markers.Marker(lifecycle.Prepared(pair[0].SHA256))
+		own, err := markers.HasMarker(lifecycle.Prepared(pair[0].SHA256))
 		if err != nil || !own {
 			t.Fatal("missing launch marker", err)
 		}
-		other, err := markers.Marker(lifecycle.Prepared(pair[1].SHA256))
+		other, err := markers.HasMarker(lifecycle.Prepared(pair[1].SHA256))
 		if err != nil || other {
 			t.Fatal("foreign launch marker", err)
 		}

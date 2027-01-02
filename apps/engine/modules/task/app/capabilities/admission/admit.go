@@ -9,17 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
-	return r.admit(ctx, p, r.owner.store.Admit)
+func (r *Route) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
+	return r.admit(ctx, p, r.owner.store.AdmitTask)
 }
 
 func (r *Route) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (*repoport.Admission, error) {
-	stop := repoport.AdmitParams{
+	stop := repoport.AdmitTaskParams{
 		Intent:   p.Intent,
 		Revision: p.Revision,
 		Prepared: p.Prepared,
 	}
-	return r.admit(ctx, stop, func(ctx context.Context, stop repoport.AdmitParams) (*repoport.Admission, error) {
+	return r.admit(ctx, stop, func(ctx context.Context, stop repoport.AdmitTaskParams) (*repoport.Admission, error) {
 		return r.owner.store.AdmitStop(ctx, repoport.AdmitStopParams{
 			Intent:   stop.Intent,
 			Revision: stop.Revision,
@@ -29,7 +29,7 @@ func (r *Route) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (*rep
 	})
 }
 
-func (r *Route) admit(ctx context.Context, p repoport.AdmitParams, store func(context.Context, repoport.AdmitParams) (*repoport.Admission, error)) (*repoport.Admission, error) {
+func (r *Route) admit(ctx context.Context, p repoport.AdmitTaskParams, store func(context.Context, repoport.AdmitTaskParams) (*repoport.Admission, error)) (*repoport.Admission, error) {
 	intent, revision, prepared := p.Intent, p.Revision, p.Prepared
 	o := r.owner
 	o.write.Lock()

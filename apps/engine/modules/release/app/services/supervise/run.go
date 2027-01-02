@@ -8,13 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
-type RunCommand struct{}
-
-type RunResult struct {
+type RunDesktopResult struct {
 	Code int
 }
 
-func (s *Service) Run(ctx context.Context, _ RunCommand) (*RunResult, error) {
+func (s *Service) RunDesktop(ctx context.Context) (*RunDesktopResult, error) {
 	updater := s.deps.Updater
 	child := s.deps.Desktop
 	var place update.Place
@@ -22,12 +20,12 @@ func (s *Service) Run(ctx context.Context, _ RunCommand) (*RunResult, error) {
 		place = updater.Place()
 	}
 	if !update.Enabled(place) {
-		return &RunResult{Code: child.Run(func() {}).Code}, nil
+		return &RunDesktopResult{Code: child.Run(func() {}).Code}, nil
 	}
 	if !update.Possible(place) {
 		blocked := update.Status{State: update.Blocked}
 		child.Tell(blocked)
-		return &RunResult{Code: child.Run(func() { child.Tell(blocked) }).Code}, nil
+		return &RunDesktopResult{Code: child.Run(func() { child.Tell(blocked) }).Code}, nil
 	}
 	checks, cancel := context.WithCancel(ctx)
 	staged := make(chan bool, 1)
@@ -73,7 +71,7 @@ func (s *Service) Run(ctx context.Context, _ RunCommand) (*RunResult, error) {
 	} else {
 		updater.Discard()
 	}
-	return &RunResult{Code: ended.Code}, nil
+	return &RunDesktopResult{Code: ended.Code}, nil
 }
 
 func (s *Service) check(ctx context.Context, next time.Time, orders <-chan struct{}, tell func(update.Status)) bool {

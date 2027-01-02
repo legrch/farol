@@ -24,15 +24,15 @@ import (
 
 type publisher struct {
 	err  error
-	seen []evidencesvc.PublishCommand
+	seen []evidencesvc.PublishReportCommand
 }
 
-func (p *publisher) Publish(_ context.Context, cmd evidencesvc.PublishCommand) (*evidencesvc.PublishResult, error) {
+func (p *publisher) PublishReport(_ context.Context, cmd evidencesvc.PublishReportCommand) (*evidencesvc.PublishReportResult, error) {
 	p.seen = append(p.seen, cmd)
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &evidencesvc.PublishResult{
+	return &evidencesvc.PublishReportResult{
 		FileName: "support.json",
 		Bytes:    7,
 		SHA256:   strings.Repeat("c", 64),

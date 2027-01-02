@@ -11,13 +11,13 @@ import (
 )
 
 // done waits for the result of the job a call answered.
-func (s *served) done(probed *ProbeResult) Done {
+func (s *served) done(probed *ProbeTunnelResult) Done {
 	s.t.Helper()
 	if probed.Refused != "" || probed.Job == 0 {
 		s.t.Fatal(probed)
 	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-		if got := s.observe(ObserveCommand{Next: true}).Done; got != nil {
+		if got := s.observe(ObserveTunnelCommand{Next: true}).Done; got != nil {
 			if got.Job != probed.Job {
 				s.t.Fatal("another job", got.Job, probed.Job)
 			}
@@ -30,7 +30,7 @@ func (s *served) done(probed *ProbeResult) Done {
 
 func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 	s := serve(t)
-	probed := s.done(s.probe(ProbeCommand{
+	probed := s.done(s.probe(ProbeTunnelCommand{
 		Host:      host,
 		Selection: tunnel.Selection{Path: "/picked"},
 	}))
@@ -41,7 +41,7 @@ func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 		Path:   "/client",
 		SHA256: "digest",
 	}
-	s.done(s.probe(ProbeCommand{
+	s.done(s.probe(ProbeTunnelCommand{
 		Host: host,
 		Selection: tunnel.Selection{
 			Path:     "/client",
@@ -59,7 +59,7 @@ func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 // A client is chosen only where the connection's owner admits it: before its file
 // is run and once more after it. A lost answer admits nothing.
 func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
-	picked := ProbeCommand{
+	picked := ProbeTunnelCommand{
 		Host:      host,
 		Selection: tunnel.Selection{Path: "/picked"},
 	}
@@ -107,7 +107,7 @@ func TestOneHostForABackend(t *testing.T) {
 	s.owned()
 	other := host
 	other.Root = "/other"
-	if got := s.probe(ProbeCommand{Host: other}); got.Refused != tunnel.CodeUnusable || len(s.owner.said()) != 0 {
+	if got := s.probe(ProbeTunnelCommand{Host: other}); got.Refused != tunnel.CodeUnusable || len(s.owner.said()) != 0 {
 		t.Fatal(got, s.owner.said())
 	}
 }
@@ -115,7 +115,7 @@ func TestOneHostForABackend(t *testing.T) {
 func TestNobodyJudgesUntilOneIsNamed(t *testing.T) {
 	s := serve(t)
 	s.judgedBy(nil)
-	if got := s.probe(ProbeCommand{Host: host}); got.Refused != "SETTINGS_UNAVAILABLE" {
+	if got := s.probe(ProbeTunnelCommand{Host: host}); got.Refused != "SETTINGS_UNAVAILABLE" {
 		t.Fatal(got)
 	}
 	if got := s.check("run"); got.Refused != "SETTINGS_UNAVAILABLE" || got.Evidence || len(s.owner.said()) != 0 {

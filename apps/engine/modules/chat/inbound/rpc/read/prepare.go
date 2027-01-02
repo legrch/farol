@@ -3,6 +3,8 @@ package read
 import (
 	"context"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -10,7 +12,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/invocation"
-	"google.golang.org/protobuf/proto"
 )
 
 var preparing = invocation.Call[wire.ChatReadonlyPrepare, *chatv1.ReadPrepared]{
@@ -29,7 +30,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 		return nil, err
 	}
 	p := in.GetPublication()
-	cmd := readsvc.PrepareCommand{
+	cmd := readsvc.PreparePreviewCommand{
 		OperationID: operation,
 		ID:          in.GetOperationId(),
 		Shown:       in.GetShownId(),
@@ -49,7 +50,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 		},
 	}
 	s.mapping.Prepare(in.GetFacts(), &cmd)
-	out, err := s.reads.Prepare(ctx, cmd)
+	out, err := s.reads.PreparePreview(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

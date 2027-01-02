@@ -17,7 +17,7 @@ var preparing = invocation.Call[wire.CoreRetirementPrepare, *chatv1.RetirementPr
 
 // Prepare retires this backend and answers with the publication of it.
 func (s *Server) Prepare(ctx context.Context, in *chatv1.RetirementPrepare) (*chatv1.RetirementPrepared, error) {
-	out, err := s.owner.Prepare(ctx, retirementsvc.PrepareCommand{HandoffID: in.GetHandoffId()})
+	out, err := s.owner.PrepareRetirement(ctx, retirementsvc.PrepareRetirementCommand{HandoffID: in.GetHandoffId()})
 	if err != nil {
 		return nil, err
 	}

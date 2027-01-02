@@ -25,9 +25,9 @@ func (r *Repo) load(key string, id mutation.Identity) (*mutation.State, []byte, 
 	return state, raw, nil
 }
 
-// Load neither admits, writes, syncs, creates directories nor removes staging.
+// LoadMutation neither admits, writes, syncs, creates directories nor removes staging.
 // A fenced writer cannot label visible but unconfirmed publication "durable".
-func (r *Repo) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+func (r *Repo) LoadMutation(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 	key, err := recordKey(id)
 	if err != nil {
 		return nil, err

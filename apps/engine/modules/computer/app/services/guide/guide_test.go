@@ -122,7 +122,7 @@ func TestOnlyAConfirmedOwnerStopReleasesALostStop(t *testing.T) {
 	if f.ask() != "running" {
 		t.Fatal("confirmed stop held")
 	}
-	if err := f.Close(context.Background(), CloseCommand{}); err != nil {
+	if err := f.CloseGuide(context.Background(), CloseGuideCommand{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -752,7 +752,7 @@ func TestFullIsSavedWhileCheckingTheFolders(t *testing.T) {
 	f := full(t)
 	f.before = func(step access.Step) {
 		if step.Kind == "check" {
-			a, err := f.Observe(context.Background(), ObserveCommand{OperationID: f.req.OperationID})
+			a, err := f.ObserveGuide(context.Background(), ObserveGuideCommand{OperationID: f.req.OperationID})
 			if err != nil || !a.Saved || a.State != "running" {
 				t.Error(a, err)
 			}
@@ -919,7 +919,7 @@ func TestClosingAfterTheFullWriteKeepsItsOutcome(t *testing.T) {
 	f := full(t)
 	f.before = func(s access.Step) {
 		if s.Kind == "commands" {
-			_ = f.Close(context.Background(), CloseCommand{SealOnly: true})
+			_ = f.CloseGuide(context.Background(), CloseGuideCommand{SealOnly: true})
 		}
 	}
 	f.ask()
@@ -1255,7 +1255,7 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capabilityport.Gu
 }
 
 func (f *fixture) ask() string {
-	a, _ := f.Guide(context.Background(), GuideCommand{Request: f.req})
+	a, _ := f.GuideFolder(context.Background(), GuideFolderCommand{Request: f.req})
 	return a.State
 }
 
@@ -1272,7 +1272,7 @@ func (f *fixture) wait(t *testing.T) access.Answer {
 	case <-time.After(3 * time.Second):
 		t.Fatal("run blocked")
 	}
-	a, _ := f.Observe(context.Background(), ObserveCommand{OperationID: f.req.OperationID})
+	a, _ := f.ObserveGuide(context.Background(), ObserveGuideCommand{OperationID: f.req.OperationID})
 	return a.Answer
 }
 

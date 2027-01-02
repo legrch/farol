@@ -245,7 +245,7 @@ func (m *memory) FindSession(_ context.Context, b session.Binding) (*session.Ses
 	return nil, nil
 }
 
-func (m *memory) Save(_ context.Context, p repoport.ContextSaveParams) error {
+func (m *memory) SaveSession(_ context.Context, p repoport.SaveSessionParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("save"); err != nil {
@@ -269,7 +269,7 @@ func (m *memory) DeleteCheckpoint(_ context.Context, p repoport.DeleteCheckpoint
 	return nil
 }
 
-func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted, error) {
+func (m *memory) AdmitAttempt(_ context.Context, p session.Admission) (session.Admitted, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("admit"); err != nil {
@@ -301,7 +301,7 @@ func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted
 	}, nil
 }
 
-func (m *memory) Release(_ context.Context, grant session.Grant) error {
+func (m *memory) ReleaseGrant(_ context.Context, grant session.Grant) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("release"); err != nil {
@@ -411,7 +411,7 @@ type stored struct {
 	during  func()
 }
 
-func (s stored) Tasks(context.Context) ([]session.TaskBinding, error) { return s.tasks, s.tasksErr }
+func (s stored) ListTasks(context.Context) ([]session.TaskBinding, error) { return s.tasks, s.tasksErr }
 
 func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
 	if s.deleted != nil {
@@ -423,7 +423,7 @@ func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
 	return s.deleteErr
 }
 
-func (s stored) Sweep(_ context.Context, params repoport.SweepParams) (session.Swept, error) {
+func (s stored) SweepTasks(_ context.Context, params repoport.SweepTasksParams) (session.Swept, error) {
 	if s.during != nil {
 		s.during()
 	}
@@ -445,7 +445,7 @@ func (s stored) Sweep(_ context.Context, params repoport.SweepParams) (session.S
 	return session.Swept{Deleted: []string{params.BindingFor("gone").TaskID}}, nil
 }
 
-func (s stored) Attempts(context.Context, session.Binding) ([]session.Attempt, error) {
+func (s stored) ListAttempts(context.Context, session.Binding) ([]session.Attempt, error) {
 	return s.attempts, s.attemptsErr
 }
 

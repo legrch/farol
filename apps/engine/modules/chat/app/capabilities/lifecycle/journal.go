@@ -134,7 +134,7 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 		write.PreviousRevision, write.Revision = at-1, at
 	}
 	s.deps.Gate.Unlock()
-	receipt, err := s.deps.Journal.Commit(ctx, write)
+	receipt, err := s.deps.Journal.CommitJournal(ctx, write)
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if currentErr := s.current(ctx, m); currentErr != nil {

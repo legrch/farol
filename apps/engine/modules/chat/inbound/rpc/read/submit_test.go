@@ -75,7 +75,7 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 			TurnGeneration:    2,
 		},
 	}
-	owner := &owned{sent: readsvc.SubmitResult{Started: &readsvc.Started{
+	owner := &owned{sent: readsvc.SubmitPreviewResult{Started: &readsvc.Started{
 		Turn:    running,
 		Capture: captured(),
 	}}}
@@ -90,7 +90,7 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 	if out := call(t, owner, "submit", "send", sending()); string(out.Data) != want {
 		t.Fatal(string(out.Data))
 	}
-	got := owner.said.(readsvc.SubmitCommand)
+	got := owner.said.(readsvc.SubmitPreviewCommand)
 	if got.OperationID != "send" || got.ID != id || !got.Saved || !got.Confirmed || got.Facts != (task.Facts{Build: "build"}) || got.Policy.DefaultHarness != "h" || *got.Request.Model != "alias" || got.Request.Effort != nil {
 		t.Fatal(got)
 	}
@@ -134,11 +134,11 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 		t.Helper()
 		body := asking()
 		change(&body)
-		owner := &owned{sent: readsvc.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED"}}
+		owner := &owned{sent: readsvc.SubmitPreviewResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED"}}
 		if out := call(t, owner, "submit", operation, body); out.Status != "ok" {
 			t.Fatal(out)
 		}
-		return owner.said.(readsvc.SubmitCommand).Digest
+		return owner.said.(readsvc.SubmitPreviewCommand).Digest
 	}
 	asked := digest("send", func(*wire.ChatReadonlySubmit) {})
 	for name, change := range map[string]func(*wire.ChatReadonlySubmit){
@@ -174,7 +174,7 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 }
 
 func TestARefusedSendNamesItsReason(t *testing.T) {
-	owner := &owned{sent: readsvc.SubmitResult{
+	owner := &owned{sent: readsvc.SubmitPreviewResult{
 		Code:    "CHATGPT_TASK_PREVIEW_EXPIRED",
 		Dropped: true,
 	}}

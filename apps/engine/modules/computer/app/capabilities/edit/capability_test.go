@@ -148,7 +148,7 @@ type editRetained struct {
 	p *editProbe
 }
 
-func (e editRetained) Observe(_ context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
+func (e editRetained) ObserveEdit(_ context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
 	e.p.call("observe")
 	if e.p.observe != nil || q != (repoport.SettingsObservation{
 		OperationID: "op",

@@ -7,29 +7,30 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers what it is told and remembers what it was asked.
 type recorder struct {
 	calls    []any
-	probed   tunnelsvc.ProbeResult
-	observed tunnelsvc.ObserveResult
+	probed   tunnelsvc.ProbeTunnelResult
+	observed tunnelsvc.ObserveTunnelResult
 	checked  tunnel.Check
 	fails    error
 }
 
-func (r *recorder) Probe(_ context.Context, c tunnelsvc.ProbeCommand) (*tunnelsvc.ProbeResult, error) {
+func (r *recorder) ProbeTunnel(_ context.Context, c tunnelsvc.ProbeTunnelCommand) (*tunnelsvc.ProbeTunnelResult, error) {
 	r.calls = append(r.calls, c)
 	return &r.probed, r.fails
 }
-func (r *recorder) Observe(_ context.Context, cmd tunnelsvc.ObserveCommand) (*tunnelsvc.ObserveResult, error) {
+func (r *recorder) ObserveTunnel(_ context.Context, cmd tunnelsvc.ObserveTunnelCommand) (*tunnelsvc.ObserveTunnelResult, error) {
 	r.calls = append(r.calls, cmd)
 	return &r.observed, r.fails
 }

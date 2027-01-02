@@ -93,7 +93,7 @@ type Failure struct {
 func (f *Failure) Error() string { return f.Code }
 
 type probes interface {
-	Check(context.Context, probesvc.CheckQuery) (*probesvc.CheckResult, error)
+	CheckCodex(context.Context, probesvc.CheckCodexQuery) (*probesvc.CheckCodexResult, error)
 }
 
 // Server is the published check.
@@ -111,14 +111,14 @@ func (c *Server) Check(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.probes == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}
-	query := probesvc.CheckQuery{Path: in.ExecutablePath}
+	query := probesvc.CheckCodexQuery{Path: in.ExecutablePath}
 	if in.Expected != nil {
 		query.Expected = &codex.Expected{
 			Path:   in.Expected.CanonicalPath,
 			SHA256: in.Expected.SHA256,
 		}
 	}
-	result, err := c.probes.Check(ctx, query)
+	result, err := c.probes.CheckCodex(ctx, query)
 	if ctx.Err() != nil || err != nil || result == nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}

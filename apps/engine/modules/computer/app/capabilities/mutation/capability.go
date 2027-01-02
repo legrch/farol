@@ -131,5 +131,5 @@ func sameDescriptor(a, b clientport.MutationDescriptor) bool {
 }
 
 type ownerRecords interface {
-	Load(context.Context, mutation.Identity) (*mutation.State, error)
+	LoadMutation(context.Context, mutation.Identity) (*mutation.State, error)
 }

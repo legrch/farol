@@ -33,7 +33,7 @@ func (s *Capability) Begin(ctx context.Context, fresh, drained bool, start func(
 		}
 		return nil
 	}
-	lock, err := s.files.Lock(ctx, repoport.LockParams{
+	lock, err := s.files.LockLifetime(ctx, repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      patience,
 	})
@@ -86,7 +86,7 @@ func (s *Capability) release(ctx context.Context, inherited func(context.Context
 	if inherited == nil {
 		return false, nil
 	}
-	fenced, err := s.files.Fenced()
+	fenced, err := s.files.ListFences()
 	if err != nil {
 		return false, err
 	}

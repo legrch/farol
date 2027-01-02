@@ -16,11 +16,11 @@ import (
 // the proof names with an empty journal of the next scope. Neither retries nor
 // falls back to the other.
 type JournalOpening interface {
-	Create(context.Context) error
-	Succeed(context.Context, SucceedParams) error
+	CreateJournal(context.Context) error
+	SucceedJournal(context.Context, SucceedJournalParams) error
 }
 
-type SucceedParams struct {
+type SucceedJournalParams struct {
 	Next   journal.Scope
 	Origin CleanRetirement
 }
@@ -75,10 +75,10 @@ type JournalReceipt struct {
 // IO is bounded by ctx and always occurs outside Gate. A durable implementation
 // must qualify atomicity/crash windows before boot uses it as admission proof.
 type Journal interface {
-	OpenFresh(context.Context, journal.Scope) (*JournalHead, error)
-	Commit(context.Context, JournalWrite) (*JournalReceipt, error)
-	// Retire publishes one atomic known retirement after exact clean evidence
+	OpenJournal(context.Context, journal.Scope) (*JournalHead, error)
+	CommitJournal(context.Context, JournalWrite) (*JournalReceipt, error)
+	// RetireJournal publishes one atomic known retirement after exact clean evidence
 	// validation, then closes its owned native descriptors. Failure leaves the
 	// retained claim fenced. Retirement is one-shot, never a recovery API.
-	Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error)
+	RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error)
 }

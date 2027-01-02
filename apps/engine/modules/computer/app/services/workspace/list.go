@@ -9,20 +9,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-type ListQuery struct {
+type ListEntriesQuery struct {
 	Expected authority.Binding
 
 	WorkspaceID  string
 	RelativePath string
 }
 
-type ListResult struct {
+type ListEntriesResult struct {
 	Entries   []string
 	Truncated bool
 	Unshown   folder.Unshown
 }
 
-func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (service *Service) ListEntries(ctx context.Context, q ListEntriesQuery) (*ListEntriesResult, error) {
 	s, err := service.take(ctx, q.Expected, authority.List)
 	if err != nil {
 		return nil, err
@@ -42,9 +42,9 @@ func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, err
 	if result == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	var response *ListResult
+	var response *ListEntriesResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ListResult{
+		response = &ListEntriesResult{
 			Entries:   slices.Clone(result.Entries),
 			Truncated: result.Truncated,
 			Unshown:   result.Unshown,

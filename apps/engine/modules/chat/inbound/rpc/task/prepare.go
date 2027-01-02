@@ -19,7 +19,7 @@ var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
 // Prepare is the one call that takes the selected paths. It runs beside the
 // other methods, so that none of them waits for a disk.
 func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.TaskPrepared, error) {
-	command := tasksvc.PrepareCommand{
+	command := tasksvc.PrepareTaskCommand{
 		ID:        in.GetOperationId(),
 		Kind:      operation.Kind(in.GetKind()),
 		Workspace: in.GetWorkspaceId(),
@@ -29,7 +29,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.T
 	for _, selected := range in.GetPaths() {
 		command.Paths = append(command.Paths, selected.GetPath())
 	}
-	answer, err := s.tasks.Prepare(ctx, command)
+	answer, err := s.tasks.PrepareTask(ctx, command)
 	if err != nil {
 		return nil, err
 	}

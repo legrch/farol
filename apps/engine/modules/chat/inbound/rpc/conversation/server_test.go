@@ -43,21 +43,23 @@ func (s *shelf) FindSavedConversation(context.Context) (*conversation.Record, er
 	return s.record, s.err
 }
 
-func (s *shelf) SetAside(context.Context) repoport.SavedConversationWrite {
+func (s *shelf) SetAsideConversation(context.Context) repoport.SavedConversationWrite {
 	s.record, s.err = nil, nil
 	return s.answer
 }
 
-func (s *shelf) Untold(context.Context) (bool, error) { return false, nil }
+func (s *shelf) HasUntoldConversation(context.Context) (bool, error) { return false, nil }
 
-func (s *shelf) Told(context.Context) repoport.SavedConversationWrite { return s.answer }
+func (s *shelf) MarkConversationTold(context.Context) repoport.SavedConversationWrite {
+	return s.answer
+}
 
-func (s *shelf) Save(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
+func (s *shelf) SaveConversation(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	s.record = &record
 	return s.answer
 }
 
-func (s *shelf) Clear(context.Context) repoport.SavedConversationWrite {
+func (s *shelf) DeleteConversation(context.Context) repoport.SavedConversationWrite {
 	s.reached++
 	return s.answer
 }

@@ -74,8 +74,8 @@ func New(bind func(clientport.Diagnostics) runsvc.Host) command.Command {
 }
 
 // host runs one engine until signalled ends or the engine leaves.
-func host(engines runsvc.Host, start runsvc.StartCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
-	started, err := engines.Start(signalled, start)
+func host(engines runsvc.Host, start runsvc.StartEngineCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
+	started, err := engines.StartEngine(signalled, start)
 	if err != nil {
 		return fail(1, word(err))
 	}
@@ -109,7 +109,7 @@ func host(engines runsvc.Host, start runsvc.StartCommand, signalled context.Cont
 			}
 		}
 	}
-	if err := started.Session.End(context.Background(), runsvc.EndCommand{}); err != nil {
+	if err := started.Session.EndEngine(context.Background()); err != nil {
 		return fail(1, word(err))
 	}
 	if unwritten {
@@ -130,7 +130,7 @@ func word(err error) string {
 // arguments are --state-directory, an absolute clean path, --home, the user's
 // home directory where it is not given, --connect and, only with that,
 // --tunnel-client. Each is given at most once.
-func arguments(args []string) (runsvc.StartCommand, bool) {
+func arguments(args []string) (runsvc.StartEngineCommand, bool) {
 	var state, home, tunnel given
 	var connect asked
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
@@ -141,20 +141,20 @@ func arguments(args []string) (runsvc.StartCommand, bool) {
 	flags.Var(&connect, "connect", "start the connector the profile has saved")
 	flags.Var(&tunnel, "tunnel-client", "tunnel client to run, saved in place of the profile's own")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 || connect.count > 1 || tunnel.count > 1 {
-		return runsvc.StartCommand{}, false
+		return runsvc.StartEngineCommand{}, false
 	}
 	if home.count == 0 {
 		directory, err := os.UserHomeDir()
 		if err != nil {
-			return runsvc.StartCommand{}, false
+			return runsvc.StartEngineCommand{}, false
 		}
 		home.value = directory
 	}
 	if !profile.ValidPath(state.value) || !profile.ValidPath(home.value) ||
 		tunnel.count == 1 && (!connect.value || !profile.ValidPath(tunnel.value)) {
-		return runsvc.StartCommand{}, false
+		return runsvc.StartEngineCommand{}, false
 	}
-	return runsvc.StartCommand{
+	return runsvc.StartEngineCommand{
 		StateDirectory: state.value,
 		Home:           home.value,
 		Connect:        connect.value,

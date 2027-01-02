@@ -269,7 +269,7 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in compu
 	if j.preAdmitErr != nil {
 		return computercapabilityport.ConnectorPublication{}, j.preAdmitErr
 	}
-	p, err := j.Admit(ctx, repoport.ParticipantParams{
+	p, err := j.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    j.revision,
 		Admission:   in.Admission,
 		Participant: in.Participant,
@@ -1659,22 +1659,22 @@ type serialMutationJournal struct {
 	*chatMutationJournal
 }
 
-func (j *serialMutationJournal) Admit(ctx context.Context, input *mutation.State) (repoport.MutationAdmission, error) {
+func (j *serialMutationJournal) AdmitMutation(ctx context.Context, input *mutation.State) (repoport.MutationAdmission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.chatMutationJournal.Admit(ctx, input)
+	return j.chatMutationJournal.AdmitMutation(ctx, input)
 }
 
-func (j *serialMutationJournal) Save(ctx context.Context, input *mutation.State) error {
+func (j *serialMutationJournal) SaveMutation(ctx context.Context, input *mutation.State) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.chatMutationJournal.Save(ctx, input)
+	return j.chatMutationJournal.SaveMutation(ctx, input)
 }
 
-func (j *serialMutationJournal) Load(ctx context.Context, key mutation.Identity) (*mutation.State, error) {
+func (j *serialMutationJournal) LoadMutation(ctx context.Context, key mutation.Identity) (*mutation.State, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.chatMutationJournal.Load(ctx, key)
+	return j.chatMutationJournal.LoadMutation(ctx, key)
 }
 
 type serialMutationNative struct {

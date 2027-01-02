@@ -40,7 +40,7 @@ type ReadRoutes interface {
 	Selected() (ReadRoute, error)
 }
 type Writer[W any] interface {
-	Writer() W
+	WriterName() W
 }
 type GateFactory interface {
 	NewGate() gate.Gate

@@ -45,11 +45,11 @@ func (d catalogueDecoderStub) ModelOrder(input clientport.ModelOrderParams) ([]s
 	}
 	return d.order, d.orderErr
 }
-func described(d clientport.TaskModelPolicyDecoder, config []byte, harness string, catalogue []byte, decoder clientport.TaskModelCatalogueDecoder) (*DescribeResult, error) {
+func described(d clientport.TaskModelPolicyDecoder, config []byte, harness string, catalogue []byte, decoder clientport.TaskModelCatalogueDecoder) (*DescribePolicyResult, error) {
 	return New(Deps{
 		Policy:    policycap.New(policycap.Deps{Decoder: d}),
 		Catalogue: decoder,
-	}).Describe(context.Background(), DescribeQuery{
+	}).DescribePolicy(context.Background(), DescribePolicyQuery{
 		Config:    config,
 		Harness:   harness,
 		Catalogue: catalogue,

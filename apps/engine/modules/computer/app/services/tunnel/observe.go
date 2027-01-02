@@ -7,16 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// ObserveCommand asks for the tunnel state. Next also removes the oldest queued item.
-type ObserveCommand struct {
+// ObserveTunnelCommand asks for the tunnel state. Next also removes the oldest queued item.
+type ObserveTunnelCommand struct {
 	Next    bool
 	Health  bool
 	Polling bool
 }
 
-// ObserveResult is the state with what was asked for, nil where there was none.
+// ObserveTunnelResult is the state with what was asked for, nil where there was none.
 // Done and Report are the next item, one of them at most.
-type ObserveResult struct {
+type ObserveTunnelResult struct {
 	State   tunnel.Snapshot
 	Health  *tunnel.Health
 	Polling *tunnel.Polling
@@ -24,9 +24,9 @@ type ObserveResult struct {
 	Report  *tunnel.Report
 }
 
-// Observe answers the state, with what the caller asked for.
-func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
-	var answer ObserveResult
+// ObserveTunnel answers the state, with what the caller asked for.
+func (s *Service) ObserveTunnel(ctx context.Context, cmd ObserveTunnelCommand) (*ObserveTunnelResult, error) {
+	var answer ObserveTunnelResult
 	if cmd.Next {
 		next := s.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report

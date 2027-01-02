@@ -97,7 +97,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 				}
 				return
 			}
-			read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
+			read, err := service.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: "handle"})
 			if err != nil || read.Result.Code != "SEND_NOT_SENT" || read.Result.Outcome != "failed" || read.Result.Binding != toRetainBinding(i.Binding) || b.sends != 0 {
 				t.Fatal("refusal lost classification", read, err)
 			}

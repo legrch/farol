@@ -38,8 +38,8 @@ func New(state string) (*Repo, error) {
 	return &Repo{root: filepath.Join(state, directory)}, nil
 }
 
-// Verify reads the copies again, as the page is about to be given them.
-func (r *Repo) Verify(ctx context.Context, files []task.File) error {
+// VerifyFiles reads the copies again, as the page is about to be given them.
+func (r *Repo) VerifyFiles(ctx context.Context, files []task.File) error {
 	for _, file := range files {
 		if ctx.Err() != nil {
 			return domain.ErrAttachmentStaging
@@ -51,8 +51,8 @@ func (r *Repo) Verify(ctx context.Context, files []task.File) error {
 	return nil
 }
 
-// Sweep deletes the directory of every operation and nothing else.
-func (r *Repo) Sweep(context.Context) error {
+// SweepFiles deletes the directory of every operation and nothing else.
+func (r *Repo) SweepFiles(context.Context) error {
 	if there, err := r.present(); err != nil || !there {
 		return err
 	}

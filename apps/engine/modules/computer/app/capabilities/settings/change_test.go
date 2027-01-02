@@ -372,7 +372,7 @@ func TestClaudeSaveOverOneRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = file.Save(repoport.SaveParams{Document: saved}); err != nil {
+	if _, err = file.SaveDocument(repoport.SaveDocumentParams{Document: saved}); err != nil {
 		t.Fatal(err)
 	}
 	s, w := open(t, saved)
@@ -395,7 +395,7 @@ func TestClaudeSaveOverOneRevision(t *testing.T) {
 	outcome(t, s.Ask(ctx, claudeSave(revision, true, "workspace")), Done, "")
 	read := func() *document.Object {
 		t.Helper()
-		d, err := file.Load()
+		d, err := file.LoadDocument()
 		if err != nil || d == nil {
 			t.Fatal("readback", err)
 		}

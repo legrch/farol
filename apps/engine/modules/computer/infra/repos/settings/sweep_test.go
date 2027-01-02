@@ -27,7 +27,7 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, file, first := folder(t)
-			if _, err := file.Save(repoport.SaveParams{
+			if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 				Document: first,
 				Fence:    repoport.DocumentFence{},
 			}); err != nil {
@@ -83,7 +83,7 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 // The names of the pattern are those that a write gives.
 func TestSweepKnowsTheNamesOfItsWrites(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {

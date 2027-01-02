@@ -96,10 +96,10 @@ type handoffStore struct {
 	h *harness
 }
 
-func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
-func (s handoffStore) Close() error                { return s.h.record("store close") }
+func (s handoffStore) FenceHandoffs(context.Context) error { return s.h.record("fence") }
+func (s handoffStore) Close() error                        { return s.h.record("store close") }
 
-func (h *harness) Handoffs(context.Context, repoport.HandoffsParams) (repoport.RecoveryHandoffStore, error) {
+func (h *harness) OpenHandoffs(context.Context, repoport.OpenHandoffsParams) (repoport.RecoveryHandoffStore, error) {
 	if err := h.record("store"); err != nil {
 		return nil, err
 	}

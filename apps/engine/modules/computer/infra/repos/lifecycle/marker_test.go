@@ -23,10 +23,10 @@ import (
 // reads as absent.
 func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 	repo := fixture(t)
-	if there, err := repo.Marker("m"); there || err != nil {
+	if there, err := repo.HasMarker("m"); there || err != nil {
 		t.Fatal("no directory", there, err)
 	}
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(repo.directory, "m")
@@ -49,10 +49,10 @@ func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 		if err := spoil(); err != nil {
 			t.Fatal(name, err)
 		}
-		if there, err := repo.Marker("m"); there || !errors.Is(err, domain.ErrLifecycleMarker) {
+		if there, err := repo.HasMarker("m"); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatal(name, there, err)
 		}
-		if created, err := repo.Mark("m"); created || err == nil {
+		if created, err := repo.CreateMarker("m"); created || err == nil {
 			t.Fatal(name, "replaced", created, err)
 		}
 		if _, err := os.Lstat(path); err != nil {
@@ -70,42 +70,42 @@ func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 // that is not private, or holds anything else, is refused to both.
 func TestOnlyARevocationTakesAPreparationCutShort(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	name := lifecycle.Prepared(strings.Repeat("a", 64))
 	path := filepath.Join(repo.directory, name)
-	if there, err := repo.Revocable(name); there || err != nil {
+	if there, err := repo.HasRevocableMarker(name); there || err != nil {
 		t.Fatal("one that is not there", there, err)
 	}
 	for _, content := range []string{"", "1", lifecycle.Content} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Revocable(name); !there || err != nil {
+		if there, err := repo.HasRevocableMarker(name); !there || err != nil {
 			t.Fatalf("%q cannot be revoked: %v", content, err)
 		}
-		if _, err := repo.Marker(name); (err == nil) != (content == lifecycle.Content) {
+		if _, err := repo.HasMarker(name); (err == nil) != (content == lifecycle.Content) {
 			t.Fatalf("%q read as a marker: %v", content, err)
 		}
 	}
 	if err := os.WriteFile(path, []byte("2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
+	if there, err := repo.HasRevocableMarker(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 		t.Fatal("a foreign one", there, err)
 	}
 	if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
+	if there, err := repo.HasRevocableMarker(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 		t.Fatal("a public one", there, err)
 	}
 }
 
 func TestAStopCutShortStands(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(repo.directory, lifecycle.Stopping)
@@ -113,19 +113,19 @@ func TestAStopCutShortStands(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); !there || err != nil {
+		if there, err := repo.HasMarker(lifecycle.Stopping); !there || err != nil {
 			t.Fatal(content, there, err)
 		}
-		if created, err := repo.Mark(lifecycle.Stopping); created || err != nil {
+		if created, err := repo.CreateMarker(lifecycle.Stopping); created || err != nil {
 			t.Fatal(content, created, err)
 		}
 		if raw, err := os.ReadFile(path); err != nil || string(raw) != content {
 			t.Fatal("not left as it was", string(raw), err)
 		}
-		if err := repo.Resume(); err != nil {
+		if err := repo.DeleteStoppingMarker(); err != nil {
 			t.Fatal(content, err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); there || err != nil {
+		if there, err := repo.HasMarker(lifecycle.Stopping); there || err != nil {
 			t.Fatal(content, "stands after its removal", there, err)
 		}
 	}
@@ -133,7 +133,7 @@ func TestAStopCutShortStands(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); there || !errors.Is(err, domain.ErrLifecycleMarker) {
+		if there, err := repo.HasMarker(lifecycle.Stopping); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatal(content, there, err)
 		}
 	}
@@ -141,13 +141,13 @@ func TestAStopCutShortStands(t *testing.T) {
 
 func TestMarkIsDurableOnceAndUnknownWhenItMayBeThere(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
-	if created, err := repo.Mark("m"); !created || err != nil {
+	if created, err := repo.CreateMarker("m"); !created || err != nil {
 		t.Fatal(created, err)
 	}
-	if created, err := repo.Mark("m"); created || err != nil {
+	if created, err := repo.CreateMarker("m"); created || err != nil {
 		t.Fatal(created, err)
 	}
 	refused, durable, syncs := errors.New("sync refused"), repo.sync, 0
@@ -158,18 +158,18 @@ func TestMarkIsDurableOnceAndUnknownWhenItMayBeThere(t *testing.T) {
 		}
 		return durable(fd)
 	}
-	created, err := repo.Mark("n")
+	created, err := repo.CreateMarker("n")
 	if created || !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
 		t.Fatal(created, err)
 	}
 	repo.sync = func(int) error { return refused }
-	if err := repo.Sync(); !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
+	if err := repo.SyncDirectory(); !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
-	if err := repo.Unmark("m"); err != nil {
+	if err := repo.DeleteMarker("m"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Unmark("m"); !errors.Is(err, fs.ErrNotExist) {
+	if err := repo.DeleteMarker("m"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
 }
@@ -185,7 +185,7 @@ func TestAMarkerThatFailedItsWriteOnlyEverClosesAdmission(t *testing.T) {
 		lifecycle.Instance("00000000-0000-4000-8000-000000000001"): false,
 	} {
 		repo := fixture(t)
-		if err := repo.Ensure(); err != nil {
+		if err := repo.EnsureDirectory(); err != nil {
 			t.Fatal(err)
 		}
 		refused := errors.New("sync refused")
@@ -196,7 +196,7 @@ func TestAMarkerThatFailedItsWriteOnlyEverClosesAdmission(t *testing.T) {
 			}
 			return durable(fd)
 		}
-		created, err := repo.Mark(name)
+		created, err := repo.CreateMarker(name)
 		want := failure.Unknown
 		if !published {
 			want = failure.Of(refused)
@@ -204,7 +204,7 @@ func TestAMarkerThatFailedItsWriteOnlyEverClosesAdmission(t *testing.T) {
 		if created || !errors.Is(err, refused) || failure.Of(err) != want {
 			t.Fatal(name, created, err)
 		}
-		entries, err := repo.Entries()
+		entries, err := repo.ListMarkers()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +219,7 @@ func TestAMarkerThatFailedItsWriteOnlyEverClosesAdmission(t *testing.T) {
 // the name may still be missing.
 func TestAMarkerHasItsNameOnlyWhenItIsWritten(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	reader, err := New(repo.root)
@@ -230,45 +230,45 @@ func TestAMarkerHasItsNameOnlyWhenItIsWritten(t *testing.T) {
 	repo.sync = func(fd int) error {
 		if !held {
 			held = true
-			if there, err := reader.Marker(lifecycle.Stopping); there || err != nil {
+			if there, err := reader.HasMarker(lifecycle.Stopping); there || err != nil {
 				t.Error("a reader beside the writer", there, err)
 			}
 		}
 		return durable(fd)
 	}
 	for _, want := range []bool{true, false} {
-		if created, err := repo.Mark(lifecycle.Stopping); created != want || err != nil {
+		if created, err := repo.CreateMarker(lifecycle.Stopping); created != want || err != nil {
 			t.Fatal(created, err)
 		}
-		if there, err := reader.Marker(lifecycle.Stopping); !there || err != nil {
+		if there, err := reader.HasMarker(lifecycle.Stopping); !there || err != nil {
 			t.Fatal(there, err)
 		}
 	}
-	if entries, err := repo.Entries(); err != nil || !slices.Equal(entries, []string{lifecycle.Stopping}) {
+	if entries, err := repo.ListMarkers(); err != nil || !slices.Equal(entries, []string{lifecycle.Stopping}) {
 		t.Fatal("the writer left something beside the marker", entries, err)
 	}
 }
 
 func TestResumeRemovesEitherFormOfTheStoppingMarker(t *testing.T) {
 	repo := fixture(t)
-	if err := repo.Ensure(); err != nil {
+	if err := repo.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(repo.directory, lifecycle.Stopping)
 	for _, make := range []func() error{
-		func() error { _, err := repo.Mark(lifecycle.Stopping); return err },
+		func() error { _, err := repo.CreateMarker(lifecycle.Stopping); return err },
 		func() error { return os.Mkdir(path, 0o700) },
 	} {
 		if err := make(); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); !there || err != nil {
+		if there, err := repo.HasMarker(lifecycle.Stopping); !there || err != nil {
 			t.Fatal(there, err)
 		}
-		if err := repo.Resume(); err != nil {
+		if err := repo.DeleteStoppingMarker(); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); there || err != nil {
+		if there, err := repo.HasMarker(lifecycle.Stopping); there || err != nil {
 			t.Fatal(there, err)
 		}
 	}
@@ -282,20 +282,20 @@ func TestAMarkerChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 		left   string
 		gone   bool
 	}{
-		"mark": {change: func(r *Repo) error { _, err := r.Mark("made"); return err }, left: "made"},
+		"mark": {change: func(r *Repo) error { _, err := r.CreateMarker("made"); return err }, left: "made"},
 		"unmark": {
-			change: func(r *Repo) error { return r.Unmark(lifecycle.Stopping) },
+			change: func(r *Repo) error { return r.DeleteMarker(lifecycle.Stopping) },
 			left:   lifecycle.Stopping,
 			gone:   true,
 		},
-		"resume": {change: func(r *Repo) error { return r.Resume() }, left: lifecycle.Stopping, gone: true},
+		"resume": {change: func(r *Repo) error { return r.DeleteStoppingMarker() }, left: lifecycle.Stopping, gone: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := fixture(t)
-			if err := repo.Ensure(); err != nil {
+			if err := repo.EnsureDirectory(); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repo.Mark(lifecycle.Stopping); err != nil {
+			if _, err := repo.CreateMarker(lifecycle.Stopping); err != nil {
 				t.Fatal(err)
 			}
 			failed := errors.New("close")

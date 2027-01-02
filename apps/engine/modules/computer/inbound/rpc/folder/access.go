@@ -26,7 +26,7 @@ func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (
 		!validContinuation(in) {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.guide.Guide(ctx, guidesvc.GuideCommand{Request: choices(in)})
+	result, err := s.guide.GuideFolder(ctx, guidesvc.GuideFolderCommand{Request: choices(in)})
 	if err != nil {
 		return nil, err
 	}

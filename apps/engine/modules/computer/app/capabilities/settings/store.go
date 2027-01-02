@@ -129,7 +129,7 @@ func (one *saving) run() error {
 		return err
 	}
 	one.called = true
-	one.sent, err = s.deps.Documents.Save(repoport.SaveParams{
+	one.sent, err = s.deps.Documents.SaveDocument(repoport.SaveDocumentParams{
 		Document: one.candidate,
 		Fence:    one.fence(),
 	})
@@ -138,7 +138,7 @@ func (one *saving) run() error {
 		return err
 	}
 	one.reading = true
-	saved, err := s.deps.Documents.Load()
+	saved, err := s.deps.Documents.LoadDocument()
 	if err != nil {
 		return err
 	}

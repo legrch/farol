@@ -110,9 +110,9 @@ func (f *fake) Record(_ context.Context, change request.Change) connector.Record
 	}
 }
 
-func (f *fake) Stored() (bool, error) { return f.stored, f.statusErr }
-func (f *fake) Sweep() error          { f.swept++; return f.sweepErr }
-func (f *fake) Digest() (*string, error) {
+func (f *fake) HasCredential() (bool, error) { return f.stored, f.statusErr }
+func (f *fake) SweepCredentials() error      { f.swept++; return f.sweepErr }
+func (f *fake) DigestCredential() (*string, error) {
 	f.calls = append(f.calls, "digest")
 	if f.statusErr != nil || !f.stored {
 		return nil, f.statusErr
@@ -120,7 +120,7 @@ func (f *fake) Digest() (*string, error) {
 	value := connector.NewSecret(f.key).Digest()
 	return &value, nil
 }
-func (f *fake) Store(value connector.Secret) error {
+func (f *fake) SaveCredential(value connector.Secret) error {
 	f.calls = append(f.calls, "store")
 	if f.beforeStore != nil {
 		f.beforeStore()
@@ -365,7 +365,7 @@ type fencedRecord struct {
 	saved *document.Object
 }
 
-func (f fencedRecord) Load() (*document.Object, error) {
+func (f fencedRecord) LoadDocument() (*document.Object, error) {
 	return f.saved, nil
 }
 

@@ -15,7 +15,7 @@ func (s *Capability) Join(ctx context.Context, digest string) (capabilityport.La
 	if !lifecycle.Digest(digest) {
 		return nil, domain.ErrLifecycleDigest
 	}
-	lock, err := s.files.Lock(ctx, repoport.LockParams{
+	lock, err := s.files.LockLifetime(ctx, repoport.LockLifetimeParams{
 		Exclusive: false,
 		Wait:      0,
 	})
@@ -34,7 +34,7 @@ func (s *Capability) Join(ctx context.Context, digest string) (capabilityport.La
 }
 
 func (s *Capability) join(digest string) (string, bool, error) {
-	prepared, err := s.files.Marker(lifecycle.Prepared(digest))
+	prepared, err := s.files.HasMarker(lifecycle.Prepared(digest))
 	if err != nil {
 		return "", false, err
 	}
@@ -42,7 +42,7 @@ func (s *Capability) join(digest string) (string, bool, error) {
 		return "", false, domain.ErrLifecyclePrepared
 	}
 	for _, name := range []string{lifecycle.Stopping, lifecycle.Revoked(digest)} {
-		closed, err := s.files.Marker(name)
+		closed, err := s.files.HasMarker(name)
 		if err != nil {
 			return "", false, err
 		}
@@ -50,11 +50,11 @@ func (s *Capability) join(digest string) (string, bool, error) {
 			return "", false, domain.ErrLifecycleRevoked
 		}
 	}
-	id, err := s.files.Identity()
+	id, err := s.files.NewIdentity()
 	if err != nil {
 		return "", false, err
 	}
 	marker := lifecycle.Instance(id)
-	created, err := s.files.Mark(marker)
+	created, err := s.files.CreateMarker(marker)
 	return marker, created, err
 }

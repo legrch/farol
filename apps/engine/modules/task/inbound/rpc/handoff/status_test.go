@@ -17,7 +17,7 @@ func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
 		CancelRequested: true,
 		Revision:        1<<64 - 1,
 	}
-	tasks := &scripted{looked: &handoffsvc.StatusResult{
+	tasks := &scripted{looked: &handoffsvc.ReadHandoffStatusResult{
 		Row: full,
 		Reference: task.Reference{
 			ThreadID: "thread",
@@ -86,7 +86,7 @@ func TestTheFullestEvidenceFits(t *testing.T) {
 			HasExitCode:      true,
 		})
 	}
-	tasks := &scripted{looked: &handoffsvc.StatusResult{
+	tasks := &scripted{looked: &handoffsvc.ReadHandoffStatusResult{
 		Row: handoffsvc.Row{
 			TaskID:    id24,
 			Lifecycle: task.Completed,

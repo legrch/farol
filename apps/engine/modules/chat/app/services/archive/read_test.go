@@ -9,11 +9,11 @@ import (
 
 func TestReadPreservesStoredTextAsUnconfirmedOnly(t *testing.T) {
 	s, _, store := fixture(t)
-	query := ReadQuery{
+	query := ReadArchivedResultQuery{
 		Key:    store.reply.Summary.Key,
 		Digest: store.reply.Summary.Digest,
 	}
-	reply, err := s.Read(context.Background(), query)
+	reply, err := s.ReadArchivedResult(context.Background(), query)
 	if err != nil || reply.Observation != Observation || reply.Text != "stored" || reply.Summary.RecordedOutcome != "completed" {
 		t.Fatal("missing stored data", reply, err)
 	}
@@ -22,7 +22,7 @@ func TestReadPreservesStoredTextAsUnconfirmedOnly(t *testing.T) {
 	}
 	// An absent provider CID is retained as absent, not invented for recovery.
 	store.reply.Summary.ConversationID = ""
-	if reply, err := s.Read(context.Background(), query); err != nil || reply.Summary.ConversationID != "" {
+	if reply, err := s.ReadArchivedResult(context.Background(), query); err != nil || reply.Summary.ConversationID != "" {
 		t.Fatal("missing historical CID manufactured or rejected", err)
 	}
 }
@@ -32,7 +32,7 @@ func TestReadRefusesChangedDataAndWithdrawnOriginalLease(t *testing.T) {
 			s, a, store := fixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			query := ReadQuery{
+			query := ReadArchivedResultQuery{
 				Key:    store.reply.Summary.Key,
 				Digest: store.reply.Summary.Digest,
 			}
@@ -60,7 +60,7 @@ func TestReadRefusesChangedDataAndWithdrawnOriginalLease(t *testing.T) {
 			case "error":
 				store.err = errors.New("read unavailable")
 			}
-			if reply, err := s.Read(ctx, query); reply != nil || err == nil {
+			if reply, err := s.ReadArchivedResult(ctx, query); reply != nil || err == nil {
 				t.Fatal("unsafe retained text exposed", reply, err)
 			}
 		})
@@ -68,8 +68,11 @@ func TestReadRefusesChangedDataAndWithdrawnOriginalLease(t *testing.T) {
 }
 func TestReadRequiresExactOpaqueKeyAndDigestBeforeIO(t *testing.T) {
 	s, _, store := fixture(t)
-	for _, query := range []ReadQuery{{}, {Key: strings.Repeat("a", 64)}, {Key: "../claim", Digest: [32]byte{1}}} {
-		if reply, err := s.Read(context.Background(), query); reply != nil || !errors.Is(err, Invalid) || store.readCalls != 0 {
+	for _, query := range []ReadArchivedResultQuery{{}, {Key: strings.Repeat("a", 64)}, {
+		Key:    "../claim",
+		Digest: [32]byte{1},
+	}} {
+		if reply, err := s.ReadArchivedResult(context.Background(), query); reply != nil || !errors.Is(err, Invalid) || store.readCalls != 0 {
 			t.Fatal("unselected read reached archive", err)
 		}
 	}

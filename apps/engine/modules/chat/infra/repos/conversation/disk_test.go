@@ -56,10 +56,10 @@ func TestDirectory(t *testing.T) {
 			if got, err := r.FindSavedConversation(ctx); got != nil || !errors.Is(err, errUnsafe) {
 				t.Fatal(got, err)
 			}
-			if answer := r.Save(ctx, record); answer != "refused" {
+			if answer := r.SaveConversation(ctx, record); answer != "refused" {
 				t.Fatal(answer)
 			}
-			if answer := r.Clear(ctx); answer != "refused" {
+			if answer := r.DeleteConversation(ctx); answer != "refused" {
 				t.Fatal(answer)
 			}
 		})
@@ -113,7 +113,7 @@ func TestDirectoryIsNotALink(t *testing.T) {
 	if got, err := r.FindSavedConversation(ctx); got != nil || !errors.Is(err, errUnsafe) {
 		t.Fatal(got, err)
 	}
-	if save, forget := r.Save(ctx, ours), r.Clear(ctx); save != "refused" || forget != "refused" {
+	if save, forget := r.SaveConversation(ctx, ours), r.DeleteConversation(ctx); save != "refused" || forget != "refused" {
 		t.Fatal(save, forget)
 	}
 	untouched(t, other, theirs)
@@ -149,7 +149,7 @@ func TestDirectoryReplacedBeforeItsModeChanges(t *testing.T) {
 			}
 			return change(fd, permission)
 		}
-		if answer := r.Save(ctx, ours); answer != "unproven" {
+		if answer := r.SaveConversation(ctx, ours); answer != "unproven" {
 			t.Fatal(linked, answer)
 		}
 		untouched(t, other, theirs)
@@ -171,13 +171,13 @@ func TestDirectoryBelowALinkedState(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := made(t, "https://chatgpt.com/c/12345678")
-	if answer := r.Save(ctx, record); answer != "written" {
+	if answer := r.SaveConversation(ctx, record); answer != "written" {
 		t.Fatal(answer)
 	}
 	if got, err := r.FindSavedConversation(ctx); err != nil || got == nil || *got != record {
 		t.Fatal(got, err)
 	}
-	if answer := r.Clear(ctx); answer != "written" {
+	if answer := r.DeleteConversation(ctx); answer != "written" {
 		t.Fatal(answer)
 	}
 }
@@ -196,11 +196,11 @@ func TestANewRecordFolderIsSyncedBeforeSaveAnswers(t *testing.T) {
 		return real(file)
 	}
 	record := made(t, "https://chatgpt.com/c/first000")
-	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{r.state, folder}) {
+	if answer := r.SaveConversation(ctx, record); answer != "written" || !slices.Equal(synced, []string{r.state, folder}) {
 		t.Fatal(answer, synced)
 	}
 	synced = nil
-	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{folder}) {
+	if answer := r.SaveConversation(ctx, record); answer != "written" || !slices.Equal(synced, []string{folder}) {
 		t.Fatal(answer, synced)
 	}
 }
@@ -211,10 +211,10 @@ func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
 	ctx := context.Background()
 	record := made(t, "https://chatgpt.com/c/first000")
 	for name, change := range map[string]func(*Repo) repoport.SavedConversationWrite{
-		"save":      func(r *Repo) repoport.SavedConversationWrite { return r.Save(ctx, record) },
-		"clear":     func(r *Repo) repoport.SavedConversationWrite { return r.Clear(ctx) },
-		"set aside": func(r *Repo) repoport.SavedConversationWrite { return r.SetAside(ctx) },
-		"told":      func(r *Repo) repoport.SavedConversationWrite { return r.Told(ctx) },
+		"save":      func(r *Repo) repoport.SavedConversationWrite { return r.SaveConversation(ctx, record) },
+		"clear":     func(r *Repo) repoport.SavedConversationWrite { return r.DeleteConversation(ctx) },
+		"set aside": func(r *Repo) repoport.SavedConversationWrite { return r.SetAsideConversation(ctx) },
+		"told":      func(r *Repo) repoport.SavedConversationWrite { return r.MarkConversationTold(ctx) },
 	} {
 		r := opened(t)
 		r.system.sync = func(*os.File) error { return errInjected }
@@ -249,7 +249,7 @@ func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	failed := 0
 	r.system.sync = failing(r, &failed)
 	for attempt := 1; attempt <= 2; attempt++ {
-		if answer := r.Save(ctx, record); answer != repoport.SavedConversationUnproven || failed != attempt {
+		if answer := r.SaveConversation(ctx, record); answer != repoport.SavedConversationUnproven || failed != attempt {
 			t.Fatal(attempt, answer, failed)
 		}
 	}
@@ -259,11 +259,11 @@ func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	}
 	failed = 0
 	next.system.sync = failing(next, &failed)
-	if answer := next.Save(ctx, record); answer != repoport.SavedConversationUnproven || failed != 1 {
+	if answer := next.SaveConversation(ctx, record); answer != repoport.SavedConversationUnproven || failed != 1 {
 		t.Fatal("after a restart", answer, failed)
 	}
 	next.system.sync = native().sync
-	if answer := next.Save(ctx, record); answer != "written" {
+	if answer := next.SaveConversation(ctx, record); answer != "written" {
 		t.Fatal(answer)
 	}
 }
@@ -273,7 +273,7 @@ func TestARemovedRecordFolderIsProvenAgain(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
 	record := made(t, "https://chatgpt.com/c/first000")
-	if answer := r.Save(ctx, record); answer != "written" {
+	if answer := r.SaveConversation(ctx, record); answer != "written" {
 		t.Fatal(answer)
 	}
 	if err := os.RemoveAll(filepath.Join(r.state, folder)); err != nil {
@@ -285,7 +285,7 @@ func TestARemovedRecordFolderIsProvenAgain(t *testing.T) {
 		}
 		return file.Sync()
 	}
-	if answer := r.Save(ctx, record); answer != repoport.SavedConversationUnproven {
+	if answer := r.SaveConversation(ctx, record); answer != repoport.SavedConversationUnproven {
 		t.Fatal(answer)
 	}
 }

@@ -90,7 +90,7 @@ type host struct {
 	state  string
 	clock  *later
 	ledger interface {
-		Read(context.Context, operationsvc.ReadQuery) (*operationsvc.ReadResult, error)
+		ReadOperation(context.Context) (*operationsvc.ReadOperationResult, error)
 	}
 	methods map[string]envelope.Method
 }
@@ -137,7 +137,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Recover(ctx, operationsvc.RecoverCommand{Fresh: fresh}); err != nil {
+	if _, err := owner.RecoverOperations(ctx, operationsvc.RecoverOperationsCommand{Fresh: fresh}); err != nil {
 		t.Fatal(err)
 	}
 	copies, err := stagingrepo.New(state)
@@ -231,7 +231,7 @@ func (h host) failed(method, body, status, code string) {
 
 func (h host) record() operation.Record {
 	h.t.Helper()
-	read, err := h.ledger.Read(ctx, operationsvc.ReadQuery{})
+	read, err := h.ledger.ReadOperation(ctx)
 	if err != nil {
 		h.t.Fatal(err)
 	}

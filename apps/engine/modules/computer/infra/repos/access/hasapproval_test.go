@@ -9,7 +9,7 @@ func TestAnApprovalOnceHeldIsRememberedAfterARevocationAndARestart(t *testing.T)
 	f := fixtureState(t)
 	held := func(s *Repo, want bool) {
 		t.Helper()
-		if got, err := s.Approved(context.Background()); err != nil || got != want {
+		if got, err := s.HasApproval(context.Background()); err != nil || got != want {
 			t.Fatal(got, err)
 		}
 	}

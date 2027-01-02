@@ -158,7 +158,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, session.Admission{
+	got, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: current.SourceEpoch(),
 		Request:     request,
@@ -182,7 +182,7 @@ func (f *flight) save(next session.Session, err error) {
 	f.t.Helper()
 	check(f.t, err)
 	f.current = next
-	check(f.t, f.s.Save(ctx, repoport.ContextSaveParams{
+	check(f.t, f.s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  next,
 		Grant: &f.grant,
 	}))
@@ -216,7 +216,7 @@ func (f *flight) retired() *flight {
 
 func (f *flight) release() {
 	f.t.Helper()
-	check(f.t, f.s.Release(ctx, f.grant))
+	check(f.t, f.s.ReleaseGrant(ctx, f.grant))
 }
 
 func numbered(index int) session.Request {
@@ -273,19 +273,19 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	dir := filepath.Join(root(t), "state")
 	first := opened(t, dir)
 	saved := requestedSession(t, session.New(binding), asked)
-	check(t, first.Save(ctx, repoport.ContextSaveParams{
+	check(t, first.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  saved,
 		Grant: nil,
 	}))
 	stored := loose(t, binding, "checkpoint-1", 1000)
 	check(t, first.PutCheckpoint(ctx, stored))
-	got, err := first.Admit(ctx, session.Admission{
+	got, err := first.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
 	})
 	check(t, err)
-	check(t, first.Release(ctx, *got.Grant))
+	check(t, first.ReleaseGrant(ctx, *got.Grant))
 
 	again := opened(t, dir)
 	loadedPtr, err := again.FindSession(ctx, binding)
@@ -347,7 +347,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 		steps = steps[:0]
 		return n
 	}
-	refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}), "no sync")
@@ -356,7 +356,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	}
 	count()
 	fail = ""
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -367,7 +367,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	if n := count(); n != 4 {
 		t.Errorf("%d parents synced", n)
 	}
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -377,7 +377,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	// Another store cannot know that they were synced.
 	again := opened(t, dir)
 	again.disk.around = s.disk.around
-	check(t, again.Save(ctx, repoport.ContextSaveParams{
+	check(t, again.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -386,7 +386,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	}
 	// A directory made anew is synced anew.
 	check(t, os.RemoveAll(s.layout.Task(binding)))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -399,7 +399,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 func TestTheStateDirectoryAboveTheRootKeepsItsMode(t *testing.T) {
 	base := root(t)
 	check(t, os.Chmod(base, 0o750))
-	check(t, opened(t, filepath.Join(base, "context")).Save(ctx, repoport.ContextSaveParams{
+	check(t, opened(t, filepath.Join(base, "context")).SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -416,20 +416,20 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 	calls := []func() error{
 		func() error { _, err := s.FindSession(canceled, binding); return err },
 		func() error {
-			return s.Save(canceled, repoport.ContextSaveParams{
+			return s.SaveSession(canceled, repoport.SaveSessionParams{
 				Next:  session.New(binding),
 				Grant: nil,
 			})
 		},
 		func() error {
-			_, err := s.Admit(canceled, session.Admission{
+			_, err := s.AdmitAttempt(canceled, session.Admission{
 				Binding:     binding,
 				SourceEpoch: 1,
 				Request:     asked,
 			})
 			return err
 		},
-		func() error { return s.Release(canceled, session.Grant{}) },
+		func() error { return s.ReleaseGrant(canceled, session.Grant{}) },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
 		func() error {
 			_, err := s.FindOriginal(canceled, repoport.TraceParams{
@@ -458,17 +458,17 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 			})
 			return err
 		},
-		func() error { _, err := s.Attempts(canceled, binding); return err },
+		func() error { _, err := s.ListAttempts(canceled, binding); return err },
 		func() error {
 			return s.DeleteAttempt(canceled, repoport.TraceParams{
 				Binding:     binding,
 				OperationID: "o",
 			})
 		},
-		func() error { _, err := s.Tasks(canceled); return err },
+		func() error { _, err := s.ListTasks(canceled); return err },
 		func() error { return s.DeleteTask(canceled, binding) },
 		func() error {
-			_, err := s.Sweep(canceled, repoport.SweepParams{
+			_, err := s.SweepTasks(canceled, repoport.SweepTasksParams{
 				Live:       Inventory{Loaded: true},
 				BindingFor: otherBinding,
 			})
@@ -495,7 +495,7 @@ func TestARootUnderALinkedFolderIsWritten(t *testing.T) {
 	check(t, os.Mkdir(filepath.Join(base, "real"), 0o700))
 	check(t, os.Symlink("real", filepath.Join(base, "linked")))
 	s := opened(t, filepath.Join(base, "linked", "context"))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))

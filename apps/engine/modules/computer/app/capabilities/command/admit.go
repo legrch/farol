@@ -13,7 +13,7 @@ func (r *Capability) Admit(client identity.Client) error {
 		return uncertain()
 	}
 	var admitted bool
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		admitted = verifyDrain(held, client) && held.State().Reopen(client)
 	})
 	if !admitted {

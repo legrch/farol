@@ -54,7 +54,7 @@ func retiredCopy(t *testing.T, launch role.Launch) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := repoport.RetainParams{
+	q := repoport.RetainResultParams{
 		Binding: turn.TurnBinding{
 			ProfileID:         scope.ProfileID,
 			BackendGeneration: scope.BackendGeneration,
@@ -74,10 +74,10 @@ func retiredCopy(t *testing.T, launch role.Launch) string {
 		},
 		Payload: []byte("Synthetic unconfirmed copy <script>literal</script>"),
 	}
-	if _, err := writer.Retain(ctx, q); err != nil {
+	if _, err := writer.RetainResult(ctx, q); err != nil {
 		t.Fatal(err)
 	}
-	if err := writer.Fence(ctx); err != nil {
+	if err := writer.FenceResults(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {

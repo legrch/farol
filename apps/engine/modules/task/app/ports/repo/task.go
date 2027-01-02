@@ -55,33 +55,33 @@ type Admission struct {
 type Journal interface {
 	FindOperation(context.Context, string) (*OperationRecord, error)
 	FindTask(context.Context, string) (*Snapshot, error)
-	Admit(context.Context, AdmitParams) (*Admission, error)
-	Progress(context.Context, ProgressParams) error
-	Finish(context.Context, FinishParams) error
-	Observe(context.Context, ObserveParams) error
+	AdmitTask(context.Context, AdmitTaskParams) (*Admission, error)
+	RecordProgress(context.Context, RecordProgressParams) error
+	FinishTask(context.Context, FinishTaskParams) error
+	RecordObservation(context.Context, RecordObservationParams) error
 	AdmitStop(context.Context, AdmitStopParams) (*Admission, error)
 	RecordEvent(context.Context, task.ExecutionEvent) error
 }
 
-type AdmitParams struct {
+type AdmitTaskParams struct {
 	Intent task.Intent
 	// Revision is the one the caller read; Prepared is the task stored with Intent.
 	Revision uint64
 	Prepared task.Task
 }
 
-type ProgressParams struct {
+type RecordProgressParams struct {
 	OperationID string
 	Lineage     task.Reference
 }
 
-type FinishParams struct {
+type FinishTaskParams struct {
 	OperationID string
 	Receipt     task.Receipt
 	Task        task.Task
 }
 
-type ObserveParams struct {
+type RecordObservationParams struct {
 	// Snapshot is what the caller read; Task is the one to store over it.
 	Snapshot Snapshot
 	Task     task.Task

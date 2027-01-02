@@ -21,11 +21,11 @@ type disk struct {
 	answers document.Written
 }
 
-func (d *disk) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (d *disk) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	if d.answers != 0 {
 		return repoport.DocumentWrite{Written: d.answers}
 	}
-	return d.Documents.SaveConditional(p)
+	return d.Documents.ReplaceDocument(p)
 }
 
 const (
@@ -114,25 +114,25 @@ func begun(before delivery.Snapshot) delivery.Change {
 func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := slots(t, "ready")
-	before, err := s.Load(ctx)
+	before, err := s.LoadDelivery(ctx)
 	if err != nil || before.Pending != nil || before.Current.Generation == 0 || before.Current.ComputerID == "" || before.Checked == "" {
 		t.Fatal(before, err)
 	}
 	change := begun(before)
-	saved, err := s.CompareAndSet(ctx, change)
+	saved, err := s.SaveDelivery(ctx, change)
 	if err != nil || saved.Written != document.Committed || saved.Readback == nil || saved.Readback.Revision != before.Revision+1 ||
 		saved.Readback.Pending == nil || *saved.Readback.Pending != *change.Next {
 		t.Fatal(saved, err)
 	}
 	// The expectation is now stale: nothing is written over another's record.
-	if again, err := s.CompareAndSet(ctx, change); err != nil || again.Written != document.NotWritten || again.Readback != nil {
+	if again, err := s.SaveDelivery(ctx, change); err != nil || again.Written != document.NotWritten || again.Readback != nil {
 		t.Fatal(again, err)
 	}
-	after, err := s.Load(ctx)
+	after, err := s.LoadDelivery(ctx)
 	if err != nil || after.Revision != saved.Readback.Revision || *after.Pending != *change.Next {
 		t.Fatal(after, err)
 	}
-	cleared, err := s.CompareAndSet(ctx, delivery.Change{
+	cleared, err := s.SaveDelivery(ctx, delivery.Change{
 		Expected:               after,
 		InvalidateVerification: true,
 	})
@@ -159,14 +159,14 @@ func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 		"another approval": {0, func(c *delivery.Change) { c.Expected.Current.Generation++ }, document.NotWritten},
 	} {
 		s, documents, _ := slots(t, "ready")
-		before, err := s.Load(ctx)
+		before, err := s.LoadDelivery(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		change := begun(before)
 		one.change(&change)
 		documents.answers = one.answers
-		saved, err := s.CompareAndSet(ctx, change)
+		saved, err := s.SaveDelivery(ctx, change)
 		if err != nil || saved.Written != one.want || saved.Readback != nil {
 			t.Error(name, saved.Written, err)
 		}
@@ -183,12 +183,12 @@ func (lostReply) Replace(context.Context, Replacing) *Replaced { return nil }
 func TestALostReplyIsUnknown(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := slots(t, "ready")
-	before, err := s.Load(ctx)
+	before, err := s.LoadDelivery(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Settings = lostReply{s.Settings}
-	if saved, err := s.CompareAndSet(ctx, begun(before)); err == nil || saved.Written != document.Unknown {
+	if saved, err := s.SaveDelivery(ctx, begun(before)); err == nil || saved.Written != document.Unknown {
 		t.Fatal(saved, err)
 	}
 }
@@ -198,7 +198,7 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 	ended, cancel := context.WithCancel(ctx)
 	cancel()
 	current, _, _ := slots(t, "ready")
-	if _, err := current.Load(ended); !errors.Is(err, context.Canceled) {
+	if _, err := current.LoadDelivery(ended); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	historical, _, _ := slots(t, "legacy")
@@ -209,7 +209,7 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 		"a lost writer":          lost,
 		"no owner":               {},
 	} {
-		if found, err := s.Load(ctx); !errors.Is(err, errRecord) {
+		if found, err := s.LoadDelivery(ctx); !errors.Is(err, errRecord) {
 			t.Error(name, found, err)
 		}
 	}
@@ -218,10 +218,10 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 // The store of an absent owner holds nothing that could be read or written.
 func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
 	view := (*Capability)(nil).Deliveries(settings.Scope{})
-	if _, err := view.Load(t.Context()); !errors.Is(err, errRecord) {
+	if _, err := view.LoadDelivery(t.Context()); !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
-	if saved, err := view.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Written != document.NotWritten {
+	if saved, err := view.SaveDelivery(t.Context(), delivery.Change{}); err != nil || saved.Written != document.NotWritten {
 		t.Fatal(saved, err)
 	}
 }

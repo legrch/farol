@@ -26,7 +26,7 @@ func (c *Capability) Recover(ctx context.Context, params capabilityport.RecoverL
 	// The owner could dismiss the task while Computer held its writer turn.
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
-	current, err := c.parts.Records.FindRecord(ctx)
+	current, err := c.parts.Records.FindOperation(ctx)
 	if err != nil {
 		c.shared.writable = false
 		return nil, errUnconfirmed

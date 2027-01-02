@@ -22,7 +22,7 @@ func TestEncodeGoldenRows(t *testing.T) {
 				return
 			}
 			r := opened(t)
-			if !ok || r.Save(context.Background(), record) != "written" {
+			if !ok || r.SaveConversation(context.Background(), record) != "written" {
 				t.Fatal("not saved", record, ok)
 			}
 			if got := content(t, r); got != *row.File {

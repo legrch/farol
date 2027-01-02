@@ -144,7 +144,7 @@ type failing struct {
 	err error
 }
 
-func (f failing) Load() (*document.Object, error) { return nil, f.err }
+func (f failing) LoadDocument() (*document.Object, error) { return nil, f.err }
 
 // A profile that was ever approved had a document. Where it is missing then, no
 // default is written over the loss, at this start or a later one; nor where the
@@ -221,7 +221,7 @@ type second struct {
 	read     bool
 }
 
-func (s *second) Load() (*document.Object, error) {
+func (s *second) LoadDocument() (*document.Object, error) {
 	if !s.read {
 		s.read = true
 		return nil, nil

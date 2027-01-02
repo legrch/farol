@@ -62,7 +62,7 @@ func (r *container) startLocal(directory string) error {
 		BuildID:     r.buildID,
 		IDs:         profilerepo.Repo{},
 	})
-	return owners.claude.Follow(r.lifetime.Context(), claudesvc.FollowCommand{Background: true})
+	return owners.claude.FollowClaude(r.lifetime.Context(), claudesvc.FollowClaudeCommand{Background: true})
 }
 
 func localCalls(service *claudesvc.Service) invocation.Group {

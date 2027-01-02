@@ -157,7 +157,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	participant, err := store.Admit(ctx, repoport.ParticipantParams{
+	participant, err := store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision: 1,
 		Admission: authority.Admission{
 			Identity: authority.Identity{

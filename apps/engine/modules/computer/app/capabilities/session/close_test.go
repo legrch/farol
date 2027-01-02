@@ -550,7 +550,7 @@ type pausedStore struct {
 	resume        chan struct{}
 }
 
-func (s *pausedStore) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (s *pausedStore) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	return repoport.ApprovalStatus{Revision: s.revision}, nil
 }
 

@@ -168,14 +168,14 @@ type chatJournal struct {
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (j *chatJournal) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: s,
 		Root:  chatRoot,
 	}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *chatJournal) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	// The cancel of a preparation that was not handed out takes its place.
 	undoes := w.Entry.Kind == "cancel" && w.Revision == j.revision && j.entries[len(j.entries)-1].Effect == "prepare"
 	if w.PreviousRevision != j.revision && !undoes {
@@ -193,7 +193,7 @@ func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repop
 }
 
 // No case here retires through the scripted journal.
-func (*chatJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*chatJournal) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -340,7 +340,7 @@ func (h held) Send(ctx context.Context) error {
 }
 
 func (h held) Observe(ctx context.Context, deadline uint64) error {
-	return h.turns.Observe(ctx, turnsvc.ObserveCommand{
+	return h.turns.ObserveTurn(ctx, turnsvc.ObserveTurnCommand{
 		Handle:         h.ID,
 		DeadlineMillis: deadline,
 	})
@@ -358,7 +358,7 @@ func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) 
 }
 
 func (h held) Result(ctx context.Context) (*conversation.Result, error) {
-	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.ID})
+	out, err := h.turns.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: h.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +366,7 @@ func (h held) Result(ctx context.Context) (*conversation.Result, error) {
 }
 
 func (h held) State(ctx context.Context) (conversation.State, error) {
-	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.ID})
+	out, err := h.turns.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: h.ID})
 	if err != nil {
 		return conversation.State{}, err
 	}
@@ -374,7 +374,7 @@ func (h held) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h held) Acknowledge(ctx context.Context, resultID string) error {
-	return h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	return h.turns.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   h.ID,
 		ResultID: resultID,
 	})
@@ -387,7 +387,7 @@ func (h held) wire(t *testing.T) wire.ChatHandle {
 }
 
 func (f *chatFixture) get(id string) (held, error) {
-	out, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id})
+	out, err := f.turns.ReadTurnState(context.Background(), turnsvc.ReadTurnStateQuery{Handle: id})
 	if err != nil {
 		return held{}, err
 	}
@@ -606,7 +606,7 @@ func (f *chatFixture) finish(t *testing.T, h held) *conversation.Result {
 func (f *chatFixture) retained() int {
 	n := 0
 	for _, id := range *f.minted {
-		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, capabilityport.ErrHandleRefused) {
+		if _, err := f.turns.ReadTurnState(context.Background(), turnsvc.ReadTurnStateQuery{Handle: id}); !errors.Is(err, capabilityport.ErrHandleRefused) {
 			n++
 		}
 	}

@@ -20,15 +20,15 @@ import (
 
 // Tasks are the operations of one connector slot.
 type Tasks interface {
-	Catalogue(context.Context, handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error)
-	List(context.Context, handoffsvc.ListQuery) (*handoffsvc.ListResult, error)
-	Status(context.Context, handoffsvc.StatusCommand) (*handoffsvc.StatusResult, error)
-	Result(context.Context, handoffsvc.ResultCommand) (*handoffsvc.ResultResult, error)
-	Operation(context.Context, handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error)
-	Create(context.Context, handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error)
-	Message(context.Context, handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error)
-	Continue(context.Context, handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error)
-	Stop(context.Context, handoffsvc.StopCommand) (*handoffsvc.StopResult, error)
+	ReadCatalogue(context.Context) (*handoffsvc.ReadCatalogueResult, error)
+	ListHandoffs(context.Context, handoffsvc.ListHandoffsQuery) (*handoffsvc.ListHandoffsResult, error)
+	ReadHandoffStatus(context.Context, handoffsvc.ReadHandoffStatusCommand) (*handoffsvc.ReadHandoffStatusResult, error)
+	ReadHandoffResult(context.Context, handoffsvc.ReadHandoffResultCommand) (*handoffsvc.ReadHandoffResultResult, error)
+	ReadOperation(context.Context, handoffsvc.ReadOperationQuery) (*handoffsvc.ReadOperationResult, error)
+	CreateHandoff(context.Context, handoffsvc.CreateHandoffCommand) (*handoffsvc.CreateHandoffResult, error)
+	SendMessage(context.Context, handoffsvc.SendMessageCommand) (*handoffsvc.SendMessageResult, error)
+	ContinueHandoff(context.Context, handoffsvc.ContinueHandoffCommand) (*handoffsvc.ContinueHandoffResult, error)
+	StopHandoff(context.Context, handoffsvc.StopHandoffCommand) (*handoffsvc.StopHandoffResult, error)
 }
 
 // Server holds the operations of one connector slot.

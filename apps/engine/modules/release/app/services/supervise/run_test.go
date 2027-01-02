@@ -135,7 +135,7 @@ func TestRunStopsCheckingAfterStaging(t *testing.T) {
 	})
 }
 
-func run(t *testing.T, child clientport.Desktop, u *updater) (*RunResult, error) {
+func run(t *testing.T, child clientport.Desktop, u *updater) (*RunDesktopResult, error) {
 	u.start = time.Now()
 	s := New(Deps{
 		Clock:   wall{},
@@ -147,7 +147,7 @@ func run(t *testing.T, child clientport.Desktop, u *updater) (*RunResult, error)
 		},
 		Timers: wall{},
 	})
-	return s.Run(t.Context(), RunCommand{})
+	return s.RunDesktop(t.Context())
 }
 
 func TestRunInAnUnsupportedPlace(t *testing.T) {

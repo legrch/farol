@@ -33,7 +33,7 @@ type memoryStore struct {
 }
 
 // Only historyStore answers history.
-func (*memoryStore) HistoryPage(context.Context, repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
+func (*memoryStore) ReadHistoryPage(context.Context, repoport.ReadHistoryPageParams) (*repoport.HistoryPage, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -41,7 +41,7 @@ func (*memoryStore) FindHistory(context.Context, repoport.FindHistoryParams) (*r
 	return nil, domain.ErrHandoffRefused
 }
 
-func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
+func (m *memoryStore) LoadHandoff(context.Context) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -59,7 +59,7 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	}, nil
 }
 
-func (m *memoryStore) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
+func (m *memoryStore) PublishHandoff(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -115,12 +115,12 @@ func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*handoff.He
 			cancel()
 		}
 	}
-	return m.Load(ctx)
+	return m.LoadHandoff(ctx)
 }
 
-// Prepare holds the Terminated step back until Finalize publishes it; the
+// PrepareHandoff holds the Terminated step back until Finalize publishes it; the
 // "prepare-" faults are its own reply, the others that of Finalize.
-func (m *memoryStore) Prepare(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
+func (m *memoryStore) PrepareHandoff(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -349,18 +349,18 @@ type liveJournal struct {
 	root journal.Root
 }
 
-func (j liveJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (j liveJournal) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Root:  j.root,
 		Scope: s,
 	}, nil
 }
 
-func (j liveJournal) Commit(context.Context, repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j liveJournal) CommitJournal(context.Context, repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	return nil, errors.New("unused")
 }
 
-func (j liveJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (j liveJournal) RetireJournal(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return &journal.RetirementReceipt{
 		Write:             journal.CopyRetirement(w),
 		PublicationDigest: [32]byte{7},
@@ -374,7 +374,7 @@ type withdrawalJournal struct {
 	failRevision uint64
 }
 
-func (j *withdrawalJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *withdrawalJournal) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if w.PreviousRevision != uint64(len(j.writes)) || w.Revision != w.PreviousRevision+1 {
 		return nil, errors.New("crossed fixture revision")
 	}
@@ -385,7 +385,7 @@ func (j *withdrawalJournal) Commit(_ context.Context, w repoport.JournalWrite) (
 	return &repoport.JournalReceipt{Write: w}, nil
 }
 
-func (m *memoryStore) Guard() owner.Gate { return &m.guard }
+func (m *memoryStore) HandoffGuard() owner.Gate { return &m.guard }
 
 func Digest(r handoff.Record) ([32]byte, error) {
 	if err := r.Validate(); err != nil {
@@ -395,9 +395,9 @@ func Digest(r handoff.Record) ([32]byte, error) {
 	return sha256.Sum256(raw), e
 }
 
-func (m *memoryStore) Digest(r handoff.Record) ([32]byte, error) { return Digest(r) }
+func (m *memoryStore) DigestHandoff(r handoff.Record) ([32]byte, error) { return Digest(r) }
 
-func (m *memoryStore) Fence(context.Context) error { m.fenced = true; return nil }
+func (m *memoryStore) FenceHandoffs(context.Context) error { m.fenced = true; return nil }
 
 func terminateReceipt(t *testing.T, s *Capability, b handoff.Binding, id string, value journal.RetirementReceipt) handoff.Publication {
 	t.Helper()

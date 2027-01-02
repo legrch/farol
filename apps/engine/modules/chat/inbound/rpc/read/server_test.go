@@ -27,20 +27,20 @@ type owned struct {
 	valid     func(selection.Capture) bool
 	said      any
 	err       error
-	prepared  readsvc.PrepareResult
-	sent      readsvc.SubmitResult
-	discarded readsvc.DiscardResult
+	prepared  readsvc.PreparePreviewResult
+	sent      readsvc.SubmitPreviewResult
+	discarded readsvc.DiscardPreviewResult
 }
 
-func (o *owned) Prepare(_ context.Context, cmd readsvc.PrepareCommand) (*readsvc.PrepareResult, error) {
+func (o *owned) PreparePreview(_ context.Context, cmd readsvc.PreparePreviewCommand) (*readsvc.PreparePreviewResult, error) {
 	o.said = cmd
 	return &o.prepared, o.err
 }
-func (o *owned) Approve(_ context.Context, cmd readsvc.ApproveCommand) error {
+func (o *owned) ApprovePreview(_ context.Context, cmd readsvc.ApprovePreviewCommand) error {
 	o.said = cmd
 	return o.err
 }
-func (o *owned) Discard(_ context.Context, cmd readsvc.DiscardCommand) (*readsvc.DiscardResult, error) {
+func (o *owned) DiscardPreview(_ context.Context, cmd readsvc.DiscardPreviewCommand) (*readsvc.DiscardPreviewResult, error) {
 	o.said = cmd
 	return &o.discarded, o.err
 }
@@ -49,17 +49,19 @@ func (o *owned) For(valid func(selection.Capture) bool) readsvc.Submitter {
 	return o
 }
 
-func (o *owned) Submit(_ context.Context, cmd readsvc.SubmitCommand) (*readsvc.SubmitResult, error) {
+func (o *owned) SubmitPreview(_ context.Context, cmd readsvc.SubmitPreviewCommand) (*readsvc.SubmitPreviewResult, error) {
 	o.said = cmd
 	return &o.sent, o.err
 }
 
 var mapping = Mapping{
-	Prepare: func(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) {
+	Prepare: func(in *chatv1.TaskFacts, cmd *readsvc.PreparePreviewCommand) {
 		cmd.Facts = task.Facts{Build: in.GetBuildId()}
 	},
-	Submit: func(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
-	Configure: func(in *chatv1.ReadSubmit, cmd *readsvc.SubmitCommand) error {
+	Submit: func(in *chatv1.TaskFacts, cmd *readsvc.SubmitPreviewCommand) {
+		cmd.Facts = task.Facts{Build: in.GetBuildId()}
+	},
+	Configure: func(in *chatv1.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
 		if len(in.GetPolicy().GetHarnesses()) == 0 {
 			return errors.New("no harness")
 		}

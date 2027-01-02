@@ -29,7 +29,7 @@ func TestStoresReturnNoOwnerOnFailure(t *testing.T) {
 		Mode:      0700,
 	}
 	ctx := context.Background()
-	if h, err := (Stores{}).Handoffs(ctx, repoport.HandoffsParams{
+	if h, err := (Stores{}).OpenHandoffs(ctx, repoport.OpenHandoffsParams{
 		Profile: recovery.RecoveryProfile{
 			ProfileID: "p1",
 			Root:      filepath.Dir(absent.Path),
@@ -81,7 +81,7 @@ func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	open := func(c recovery.RecoveryRoot) (interface {
 		Close() error
 	}, error) {
-		return (Stores{}).Handoffs(ctx, repoport.HandoffsParams{
+		return (Stores{}).OpenHandoffs(ctx, repoport.OpenHandoffsParams{
 			Profile: p,
 			Chat:    c,
 		})

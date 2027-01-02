@@ -13,7 +13,7 @@ import (
 
 func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 	j, m := filesystemFixture(t)
-	if rows, err := j.List(filesystemCtx); err != nil || len(rows) != 0 {
+	if rows, err := j.ListTasks(filesystemCtx); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 	running := filesystemLaunch(t, j, task.Codex)
@@ -24,7 +24,7 @@ func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 		v.Binding = i.Binding
 		v.ID, v.Admission.Binding, v.Parent = i.TaskID, i.Admission, i.Parent
 	})
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: prepared,
@@ -32,7 +32,7 @@ func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, writes := bytes.Clone(m.data), m.writes
-	rows, err := j.List(filesystemCtx)
+	rows, err := j.ListTasks(filesystemCtx)
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -50,7 +50,7 @@ func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 func TestListOfAnUnreadableJournalIsUnknown(t *testing.T) {
 	j, m := filesystemFixture(t)
 	m.unreadable = true
-	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
+	if rows, err := j.ListTasks(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(rows, err)
 	}
 }
@@ -63,14 +63,14 @@ func TestListOfAFencedJournalIsUnknown(t *testing.T) {
 	i, prepared := filesystemCreate(t, task.Codex)
 	i.OperationID, i.TaskID, i.Admission.TaskID = "second", "second", "second"
 	prepared = revised(t, prepared, func(v *task.Stored) { v.ID, v.Admission.Binding = i.TaskID, i.Admission })
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: prepared,
 	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
+	if rows, err := j.ListTasks(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("a list without the task that may be missing", rows, err)
 	}
 }
@@ -86,7 +86,7 @@ func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
 		prepared = revised(t, prepared, func(v *task.Stored) {
 			v.ID, v.Admission.Binding, v.Parent, v.Binding = i.TaskID, i.Admission, parent, i.Binding
 		})
-		_, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		_, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: prepared,
@@ -112,7 +112,7 @@ func TestATaskWithoutAParentIsNotStoredInsideOrAroundABusyFolder(t *testing.T) {
 		prepared = revised(t, prepared, func(v *task.Stored) {
 			v.ID, v.Admission.Binding, v.Parent, v.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
 		})
-		_, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		_, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: prepared,
@@ -131,7 +131,7 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 	i.OperationID, i.TaskID, i.Admission.TaskID = "inner", "inner", "inner"
 	i.Binding.Writer.Path += "/inner"
 	inner = revised(t, inner, func(v *task.Stored) { v.ID, v.Admission.Binding, v.Binding = i.TaskID, i.Admission, i.Binding })
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: inner,
@@ -145,7 +145,7 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 	inner = revised(t, inner, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+	if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt: task.Receipt{
 			State:     task.Known,
@@ -160,7 +160,7 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := again.List(filesystemCtx); err != nil || len(rows) != 2 {
+	if rows, err := again.ListTasks(filesystemCtx); err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
 	for _, running := range []task.Task{outer, inner} {
@@ -180,7 +180,7 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 		}
 		prepared := running
 		prepared = revised(t, prepared, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-		if admitted, err := again.Admit(filesystemCtx, repoport.AdmitParams{
+		if admitted, err := again.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   stop,
 			Revision: before.Revision,
 			Prepared: prepared,
@@ -209,7 +209,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 			handed = revised(t, handed, func(v *task.Stored) {
 				v.ID, v.Admission.Binding, v.Parent, v.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
 			})
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: handed,
@@ -224,7 +224,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 				handed = revised(t, handed, func(v *task.Stored) {
 					v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID, v.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
 				})
-				if err := j.Finish(filesystemCtx, repoport.FinishParams{
+				if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 					OperationID: i.OperationID,
 					Receipt: task.Receipt{
 						State:     task.Known,
@@ -259,7 +259,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 					State:   task.AdmissionActive,
 				}
 			})
-			_, err = j.Admit(filesystemCtx, repoport.AdmitParams{
+			_, err = j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   next,
 				Revision: before.Revision,
 				Prepared: prepared,
@@ -270,7 +270,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 			create, started := filesystemCreate(t, task.Codex)
 			create.OperationID, create.TaskID, create.Admission.TaskID = "second", "second", "second"
 			started = revised(t, started, func(v *task.Stored) { v.ID, v.Admission.Binding = create.TaskID, create.Admission })
-			_, err = j.Admit(filesystemCtx, repoport.AdmitParams{
+			_, err = j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   create,
 				Revision: 0,
 				Prepared: started,
@@ -278,7 +278,7 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 			if errors.Is(err, domain.ErrBusy) != refused || !refused && err != nil {
 				t.Fatal(path, ended, "create", err)
 			}
-			if refused && m.writes != writes || j.Fenced() {
+			if refused && m.writes != writes || j.IsFenced() {
 				t.Fatal(path, ended, "a refusal was stored", m.writes-writes)
 			}
 		}
@@ -292,7 +292,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 		i, prepared := filesystemCreate(t, task.Codex)
 		i.Parent = task.Parent{}
 		prepared = revised(t, prepared, func(v *task.Stored) { v.Parent = task.Parent{} })
-		if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: prepared,
@@ -304,7 +304,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 		ended = revised(t, ended, func(v *task.Stored) {
 			v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID, v.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
 		})
-		if err := j.Finish(filesystemCtx, repoport.FinishParams{
+		if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 			OperationID: i.OperationID,
 			Receipt: task.Receipt{
 				State:     task.Known,
@@ -319,7 +319,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 			chat, next := filesystemCreate(t, task.Codex)
 			chat.OperationID, chat.TaskID, chat.Admission.TaskID = "chat", "chat", "chat"
 			next = revised(t, next, func(v *task.Stored) { v.ID, v.Admission.Binding = chat.TaskID, chat.Admission })
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   chat,
 				Revision: 0,
 				Prepared: next,
@@ -339,7 +339,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 				State:   task.AdmissionActive,
 			}
 		})
-		if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: before.Revision,
 			Prepared: ended,
@@ -362,7 +362,7 @@ func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 			next = revised(t, next, func(v *task.Stored) {
 				v.ID, v.Admission.Binding, v.Parent = handed.TaskID, handed.Admission, handed.Parent
 			})
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   handed,
 				Revision: 0,
 				Prepared: next,
@@ -384,7 +384,7 @@ func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 			}
 		})
 		writes := m.writes
-		out, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		out, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: before.Revision,
 			Prepared: prepared,
@@ -403,7 +403,7 @@ func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	running := filesystemLaunch(t, j, task.Codex)
-	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 0 || rows[0].Seen != 0 {
+	if rows, err := j.ListTasks(filesystemCtx); err != nil || rows[0].Started != 0 || rows[0].Seen != 0 {
 		t.Fatal(rows, err)
 	}
 	for n, at := range []uint64{300, 500} {
@@ -413,7 +413,7 @@ func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 300 || rows[0].Seen != 500 {
+	if rows, err := j.ListTasks(filesystemCtx); err != nil || rows[0].Started != 300 || rows[0].Seen != 500 {
 		t.Fatal(rows, err)
 	}
 }
@@ -423,7 +423,7 @@ func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
 func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	running := filesystemLaunch(t, j, task.Codex)
-	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != "" {
+	if rows, err := j.ListTasks(filesystemCtx); err != nil || rows[0].Reported != "" {
 		t.Fatal(rows, err)
 	}
 	ended := retainedEvent(running, 1)
@@ -431,7 +431,7 @@ func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
 	if err := j.RecordEvent(filesystemCtx, ended); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle() != task.Running {
+	if rows, err := j.ListTasks(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle() != task.Running {
 		t.Fatal(rows, err)
 	}
 }

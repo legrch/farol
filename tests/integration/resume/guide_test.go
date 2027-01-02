@@ -112,14 +112,14 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					req.PreviousCommands = d.Text("computer.commands")
 					req.CommandGeneration = new(d.Count("computer.commandGeneration"))
 				}
-				answer, err := s.Guide(ctx, guidesvc.GuideCommand{Request: req})
+				answer, err := s.GuideFolder(ctx, guidesvc.GuideFolderCommand{Request: req})
 				if err != nil || answer.State != "running" {
 					t.Fatal(answer, err)
 				}
-				defer s.Close(ctx, guidesvc.CloseCommand{})
+				defer s.CloseGuide(ctx, guidesvc.CloseGuideCommand{})
 				until := time.Now().Add(5 * time.Second)
 				for {
-					got, _ := s.Observe(ctx, guidesvc.ObserveCommand{OperationID: req.OperationID})
+					got, _ := s.ObserveGuide(ctx, guidesvc.ObserveGuideCommand{OperationID: req.OperationID})
 					if got.State == "running" && time.Now().Before(until) {
 						time.Sleep(time.Millisecond)
 						continue
@@ -179,7 +179,7 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 		IDs:        fixtureIDs(func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }),
 	})
 	d := a.Current(ctx)
-	answer, err := s.Guide(ctx, guidesvc.GuideCommand{Request: access.Request{
+	answer, err := s.GuideFolder(ctx, guidesvc.GuideFolderCommand{Request: access.Request{
 		OperationID:         "guide",
 		WorkspaceID:         workspaceID,
 		FolderIDs:           []string{workspaceID},
@@ -194,12 +194,12 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	if err != nil || answer.State != "running" {
 		t.Fatal(answer, err)
 	}
-	defer s.Close(ctx, guidesvc.CloseCommand{})
+	defer s.CloseGuide(ctx, guidesvc.CloseGuideCommand{})
 	until := time.Now().Add(5 * time.Second)
-	got, _ := s.Observe(ctx, guidesvc.ObserveCommand{OperationID: "guide"})
+	got, _ := s.ObserveGuide(ctx, guidesvc.ObserveGuideCommand{OperationID: "guide"})
 	for got.State == "running" && time.Now().Before(until) {
 		time.Sleep(time.Millisecond)
-		got, _ = s.Observe(ctx, guidesvc.ObserveCommand{OperationID: "guide"})
+		got, _ = s.ObserveGuide(ctx, guidesvc.ObserveGuideCommand{OperationID: "guide"})
 	}
 	state, err := settings.Read(a.Current(ctx))
 	if err != nil {

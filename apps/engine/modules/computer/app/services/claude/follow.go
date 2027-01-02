@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-type FollowCommand struct {
+type FollowClaudeCommand struct {
 	// Background registers the loop before startup returns. Stop joins it.
 	Background bool
 }
 
-// Follow subscribes before each read. A writer can finish while reconciliation
+// FollowClaude subscribes before each read. A writer can finish while reconciliation
 // waits for the Store, and its signal will still be visible on return.
-func (s *Service) Follow(ctx context.Context, cmd FollowCommand) error {
+func (s *Service) FollowClaude(ctx context.Context, cmd FollowClaudeCommand) error {
 	s.mu.Lock()
 	if s.sealed || s.following != nil {
 		s.mu.Unlock()
@@ -39,7 +39,7 @@ func (s *Service) follow(ctx context.Context) error {
 		}
 		changed := s.deps.Settings.Changed()
 		published := s.deps.Publication.Changed()
-		if err := s.Reconcile(ctx, ReconcileCommand{}); err != nil {
+		if err := s.reconcile(ctx); err != nil {
 			return err
 		}
 		for s.awaitProof(ctx, changed, published) {

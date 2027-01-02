@@ -165,13 +165,13 @@ func TestContractRefusesTypedNilService(t *testing.T) {
 	checkFailure(t, out, err, ErrUnavailable)
 }
 
-type resolved sourcesvc.ResolveResult
+type resolved sourcesvc.ResolveSourceResult
 
-func (r resolved) Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error) {
-	out := sourcesvc.ResolveResult(r)
+func (r resolved) ResolveSource(context.Context, sourcesvc.ResolveSourceQuery) (*sourcesvc.ResolveSourceResult, error) {
+	out := sourcesvc.ResolveSourceResult(r)
 	return &out, nil
 }
-func answered(t *testing.T, value sourcesvc.ResolveResult) *Response {
+func answered(t *testing.T, value sourcesvc.ResolveSourceResult) *Response {
 	t.Helper()
 	out, err := New(resolved(value)).Resolve(context.Background(), Request{})
 	if err != nil {
@@ -229,18 +229,18 @@ func TestResponseGoldenBytes(t *testing.T) {
 	short.Effort, short.Followup, short.ProjectBoundCreateStatus = nil, nil, false
 	for _, tc := range []struct {
 		name  string
-		value sourcesvc.ResolveResult
+		value sourcesvc.ResolveSourceResult
 		want  string
 	}{
-		{"SourceFull", sourcesvc.ResolveResult{
+		{"SourceFull", sourcesvc.ResolveSourceResult{
 			Status: sourcesvc.Available,
 			Source: &full,
 		}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
-		{"SourceShort", sourcesvc.ResolveResult{
+		{"SourceShort", sourcesvc.ResolveSourceResult{
 			Status: sourcesvc.Available,
 			Source: &short,
 		}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
-		{"SourceAbsent", sourcesvc.ResolveResult{Status: sourcesvc.Absent}, `{"status":"absent"}`},
+		{"SourceAbsent", sourcesvc.ResolveSourceResult{Status: sourcesvc.Absent}, `{"status":"absent"}`},
 	} {
 		got, err := json.Marshal(answered(t, tc.value))
 		if err != nil || string(got) != tc.want {

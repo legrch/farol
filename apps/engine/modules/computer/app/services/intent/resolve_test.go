@@ -127,7 +127,7 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	}
 	// Withdrawal refuses ahead of the exact replay.
 	w, receipt, _ = resolvedWorld(t)
-	if err := w.service.Withdraw(ctx, WithdrawCommand{
+	if err := w.service.WithdrawIntent(ctx, WithdrawIntentCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); err != nil {

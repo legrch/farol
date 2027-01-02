@@ -31,7 +31,7 @@ func classOf(name string, method envelope.Method) lifecyclesvc.Class {
 // Membership lives until the last call on the connection returns.
 type Membership interface {
 	membership
-	End(context.Context, lifecyclesvc.EndCommand) error
+	EndMember(context.Context) error
 }
 
 // Bind attaches one call to the membership of its connection.
@@ -61,7 +61,7 @@ func Sessions(connect func() (Membership, Bind), open func(*Server) (map[string]
 // closing is what runs once every call of the member's connection has returned.
 func closing(member Membership) func() {
 	return func() {
-		_ = member.End(context.Background(), lifecyclesvc.EndCommand{})
+		_ = member.EndMember(context.Background())
 	}
 }
 
@@ -80,7 +80,7 @@ func guarded(bind Bind, class lifecyclesvc.Class, next handler) handler {
 			}
 			out, failed = next(ctx, r)
 		})
-		if err := serving.Serve(ctx, lifecyclesvc.ServeCommand{
+		if err := serving.ServeCall(ctx, lifecyclesvc.ServeCallCommand{
 			Class:       class,
 			SaysOutcome: r.OperationID != "",
 		}); err != nil {

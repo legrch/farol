@@ -137,11 +137,11 @@ type working struct {
 	closed []repoport.ScratchJoins
 }
 
-func (w *working) Open(context.Context) (repoport.Scratch, error) {
+func (w *working) OpenScratch(context.Context) (repoport.Scratch, error) {
 	return repoport.Scratch{}, nil
 }
 
-func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
+func (w *working) CloseScratch(_ context.Context, joins repoport.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }

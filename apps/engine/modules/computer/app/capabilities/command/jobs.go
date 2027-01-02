@@ -15,7 +15,7 @@ func (r *Capability) Jobs(connection string) []process.Job {
 	}
 	id := c.d.Identity.Identity()
 	var jobs []process.Job
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {
 			if !p.full || p.handle == "" || !p.execution.Origin.BelongsTo(connection) || p.execution.Origin.OwnerID != id.OwnerID || p.execution.Origin.ComputerID != id.ComputerID || p.execution.Origin.Host.ProfileID != id.ProfileID || held.Entry(operation).Phase == ledger.Pending {
 				continue

@@ -151,7 +151,7 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 	s := &transcript{result: result}
 	out := call(t, s, "result", requestKey, "")
 	want := resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"streaming","outcome":"unknown","code":"CHAT_PENDING","text":"","complete":false,"acknowledged":false}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (historysvc.ReadQuery{
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (historysvc.ReadAnswerQuery{
 		BackendGeneration: "original",
 		OperationID:       "operation",
 	}) {

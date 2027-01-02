@@ -18,9 +18,9 @@ import (
 	"github.com/legrch/farol/pkg/durable"
 )
 
-// Stage copies the selected files into the operation's own new directory. On a
+// StageFiles copies the selected files into the operation's own new directory. On a
 // failure nothing of the operation stays, or the failure is domain.ErrAttachmentLeftover.
-func (r *Repo) Stage(ctx context.Context, p repoport.StageParams) (files []task.File, err error) {
+func (r *Repo) StageFiles(ctx context.Context, p repoport.StageFilesParams) (files []task.File, err error) {
 	if !operation.Identifier(p.ID) {
 		return nil, domain.ErrAttachmentStaging
 	}

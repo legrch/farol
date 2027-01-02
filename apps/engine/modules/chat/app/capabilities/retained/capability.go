@@ -92,7 +92,7 @@ func (c *Capability) keep(ctx context.Context, operationID string, address *stri
 	if !ok {
 		return ErrUnavailable
 	}
-	switch c.parts.Records.Save(ctx, record) {
+	switch c.parts.Records.SaveConversation(ctx, record) {
 	case repoport.SavedConversationWritten:
 		c.saved = conversation.Saved{
 			Available: true,

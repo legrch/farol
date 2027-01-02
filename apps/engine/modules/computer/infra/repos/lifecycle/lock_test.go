@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		os.Exit(2)
 	}
-	if _, err := files.Lock(context.Background(), repoport.LockParams{
+	if _, err := files.LockLifetime(context.Background(), repoport.LockLifetimeParams{
 		Exclusive: how == "exclusive",
 		Wait:      0,
 	}); err != nil {
@@ -79,7 +79,7 @@ func TestAnotherProcessHoldsTheLifetimeUntilItDies(t *testing.T) {
 	}{{"shared", true}, {"exclusive", false}} {
 		files := fixture(t)
 		kill := hold(t, files, held.how)
-		shared, err := files.Lock(ctx, repoport.LockParams{
+		shared, err := files.LockLifetime(ctx, repoport.LockLifetimeParams{
 			Exclusive: false,
 			Wait:      0,
 		})
@@ -91,14 +91,14 @@ func TestAnotherProcessHoldsTheLifetimeUntilItDies(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := files.Lock(ctx, repoport.LockParams{
+		if _, err := files.LockLifetime(ctx, repoport.LockLifetimeParams{
 			Exclusive: true,
 			Wait:      0,
 		}); !errors.Is(err, domain.ErrLifecycleMember) {
 			t.Fatal(held.how, err)
 		}
 		kill()
-		lock, err := files.Lock(ctx, repoport.LockParams{
+		lock, err := files.LockLifetime(ctx, repoport.LockLifetimeParams{
 			Exclusive: true,
 			Wait:      0,
 		})
@@ -113,7 +113,7 @@ func TestAnotherProcessHoldsTheLifetimeUntilItDies(t *testing.T) {
 
 func TestLockWaitsUntilItsBoundOrItsContext(t *testing.T) {
 	files := fixture(t)
-	first, err := files.Lock(context.Background(), repoport.LockParams{
+	first, err := files.LockLifetime(context.Background(), repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      0,
 	})
@@ -121,7 +121,7 @@ func TestLockWaitsUntilItsBoundOrItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.AfterFunc(40*time.Millisecond, func() { _ = first.Release() })
-	second, err := files.Lock(context.Background(), repoport.LockParams{
+	second, err := files.LockLifetime(context.Background(), repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      0,
 	})
@@ -130,7 +130,7 @@ func TestLockWaitsUntilItsBoundOrItsContext(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := files.Lock(cancelled, repoport.LockParams{
+	if _, err := files.LockLifetime(cancelled, repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      time.Minute,
 	}); !errors.Is(err, context.Canceled) || !errors.Is(err, domain.ErrLifecycleMember) {
@@ -143,14 +143,14 @@ func TestLockWaitsUntilItsBoundOrItsContext(t *testing.T) {
 
 func TestALockOthersCanReachVerifiesNothing(t *testing.T) {
 	files := fixture(t)
-	if err := files.Ensure(); err != nil {
+	if err := files.EnsureDirectory(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(files.directory, lifecycle.Lock)
 	if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Lock(context.Background(), repoport.LockParams{
+	if _, err := files.LockLifetime(context.Background(), repoport.LockLifetimeParams{
 		Exclusive: false,
 		Wait:      0,
 	}); !errors.Is(err, domain.ErrLifecycleMember) || !errors.Is(err, domain.ErrLifecycleLock) {

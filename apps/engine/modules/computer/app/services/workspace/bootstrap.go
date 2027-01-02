@@ -11,14 +11,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type BootstrapQuery struct {
+type BootstrapWorkspaceQuery struct {
 	Expected authority.Binding
 
 	WorkspaceID       string
 	RelativeDirectory string
 }
 
-type BootstrapResult struct {
+type BootstrapWorkspaceResult struct {
 	Root         string
 	ApprovedRoot workspace.Root
 	Scope        string
@@ -29,9 +29,9 @@ type BootstrapResult struct {
 	Instructions []Instruction
 }
 
-// Bootstrap reads only the root-to-selected-directory instruction chain, twice.
+// BootstrapWorkspace reads only the root-to-selected-directory instruction chain, twice.
 // All phases share this service's one fixed lease; instruction text grants nothing.
-func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*BootstrapResult, error) {
+func (service *Service) BootstrapWorkspace(ctx context.Context, q BootstrapWorkspaceQuery) (*BootstrapWorkspaceResult, error) {
 	s, err := service.take(ctx, q.Expected, authority.Read)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 			if directory != "." {
 				path = directory + "/AGENTS.md"
 			}
-			read, err := s.read(ctx, ReadQuery{
+			read, err := s.read(ctx, ReadFileQuery{
 				WorkspaceID:  q.WorkspaceID,
 				RelativePath: path,
 			})
@@ -133,9 +133,9 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 	if !last.valid(q.RelativeDirectory) || last.Root != first.Root || last.ApprovedRoot != first.ApprovedRoot || last.Scope != first.Scope || last.Physical != first.Physical || last.ApprovedPhysical != first.ApprovedPhysical {
 		return nil, contractInvalid("COMPUTER_WORKSPACE_CONTEXT_CHANGED")
 	}
-	var response *BootstrapResult
+	var response *BootstrapWorkspaceResult
 	err = s.discloseDiscovery(ctx, seal, func() {
-		response = &BootstrapResult{
+		response = &BootstrapWorkspaceResult{
 			Root:         first.Root,
 			ApprovedRoot: first.ApprovedRoot,
 			Scope:        first.Scope,
@@ -183,7 +183,7 @@ func witnessed(r workspace.Root) bool {
 	return r.Path != "" && r.Device != "" && r.Inode != ""
 }
 
-func validRead(out *ReadResult) bool {
+func validRead(out *ReadFileResult) bool {
 	if out == nil || out.Page != nil || !utf8.ValidString(out.Text) || len(out.Text) > 256*1024 || out.Bytes > 256*1024 || out.Bytes != uint64(len(out.Text)) && out.Bytes != uint64(len(out.Text))+3 || len(out.SHA256) != 64 {
 		return false
 	}

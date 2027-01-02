@@ -14,7 +14,7 @@ func (c *Capability) FindRecord(ctx context.Context) (*operation.Record, error) 
 	if ctx.Err() != nil {
 		return nil, ErrUnavailable
 	}
-	record, err := c.parts.Records.FindRecord(ctx)
+	record, err := c.parts.Records.FindOperation(ctx)
 	if err != nil {
 		return nil, unread(err)
 	}

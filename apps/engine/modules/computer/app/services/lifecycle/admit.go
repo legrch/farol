@@ -6,13 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
-// AdmitCommand carries the digest of the launch file the connection serves.
-type AdmitCommand struct {
+// AdmitMemberCommand carries the digest of the launch file the connection serves.
+type AdmitMemberCommand struct {
 	Digest string
 }
 
-// Admit makes the connection a member, once.
-func (c *Service) Admit(ctx context.Context, cmd AdmitCommand) error {
+// AdmitMember makes the connection a member, once.
+func (c *Service) AdmitMember(ctx context.Context, cmd AdmitMemberCommand) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
 	switch {

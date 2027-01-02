@@ -7,16 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ContinueCommand names the ended turn that the next one follows.
-type ContinueCommand MessageCommand
+// ContinueHandoffCommand names the ended turn that the next one follows.
+type ContinueHandoffCommand SendMessageCommand
 
-// ContinueResult names the new dispatch only when Codex answered with its turn.
-type ContinueResult MessageResult
+// ContinueHandoffResult names the new dispatch only when Codex answered with its turn.
+type ContinueHandoffResult SendMessageResult
 
-// Continue starts the next turn of a task whose last one completed, failed or was
+// ContinueHandoff starts the next turn of a task whose last one completed, failed or was
 // interrupted, also one that was stopped.
-func (s *Service) Continue(ctx context.Context, cmd ContinueCommand) (*ContinueResult, error) {
-	return changed(ctx, s, cmd.DeadlineMillis, task.Continue, func(ctx context.Context, one call) (*ContinueResult, error) {
+func (s *Service) ContinueHandoff(ctx context.Context, cmd ContinueHandoffCommand) (*ContinueHandoffResult, error) {
+	return changed(ctx, s, cmd.DeadlineMillis, task.Continue, func(ctx context.Context, one call) (*ContinueHandoffResult, error) {
 		receipt, err := one.Effects.Follow(ctx, capabilityport.FollowParams{
 			Party: one.by,
 			Effect: capabilityport.HandoffEffect{
@@ -30,7 +30,7 @@ func (s *Service) Continue(ctx context.Context, cmd ContinueCommand) (*ContinueR
 		if err != nil {
 			return nil, err
 		}
-		out := &ContinueResult{
+		out := &ContinueHandoffResult{
 			TaskID:   cmd.TaskID,
 			Accepted: true,
 			Receipt:  receipt,

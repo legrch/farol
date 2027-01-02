@@ -20,7 +20,7 @@ func TestRestoreBarrierFailureDoesNotEnableUnknownPublishedAuthority(t *testing.
 			f := fixtureState(t)
 			approve(t, f)
 			f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-			p, original := f.store.Admit(context.Background(), repoport.ParticipantParams{
+			p, original := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 				Revision:    1,
 				Admission:   f.admission,
 				Participant: f.participant,
@@ -89,7 +89,7 @@ func TestRestoreMustSyncExactObservedFileAndDirectoryBeforeUse(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	_, original := f.store.Admit(context.Background(), repoport.ParticipantParams{
+	_, original := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    1,
 		Admission:   f.admission,
 		Participant: f.participant,

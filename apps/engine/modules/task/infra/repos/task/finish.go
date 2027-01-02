@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (j *Filesystem) Progress(ctx context.Context, p repoport.ProgressParams) error {
+func (j *Filesystem) RecordProgress(ctx context.Context, p repoport.RecordProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -33,7 +33,7 @@ func (op filesystemOperation) unstarted() bool {
 		i.Binding.Provider == task.Codex && i.Admission.Valid() && op.Lineage == (task.Reference{})
 }
 
-func (j *Filesystem) RejectUnstarted(ctx context.Context, before repoport.Snapshot) error {
+func (j *Filesystem) RejectUnstartedTask(ctx context.Context, before repoport.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -56,7 +56,7 @@ func (j *Filesystem) RejectUnstarted(ctx context.Context, before repoport.Snapsh
 	})
 }
 
-func (j *Filesystem) Finish(ctx context.Context, p repoport.FinishParams) error {
+func (j *Filesystem) FinishTask(ctx context.Context, p repoport.FinishTaskParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -77,7 +77,7 @@ func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.
 	return true, nil
 }
 
-func (j *Filesystem) Observe(ctx context.Context, p repoport.ObserveParams) error {
+func (j *Filesystem) RecordObservation(ctx context.Context, p repoport.RecordObservationParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {

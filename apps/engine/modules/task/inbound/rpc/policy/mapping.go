@@ -69,7 +69,7 @@ func (c runtimeCatalogue) MarshalJSON() ([]byte, error) {
 }
 
 // viewed maps the owner's description; its lists are written even when empty.
-func viewed(result *policysvc.DescribeResult) view {
+func viewed(result *policysvc.DescribePolicyResult) view {
 	observed := result.Catalogue
 	out := view{
 		Harness:     result.Harness,

@@ -209,34 +209,34 @@ type faults struct {
 	d *desktop
 }
 
-func (f faults) Save(p repoport.SaveParams) (bool, error) {
+func (f faults) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if f.d.step.Fault == "save" {
 		return false, errSynthetic
 	}
-	attempted, err := f.Repo.Save(p)
+	attempted, err := f.Repo.SaveDocument(p)
 	if f.d.step.Fault == "readback" && attempted && err == nil {
 		f.d.armed = true
 	}
 	return attempted, err
 }
 
-func (f faults) Load() (*document.Object, error) {
+func (f faults) LoadDocument() (*document.Object, error) {
 	if f.d.armed {
 		f.d.armed = false
 		f.d.told("readback-failed", "readback-failed")
 		return nil, errSynthetic
 	}
-	return f.Repo.Load()
+	return f.Repo.LoadDocument()
 }
 
-func (f faults) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (f faults) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	if f.d.step.Fault == "save" {
 		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
-	written := f.Repo.SaveConditional(p)
+	written := f.Repo.ReplaceDocument(p)
 	if f.d.step.Fault == "readback" && written.Written == document.Committed {
 		f.d.told("readback-failed", "readback-failed")
-		f.Repo.Fence()
+		f.Repo.FenceDocument()
 		return repoport.DocumentWrite{Written: document.Unknown}
 	}
 	return written
@@ -276,8 +276,8 @@ func (d *desktop) Changed(context.Context, peerport.ChangedParams) (bool, error)
 	return d.step.Tasks, nil
 }
 
-// Approved is a profile's first run here.
-func (d *desktop) Approved(context.Context) (bool, error) { return false, nil }
+// HasApproval is a profile's first run here.
+func (d *desktop) HasApproval(context.Context) (bool, error) { return false, nil }
 
 func (d *desktop) start(ctx context.Context) settingscap.Status {
 	file, err := settingsrepo.Open(d.root)

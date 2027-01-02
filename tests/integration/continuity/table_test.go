@@ -151,7 +151,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
 	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding()), retained.Original(original(current.Binding(), request)))
-	admitted, err := s.Admit(ctx, session.Admission{
+	admitted, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     current.Binding(),
 		SourceEpoch: current.SourceEpoch(),
 		Request:     request,
@@ -163,7 +163,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	save := func(next session.Session, err error) {
 		t.Helper()
 		check(err)
-		check(s.Save(ctx, repoport.ContextSaveParams{
+		check(s.SaveSession(ctx, repoport.SaveSessionParams{
 			Next:  next,
 			Grant: admitted.Grant,
 		}))
@@ -177,7 +177,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		case session.OutcomeUnknown:
 			save(retained.Unknown(current, row.code), nil)
 		}
-		check(s.Release(ctx, *admitted.Grant))
+		check(s.ReleaseGrant(ctx, *admitted.Grant))
 	}
 	provider, cursor := "provider-"+strconv.Itoa(number), "cursor-"+strconv.Itoa(number)
 	save(retained.Begun(current, request), nil)
@@ -289,7 +289,7 @@ func remove(c *continuitycap.Capability) error { return c.Delete(ctx, binding.Ta
 // listed says whether the store still holds a context of the task.
 func listed(t *testing.T, p *product) bool {
 	t.Helper()
-	tasks, err := p.Tasks(ctx)
+	tasks, err := p.ListTasks(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func (row left) stands(t *testing.T, p *product, result started, phase session.P
 	if up := (fences{p}).raised(); result.fence.Unresolved != row.unresolved || len(up) != row.unresolved {
 		t.Fatalf("%d fences up, told %d, want %d", len(up), result.fence.Unresolved, row.unresolved)
 	}
-	if attempts, err := p.Attempts(ctx, binding); err != nil || row.unresolved == 0 && phase == session.Blocked && len(attempts) != 0 {
+	if attempts, err := p.ListAttempts(ctx, binding); err != nil || row.unresolved == 0 && phase == session.Blocked && len(attempts) != 0 {
 		t.Fatal("the send of a turn that is over is still recorded", attempts, err)
 	}
 }
@@ -396,12 +396,12 @@ func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := s.Admit(ctx, session.Admission{
+	admitted, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     request,
 	})
-	if err != nil || admitted.Grant == nil || s.Release(ctx, *admitted.Grant) != nil {
+	if err != nil || admitted.Grant == nil || s.ReleaseGrant(ctx, *admitted.Grant) != nil {
 		t.Fatal(admitted, err)
 	}
 	_, c := begun(t, root, 0)
@@ -411,7 +411,7 @@ func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	if err := remove(c); err != nil {
 		t.Fatal(err)
 	}
-	if tasks, err := kept(t, root).Tasks(ctx); err != nil || len(tasks) != 0 {
+	if tasks, err := kept(t, root).ListTasks(ctx); err != nil || len(tasks) != 0 {
 		t.Fatal(tasks, err)
 	}
 }

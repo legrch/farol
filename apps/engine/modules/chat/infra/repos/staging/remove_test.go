@@ -14,7 +14,7 @@ import (
 
 func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
 	r, _, pick := scene(t)
-	files, err := r.Stage(ctx, repoport.StageParams{
+	files, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("a.txt", "first")},
 	})
@@ -36,7 +36,7 @@ func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
 		if err := row.change(); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.Verify(ctx, files); err != row.want {
+		if err := r.VerifyFiles(ctx, files); err != row.want {
 			t.Error(err, row.want)
 		}
 	}
@@ -48,7 +48,7 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 	}
 	r, root, pick := scene(t)
 	source := pick("receipt.txt", "receipt")
-	files, err := r.Stage(ctx, repoport.StageParams{
+	files, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{source},
 	})
@@ -60,26 +60,26 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
-	if err := r.Remove(ctx, operationID); err != domain.ErrAttachmentStaging {
+	if err := r.RemoveFiles(ctx, operationID); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	// What stayed is whole, and no second staging takes its place.
-	if err := r.Verify(ctx, files); err != nil {
+	if err := r.VerifyFiles(ctx, files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, repoport.StageParams{
+	if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{source},
 	}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, repoport.StageParams{
+	if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    otherID,
 		Paths: []string{source},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Verify(ctx, files); err != nil {
+	if err := r.VerifyFiles(ctx, files); err != nil {
 		t.Fatal(err)
 	}
 }

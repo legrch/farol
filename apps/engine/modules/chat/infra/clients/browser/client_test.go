@@ -410,13 +410,13 @@ type journalFixture struct {
 	last     repoport.JournalEntry
 }
 
-func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (*journalFixture) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: s,
 		Root:  chatRoot,
 	}, nil
 }
-func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *journalFixture) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	// A cancel may take the place of the pending entry written last.
 	if replaces := w.Entry.Kind == "cancel" && w.Revision == j.revision; w.PreviousRevision != j.revision && !replaces {
 		return nil, errors.New("fixture revision")
@@ -426,7 +426,7 @@ func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*re
 }
 
 // No case here retires through the scripted journal.
-func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*journalFixture) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -435,7 +435,7 @@ type resultFixture struct {
 	calls int
 }
 
-func (r *resultFixture) Retain(_ context.Context, w repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (r *resultFixture) RetainResult(_ context.Context, w repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
@@ -449,10 +449,10 @@ func (r *resultFixture) Retain(_ context.Context, w repoport.RetainParams) (*rep
 }
 
 // No case here reads a result back or fences the store.
-func (*resultFixture) Read(context.Context, repoport.ResultRead) (*repoport.RetainParams, error) {
+func (*resultFixture) ReadResult(context.Context, repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	panic("unused fixture capability")
 }
-func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }
+func (*resultFixture) FenceResults(context.Context) error { panic("unused fixture capability") }
 
 func serviceFixture(t *testing.T) (*lifecyclecap.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
 	t.Helper()

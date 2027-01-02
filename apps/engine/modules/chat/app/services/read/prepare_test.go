@@ -37,7 +37,7 @@ func TestAPreviewThatNobodyShowsIsTakenBackBeforeTheNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget", "admit")
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+	if _, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	w.heard("forget")

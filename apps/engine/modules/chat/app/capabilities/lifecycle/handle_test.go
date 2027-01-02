@@ -97,7 +97,7 @@ func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	h := admit(t, s, "1")
 	j.hook = func(repoport.JournalWrite) { t.Fatal("journal IO in current gate") }
 	b.prepareHook = func(browser.PrepareCommand) { t.Fatal("browser IO in current gate") }
-	r.hook = func(repoport.RetainParams) { t.Fatal("retention IO in current gate") }
+	r.hook = func(repoport.RetainResultParams) { t.Fatal("retention IO in current gate") }
 	consumer := errors.New("consumer policy")
 	if err := h.WithCurrent(context.Background(), func(c *capabilityport.CurrentTurn) error {
 		if c == nil {

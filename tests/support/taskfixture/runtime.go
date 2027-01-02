@@ -56,7 +56,7 @@ func (j *TaskRuntimeTestMemory) FindTask(_ context.Context, id string) (*repopor
 	return &out, nil
 }
 
-func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *TaskRuntimeTestMemory) AdmitTask(_ context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if op, ok := j.Ops[p.Intent.OperationID]; ok {
@@ -88,7 +88,7 @@ func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repoport.AdmitParams)
 	}, nil
 }
 
-func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repoport.ProgressParams) error {
+func (j *TaskRuntimeTestMemory) RecordProgress(_ context.Context, p repoport.RecordProgressParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[p.OperationID]
@@ -100,7 +100,7 @@ func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repoport.ProgressP
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repoport.FinishParams) error {
+func (j *TaskRuntimeTestMemory) FinishTask(_ context.Context, p repoport.FinishTaskParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[p.OperationID]
@@ -119,7 +119,7 @@ func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repoport.FinishParam
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repoport.ObserveParams) error {
+func (j *TaskRuntimeTestMemory) RecordObservation(_ context.Context, p repoport.RecordObservationParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if *j.Snapshot != p.Snapshot || p.Snapshot.Pending != "" || p.Snapshot.Task.Reference() != p.Task.Reference() {
@@ -136,9 +136,9 @@ func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repoport.ObservePar
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Fenced() bool { return j.Broken.Load() }
+func (j *TaskRuntimeTestMemory) IsFenced() bool { return j.Broken.Load() }
 
-func (j *TaskRuntimeTestMemory) Unreadable() bool { return j.Broken.Load() }
+func (j *TaskRuntimeTestMemory) IsUnreadable() bool { return j.Broken.Load() }
 
 type TaskRuntimeTestAuthority struct {
 	Binding    task.Binding

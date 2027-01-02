@@ -227,14 +227,14 @@ type slow struct {
 	ring    func()
 }
 
-func (s *slow) Stage(ctx context.Context, p repoport.StageParams) ([]task.File, error) {
+func (s *slow) StageFiles(ctx context.Context, p repoport.StageFilesParams) ([]task.File, error) {
 	s.reading <- struct{}{}
 	<-s.release
-	return s.effects.Stage(ctx, p)
+	return s.effects.StageFiles(ctx, p)
 }
 
-func (s *slow) Remove(ctx context.Context, id string) error {
-	err := s.effects.Remove(ctx, id)
+func (s *slow) RemoveFiles(ctx context.Context, id string) error {
+	err := s.effects.RemoveFiles(ctx, id)
 	s.removal <- struct{}{}
 	return err
 }

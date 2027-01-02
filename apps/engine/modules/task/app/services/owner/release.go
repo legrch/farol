@@ -9,18 +9,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ReleaseCommand is the exact selection returned by the owner's list.
-type ReleaseCommand struct {
+// ReleaseHandoffCommand is the exact selection returned by the owner's list.
+type ReleaseHandoffCommand struct {
 	Target task.Release
 }
 
-type ReleaseResult struct {
+type ReleaseHandoffResult struct {
 	ReleasedAt uint64
 }
 
-// Release cannot race the original dispatch. It opens no provider route,
+// ReleaseHandoff cannot race the original dispatch. It opens no provider route,
 // changes no receipt and sends no stop.
-func (s *Service) Release(ctx context.Context, cmd ReleaseCommand) (*ReleaseResult, error) {
+func (s *Service) ReleaseHandoff(ctx context.Context, cmd ReleaseHandoffCommand) (*ReleaseHandoffResult, error) {
 	parts, leave, err := s.entered(true)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (s *Service) Release(ctx context.Context, cmd ReleaseCommand) (*ReleaseResu
 	if at <= 0 {
 		return nil, domain.ErrUnavailable
 	}
-	recorded, err := parts.Journal.Release(ctx, repoport.ReleaseParams{
+	recorded, err := parts.Journal.Release(ctx, repoport.ReleaseTaskParams{
 		Owner:  parts.Origin.OwnerID,
 		Target: target,
 		At:     uint64(at),
@@ -50,5 +50,5 @@ func (s *Service) Release(ctx context.Context, cmd ReleaseCommand) (*ReleaseResu
 	if err != nil {
 		return nil, err
 	}
-	return &ReleaseResult{ReleasedAt: recorded}, nil
+	return &ReleaseHandoffResult{ReleasedAt: recorded}, nil
 }

@@ -8,7 +8,7 @@ import (
 func TestCancelHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Cancel(ctx, CancelCommand{
+	got, err := s.CancelTask(ctx, CancelTaskCommand{
 		ID:         "id",
 		KeepRecord: true,
 	})
@@ -16,7 +16,7 @@ func TestCancelHandsTheValuesOn(t *testing.T) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Cancel(ctx, CancelCommand{
+	if got, err := s.CancelTask(ctx, CancelTaskCommand{
 		ID:         "id",
 		KeepRecord: true,
 	}); got != nil || err != refused {

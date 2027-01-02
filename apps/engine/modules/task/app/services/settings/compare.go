@@ -11,19 +11,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
-// CompareQuery holds the two saved snapshots to compare.
-type CompareQuery struct {
+// CompareSettingsQuery holds the two saved snapshots to compare.
+type CompareSettingsQuery struct {
 	Before    []byte
 	Candidate []byte
 }
 
-type CompareResult struct {
+type CompareSettingsResult struct {
 	Changed bool
 }
 
-// Compare retains no mutable input or result. Callers must not mutate bytes
+// CompareSettings retains no mutable input or result. Callers must not mutate bytes
 // during the call. Errors never carry a comparison result or saved contents.
-func (s *Service) Compare(ctx context.Context, q CompareQuery) (*CompareResult, error) {
+func (s *Service) CompareSettings(ctx context.Context, q CompareSettingsQuery) (*CompareSettingsResult, error) {
 	before, candidate := q.Before, q.Candidate
 	if s == nil || s.decoder == nil || s.policy == nil || s.comparator == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: Unavailable}
@@ -69,7 +69,7 @@ func (s *Service) Compare(ctx context.Context, q CompareQuery) (*CompareResult, 
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: Unavailable}
 	}
-	return &CompareResult{Changed: !equal}, nil
+	return &CompareSettingsResult{Changed: !equal}, nil
 }
 
 func (s *Service) project(f clientport.TaskCurrentSettingsFacts) (capabilityport.TaskSettingsProjection, error) {

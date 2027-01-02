@@ -11,11 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-type StopCommand struct{}
-
-// Stop seals the service before joining cleanup. A cancelled waiter leaves
+// StopClaude seals the service before joining cleanup. A cancelled waiter leaves
 // ownership with the same worker.
-func (s *Service) Stop(ctx context.Context, _ StopCommand) error {
+func (s *Service) StopClaude(ctx context.Context) error {
 	s.mu.Lock()
 	if !s.sealed {
 		s.sealed = true
@@ -95,7 +93,7 @@ func (s *Service) collect(ctx context.Context, r *slot) bool {
 	} else {
 		r.drain = s.fence(ctx, r)
 	}
-	if r.published && d.Pointer.Withdraw(ctx, r.launch) == nil {
+	if r.published && d.Pointer.WithdrawLaunch(ctx, r.launch) == nil {
 		r.published = false
 	}
 

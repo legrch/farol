@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
@@ -30,7 +32,6 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/computerfixture"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -81,7 +82,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 		})
 	}
 	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
-	out, err := start.Start(ctx, processsvc.StartCommand{
+	out, err := start.StartProcess(ctx, processsvc.StartProcessCommand{
 		OperationID: operation,
 		CallID:      call,
 		Input: process.ShellInput{
@@ -143,7 +144,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 	observing := *s.Connector
 	observing.Observe = computerfixture.Observe(selectWorkspace)
 	on := processsvc.For(observing.Runs(), selected, nil)
-	out, err := on.Read(ctx, request.query(operation))
+	out, err := on.ReadProcess(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +159,8 @@ type processWindow struct {
 	StderrOffset uint64
 }
 
-func (w processWindow) query(operation string) processsvc.ReadQuery {
-	return processsvc.ReadQuery{
+func (w processWindow) query(operation string) processsvc.ReadProcessQuery {
+	return processsvc.ReadProcessQuery{
 		OperationID: operation,
 		Handle:      w.Handle,
 		Window: process.Window{
@@ -228,7 +229,7 @@ func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope proces
 	return j, nil
 }
 
-func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
+func (j *connectorProcessJournalDouble) ReserveProcess(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	j.reserves++
 	j.intent = intent
 	if j.reserveFail {
@@ -899,15 +900,15 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processWindow) (*process.Reading, error) {
-	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Read(ctx, request.query(operation))
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).ReadProcess(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
 	}
 	return out.Reading, nil
 }
 
-func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelResult, error) {
-	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelProcessResult, error) {
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).CancelProcess(ctx, processsvc.CancelProcessCommand{
 		CancelOperationID: cancelOperation,
 		OperationID:       operation,
 		Handle:            handle,

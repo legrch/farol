@@ -70,7 +70,7 @@ func (j *fakeJournal) FindTask(_ context.Context, id string) (*repoport.Snapshot
 	return &s, nil
 }
 
-func (j *fakeJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *fakeJournal) AdmitTask(_ context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if op, ok := j.ops[p.Intent.OperationID]; ok {
@@ -119,7 +119,7 @@ func (j *fakeJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repopor
 	}, nil
 }
 
-func (j *fakeJournal) Progress(_ context.Context, p repoport.ProgressParams) error {
+func (j *fakeJournal) RecordProgress(_ context.Context, p repoport.RecordProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op := j.ops[p.OperationID]
@@ -136,7 +136,7 @@ func (j *fakeJournal) Progress(_ context.Context, p repoport.ProgressParams) err
 	return nil
 }
 
-func (j *fakeJournal) Finish(_ context.Context, p repoport.FinishParams) error {
+func (j *fakeJournal) FinishTask(_ context.Context, p repoport.FinishTaskParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op := j.ops[p.OperationID]
@@ -160,7 +160,7 @@ func (j *fakeJournal) Finish(_ context.Context, p repoport.FinishParams) error {
 	return nil
 }
 
-func (j *fakeJournal) Observe(_ context.Context, p repoport.ObserveParams) error {
+func (j *fakeJournal) RecordObservation(_ context.Context, p repoport.RecordObservationParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s := j.tasks[p.Task.ID()]
@@ -349,7 +349,7 @@ func observed(s driven) (task.Task, error) {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, s.route.Observe(ctx, repoport.ObserveParams{
+	return next, s.route.RecordObservation(ctx, repoport.RecordObservationParams{
 		Snapshot: *before,
 		Task:     next,
 	})
@@ -383,7 +383,7 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 	var wg sync.WaitGroup
 	for n := 0; n < 24; n++ {
 		wg.Go(func() {
-			a, err := j.Admit(ctx, repoport.AdmitParams{
+			a, err := j.AdmitTask(ctx, repoport.AdmitTaskParams{
 				Intent:   intent,
 				Revision: 0,
 				Prepared: initial,
@@ -658,9 +658,9 @@ func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
 	}
 }
 
-func (*fakeJournal) Fenced() bool { return false }
+func (*fakeJournal) IsFenced() bool { return false }
 
-func (*fakeJournal) Unreadable() bool { return false }
+func (*fakeJournal) IsUnreadable() bool { return false }
 
 type windowJournal struct {
 	*fakeJournal
@@ -669,17 +669,17 @@ type windowJournal struct {
 	admits      int
 }
 
-func (j *windowJournal) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *windowJournal) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	j.admits++
-	out, err := j.fakeJournal.Admit(ctx, p)
+	out, err := j.fakeJournal.AdmitTask(ctx, p)
 	if j.afterAdmit != nil {
 		j.afterAdmit()
 	}
 	return out, err
 }
 
-func (j *windowJournal) Finish(ctx context.Context, p repoport.FinishParams) error {
-	err := j.fakeJournal.Finish(ctx, p)
+func (j *windowJournal) FinishTask(ctx context.Context, p repoport.FinishTaskParams) error {
+	err := j.fakeJournal.FinishTask(ctx, p)
 	if j.afterFinish != nil {
 		j.afterFinish()
 	}
@@ -868,20 +868,20 @@ type blockedJournal struct {
 	release chan struct{}
 }
 
-func (j *blockedJournal) Admit(c context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *blockedJournal) AdmitTask(c context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	if j.admit {
 		close(j.entered)
 		<-j.release
 	}
-	return j.fakeJournal.Admit(c, p)
+	return j.fakeJournal.AdmitTask(c, p)
 }
 
-func (j *blockedJournal) Finish(c context.Context, p repoport.FinishParams) error {
+func (j *blockedJournal) FinishTask(c context.Context, p repoport.FinishTaskParams) error {
 	if j.finish {
 		close(j.entered)
 		<-j.release
 	}
-	return j.fakeJournal.Finish(c, p)
+	return j.fakeJournal.FinishTask(c, p)
 }
 
 func restored(t *testing.T, s task.Stored) task.Task {

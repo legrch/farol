@@ -27,7 +27,7 @@ func (s *Capability) Read(ctx context.Context, scope settings.Scope) *Reading {
 	if s.lost() || current == nil || ctx.Err() != nil {
 		return unavailable
 	}
-	saved, err := s.deps.Documents.Load()
+	saved, err := s.deps.Documents.LoadDocument()
 	// A loss is marked without a turn, so it can arrive during the reading.
 	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) || s.unmoved(current) != nil {
 		return unavailable

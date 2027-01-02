@@ -16,12 +16,12 @@ type Opening struct {
 
 var _ repoport.JournalOpening = (*Opening)(nil)
 
-func (o *Opening) Create(ctx context.Context) (err error) {
+func (o *Opening) CreateJournal(ctx context.Context) (err error) {
 	o.Journal, err = New(ctx, o.Root, o.Limits)
 	return err
 }
 
-func (o *Opening) Succeed(ctx context.Context, p repoport.SucceedParams) (err error) {
+func (o *Opening) SucceedJournal(ctx context.Context, p repoport.SucceedJournalParams) (err error) {
 	o.Journal, err = NewAfterRetirement(ctx, o.Root, p.Next, o.Limits, p.Origin)
 	return err
 }

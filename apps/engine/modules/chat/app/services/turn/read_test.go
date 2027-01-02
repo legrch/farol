@@ -8,9 +8,9 @@ import (
 )
 
 func TestAResultIsReadOfItsTurn(t *testing.T) {
-	passes(t, func(s *Service, ctx context.Context) (*ReadResult, error) {
-		return s.Read(ctx, ReadQuery{Handle: "handle"})
-	}, []any{"read", "handle"}, &ReadResult{
+	passes(t, func(s *Service, ctx context.Context) (*ReadTurnResult, error) {
+		return s.ReadTurn(ctx, ReadTurnQuery{Handle: "handle"})
+	}, []any{"read", "handle"}, &ReadTurnResult{
 		Binding: binding,
 		Result:  conversation.Result{ResultID: "result"},
 	})

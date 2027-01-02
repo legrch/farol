@@ -162,7 +162,7 @@ func withdrawingChild(t *testing.T) (*harness, *Attempt, *stopChild) {
 }
 
 func settleChild(h *harness, p *Attempt) {
-	h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+	h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		held.Settle(repoport.SettleParams{
 			ID:      "claude",
 			Settled: true,

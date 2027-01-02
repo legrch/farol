@@ -11,10 +11,10 @@ import (
 func TestAPageNamesItsRowsAndTheNext(t *testing.T) {
 	tasks := &scripted{}
 	answers(t, call(t, methods(tasks), "task.handoff.list", "", struct{}{}, nil), "ok", `{"rows":[]}`)
-	if !reflect.DeepEqual(tasks.asked, handoffsvc.ListQuery{}) {
+	if !reflect.DeepEqual(tasks.asked, handoffsvc.ListHandoffsQuery{}) {
 		t.Fatal(tasks.asked)
 	}
-	tasks.listed = &handoffsvc.ListResult{
+	tasks.listed = &handoffsvc.ListHandoffsResult{
 		Next: id24,
 		Rows: []handoffsvc.Row{
 			{TaskID: id24, Lifecycle: task.Running, Revision: 7},
@@ -34,7 +34,7 @@ func TestAPageNamesItsRowsAndTheNext(t *testing.T) {
 	}, nil), "ok",
 		`{"rows":[{"taskId":"`+id24+`","lifecycle":"running","cancelRequested":false,"revision":"7"},`+
 			`{"taskId":"`+id24+`","dispatchId":"dispatch","lifecycle":"outcome_unknown","pending":"create","cancelRequested":true,"revision":"18446744073709551615"}],"next":"`+id24+`"}`)
-	if !reflect.DeepEqual(tasks.asked, handoffsvc.ListQuery{
+	if !reflect.DeepEqual(tasks.asked, handoffsvc.ListHandoffsQuery{
 		Limit:  5,
 		Cursor: id24,
 	}) {

@@ -32,14 +32,14 @@ type memory struct {
 	broken bool
 }
 
-func (m *memory) Load() (*document.Object, error) {
+func (m *memory) LoadDocument() (*document.Object, error) {
 	if m.broken {
 		return nil, errors.New("input/output error")
 	}
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repoport.SaveParams) (bool, error) {
+func (m *memory) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	for _, check := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
@@ -51,15 +51,15 @@ func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (m *memory) ReplaceDocument(repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
-func (m *memory) Fence()      {}
-func (m *memory) Room() error { return nil }
+func (m *memory) FenceDocument()   {}
+func (m *memory) CheckRoom() error { return nil }
 
-// Approved says no approval was ever held: a first run.
-func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
+// HasApproval says no approval was ever held: a first run.
+func (m *memory) HasApproval(context.Context) (bool, error) { return false, nil }
 
 // outside is what stands around the start owner: the lifecycle, the session,
 // the tunnel and the desktop, all answering at once unless a test says

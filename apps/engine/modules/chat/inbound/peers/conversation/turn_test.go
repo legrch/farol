@@ -45,13 +45,13 @@ func sharedTurns(t *testing.T) (*conversationpeer.Server, *served, *conversation
 }
 
 type observedTurns interface {
-	Acknowledge(context.Context, turnsvc.AcknowledgeCommand) error
+	AcknowledgeTurn(context.Context, turnsvc.AcknowledgeTurnCommand) error
 	AcknowledgeFrame(context.Context, turnsvc.AcknowledgeFrameCommand) (*turnsvc.AcknowledgeFrameResult, error)
-	Create(context.Context, turnsvc.CreateCommand) (*turnsvc.CreateResult, error)
-	Observe(context.Context, turnsvc.ObserveCommand) error
-	Read(context.Context, turnsvc.ReadQuery) (*turnsvc.ReadResult, error)
+	CreateTurn(context.Context, turnsvc.CreateTurnCommand) (*turnsvc.CreateTurnResult, error)
+	ObserveTurn(context.Context, turnsvc.ObserveTurnCommand) error
+	ReadTurn(context.Context, turnsvc.ReadTurnQuery) (*turnsvc.ReadTurnResult, error)
 	ReadEvents(context.Context, turnsvc.ReadEventsQuery) (*turnsvc.ReadEventsResult, error)
-	State(context.Context, turnsvc.StateQuery) (*turnsvc.StateResult, error)
+	ReadTurnState(context.Context, turnsvc.ReadTurnStateQuery) (*turnsvc.ReadTurnStateResult, error)
 }
 
 type served struct {
@@ -125,14 +125,14 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 func TestAnUnknownOrAbsentTurnIsRefused(t *testing.T) {
 	_, service, turns, _, input := sharedTurns(t)
 	ctx := context.Background()
-	if _, err := service.State(ctx, turnsvc.StateQuery{Handle: "none"}); err == nil || err.Error() != "chat_handle_refused" {
+	if _, err := service.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: "none"}); err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal(err)
 	}
 	for _, absent := range []*conversationpeer.Handle{nil, {}} {
 		if err := turns.Retain(ctx, "absent", input.Binding, absent, nil); err != capabilityport.ErrHandleRefused {
 			t.Fatal(err)
 		}
-		if _, err := service.State(ctx, turnsvc.StateQuery{Handle: "absent"}); err != capabilityport.ErrHandleRefused {
+		if _, err := service.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: "absent"}); err != capabilityport.ErrHandleRefused {
 			t.Fatal(err)
 		}
 	}
@@ -151,7 +151,7 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 			t.Error("crossed registration succeeded", id)
 		}
 	}
-	if got, err := service.State(ctx, turnsvc.StateQuery{Handle: "original"}); err != nil || got.State.Binding.TurnID != input.Binding.TurnID {
+	if got, err := service.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: "original"}); err != nil || got.State.Binding.TurnID != input.Binding.TurnID {
 		t.Error("original entry lost", got, err)
 	}
 	if _, err := service.live.Send(ctx, "crossed"); err == nil || browser.sends != 0 {
@@ -166,7 +166,7 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 	}); err != capabilityport.ErrHandleRefused {
 		t.Error("frame acknowledgement reached a conversation", err)
 	}
-	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   "crossed",
 		ResultID: "result",
 	}); err != capabilityport.ErrHandleRefused {

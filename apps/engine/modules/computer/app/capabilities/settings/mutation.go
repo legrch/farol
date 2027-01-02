@@ -24,7 +24,7 @@ func (c checks) all() error {
 // must not overwrite that newer revision.
 func (s *Capability) durable(expected *document.Object, changed *bool) func() error {
 	return func() error {
-		saved, err := s.deps.Documents.Load()
+		saved, err := s.deps.Documents.LoadDocument()
 		if err != nil {
 			return err
 		}

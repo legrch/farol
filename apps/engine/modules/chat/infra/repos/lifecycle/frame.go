@@ -11,9 +11,9 @@ import (
 // Codec implements repo.LifecycleCodec.
 type Codec struct{}
 
-// Frame writes each frame as an object with sorted keys. The message item is
+// EncodeFrame writes each frame as an object with sorted keys. The message item is
 // always output 0, with its one content part 0.
-func (Codec) Frame(e stream.ResponseEvent) ([]byte, error) {
+func (Codec) EncodeFrame(e stream.ResponseEvent) ([]byte, error) {
 	frame := map[string]any{
 		"type":            e.Type,
 		"sequence_number": e.Sequence,

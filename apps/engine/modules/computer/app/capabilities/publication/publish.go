@@ -51,7 +51,7 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	if ctx.Err() != nil {
 		return identity.Publication{}, workspace.Unavailable()
 	}
-	before, err := s.store.Status(ctx)
+	before, err := s.store.ReadApprovalStatus(ctx)
 	if err != nil {
 		return identity.Publication{}, err
 	}
@@ -72,7 +72,7 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 		}
 		return identity.Publication{}, err
 	}
-	status, err := s.store.Status(ctx)
+	status, err := s.store.ReadApprovalStatus(ctx)
 	if err != nil || status.Revision != revision+1 || status.Generation != approval.Generation || !status.ApprovalPresent || ctx.Err() != nil {
 		s.poison()
 		return identity.Publication{}, publication.Unknown()

@@ -54,7 +54,7 @@ func TestAStopDuringAPublicationRevokesWhatItPublished(t *testing.T) {
 	if failure.Of(err) != failure.Unknown {
 		t.Fatal("something was written", err)
 	}
-	if revoked, err := repo.Marker(lifecycle.Revoked(a)); !revoked || err != nil {
+	if revoked, err := repo.HasMarker(lifecycle.Revoked(a)); !revoked || err != nil {
 		t.Fatal(revoked, err)
 	}
 	if got := observe(t, s); !got.Stopping || !got.Unconfirmed {
@@ -80,7 +80,7 @@ func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, marker := range []string{lifecycle.Prepared(b), lifecycle.Revoked(a)} {
-				if there, err := repo.Marker(marker); there || err != nil {
+				if there, err := repo.HasMarker(marker); there || err != nil {
 					t.Fatal("something was written", marker, err)
 				}
 			}
@@ -96,7 +96,7 @@ func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
 	if err := s.ConfirmStop(ctx, asked); !errors.Is(err, domain.ErrLifecycleStop) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
-	if there, err := repo.Marker(lifecycle.Revoked(a)); there || err != nil {
+	if there, err := repo.HasMarker(lifecycle.Revoked(a)); there || err != nil {
 		t.Fatal("an overtaken confirmation revoked", err)
 	}
 }

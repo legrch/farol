@@ -22,7 +22,7 @@ func (r *Capability) Begin(ctx context.Context, cmd capabilityport.CommandAttemp
 	attempt.shown = cmd.Shown
 	attempt.endStart = cmd.End
 	client := attempt.Client()
-	decision, err := c.d.Ledger.Admit(ctx, repoport.LedgerAdmission[*Attempt]{
+	decision, err := c.d.Ledger.AdmitOperation(ctx, repoport.LedgerAdmission[*Attempt]{
 		OperationID: operation,
 		Attempt:     attempt,
 		Decide: func(held repoport.LedgerHeld[*Attempt]) ledger.Refusal {

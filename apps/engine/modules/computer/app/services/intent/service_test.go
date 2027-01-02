@@ -172,7 +172,7 @@ func (f currentFunc) WithCurrent(ctx context.Context, inspect func(*authority.Bi
 }
 
 // Store.
-func (w *world) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (w *world) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	err := w.at("status")
 	return repoport.ApprovalStatus{
 		Revision:        w.revision,
@@ -181,7 +181,7 @@ func (w *world) Status(context.Context) (repoport.ApprovalStatus, error) {
 	}, err
 }
 
-func (w *world) Admit(_ context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
+func (w *world) AdmitParticipant(_ context.Context, p repoport.AdmitParticipantParams) (*authority.Participant, error) {
 	if err := w.at("store-admit"); err != nil {
 		return nil, err
 	}
@@ -484,8 +484,8 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func admitCommand(operation string) AdmitCommand {
-	return AdmitCommand{
+func admitCommand(operation string) AdmitIntentCommand {
+	return AdmitIntentCommand{
 		OperationID:  operation,
 		Publication:  publishedRecord,
 		SessionID:    "session",
@@ -500,7 +500,7 @@ func admitCommand(operation string) AdmitCommand {
 func admitted(t *testing.T) (*world, intent.Receipt) {
 	t.Helper()
 	w := newWorld(t)
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,14 +597,14 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err := Attach(w.service, nil); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("missing Chat attached", err)
 	}
-	if _, err := w.service.Admit(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
+	if _, err := w.service.AdmitIntent(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
 		t.Fatal("preview admitted outside the shared Chat", err, w.log)
 	}
 	late, err := New(w.dependencies())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = late.Admit(ctx, admitCommand("admit")); !refusal.Is(err, workspace.Unavailable()) {
+	if _, err = late.AdmitIntent(ctx, admitCommand("admit")); !refusal.Is(err, workspace.Unavailable()) {
 		t.Fatal("admitted without Chat", err)
 	}
 	// An unshared Chat admits, but nothing can look its preview up, and it can
@@ -614,11 +614,11 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err = Attach(late, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
-	out, err := late.Admit(ctx, admitCommand("late"))
+	out, err := late.AdmitIntent(ctx, admitCommand("late"))
 	if err != nil || w.logged("attached-admit") != 1 {
 		t.Fatal(err, w.log)
 	}
-	if err = late.Withdraw(ctx, WithdrawCommand{
+	if err = late.WithdrawIntent(ctx, WithdrawIntentCommand{
 		OperationID: "w",
 		Receipt:     out.Receipt,
 	}); outcome(err) != "read_intent_unavailable" {
@@ -668,7 +668,7 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 	for name, change := range changes {
 		crossed := receipt
 		change(&crossed)
-		if err := w.service.Withdraw(ctx, WithdrawCommand{
+		if err := w.service.WithdrawIntent(ctx, WithdrawIntentCommand{
 			OperationID: "w",
 			Receipt:     crossed,
 		}); outcome(err) != "read_intent_not_owned" {
@@ -679,7 +679,7 @@ func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
 		t.Fatal("unowned receipt claimed")
 	}
 	w.unknown = true
-	if err := w.service.Withdraw(ctx, WithdrawCommand{
+	if err := w.service.WithdrawIntent(ctx, WithdrawIntentCommand{
 		OperationID: "w",
 		Receipt:     receipt,
 	}); outcome(err) != "read_intent_unavailable" {
@@ -698,7 +698,7 @@ func TestFixtureReadsOneService(t *testing.T) {
 	if _, ok := w.service.captured["admit"]; ok {
 		t.Fatal("preview before admission")
 	}
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestFixtureReadsOneService(t *testing.T) {
 	}
 	now := &clockFake{w}
 	w.approvals = now
-	if _, err = w.service.Approve(context.Background(), approveCommand(out.Receipt)); err != nil || w.opened != now {
+	if _, err = w.service.ApproveIntent(context.Background(), approveCommand(out.Receipt)); err != nil || w.opened != now {
 		t.Fatal("approval clock not replaced", err)
 	}
 }

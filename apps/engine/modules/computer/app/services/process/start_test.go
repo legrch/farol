@@ -30,8 +30,8 @@ func selection(prepared clientport.Prepared, workspace clientport.ObservationWor
 
 // named is the command of one operation in the slot's mode, over the input the
 // fixture's seal answers.
-func named(h *connectorHarness, operation string) StartCommand {
-	return StartCommand{
+func named(h *connectorHarness, operation string) StartProcessCommand {
+	return StartProcessCommand{
 		OperationID: operation,
 		CallID:      "call",
 		Full:        h.slot.Level == authority.FullCommands,
@@ -51,7 +51,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	cmd := named(h, "operation")
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
 	c := For(New(h.d), h.slot, selection(nil, nil, &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})).ForStart(confirmed)
-	if _, err := c.Start(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
+	if _, err := c.StartProcess(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}
 	r := h.l.Records["operation"]
@@ -63,7 +63,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	if r.Pending || !r.Settled || r.Failure == nil || len(h.l.Claims) != 1 {
 		t.Fatal("before-start failure was not settled once", r)
 	}
-	if _, err := c.Start(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 1 {
+	if _, err := c.StartProcess(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 1 {
 		t.Fatal("a consumed operation ID was admitted again")
 	}
 }
@@ -79,7 +79,7 @@ func TestStartTakesTheClientOfTheSlot(t *testing.T) {
 	})
 	cmd := named(h, "operation")
 	cmd.Input.Client = identity.ClaudeLocal
-	if _, err := For(New(h.d), h.slot, selected).ForStart(confirmed).Start(t.Context(), cmd); err == nil || asked != identity.ChatGPT {
+	if _, err := For(New(h.d), h.slot, selected).ForStart(confirmed).StartProcess(t.Context(), cmd); err == nil || asked != identity.ChatGPT {
 		t.Fatal(asked, err)
 	}
 }
@@ -105,7 +105,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 		if tc.edit != nil {
 			tc.edit(h)
 		}
-		_, err := For(New(h.d), h.slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, cmd)
+		_, err := For(New(h.d), h.slot, selection(nil, nil, nil)).ForStart(confirmed).StartProcess(ctx, cmd)
 		if tc.code != "" && commandfixture.FailureOf(t, err).Code != tc.code || err == nil || (len(h.l.Claims) == 1) != tc.claimed {
 			t.Fatal(name, err, h.l.Claims)
 		}
@@ -116,10 +116,10 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
 	frozen := shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
-		h.l.With(func(held repoport.LedgerHeld[*commandcap.Attempt]) { held.State().Reserved = identity.ChatGPT })
+		h.l.WithGate(func(held repoport.LedgerHeld[*commandcap.Attempt]) { held.State().Reserved = identity.ChatGPT })
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
 	})
-	_, err := For(New(h.d), h.slot, frozen).ForStart(confirmed).Start(context.Background(), named(h, "operation"))
+	_, err := For(New(h.d), h.slot, frozen).ForStart(confirmed).StartProcess(context.Background(), named(h, "operation"))
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || !h.l.Records["operation"].Attempt.Process().Service || !h.l.Records["operation"].Settled {
 		t.Fatal("start entered after a visible freeze", err)
 	}
@@ -136,17 +136,17 @@ func TestFullStartChecksParticipantCapacityBeforeClaims(t *testing.T) {
 	}
 	on := For(h.c, h.slot, selection(nil, nil, nil)).ForStart(confirmed)
 	cmd := named(h, "next")
-	if _, err := on.Start(t.Context(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.Claims) != 0 {
+	if _, err := on.StartProcess(t.Context(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.Claims) != 0 {
 		t.Fatal("over capacity start claimed", err)
 	}
 	cmd.OperationID = "0"
-	if _, err := on.Start(t.Context(), cmd); !commandfixture.FailureOf(t, err).Unknown {
+	if _, err := on.StartProcess(t.Context(), cmd); !commandfixture.FailureOf(t, err).Unknown {
 		t.Fatal("capacity hid a consumed operation", err)
 	}
 	delete(h.l.Records, "0")
 	h.admit(t, "0", "another", true)
 	cmd.OperationID = "next"
-	if _, err := on.Start(t.Context(), cmd); err == nil || len(h.l.Claims) != 1 || h.l.Records["next"].Attempt.Process().ParticipantID != "participant" {
+	if _, err := on.StartProcess(t.Context(), cmd); err == nil || len(h.l.Claims) != 1 || h.l.Records["next"].Attempt.Process().ParticipantID != "participant" {
 		t.Fatal("another participant used a slot or the absent reservation passed", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	})
 	for i := range ledger.MaximumCommandsPerParticipant {
 		go func() {
-			_, err := For(c, h.slot, prepare).ForStart(confirmed).Start(ctx, named(h, fmt.Sprint(i)))
+			_, err := For(c, h.slot, prepare).ForStart(confirmed).StartProcess(ctx, named(h, fmt.Sprint(i)))
 			done <- err
 		}()
 		select {
@@ -176,7 +176,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 			t.Fatal("preparation never began")
 		}
 	}
-	if _, err := For(c, h.slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, named(h, "extra")); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.Claims) != ledger.MaximumCommandsPerParticipant {
+	if _, err := For(c, h.slot, selection(nil, nil, nil)).ForStart(confirmed).StartProcess(ctx, named(h, "extra")); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || len(h.l.Claims) != ledger.MaximumCommandsPerParticipant {
 		t.Fatal("extra start admitted", err)
 	}
 	if err := h.commands.DrainProcesses(ctx); err != nil || ctx.Err() != nil {
@@ -198,7 +198,7 @@ func TestWorkspaceStartIgnoresParticipantFullLimit(t *testing.T) {
 	for i := range ledger.MaximumCommandsPerParticipant {
 		h.admit(t, fmt.Sprint(i), "participant", false)
 	}
-	_, err := For(h.c, h.slot, selection(nil, nil, nil)).ForStart(confirmed).Start(t.Context(), named(h, "next"))
+	_, err := For(h.c, h.slot, selection(nil, nil, nil)).ForStart(confirmed).StartProcess(t.Context(), named(h, "next"))
 	if len(h.l.Claims) != 1 {
 		t.Fatal("workspace start blocked before claim", err)
 	}
@@ -207,7 +207,7 @@ func TestWorkspaceStartIgnoresParticipantFullLimit(t *testing.T) {
 func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
-	cmd := StartCommand{
+	cmd := StartProcessCommand{
 		OperationID: "operation",
 		CallID:      "call",
 		Input: process.ShellInput{
@@ -220,12 +220,12 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	}))
 	confirm := func(context.Context) error { confirmed++; return nil }
 	shell := on.ForStart(confirm)
-	if _, err := shell.Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
+	if _, err := shell.StartProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("escaping cwd")
 	}
 	cmd.Input.RelativeCwd = "."
 	shell = on.ForStart(func(context.Context) error { return errors.New("crossed") })
-	if _, err := shell.Start(context.Background(), cmd); err == nil || err.Error() != "crossed" {
+	if _, err := shell.StartProcess(context.Background(), cmd); err == nil || err.Error() != "crossed" {
 		t.Fatal("slot confirmation error was not kept", err)
 	}
 }
@@ -233,7 +233,7 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	cmd := StartCommand{
+	cmd := StartProcessCommand{
 		OperationID: "operation",
 		CallID:      "call",
 		Input: process.ShellInput{
@@ -244,14 +244,14 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	on := For(New(h.d), h.slot, shellDouble(func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
 	})).ForStart(func(context.Context) error { return nil })
-	if _, err := on.Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
+	if _, err := on.StartProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
 	}
 }
 
 func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 	h := newConnectorHarness(t)
-	cmd := StartCommand{
+	cmd := StartProcessCommand{
 		OperationID: "operation",
 		CallID:      "call",
 		Input: process.ShellInput{
@@ -259,7 +259,7 @@ func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 			RelativeCwd: ".",
 		},
 	}
-	if _, err := For(h.c, h.slot, nil).ForStart(func(context.Context) error { t.Fatal("the slot was asked"); return nil }).Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.Claims) != 0 {
+	if _, err := For(h.c, h.slot, nil).ForStart(func(context.Context) error { t.Fatal("the slot was asked"); return nil }).StartProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.Claims) != 0 {
 		t.Fatal("a shell ran without a selection", err)
 	}
 }
@@ -305,7 +305,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				}
 				return f.Launch, nil, nil
 			})).ForStart(func(context.Context) error { return nil })
-			cmd := StartCommand{
+			cmd := StartProcessCommand{
 				OperationID: "operation",
 				CallID:      "call",
 				Input: process.ShellInput{
@@ -313,21 +313,21 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 					RelativeCwd: "/outside",
 				},
 			}
-			if _, err := on.Start(t.Context(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.Claims) != 0 {
+			if _, err := on.StartProcess(t.Context(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.Claims) != 0 {
 				t.Fatal("stale request reached admission")
 			}
 			cmd.Full = true
 			if phase == "lost" {
 				cmd.Input.Command = "echo password=private"
 			}
-			out, err := on.Start(t.Context(), cmd)
+			out, err := on.StartProcess(t.Context(), cmd)
 			if phase == "normal" && (err != nil || out == nil) || phase != "normal" && (err == nil || out != nil) {
 				t.Fatal("unexpected start", err)
 			}
 			if phase == "lost" {
 				commandfixture.Unknown(t, err)
 			}
-			if _, err = on.Start(t.Context(), cmd); err == nil || selected != 1 || len(h.l.Claims) != 1 {
+			if _, err = on.StartProcess(t.Context(), cmd); err == nil || selected != 1 || len(h.l.Claims) != 1 {
 				t.Fatal("duplicate start")
 			}
 			p := h.l.Records["operation"].Attempt
@@ -381,7 +381,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 		}
 		return f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil
 	})).ForStart(func(context.Context) error { return nil })
-	cmd := StartCommand{
+	cmd := StartProcessCommand{
 		OperationID: "operation",
 		CallID:      "call",
 		Input: process.ShellInput{
@@ -391,7 +391,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := shell.Start(ctx, cmd)
+		_, err := shell.StartProcess(ctx, cmd)
 		done <- err
 	}()
 	select {
@@ -401,7 +401,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("selection did not begin")
 	}
-	out, err := shell.Start(ctx, cmd)
+	out, err := shell.StartProcess(ctx, cmd)
 	close(resume)
 	commandfixture.Unknown(t, err)
 	if err := <-done; err != nil || out != nil {
@@ -416,7 +416,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	var publication string
 	var result *process.Completion
 	var collected error
-	h.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) {
+	h.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) {
 		publication, result, collected = p.Publication(), p.Result(), p.CollectionErr()
 	})
 	if selections.Load() != 1 || len(h.l.Claims) != 1 || f.R.Calls != 1 || f.Launch.Calls != 1 ||
@@ -456,7 +456,7 @@ func TestRestrictedCommandDisplay(t *testing.T) {
 			cmd := named(h, "operation")
 			cmd.Input.Command = "pwd"
 			shell := For(New(h.d), h.slot, selection(f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil)).ForStart(confirmed)
-			if _, err := shell.Start(t.Context(), cmd); err != nil {
+			if _, err := shell.StartProcess(t.Context(), cmd); err != nil {
 				t.Fatal(err)
 			}
 			<-h.l.Records["operation"].Attempt.CollectionDone()

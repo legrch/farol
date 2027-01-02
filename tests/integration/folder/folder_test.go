@@ -215,24 +215,24 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repoport.SaveParams) (bool, error) {
+func (s documents) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.Repo.Save(p)
+	attempted, err := s.Repo.SaveDocument(p)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
 	return attempted, err
 }
 
-func (s documents) Load() (*document.Object, error) {
+func (s documents) LoadDocument() (*document.Object, error) {
 	if s.d.unreadable {
 		s.d.unreadable = false
 		return nil, errSynthetic
 	}
-	return s.Repo.Load()
+	return s.Repo.LoadDocument()
 }
 
 // records notes each change and arms its fault.
@@ -271,7 +271,7 @@ func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	defer r.d.note("release")
 	return r.FolderRecords.Clear(ctx, id)
 }
-func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
+func (d *desktop) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	d.note("measure:" + root)
 	found := d.disk[root]
 	if found == nil || found.Kind != "directory" {
@@ -283,7 +283,7 @@ func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
 	}, nil
 }
 
-func (d *desktop) Reachable(root string) error {
+func (d *desktop) CheckRoot(root string) error {
 	d.note("realpath:" + root)
 	if found := d.disk[root]; found == nil || found.Real != root {
 		return repoport.RootGone
@@ -630,11 +630,11 @@ func (d *desktop) run(ctx context.Context) answered {
 		}
 		return answered{result.Outcome(), evidence("workspace-inspection", fields)}
 	case "observe":
-		result, err := s.Observe(ctx, foldersvc.ObserveCommand{OperationID: a.OperationID})
+		result, err := s.ObserveFolder(ctx, foldersvc.ObserveFolderCommand{OperationID: a.OperationID})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "ack":
-		result, err := s.Acknowledge(ctx, foldersvc.AcknowledgeCommand{OperationID: a.OperationID})
+		result, err := s.AcknowledgeFolder(ctx, foldersvc.AcknowledgeFolderCommand{OperationID: a.OperationID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":

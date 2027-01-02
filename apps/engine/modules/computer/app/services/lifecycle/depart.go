@@ -7,14 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
-type DepartCommand struct {
+type DepartMemberCommand struct {
 	// EffectsUnresolved keeps the member's marker as history.
 	EffectsUnresolved bool
 }
 
-// Depart ends the membership. It is refused under the member's own calls: the
+// DepartMember ends the membership. It is refused under the member's own calls: the
 // lifetime is held until they have returned.
-func (c *Service) Depart(ctx context.Context, cmd DepartCommand) error {
+func (c *Service) DepartMember(ctx context.Context, cmd DepartMemberCommand) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
 	switch {

@@ -65,7 +65,7 @@ func (s *Capability) Stop(ctx context.Context, params StopParams) *StopResult {
 		}
 		return s.unmoved(original)
 	}
-	written := s.deps.Documents.SaveConditional(repoport.SaveConditionalParams{
+	written := s.deps.Documents.ReplaceDocument(repoport.ReplaceDocumentParams{
 		Expected: original,
 		Next:     candidate,
 		Fence: repoport.DocumentFence{

@@ -22,7 +22,7 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 	holds(t, s, binding, "checkpoint-1", false)
 	holds(t, s, binding, "checkpoint-2", true)
 	other := otherBinding("task-harbor")
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(other),
 		Grant: nil,
 	}))
@@ -43,7 +43,7 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 	}
 	holds(t, s, other, "checkpoint-harbor", true)
 	// A task that comes back is made durable again.
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -74,7 +74,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			cycle(t, s, 1)
 			cycle(t, s, 2)
 			cycle(t, s, 3)
-			got, err := s.Admit(ctx, session.Admission{
+			got, err := s.AdmitAttempt(ctx, session.Admission{
 				Binding:     binding,
 				SourceEpoch: 3,
 				Request:     numbered(3),
@@ -98,7 +98,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 				Name:  "epoch",
 				Value: float64(current.SourceEpoch() + 1),
 			})
-			check(t, s.Save(ctx, repoport.ContextSaveParams{
+			check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 				Next:  current,
 				Grant: nil,
 			}))
@@ -169,10 +169,10 @@ func TestDeletesPastTheLeaseOfAProcessThatIsGone(t *testing.T) {
 
 func TestListsEveryTaskDirectory(t *testing.T) {
 	s := opened(t, root(t))
-	if got, err := s.Tasks(ctx); len(got) != 0 || err != nil {
+	if got, err := s.ListTasks(ctx); len(got) != 0 || err != nil {
 		t.Fatal(got, err)
 	}
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -180,7 +180,7 @@ func TestListsEveryTaskDirectory(t *testing.T) {
 	check(t, os.Mkdir(s.layout.Tasks()+"/"+broken, 0o700))
 	put(t, s.layout.Tasks()+"/"+strings.Repeat("1", 64), "not a directory", 0o600)
 	check(t, os.Mkdir(s.layout.Tasks()+"/other", 0o700))
-	got, err := s.Tasks(ctx)
+	got, err := s.ListTasks(ctx)
 	check(t, err)
 	if len(got) != 3 || got[0].Readable || got[0].Key != broken || got[1].Readable {
 		t.Fatalf("%+v", got)
@@ -192,7 +192,7 @@ func TestListsEveryTaskDirectory(t *testing.T) {
 	}
 	check(t, os.Mkdir(s.layout.Tasks()+"/"+broken+"/summary-attempts", 0o700))
 	put(t, s.layout.Tasks()+"/"+broken+"/summary-attempts/request.json", "{}", 0o600)
-	if got, err := s.Tasks(ctx); err != nil || got[0].Unstored || got[0].Readable {
+	if got, err := s.ListTasks(ctx); err != nil || got[0].Unstored || got[0].Readable {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if !got[2].Readable || got[2].Binding != binding {
@@ -210,7 +210,7 @@ func TestRefusesToDeleteWhatIsNotItsOwnDirectory(t *testing.T) {
 // A removal that cannot be made durable may or may not have happened.
 func TestAnUndurableRemovalIsUnproven(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))

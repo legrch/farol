@@ -71,7 +71,7 @@ func (h *harness) call() *call {
 
 // stage inserts a finished record of operation with attempt p.
 func (h *harness) stage(operation string, p *Attempt, settled bool) {
-	h.l.With(func(repoport.LedgerHeld[*Attempt]) {
+	h.l.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 		h.l.Records[operation] = &commandfixture.Record[*Attempt]{
 			Attempt: p,
 			Settled: settled,
@@ -82,7 +82,7 @@ func (h *harness) stage(operation string, p *Attempt, settled bool) {
 // inspect reads p under the ledger gate, as a release may be writing it.
 func (h *harness) inspect(p *Attempt) staged {
 	var out staged
-	h.l.With(func(repoport.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
+	h.l.WithGate(func(repoport.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
 	return out
 }
 

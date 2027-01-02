@@ -32,8 +32,8 @@ type eventJournal struct {
 	failEvent                 bool
 }
 
-func (j *eventJournal) Fenced() bool     { return false }
-func (j *eventJournal) Unreadable() bool { return false }
+func (j *eventJournal) IsFenced() bool     { return false }
+func (j *eventJournal) IsUnreadable() bool { return false }
 
 func (j *eventJournal) FindOperation(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.mu.Lock()
@@ -54,7 +54,7 @@ func (j *eventJournal) FindTask(_ context.Context, id string) (*repoport.Snapsho
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *eventJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *eventJournal) AdmitTask(_ context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op != nil {
@@ -78,7 +78,7 @@ func (j *eventJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repopo
 		Claimed:   true,
 	}, nil
 }
-func (j *eventJournal) Progress(_ context.Context, p repoport.ProgressParams) error {
+func (j *eventJournal) RecordProgress(_ context.Context, p repoport.RecordProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || p.OperationID != j.snapshot.Pending || !j.op.Lineage.Extend(p.Lineage, task.Codex) {
@@ -87,7 +87,7 @@ func (j *eventJournal) Progress(_ context.Context, p repoport.ProgressParams) er
 	j.op.Lineage = p.Lineage
 	return nil
 }
-func (j *eventJournal) Finish(_ context.Context, p repoport.FinishParams) error {
+func (j *eventJournal) FinishTask(_ context.Context, p repoport.FinishTaskParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || p.OperationID != j.snapshot.Pending || j.op.Settled {
@@ -100,7 +100,7 @@ func (j *eventJournal) Finish(_ context.Context, p repoport.FinishParams) error 
 	j.snapshot.Revision++
 	return nil
 }
-func (j *eventJournal) Observe(_ context.Context, p repoport.ObserveParams) error {
+func (j *eventJournal) RecordObservation(_ context.Context, p repoport.RecordObservationParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if p.Snapshot.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || p.Task.Reference() != j.snapshot.Task.Reference() {

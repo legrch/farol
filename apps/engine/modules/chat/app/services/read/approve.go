@@ -9,18 +9,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
-// ApproveCommand is the owner's explicit confirmation of the account the page
+// ApprovePreviewCommand is the owner's explicit confirmation of the account the page
 // showed, for one preview.
-type ApproveCommand struct {
+type ApprovePreviewCommand struct {
 	OperationID  string
 	ID           string
 	PrincipalKey string
 	Seen         approval.AccountObservation
 }
 
-// Approve records the confirmation once. The same one is answered as the first
+// ApprovePreview records the confirmation once. The same one is answered as the first
 // was, also where that is unknown; another one is refused.
-func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) error {
+func (s *Service) ApprovePreview(ctx context.Context, cmd ApprovePreviewCommand) error {
 	held, err := s.parts.Previews.FindAndHold()
 	if err != nil {
 		return err

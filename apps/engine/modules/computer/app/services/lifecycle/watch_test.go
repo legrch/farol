@@ -13,14 +13,14 @@ import (
 )
 
 type watched struct {
-	*WatchResult
+	*WatchStopResult
 	err error
 }
 
 func (m membership) watching(within context.Context) <-chan watched {
 	answered := make(chan watched, 1)
 	go func() {
-		result, err := m.Watch(within, WatchQuery{})
+		result, err := m.WatchStop(within)
 		answered <- watched{result, err}
 	}()
 	return answered
@@ -74,11 +74,11 @@ func TestAWaitingReadThatFindsNothingOutFails(t *testing.T) {
 	m := joined(t)
 	gone, leave := context.WithCancel(ctx)
 	leave()
-	if got := <-m.watching(gone); got.WatchResult != nil || failure.Of(got.err) != failure.Refused || !errors.Is(got.err, context.Canceled) {
+	if got := <-m.watching(gone); got.WatchStopResult != nil || failure.Of(got.err) != failure.Refused || !errors.Is(got.err, context.Canceled) {
 		t.Fatal(got)
 	}
 	m.deps.Root = unread{m.owner}
-	if got := <-m.watching(ctx); got.WatchResult != nil || !errors.Is(got.err, errDisk) {
+	if got := <-m.watching(ctx); got.WatchStopResult != nil || !errors.Is(got.err, errDisk) {
 		t.Fatal(got)
 	}
 }

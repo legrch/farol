@@ -17,7 +17,7 @@ var recovering = invocation.Call[wire.ChatOperationRecover, *chatv1.OperationRec
 // Recover is asked once, at the start of the app. It answers what waits for delivery and sends nothing.
 func (s *Server) Recover(ctx context.Context, in *chatv1.OperationRecover) (*chatv1.OperationRecovered, error) {
 	out := &chatv1.OperationRecovered{}
-	answer, err := s.operations.Recover(ctx, operationsvc.RecoverCommand{
+	answer, err := s.operations.RecoverOperations(ctx, operationsvc.RecoverOperationsCommand{
 		Fresh:     in.GetFresh(),
 		Partition: in.GetPartition(),
 	})

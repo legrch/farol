@@ -75,7 +75,7 @@ func TestPinsTheLastGoodAndTheNewlyWrittenAcrossClockRollback(t *testing.T) {
 			Name:  "lastCompletedOperationId",
 			Value: request.OperationID,
 		})
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  current,
 		Grant: nil,
 	}))

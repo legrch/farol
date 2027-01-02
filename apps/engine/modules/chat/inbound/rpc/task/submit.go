@@ -16,7 +16,7 @@ var submitting = invocation.Call[wire.ChatTaskSubmit, *chatv1.TaskSubmitted]{
 
 // Submit is the call a Send of attachments waits for.
 func (s *Server) Submit(ctx context.Context, in *chatv1.TaskSubmit) (*chatv1.TaskSubmitted, error) {
-	answer, err := s.tasks.Submit(ctx, tasksvc.SubmitCommand{
+	answer, err := s.tasks.SubmitTask(ctx, tasksvc.SubmitTaskCommand{
 		ID:    in.GetOperationId(),
 		Facts: facts(in.GetFacts()),
 		Saved: in.GetSaved(),

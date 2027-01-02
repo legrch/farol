@@ -30,7 +30,7 @@ func (r *Capability) FindCommand(params capabilityport.FindCommandParams) (*capa
 	if !scope.Host.Client.Valid() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt, exists := original(held, operation)
 		entry := held.Entry(operation)
 		switch {

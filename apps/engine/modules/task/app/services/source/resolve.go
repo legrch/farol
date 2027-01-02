@@ -7,22 +7,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
-// ResolveQuery is one immutable saved snapshot and the caller's sampled clock.
-type ResolveQuery struct {
+// ResolveSourceQuery is one immutable saved snapshot and the caller's sampled clock.
+type ResolveSourceQuery struct {
 	Settings    []byte
 	NowMillis   int64
 	JournalOnly bool
 }
 
-// ResolveResult is the status of the source, with the source it admits.
-type ResolveResult struct {
+// ResolveSourceResult is the status of the source, with the source it admits.
+type ResolveSourceResult struct {
 	Status string
 	Source *source.CodexSource
 }
 
-// Resolve consumes one immutable caller snapshot and explicit sampled clock.
+// ResolveSource consumes one immutable caller snapshot and explicit sampled clock.
 // Saved metadata is not a physical recheck, publication or Task admission.
-func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, error) {
+func (s *Service) ResolveSource(ctx context.Context, q ResolveSourceQuery) (*ResolveSourceResult, error) {
 	raw, nowMillis := q.Settings, q.NowMillis
 	if s == nil || s.decoder == nil || s.resolver == nil || ctx == nil || ctx.Err() != nil {
 		return fail(Unavailable)
@@ -38,14 +38,14 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 		return fail(Invalid)
 	}
 	if facts.Status == "settings-invalid" {
-		return &ResolveResult{Status: Absent}, nil
+		return &ResolveSourceResult{Status: Absent}, nil
 	}
 	if facts.Status != "parsed" {
 		return fail(Invalid)
 	}
 	saved := savedFacts(facts)
 	if !saved.Codex() {
-		return &ResolveResult{Status: Absent}, nil
+		return &ResolveSourceResult{Status: Absent}, nil
 	}
 	if ctx.Err() != nil {
 		return fail(Unavailable)
@@ -59,7 +59,7 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 		if resolution.Selection != nil {
 			return fail(Unavailable)
 		}
-		return &ResolveResult{Status: Absent}, nil
+		return &ResolveSourceResult{Status: Absent}, nil
 	case "ready":
 		if !resolution.Selection.Valid() {
 			return fail(Unavailable)
@@ -72,9 +72,9 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 		return fail(Unavailable)
 	}
 	if derived == nil {
-		return &ResolveResult{Status: Absent}, nil
+		return &ResolveSourceResult{Status: Absent}, nil
 	}
-	result := &ResolveResult{
+	result := &ResolveSourceResult{
 		Status: Available,
 		Source: derived,
 	}
@@ -84,7 +84,7 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 	return result, nil
 }
 
-func fail(code string) (*ResolveResult, error) {
+func fail(code string) (*ResolveSourceResult, error) {
 	return nil, &Failure{Code: code}
 }
 

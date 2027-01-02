@@ -18,8 +18,8 @@ import (
 
 // Owner is the model policy of Task, joined to the decoder of runtime catalogues.
 type Owner interface {
-	Resolve(context.Context, policysvc.ResolveQuery) (*policysvc.ResolveResult, error)
-	Describe(context.Context, policysvc.DescribeQuery) (*policysvc.DescribeResult, error)
+	ResolvePolicy(context.Context, policysvc.ResolvePolicyQuery) (*policysvc.ResolvePolicyResult, error)
+	DescribePolicy(context.Context, policysvc.DescribePolicyQuery) (*policysvc.DescribePolicyResult, error)
 }
 
 // Server holds the one owner of the policy.

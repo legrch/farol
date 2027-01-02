@@ -156,7 +156,7 @@ func TestSaveWritesInItsOrder(t *testing.T) {
 	r, _ := ledger(t)
 	seen := fault(r, "", nil)
 	verified := hold{func() error { *seen = append(*seen, "verify"); return nil }}
-	must(t, r.Save(background, repoport.OperationSaveParams{
+	must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: in(operation.Prepared),
 		Hold: verified,
 	}))
@@ -192,12 +192,12 @@ func TestEveryStepOfASave(t *testing.T) {
 	} {
 		for _, cause := range []error{full, errDead} {
 			r, state := ledger(t)
-			must(t, r.Save(background, repoport.OperationSaveParams{
+			must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 				Next: old,
 				Hold: nil,
 			}))
 			fault(r, c.step, func() error { return cause })
-			err := r.Save(background, repoport.OperationSaveParams{
+			err := r.SaveOperation(background, repoport.SaveOperationParams{
 				Next: next,
 				Hold: nil,
 			})
@@ -218,7 +218,7 @@ func TestEveryStepOfASave(t *testing.T) {
 			// A restart reads one whole record, and no temporary file as one.
 			restarted, newErr := New(state)
 			must(t, newErr)
-			back, loadErr := restarted.FindRecord(background)
+			back, loadErr := restarted.FindOperation(background)
 			found := back != nil
 			if loadErr != nil || !found || *back != want {
 				t.Error(c.step, cause, back, found, loadErr)
@@ -235,7 +235,7 @@ func TestEveryStepOfASave(t *testing.T) {
 func TestAHoldThatDoesNotVerifyWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	lost := errors.New("lost")
-	err := r.Save(background, repoport.OperationSaveParams{
+	err := r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: in(operation.Prepared),
 		Hold: hold{func() error { return lost }},
 	})
@@ -248,7 +248,7 @@ func TestACallerThatGivesUpBeforeTheRenameWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	ctx, cancel := context.WithCancel(background)
 	gone := hold{func() error { cancel(); return nil }}
-	if err := r.Save(ctx, repoport.OperationSaveParams{
+	if err := r.SaveOperation(ctx, repoport.SaveOperationParams{
 		Next: in(operation.Prepared),
 		Hold: gone,
 	}); !errors.Is(err, repoport.ErrOperationUnsaved) || stored(t, state) != "" {
@@ -265,7 +265,7 @@ func TestARenameThatLostTheTemporaryFileIsUnknown(t *testing.T) {
 		must(t, os.Remove(strays[0]))
 		return errors.New("gone")
 	})
-	if err := r.Save(background, repoport.OperationSaveParams{
+	if err := r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: in(operation.Prepared),
 		Hold: nil,
 	}); !errors.Is(err, repoport.ErrOperationUnknown) {
@@ -283,13 +283,13 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 		},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, repoport.OperationSaveParams{
+		must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 			Next: in(operation.Prepared),
 			Hold: nil,
 		}))
 		spoil(t, path(state))
 		before := stored(t, state)
-		err := r.Save(background, repoport.OperationSaveParams{
+		err := r.SaveOperation(background, repoport.SaveOperationParams{
 			Next: in(operation.Intended),
 			Hold: nil,
 		})
@@ -302,7 +302,7 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 	r, state := ledger(t)
 	record := in("sent")
-	if err := r.Save(background, repoport.OperationSaveParams{
+	if err := r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: record,
 		Hold: nil,
 	}); !errors.Is(err, repoport.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
@@ -333,12 +333,12 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 			run  func() error
 		}{
 			{"save", func() error {
-				return r.Save(background, repoport.OperationSaveParams{
+				return r.SaveOperation(background, repoport.SaveOperationParams{
 					Next: in(operation.Prepared),
 					Hold: nil,
 				})
 			}},
-			{"persist", func() error { return r.Persist(background) }},
+			{"persist", func() error { return r.PersistOperation(background) }},
 		} {
 			call := step.call
 			*seen = nil
@@ -359,7 +359,7 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 				}
 				return settle(directory)
 			}
-			err := r.Save(background, repoport.OperationSaveParams{
+			err := r.SaveOperation(background, repoport.SaveOperationParams{
 				Next: in(operation.Intended),
 				Hold: nil,
 			})
@@ -369,7 +369,7 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 			if stored(t, state) != before {
 				t.Error("replaced")
 			}
-			if err := r.Persist(background); !errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
+			if err := r.PersistOperation(background); !errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
 				t.Error("persist", err)
 			}
 		}

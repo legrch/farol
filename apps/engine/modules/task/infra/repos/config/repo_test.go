@@ -43,9 +43,9 @@ func missing(t *testing.T, path string) {
 	}
 }
 
-func run(t *testing.T, f *Repo, status string) *modelsvc.RollbackResult {
+func run(t *testing.T, f *Repo, status string) *modelsvc.RollbackModelResult {
 	t.Helper()
-	r, err := modelsvc.New(f).Rollback(t.Context(), modelsvc.RollbackCommand{})
+	r, err := modelsvc.New(f).RollbackModel(t.Context())
 	if err != nil || r.Status != status {
 		t.Fatalf("%+v, %v, want %s", r, err, status)
 	}
@@ -120,7 +120,7 @@ func TestUnchanged(t *testing.T) {
 		f := fixture(t)
 		put(t, f.path, provider)
 		put(t, f.path+created, "")
-		before, err := f.Read()
+		before, err := f.ReadConfig()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestUnchanged(t *testing.T) {
 		if err = os.Rename(f.path+".other", f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err = f.Save(repoport.SaveParams{
+		if err = f.SaveConfig(repoport.SaveConfigParams{
 			Before: before,
 			Text:   text,
 		}); err == nil || contents(t, f.path) != text {
@@ -140,9 +140,9 @@ func TestUnchanged(t *testing.T) {
 	}
 	f := fixture(t)
 	put(t, f.path, provider)
-	before, _ := f.Read()
+	before, _ := f.ReadConfig()
 	put(t, f.path, "edited")
-	if f.Save(repoport.SaveParams{
+	if f.SaveConfig(repoport.SaveConfigParams{
 		Before: before,
 		Text:   "new",
 	}) == nil || contents(t, f.path) != "edited" {
@@ -171,14 +171,14 @@ func TestLinks(t *testing.T) {
 	if _, err := os.Readlink(f.path + backups[0]); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := f.Read()
+	before, _ := f.ReadConfig()
 	if err := os.Remove(f.path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(victim, f.path); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(f.Save(repoport.SaveParams{
+	if !errors.Is(f.SaveConfig(repoport.SaveConfigParams{
 		Before: before,
 		Text:   "after",
 	}), domain.ErrConfigLink) {
@@ -253,7 +253,7 @@ func TestChangedBackup(t *testing.T) {
 	f := fixture(t)
 	path := f.path + backups[0]
 	put(t, path, provider)
-	err := f.Backups(func(string) (string, error) { put(t, path, "owner"); return "discarded", nil })
+	err := f.SaveBackups(func(string) (string, error) { put(t, path, "owner"); return "discarded", nil })
 	if !errors.Is(err, domain.ErrConfigChanged) || contents(t, path) != "owner" {
 		t.Fatal("changed backup", err)
 	}
@@ -455,7 +455,7 @@ func TestChangedBeforeSave(t *testing.T) {
 	f := Open(filepath.Join(home, "config.toml"))
 	defer f.Close()
 	put(t, f.path, provider)
-	before, err := f.Read()
+	before, err := f.ReadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +466,7 @@ func TestChangedBeforeSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, f.path, "replacement")
-	if err := f.Save(repoport.SaveParams{
+	if err := f.SaveConfig(repoport.SaveConfigParams{
 		Before: before,
 		Text:   "",
 	}); !errors.Is(err, domain.ErrConfigChanged) {
@@ -480,11 +480,11 @@ func TestChangedBeforeSave(t *testing.T) {
 func TestReadIsBounded(t *testing.T) {
 	f := fixture(t)
 	put(t, f.path, strings.Repeat("#", maxBytes))
-	if got, err := f.Read(); err != nil || len(got.Text) != maxBytes {
+	if got, err := f.ReadConfig(); err != nil || len(got.Text) != maxBytes {
 		t.Fatal(len(got.Text), err)
 	}
 	put(t, f.path, strings.Repeat("#", maxBytes+1))
-	if got, err := f.Read(); !errors.Is(err, os.ErrInvalid) || got.Text != "" {
+	if got, err := f.ReadConfig(); !errors.Is(err, os.ErrInvalid) || got.Text != "" {
 		t.Fatal(len(got.Text), err)
 	}
 }
@@ -492,7 +492,7 @@ func TestReadIsBounded(t *testing.T) {
 func TestFailedSyncLeavesTheChange(t *testing.T) {
 	f := fixture(t)
 	put(t, f.path, provider)
-	before, err := f.Read()
+	before, err := f.ReadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,17 +502,17 @@ func TestFailedSyncLeavesTheChange(t *testing.T) {
 		synced++
 		return failed
 	}
-	if err := f.Save(repoport.SaveParams{
+	if err := f.SaveConfig(repoport.SaveConfigParams{
 		Before: before,
 		Text:   "new",
 	}); !errors.Is(err, failed) || synced != 1 || contents(t, f.path) != "new" {
 		t.Fatal(synced, err)
 	}
 	put(t, f.path+created, "")
-	if before, err = f.Read(); err != nil {
+	if before, err = f.ReadConfig(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Save(repoport.SaveParams{
+	if err := f.SaveConfig(repoport.SaveConfigParams{
 		Before: before,
 		Text:   "",
 	}); !errors.Is(err, failed) || synced != 2 {
@@ -522,12 +522,12 @@ func TestFailedSyncLeavesTheChange(t *testing.T) {
 	missing(t, f.path+created)
 	// Nothing is left to change, and the last change is still not known to last.
 	f.Close()
-	if err := f.Sweep(); !errors.Is(err, failed) || synced != 3 {
+	if err := f.SweepConfig(); !errors.Is(err, failed) || synced != 3 {
 		t.Fatal(synced, err)
 	}
 	failed = nil
 	for range 2 {
-		if err := f.Sweep(); err != nil || synced != 4 {
+		if err := f.SweepConfig(); err != nil || synced != 4 {
 			t.Fatal(synced, err)
 		}
 	}

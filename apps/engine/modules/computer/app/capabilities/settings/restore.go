@@ -120,13 +120,13 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 	}
 	// The file and the volume are asked first, outside the authority, so that no
 	// command of the owner is refused while a disk is slow or full.
-	saved, err := s.deps.Documents.Load()
+	saved, err := s.deps.Documents.LoadDocument()
 	if err != nil || saved == nil {
 		return s.refused(codeReadFailed)
 	}
 	// A publication that the volume does not take ends publishing until a
 	// restart, so none is tried then: it stays owed, and nothing is adopted.
-	if s.deps.Documents.Room() != nil {
+	if s.deps.Documents.CheckRoom() != nil {
 		s.later()
 		return s.refused(codeWriteFailed)
 	}

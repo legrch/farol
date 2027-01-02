@@ -21,18 +21,18 @@ import (
 // fixture is not native authority. Store IO occurs outside the origin's gate.
 type HandoffStore interface {
 	HandoffHistoryStore
-	// Guard supplies dedicated service serialization, not the live origin gate.
-	Guard() owner.Gate
-	// Digest is deterministic, bounded and performs no IO or origin reentry.
-	Digest(handoff.Record) ([32]byte, error)
-	// Fence makes late/lost caller outcomes sticky across repository lifetimes.
+	// HandoffGuard supplies dedicated service serialization, not the live origin gate.
+	HandoffGuard() owner.Gate
+	// DigestHandoff is deterministic, bounded and performs no IO or origin reentry.
+	DigestHandoff(handoff.Record) ([32]byte, error)
+	// FenceHandoffs makes late/lost caller outcomes sticky across repository lifetimes.
 	// It is one-shot; failure grants no retry or alternate storage.
-	Fence(context.Context) error
-	Load(context.Context) (*handoff.Head, error)
-	Publish(context.Context, HandoffParams) (*handoff.Head, error)
-	// Prepare compares exact prior bytes as Publish does and durably writes a
+	FenceHandoffs(context.Context) error
+	LoadHandoff(context.Context) (*handoff.Head, error)
+	PublishHandoff(context.Context, HandoffParams) (*handoff.Head, error)
+	// PrepareHandoff compares exact prior bytes as Publish does and durably writes a
 	// Terminated transition as a provisional step, without completing it.
-	Prepare(context.Context, HandoffParams) (HandoffPreparation, error)
+	PrepareHandoff(context.Context, HandoffParams) (HandoffPreparation, error)
 }
 
 type HandoffParams struct {

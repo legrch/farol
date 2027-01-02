@@ -133,7 +133,7 @@ func turns(t *testing.T) *turncap.Capability {
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
 	FindTask(context.Context, string) (*repoport.Snapshot, error)
-	Observe(context.Context, repoport.ObserveParams) error
+	RecordObservation(context.Context, repoport.RecordObservationParams) error
 }, p interface {
 	Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error)
 }, id string) (task.Task, error) {
@@ -156,7 +156,7 @@ func observed(ctx context.Context, journal interface {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, journal.Observe(ctx, repoport.ObserveParams{
+	return next, journal.RecordObservation(ctx, repoport.RecordObservationParams{
 		Snapshot: *before,
 		Task:     next,
 	})

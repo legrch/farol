@@ -174,7 +174,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head, err := store.Load(ctx)
+	head, err := store.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	consumed, err := successorStore.Load(ctx)
+	consumed, err := successorStore.LoadHandoff(ctx)
 	if err != nil || consumed.Record.Publication != *publication || consumed.Record.Consumption.NextBinding != next {
 		t.Fatal("native cross-build provenance changed", err)
 	}
@@ -284,7 +284,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal(err)
 	}
 	final := openRepo(t, roots)
-	head, err = final.Load(ctx)
+	head, err = final.LoadHandoff(ctx)
 	if err != nil || head.Record.Publication.Binding != next || head.Record.Stage != handoff.Captured {
 		t.Fatal("second-cycle continuity lost", err)
 	}
@@ -354,7 +354,7 @@ func TestNativeHandoffQualificationAndPermanentFences(t *testing.T) {
 			}
 			store, err := New(context.Background(), roots)
 			if err == nil {
-				_, err = store.Load(context.Background())
+				_, err = store.LoadHandoff(context.Background())
 				store.Close()
 			}
 			if err == nil {
@@ -379,12 +379,12 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	head, err := store.Load(ctx)
+	head, err := store.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 2; step++ {
-		if head, err = store.Publish(ctx, repoport.HandoffParams{
+		if head, err = store.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: head.Digest,
 			Record:      r,
 		}); err != nil {
@@ -403,7 +403,7 @@ func nativePrepared(t *testing.T, roots Roots) (*Repo, repoport.HandoffPreparati
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
-	step, err := recorder.Prepare(context.Background(), repoport.HandoffParams{
+	step, err := recorder.PrepareHandoff(context.Background(), repoport.HandoffParams{
 		PriorDigest: acknowledged.Digest,
 		Record:      terminated,
 	})
@@ -421,7 +421,7 @@ func requireWriterRefusal(t *testing.T, roots Roots, want Code) {
 	store, err := New(ctx, roots)
 	if err == nil {
 		defer store.Close()
-		_, err = store.Load(ctx)
+		_, err = store.LoadHandoff(ctx)
 	}
 	if !errors.Is(err, want) {
 		t.Errorf("writer was not %s: %v", want, err)
@@ -584,7 +584,7 @@ func TestNativeHandoffCancelledOpenCreatesNoClaim(t *testing.T) {
 func historyNativeCycle(t *testing.T, store *Repo, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
-	head, err := store.Load(ctx)
+	head, err := store.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 			PreviousRevision: r.Receipt.Write.PreviousRevision,
 			Turn:             r.Receipt.Write.Turns[0],
 		}
-		page, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+		page, err := store.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 			Anchor:  a,
 			OwnerID: "owner",
 			Offset:  0,
@@ -704,7 +704,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
-		if got, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+		if got, err := store.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 			Anchor:  a,
 			OwnerID: "owner",
 			Offset:  1,
@@ -723,7 +723,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	}
 	store = openRepo(t, roots)
 	check(anchorC)
-	head, err := store.Load(ctx)
+	head, err := store.LoadHandoff(ctx)
 	if err != nil || head.Record.Receipt.Write.Turns == nil || len(head.Record.Receipt.Write.Turns) != 0 {
 		t.Fatal("native empty receipt acquired historical registry", err)
 	}
@@ -797,7 +797,7 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					must(os.Mkdir(roots.Chat.Path, 0700))
 				}
 				if lookup == "page" {
-					if got, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+					if got, err := store.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 						Anchor:  a,
 						OwnerID: "owner",
 						Offset:  0,
@@ -829,7 +829,7 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 		other.Close()
 		t.Fatal("second reader bypassed exclusive claim")
 	}
-	if err := store.Fence(ctx); err != nil {
+	if err := store.FenceHandoffs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
@@ -880,7 +880,7 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	if before[stepName(4, "attempt")].modified.Sec <= before[stepName(8, "attempt")].modified.Sec {
 		t.Fatal("fixture did not reverse consumed publication wall times")
 	}
-	page, err := store.HistoryPage(ctx, repoport.HistoryPageParams{
+	page, err := store.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 		Anchor:  a,
 		OwnerID: "owner",
 		Offset:  0,

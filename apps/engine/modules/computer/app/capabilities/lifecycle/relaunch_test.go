@@ -16,14 +16,14 @@ type prior struct {
 	stays error
 }
 
-func (p *prior) Await(ctx context.Context, patience time.Duration) (context.Context, error) {
+func (p *prior) AwaitStore(ctx context.Context, patience time.Duration) (context.Context, error) {
 	if patience != 5*time.Second {
 		p.t.Fatal(patience)
 	}
 	return context.WithValue(ctx, waited{}, true), p.stays
 }
 
-func (*prior) Held(err error) bool {
+func (*prior) IsStoreHeld(err error) bool {
 	return errors.Is(err, syscall.EWOULDBLOCK)
 }
 

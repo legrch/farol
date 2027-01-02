@@ -14,7 +14,7 @@ type Held interface {
 	repoport.AccessRepository
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, repoport.ApprovalParams) error
-	Admit(context.Context, repoport.ParticipantParams) (*authority.Participant, error)
+	Admit(context.Context, repoport.AdmitParticipantParams) (*authority.Participant, error)
 	RevokeParticipant(context.Context, string) error
 	WithdrawOriginalStopParticipant(context.Context, repoport.WithdrawOriginalStopParticipantParams) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
@@ -53,8 +53,8 @@ func (p Publication) WithSnapshot(ctx context.Context, params repoport.WithSnaps
 	return p.held().WithSnapshot(ctx, params)
 }
 
-// Admit records one participant admission at revision.
-func (p Publication) Admit(ctx context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
+// AdmitParticipant records one participant admission at revision.
+func (p Publication) AdmitParticipant(ctx context.Context, params repoport.AdmitParticipantParams) (*authority.Participant, error) {
 	return p.held().Admit(ctx, params)
 }
 
@@ -68,8 +68,8 @@ func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, params
 	return p.held().WithdrawOriginalStopParticipant(ctx, params)
 }
 
-// Status is the protected approval state.
-func (p Publication) Status(ctx context.Context) (repoport.ApprovalStatus, error) {
+// ReadApprovalStatus is the protected approval state.
+func (p Publication) ReadApprovalStatus(ctx context.Context) (repoport.ApprovalStatus, error) {
 	status, err := p.held().Status(ctx)
 	return approvalStatus(status), err
 }

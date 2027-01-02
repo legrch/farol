@@ -15,13 +15,13 @@ import (
 
 // checking answers as it is told and keeps what it was asked.
 type checking struct {
-	asked  probesvc.CheckQuery
-	answer *probesvc.CheckResult
+	asked  probesvc.CheckCodexQuery
+	answer *probesvc.CheckCodexResult
 	fails  error
 	during func()
 }
 
-func (c *checking) Check(_ context.Context, query probesvc.CheckQuery) (*probesvc.CheckResult, error) {
+func (c *checking) CheckCodex(_ context.Context, query probesvc.CheckCodexQuery) (*probesvc.CheckCodexResult, error) {
 	c.asked = query
 	if c.during != nil {
 		c.during()
@@ -110,7 +110,7 @@ func TestCheckAsksForTheVeryFileAndTellsItsProofs(t *testing.T) {
 	} {
 		probed := proven()
 		row.change(&probed)
-		service := &checking{answer: &probesvc.CheckResult{Probed: probed}}
+		service := &checking{answer: &probesvc.CheckCodexResult{Probed: probed}}
 		want := &probepeer.Response{Found: &probepeer.Found{
 			ExecutablePath:   "/c",
 			ExecutableSHA256: "x",
@@ -151,7 +151,7 @@ func TestCheckAsksForTheVeryFileAndTellsItsProofs(t *testing.T) {
 
 // A name may be a link, and then nobody says which file it has to lead to.
 func TestAFileIsCheckedByItsNameAlone(t *testing.T) {
-	service := &checking{answer: &probesvc.CheckResult{Probed: proven()}}
+	service := &checking{answer: &probesvc.CheckCodexResult{Probed: proven()}}
 	got, err := probepeer.New(service).Check(t.Context(), probepeer.Request{ExecutablePath: "/link"})
 	if err != nil || got.Found.ExecutablePath != "/c" || service.asked.Path != "/link" || service.asked.Expected != nil {
 		t.Fatal(got, err, service.asked)
@@ -162,14 +162,14 @@ func TestAFileIsCheckedByItsNameAlone(t *testing.T) {
 func TestAPathThatIsNoTextIsNotFound(t *testing.T) {
 	probed := proven()
 	probed.Path = "/\xff"
-	got, err := probepeer.New(&checking{answer: &probesvc.CheckResult{Probed: probed}}).Check(t.Context(), request)
+	got, err := probepeer.New(&checking{answer: &probesvc.CheckCodexResult{Probed: probed}}).Check(t.Context(), request)
 	if got != nil || err == nil || err.Error() != codex.ProbeFailed {
 		t.Fatal(got, err)
 	}
 }
 
 func TestABaselineThatRefusesIsARefusalAndNothingFound(t *testing.T) {
-	service := &checking{answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{
+	service := &checking{answer: &probesvc.CheckCodexResult{Refused: &domain.CodexFailure{
 		Code:    codex.Incompatible,
 		Detail:  codex.CompactionLacking,
 		Version: "1.2.3",
@@ -197,13 +197,13 @@ func TestAFailedCheckIsAClosedCode(t *testing.T) {
 		ctx      context.Context
 		code     string
 	}{
-		"stale":      {probepeer.New(&checking{answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
+		"stale":      {probepeer.New(&checking{answer: &probesvc.CheckCodexResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
 		"failed":     {probepeer.New(&checking{fails: errors.New("/secret/path said something")}), t.Context(), codex.ProbeFailed},
 		"no answer":  {probepeer.New(&checking{}), t.Context(), codex.ProbeFailed},
 		"no service": {probepeer.New(nil), t.Context(), codex.ProbeFailed},
 		"absent":     {nil, t.Context(), codex.ProbeFailed},
 		"given up": {probepeer.New(&checking{
-			answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}},
+			answer: &probesvc.CheckCodexResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}},
 			during: leave,
 		}), left,
 			codex.ProbeFailed},

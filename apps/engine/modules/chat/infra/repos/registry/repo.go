@@ -93,10 +93,10 @@ func New(state string) (*Repo, error) {
 	}, nil
 }
 
-// Own opens the directory, making it if it is absent, and locks it. There is no
+// OwnRegistry opens the directory, making it if it is absent, and locks it. There is no
 // lock file. The lock is held until Close or the end of the process.
 // Own reports Busy even if closing the busy directory fails.
-func (r *Repo) Own(ctx context.Context) (*repoport.OwnResult, error) {
+func (r *Repo) OwnRegistry(ctx context.Context) (*repoport.OwnRegistryResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (r *Repo) Own(ctx context.Context) (*repoport.OwnResult, error) {
 	for attempt := 1; ; attempt++ {
 		busy, err := held.lock()
 		if err == nil && !busy {
-			return &repoport.OwnResult{
+			return &repoport.OwnRegistryResult{
 				Owned: &owned{held: held},
 				Busy:  false,
 			}, nil
@@ -117,7 +117,7 @@ func (r *Repo) Own(ctx context.Context) (*repoport.OwnResult, error) {
 			if !busy {
 				return nil, err
 			}
-			return &repoport.OwnResult{
+			return &repoport.OwnRegistryResult{
 				Owned: nil,
 				Busy:  busy,
 			}, err
@@ -153,8 +153,8 @@ func (o *owned) usable(ctx context.Context) error {
 	return o.held.named()
 }
 
-// FindStored reads the file and refuses all of it on any fault. It repairs nothing.
-func (o *owned) FindStored(ctx context.Context) (*conversation.Stored, error) {
+// FindRegistry reads the file and refuses all of it on any fault. It repairs nothing.
+func (o *owned) FindRegistry(ctx context.Context) (*conversation.Stored, error) {
 	o.calls.Lock()
 	defer o.calls.Unlock()
 	if err := o.usable(ctx); err != nil {

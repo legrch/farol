@@ -176,7 +176,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	measured, err := folderrepo.Roots{}.Identity(root)
+	measured, err := folderrepo.Roots{}.IdentifyRoot(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,9 +292,9 @@ type unmounted struct {
 	mounted chan struct{}
 }
 
-func (u unmounted) Identity(root string) (authority.RootIdentity, error) {
+func (u unmounted) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	<-u.mounted
-	return u.Roots.Identity(root)
+	return u.Roots.IdentifyRoot(root)
 }
 
 // The resume has to tell a folder that did not answer from one that failed its
@@ -761,12 +761,12 @@ type failing struct {
 	mounted chan struct{}
 }
 
-func (f failing) Identity(root string) (authority.RootIdentity, error) {
+func (f failing) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	if f.hangs.Load() {
 		f.entered <- struct{}{}
 		<-f.mounted
 	}
-	return f.Roots.Identity(root)
+	return f.Roots.IdentifyRoot(root)
 }
 
 // The look that follows an unread check measures the same folder. It is bounded

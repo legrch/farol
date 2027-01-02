@@ -85,14 +85,14 @@ func TestTheJournalLiesWhereTypeScriptKeepsIt(t *testing.T) {
 	r, state := ledger(t)
 	directory := filepath.Join(state, "chatgpt-task-journal")
 	// Reading makes the directory, as the TypeScript journal does.
-	if record, err := r.FindRecord(background); record != nil || err != nil {
+	if record, err := r.FindOperation(background); record != nil || err != nil {
 		t.Fatal(record, err)
 	}
 	if info, err := os.Lstat(directory); err != nil || info.Mode() != os.ModeDir|0o700 {
 		t.Fatal(directory, err)
 	}
 	record := in(operation.Intended)
-	must(t, r.Save(background, repoport.OperationSaveParams{
+	must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: record,
 		Hold: nil,
 	}))
@@ -102,12 +102,12 @@ func TestTheJournalLiesWhereTypeScriptKeepsIt(t *testing.T) {
 	if got := stored(t, state); got != spelled(t, record) {
 		t.Fatal(got)
 	}
-	back, err := r.FindRecord(background)
+	back, err := r.FindOperation(background)
 	found := back != nil
 	if !found || err != nil || *back != record {
 		t.Fatal(back, found, err)
 	}
-	must(t, r.Persist(background))
+	must(t, r.PersistOperation(background))
 }
 
 // A profile may still hold the journals of an earlier build's attempts. They are
@@ -117,14 +117,14 @@ func TestTheFilesOfEarlierAttemptsAreLeftAsTheyAre(t *testing.T) {
 	old := filepath.Join(state, "deep-test-"+one+".json")
 	must(t, os.MkdirAll(state, 0o700))
 	must(t, os.WriteFile(old, []byte("not a journal"), 0o600))
-	if storedRecord, err := r.FindRecord(background); storedRecord != nil || err != nil {
+	if storedRecord, err := r.FindOperation(background); storedRecord != nil || err != nil {
 		t.Fatal(storedRecord, err)
 	}
-	must(t, r.Save(background, repoport.OperationSaveParams{
+	must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 		Next: in(operation.Intended),
 		Hold: nil,
 	}))
-	must(t, r.Persist(background))
+	must(t, r.PersistOperation(background))
 	if data, err := os.ReadFile(old); err != nil || string(data) != "not a journal" {
 		t.Fatal(string(data), err)
 	}
@@ -132,7 +132,7 @@ func TestTheFilesOfEarlierAttemptsAreLeftAsTheyAre(t *testing.T) {
 
 func TestPersistIsUnknownWhenThereIsNothingToSync(t *testing.T) {
 	r, _ := ledger(t)
-	if err := r.Persist(background); !errors.Is(err, repoport.ErrOperationUnknown) {
+	if err := r.PersistOperation(background); !errors.Is(err, repoport.ErrOperationUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -141,12 +141,12 @@ func TestPersistIsUnknownWhenAStepFails(t *testing.T) {
 	full := errors.New("full")
 	for _, step := range []string{"named", "flush", "sync"} {
 		r, _ := ledger(t)
-		must(t, r.Save(background, repoport.OperationSaveParams{
+		must(t, r.SaveOperation(background, repoport.SaveOperationParams{
 			Next: in(operation.Intended),
 			Hold: nil,
 		}))
 		fault(r, step, func() error { return full })
-		if err := r.Persist(background); !errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
+		if err := r.PersistOperation(background); !errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
 			t.Error(step, err)
 		}
 	}
@@ -156,10 +156,10 @@ func TestACallerThatGaveUpTouchesNothing(t *testing.T) {
 	r, state := ledger(t)
 	gone, cancel := context.WithCancel(background)
 	cancel()
-	if _, err := r.FindRecord(gone); !errors.Is(err, context.Canceled) {
+	if _, err := r.FindOperation(gone); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if err := r.Save(gone, repoport.OperationSaveParams{
+	if err := r.SaveOperation(gone, repoport.SaveOperationParams{
 		Next: in(operation.Prepared),
 		Hold: nil,
 	}); !errors.Is(err, repoport.ErrOperationUnsaved) {

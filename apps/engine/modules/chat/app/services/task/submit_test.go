@@ -10,19 +10,19 @@ import (
 func TestSubmitHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Submit(ctx, SubmitCommand{
+	got, err := s.SubmitTask(ctx, SubmitTaskCommand{
 		ID:    "id",
 		Facts: task.Facts{Build: "build"},
 		Saved: true,
 	})
-	if err != nil || !got.Granted || got.Message != "message" || len(got.Files) != 1 || got.Verdict != verdict || *got.Dropped != (CancelResult{
+	if err != nil || !got.Granted || got.Message != "message" || len(got.Files) != 1 || got.Verdict != verdict || *got.Dropped != (CancelTaskResult{
 		Removed: true,
 		Discard: beside,
 	}) || !slices.Equal(held.asked, []any{"id", "build", true}) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Submit(ctx, SubmitCommand{
+	if got, err := s.SubmitTask(ctx, SubmitTaskCommand{
 		ID:    "id",
 		Facts: task.Facts{Build: "build"},
 		Saved: true,

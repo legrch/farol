@@ -10,22 +10,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type CatalogueQuery struct {
+type ListWorkspacesQuery struct {
 	Expected authority.Binding
 }
 
-type CatalogueResult struct {
+type ListWorkspacesResult struct {
 	Workspaces  []CatalogueEntry
 	Consistency string
 	Next        string
 }
 
-// Catalogue obtains candidates only from the selected participant's sealed
+// ListWorkspaces obtains candidates only from the selected participant's sealed
 // subtree scopes. Each native context is checked in two complete ordered passes.
 // A workspace whose folder the native boundary refuses (policy, ownership,
 // missing, unreadable) is reported on its own entry and no longer hides the
 // usable ones; any other failure still discards the whole collection.
-func (service *Service) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
+func (service *Service) ListWorkspaces(ctx context.Context, q ListWorkspacesQuery) (*ListWorkspacesResult, error) {
 	route, err := service.current(ctx)
 	if err != nil {
 		return nil, err
@@ -41,7 +41,7 @@ func (service *Service) Catalogue(ctx context.Context, q CatalogueQuery) (*Catal
 	return s.catalogue(ctx)
 }
 
-func (s leased) catalogue(ctx context.Context) (*CatalogueResult, error) {
+func (s leased) catalogue(ctx context.Context) (*ListWorkspacesResult, error) {
 	seal, err := s.captureDiscovery(ctx)
 	if err != nil {
 		return nil, err
@@ -91,9 +91,9 @@ func (s leased) catalogue(ctx context.Context) (*CatalogueResult, error) {
 			}
 		}
 	}
-	var response *CatalogueResult
+	var response *ListWorkspacesResult
 	err = s.discloseDiscovery(ctx, seal, func() {
-		response = &CatalogueResult{Workspaces: entries,
+		response = &ListWorkspacesResult{Workspaces: entries,
 			Consistency: "twice-checked current authority and physical roots; not an atomic filesystem snapshot",
 			Next:        "Use the exact workspaceId with computer_workspace_bootstrap before working in that folder. Folder names and paths are not workspace IDs."}
 	})

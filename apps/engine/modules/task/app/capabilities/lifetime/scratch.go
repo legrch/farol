@@ -26,7 +26,7 @@ func (c *Capability) Scratch(ctx context.Context) (repoport.Scratch, error) {
 	c.mu.Unlock()
 	if first {
 		// The directory outlives the call that happened to open it.
-		root, err := c.directory.Open(context.WithoutCancel(ctx))
+		root, err := c.directory.OpenScratch(context.WithoutCancel(ctx))
 		c.mu.Lock()
 		c.scratch, c.missing = root, err
 		close(scratching)

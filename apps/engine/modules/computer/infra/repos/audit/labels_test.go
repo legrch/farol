@@ -26,9 +26,9 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 			}
 		}
 		r := New(directory, audit.Kept, clockAt(g.Now))
-		read := r.Read(repoport.ReadParams{Labels: r.Labels()})
+		read := r.ReadEntries(repoport.ReadEntriesParams{Labels: r.ListLabels()})
 		// The second read answers from memory and must not differ.
-		if again := r.Read(repoport.ReadParams{Labels: r.Labels()}); !reflect.DeepEqual(read, again) {
+		if again := r.ReadEntries(repoport.ReadEntriesParams{Labels: r.ListLabels()}); !reflect.DeepEqual(read, again) {
 			t.Fatal(name, "differs on the second read")
 		}
 		var want struct {

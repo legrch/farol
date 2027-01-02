@@ -94,7 +94,7 @@ func (j *taskBudgetJournalTest) FindTask(context.Context, string) (*repoport.Sna
 	return &out, nil
 }
 
-func (j *taskBudgetJournalTest) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *taskBudgetJournalTest) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	// Qualification succeeded, then admission consumed the execution remainder.
 	timer := time.NewTimer(time.Until(j.execution) + 10*time.Millisecond)
 	defer timer.Stop()
@@ -119,11 +119,11 @@ func (j *taskBudgetJournalTest) Admit(ctx context.Context, p repoport.AdmitParam
 	}, nil
 }
 
-func (*taskBudgetJournalTest) Progress(context.Context, repoport.ProgressParams) error {
+func (*taskBudgetJournalTest) RecordProgress(context.Context, repoport.RecordProgressParams) error {
 	return domain.ErrState
 }
 
-func (j *taskBudgetJournalTest) Finish(ctx context.Context, p repoport.FinishParams) error {
+func (j *taskBudgetJournalTest) FinishTask(ctx context.Context, p repoport.FinishTaskParams) error {
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.Equal(j.settlement) {
 		j.t.Fatal("journal lost original settlement budget", deadline, j.settlement)
@@ -137,13 +137,13 @@ func (j *taskBudgetJournalTest) Finish(ctx context.Context, p repoport.FinishPar
 	return nil
 }
 
-func (*taskBudgetJournalTest) Observe(context.Context, repoport.ObserveParams) error {
+func (*taskBudgetJournalTest) RecordObservation(context.Context, repoport.RecordObservationParams) error {
 	return domain.ErrState
 }
 
-func (*taskBudgetJournalTest) Fenced() bool { return false }
+func (*taskBudgetJournalTest) IsFenced() bool { return false }
 
-func (*taskBudgetJournalTest) Unreadable() bool { return false }
+func (*taskBudgetJournalTest) IsUnreadable() bool { return false }
 
 type taskBudgetAuthorityTest struct {
 	binding task.Binding

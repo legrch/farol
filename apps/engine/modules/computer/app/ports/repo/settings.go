@@ -67,5 +67,5 @@ type SettingsObservation struct {
 // SettingsObserver reads the outcome of one original edit. It never repeats
 // the effect.
 type SettingsObserver interface {
-	Observe(context.Context, SettingsObservation) (*mutation.Outcome, error)
+	ObserveEdit(context.Context, SettingsObservation) (*mutation.Outcome, error)
 }

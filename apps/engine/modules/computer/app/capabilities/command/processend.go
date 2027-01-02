@@ -59,7 +59,7 @@ func (c *call) published(q auditQuery) (*process.Completion, *Attempt, *released
 	var result *process.Completion
 	var p *Attempt
 	var kept *released
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		record := held.Attempt(q.OperationID)
 		if record == nil || record.Value == nil || record.Value.execution.Publication == "" || !record.Value.execution.Original(q.OperationID) {
 			return

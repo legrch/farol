@@ -7,7 +7,7 @@ import (
 
 func TestAnObservationReachesItsTurnWithItsTime(t *testing.T) {
 	passesError(t, func(s *Service, ctx context.Context) error {
-		return s.Observe(ctx, ObserveCommand{
+		return s.ObserveTurn(ctx, ObserveTurnCommand{
 			Handle:         "handle",
 			DeadlineMillis: 77,
 		})

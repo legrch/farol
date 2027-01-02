@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 )
 
-func (r *Repo) Publish(ctx context.Context, value claude.Launch) error {
+func (r *Repo) PublishLaunch(ctx context.Context, value claude.Launch) error {
 	data, err := encode(value)
 	if err != nil {
 		return err

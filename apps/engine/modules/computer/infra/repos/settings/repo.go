@@ -48,8 +48,8 @@ func Open(root string) (*Repo, error) {
 	return &Repo{root: filepath.Clean(root)}, nil
 }
 
-// Fence refuses every later write.
-func (f *Repo) Fence() {
+// FenceDocument refuses every later write.
+func (f *Repo) FenceDocument() {
 	f.unknown.Store(true)
 }
 

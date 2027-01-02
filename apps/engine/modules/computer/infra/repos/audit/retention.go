@@ -153,8 +153,8 @@ func (r *Repo) remove(name string) error {
 	return nil
 }
 
-// Prune deletes the segments and diagnostics past the window or the budgets.
-func (r *Repo) Prune() error {
+// PruneSegments deletes the segments and diagnostics past the window or the budgets.
+func (r *Repo) PruneSegments() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.prepare(); err != nil {

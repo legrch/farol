@@ -140,7 +140,7 @@ func (c *Capability) locked(ctx context.Context, cmd compactCommand, step func(s
 	grant := *admitted.Grant
 	// A release that fails is taken back by the next admission.
 	defer func() {
-		if c.deps.Store.Release(context.WithoutCancel(ctx), grant) != nil {
+		if c.deps.Store.ReleaseGrant(context.WithoutCancel(ctx), grant) != nil {
 			err = repositoryFailed
 		}
 	}()
@@ -155,7 +155,7 @@ func (c *Capability) locked(ctx context.Context, cmd compactCommand, step func(s
 
 // admit takes the lease of the session for one compaction.
 func (c *Capability) admit(ctx context.Context, cmd compactCommand, current session.Session) (session.Admitted, error) {
-	admitted, err := c.deps.Store.Admit(ctx, session.Admission{
+	admitted, err := c.deps.Store.AdmitAttempt(ctx, session.Admission{
 		Binding:     cmd.Binding,
 		SourceEpoch: current.SourceEpoch(),
 		Request:     cmd.Request,
@@ -212,7 +212,7 @@ func (c *Capability) persist(ctx context.Context, current *session.Session, gran
 		if refusal != nil {
 			return transitionFailed
 		}
-		if c.deps.Store.Save(context.WithoutCancel(ctx), repoport.ContextSaveParams{
+		if c.deps.Store.SaveSession(context.WithoutCancel(ctx), repoport.SaveSessionParams{
 			Next:  next,
 			Grant: &grant,
 		}) != nil {

@@ -326,7 +326,7 @@ func (s leased) disclose(ctx context.Context, caller caller, initial admission, 
 }
 
 // read checks admission and disclosure for both Read and Bootstrap.
-func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (s leased) read(ctx context.Context, q ReadFileQuery) (*ReadFileResult, error) {
 	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
@@ -361,9 +361,9 @@ func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if result == nil {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	var response *ReadResult
+	var response *ReadFileResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ReadResult{
+		response = &ReadFileResult{
 			Text:             result.Text,
 			Bytes:            result.Bytes,
 			SHA256:           result.SHA256,

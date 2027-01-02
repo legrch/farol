@@ -111,7 +111,7 @@ func (s *Capability) readable(ctx context.Context) bool {
 // reloadDocument reads the file as it now stands and adopts it, false where it cannot.
 // The caller holds the turn.
 func (s *Capability) reloadDocument(ctx context.Context) bool {
-	saved, err := s.deps.Documents.Load()
+	saved, err := s.deps.Documents.LoadDocument()
 	if err != nil || saved == nil {
 		return false
 	}
@@ -125,7 +125,7 @@ func (s *Capability) fenceDocument() {
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
 	s.mark()
 	s.mu.Unlock()
-	s.deps.Documents.Fence()
+	s.deps.Documents.FenceDocument()
 }
 
 // unmoved refuses a document that is no longer the current one, or a fenced

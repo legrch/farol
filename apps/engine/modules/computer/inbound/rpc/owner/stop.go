@@ -21,7 +21,7 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.OwnedCommandStop) (*co
 		}
 		client = identity.ClaudeLocal
 	}
-	result, err := s.processes.Stop(ctx, ownersvc.StopCommand{
+	result, err := s.processes.StopProcess(ctx, ownersvc.StopProcessCommand{
 		OperationID: in.GetCommandId(),
 		Client:      client,
 	})

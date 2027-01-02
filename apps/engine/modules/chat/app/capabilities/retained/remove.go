@@ -55,7 +55,7 @@ func (c *Capability) Remove(ctx context.Context) (*capabilityport.SavedRemoval, 
 		return nil, ErrUnavailable
 	}
 	dismissed := dismissResult.Dismissed
-	switch c.parts.Records.Clear(ctx) {
+	switch c.parts.Records.DeleteConversation(ctx) {
 	case repoport.SavedConversationWritten:
 		c.saved = conversation.Saved{Available: true}
 		return &capabilityport.SavedRemoval{

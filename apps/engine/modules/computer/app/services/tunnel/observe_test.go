@@ -35,7 +35,7 @@ func TestReportsCross(t *testing.T) {
 	s.report(exit)
 	s.report(unknown)
 	for _, want := range []tunnel.Report{exit, unknown} {
-		if got := s.observe(ObserveCommand{Next: true}); got.Report == nil || *got.Report != want || got.Done != nil {
+		if got := s.observe(ObserveTunnelCommand{Next: true}); got.Report == nil || *got.Report != want || got.Done != nil {
 			t.Fatal(got.Report, got.Done)
 		}
 	}
@@ -45,9 +45,9 @@ func TestReportsCross(t *testing.T) {
 func TestAWaitAnswersNoStateFromBeforeIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := serve(t)
-		waited := make(chan *ObserveResult, 1)
+		waited := make(chan *ObserveTunnelResult, 1)
 		go func() {
-			waited <- s.observe(ObserveCommand{
+			waited <- s.observe(ObserveTunnelCommand{
 				Next:   true,
 				Health: true,
 			})
@@ -59,7 +59,7 @@ func TestAWaitAnswersNoStateFromBeforeIt(t *testing.T) {
 		}
 		s.owner.health = &tunnel.Health{RuntimeGeneration: "run"}
 		s.owned()
-		told := s.observe(ObserveCommand{})
+		told := s.observe(ObserveTunnelCommand{})
 		s.report(tunnel.Report{Event: "started"})
 		if got := <-waited; !told.State.Running || !got.State.Running || got.State.Revision <= told.State.Revision || got.Health != s.owner.health || got.Report == nil {
 			t.Fatal(told.State, got)
@@ -69,7 +69,7 @@ func TestAWaitAnswersNoStateFromBeforeIt(t *testing.T) {
 
 // A read asks the owner for what the caller named and for nothing else.
 func TestOnlyWhatIsAskedIsRead(t *testing.T) {
-	everything := ObserveCommand{
+	everything := ObserveTunnelCommand{
 		Health:  true,
 		Polling: true,
 	}
@@ -83,7 +83,7 @@ func TestOnlyWhatIsAskedIsRead(t *testing.T) {
 		RuntimeGeneration: "run",
 	}
 	s.owner.health, s.owner.polled = &tunnel.Health{RuntimeGeneration: "run"}, &tunnel.Polling{RuntimeGeneration: "run"}
-	if got := s.observe(ObserveCommand{}); got.Health != nil || got.Polling != nil || !got.State.Running || len(s.owner.said()) != 0 {
+	if got := s.observe(ObserveTunnelCommand{}); got.Health != nil || got.Polling != nil || !got.State.Running || len(s.owner.said()) != 0 {
 		t.Fatal(got, s.owner.said())
 	}
 	if got := s.observe(everything); got.Health != s.owner.health || got.Polling != s.owner.polled || !slices.Equal(s.owner.said(), []string{"health", "polling"}) {

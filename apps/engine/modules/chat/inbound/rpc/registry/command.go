@@ -17,7 +17,7 @@ var judging = invocation.Call[wire.TaskRegistryCommand, *chatv1.RegistrySteps]{
 // Steps says what the desktop does for a command, or why it does nothing. It
 // changes nothing, so it needs no operation identity.
 func (s *Server) Steps(ctx context.Context, in *chatv1.RegistryCommand) (*chatv1.RegistrySteps, error) {
-	result, err := s.tasks.Steps(ctx, registrysvc.StepsQuery{Command: command(in)})
+	result, err := s.tasks.ReadTaskSteps(ctx, registrysvc.ReadTaskStepsQuery{Command: command(in)})
 	if err != nil {
 		return nil, err
 	}

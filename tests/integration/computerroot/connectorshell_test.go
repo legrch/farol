@@ -198,10 +198,10 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current identity.Execution, operation, call string, request connectorShellRequest, selectLaunch capabilityport.ShellSelector) (*processsvc.StartResult, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current identity.Execution, operation, call string, request connectorShellRequest, selectLaunch capabilityport.ShellSelector) (*processsvc.StartProcessResult, error) {
 	on := processsvc.For(s.Runs(), s.SlotPort(slot), selectLaunch)
 	start := on.ForStart(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
-	out, err := start.Start(ctx, processsvc.StartCommand{
+	out, err := start.StartProcess(ctx, processsvc.StartProcessCommand{
 		OperationID: operation,
 		CallID:      call,
 		Input:       request,

@@ -9,33 +9,33 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// ProbeCommand picks a file on a host for the choice of a new client.
-type ProbeCommand struct {
+// ProbeTunnelCommand picks a file on a host for the choice of a new client.
+type ProbeTunnelCommand struct {
 	Host      tunnel.Host
 	Selection tunnel.Selection
 }
 
-// ProbeResult is the number of the job, whose end Observe hands on, or the code
+// ProbeTunnelResult is the number of the job, whose end Observe hands on, or the code
 // that refused it.
-type ProbeResult struct {
+type ProbeTunnelResult struct {
 	Refused string
 	Job     uint64
 }
 
-// Probe asks a file for its version, for the choice of a new client. The choice is
+// ProbeTunnel asks a file for its version, for the choice of a new client. The choice is
 // judged before the file is run and again after it. A refused one binds the
 // backend to no host.
-func (s *Service) Probe(ctx context.Context, cmd ProbeCommand) (*ProbeResult, error) {
+func (s *Service) ProbeTunnel(ctx context.Context, cmd ProbeTunnelCommand) (*ProbeTunnelResult, error) {
 	if code := s.deps.Tunnel.Fits(cmd.Host); code != "" {
-		return &ProbeResult{Refused: code}, nil
+		return &ProbeTunnelResult{Refused: code}, nil
 	}
 	judge := s.deps.Tunnel.Judged()
 	if code := chosen(ctx, judge, false); code != "" {
-		return &ProbeResult{Refused: code}, nil
+		return &ProbeTunnelResult{Refused: code}, nil
 	}
 	used := s.deps.Tunnel.Use(cmd.Host)
 	if used.Code != "" {
-		return &ProbeResult{Refused: used.Code}, nil
+		return &ProbeTunnelResult{Refused: used.Code}, nil
 	}
 	return s.job(func(ctx context.Context) Done {
 		probed, err := used.Tunnel.Probe(ctx, cmd.Selection)
@@ -53,11 +53,11 @@ func (s *Service) Probe(ctx context.Context, cmd ProbeCommand) (*ProbeResult, er
 
 // job runs one longer call. Its result goes through the queue under the number
 // answered now.
-func (s *Service) job(run func(context.Context) Done) *ProbeResult {
+func (s *Service) job(run func(context.Context) Done) *ProbeTunnelResult {
 	s.mutex.Lock()
 	if s.deps.Tunnel.Shut() {
 		s.mutex.Unlock()
-		return &ProbeResult{Refused: tunnel.CodeWithdrawn}
+		return &ProbeTunnelResult{Refused: tunnel.CodeWithdrawn}
 	}
 	s.number++
 	number := s.number
@@ -69,7 +69,7 @@ func (s *Service) job(run func(context.Context) Done) *ProbeResult {
 		done.Job = number
 		s.queue.push(item{done: &done})
 	}()
-	return &ProbeResult{Job: number}
+	return &ProbeTunnelResult{Job: number}
 }
 
 // leave ends one job.

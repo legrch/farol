@@ -136,8 +136,8 @@ func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 	})
 }
 
-func creating(operation string) handoffsvc.CreateCommand {
-	return handoffsvc.CreateCommand{
+func creating(operation string) handoffsvc.CreateHandoffCommand {
+	return handoffsvc.CreateHandoffCommand{
 		OperationID:      operation,
 		DeadlineMillis:   deadline(),
 		ProjectID:        handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()),
@@ -149,7 +149,7 @@ func creating(operation string) handoffsvc.CreateCommand {
 func (e *engine) created(operation string) string {
 	e.T.Helper()
 	before := e.Codex.Sent()
-	out, err := e.connector().Create(context.Background(), creating(operation))
+	out, err := e.connector().CreateHandoff(context.Background(), creating(operation))
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.T.Fatal("create", out, err)
 	}
@@ -166,17 +166,17 @@ func (e *engine) created(operation string) string {
 	return out.TaskID
 }
 
-func (e *engine) status(taskID string) *handoffsvc.StatusResult {
+func (e *engine) status(taskID string) *handoffsvc.ReadHandoffStatusResult {
 	e.T.Helper()
-	out, err := e.connector().Status(context.Background(), handoffsvc.StatusCommand{TaskID: taskID})
+	out, err := e.connector().ReadHandoffStatus(context.Background(), handoffsvc.ReadHandoffStatusCommand{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}
 	return out
 }
 
-func following(taskID, dispatchID, operation string) handoffsvc.MessageCommand {
-	return handoffsvc.MessageCommand{
+func following(taskID, dispatchID, operation string) handoffsvc.SendMessageCommand {
+	return handoffsvc.SendMessageCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -185,8 +185,8 @@ func following(taskID, dispatchID, operation string) handoffsvc.MessageCommand {
 	}
 }
 
-func stopping(taskID, dispatchID, operation string) handoffsvc.StopCommand {
-	return handoffsvc.StopCommand{
+func stopping(taskID, dispatchID, operation string) handoffsvc.StopHandoffCommand {
+	return handoffsvc.StopHandoffCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -196,15 +196,15 @@ func stopping(taskID, dispatchID, operation string) handoffsvc.StopCommand {
 
 // rowsOf is the rows of the owner's list.
 func rowsOf(ctx context.Context, o *Service) ([]Row, error) {
-	out, err := o.List(ctx, ListQuery{})
+	out, err := o.ListHandoffs(ctx)
 	if out == nil {
 		return nil, err
 	}
 	return out.Rows, err
 }
 
-func pressing(taskID, operation string) StopCommand {
-	return StopCommand{
+func pressing(taskID, operation string) StopHandoffCommand {
+	return StopHandoffCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -222,8 +222,8 @@ type wall struct{}
 
 func (wall) Now() time.Time { return time.Now() }
 
-func press() StopCommand {
-	return StopCommand{
+func press() StopHandoffCommand {
+	return StopHandoffCommand{
 		OperationID:    "press",
 		TaskID:         named,
 		DispatchID:     "dispatch",
@@ -326,8 +326,8 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	asked := press()
-	out, err := s.Stop(context.Background(), asked)
-	want := StopResult{
+	out, err := s.StopHandoff(context.Background(), asked)
+	want := StopHandoffResult{
 		TaskID:    named,
 		Requested: true,
 		Receipt:   op.stopped.Receipt,
@@ -343,7 +343,7 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 	}
 	for _, want := range []error{domain.ErrUnavailable, domain.ErrNotFound, errors.Join(domain.ErrUnknown, domain.ErrNotFound)} {
 		op.err = want
-		if out, err := s.Stop(context.Background(), press()); out != nil || err != want {
+		if out, err := s.StopHandoff(context.Background(), press()); out != nil || err != want {
 			t.Fatal(out, err)
 		}
 		// A journal that does not read says nothing of its own.
@@ -357,7 +357,7 @@ func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
 	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	late := press()
 	late.DeadlineMillis = "1"
-	if out, err := s.Stop(context.Background(), late); out != nil || !errors.Is(err, domain.ErrInvalid) || s.opens != 0 {
+	if out, err := s.StopHandoff(context.Background(), late); out != nil || !errors.Is(err, domain.ErrInvalid) || s.opens != 0 {
 		t.Fatal(out, err, s.opens)
 	}
 	// Nothing was called, so the end of the run has no lifetime to end.
@@ -383,7 +383,7 @@ func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
 func TestAnOwnersCallOverAnUnprovedOpeningIsUnknown(t *testing.T) {
 	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	s.opening = errors.New("journal said nothing")
-	if out, err := s.Stop(context.Background(), press()); out != nil || err != domain.ErrUnknown {
+	if out, err := s.StopHandoff(context.Background(), press()); out != nil || err != domain.ErrUnknown {
 		t.Fatal(out, err)
 	}
 }

@@ -213,7 +213,7 @@ func terminalHead(t *testing.T, launch role.Launch, generation string) *handoff.
 	if err != nil {
 		t.Fatal(err)
 	}
-	head, err := store.Load(context.Background())
+	head, err := store.LoadHandoff(context.Background())
 	if closeErr := store.Close(); err != nil || closeErr != nil || head == nil || head.Record == nil {
 		t.Fatal(err, closeErr)
 	}

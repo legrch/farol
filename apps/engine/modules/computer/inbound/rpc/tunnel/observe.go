@@ -20,7 +20,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 	if in.Ready != nil {
 		return s.check(ctx, in.GetReady())
 	}
-	seen, err := s.tunnels.Observe(ctx, tunnelsvc.ObserveCommand{
+	seen, err := s.tunnels.ObserveTunnel(ctx, tunnelsvc.ObserveTunnelCommand{
 		Next:    in.GetNext(),
 		Health:  in.GetHealth(),
 		Polling: in.GetPolling(),

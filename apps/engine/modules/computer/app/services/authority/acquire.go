@@ -7,23 +7,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// AcquireCommand asks for a hold that the desktop keeps by its name.
-type AcquireCommand struct {
+// AcquireHoldCommand asks for a hold that the desktop keeps by its name.
+type AcquireHoldCommand struct {
 	// Connection is the connection that asks. The hold belongs to it and ends with
 	// it.
 	Connection context.Context
 }
 
-// AcquireResult is its answer. ID names the hold where it is Done.
-type AcquireResult struct {
+// AcquireHoldResult is its answer. ID names the hold where it is Done.
+type AcquireHoldResult struct {
 	Status Status
 	Code   string
 	ID     string
 }
 
-// Acquire takes a hold without waiting for it. What a refusal took is given back.
-func (s *Service) Acquire(_ context.Context, cmd AcquireCommand) (*AcquireResult, error) {
-	result := &AcquireResult{
+// AcquireHold takes a hold without waiting for it. What a refusal took is given back.
+func (s *Service) AcquireHold(_ context.Context, cmd AcquireHoldCommand) (*AcquireHoldResult, error) {
+	result := &AcquireHoldResult{
 		Status: connector.RecordRefused,
 		Code:   codeTransition,
 	}
@@ -39,7 +39,7 @@ func (s *Service) Acquire(_ context.Context, cmd AcquireCommand) (*AcquireResult
 // check takes the slot beside the checks that run under it, nil where it is
 // refused. The owner's Stop or removal ends it, and then its release gives nothing
 // back.
-func (s *Service) check(result *AcquireResult) func() {
+func (s *Service) check(result *AcquireHoldResult) func() {
 	if s.deps.Desktop.Facts().Closed {
 		return nil
 	}

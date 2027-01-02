@@ -21,7 +21,7 @@ var (
 )
 
 type sources interface {
-	Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error)
+	ResolveSource(context.Context, sourcesvc.ResolveSourceQuery) (*sourcesvc.ResolveSourceResult, error)
 }
 
 type Server struct {
@@ -39,7 +39,7 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if len(in.Settings) > sourcesvc.MaxSnapshotBytes {
 		return nil, ErrInvalid
 	}
-	out, err := c.sources.Resolve(ctx, sourcesvc.ResolveQuery{
+	out, err := c.sources.ResolveSource(ctx, sourcesvc.ResolveSourceQuery{
 		Settings:    append([]byte(nil), in.Settings...),
 		NowMillis:   in.NowMillis,
 		JournalOnly: in.JournalOnly,

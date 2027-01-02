@@ -11,18 +11,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// ListQuery selects a page by its offset only.
-type ListQuery struct {
+// ListAnswersQuery selects a page by its offset only.
+type ListAnswersQuery struct {
 	Offset uint32
 }
 
-type ListResult struct {
+type ListAnswersResult struct {
 	Offset  uint32
 	Total   uint32
 	Entries []Entry
 }
 
-func (r *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (r *Service) ListAnswers(ctx context.Context, q ListAnswersQuery) (*ListAnswersResult, error) {
 	offset := q.Offset
 	if offset > journal.MaxRetainedResults {
 		return nil, domain.ErrHandoffInvalid
@@ -38,11 +38,11 @@ func (r *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		if err := r.current(ctx, lease, scope); err != nil {
 			return nil, err
 		}
-		return &ListResult{Entries: []Entry{}}, nil
+		return &ListAnswersResult{Entries: []Entry{}}, nil
 	}
 	var page *repoport.HistoryPage
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistoryStore) (err error) {
-		page, err = history.HistoryPage(ctx, repoport.HistoryPageParams{
+		page, err = history.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 			Anchor:  r.deps.Origin.Anchor(),
 			OwnerID: scope.OwnerID,
 			Offset:  offset,
@@ -58,7 +58,7 @@ func (r *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	if page == nil || page.Anchor != r.deps.Origin.Anchor() || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(repoport.HistoryPageSize), page.Total-offset)) {
 		return nil, domain.ErrHandoffRefused
 	}
-	out := &ListResult{
+	out := &ListAnswersResult{
 		Offset:  offset,
 		Total:   page.Total,
 		Entries: make([]Entry, 0, len(page.Entries)),

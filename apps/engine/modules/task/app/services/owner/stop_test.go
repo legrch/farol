@@ -20,16 +20,16 @@ func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
 			e = e.restart()
 		}
 		o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
-		if _, err := e.connector().Stop(context.Background(), stopping(id, "op", "theirs")); !errors.Is(err, domain.ErrUnavailable) {
+		if _, err := e.connector().StopHandoff(context.Background(), stopping(id, "op", "theirs")); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("the connector was not switched off", err)
 		}
 		for range 2 {
-			out, err := o.Stop(context.Background(), pressing(id, "stop"))
+			out, err := o.StopHandoff(context.Background(), pressing(id, "stop"))
 			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
 				t.Fatal(restarted, out, err)
 			}
 		}
-		if _, err := o.Stop(context.Background(), StopCommand{
+		if _, err := o.StopHandoff(context.Background(), StopHandoffCommand{
 			DeadlineMillis: deadline(),
 			OperationID:    "other",
 			TaskID:         id,
@@ -38,7 +38,7 @@ func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
 			t.Fatal("stale dispatch", err)
 		}
 		e.Codex.End("op", task.Interrupted, "")
-		if out, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {
+		if out, err := o.StopHandoff(context.Background(), pressing(id, "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {
 			t.Fatal(out, err)
 		}
 	}
@@ -54,17 +54,17 @@ func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
 		way := &handofffixture.OwnerWay{E: e.Engine}
 		o := e.owner(way)
 		e.Recheck = refusal
-		if out, err := o.Stop(context.Background(), pressing(id, "none")); out != nil || err == nil || e.Codex.Sent() != 1 {
+		if out, err := o.StopHandoff(context.Background(), pressing(id, "none")); out != nil || err == nil || e.Codex.Sent() != 1 {
 			t.Fatal(refusal, "stopped without a way", out, err)
 		}
 		way.StopsOnly()
 		for range 2 {
-			out, err := o.Stop(context.Background(), pressing(id, "stop"))
+			out, err := o.StopHandoff(context.Background(), pressing(id, "stop"))
 			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 || way.Reduced == 0 {
 				t.Fatal(refusal, out, err, e.Codex.Sent())
 			}
 		}
-		if out, err := o.Stop(context.Background(), StopCommand{
+		if out, err := o.StopHandoff(context.Background(), StopHandoffCommand{
 			DeadlineMillis: deadline(),
 			OperationID:    "other",
 			TaskID:         id,
@@ -107,7 +107,7 @@ func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
 	lifetime := &contested{Profile: e.Served.Profile}
 	e.Served.Profile = lifetime
 	o := e.owner((&handofffixture.OwnerWay{E: e.Engine}).StopsOnly())
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
+	out, err := o.StopHandoff(context.Background(), pressing(id, "stop"))
 	if out != nil || !errors.Is(err, capabilityport.ErrHandoffHeld) || lifetime.claims != 2 || e.Codex.Sent() != 1 {
 		t.Fatal(out, err, lifetime.claims)
 	}
@@ -118,7 +118,7 @@ func TestTheOwnersStopTakesTheLiveRouteWhileItPasses(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	way := (&handofffixture.OwnerWay{E: e.Engine}).StopsOnly()
-	if out, err := e.owner(way).Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Receipt.CancelRequested || way.Reduced != 0 {
+	if out, err := e.owner(way).StopHandoff(context.Background(), pressing(id, "stop")); err != nil || !out.Receipt.CancelRequested || way.Reduced != 0 {
 		t.Fatal(out, err, way.Reduced)
 	}
 }
@@ -131,7 +131,7 @@ func TestAnOwnersStopWithoutAWayStoresNothing(t *testing.T) {
 		Gone: true,
 	})
 	stored := e.Bytes()
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
+	out, err := o.StopHandoff(context.Background(), pressing(id, "stop"))
 	if out != nil || !errors.Is(err, domain.ErrUnavailable) || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal(out, err)
 	}
@@ -145,16 +145,16 @@ func TestAnOwnersStoredStopIsNeverToldAsRefusedNorSentAgain(t *testing.T) {
 	way := &handofffixture.OwnerWay{E: e.Engine}
 	o := e.owner(way)
 	e.Codex.Lost = "turn"
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
+	out, err := o.StopHandoff(context.Background(), pressing(id, "stop"))
 	if err != nil || out.Receipt.State != task.Uncertain || out.Ended || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
 	e.Codex.Lost = ""
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
+	if out, err := o.StopHandoff(context.Background(), pressing(id, "stop")); err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
 		t.Fatal("asked twice", out, err)
 	}
 	way.Gone = true
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 2 {
+	if out, err := o.StopHandoff(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
 }
@@ -164,10 +164,10 @@ func TestAnOwnersStopKeepsTheProofsOfTheService(t *testing.T) {
 	id := e.created("op")
 	o := e.owner(&handofffixture.OwnerWay{E: e.Engine})
 	for name, c := range map[string]struct {
-		command StopCommand
+		command StopHandoffCommand
 		want    error
 	}{
-		"no operation": {StopCommand{
+		"no operation": {StopHandoffCommand{
 			DeadlineMillis: deadline(),
 			TaskID:         id,
 			DispatchID:     "op",
@@ -175,12 +175,12 @@ func TestAnOwnersStopKeepsTheProofsOfTheService(t *testing.T) {
 		"no such task":    {pressing("t-000000000000000000000000", "stop"), domain.ErrNotFound},
 		"another's press": {pressing(id, "op"), domain.ErrConflict},
 	} {
-		if out, err := o.Stop(context.Background(), c.command); out != nil || !errors.Is(err, c.want) || e.Codex.Sent() != 1 {
+		if out, err := o.StopHandoff(context.Background(), c.command); out != nil || !errors.Is(err, c.want) || e.Codex.Sent() != 1 {
 			t.Fatal(name, out, err)
 		}
 	}
 	e.Grant.Capabilities.Cancel = false
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != 1 {
+	if out, err := o.StopHandoff(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != 1 {
 		t.Fatal("a stop without the proof of an interrupt", out, err)
 	}
 }
@@ -203,7 +203,7 @@ func reachedAfterRestart(t *testing.T) (*engine, string, *handofffixture.OwnerWa
 
 func TestAnOwnersStopAfterARestartSendsOneInterruptToTheStoredTurn(t *testing.T) {
 	e, id, way := reachedAfterRestart(t)
-	out, err := e.owner(way).Stop(context.Background(), pressing(id, "press"))
+	out, err := e.owner(way).StopHandoff(context.Background(), pressing(id, "press"))
 	if err != nil || !out.Requested || out.Receipt.State != task.Known || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
@@ -217,12 +217,12 @@ func TestAnOwnersReachedStopWithALostAnswerIsUnknownAndNeverSentAgain(t *testing
 	e, id, way := reachedAfterRestart(t)
 	o := e.owner(way)
 	e.Codex.Lost = "turn"
-	out, err := o.Stop(context.Background(), pressing(id, "press"))
+	out, err := o.StopHandoff(context.Background(), pressing(id, "press"))
 	if err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
 	e.Codex.Lost = ""
-	if out, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
+	if out, err := o.StopHandoff(context.Background(), pressing(id, "press")); err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
 		t.Fatal("asked twice", out, err)
 	}
 }
@@ -230,7 +230,7 @@ func TestAnOwnersReachedStopWithALostAnswerIsUnknownAndNeverSentAgain(t *testing
 func TestAnOwnersStopAfterARestartOfATurnThatEndedSendsNothing(t *testing.T) {
 	e, id, way := reachedAfterRestart(t)
 	e.Codex.End("op", task.Completed, "")
-	out, err := e.owner(way).Stop(context.Background(), pressing(id, "press"))
+	out, err := e.owner(way).StopHandoff(context.Background(), pressing(id, "press"))
 	if err != nil || out.Receipt.State != task.Rejected || out.Receipt.CancelRequested || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}
@@ -244,12 +244,12 @@ func TestAnOwnersStopThatFindsNoCodexStoresNothingAndMayBePressedAgain(t *testin
 	only := way.Only
 	way.Only = nil
 	stored := e.Bytes()
-	out, err := o.Stop(context.Background(), pressing(id, "press"))
+	out, err := o.StopHandoff(context.Background(), pressing(id, "press"))
 	if out != nil || !errors.Is(err, domain.ErrUnavailable) || errors.Is(err, domain.ErrUnknown) || way.Sought != 1 || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal(out, err, way.Sought)
 	}
 	way.Only = only
-	if out, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
+	if out, err := o.StopHandoff(context.Background(), pressing(id, "press")); err != nil || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
 }
@@ -265,7 +265,7 @@ func TestAnOwnersStopLooksForCodexOutsideTheTurnstile(t *testing.T) {
 		OwnerWay: way,
 		ask:      func() { held = append(held, lifetime.inside) },
 	})
-	if _, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || len(held) == 0 || held[0] != 0 || lifetime.taken == 0 {
+	if _, err := o.StopHandoff(context.Background(), pressing(id, "press")); err != nil || len(held) == 0 || held[0] != 0 || lifetime.taken == 0 {
 		t.Fatal(held, err, lifetime.taken)
 	}
 }
@@ -353,7 +353,7 @@ func TestAnOwnersStopWhoseGrantWentStaleLooksForNothingBehindTheTurnstile(t *tes
 	}
 	e.Served.Profile = admitting{lifetime, func() { stale.stale = len(stale.asked) > 0 }}
 	stored := e.Bytes()
-	out, err := e.owner(stale).Stop(context.Background(), pressing(id, "press"))
+	out, err := e.owner(stale).StopHandoff(context.Background(), pressing(id, "press"))
 	if out != nil || err == nil || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal(out, err)
 	}
@@ -366,7 +366,7 @@ func TestOwnerListsAndStopsEachClientsTaskAfterRestart(t *testing.T) {
 	for _, client := range []task.Client{task.ChatGPT, task.ClaudeLocal} {
 		t.Run(string(client), func(t *testing.T) {
 			e := start(t)
-			out, err := e.slotFor(client).Create(t.Context(), creating("op"))
+			out, err := e.slotFor(client).CreateHandoff(t.Context(), creating("op"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -376,7 +376,7 @@ func TestOwnerListsAndStopsEachClientsTaskAfterRestart(t *testing.T) {
 			if err != nil || len(rows) != 1 || rows[0].TaskID != out.TaskID {
 				t.Fatal(rows, err)
 			}
-			if got, err := o.Stop(t.Context(), pressing(out.TaskID, "stop")); err != nil || !got.Requested {
+			if got, err := o.StopHandoff(t.Context(), pressing(out.TaskID, "stop")); err != nil || !got.Requested {
 				t.Fatal(got, err)
 			}
 			op, err := e.Store.FindOperation(t.Context(), "stop")

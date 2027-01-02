@@ -86,7 +86,7 @@ func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	if _, err := e.Records.Release(t.Context(), repoport.ReleaseParams{
+	if _, err := e.Records.Release(t.Context(), repoport.ReleaseTaskParams{
 		Owner:  e.Grant.Origin.OwnerID,
 		Target: rows[0].Release,
 		At:     1000,

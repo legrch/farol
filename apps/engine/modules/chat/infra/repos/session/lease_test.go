@@ -24,7 +24,7 @@ func leaseFile(t *testing.T, s *Repo) string {
 
 func granted(t *testing.T, s *Repo) session.Grant {
 	t.Helper()
-	got, err := s.Admit(ctx, session.Admission{
+	got, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
@@ -44,21 +44,21 @@ func TestReclaimsALeaseOnlyOfAProcessProvenDead(t *testing.T) {
 	if second.Token == first.Token {
 		t.Error("the same token")
 	}
-	check(t, recovering.Release(ctx, second))
+	check(t, recovering.ReleaseGrant(ctx, second))
 }
 
 func TestDistinguishesAReusedProcessNumber(t *testing.T) {
 	dir := root(t)
 	granted(t, as(opened(t, dir), 4242, 'a', true))
 	restarted := as(opened(t, dir), 4242, 'b', true)
-	check(t, restarted.Release(ctx, granted(t, restarted)))
+	check(t, restarted.ReleaseGrant(ctx, granted(t, restarted)))
 }
 
 func TestFailsClosedWhileAForeignProcessIsAlive(t *testing.T) {
 	dir := root(t)
 	granted(t, as(opened(t, dir), 4242, 'a', true))
 	held := files(t, dir)
-	_, err := as(opened(t, dir), 4343, 'b', true).Admit(ctx, session.Admission{
+	_, err := as(opened(t, dir), 4343, 'b', true).AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
@@ -88,17 +88,17 @@ func TestADelayedReclaimerDoesNotRemoveALiveSuccessor(t *testing.T) {
 	}
 	current := granted(t, delayed)
 	successor.alive = func(int64) bool { return true }
-	_, err := successor.Admit(ctx, session.Admission{
+	_, err := successor.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
 	})
 	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
-	check(t, delayed.Save(ctx, repoport.ContextSaveParams{
+	check(t, delayed.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requestedSession(t, session.New(binding), asked),
 		Grant: &current,
 	}))
-	check(t, delayed.Release(ctx, current))
+	check(t, delayed.ReleaseGrant(ctx, current))
 }
 
 func TestGivesUpOnALeaseThatKeepsChanging(t *testing.T) {
@@ -112,7 +112,7 @@ func TestGivesUpOnALeaseThatKeepsChanging(t *testing.T) {
 		check(t, err)
 		put(t, leaseFile(t, s), string(data), 0o600)
 	}
-	_, err := s.Admit(ctx, session.Admission{
+	_, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
@@ -143,7 +143,7 @@ func TestACreateOnlyRecordIsNotSeenBeforeItIsDurable(t *testing.T) {
 		}
 		return do()
 	}
-	check(t, s.Release(ctx, granted(t, s)))
+	check(t, s.ReleaseGrant(ctx, granted(t, s)))
 }
 
 // A writer that ended between naming a record and removing its temporary left
@@ -156,7 +156,7 @@ func TestRecoversWhatATerminatedWriterNamed(t *testing.T) {
 		check(t, os.Link(path, path[:len(path)-len(filepathBase(path))]+"."+filepathBase(path)+".tmp-000000000000000"+string(rune('0'+i))))
 	}
 	next := as(opened(t, dir), 4102, 'b', false)
-	check(t, next.Release(ctx, granted(t, next)))
+	check(t, next.ReleaseGrant(ctx, granted(t, next)))
 }
 
 func filepathBase(path string) string {
@@ -177,7 +177,7 @@ func TestALeaseThatCannotBeReadIsNotTakenOver(t *testing.T) {
 		s := opened(t, root(t))
 		check(t, s.directory(s.layout.Task(binding)))
 		put(t, leaseFile(t, s), text, 0o600)
-		_, err := s.Admit(ctx, session.Admission{
+		_, err := s.AdmitAttempt(ctx, session.Admission{
 			Binding:     binding,
 			SourceEpoch: 1,
 			Request:     asked,
@@ -204,7 +204,7 @@ func TestReclaimer(t *testing.T) {
 		os.Stdout.WriteString("paused\n")
 		wait()
 	}
-	got, err := s.Admit(ctx, session.Admission{
+	got, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
@@ -258,7 +258,7 @@ func TestASlowReclaimerIsNotOvertaken(t *testing.T) {
 	tell := func() { _, err := io.WriteString(input, "\n"); check(t, err) }
 
 	said("paused")
-	got, err := s.Admit(ctx, session.Admission{
+	got, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
@@ -269,7 +269,7 @@ func TestASlowReclaimerIsNotOvertaken(t *testing.T) {
 	}
 	tell()
 	token := said("granted")
-	_, err = s.Admit(ctx, session.Admission{
+	_, err = s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,

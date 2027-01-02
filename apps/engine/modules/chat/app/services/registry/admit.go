@@ -7,15 +7,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-type AdmitCommand struct{}
-
-type AdmitResult struct {
+type AdmitTaskResult struct {
 	Change
 }
 
-// Admit adds the task the owner asks for under the lease, with identities made
+// AdmitTask adds the task the owner asks for under the lease, with identities made
 // here.
-func (s *Service) Admit(ctx context.Context, _ AdmitCommand) (*AdmitResult, error) {
+func (s *Service) AdmitTask(ctx context.Context) (*AdmitTaskResult, error) {
 	var id string
 	next, err := s.apply(ctx, change{
 		leased: true,
@@ -38,5 +36,5 @@ func (s *Service) Admit(ctx context.Context, _ AdmitCommand) (*AdmitResult, erro
 	if err != nil {
 		return nil, err
 	}
-	return &AdmitResult{changed(next, id)}, nil
+	return &AdmitTaskResult{changed(next, id)}, nil
 }

@@ -26,23 +26,23 @@ func (p *Profile) Owner(taskID string) (capabilityport.ProfileOwner, error) {
 }
 
 func (p *Profile) Unreadable() bool {
-	return p.Journal.Unreadable()
+	return p.Journal.IsUnreadable()
 }
 
 func (p *Profile) Fenced() bool {
-	return p.Journal.Fenced()
+	return p.Journal.IsFenced()
 }
 
 func (p *Profile) List(ctx context.Context) ([]repoport.ProfileTask, error) {
-	return p.Journal.List(ctx)
+	return p.Journal.ListTasks(ctx)
 }
 
 func (p *Profile) RejectUnstarted(ctx context.Context, before repoport.Snapshot) error {
-	return p.Journal.RejectUnstarted(ctx, before)
+	return p.Journal.RejectUnstartedTask(ctx, before)
 }
 
-func (p *Profile) Release(ctx context.Context, input repoport.ReleaseParams) (uint64, error) {
-	return p.Journal.Release(ctx, input)
+func (p *Profile) Release(ctx context.Context, input repoport.ReleaseTaskParams) (uint64, error) {
+	return p.Journal.ReleaseTask(ctx, input)
 }
 
 func (p *Profile) FindOperation(ctx context.Context, operationID string) (*repoport.OperationRecord, error) {

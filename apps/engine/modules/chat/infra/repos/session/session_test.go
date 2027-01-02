@@ -17,14 +17,14 @@ func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
 	dir := root(t)
 	stale, current := opened(t, dir), opened(t, dir)
 	first := granted(t, stale)
-	check(t, stale.Save(ctx, repoport.ContextSaveParams{
+	check(t, stale.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: &first,
 	}))
-	check(t, stale.Release(ctx, first))
+	check(t, stale.ReleaseGrant(ctx, first))
 	second := granted(t, current)
 	requested := requestedSession(t, session.New(binding), asked)
-	refusal(t, current.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, current.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requested,
 		Grant: nil,
 	}), "CONTEXT_ADMISSION_LEASE_REQUIRED")
@@ -34,20 +34,20 @@ func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
 		Name:  "binding",
 		Value: other.Value(),
 	})
-	refusal(t, current.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, current.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  foreign,
 		Grant: &second,
 	}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
-	check(t, current.Save(ctx, repoport.ContextSaveParams{
+	check(t, current.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requested,
 		Grant: &second,
 	}))
-	refusal(t, stale.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, stale.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: &first,
 	}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
-	check(t, current.Release(ctx, second))
-	refusal(t, current.Save(ctx, repoport.ContextSaveParams{
+	check(t, current.ReleaseGrant(ctx, second))
+	refusal(t, current.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requested,
 		Grant: &second,
 	}), "CONTEXT_ADMISSION_LEASE_MISSING")
@@ -55,19 +55,19 @@ func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
 
 func TestKeepsTheSessionBindingImmutable(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
 	changed := binding
 	changed.ModelID = "model-2"
-	refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(changed),
 		Grant: nil,
 	}), "CONTEXT_STATE_BINDING_MISMATCH")
 	overlong, err := requestedSession(t, session.New(binding), numbered(1)).BlockContext(strings.Repeat("b", 1000))
 	check(t, err)
-	refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  overlong,
 		Grant: nil,
 	}), "CONTEXT_STATE_INVALID")
@@ -75,7 +75,7 @@ func TestKeepsTheSessionBindingImmutable(t *testing.T) {
 
 func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -86,7 +86,7 @@ func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 		}
 		return do()
 	}
-	refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+	refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  requestedSession(t, session.New(binding), asked),
 		Grant: nil,
 	}), "CONTEXT_WRITE_REFUSED")
@@ -99,7 +99,7 @@ func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 
 func TestRejectsCorruptAndUnsupportedState(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}))
@@ -110,7 +110,7 @@ func TestRejectsCorruptAndUnsupportedState(t *testing.T) {
 		put(t, s.layout.Session(binding), text, 0o600)
 		_, err := s.FindSession(ctx, binding)
 		refusal(t, err, code)
-		refusal(t, s.Save(ctx, repoport.ContextSaveParams{
+		refusal(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 			Next:  session.New(binding),
 			Grant: nil,
 		}), code)
@@ -134,16 +134,16 @@ func TestCompletingAnEpochRecordsItsProof(t *testing.T) {
 	retired := admit(t, s, numbered(2)).validated("checkpoint-2", 2000).offered().retired()
 	next, err := retired.current.ActivateNextEpoch()
 	check(t, err)
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  next,
 		Grant: &retired.grant,
 	}))
 	before := retired.current
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  before,
 		Grant: &retired.grant,
 	}))
-	check(t, s.Save(ctx, repoport.ContextSaveParams{
+	check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  next,
 		Grant: &retired.grant,
 	}))
@@ -186,7 +186,7 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 			next, err := f.current.ActivateNextEpoch()
 			check(t, err)
 			c.damage(f)
-			doubt(t, s.Save(ctx, repoport.ContextSaveParams{
+			doubt(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 				Next:  next,
 				Grant: &f.grant,
 			}), c.code)

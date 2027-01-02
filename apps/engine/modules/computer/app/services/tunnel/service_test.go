@@ -171,7 +171,7 @@ func (s *served) judgedBy(by capabilityport.TunnelJudge) {
 }
 
 func (s *served) close() error {
-	err := s.Close(context.Background(), CloseCommand{})
+	err := s.CloseTunnel(context.Background())
 	return err
 }
 
@@ -183,18 +183,18 @@ func (s *served) owned() {
 	}
 }
 
-func (s *served) probe(command ProbeCommand) *ProbeResult {
+func (s *served) probe(command ProbeTunnelCommand) *ProbeTunnelResult {
 	s.t.Helper()
-	got, err := s.Probe(context.Background(), command)
+	got, err := s.ProbeTunnel(context.Background(), command)
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	return got
 }
 
-func (s *served) observe(cmd ObserveCommand) *ObserveResult {
+func (s *served) observe(cmd ObserveTunnelCommand) *ObserveTunnelResult {
 	s.t.Helper()
-	got, err := s.Observe(context.Background(), cmd)
+	got, err := s.ObserveTunnel(context.Background(), cmd)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestEveryStateCarriesARisingRevision(t *testing.T) {
 	last := uint64(0)
 	for range 3 {
 		s.owned()
-		got := s.observe(ObserveCommand{}).State.Revision
+		got := s.observe(ObserveTunnelCommand{}).State.Revision
 		if got <= last {
 			t.Fatal(got, last)
 		}

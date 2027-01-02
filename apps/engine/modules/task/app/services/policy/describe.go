@@ -12,26 +12,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
-// DescribeQuery is one configured-policy snapshot, the harness to project and
+// DescribePolicyQuery is one configured-policy snapshot, the harness to project and
 // the observed catalogue bytes.
-type DescribeQuery struct {
+type DescribePolicyQuery struct {
 	Config    []byte
 	Harness   string
 	Catalogue []byte
 }
 
-type DescribeResult struct {
+type DescribePolicyResult struct {
 	Harness     string
 	Catalogue   codex.RuntimeCatalogue
 	ConfigError *string
 	Configured  []ConfiguredModel
 }
 
-// Describe projects a single configured-policy and observed-catalogue snapshot.
+// DescribePolicy projects a single configured-policy and observed-catalogue snapshot.
 // Every harness in the policy is validated by the same validator as Resolve.
 // It neither resolves a selection nor activates a harness. Inputs must remain
 // unchanged during this call; outputs retain no input or decoder-owned aliases.
-func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResult, error) {
+func (s *Service) DescribePolicy(ctx context.Context, q DescribePolicyQuery) (*DescribePolicyResult, error) {
 	configJSON, harness, catalogueJSON := q.Config, q.Harness, q.Catalogue
 	if s == nil || s.policy == nil || s.catalogue == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
@@ -43,7 +43,7 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 	if err != nil || !validCatalogue(catalogue) {
 		return nil, &CatalogueFailure{Code: catalogueInvalid}
 	}
-	out := &DescribeResult{
+	out := &DescribePolicyResult{
 		Harness:    strings.Clone(harness),
 		Catalogue:  cloneCatalogue(catalogue),
 		Configured: make([]ConfiguredModel, 0),

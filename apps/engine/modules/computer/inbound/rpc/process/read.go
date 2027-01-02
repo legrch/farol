@@ -33,7 +33,7 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorProcessRead) 
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().Read(ctx, processsvc.ReadQuery{
+	out, err := s.commands().ReadProcess(ctx, processsvc.ReadProcessQuery{
 		OperationID: in.GetOperationId(),
 		Handle:      in.GetHandle(),
 		Window:      window,

@@ -90,7 +90,7 @@ func (s *Capability) recall() {
 	}
 	s.recorded = false
 	mark := s.deps.Held
-	if !s.call(&marking{reading: true}, func(under *marking) { under.held = mark.Read() }) {
+	if !s.call(&marking{reading: true}, func(under *marking) { under.held = mark.ReadHeld() }) {
 		s.withhold(false)
 	}
 }
@@ -117,11 +117,11 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 			s.call(&marking{held: held}, func(under *marking) {
 				if under.held.None() {
 					// One that stays where it is says that nothing is held.
-					if under.err = mark.Remove(); under.err == nil {
+					if under.err = mark.DeleteHeld(); under.err == nil {
 						return
 					}
 				}
-				under.err = mark.Write(under.held)
+				under.err = mark.SaveHeld(under.held)
 			})
 		}
 	}

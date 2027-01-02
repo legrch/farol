@@ -27,7 +27,7 @@ type memoryStore struct {
 	saveHook  func(context.Context, delivery.Change) (delivery.Saved, error)
 }
 
-func (m *memoryStore) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (m *memoryStore) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	m.loads++
 	if m.loadHook != nil {
 		m.loadHook(ctx)
@@ -35,7 +35,7 @@ func (m *memoryStore) Load(ctx context.Context) (delivery.Snapshot, error) {
 	return m.snapshot.Clone(), nil
 }
 
-func (m *memoryStore) CompareAndSet(ctx context.Context, c delivery.Change) (delivery.Saved, error) {
+func (m *memoryStore) SaveDelivery(ctx context.Context, c delivery.Change) (delivery.Saved, error) {
 	m.saves++
 	if m.saveHook != nil {
 		return m.saveHook(ctx, c)

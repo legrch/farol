@@ -36,17 +36,17 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	if r := h.l.Records["operation"]; r.Pending || r.Settled || commandfixture.FailureOf(t, r.Failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)
 	}
-	query := ReadQuery{
+	query := ReadProcessQuery{
 		OperationID: "operation",
 		Handle:      "owned-child",
 	}
-	_, err := For(h.c, h.slot, nil).Read(context.Background(), query)
+	_, err := For(h.c, h.slot, nil).ReadProcess(context.Background(), query)
 	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
 	}
 	child.verdict <- errors.New("collector lost")
 	<-p.CollectionDone()
-	_, err = For(h.c, h.slot, nil).Read(context.Background(), query)
+	_, err = For(h.c, h.slot, nil).ReadProcess(context.Background(), query)
 	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("read after settlement changed", f)
 	}
@@ -83,7 +83,7 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(t, h)
-		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{
+		_, err := For(h.c, h.slot, nil).ReadProcess(context.Background(), ReadProcessQuery{
 			OperationID: "operation",
 			Handle:      "h",
 		})
@@ -92,11 +92,11 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 		}
 	}
 	h := newConnectorHarness(t)
-	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "bad id"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(h.c, h.slot, nil).ReadProcess(context.Background(), ReadProcessQuery{OperationID: "bad id"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("invalid operation read")
 	}
 	h.slot.AdmitFn = func() error { return errors.New("withdrawn") }
-	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation"}); err == nil || err.Error() != "withdrawn" {
+	if _, err := For(h.c, h.slot, nil).ReadProcess(context.Background(), ReadProcessQuery{OperationID: "operation"}); err == nil || err.Error() != "withdrawn" {
 		t.Fatal("admission error was not kept", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 		Rested:  true,
 	}
 	c := New(h.d)
-	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{
+	_, err := For(c, h.slot, nil).ReadProcess(context.Background(), ReadProcessQuery{
 		OperationID: "operation",
 		Handle:      "h",
 	})
@@ -135,7 +135,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) {
+	live.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) {
 		live.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{
 			Settled: true,
 			Rested:  true,
@@ -144,7 +144,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err := read.Reader.Check(context.Background()); err != nil {
 		t.Fatal("resting broke a read", err)
 	}
-	live.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) { delete(live.l.Records, "operation") })
+	live.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) { delete(live.l.Records, "operation") })
 	live.admit(t, "operation", "participant", false).Refuse(errors.New("another owner"))
 	if f := commandfixture.FailureOf(t, read.Reader.Check(context.Background())); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("another owner passed", f)
@@ -157,7 +157,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := ReadQuery{
+	query := ReadProcessQuery{
 		OperationID: "operation",
 		Handle:      "h",
 	}
@@ -212,7 +212,7 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 		return nil, nil
 	})
 	h.slot.Connection = "other"
-	_, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{
+	_, err := For(New(h.d), h.slot, nil).ReadProcess(t.Context(), ReadProcessQuery{
 		OperationID: result.Intent.OperationID,
 		Handle:      result.Observation.Handle,
 	})
@@ -364,7 +364,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		// The release of the output follows the publication on its own.
 		for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
 			released := false
-			h.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) { released = p.Process().Released })
+			h.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) { released = p.Process().Released })
 			if released {
 				break
 			}
@@ -372,7 +372,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 				t.Fatal(name, "output was not released")
 			}
 		}
-		out, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{
+		out, err := For(h.c, h.slot, nil).ReadProcess(context.Background(), ReadProcessQuery{
 			OperationID: "operation",
 			Handle:      "owned-child",
 		})
@@ -406,7 +406,7 @@ func TestStoredCommandsStayWithTheStartingClient(t *testing.T) {
 			return nil, nil
 		})
 		for _, handle := range []string{result.Observation.Handle, "another"} {
-			got, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{
+			got, err := For(New(h.d), h.slot, nil).ReadProcess(t.Context(), ReadProcessQuery{
 				OperationID: result.Intent.OperationID,
 				Handle:      handle,
 			})

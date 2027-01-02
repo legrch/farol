@@ -17,7 +17,7 @@ var holding = invocation.Call[wire.ComputerAuthorityHold, *computerv1.AuthorityH
 // HoldAuthority takes the connector slot for a check.
 func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold) (*computerv1.AuthorityHeld, error) {
 	connection := invocation.Connection(ctx)
-	result, err := s.reservations.Acquire(ctx, authoritysvc.AcquireCommand{Connection: connection})
+	result, err := s.reservations.AcquireHold(ctx, authoritysvc.AcquireHoldCommand{Connection: connection})
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold)
 		}
 		// Nobody learns the name of this hold, so nobody but this call can give it
 		// back before the connection ends.
-		lost := s.reservations.Release(context.WithoutCancel(ctx), authoritysvc.ReleaseCommand{
+		lost := s.reservations.ReleaseHold(context.WithoutCancel(ctx), authoritysvc.ReleaseHoldCommand{
 			ID:         result.ID,
 			Connection: connection,
 		})

@@ -231,8 +231,8 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func (w *world) prepare() (*PrepareResult, error) {
-	return w.service.Prepare(ctx, PrepareCommand{
+func (w *world) prepare() (*PreparePreviewResult, error) {
+	return w.service.PreparePreview(ctx, PreparePreviewCommand{
 		OperationID: "envelope",
 		ID:          id,
 		Shown:       w.shown,
@@ -247,7 +247,7 @@ func (w *world) prepare() (*PrepareResult, error) {
 }
 
 func (w *world) approve() error {
-	return w.service.Approve(ctx, ApproveCommand{
+	return w.service.ApprovePreview(ctx, ApprovePreviewCommand{
 		OperationID:  "approval",
 		ID:           id,
 		PrincipalKey: "key",
@@ -255,8 +255,8 @@ func (w *world) approve() error {
 	})
 }
 
-func (w *world) submit(saved bool) (*SubmitResult, error) {
-	return Submissions{Service: w.service}.For(func(selection.Capture) bool { return !w.wrong }).Submit(ctx, SubmitCommand{
+func (w *world) submit(saved bool) (*SubmitPreviewResult, error) {
+	return Submissions{Service: w.service}.For(func(selection.Capture) bool { return !w.wrong }).SubmitPreview(ctx, SubmitPreviewCommand{
 		OperationID: "send",
 		ID:          id,
 		Facts:       task.Facts{Build: "now"},
@@ -317,7 +317,7 @@ func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 		if err := w.approve(); err != domain.ErrPreviewBusy {
 			t.Error("approve", err)
 		}
-		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 			ID:   id,
 			Next: "again",
 			Code: domain.ErrPreviewBusy.Code(),

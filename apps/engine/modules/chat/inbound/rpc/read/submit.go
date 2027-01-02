@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -11,8 +14,6 @@ import (
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 var submitting = invocation.Call[wire.ChatReadonlySubmit, *chatv1.ReadSubmitted]{
@@ -25,7 +26,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	var cmd readsvc.SubmitCommand
+	var cmd readsvc.SubmitPreviewCommand
 	if err := s.mapping.Configure(in, &cmd); err != nil {
 		return nil, domain.ErrConversationRefused
 	}
@@ -50,7 +51,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 		Effort:        asked.Effort,
 		RequestedMode: asked.Mode,
 	}
-	out, err := s.reads.For(s.answerable).Submit(ctx, cmd)
+	out, err := s.reads.For(s.answerable).SubmitPreview(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

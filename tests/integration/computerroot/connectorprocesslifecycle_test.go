@@ -356,7 +356,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				child.cancelErr = errors.New("lost original cancel ACK")
 			}
 			type cancelResult struct {
-				out *processsvc.CancelResult
+				out *processsvc.CancelProcessResult
 				err error
 			}
 			cancelled := make(chan cancelResult, 1)

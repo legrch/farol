@@ -50,21 +50,21 @@ func unknown(t *testing.T, label string, err error) {
 func TestOnlyADirectoryIsMeasured(t *testing.T) {
 	base, folder, file, link := tree(t)
 	roots := Roots{}
-	identity, err := roots.Identity(folder)
-	if err != nil || identity.Device == "" || identity.Inode == "" || roots.Reachable(folder) != nil {
+	identity, err := roots.IdentifyRoot(folder)
+	if err != nil || identity.Device == "" || identity.Inode == "" || roots.CheckRoot(folder) != nil {
 		t.Fatal(identity, err)
 	}
 	for _, path := range []string{file, link, filepath.Join(base, "absent"), filepath.Join(file, "below")} {
-		_, err := roots.Identity(path)
+		_, err := roots.IdentifyRoot(path)
 		gone(t, path, err)
 	}
 	// A folder reached through a link is measured and is not its own path.
 	through := filepath.Join(link, "inner")
-	if _, err := roots.Identity(through); err != nil {
+	if _, err := roots.IdentifyRoot(through); err != nil {
 		t.Fatal(err)
 	}
-	gone(t, "through a link", roots.Reachable(through))
-	gone(t, "absent", roots.Reachable(filepath.Join(base, "absent")))
+	gone(t, "through a link", roots.CheckRoot(through))
+	gone(t, "absent", roots.CheckRoot(filepath.Join(base, "absent")))
 }
 
 // denying makes a mode take part, which it does not for root.
@@ -82,35 +82,35 @@ func denying(t *testing.T, path string, mode os.FileMode) {
 func TestAFolderThatMayNotBeReadIsStillThere(t *testing.T) {
 	_, folder, _, link := tree(t)
 	denying(t, folder, 0o000)
-	if _, err := (Roots{}).Identity(folder); err != nil {
+	if _, err := (Roots{}).IdentifyRoot(folder); err != nil {
 		t.Fatal(err)
 	}
-	if err := (Roots{}).Reachable(folder); err != nil {
+	if err := (Roots{}).CheckRoot(folder); err != nil {
 		t.Fatal("an unreadable folder was taken as gone", err)
 	}
 	// The link question is still decided where the open is denied.
 	denied := Roots{spelled: func(string) (string, error) { return "", unix.EPERM }}
-	if err := denied.Reachable(folder); err != nil {
+	if err := denied.CheckRoot(folder); err != nil {
 		t.Fatal(err)
 	}
-	gone(t, "a link", denied.Reachable(link))
+	gone(t, "a link", denied.CheckRoot(link))
 }
 
 func TestWhatCannotBeAskedIsUnknown(t *testing.T) {
 	_, folder, _, _ := tree(t)
 	broken := func(string, *unix.Stat_t) error { return unix.EIO }
-	_, err := (Roots{lstat: broken}).Identity(folder)
+	_, err := (Roots{lstat: broken}).IdentifyRoot(folder)
 	unknown(t, "stat", err)
 	for _, failure := range []error{unix.EIO, unix.EMFILE, unix.ENFILE} {
-		unknown(t, failure.Error(), Roots{spelled: func(string) (string, error) { return "", failure }}.Reachable(folder))
+		unknown(t, failure.Error(), Roots{spelled: func(string) (string, error) { return "", failure }}.CheckRoot(folder))
 	}
 	unknown(t, "walk", Roots{
 		lstat:   broken,
 		spelled: func(string) (string, error) { return "", unix.EACCES },
-	}.Reachable(folder))
+	}.CheckRoot(folder))
 	// A parent that may not be searched hides what is below it.
 	denying(t, folder, 0o000)
 	below := filepath.Join(folder, "inner")
-	_, err = (Roots{}).Identity(below)
+	_, err = (Roots{}).IdentifyRoot(below)
 	unknown(t, "below", err)
 }

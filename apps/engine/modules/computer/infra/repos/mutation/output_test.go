@@ -197,15 +197,15 @@ func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 	}
 	// Ordinary mutation methods cannot reinterpret a process manifest.
 	_, _, state := connectorV3Fixture(t)
-	_, err = r.Load(context.Background(), id)
+	_, err = r.LoadMutation(context.Background(), id)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	admission, err := r.Admit(t.Context(), state)
+	admission, err := r.AdmitMutation(t.Context(), state)
 	if err != nil || admission.Status != repoport.MutationHeld || admission.Record != nil {
 		t.Fatal("the edit did not recognize the manifest", admission, err)
 	}
-	err = r.Save(context.Background(), state)
+	err = r.SaveMutation(context.Background(), state)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	_, err = processAdapter(t, r, v.Scope).Reserve(context.Background(), v.Intent)
+	_, err = processAdapter(t, r, v.Scope).ReserveProcess(context.Background(), v.Intent)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if m.creates != 3 || m.replaces != 1 {
 		t.Fatal("cross-kind methods wrote")

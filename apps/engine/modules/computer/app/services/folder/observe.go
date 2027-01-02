@@ -11,13 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
-// ObserveCommand asks what became of the undelivered edit.
-type ObserveCommand struct {
+// ObserveFolderCommand asks what became of the undelivered edit.
+type ObserveFolderCommand struct {
 	OperationID string
 }
 
-// ObserveResult is its answer.
-type ObserveResult struct {
+// ObserveFolderResult is its answer.
+type ObserveFolderResult struct {
 	connector.Outcome
 	Mutation *folder.Mutation
 	// Offered is the operation offered for acknowledgement.
@@ -26,11 +26,11 @@ type ObserveResult struct {
 	Historical bool
 }
 
-// Observe reads the original edit and may mark an uncertain historical write.
-func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
+// ObserveFolder reads the original edit and may mark an uncertain historical write.
+func (s *Service) ObserveFolder(ctx context.Context, cmd ObserveFolderCommand) (*ObserveFolderResult, error) {
 	held, code := s.undelivered(ctx, cmd.OperationID)
 	if code != "" {
-		return &ObserveResult{Outcome: connector.Declined(code)}, nil
+		return &ObserveFolderResult{Outcome: connector.Declined(code)}, nil
 	}
 	if held.Backend == "" {
 		return s.historical(ctx, held), nil
@@ -38,12 +38,12 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	offer, err := s.deps.Edits.Observe(ctx, held)
 	switch {
 	case errors.Is(err, capabilityport.EditUnsent):
-		return &ObserveResult{Outcome: connector.Declined(folder.CodeResultPending)}, nil
+		return &ObserveFolderResult{Outcome: connector.Declined(folder.CodeResultPending)}, nil
 	case err != nil || offer == nil:
-		return &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
+		return &ObserveFolderResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation, offered := s.delivered(*offer)
-	return &ObserveResult{
+	return &ObserveFolderResult{
 		Outcome:  outcome,
 		Mutation: mutation,
 		Offered:  offered,
@@ -54,8 +54,8 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 // prepared or unknown is offered once the Computer carries the mark of an edit
 // that may have taken effect. A request that has ended is told that the result
 // still waits, so that the owner can ask again.
-func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
-	waits := &ObserveResult{
+func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveFolderResult {
+	waits := &ObserveFolderResult{
 		Outcome:    connector.Declined(folder.CodeResultPending),
 		Historical: true,
 	}
@@ -74,9 +74,9 @@ func (s *Service) historical(ctx context.Context, held delivery.Pending) *Observ
 }
 
 // recorded is the outcome that the journal has of the edit.
-func (s *Service) recorded(ctx context.Context, held delivery.Pending) *ObserveResult {
+func (s *Service) recorded(ctx context.Context, held delivery.Pending) *ObserveFolderResult {
 	found, err := s.deps.Journal.Read(ctx, held)
-	result := &ObserveResult{
+	result := &ObserveFolderResult{
 		Outcome:    connector.Uncertain(folder.CodeMutationUnknown),
 		Historical: true,
 	}

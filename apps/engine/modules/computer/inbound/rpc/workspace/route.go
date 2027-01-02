@@ -12,11 +12,11 @@ import (
 // workspaces is what this package asks of the workspace service.
 type workspaces interface {
 	AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error)
-	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
-	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
-	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
-	Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
+	BootstrapWorkspace(context.Context, workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error)
+	ListWorkspaces(context.Context, workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error)
+	ListEntries(context.Context, workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error)
+	ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
+	SearchFiles(context.Context, workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error)
 }
 
 // Calls serves the workspace service supplied by composition.

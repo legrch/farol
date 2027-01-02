@@ -31,7 +31,7 @@ func TestSourcesThatAreNotPlainSmallFilesAreRefused(t *testing.T) {
 		{"relative.txt", domain.ErrAttachmentSelection}, {pick("empty.txt", ""), domain.ErrAttachmentSelection},
 		{text + ".absent", domain.ErrAttachmentMissing}, {pick("a.bin", "x"), domain.ErrAttachmentType}, {oversized, domain.ErrAttachmentSize},
 	} {
-		_, err := r.Stage(ctx, repoport.StageParams{
+		_, err := r.StageFiles(ctx, repoport.StageFilesParams{
 			ID:    operationID,
 			Paths: []string{row.source},
 		})
@@ -61,7 +61,7 @@ func TestTheBudgetLeavesNoPartialOperation(t *testing.T) {
 		{[]string{pick("p.txt", "x"), pick("q.txt", "x"), pick("r.txt", "x"), pick("s.txt", "x"), pick("t.txt", "x")}, domain.ErrAttachmentSelection},
 		{nil, domain.ErrAttachmentSelection},
 	} {
-		if _, err := r.Stage(ctx, repoport.StageParams{
+		if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 			ID:    operationID,
 			Paths: row.paths,
 		}); err != row.want {
@@ -70,7 +70,7 @@ func TestTheBudgetLeavesNoPartialOperation(t *testing.T) {
 		absent(t, filepath.Join(root, operationID))
 	}
 	// A failure leaves the operation free to stage again.
-	if _, err := r.Stage(ctx, repoport.StageParams{
+	if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("z.txt", "x")},
 	}); err != nil {
@@ -93,7 +93,7 @@ func TestAFailedCopyThatCannotBeTakenBackSaysSo(t *testing.T) {
 		},
 	}
 	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
-	files, err := r.Stage(stops, repoport.StageParams{
+	files, err := r.StageFiles(stops, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("a.txt", "x"), pick("b.txt", "y")},
 	})

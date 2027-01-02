@@ -4,7 +4,6 @@ import (
 	"context"
 	"strconv"
 
-	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -13,7 +12,7 @@ import (
 var listing = invocation.Call[wire.Empty, *computerv1.OwnedCommands]{Response: "ComputerOwnedCommands"}
 
 func (s *Server) List(ctx context.Context, _ *computerv1.OwnedCommandsRequest) (*computerv1.OwnedCommands, error) {
-	result, err := s.processes.List(ctx, ownersvc.ListQuery{})
+	result, err := s.processes.ListProcesses(ctx)
 	if err != nil {
 		return nil, err
 	}

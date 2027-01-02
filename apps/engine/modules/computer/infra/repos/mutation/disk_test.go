@@ -312,7 +312,7 @@ func TestNativeProcessTerminalPersistsAcrossKnownClose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			receipt, err := selected.Reserve(context.Background(), intent)
+			receipt, err := selected.ReserveProcess(context.Background(), intent)
 			requireNativeTerminalFailure(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 			if receipt != nil {
 				t.Fatal("terminal duplicate supplied a reservation or runnable permit")
@@ -461,7 +461,7 @@ func reserveProcess(t *testing.T, r *mutationrepo.Repo, scope process.ConnectorS
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := selected.Reserve(context.Background(), intent)
+	got, err := selected.ReserveProcess(context.Background(), intent)
 	if err != nil || got == nil || got.Status != want || got.Intent.OperationID != intent.OperationID || got.Intent.Binding != intent.Binding || got.Intent.Seal != intent.Seal || !got.Intent.Deadline.Equal(intent.Deadline) {
 		t.Fatalf("reservation: %+v, %v", got, err)
 	}
@@ -515,7 +515,7 @@ func TestNativeConnectorProcessReservationPersistsAcrossKnownClose(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := selected.Reserve(context.Background(), intent); err == nil || got != nil {
+	if got, err := selected.ReserveProcess(context.Background(), intent); err == nil || got != nil {
 		t.Fatal("new host identity made retained work executable")
 	}
 	retained, retainedName := processRecord(t, root)
@@ -563,14 +563,14 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 			if first == "process" {
 				reserveProcess(t, r, scope, intent, repoport.Reserved)
 			} else {
-				admitted, err := r.Admit(context.Background(), state)
+				admitted, err := r.AdmitMutation(context.Background(), state)
 				if err != nil || admitted.Status != repoport.MutationAdmitted {
 					t.Fatal("original mutation reservation", err)
 				}
 			}
 			original, name := processRecord(t, root)
 			if first == "process" {
-				if got, err := r.Admit(context.Background(), state); err != nil || got.Status != repoport.MutationHeld || got.Record != nil {
+				if got, err := r.AdmitMutation(context.Background(), state); err != nil || got.Status != repoport.MutationHeld || got.Record != nil {
 					t.Fatal("process operation ID admitted a write", got, err)
 				}
 			} else {
@@ -578,7 +578,7 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got, err := selected.Reserve(context.Background(), intent); err == nil || got != nil {
+				if got, err := selected.ReserveProcess(context.Background(), intent); err == nil || got != nil {
 					t.Fatal("write operation ID admitted a process")
 				}
 			}

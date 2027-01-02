@@ -114,7 +114,7 @@ func (c *Capability) release() error {
 			CallsReturned: !c.undrained,
 		}
 		c.mu.Unlock()
-		err := c.directory.Close(ctx, joins)
+		err := c.directory.CloseScratch(ctx, joins)
 		// The clock decides too: a late finish must not pass while the
 		// deadline's notification is still on its way.
 		if deadline, bounded := ctx.Deadline(); ctx.Err() != nil || bounded && !c.now().Before(deadline) {

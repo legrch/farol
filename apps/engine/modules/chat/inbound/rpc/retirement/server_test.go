@@ -17,29 +17,29 @@ import (
 
 // owner answers both steps and records what reached it.
 type owner struct {
-	prepared     []retirementsvc.PrepareCommand
-	acknowledged []retirementsvc.AcknowledgeCommand
+	prepared     []retirementsvc.PrepareRetirementCommand
+	acknowledged []retirementsvc.AcknowledgeRetirementCommand
 	err          error
 	// published replaces the handoff ID of a publication.
 	published string
 }
 
-func (o *owner) Prepare(_ context.Context, cmd retirementsvc.PrepareCommand) (*retirementsvc.PrepareResult, error) {
+func (o *owner) PrepareRetirement(_ context.Context, cmd retirementsvc.PrepareRetirementCommand) (*retirementsvc.PrepareRetirementResult, error) {
 	o.prepared = append(o.prepared, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	out := &retirementsvc.PrepareResult{}
+	out := &retirementsvc.PrepareRetirementResult{}
 	out.Publication.HandoffID, out.Publication.ReceiptDigest = cmp.Or(o.published, cmd.HandoffID), [32]byte{1}
 	return out, nil
 }
 
-func (o *owner) Acknowledge(_ context.Context, cmd retirementsvc.AcknowledgeCommand) (*retirementsvc.AcknowledgeResult, error) {
+func (o *owner) AcknowledgeRetirement(_ context.Context, cmd retirementsvc.AcknowledgeRetirementCommand) (*retirementsvc.AcknowledgeRetirementResult, error) {
 	o.acknowledged = append(o.acknowledged, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &retirementsvc.AcknowledgeResult{Digest: [32]byte{2}}, nil
+	return &retirementsvc.AcknowledgeRetirementResult{Digest: [32]byte{2}}, nil
 }
 
 var exactDigest = "01" + strings.Repeat("0", 62)

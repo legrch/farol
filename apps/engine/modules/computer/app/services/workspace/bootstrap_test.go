@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 )
 
-func bootstrapRequest(directory string) BootstrapQuery {
-	return BootstrapQuery{
+func bootstrapRequest(directory string) BootstrapWorkspaceQuery {
+	return BootstrapWorkspaceQuery{
 		WorkspaceID:       "work",
 		RelativeDirectory: directory,
 	}
@@ -26,7 +26,7 @@ func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T)
 	s, _, _, n, _, _ := discoveryFixture(t)
 	route := &observed{Route: s.Route}
 	s.Service.route = selectedStub(func() (capabilityport.ReadRoute, error) { return route, nil })
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest("src/nested"))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("src/nested"))
 	if !slices.Equal(route.kinds, []authority.Capability{authority.Read}) || route.catalogues != 0 {
 		t.Fatal("bootstrap renewed its lease", route.kinds)
 	}
@@ -48,19 +48,19 @@ func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T)
 }
 func TestBootstrapDepthAndCanonicalPathBoundsBeforeNative(t *testing.T) {
 	s, _, _, n, _, _ := discoveryFixture(t)
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest(strings.Repeat("a/", 31)+"a"))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest(strings.Repeat("a/", 31)+"a"))
 	if err != nil || out == nil || len(out.Instructions) != 33 || len(n.reads) != 66 {
 		t.Fatalf("depth32: %v", err)
 	}
 	s, _, _, n, _, _ = discoveryFixture(t)
-	out, err = s.Bootstrap(context.Background(), bootstrapRequest(strings.Repeat("a/", 32)+"a"))
+	out, err = s.BootstrapWorkspace(context.Background(), bootstrapRequest(strings.Repeat("a/", 32)+"a"))
 	if out != nil || len(n.reads) != 0 || len(n.lists) != 0 {
 		t.Fatal("depth33 reached IO")
 	}
 	expectFailure(t, err, "COMPUTER_INSTRUCTION_DEPTH_LIMIT", "contract")
 	for _, path := range []string{"", "/absolute", "../escape", "a//b", "a/./b", "a/", "a\\b", string([]byte{255}), strings.Repeat("😀", 2049)} {
 		s, _, _, n, _, _ = discoveryFixture(t)
-		out, err = s.Bootstrap(context.Background(), bootstrapRequest(path))
+		out, err = s.BootstrapWorkspace(context.Background(), bootstrapRequest(path))
 		if out != nil || len(n.reads) != 0 || len(n.lists) != 0 {
 			t.Fatal("invalid directory reached IO")
 		}
@@ -74,7 +74,7 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 			n.read = func(clientport.ReadParams) (*clientport.ReadResult, error) {
 				return nil, authority.Fail(code, "native-workspace")
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			switch code {
 			case "WORKSPACE_NOT_FOUND":
 				if err != nil || out == nil || !out.Complete || len(n.reads) != 2 {
@@ -115,7 +115,7 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 			change(out)
 			return out, nil
 		}
-		out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+		out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 		if out != nil || len(n.reads) != 1 {
 			t.Fatal("malformed read collected/retried")
 		}
@@ -139,7 +139,7 @@ func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) 
 			ApprovedPhysical: testWitness,
 		}, nil
 	}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest("a/b"))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("a/b"))
 	if err != nil || out == nil || out.Complete || len(n.reads) != 6 {
 		t.Fatalf("budget: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 				}
 				return v, nil
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil || len(n.reads) != 2 || len(n.lists) != 1 {
 				t.Fatal("changed chain disclosed/retried")
 			}
@@ -201,7 +201,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 			ApprovedPhysical: testWitness,
 		}, nil
 	}
-	if out, err := s.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
+	if out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
 		t.Fatalf("invented digest comparison: %v", err)
 	}
 }
@@ -214,7 +214,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 			p.p.Grant.Workspaces[0].Root = "/work/sub"
 		}
 	}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 	if out != nil || len(n.lists) != 2 {
 		t.Fatal("changed final context disclosed")
 	}
@@ -241,7 +241,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 					test.change(p, a, c, cancel)
 				}
 			}
-			out, err := s.Bootstrap(ctx, bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(ctx, bootstrapRequest("."))
 			if out != nil || len(n.reads) != 2 || len(n.lists) != 2 {
 				t.Fatal("final owner gate lost")
 			}
@@ -320,7 +320,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 					return &clientport.ListResult{Binding: b}, nil
 				}
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil {
 				t.Fatal("instructions from another physical tree disclosed")
 			}
@@ -369,7 +369,7 @@ func TestContextUsesCheckedDirectoryWithoutDisclosingItsEntries(t *testing.T) {
 			Truncated: true,
 		}, nil
 	}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest("nested"))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("nested"))
 	if err != nil || out == nil {
 		t.Fatalf("context: %v", err)
 	}
@@ -390,15 +390,19 @@ func TestContextRefusesAbsentOrUnavailableOwnersBeforeNative(t *testing.T) {
 		name   string
 		code   string
 		source string
-		change func(*authorities, *approvals, *BootstrapQuery)
+		change func(*authorities, *approvals, *BootstrapWorkspaceQuery)
 	}{
-		{"participant absent", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapQuery) { p.p = nil }},
-		{"participant unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapQuery) { p.err = errors.New("private diagnostic") }},
-		{"approval absent", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapQuery) { a.a = nil }},
-		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(_ *authorities, a *approvals, _ *BootstrapQuery) { a.err = errors.New("private diagnostic") }},
-		{"invalid path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapQuery) { r.RelativeDirectory = "../outside" }},
-		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapQuery) { r.WorkspaceID = "guessed" }},
-		{"no list capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapQuery) {
+		{"participant absent", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapWorkspaceQuery) { p.p = nil }},
+		{"participant unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapWorkspaceQuery) {
+			p.err = errors.New("private diagnostic")
+		}},
+		{"approval absent", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapWorkspaceQuery) { a.a = nil }},
+		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(_ *authorities, a *approvals, _ *BootstrapWorkspaceQuery) {
+			a.err = errors.New("private diagnostic")
+		}},
+		{"invalid path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapWorkspaceQuery) { r.RelativeDirectory = "../outside" }},
+		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapWorkspaceQuery) { r.WorkspaceID = "guessed" }},
+		{"no list capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapWorkspaceQuery) {
 			a.a.Capabilities = []authority.Capability{authority.Read}
 		}},
 	} {
@@ -406,7 +410,7 @@ func TestContextRefusesAbsentOrUnavailableOwnersBeforeNative(t *testing.T) {
 			s, p, a, n, _ := inspected(t)
 			r := bootstrapRequest(".")
 			test.change(p, a, &r)
-			out, err := s.Bootstrap(context.Background(), r)
+			out, err := s.BootstrapWorkspace(context.Background(), r)
 			if out != nil || len(n.lists) != 0 {
 				t.Fatal("refused context reached native IO")
 			}
@@ -437,7 +441,7 @@ func TestContextDiscardsCheckedRootAfterAuthorityChanges(t *testing.T) {
 				test.change(p, a)
 				return &clientport.ListResult{Binding: binding}, nil
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil || len(n.lists) != 1 {
 				t.Fatal("stale context disclosed")
 			}
@@ -459,7 +463,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 					Reason: "unsafe_root",
 				}
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil {
 				t.Fatal("native refusal became a context")
 			}
@@ -477,7 +481,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 		cancel()
 		return &clientport.ListResult{Binding: binding}, nil
 	}
-	out, err := s.Bootstrap(ctx, bootstrapRequest("."))
+	out, err := s.BootstrapWorkspace(ctx, bootstrapRequest("."))
 	if out != nil {
 		t.Fatal("cancelled context disclosed")
 	}
@@ -511,7 +515,7 @@ func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
 				test.change(out)
 				return out, nil
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil {
 				t.Fatal("unverified context disclosed")
 			}
@@ -524,7 +528,7 @@ func TestContextExactScopeCannotBecomeDirectoryAuthority(t *testing.T) {
 	s, p, _, n, _ := inspected(t)
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/AGENTS.md"}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest("AGENTS.md"))
+	out, err := s.BootstrapWorkspace(context.Background(), bootstrapRequest("AGENTS.md"))
 	if out != nil || len(n.lists) != 0 {
 		t.Fatal("exact scope reached directory execution")
 	}
@@ -596,7 +600,7 @@ func contextContractFixture(t *testing.T) (fixtureService, *contextContractNativ
 
 func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 	c, n := contextContractFixture(t)
-	request := BootstrapQuery{
+	request := BootstrapWorkspaceQuery{
 		WorkspaceID:       "work",
 		RelativeDirectory: ".",
 	}
@@ -617,7 +621,7 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 		}, false},
 	} {
 		n.readErr = test.native
-		out, err := c.Bootstrap(context.Background(), request)
+		out, err := c.BootstrapWorkspace(context.Background(), request)
 		if err != nil || len(out.Instructions) != 1 || out.Instructions[0] != test.want || out.Complete != test.complete || out.Root != "/work" || out.ApprovedRoot != (workspace.Root{
 			Path:   "/work",
 			Device: "1",
@@ -628,7 +632,7 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 	}
 	request.RelativeDirectory = "../outside"
 	var failure *domain.WorkspaceFailure
-	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
+	if out, err := c.BootstrapWorkspace(context.Background(), request); out != nil || !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
 		t.Fatal(out, err)
 	}
 }

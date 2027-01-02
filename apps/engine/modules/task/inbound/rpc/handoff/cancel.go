@@ -12,7 +12,7 @@ import (
 // Stop stops the turn at work for the owner. It has the body of the connector's
 // stop and its answer.
 func (o *Owner) Stop(ctx context.Context, in *taskv1.HandoffStop) (*taskv1.HandoffStopped, error) {
-	done, err := o.owned.Stop(ctx, ownersvc.StopCommand{
+	done, err := o.owned.StopHandoff(ctx, ownersvc.StopHandoffCommand{
 		OperationID:    invocation.Operation(ctx),
 		DeadlineMillis: in.GetDeadlineMillis(),
 		TaskID:         in.GetTaskId(),
@@ -21,5 +21,5 @@ func (o *Owner) Stop(ctx context.Context, in *taskv1.HandoffStop) (*taskv1.Hando
 	if err != nil {
 		return nil, err
 	}
-	return stopped((*handoffsvc.StopResult)(done)), nil
+	return stopped((*handoffsvc.StopHandoffResult)(done)), nil
 }

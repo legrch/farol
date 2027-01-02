@@ -15,24 +15,24 @@ import (
 
 // owner records what reached the session.
 type owner struct {
-	commands    []sessionsvc.CloseCommand
-	queries     []sessionsvc.AdmittedQuery
+	commands    []sessionsvc.CloseSessionCommand
+	queries     []sessionsvc.CheckSessionQuery
 	reads       int
 	interrupted bool
 	admitted    bool
 	err         error
 }
 
-func (o *owner) Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.StatusResult, error) {
+func (o *owner) ReadSessionStatus(context.Context) (*sessionsvc.ReadSessionStatusResult, error) {
 	o.reads++
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &sessionsvc.StatusResult{Interrupted: o.interrupted}, nil
+	return &sessionsvc.ReadSessionStatusResult{Interrupted: o.interrupted}, nil
 }
 
-// Close refuses a malformed request, as the session does.
-func (o *owner) Close(_ context.Context, cmd sessionsvc.CloseCommand) error {
+// CloseSession refuses a malformed request, as the session does.
+func (o *owner) CloseSession(_ context.Context, cmd sessionsvc.CloseSessionCommand) error {
 	o.commands = append(o.commands, cmd)
 	if cmd.Malformed {
 		return sessionsvc.Refused
@@ -40,9 +40,9 @@ func (o *owner) Close(_ context.Context, cmd sessionsvc.CloseCommand) error {
 	return o.err
 }
 
-func (o *owner) Admitted(_ context.Context, query sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error) {
+func (o *owner) CheckSession(_ context.Context, query sessionsvc.CheckSessionQuery) (*sessionsvc.CheckSessionResult, error) {
 	o.queries = append(o.queries, query)
-	return &sessionsvc.AdmittedResult{Admitted: o.admitted}, o.err
+	return &sessionsvc.CheckSessionResult{Admitted: o.admitted}, o.err
 }
 
 // served are the methods over o, opened as boot does.

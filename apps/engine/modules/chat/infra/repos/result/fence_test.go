@@ -26,34 +26,34 @@ func TestDurableResultPublicationFailureStaysStickyAndFenceOneShot(t *testing.T)
 			case "late-inventory":
 				s.afterAppend = func() { s.inventoryErr = Unknown }
 			}
-			if r, err := n.Retain(ctx, requestFixture()); r != nil || !errors.Is(err, Unknown) {
+			if r, err := n.RetainResult(ctx, requestFixture()); r != nil || !errors.Is(err, Unknown) {
 				t.Fatal("uncertain publication returned receipt", err)
 			}
 			if !n.poisoned || s.poisonCalls != 1 {
 				t.Fatal("uncertainty not sticky")
 			}
-			if _, err := n.Retain(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
+			if _, err := n.RetainResult(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
 				t.Fatal("uncertainty retry accepted", err)
 			}
-			if err := n.Fence(context.Background()); err != nil {
+			if err := n.FenceResults(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if err := n.Fence(context.Background()); err != nil || s.poisonCalls != 1 || s.appendCalls != 1 {
+			if err := n.FenceResults(context.Background()); err != nil || s.poisonCalls != 1 || s.appendCalls != 1 {
 				t.Fatal("fence/publication retried", err)
 			}
 		})
 	}
 	n, s, _ := durableFixture(t, TextLimits())
-	r, err := n.Retain(context.Background(), requestFixture())
+	r, err := n.RetainResult(context.Background(), requestFixture())
 	if err != nil {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := n.Fence(cancelled); err != nil {
+	if err := n.FenceResults(cancelled); err != nil {
 		t.Fatal("cancelled fence did not attempt", err)
 	}
-	if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
+	if _, err := n.ReadResult(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
 		t.Fatal("known commit escaped late outcome fence", err)
 	}
 	if _, err := newResultOwner(context.Background(), context.Background(), n.root, n.scope, n.limits, s); !errors.Is(err, Unknown) {
@@ -66,7 +66,7 @@ func TestDurableResultMalformedLoadedBytesMissingAndChangedKnownRecordFence(t *t
 		t.Run(kind, func(t *testing.T) {
 			n, s, _ := durableFixture(t, TextLimits())
 			q := requestFixture()
-			r, err := n.Retain(context.Background(), q)
+			r, err := n.RetainResult(context.Background(), q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +94,7 @@ func TestDurableResultMalformedLoadedBytesMissingAndChangedKnownRecordFence(t *t
 				record.Request.Payload = []byte("changed")
 				s.files[key], _ = encodeResult(record)
 			}
-			if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
+			if _, err := n.ReadResult(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
 				t.Fatal("bad inventory returned bytes", err)
 			}
 		})

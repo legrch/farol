@@ -39,7 +39,7 @@ func TestRepositoryRefusesCrossRootsAndBadChain(t *testing.T) {
 				raw = []byte("null")
 			}
 			d := &memoryDisk{records: [][]byte{raw}}
-			if h, err := repoFixture(d).Load(context.Background()); !errors.Is(err, Unknown) || h != nil {
+			if h, err := repoFixture(d).LoadHandoff(context.Background()); !errors.Is(err, Unknown) || h != nil {
 				t.Fatal("bad persisted record accepted", err)
 			}
 		})
@@ -94,13 +94,13 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
-			if got, err := repository.Publish(ctx, repoport.HandoffParams{
+			if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: digest,
 				Record:      next,
 			}); got != nil || !errors.Is(err, Refused) || d.calls != calls || len(d.records) != count || d.fenced {
 				t.Fatal("direct append bypassed ancestor refusal", err)
 			}
-			if got, err := repository.Load(ctx); err != nil || got.Digest != digest || got.EmptyRetirementChain {
+			if got, err := repository.LoadHandoff(ctx); err != nil || got.Digest != digest || got.EmptyRetirementChain {
 				t.Fatal("known refusal changed retained head", err)
 			}
 			// A canonical individually valid record is not a valid retained chain.
@@ -109,7 +109,7 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 				t.Fatal("record alone should be structurally valid", err)
 			}
 			d.records = append(d.records, raw)
-			if got, err := repoFixture(d).Load(ctx); got != nil || !errors.Is(err, Unknown) || !d.fenced || d.calls != calls {
+			if got, err := repoFixture(d).LoadHandoff(ctx); got != nil || !errors.Is(err, Unknown) || !d.fenced || d.calls != calls {
 				t.Fatal("read accepted an incompatible persisted edge", err)
 			}
 		})

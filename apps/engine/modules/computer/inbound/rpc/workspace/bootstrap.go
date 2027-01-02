@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/netgex/rpc"
+
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
@@ -42,7 +43,7 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{
+	out, err := call.service.BootstrapWorkspace(ctx, workspacesvc.BootstrapWorkspaceQuery{
 		Expected:          bindingOf(in),
 		WorkspaceID:       in.GetWorkspaceId(),
 		RelativeDirectory: in.GetRelativeDirectory(),

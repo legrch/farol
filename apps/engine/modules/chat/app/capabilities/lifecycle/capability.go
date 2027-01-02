@@ -72,7 +72,7 @@ func New(ctx context.Context, scope journal.Scope, deps Deps) (*Capability, erro
 	if err != nil {
 		return nil, err
 	}
-	head, err := deps.Journal.OpenFresh(ctx, scope)
+	head, err := deps.Journal.OpenJournal(ctx, scope)
 	if err != nil || head == nil || head.Scope != scope || head.Revision != 0 {
 		return nil, domain.ErrLifecycleUnsettled
 	}
@@ -127,7 +127,7 @@ func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.
 	if s.deps.Codec == nil {
 		return "", domain.ErrLifecycleUnavailable
 	}
-	bytes, err := s.deps.Codec.TurnIntent(repoport.TurnIntentParams{
+	bytes, err := s.deps.Codec.EncodeTurnIntent(repoport.EncodeTurnIntentParams{
 		Binding: binding,
 		Target:  target,
 		Prompt:  prompt,

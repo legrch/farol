@@ -18,7 +18,7 @@ var looking = invocation.Call[wire.TaskHandoffStatusRequest, *taskv1.HandoffStat
 
 // Status looks where a task stands.
 func (s *Server) Status(ctx context.Context, in *taskv1.HandoffStatusRequest) (*taskv1.HandoffStatus, error) {
-	found, err := s.tasks.Status(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.StatusCommand{
+	found, err := s.tasks.ReadHandoffStatus(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ReadHandoffStatusCommand{
 		TaskID:          in.GetTaskId(),
 		IncludeEvidence: in.GetIncludeEvidence(),
 	})
@@ -28,7 +28,7 @@ func (s *Server) Status(ctx context.Context, in *taskv1.HandoffStatusRequest) (*
 	return status(found), nil
 }
 
-func status(r *handoffsvc.StatusResult) *taskv1.HandoffStatus {
+func status(r *handoffsvc.ReadHandoffStatusResult) *taskv1.HandoffStatus {
 	return &taskv1.HandoffStatus{
 		Row:             row(r.Row),
 		Reference:       reference(r.Reference),

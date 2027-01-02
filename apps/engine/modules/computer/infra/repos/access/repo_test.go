@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	grantcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
@@ -26,7 +28,6 @@ import (
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // These fixtures use real, disposable native state/filesystem/processes. The
@@ -163,7 +164,7 @@ func approve(t *testing.T, f stateFixture) {
 }
 func admit(t *testing.T, f stateFixture) *authority.Participant {
 	t.Helper()
-	p, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+	p, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    status(t, f.store).Revision,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -212,7 +213,7 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 	if v := snapshot(t, f.store, "main"); v.Participant != nil || v.Approval != nil {
 		t.Fatal("empty state fabricated authority")
 	}
-	_, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+	_, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    0,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -281,7 +282,7 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 		a.Workspaces = append([]authority.Scope(nil), f.admission.Workspaces...)
 		a.Capabilities = append([]authority.Capability(nil), f.admission.Capabilities...)
 		change(&a)
-		p, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		p, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 			Revision:    1,
 			Admission:   a,
 			Participant: f.participant,
@@ -301,7 +302,7 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 	s := restored(t, f)
 	// Exact repeated admission observes the existing immutable participant. It
 	// performs no persistence and does not change revision or expiry.
-	p, err := s.Admit(context.Background(), repoport.ParticipantParams{
+	p, err := s.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    2,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -311,7 +312,7 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 	}
 	changed := f.participant
 	changed.Role = authority.Agent
-	_, err = s.Admit(context.Background(), repoport.ParticipantParams{
+	_, err = s.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    2,
 		Admission:   f.admission,
 		Participant: changed,
@@ -425,7 +426,7 @@ func (storeLease) Binding() authority.Binding {
 		TurnID:        "turn",
 	}
 }
-func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native clientport.Workspace) (*workspacesvc.ReadResult, error) {
+func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native clientport.Workspace) (*workspacesvc.ReadFileResult, error) {
 	t.Helper()
 	route := &workspacefixture.Route{
 		Files:  native,
@@ -435,7 +436,7 @@ func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, nativ
 		Clock: f.clock,
 		Route: computerfixture.Route(route.Current),
 	})
-	return svc.Read(ctx, workspacesvc.ReadQuery{
+	return svc.ReadFile(ctx, workspacesvc.ReadFileQuery{
 		WorkspaceID:  "work",
 		RelativePath: "README.md",
 	})
@@ -621,14 +622,14 @@ func TestInvalidClockAndCancelledAdmissionDoNotPublish(t *testing.T) {
 	approve(t, f)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := f.store.Admit(ctx, repoport.ParticipantParams{
+	_, err := f.store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    1,
 		Admission:   f.admission,
 		Participant: f.participant,
 	})
 	failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 	f.clock.ms.Store(-1)
-	_, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+	_, err = f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    1,
 		Admission:   f.admission,
 		Participant: f.participant,

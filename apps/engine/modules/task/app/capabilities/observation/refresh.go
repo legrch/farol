@@ -51,7 +51,7 @@ func (c *Capability) Refresh(ctx context.Context, input capabilityport.RefreshPa
 		// Read can reconnect on a provider failure. Never repeat a journal
 		// write whose outcome is unknown, or publish an unchanged poll.
 		if next != before.Task {
-			storeErr = route.Observe(context.WithoutCancel(ctx), repoport.ObserveParams{
+			storeErr = route.RecordObservation(context.WithoutCancel(ctx), repoport.RecordObservationParams{
 				Snapshot: *before,
 				Task:     next,
 			})

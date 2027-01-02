@@ -17,7 +17,7 @@ var listing = invocation.Call[wire.TaskHandoffListRequest, *taskv1.HandoffList]{
 
 // List answers one page of the tasks.
 func (s *Server) List(ctx context.Context, in *taskv1.HandoffListRequest) (*taskv1.HandoffList, error) {
-	found, err := s.tasks.List(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ListQuery{
+	found, err := s.tasks.ListHandoffs(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ListHandoffsQuery{
 		Limit:  int(in.GetLimit()),
 		Cursor: in.GetCursor(),
 	})
@@ -27,7 +27,7 @@ func (s *Server) List(ctx context.Context, in *taskv1.HandoffListRequest) (*task
 	return page(found), nil
 }
 
-func page(r *handoffsvc.ListResult) *taskv1.HandoffList {
+func page(r *handoffsvc.ListHandoffsResult) *taskv1.HandoffList {
 	out := &taskv1.HandoffList{Next: optional(r.Next)}
 	for _, found := range r.Rows {
 		out.Rows = append(out.Rows, row(found))

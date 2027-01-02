@@ -8,6 +8,6 @@ import (
 
 // IntentGrants is the access Store as a read admission uses it.
 type IntentGrants interface {
-	Status(context.Context) (ApprovalStatus, error)
-	Admit(context.Context, ParticipantParams) (*authority.Participant, error)
+	ReadApprovalStatus(context.Context) (ApprovalStatus, error)
+	AdmitParticipant(context.Context, AdmitParticipantParams) (*authority.Participant, error)
 }

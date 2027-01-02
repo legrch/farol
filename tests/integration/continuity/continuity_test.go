@@ -50,19 +50,19 @@ func (p *product) passed() {
 	}
 }
 
-func (p *product) Save(ctx context.Context, in repoport.ContextSaveParams) error {
+func (p *product) SaveSession(ctx context.Context, in repoport.SaveSessionParams) error {
 	defer p.passed()
-	return p.Repo.Save(ctx, in)
+	return p.Repo.SaveSession(ctx, in)
 }
 
-func (p *product) Admit(ctx context.Context, in session.Admission) (session.Admitted, error) {
+func (p *product) AdmitAttempt(ctx context.Context, in session.Admission) (session.Admitted, error) {
 	defer p.passed()
-	return p.Repo.Admit(ctx, in)
+	return p.Repo.AdmitAttempt(ctx, in)
 }
 
-func (p *product) Release(ctx context.Context, grant session.Grant) error {
+func (p *product) ReleaseGrant(ctx context.Context, grant session.Grant) error {
 	defer p.passed()
-	return p.Repo.Release(ctx, grant)
+	return p.Repo.ReleaseGrant(ctx, grant)
 }
 
 func (p *product) PutCheckpoint(ctx context.Context, c session.Envelope) error {

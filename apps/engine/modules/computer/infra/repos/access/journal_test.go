@@ -210,7 +210,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 				if want, err := decodeJournal(testBinding, raw); err != nil || !reflect.DeepEqual(state.Journal, want) || !slices.Equal(phases, row.phases) {
 					t.Fatal("changed entries", phases, err)
 				}
-				if held, err := s.Approved(ctx); err != nil || !held {
+				if held, err := s.HasApproval(ctx); err != nil || !held {
 					t.Fatal("approval history", held, err)
 				}
 				current, err := s.Status(ctx)
@@ -225,7 +225,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 					}); err == nil || OutcomeUnknown(err) {
 						t.Fatal("publication under a restriction", err)
 					}
-					if _, err := s.Admit(ctx, repoport.ParticipantParams{
+					if _, err := s.Admit(ctx, repoport.AdmitParticipantParams{
 						Revision:    revision,
 						Admission:   f.admission,
 						Participant: f.participant,

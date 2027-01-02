@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-// Remove deletes the copies of one operation. A root that was never made holds
+// RemoveFiles deletes the copies of one operation. A root that was never made holds
 // none.
-func (r *Repo) Remove(_ context.Context, id string) error {
+func (r *Repo) RemoveFiles(_ context.Context, id string) error {
 	if !operation.Identifier(id) {
 		return domain.ErrAttachmentStaging
 	}

@@ -24,9 +24,9 @@ import (
 )
 
 type operations interface {
-	Acknowledge(context.Context, operationsvc.AcknowledgeCommand) (*operationsvc.AcknowledgeResult, error)
-	Read(context.Context, operationsvc.ReadQuery) (*operationsvc.ReadResult, error)
-	Recover(context.Context, operationsvc.RecoverCommand) (*operationsvc.RecoverResult, error)
+	AcknowledgeOperation(context.Context, operationsvc.AcknowledgeOperationCommand) (*operationsvc.AcknowledgeOperationResult, error)
+	ReadOperation(context.Context) (*operationsvc.ReadOperationResult, error)
+	RecoverOperations(context.Context, operationsvc.RecoverOperationsCommand) (*operationsvc.RecoverOperationsResult, error)
 }
 
 // Server holds the one owner of the ledger.

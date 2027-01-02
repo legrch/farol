@@ -7,14 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
-// EndCommand asks for the orderly end.
-type EndCommand struct{}
-
-// End ends the engine as the desktop's Quit ends one: the stop of the connector,
+// EndEngine ends the engine as the desktop's Quit ends one: the stop of the connector,
 // where one was asked for, the closing flush of the operations log, the close of
 // the session, the end of the input and the exit. Each is sent once. An engine
 // that had already left is reported as such.
-func (s *Session) End(ctx context.Context, _ EndCommand) error {
+func (s *Session) EndEngine(ctx context.Context) error {
 	select {
 	case <-s.engine.Exited():
 		s.engine.CloseInput()

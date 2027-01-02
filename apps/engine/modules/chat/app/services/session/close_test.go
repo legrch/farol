@@ -59,16 +59,16 @@ func (l *lifetime) service() *Service {
 
 func TestCloseDrainsBetweenTwoClaimChecksOnce(t *testing.T) {
 	l := &lifetime{}
-	if err := l.service().Close(context.Background(), CloseCommand{Malformed: true}); err != Refused || l.service().attempted || l.steps != nil {
+	if err := l.service().CloseSession(context.Background(), CloseSessionCommand{Malformed: true}); err != Refused || l.service().attempted || l.steps != nil {
 		t.Fatal("malformed close claimed or acted", err, l.steps)
 	}
-	if err := l.service().Close(context.Background(), CloseCommand{}); err != nil {
+	if err := l.service().CloseSession(context.Background(), CloseSessionCommand{}); err != nil {
 		t.Fatal("close", err)
 	}
 	if !slices.Equal(l.steps, []string{"verify", "drain", "verify"}) {
 		t.Fatal("order", l.steps)
 	}
-	if err := l.service().Close(context.Background(), CloseCommand{}); err != Refused || len(l.steps) != 3 || l.gate.locked {
+	if err := l.service().CloseSession(context.Background(), CloseSessionCommand{}); err != Refused || len(l.steps) != 3 || l.gate.locked {
 		t.Fatal("second close", err, l.steps)
 	}
 }
@@ -89,10 +89,10 @@ func TestCloseStaysClaimedWhenTheDrainIsUnconfirmed(t *testing.T) {
 				drain: c.drain,
 			}
 			s := l.service()
-			if err := s.Close(context.Background(), CloseCommand{}); err != Unconfirmed {
+			if err := s.CloseSession(context.Background(), CloseSessionCommand{}); err != Unconfirmed {
 				t.Fatal("unconfirmed drain", err)
 			}
-			if err := s.Close(context.Background(), CloseCommand{}); err != Refused {
+			if err := s.CloseSession(context.Background(), CloseSessionCommand{}); err != Refused {
 				t.Fatal("claim released", err)
 			}
 			if !slices.Equal(l.steps, c.steps) {

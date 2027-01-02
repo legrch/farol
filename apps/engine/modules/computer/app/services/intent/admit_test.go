@@ -31,7 +31,7 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 			t.Error("preview published ahead of its route")
 		}
 	}
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +79,12 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	broken := errors.New("broken")
-	type change func(*world, *AdmitCommand, *context.Context)
+	type change func(*world, *AdmitIntentCommand, *context.Context)
 	root := func(set func(*world)) change {
-		return func(w *world, _ *AdmitCommand, _ *context.Context) { set(w) }
+		return func(w *world, _ *AdmitIntentCommand, _ *context.Context) { set(w) }
 	}
-	command := func(set func(*AdmitCommand)) change {
-		return func(_ *world, c *AdmitCommand, _ *context.Context) { set(c) }
+	command := func(set func(*AdmitIntentCommand)) change {
+		return func(_ *world, c *AdmitIntentCommand, _ *context.Context) { set(c) }
 	}
 	for name, c := range map[string]struct {
 		change change
@@ -98,13 +98,13 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 			w.service = service
 		}), workspace.Unavailable()},
 		"retiring":          {root(func(w *world) { w.retiring = true }), workspace.Unavailable()},
-		"no context":        {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = nil }, workspace.Unavailable()},
-		"cancelled":         {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = cancelled }, workspace.Unavailable()},
+		"no context":        {func(_ *world, _ *AdmitIntentCommand, ctx *context.Context) { *ctx = nil }, workspace.Unavailable()},
+		"cancelled":         {func(_ *world, _ *AdmitIntentCommand, ctx *context.Context) { *ctx = cancelled }, workspace.Unavailable()},
 		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), workspace.Unavailable()},
 		"unpublished":       {root(func(w *world) { w.unpublished = true }), workspace.Unavailable()},
-		"other publication": {command(func(c *AdmitCommand) { c.Publication.StoreRevision = "3" }), workspace.Unavailable()},
+		"other publication": {command(func(c *AdmitIntentCommand) { c.Publication.StoreRevision = "3" }), workspace.Unavailable()},
 		"active":            {root(func(w *world) { w.active = true }), workspace.Unavailable()},
-		"policy":            {command(func(c *AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), workspace.Unavailable()},
+		"policy":            {command(func(c *AdmitIntentCommand) { c.WorkspaceIDs = []string{"other"} }), workspace.Unavailable()},
 		"first id":          {root(func(w *world) { w.fail["id"] = broken }), broken},
 		"second id": {root(func(w *world) {
 			w.hooks["id"] = func() {
@@ -120,7 +120,7 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 		w := newWorld(t)
 		cmd, ctx := admitCommand("admit"), context.Background()
 		c.change(w, &cmd, &ctx)
-		out, err := w.service.Admit(ctx, cmd)
+		out, err := w.service.AdmitIntent(ctx, cmd)
 		if out != nil || !refusedAdmission(err, c.cause) {
 			t.Fatal(name, err, failure.Of(err))
 		}
@@ -135,7 +135,7 @@ func TestAdmitKeepsTheGrantFailureAsTheRefusalsCause(t *testing.T) {
 	w := newWorld(t)
 	// The published approval expires while the Store is asked for its state.
 	w.hooks["status"] = func() { w.now = w.now.Add(2 * time.Hour) }
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	var grant *domain.AuthorityFailure
 	if out != nil || !errors.As(err, &grant) || grant.Code != "AUTHORITY_EXPIRED" || !refusedAdmission(err, grant) || w.logged("claim") != 0 {
 		t.Fatal(err, w.log)
@@ -149,14 +149,14 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 	for _, at := range []string{"status", "claim"} {
 		w := newWorld(t)
 		w.hooks[at] = func() { w.fence++ }
-		out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+		out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 		tasks, turns := w.service.tasks, w.service.turns
 		if out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(at, err, w.log)
 		}
 		delete(w.hooks, at)
 		w.fence = 7
-		if _, err = w.service.Admit(context.Background(), admitCommand("again")); err != nil {
+		if _, err = w.service.AdmitIntent(context.Background(), admitCommand("again")); err != nil {
 			t.Fatal(at, err)
 		}
 	}
@@ -167,7 +167,7 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 func TestAdmitRefusedByABarredClaimConsumesNothing(t *testing.T) {
 	w := newWorld(t)
 	w.service.deps.ClaimAdmission = admitStub(func(string) (bool, error) { return false, nil })
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	if out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 ||
 		len(w.service.tasks)+len(w.service.turns) != 0 || len(w.service.captured) != 0 {
 		t.Fatal(err, w.log)
@@ -180,7 +180,7 @@ func TestAdmitPassesAClaimFailureOnUnclassified(t *testing.T) {
 	broken := errors.New("broken")
 	w := newWorld(t)
 	w.fail["claim"] = broken
-	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	out, err := w.service.AdmitIntent(context.Background(), admitCommand("admit"))
 	tasks, turns := w.service.tasks, w.service.turns
 	if out != nil || err != broken || failure.Of(err) != failure.Unknown || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 		t.Fatal(err, w.log)
@@ -197,7 +197,7 @@ func TestAdmitRefusesAConsumedTaskOrTurn(t *testing.T) {
 		} else {
 			cmd.TaskID = "fresh"
 		}
-		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("claim") != 0 {
+		if out, err := w.service.AdmitIntent(context.Background(), cmd); out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("claim") != 0 {
 			t.Fatal(reuse, err, w.log)
 		}
 	}
@@ -234,7 +234,7 @@ func TestAdmitFailuresAfterChatStayUnknown(t *testing.T) {
 		w := newWorld(t)
 		ctx, stop := context.WithCancel(context.Background())
 		c.change(w, stop)
-		out, err := w.service.Admit(ctx, admitCommand("admit"))
+		out, err := w.service.AdmitIntent(ctx, admitCommand("admit"))
 		stop()
 		if out != nil || outcome(err) != c.want || failure.Of(err) == failure.Refused {
 			t.Fatal(name, err)

@@ -30,8 +30,8 @@ func (e *engine) listed() (first, second publication.Candidate) {
 	return first, second
 }
 
-func (e *engine) catalogued() (*CatalogueResult, error) {
-	return e.call(handofffixture.Allowed).Catalogue(context.Background(), CatalogueQuery{})
+func (e *engine) catalogued() (*ReadCatalogueResult, error) {
+	return e.call(handofffixture.Allowed).ReadCatalogue(context.Background())
 }
 
 // The saved route says nothing here: the list is that of the running Codex.
@@ -165,11 +165,11 @@ func TestCatalogueTellsNothingToACallerThatLeft(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, domain.ErrUnavailable) {
+	if out, err := e.call(caller).ReadCatalogue(context.Background()); out != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(out, err)
 	}
 	e.Lists = 0
-	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, domain.ErrUnavailable) || e.Lists != 0 {
+	if out, err := e.call(caller).ReadCatalogue(context.Background()); out != nil || !errors.Is(err, domain.ErrUnavailable) || e.Lists != 0 {
 		t.Fatal(out, err, e.Lists)
 	}
 }

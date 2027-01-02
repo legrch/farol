@@ -20,7 +20,7 @@ func TestStopBeforeReady(t *testing.T) {
 		if f.pointer == nil || f.state().Phase != claude.Starting {
 			t.Fatal("publication barrier missed")
 		}
-		go f.service.Stop(context.Background(), StopCommand{})
+		go f.service.StopClaude(context.Background())
 		synctest.Wait()
 		if f.state().Phase != claude.Stopping || f.begins != 1 || f.drains != 1 {
 			t.Fatal("engine stop was hidden")
@@ -41,7 +41,7 @@ func TestWithdrawOnlyOurLaunch(t *testing.T) {
 		other := *f.pointer
 		other.RuntimeID = "replacement"
 		f.pointer = &other
-		if err := f.service.Stop(context.Background(), StopCommand{}); err != nil || f.pointer != &other || f.state().Phase != claude.Off {
+		if err := f.service.StopClaude(context.Background()); err != nil || f.pointer != &other || f.state().Phase != claude.Off {
 			t.Fatal("old stop erased a different pointer", err)
 		}
 	})
@@ -109,7 +109,7 @@ func TestStopJoinsCollector(t *testing.T) {
 			f.reconcile()
 			f.barrier = "drain"
 			result := make(chan error, 1)
-			go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+			go func() { result <- f.service.StopClaude(t.Context()) }()
 			synctest.Wait()
 			time.Sleep(5 * time.Second)
 			f.expires <- time.Now()
@@ -122,7 +122,7 @@ func TestStopJoinsCollector(t *testing.T) {
 			if early || err != nil {
 				t.Error(delay, early, err)
 			}
-			if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 1 || f.drains != 1 {
+			if err := f.service.StopClaude(t.Context()); err != nil || f.closes != 1 || f.drains != 1 {
 				t.Fatal(err, f.closes, f.drains)
 			}
 		})
@@ -134,11 +134,11 @@ func TestStopReportsFailedClose(t *testing.T) {
 		f := setup(t)
 		f.reconcile()
 		f.fail = "settle"
-		if err := f.service.Stop(t.Context(), StopCommand{}); err != domain.ErrConnectorStopUnconfirmed {
+		if err := f.service.StopClaude(t.Context()); err != domain.ErrConnectorStopUnconfirmed {
 			t.Error(err)
 		}
 		f.fail = ""
-		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil || f.closes != 2 || f.drains != 1 || f.begins != 1 || f.waits != 1 {
+		if err := f.service.StopClaude(t.Context()); err != nil || f.closes != 2 || f.drains != 1 || f.begins != 1 || f.waits != 1 {
 			t.Fatal(err, f.closes, f.drains, f.begins, f.waits)
 		}
 	})
@@ -148,12 +148,12 @@ func TestStopCancelsFollowerRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t)
 		f.barrier = "settings"
-		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+		if err := f.service.FollowClaude(t.Context(), FollowClaudeCommand{Background: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
 		result := make(chan error, 1)
-		go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+		go func() { result <- f.service.StopClaude(t.Context()) }()
 		synctest.Wait()
 		if len(result) == 0 {
 			t.Error("seal left a settings read waiting")
@@ -177,7 +177,7 @@ func TestStopCancelsReadOfStartingSession(t *testing.T) {
 		close(opening)
 		synctest.Wait()
 		result := make(chan error, 1)
-		go func() { result <- f.service.Stop(t.Context(), StopCommand{}) }()
+		go func() { result <- f.service.StopClaude(t.Context()) }()
 		synctest.Wait()
 		if len(result) == 0 {
 			t.Error("seal left the starting session waiting for settings")

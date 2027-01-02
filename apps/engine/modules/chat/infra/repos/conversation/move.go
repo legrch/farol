@@ -31,11 +31,11 @@ func untoldName(number int) string {
 	return asidePrefix + strconv.Itoa(number) + untoldEnd
 }
 
-// SetAside moves whatever is at the record's name to the first free number
+// SetAsideConversation moves whatever is at the record's name to the first free number
 // beside it, under its untold name, and syncs the directory. The entry itself
 // moves: it is not read, a link is not followed, and nothing is replaced or
 // removed.
-func (r *Repo) SetAside(ctx context.Context) repoport.SavedConversationWrite {
+func (r *Repo) SetAsideConversation(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repoport.SavedConversationRefused
 	}
@@ -70,8 +70,8 @@ func (r *Repo) SetAside(ctx context.Context) repoport.SavedConversationWrite {
 	return repoport.SavedConversationRefused
 }
 
-// Untold reports whether a file that was set aside still has its untold name.
-func (r *Repo) Untold(ctx context.Context) (bool, error) {
+// HasUntoldConversation reports whether a file that was set aside still has its untold name.
+func (r *Repo) HasUntoldConversation(ctx context.Context) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -84,8 +84,8 @@ func (r *Repo) Untold(ctx context.Context) (bool, error) {
 	return len(numbers) > 0, err
 }
 
-// Told gives every file set aside its plain name: the owner was told.
-func (r *Repo) Told(ctx context.Context) repoport.SavedConversationWrite {
+// MarkConversationTold gives every file set aside its plain name: the owner was told.
+func (r *Repo) MarkConversationTold(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repoport.SavedConversationRefused
 	}

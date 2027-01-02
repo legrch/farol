@@ -68,13 +68,13 @@ func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 // both owners; no reload or compensating Retain can make the outcome known.
 func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload []byte, metadata conversation.Retained) error {
 	s := m.handle.owner
-	request := repoport.RetainParams{
+	request := repoport.RetainResultParams{
 		Binding:      m.handle.fixed,
 		Result:       result,
 		Payload:      append([]byte(nil), payload...),
 		Conversation: metadata,
 	}
-	receipt, err := s.deps.Results.Retain(ctx, request)
+	receipt, err := s.deps.Results.RetainResult(ctx, request)
 	s.deps.Gate.Lock()
 	current := s.current(ctx, m)
 	valid := err == nil && receipt != nil && receipt.Binding == request.Binding && receipt.Result == request.Result && receipt.Bytes == len(request.Payload) && receipt.Conversation == request.Conversation
@@ -86,7 +86,7 @@ func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload
 		s.deps.Gate.Unlock()
 		// This is the separate one-shot uncertainty marker, not a retry of
 		// the original publication. Its failure never restores permission.
-		_ = s.deps.Results.Fence(context.WithoutCancel(ctx))
+		_ = s.deps.Results.FenceResults(context.WithoutCancel(ctx))
 		if current != nil {
 			return current
 		}

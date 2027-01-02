@@ -5,13 +5,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/netgex/rpc"
+
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse]{
@@ -41,7 +42,7 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.Search(ctx, workspacesvc.SearchQuery{
+	out, err := call.service.SearchFiles(ctx, workspacesvc.SearchFilesQuery{
 		Expected:     bindingOf(in),
 		WorkspaceID:  in.GetWorkspaceId(),
 		RelativePath: in.GetRelativePath(),

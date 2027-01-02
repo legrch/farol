@@ -71,11 +71,11 @@ func TestADiskThatDoesNotAnswerHoldsNoStopBack(t *testing.T) {
 	passed(2, observed)
 	close(blocked.release)
 	rows.calls.join(context.Background())
-	if owed := store.counters[store.Writer()]; len(store.entries) != 1 || store.entries[0].Outcome != "pending" || !owed.Empty() {
+	if owed := store.counters[store.WriterName()]; len(store.entries) != 1 || store.entries[0].Outcome != "pending" || !owed.Empty() {
 		t.Fatalf("%+v %+v", store.entries, owed)
 	}
 	rows.Stopped(true)
-	if owed := store.counters[store.Writer()]; owed.DroppedEntries != 1 || owed.UnrecordedUncertainEntries != 1 || owed.WriteFailures != 0 {
+	if owed := store.counters[store.WriterName()]; owed.DroppedEntries != 1 || owed.UnrecordedUncertainEntries != 1 || owed.WriteFailures != 0 {
 		t.Fatalf("%+v", owed)
 	}
 	rows.Write(context.Background(), pending)

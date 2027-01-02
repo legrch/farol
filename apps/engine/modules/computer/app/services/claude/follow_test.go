@@ -16,7 +16,7 @@ func TestFollowJoinsAndWaitsForProof(t *testing.T) {
 		f.signal = make(chan struct{})
 		f.proof = make(chan time.Time)
 		done := make(chan error, 1)
-		go func() { done <- f.service.Follow(t.Context(), FollowCommand{}) }()
+		go func() { done <- f.service.FollowClaude(t.Context(), FollowClaudeCommand{}) }()
 		synctest.Wait()
 		if f.state().Phase != claude.Ready {
 			t.Fatal(f.state())
@@ -47,7 +47,7 @@ func TestFollowJoinsAndWaitsForProof(t *testing.T) {
 		if f.pointer != nil || f.state().Phase != claude.Off {
 			t.Fatal(f.state())
 		}
-		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil {
+		if err := f.service.StopClaude(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		if err := <-done; err != nil {
@@ -61,7 +61,7 @@ func TestFollowNeverReplaysFailedLaunch(t *testing.T) {
 		f := setup(t)
 		f.fail = "prepare"
 		f.signal = make(chan struct{})
-		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+		if err := f.service.FollowClaude(t.Context(), FollowClaudeCommand{Background: true}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -74,7 +74,7 @@ func TestFollowNeverReplaysFailedLaunch(t *testing.T) {
 		if f.opens != 1 || f.state().Code != claude.CodeStartFailed {
 			t.Fatal(f.state(), f.opens)
 		}
-		if err := f.service.Stop(t.Context(), StopCommand{}); err != nil {
+		if err := f.service.StopClaude(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -85,10 +85,10 @@ func TestFollowPublicationWithdrawal(t *testing.T) {
 		f := setup(t)
 		p := &published{signal: make(chan struct{})}
 		f.service.deps.Publication = p
-		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+		if err := f.service.FollowClaude(t.Context(), FollowClaudeCommand{Background: true}); err != nil {
 			t.Fatal(err)
 		}
-		defer f.service.Stop(t.Context(), StopCommand{})
+		defer f.service.StopClaude(t.Context())
 		synctest.Wait()
 		notify := func() {
 			previous := p.signal

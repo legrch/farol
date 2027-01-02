@@ -13,26 +13,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-// PromoteCommand is the explicit Send of a preview.
-type PromoteCommand struct {
+// PromoteIntentCommand is the explicit Send of a preview.
+type PromoteIntentCommand struct {
 	OperationID string
 	Receipt     intent.Receipt
 	Promotion   intent.Promotion
 }
 
-// PromoteResult names the retained turn.
-type PromoteResult struct {
+// PromoteIntentResult names the retained turn.
+type PromoteIntentResult struct {
 	Handle intent.Handle
 }
 
-// Promote turns the preview into its turn, once, with the resolved selection of
+// PromoteIntent turns the preview into its turn, once, with the resolved selection of
 // the approved account. An exact replay returns the retained turn.
 //
 // Chat stages the turn and queues it only on Confirm, after the checks here, so
 // no preparation reserves a turn whose promotion is left unconfirmed. These
 // checks wait on the root's locks, which come before Chat's gate, so Chat is
 // never asked to run them.
-func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResult, error) {
+func (s *Service) PromoteIntent(ctx context.Context, cmd PromoteIntentCommand) (*PromoteIntentResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil {
@@ -47,7 +47,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		if c.promoteInput == nil || *c.promoteInput != in {
 			return nil, errConflict
 		}
-		return &PromoteResult{Handle: *c.promoted}, nil
+		return &PromoteIntentResult{Handle: *c.promoted}, nil
 	}
 	if c.withdrawn {
 		return nil, domain.IntentRefusal("read_intent_withdrawn")
@@ -112,7 +112,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		s.deps.Root.Poison()
 		return nil, errPromotionUnconfirmed
 	}
-	return &PromoteResult{Handle: handle}, nil
+	return &PromoteIntentResult{Handle: handle}, nil
 }
 
 var (

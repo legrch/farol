@@ -106,7 +106,7 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 	})
 	defer alarm.Stop()
 	go func() {
-		files, err := c.parts.Files.Stage(reading, repoport.StageParams{
+		files, err := c.parts.Files.StageFiles(reading, repoport.StageFilesParams{
 			ID:    id,
 			Paths: paths,
 		})

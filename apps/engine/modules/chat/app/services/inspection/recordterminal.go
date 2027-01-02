@@ -43,7 +43,7 @@ func (s Recorder) RecordTerminal(ctx context.Context, cmd RecordTerminalCommand)
 		return err
 	}
 	chat := rootsResult.Chat
-	store, err := s.service.deps.Stores.Handoffs(ctx, repoport.HandoffsParams{
+	store, err := s.service.deps.Stores.OpenHandoffs(ctx, repoport.OpenHandoffsParams{
 		Profile: cmd.Profile,
 		Chat:    chat,
 	})

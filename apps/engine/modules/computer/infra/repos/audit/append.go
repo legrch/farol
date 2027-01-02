@@ -11,9 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
-// Append stores the lines of entries in order. A segment holds one day's
+// AppendEntries stores the lines of entries in order. A segment holds one day's
 // entries, up to its size.
-func (r *Repo) Append(entries []audit.Entry) (err error) {
+func (r *Repo) AppendEntries(entries []audit.Entry) (err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(entries) == 0 {

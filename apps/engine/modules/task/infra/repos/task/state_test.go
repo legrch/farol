@@ -99,7 +99,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if action == task.Cancel {
 					next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 				}
-				if out, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+				if out, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 					Intent:   i,
 					Revision: before.Revision,
 					Prepared: next,
@@ -116,7 +116,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 							r.Lifecycle = task.Running
 							r.CancelRequested = true
 							next = revised(t, next, func(v *task.Stored) { v.Run.CancelRequested = true })
-							if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+							if err := j.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 								OperationID: i.OperationID,
 								Lineage:     i.Expected,
 							}); err != nil {
@@ -127,7 +127,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 					if action == task.Deliver {
 						next = revised(t, next, func(v *task.Stored) { v.Run.DeliveryDispatchID = next.DispatchID() })
 					}
-					if err := j.Finish(filesystemCtx, repoport.FinishParams{
+					if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 						OperationID: i.OperationID,
 						Receipt:     r,
 						Task:        next,
@@ -203,7 +203,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 				Expected:        next.Reference(),
 				ExactDispatchID: next.DispatchID(),
 			}
-			if out, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if out, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: before.Revision,
 				Prepared: next,
@@ -259,7 +259,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 				i.Expected.TurnID = "foreign"
 			}
 			writes := m.writes
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: before.Revision,
 				Prepared: next,

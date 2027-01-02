@@ -17,7 +17,7 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 			Code:   code,
 		}, nil
 	}
-	tasks, err := c.deps.Tasks.Tasks(ctx)
+	tasks, err := c.deps.Tasks.ListTasks(ctx)
 	if err != nil {
 		return kept(storeUnreadable)
 	}
@@ -32,7 +32,7 @@ func (c *Capability) reconcile(ctx context.Context) (*session.Fence, error) {
 		if !task.Readable {
 			return kept(taskUnreadable)
 		}
-		attempts, err := c.deps.Tasks.Attempts(ctx, task.Binding)
+		attempts, err := c.deps.Tasks.ListAttempts(ctx, task.Binding)
 		if err != nil {
 			return kept(storeUnreadable)
 		}

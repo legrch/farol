@@ -81,7 +81,7 @@ func (d *disk) FindSavedConversation(context.Context) (*conversation.Record, err
 }
 
 // What could not be read is moved away with the record.
-func (d *disk) SetAside(context.Context) repoport.SavedConversationWrite {
+func (d *disk) SetAsideConversation(context.Context) repoport.SavedConversationWrite {
 	d.asides++
 	if d.answer != repoport.SavedConversationRefused {
 		d.kept, d.record, d.failure, d.untold = d.record, nil, nil, true
@@ -89,9 +89,9 @@ func (d *disk) SetAside(context.Context) repoport.SavedConversationWrite {
 	return d.answer
 }
 
-func (d *disk) Untold(context.Context) (bool, error) { return d.untold, d.unlisted }
+func (d *disk) HasUntoldConversation(context.Context) (bool, error) { return d.untold, d.unlisted }
 
-func (d *disk) Told(context.Context) repoport.SavedConversationWrite {
+func (d *disk) MarkConversationTold(context.Context) repoport.SavedConversationWrite {
 	d.tellings++
 	if d.answer != repoport.SavedConversationRefused {
 		d.untold = false
@@ -100,7 +100,7 @@ func (d *disk) Told(context.Context) repoport.SavedConversationWrite {
 }
 
 // A change that is not proven may have happened: it does here.
-func (d *disk) Save(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
+func (d *disk) SaveConversation(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	d.saves++
 	if d.answer != repoport.SavedConversationRefused {
 		d.record = &record
@@ -108,7 +108,7 @@ func (d *disk) Save(_ context.Context, record conversation.Record) repoport.Save
 	return d.answer
 }
 
-func (d *disk) Clear(context.Context) repoport.SavedConversationWrite {
+func (d *disk) DeleteConversation(context.Context) repoport.SavedConversationWrite {
 	d.saves++
 	if d.answer != repoport.SavedConversationRefused {
 		d.record = nil

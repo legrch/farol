@@ -22,9 +22,9 @@ import (
 
 // membership is that of the server's connection.
 type membership interface {
-	Admit(context.Context, lifecyclesvc.AdmitCommand) error
-	Depart(context.Context, lifecyclesvc.DepartCommand) error
-	Watch(context.Context, lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error)
+	AdmitMember(context.Context, lifecyclesvc.AdmitMemberCommand) error
+	DepartMember(context.Context, lifecyclesvc.DepartMemberCommand) error
+	WatchStop(context.Context) (*lifecyclesvc.WatchStopResult, error)
 }
 
 // Server holds the membership of one connection.

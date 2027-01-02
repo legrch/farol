@@ -112,7 +112,7 @@ func made(t *testing.T, root profile.Root, generation string, more func(*testing
 			Records: 1000,
 		})
 	must(t, err)
-	_, err = live.journal.OpenFresh(ctx, live.scope)
+	_, err = live.journal.OpenJournal(ctx, live.scope)
 	must(t, err)
 	more(t, live)
 	must(t, live.journal.Close())
@@ -125,7 +125,7 @@ func made(t *testing.T, root profile.Root, generation string, more func(*testing
 // retire is what a Quit writes where no turn was made.
 func retire(t *testing.T, s stores) *journal.RetirementReceipt {
 	t.Helper()
-	receipt, err := s.journal.Retire(context.Background(), journal.RetirementWrite{
+	receipt, err := s.journal.RetireJournal(context.Background(), journal.RetirementWrite{
 		Scope:    s.scope,
 		Root:     s.roots.Chat.Identity,
 		Revision: 1,
@@ -378,7 +378,7 @@ func say(t *testing.T, s stores, sent bool) {
 	commit := func(kind, effect, intent string, after turn.Snapshot, err error) {
 		t.Helper()
 		must(t, err)
-		_, err = s.journal.Commit(context.Background(), repoport.JournalWrite{
+		_, err = s.journal.CommitJournal(context.Background(), repoport.JournalWrite{
 			Scope:            s.scope,
 			PreviousRevision: revision,
 			Revision:         revision + 1,
@@ -439,7 +439,7 @@ func TestStartsKeepWhatTheOwnersOfASessionWrote(t *testing.T) {
 				ParentRoot:        s.roots.Parent.Identity,
 				ChatRoot:          s.roots.Chat.Identity,
 			}
-			_, err := s.handoff.Publish(context.Background(), repoport.HandoffParams{
+			_, err := s.handoff.PublishHandoff(context.Background(), repoport.HandoffParams{
 				PriorDigest: [32]byte{},
 				Record: handoff.Record{
 					Version: 1,

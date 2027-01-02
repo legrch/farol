@@ -198,8 +198,8 @@ func (s *ComputerIngress) settingsReads() settingsReads {
 	return settingsReads{container.SettingsReads(s.root, container.Browsing(s.shared(), s.root))}
 }
 
-func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListResult, error) {
-	return r.owner.List(ctx, browsesvc.ListCommand{
+func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListFolderResult, error) {
+	return r.owner.ListFolder(ctx, browsesvc.ListFolderCommand{
 		Publication:  mapping.PublicationFromWire(in.Publication),
 		WorkspaceID:  in.WorkspaceId,
 		RelativePath: in.RelativePath,

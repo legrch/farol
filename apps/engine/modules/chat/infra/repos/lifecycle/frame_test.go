@@ -85,7 +85,7 @@ func TestResponseEventBytes(t *testing.T) {
 		},
 			`{"content_index":0,"item_id":"item","output_index":0,"sequence_number":6,"text":"","type":"response.output_text.done"}`},
 	} {
-		if raw, err := (Codec{}).Frame(tc.event); err != nil || string(raw) != tc.want {
+		if raw, err := (Codec{}).EncodeFrame(tc.event); err != nil || string(raw) != tc.want {
 			t.Errorf("%s: changed bytes: %v\n got %s", name, err, raw)
 		}
 	}
@@ -93,7 +93,7 @@ func TestResponseEventBytes(t *testing.T) {
 		Type:     "other",
 		Response: full,
 	}} {
-		if raw, err := (Codec{}).Frame(event); err == nil || raw != nil {
+		if raw, err := (Codec{}).EncodeFrame(event); err == nil || raw != nil {
 			t.Errorf("incomplete event written: %s", raw)
 		}
 	}

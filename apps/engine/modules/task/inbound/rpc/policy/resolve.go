@@ -17,7 +17,7 @@ var resolving = invocation.Call[wire.TaskModelPolicyRequest, *taskv1.ModelPolicy
 // Resolve resolves one selection over the saved policy. The compiled harness list
 // describes implementations, never permissions or runtime model availability.
 func (s *Server) Resolve(ctx context.Context, in *taskv1.ModelPolicyRequest) (*taskv1.ModelPolicyResponse, error) {
-	result, err := s.owner.Resolve(ctx, policysvc.ResolveQuery{
+	result, err := s.owner.ResolvePolicy(ctx, policysvc.ResolvePolicyQuery{
 		Config:    in.GetConfig(),
 		Selection: in.GetSelection(),
 	})

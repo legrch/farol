@@ -480,7 +480,7 @@ func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()
 	switch operation {
 	case "read":
-		out, err := f.reads.Read(context.Background(), workspacesvc.ReadQuery{
+		out, err := f.reads.ReadFile(context.Background(), workspacesvc.ReadFileQuery{
 			WorkspaceID:  "work",
 			RelativePath: "README.md",
 		})
@@ -489,13 +489,13 @@ func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 		}
 		return out != nil, disclosed(err)
 	case "catalogue":
-		out, err := f.reads.Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+		out, err := f.reads.ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 		if err == nil && (out == nil || len(out.Workspaces) != 1 || out.Workspaces[0].WorkspaceID != "work") {
 			t.Fatal("wrong catalogue fixture result")
 		}
 		return out != nil, disclosed(err)
 	case "bootstrap":
-		out, err := f.reads.Bootstrap(context.Background(), workspacesvc.BootstrapQuery{
+		out, err := f.reads.BootstrapWorkspace(context.Background(), workspacesvc.BootstrapWorkspaceQuery{
 			WorkspaceID:       "work",
 			RelativeDirectory: ".",
 		})
@@ -525,10 +525,10 @@ func disclosed(err error) error {
 
 // leasedReads is what these tests ask of the service under one lease.
 type leasedReads interface {
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
-	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
-	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+	ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
+	ListEntries(context.Context, workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error)
+	BootstrapWorkspace(context.Context, workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error)
+	ListWorkspaces(context.Context, workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error)
 }
 
 func requireContractFailure(t *testing.T, err error, code string) {

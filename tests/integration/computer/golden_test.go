@@ -331,7 +331,7 @@ func lifecycleOwner(t *testing.T, root string) owner {
 				Gate: &sync.Mutex{},
 				Root: current,
 			})
-			err := joining.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: first})
+			err := joining.AdmitMember(ctx, lifecyclesvc.AdmitMemberCommand{Digest: first})
 			if err == nil {
 				member = joining
 			}
@@ -340,7 +340,7 @@ func lifecycleOwner(t *testing.T, root string) owner {
 			if member == nil {
 				return "done"
 			}
-			err := member.Depart(ctx, lifecyclesvc.DepartCommand{EffectsUnresolved: first == "unresolved"})
+			err := member.DepartMember(ctx, lifecyclesvc.DepartMemberCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
 			_, err := current.BeginStop(ctx)

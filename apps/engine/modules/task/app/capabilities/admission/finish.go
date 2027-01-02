@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Finish(ctx context.Context, p repoport.FinishParams) error {
+func (r *Route) FinishTask(ctx context.Context, p repoport.FinishTaskParams) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -43,7 +43,7 @@ func (r *Route) Finish(ctx context.Context, p repoport.FinishParams) error {
 	if err != nil {
 		return err
 	}
-	if err := o.store.Finish(ctx, p); err != nil {
+	if err := o.store.FinishTask(ctx, p); err != nil {
 		r.Fence()
 		return err
 	}

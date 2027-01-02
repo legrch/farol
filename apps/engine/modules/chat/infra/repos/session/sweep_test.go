@@ -19,12 +19,12 @@ func swept(t *testing.T) (*Repo, map[string]session.Binding) {
 	bound := map[string]session.Binding{}
 	for _, task := range []string{"live", "closed", "foreign", "held"} {
 		bound[task] = otherBinding(task)
-		check(t, s.Save(ctx, repoport.ContextSaveParams{
+		check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 			Next:  session.New(bound[task]),
 			Grant: nil,
 		}))
 	}
-	got, err := s.Admit(ctx, session.Admission{
+	got, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     bound["held"],
 		SourceEpoch: 1,
 		Request:     asked,
@@ -42,7 +42,7 @@ func TestSweepsNothingWithoutALoadedRegistry(t *testing.T) {
 	s, bound := swept(t)
 	before := files(t, s.layout.Root)
 	for _, unread := range []Inventory{{}, {Tasks: []string{"live"}}} {
-		got, err := s.Sweep(ctx, repoport.SweepParams{
+		got, err := s.SweepTasks(ctx, repoport.SweepTasksParams{
 			Live:       unread,
 			BindingFor: func(task string) session.Binding { return bound[task] },
 		})
@@ -69,7 +69,7 @@ func TestSweepsOnlyTheExactContextOfAClosedTask(t *testing.T) {
 		Loaded: true,
 		Tasks:  []string{"live"},
 	}
-	got, err := s.Sweep(ctx, repoport.SweepParams{
+	got, err := s.SweepTasks(ctx, repoport.SweepTasksParams{
 		Live:       live,
 		BindingFor: product,
 	})
@@ -82,7 +82,7 @@ func TestSweepsOnlyTheExactContextOfAClosedTask(t *testing.T) {
 			t.Error(task, storedSession != nil, err)
 		}
 	}
-	again, err := s.Sweep(ctx, repoport.SweepParams{
+	again, err := s.SweepTasks(ctx, repoport.SweepTasksParams{
 		Live:       live,
 		BindingFor: product,
 	})

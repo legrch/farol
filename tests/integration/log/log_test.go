@@ -92,7 +92,7 @@ func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repo) {
 func same(t *testing.T, repository *auditrepo.Repo, want []row) {
 	t.Helper()
 	var written []row
-	for _, entry := range repository.Read(repoport.ReadParams{Labels: nil}).Entries {
+	for _, entry := range repository.ReadEntries(repoport.ReadEntriesParams{Labels: nil}).Entries {
 		found := row{
 			Source:  entry.Source,
 			Kind:    entry.Kind,
@@ -156,9 +156,9 @@ type counted struct {
 	reads int
 }
 
-func (c *counted) Read(p repoport.ReadParams) audit.Read {
+func (c *counted) ReadEntries(p repoport.ReadEntriesParams) audit.Read {
 	c.reads++
-	return c.Repo.Read(p)
+	return c.Repo.ReadEntries(p)
 }
 
 // Whatever changes what the log answers - this core, another writer, the
@@ -247,14 +247,14 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	step("an empty log", true, func() {})
 	step("an append", true, appended)
 	step("another writer's append", true, func() {
-		entry := other.Read(repoport.ReadParams{Labels: nil}).Entries[0]
+		entry := other.ReadEntries(repoport.ReadEntriesParams{Labels: nil}).Entries[0]
 		entry.ID, entry.At = other.NewID(), now.UnixMilli()
-		must(other.Append([]audit.Entry{entry}))
+		must(other.AppendEntries([]audit.Entry{entry}))
 	})
 	for _, dropped := range []int64{1, 2} {
 		step("another writer's counts", true, func() {
 			must(other.SaveCounters(repoport.SaveCountersParams{
-				Writer:   other.Writer(),
+				Writer:   other.WriterName(),
 				Counters: audit.Counters{DroppedEntries: dropped},
 			}))
 		})
@@ -298,11 +298,11 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	step("a retention sweep", true, func() {
 		small := audit.Kept
 		small.Bytes = 1
-		must(auditrepo.New(directory, small, tell).Prune())
+		must(auditrepo.New(directory, small, tell).PruneSegments())
 	})
 	step("an append after the sweep", true, appended)
 	step("another writer's counts gone", true, func() {
-		must(os.Remove(filepath.Join(directory, other.Writer()+".diagnostics.json")))
+		must(os.Remove(filepath.Join(directory, other.WriterName()+".diagnostics.json")))
 	})
 	// The files are the same before and after: only the time says so.
 	step("entries aging out", true, func() { now = now.Add(31 * audit.Day) })

@@ -26,7 +26,7 @@ func TestShutdownEndsBothLifetimesBeforeSettlingEither(t *testing.T) {
 			Log: logStub(func() { calls = append(calls, "log") })})
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		err := s.Shutdown(ctx, ShutdownCommand{})
+		err := s.ShutdownConnectors(ctx)
 		if !errors.Is(err, first) || errors.Is(err, second) != (last != nil) {
 			t.Fatal(err)
 		}

@@ -152,8 +152,8 @@ type written struct {
 	f *fuse
 }
 
-func (w written) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
-	out := w.Repo.SaveConditional(p)
+func (w written) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
+	out := w.Repo.ReplaceDocument(p)
 	if out.Written == document.Committed {
 		w.f.after("settings:write")
 	}
@@ -300,7 +300,7 @@ func saved(t *testing.T, root string) *document.Object {
 	t.Helper()
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d, err := file.Load()
+	d, err := file.LoadDocument()
 	must(t, err)
 	return d
 }

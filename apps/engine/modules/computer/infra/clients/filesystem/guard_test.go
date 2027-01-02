@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -18,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/tests/support/computerfixture"
-	"golang.org/x/sys/unix"
 )
 
 // Pure owner/lease/journal doubles and the inode/syscall model. These exercise
@@ -84,7 +85,7 @@ type publicationJournal struct {
 	saves      int
 }
 
-func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
+func (j *publicationJournal) AdmitMutation(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
 	if j.owners.inside {
 		panic("admission under authority gate")
 	}
@@ -102,7 +103,7 @@ func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repopo
 		Record: &c,
 	}, nil
 }
-func (j *publicationJournal) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
+func (j *publicationJournal) LoadMutation(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.owners.inside {
 		panic("journal load under authority gate")
 	}
@@ -112,7 +113,7 @@ func (j *publicationJournal) Load(_ context.Context, _ mutation.Identity) (*muta
 	c := j.record.Clone()
 	return &c, nil
 }
-func (j *publicationJournal) Save(_ context.Context, s *mutation.State) error {
+func (j *publicationJournal) SaveMutation(_ context.Context, s *mutation.State) error {
 	if j.owners.inside {
 		panic("terminal persistence under authority gate")
 	}

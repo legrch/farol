@@ -24,7 +24,7 @@ func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCanc
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().Cancel(ctx, processsvc.CancelCommand{
+	out, err := s.commands().CancelProcess(ctx, processsvc.CancelProcessCommand{
 		CancelOperationID: operation,
 		OperationID:       in.GetOperationId(),
 		Handle:            in.GetHandle(),

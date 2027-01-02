@@ -123,7 +123,7 @@ func (c *Capability) apply(ctx context.Context, id string, ch change) (answer op
 	}
 	next, wrote, err := c.step(ctx, ch)
 	// A record that was only read is not yet one that survives a crash.
-	if err == nil && !wrote && c.parts.Records.Persist(context.WithoutCancel(ctx)) != nil {
+	if err == nil && !wrote && c.parts.Records.PersistOperation(context.WithoutCancel(ctx)) != nil {
 		err = errUnconfirmed
 	}
 	if ch.intent && errors.Is(err, errUnconfirmed) {
@@ -148,7 +148,7 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 		defer c.release(held)
 		hold = held
 	}
-	stored, err := c.parts.Records.FindRecord(ctx)
+	stored, err := c.parts.Records.FindOperation(ctx)
 	if err == nil && ch.preview && hold == nil && stored != nil && stored.Phase == operation.Prepared {
 		taken, excluded := c.exclude(ctx)
 		if excluded != nil {
@@ -156,7 +156,7 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 		}
 		defer c.release(taken)
 		hold = taken
-		stored, err = c.parts.Records.FindRecord(ctx)
+		stored, err = c.parts.Records.FindOperation(ctx)
 	}
 	if err != nil {
 		return none, false, unread(err)
@@ -172,7 +172,7 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 	if !write {
 		return next, false, nil
 	}
-	if err := c.parts.Records.Save(ctx, repoport.OperationSaveParams{
+	if err := c.parts.Records.SaveOperation(ctx, repoport.SaveOperationParams{
 		Next: next,
 		Hold: hold,
 	}); err != nil {

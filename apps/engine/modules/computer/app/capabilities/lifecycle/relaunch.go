@@ -25,11 +25,11 @@ const another = "another Farol is running with this profile"
 // each wait for the other. The rest is Begin's.
 func (s *Capability) Relaunch(ctx context.Context, before repoport.Predecessor, fresh, drained bool,
 	start func(context.Context) error, stop func(context.Context, bool) (bool, error)) error {
-	ctx, err := before.Await(ctx, predecessorPatience)
+	ctx, err := before.AwaitStore(ctx, predecessorPatience)
 	if err == nil {
 		err = s.Begin(ctx, fresh, drained, start, stop)
 	}
-	if before.Held(err) {
+	if before.IsStoreHeld(err) {
 		return fmt.Errorf("%s: %w", another, err)
 	}
 	return err

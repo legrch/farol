@@ -145,7 +145,7 @@ func validLimits(l Limits) bool {
 	return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0
 }
 
-func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
+func (r *Repo) OpenJournal(ctx context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}

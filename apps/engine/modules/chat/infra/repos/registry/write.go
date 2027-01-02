@@ -11,12 +11,12 @@ import (
 	"github.com/legrch/farol/pkg/id"
 )
 
-// Save writes a temporary file beside the target and renames it over the target.
+// SaveRegistry writes a temporary file beside the target and renames it over the target.
 // The hold is verified between the two, after everything that takes time. A
 // temporary file that a killed process left stays: no reader looks at it. A
 // directory that its path no longer names is refused, at the start and again
 // directly before the rename.
-func (o *owned) Save(ctx context.Context, p repoport.RegistrySaveParams) error {
+func (o *owned) SaveRegistry(ctx context.Context, p repoport.SaveRegistryParams) error {
 	data, err := encode(p.State, p.At)
 	if err != nil {
 		return unsaved(err)

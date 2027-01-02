@@ -527,7 +527,7 @@ func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 	var saves sync.WaitGroup
 	for i := range 8 {
 		saves.Go(func() {
-			if err := held.Save(background, repoport.RegistrySaveParams{
+			if err := held.SaveRegistry(background, repoport.SaveRegistryParams{
 				State: state(uint64(i)),
 				At:    stored,
 				Hold:  nil,
@@ -537,7 +537,7 @@ func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 		})
 	}
 	saves.Wait()
-	loadedPtr, err := held.FindStored(background)
+	loadedPtr, err := held.FindRegistry(background)
 	found := loadedPtr != nil
 	var loaded conversation.Stored
 	if loadedPtr != nil {
@@ -645,14 +645,14 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 func TestADirectoryMovedDuringASaveRefusesIt(t *testing.T) {
 	r, target := profile(t)
 	held := own(t, r)
-	must(t, held.Save(background, repoport.RegistrySaveParams{
+	must(t, held.SaveRegistry(background, repoport.SaveRegistryParams{
 		State: state(1),
 		At:    stored,
 		Hold:  nil,
 	}))
 	directory := filepath.Dir(target)
 	var log []string
-	err := held.Save(background, repoport.RegistrySaveParams{
+	err := held.SaveRegistry(background, repoport.SaveRegistryParams{
 		State: state(2),
 		At:    stored,
 		Hold:  holder{&log, func() error { return os.Rename(directory, directory+".moved") }},
@@ -676,7 +676,7 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	var log []string
 	done := make(chan error, 1)
 	go func() {
-		done <- held.Save(background, repoport.RegistrySaveParams{
+		done <- held.SaveRegistry(background, repoport.SaveRegistryParams{
 			State: state(1),
 			At:    stored,
 			Hold: holder{&log, func() error {
@@ -697,7 +697,7 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	// Nobody else gets the directory meanwhile.
 	other, err := New(filepath.Dir(filepath.Dir(target)))
 	must(t, err)
-	if ownResult, err := other.Own(background); err != nil || !ownResult.Busy {
+	if ownResult, err := other.OwnRegistry(background); err != nil || !ownResult.Busy {
 		t.Fatal(ownResult, err)
 	}
 	release()

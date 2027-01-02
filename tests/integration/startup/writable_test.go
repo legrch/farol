@@ -75,7 +75,7 @@ func publish(s *session) wire.SettingsDocumentAnswer {
 func approveToWrite(s *session, chosen string) (workspace string) {
 	s.t.Helper()
 	publish(s)
-	bindingID, err := folderrepo.Roots{}.Identity(chosen)
+	bindingID, err := folderrepo.Roots{}.IdentifyRoot(chosen)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func reserveCommand(t *testing.T, launch role.Launch) {
 		},
 		Deadline: time.Unix(1900000000, 0),
 	}
-	receipt, err := reservation.Reserve(context.Background(), intent)
+	receipt, err := reservation.ReserveProcess(context.Background(), intent)
 	if err != nil || receipt == nil {
 		t.Fatal("old write reservation missing", err)
 	}

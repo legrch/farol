@@ -30,7 +30,7 @@ func (s *Capability) Prepare(ctx context.Context, params capabilityport.Lifecycl
 		s.with(func(state *lifecycle.State) { stopped = state.Superseded(seen.Stop) })
 		return stopped
 	}
-	lock, err := s.files.Lock(ctx, repoport.LockParams{
+	lock, err := s.files.LockLifetime(ctx, repoport.LockLifetimeParams{
 		Exclusive: true,
 		Wait:      patience,
 	})
@@ -68,7 +68,7 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 	}
 	// Still alone: close admission and revoke, including what was just
 	// published.
-	created, failed := s.files.Mark(lifecycle.Stopping)
+	created, failed := s.files.CreateMarker(lifecycle.Stopping)
 	*wrote = *wrote || created
 	if failed == nil {
 		failed = s.revoke(wrote)
@@ -84,27 +84,27 @@ func (s *Capability) publish(digest string, wrote *bool) error {
 	if err := s.revoke(wrote); err != nil {
 		return err
 	}
-	created, err := s.files.Mark(lifecycle.Prepared(digest))
+	created, err := s.files.CreateMarker(lifecycle.Prepared(digest))
 	*wrote = *wrote || created
 	if err != nil {
 		return err
 	}
-	revoked, err := s.files.Marker(lifecycle.Revoked(digest))
+	revoked, err := s.files.HasMarker(lifecycle.Revoked(digest))
 	if err != nil {
 		return err
 	}
 	if revoked {
 		return domain.ErrLifecycleReused
 	}
-	stopping, err := s.files.Marker(lifecycle.Stopping)
+	stopping, err := s.files.HasMarker(lifecycle.Stopping)
 	if err != nil {
 		return err
 	}
 	if stopping {
-		if err := s.files.Resume(); err != nil {
+		if err := s.files.DeleteStoppingMarker(); err != nil {
 			return err
 		}
 		*wrote = true
 	}
-	return s.files.Sync()
+	return s.files.SyncDirectory()
 }

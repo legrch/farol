@@ -2,15 +2,15 @@ package session
 
 import "context"
 
-// CloseCommand reports a request the adapter could not admit: it is refused
+// CloseSessionCommand reports a request the adapter could not admit: it is refused
 // under the same gate and claims nothing.
-type CloseCommand struct {
+type CloseSessionCommand struct {
 	Malformed bool
 }
 
-// Close drains the session once. The claim is verified before the first step
+// CloseSession drains the session once. The claim is verified before the first step
 // and again after the last, so a claim lost meanwhile is never reported drained.
-func (s *Service) Close(ctx context.Context, cmd CloseCommand) error {
+func (s *Service) CloseSession(ctx context.Context, cmd CloseSessionCommand) error {
 	d := s.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()

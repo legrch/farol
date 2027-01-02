@@ -312,7 +312,7 @@ type cancellingRecords struct {
 	cancel context.CancelFunc
 }
 
-func (r cancellingRecords) Load(context.Context, mutation.Identity) (*mutation.State, error) {
+func (r cancellingRecords) LoadMutation(context.Context, mutation.Identity) (*mutation.State, error) {
 	r.cancel()
 	return nil, context.Canceled
 }
@@ -616,7 +616,7 @@ func settingsEngine() *Capability {
 // that cannot observe is classified, and no response is disclosed.
 func TestSettingsObserverDisclosesNothingWithoutAResult(t *testing.T) {
 	observer := (*ownerObserver)(nil)
-	answer, err := observer.Observe(context.Background(), repoport.SettingsObservation{
+	answer, err := observer.ObserveEdit(context.Background(), repoport.SettingsObservation{
 		OperationID: "op",
 		Workspace:   "work",
 		Path:        "note.md",
@@ -719,7 +719,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, observer := range []repoport.SettingsObserver{execution.Observer(), reader} {
-		out, err = observer.Observe(context.Background(), repoport.SettingsObservation{
+		out, err = observer.ObserveEdit(context.Background(), repoport.SettingsObservation{
 			Workspace: "work",
 			Path:      "note.md",
 		})
@@ -766,7 +766,7 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err = observer.Observe(context.Background(), repoport.SettingsObservation{
+	out, err = observer.ObserveEdit(context.Background(), repoport.SettingsObservation{
 		Workspace: "work",
 		Path:      "note.md",
 	})

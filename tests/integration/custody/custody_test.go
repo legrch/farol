@@ -116,24 +116,24 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repoport.SaveParams) (bool, error) {
+func (s documents) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.Repo.Save(p)
+	attempted, err := s.Repo.SaveDocument(p)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
 	return attempted, err
 }
 
-func (s documents) Load() (*document.Object, error) {
+func (s documents) LoadDocument() (*document.Object, error) {
 	if s.d.unreadable {
 		s.d.unreadable = false
 		return nil, errSynthetic
 	}
-	return s.Repo.Load()
+	return s.Repo.LoadDocument()
 }
 
 // records notes each change of the connector record and arms its fault.
@@ -171,23 +171,23 @@ type keys struct {
 	d *desktop
 }
 
-func (k keys) Stored() (bool, error) {
+func (k keys) HasCredential() (bool, error) {
 	k.d.events = append(k.d.events, "key:status")
-	return k.Repo.Stored()
+	return k.Repo.HasCredential()
 }
 
-func (k keys) Digest() (*string, error) {
+func (k keys) DigestCredential() (*string, error) {
 	k.d.events = append(k.d.events, "key:digest")
-	return k.Repo.Digest()
+	return k.Repo.DigestCredential()
 }
 
-func (k keys) Store(value connector.Secret) error {
+func (k keys) SaveCredential(value connector.Secret) error {
 	k.d.events = append(k.d.events, "key:store")
 	switch k.d.step.During {
 	case "key-kept":
 		return fmt.Errorf("%w: synthetic", repoport.CredentialKept)
 	case "key-unknown":
-		must(k.d.t, k.Repo.Store(value))
+		must(k.d.t, k.Repo.SaveCredential(value))
 		return errSynthetic
 	case "another-change":
 		k.d.write()
@@ -197,7 +197,7 @@ func (k keys) Store(value connector.Secret) error {
 		must(k.d.t, err)
 		must(k.d.t, os.WriteFile(path, []byte(strings.Replace(string(raw), `"sidebarDefault": "full"`, `"sidebarDefault": "rail"`, 1)), 0o600))
 	}
-	return k.Repo.Store(value)
+	return k.Repo.SaveCredential(value)
 }
 
 // ReserveKeyChange grants: what the authority refuses is recorded in the rows

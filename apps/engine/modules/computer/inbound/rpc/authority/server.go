@@ -25,8 +25,8 @@ type Changes interface {
 
 // reservations is the owner of the holds that the desktop keeps by name.
 type reservations interface {
-	Acquire(context.Context, authoritysvc.AcquireCommand) (*authoritysvc.AcquireResult, error)
-	Release(context.Context, authoritysvc.ReleaseCommand) error
+	AcquireHold(context.Context, authoritysvc.AcquireHoldCommand) (*authoritysvc.AcquireHoldResult, error)
+	ReleaseHold(context.Context, authoritysvc.ReleaseHoldCommand) error
 }
 
 var _ Changes = (*authoritycap.Capability)(nil)

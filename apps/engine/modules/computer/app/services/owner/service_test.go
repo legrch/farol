@@ -7,7 +7,7 @@ import (
 
 func TestTheOwnerReportsTheCommandLedgerFailure(t *testing.T) {
 	failure := errors.New("ledger")
-	result, err := New(Deps{Commands: inventory{err: failure}}).List(t.Context(), ListQuery{})
+	result, err := New(Deps{Commands: inventory{err: failure}}).ListProcesses(t.Context())
 	if result != nil || err != failure {
 		t.Fatal(result, err)
 	}

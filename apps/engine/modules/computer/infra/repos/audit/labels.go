@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/pkg/limit"
 )
 
-// Labels reads the owner's workspace index. A missing or unreadable one labels
+// ListLabels reads the owner's workspace index. A missing or unreadable one labels
 // nothing, and one damaged label grants nothing to the others.
-func (r *Repo) Labels() []audit.Label {
+func (r *Repo) ListLabels() []audit.Label {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.validate() != nil {

@@ -549,7 +549,7 @@ func withLedger(s *SettingsMutationIngress) *SettingsMutationIngress {
 // heldLedger runs fn once with the ledger Gate held, through a view of the
 // ledger's own.
 func heldLedger(s *SettingsMutationIngress, fn func(repoport.LedgerHeld[*commandcap.Attempt])) {
-	commandsLedger(s).With(fn)
+	commandsLedger(s).WithGate(fn)
 }
 
 func editLedgerState(s *SettingsMutationIngress, change func(*ledger.State)) {
@@ -622,7 +622,7 @@ func readOperation(held repoport.LedgerHeld[*commandcap.Attempt], operation stri
 
 func ledgerRecord(s *SettingsMutationIngress, operation string) (record ledgerOperation, ok bool) {
 	heldLedger(s, func(held repoport.LedgerHeld[*commandcap.Attempt]) { record, ok = readOperation(held, operation) })
-	writesLedger(s).With(func(held repoport.LedgerHeld[*writecap.Attempt]) {
+	writesLedger(s).WithGate(func(held repoport.LedgerHeld[*writecap.Attempt]) {
 		if attempt := held.Attempt(operation); attempt != nil {
 			record.Mutation = attempt.Value
 		}
@@ -675,7 +675,7 @@ func endEdit(s *SettingsMutationIngress, operation string, outcome ledger.Outcom
 // which leaves it pending. A record of the operation which is there already
 // stays.
 func admitAttempt[A comparable](view repoport.Ledger[A], operation string, attempt A) {
-	refusal, err := view.Admit(context.Background(), repoport.LedgerAdmission[A]{
+	refusal, err := view.AdmitOperation(context.Background(), repoport.LedgerAdmission[A]{
 		OperationID: operation,
 		Attempt:     attempt,
 		Decide:      func(repoport.LedgerHeld[A]) ledger.Refusal { return ledger.Admitted },
@@ -688,7 +688,7 @@ func admitAttempt[A comparable](view repoport.Ledger[A], operation string, attem
 // endAttempt admits attempt under operation and ends it with outcome.
 func endAttempt[A comparable](view repoport.Ledger[A], operation string, attempt A, outcome ledger.Outcome) {
 	admitAttempt(view, operation, attempt)
-	view.With(func(held repoport.LedgerHeld[A]) {
+	view.WithGate(func(held repoport.LedgerHeld[A]) {
 		held.Finish(repoport.LedgerFinishParams{
 			ID:      operation,
 			Outcome: outcome,

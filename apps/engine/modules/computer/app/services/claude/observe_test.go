@@ -14,7 +14,7 @@ func TestObserveWaitsForChange(t *testing.T) {
 		before := f.state()
 		got := make(chan claude.State, 1)
 		go func() {
-			result, err := f.service.Observe(t.Context(), ObserveQuery{Generation: before.Generation})
+			result, err := f.service.ObserveClaude(t.Context(), ObserveClaudeQuery{Generation: before.Generation})
 			if err == nil {
 				got <- result.State
 			}
@@ -33,7 +33,7 @@ func TestObserveWaitsForChange(t *testing.T) {
 		synctest.Wait()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := f.service.Observe(ctx, ObserveQuery{Generation: f.state().Generation}); err != context.Canceled {
+		if _, err := f.service.ObserveClaude(ctx, ObserveClaudeQuery{Generation: f.state().Generation}); err != context.Canceled {
 			t.Fatal("waiting read ignored cancellation", err)
 		}
 	})

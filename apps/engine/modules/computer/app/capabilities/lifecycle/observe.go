@@ -13,7 +13,7 @@ func (s *Capability) Observe(context.Context) (capabilityport.LaunchState, error
 	s.turn <- struct{}{}
 	raised := s.stopped
 	<-s.turn
-	stopping, err := s.files.Marker(lifecycle.Stopping)
+	stopping, err := s.files.HasMarker(lifecycle.Stopping)
 	if err != nil {
 		return capabilityport.LaunchState{}, lifecycle.Refused(err)
 	}

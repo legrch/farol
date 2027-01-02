@@ -23,18 +23,18 @@ import (
 
 // Owner is the consumer-owned view of the read-only task's owner.
 type Owner interface {
-	Prepare(context.Context, readsvc.PrepareCommand) (*readsvc.PrepareResult, error)
-	Approve(context.Context, readsvc.ApproveCommand) error
-	Discard(context.Context, readsvc.DiscardCommand) (*readsvc.DiscardResult, error)
+	PreparePreview(context.Context, readsvc.PreparePreviewCommand) (*readsvc.PreparePreviewResult, error)
+	ApprovePreview(context.Context, readsvc.ApprovePreviewCommand) error
+	DiscardPreview(context.Context, readsvc.DiscardPreviewCommand) (*readsvc.DiscardPreviewResult, error)
 	For(func(selection.Capture) bool) readsvc.Submitter
 }
 
 // Mapping is how the adapters beside this one spell what they own. Composition
 // supplies it.
 type Mapping struct {
-	Prepare   func(*chatv1.TaskFacts, *readsvc.PrepareCommand)
-	Submit    func(*chatv1.TaskFacts, *readsvc.SubmitCommand)
-	Configure func(*chatv1.ReadSubmit, *readsvc.SubmitCommand) error
+	Prepare   func(*chatv1.TaskFacts, *readsvc.PreparePreviewCommand)
+	Submit    func(*chatv1.TaskFacts, *readsvc.SubmitPreviewCommand)
+	Configure func(*chatv1.ReadSubmit, *readsvc.SubmitPreviewCommand) error
 	// Started is a turn and the model it was made for, as a start answers them.
 	Started func(*chatv1.TurnHandle, selection.Capture) *chatv1.TurnStarted
 }

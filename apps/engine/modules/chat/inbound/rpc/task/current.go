@@ -17,7 +17,7 @@ var reading = invocation.Call[wire.ChatTaskCurrent, *chatv1.TaskVerdict]{
 
 // Current is a read: it gives nothing up.
 func (s *Server) Current(ctx context.Context, in *chatv1.TaskCurrent) (*chatv1.TaskVerdict, error) {
-	answer, err := s.tasks.Current(ctx, tasksvc.CurrentQuery{
+	answer, err := s.tasks.ReadTask(ctx, tasksvc.ReadTaskQuery{
 		Kind:      operation.Kind(in.GetKind()),
 		Workspace: in.GetWorkspaceId(),
 		ID:        in.GetOperationId(),

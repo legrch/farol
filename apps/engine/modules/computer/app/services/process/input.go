@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-type InputCommand struct {
+type SendInputCommand struct {
 	OperationID      string
 	Handle           string
 	InputOperationID string
@@ -17,13 +17,13 @@ type InputCommand struct {
 	Close            bool
 }
 
-type InputResult struct {
+type SendInputResult struct {
 	NextSequence uint32
 }
 
-// Input consumes a sequence even if the answer later gets lost. An uncertain
+// SendInput consumes a sequence even if the answer later gets lost. An uncertain
 // write permanently fences the pipe without preventing output reads or Stop.
-func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, error) {
+func (on Slotted) SendInput(ctx context.Context, cmd SendInputCommand) (*SendInputResult, error) {
 	c := on.c
 	if !c.slot(on.slot) || !c.valid(cmd.OperationID) || !c.valid(cmd.Handle) || !c.valid(cmd.InputOperationID) || cmd.InputOperationID == cmd.OperationID ||
 		cmd.Sequence == ^uint32(0) || len(cmd.Text) > process.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
@@ -64,5 +64,5 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		return nil, uncertain()
 	}
 	known = true
-	return &InputResult{NextSequence: cmd.Sequence + 1}, nil
+	return &SendInputResult{NextSequence: cmd.Sequence + 1}, nil
 }

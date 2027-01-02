@@ -13,17 +13,17 @@ var CredentialKept = errors.New("connector key not replaced")
 
 // CredentialFile is the private file of the control plane key.
 type CredentialFile interface {
-	// Stored reports whether a key is saved.
-	Stored() (bool, error)
-	// Digest identifies the saved key; it is nil where none is saved.
-	Digest() (*string, error)
-	// Store replaces the key, and removes what an earlier one left beside it. A
+	// HasCredential reports whether a key is saved.
+	HasCredential() (bool, error)
+	// DigestCredential identifies the saved key; it is nil where none is saved.
+	DigestCredential() (*string, error)
+	// SaveCredential replaces the key, and removes what an earlier one left beside it. A
 	// failure is settled by what the file then holds, where that proves it.
-	Store(connector.Secret) error
-	// Sweep removes the copies of a key that a store which never ended left. An
+	SaveCredential(connector.Secret) error
+	// SweepCredentials removes the copies of a key that a store which never ended left. An
 	// error says that one may still be there.
-	Sweep() error
-	// Reference names the saved key to the tunnel client, which reads it
+	SweepCredentials() error
+	// ReferenceCredential names the saved key to the tunnel client, which reads it
 	// itself. It fails where none is saved.
-	Reference() (string, error)
+	ReferenceCredential() (string, error)
 }

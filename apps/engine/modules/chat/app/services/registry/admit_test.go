@@ -14,13 +14,13 @@ import (
 
 func TestAdmitMakesTheIdentitiesItDoesNotHave(t *testing.T) {
 	w := opened(t)
-	first := must[*AdmitResult](t)(w.s.Admit(background, AdmitCommand{}))
+	first := must[*AdmitTaskResult](t)(w.s.AdmitTask(background))
 	if task := first.Task; first.Revision != 1 || task.ID != "id-1" || task.SessionID != "id-2" || task.TurnID != "id-3" ||
 		task.Label != "ChatGPT task 1" || task.Lifecycle != conversation.Idle {
 		t.Fatalf("%+v %+v", first.Revision, task)
 	}
 	w.ids.failure = errors.New("no entropy")
-	_, err := w.s.Admit(background, AdmitCommand{})
+	_, err := w.s.AdmitTask(background)
 	refused(t, err, ErrUnavailable)
 	if w.read().Revision != 1 || w.disk.saves != 1 || w.lease.holding() {
 		t.Fatal(w.read().Revision, w.disk.saves, w.lease.holding())
@@ -39,13 +39,13 @@ func TestConcurrentAdmissionsStopAtTheLimit(t *testing.T) {
 	}
 	const asked = 12
 	var group sync.WaitGroup
-	results := make([]*AdmitResult, asked)
+	results := make([]*AdmitTaskResult, asked)
 	failures := make([]error, asked)
 	for i := range asked {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			results[i], failures[i] = w.s.Admit(background, AdmitCommand{})
+			results[i], failures[i] = w.s.AdmitTask(background)
 		}()
 	}
 	group.Wait()
@@ -67,7 +67,7 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
 	saves := w.disk.saves
-	call := func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err }
+	call := func() error { _, err := w.s.AdmitTask(background); return err }
 	w.s.parts.Setup = taskSetup(func(context.Context) bool {
 		t.Fatal("asked Computer without a lease")
 		return false
@@ -87,7 +87,7 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 func TestALeaseLostBeforeTheRenameRefusesAsABusyOne(t *testing.T) {
 	w := opened(t)
 	w.lease.lost = true
-	_, err := w.s.Admit(background, AdmitCommand{})
+	_, err := w.s.AdmitTask(background)
 	refused(t, err, errExcluded)
 	if state := w.read(); state.Revision != 0 || len(state.Tasks) != 0 || w.disk.found || w.lease.holding() {
 		t.Fatalf("%+v %v %v", state, w.disk.found, w.lease.holding())
@@ -115,14 +115,14 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 	label, url, old := "late", "https://chatgpt.com/c/old", "another"
 	for name, call := range map[string]func() error{
 		"cancel": func() error {
-			_, err := w.s.Cancel(background, CancelCommand{
+			_, err := w.s.CancelTask(background, CancelTaskCommand{
 				ID:     id,
 				TurnID: old,
 			})
 			return err
 		},
 		"observe": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{
+			_, err := w.s.ObserveTask(background, ObserveTaskCommand{
 				ID:           id,
 				TurnID:       old,
 				Conversation: &url,
@@ -130,7 +130,7 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 			return err
 		},
 		"edit": func() error {
-			_, err := w.s.Edit(background, EditCommand{
+			_, err := w.s.EditTask(background, EditTaskCommand{
 				ID:     id,
 				TurnID: old,
 				Label:  &label,
@@ -138,7 +138,7 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 			return err
 		},
 		"remove": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{
+			_, err := w.s.RemoveTask(background, RemoveTaskCommand{
 				ID:     id,
 				TurnID: old,
 			})
@@ -164,15 +164,15 @@ func TestAdmitRechecksUnderTheLeaseBeforeMakingIdentities(t *testing.T) {
 		}
 		return ready
 	})
-	query := StepsQuery{conversation.Command{
+	query := ReadTaskStepsQuery{conversation.Command{
 		Verb:     conversation.CreateTask,
 		Writable: true,
 		Ready:    true,
 		Page:     true,
 	}}
-	must[*StepsResult](t)(w.s.Steps(background, query))
+	must[*ReadTaskStepsResult](t)(w.s.ReadTaskSteps(background, query))
 	w.lease.acquiring = func() { ready = false }
-	got, err := w.s.Admit(background, AdmitCommand{})
+	got, err := w.s.AdmitTask(background)
 	refused(t, err, domain.ErrUnverified)
 	if got != nil || w.lease.count != 1 || w.lease.holding() || w.ids.made != 0 || w.disk.saves != 0 || w.read().Revision != 0 {
 		t.Fatal(got, w.lease.count, w.ids.made, w.disk.saves, w.read())
@@ -184,7 +184,7 @@ func TestAdmitRefusesWhereComputerIsNotReady(t *testing.T) {
 	w.s.parts.Setup = taskSetup(func(context.Context) bool {
 		return false
 	})
-	_, err := w.s.Admit(background, AdmitCommand{})
+	_, err := w.s.AdmitTask(background)
 	refused(t, err, domain.ErrUnverified)
 	if w.lease.holding() || w.ids.made != 0 || w.disk.saves != 0 {
 		t.Fatal(w.lease.holding(), w.ids.made, w.disk.saves)

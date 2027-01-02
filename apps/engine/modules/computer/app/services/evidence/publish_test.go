@@ -51,7 +51,7 @@ func (o *owners) Shown(context.Context) (*peerport.ShownResult, error) {
 	}, nil
 }
 
-func (o *owners) Replace(_ context.Context, p repoport.ReplaceParams) (string, error) {
+func (o *owners) ReplaceFile(_ context.Context, p repoport.ReplaceFileParams) (string, error) {
 	publish := p.Publish
 
 	publish()
@@ -60,14 +60,14 @@ func (o *owners) Replace(_ context.Context, p repoport.ReplaceParams) (string, e
 	return "support.json", o.writeErr
 }
 
-func publish(t *testing.T, o *owners, cmd PublishCommand) (map[string]any, *PublishResult, error) {
+func publish(t *testing.T, o *owners, cmd PublishReportCommand) (map[string]any, *PublishReportResult, error) {
 	t.Helper()
 	result, err := New(Deps{
 		Log:      o,
 		Settings: o,
 		Files:    o,
 		Timers:   &fake.Timers{},
-	}).Publish(context.Background(), cmd)
+	}).PublishReport(context.Background(), cmd)
 	var report map[string]any
 	if o.written != nil && json.Unmarshal(o.written, &report) != nil {
 		t.Fatal(string(o.written))
@@ -101,7 +101,7 @@ func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
 			Corrupt:  2,
 		},
 	}
-	report, result, err := publish(t, o, PublishCommand{
+	report, result, err := publish(t, o, PublishReportCommand{
 		Target:   "/chosen/support.json",
 		Writer:   "writer",
 		Counters: audit.Counters{DroppedEntries: 3},
@@ -114,7 +114,7 @@ func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
 	sum := sha256.Sum256(o.written)
 	if o.writes != 1 || o.target != "/chosen/support.json" || o.writer != "writer" ||
 		!slices.Equal(o.labels, []audit.Label{{WorkspaceID: "w", Label: "Docs"}}) ||
-		*result != (PublishResult{
+		*result != (PublishReportResult{
 			FileName: "support.json",
 			Bytes:    uint32(len(o.written)),
 			SHA256:   hex.EncodeToString(sum[:]),
@@ -141,7 +141,7 @@ func TestPublishSendsNothingPlantedInTheCounts(t *testing.T) {
 		document: saved(t),
 		read:     audit.Read{Counters: planted("sk-live-abc123")},
 	}
-	if _, _, err := publish(t, o, PublishCommand{
+	if _, _, err := publish(t, o, PublishReportCommand{
 		Target:   "/chosen/support.json",
 		Counters: planted("192.168.1.20"),
 	}); err != nil {
@@ -159,7 +159,7 @@ func TestPublishSaysWhatItCouldNotRead(t *testing.T) {
 		"no document": {code: "SETTINGS_CORRUPT", readErr: errors.New("/private/log")},
 		"no owner":    {shownErr: errors.New("/private/settings"), readErr: errors.New("/private/log")},
 	} {
-		report, _, err := publish(t, o, PublishCommand{Active: []string{"running"}})
+		report, _, err := publish(t, o, PublishReportCommand{Active: []string{"running"}})
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -178,11 +178,11 @@ func TestPublishSaysWhatItCouldNotRead(t *testing.T) {
 func TestPublishKeepsTheClassOfAFailure(t *testing.T) {
 	broken := errors.New("broken")
 	o := &owners{writeErr: broken}
-	if _, result, err := publish(t, o, PublishCommand{}); result != nil || err != broken || o.writes != 1 {
+	if _, result, err := publish(t, o, PublishReportCommand{}); result != nil || err != broken || o.writes != 1 {
 		t.Fatal(result, err, o.writes)
 	}
 	o = &owners{}
-	if _, result, err := publish(t, o, PublishCommand{Facts: evidence.Facts{GeneratedAt: strings.Repeat("x", 70<<10)}}); result != nil || err == nil || o.writes != 0 {
+	if _, result, err := publish(t, o, PublishReportCommand{Facts: evidence.Facts{GeneratedAt: strings.Repeat("x", 70<<10)}}); result != nil || err == nil || o.writes != 0 {
 		t.Fatal(result, err, o.writes)
 	}
 	ended, cancel := context.WithCancel(context.Background())
@@ -193,7 +193,7 @@ func TestPublishKeepsTheClassOfAFailure(t *testing.T) {
 		Settings: o,
 		Files:    o,
 		Timers:   &fake.Timers{},
-	}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
+	}).PublishReport(ended, PublishReportCommand{}); result != nil || err == nil || o.writes != 0 {
 		t.Fatal(result, err, o.writes)
 	}
 }
@@ -216,7 +216,7 @@ func hangs(after bool) *folderThatHangs {
 	}
 }
 
-func (f *folderThatHangs) Replace(_ context.Context, p repoport.ReplaceParams) (string, error) {
+func (f *folderThatHangs) ReplaceFile(_ context.Context, p repoport.ReplaceFileParams) (string, error) {
 	publish := p.Publish
 
 	var may bool
@@ -233,14 +233,14 @@ func (f *folderThatHangs) Replace(_ context.Context, p repoport.ReplaceParams) (
 }
 
 type published struct {
-	result *PublishResult
+	result *PublishReportResult
 	err    error
 }
 
 func start(service *Service, ctx context.Context) <-chan published {
 	out := make(chan published, 1)
 	go func() {
-		result, err := service.Publish(ctx, PublishCommand{})
+		result, err := service.PublishReport(ctx, PublishReportCommand{})
 		out <- published{result, err}
 	}()
 	return out
@@ -305,8 +305,8 @@ func TestPublishOverOwnersThatAreNotThere(t *testing.T) {
 		Settings: Unread{},
 		Files:    o,
 		Timers:   &fake.Timers{},
-	}).Publish(context.Background(),
-		PublishCommand{
+	}).PublishReport(context.Background(),
+		PublishReportCommand{
 			Counters: audit.Counters{DroppedEntries: 3},
 			Active:   []string{"running"},
 		}); err != nil {

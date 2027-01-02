@@ -85,7 +85,7 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := records.Admit(ctx, prepared); err != nil {
+	if _, err := records.AdmitMutation(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
 	unknown, err := prepared.Refuse(mutation.Failure{
@@ -95,7 +95,7 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(records.Save(ctx, unknown), records.Close()); err != nil {
+	if err := errors.Join(records.SaveMutation(ctx, unknown), records.Close()); err != nil {
 		t.Fatal(err)
 	}
 	abandoned.StoreMode, abandoned.SettingsMutations = "open", false
@@ -261,7 +261,7 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, err := markers.Lock(context.Background(), repoport.LockParams{
+	member, err := markers.LockLifetime(context.Background(), repoport.LockLifetimeParams{
 		Exclusive: false,
 		Wait:      0,
 	})

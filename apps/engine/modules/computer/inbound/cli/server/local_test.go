@@ -131,7 +131,7 @@ func (e *localEngine) Load(file string) (clientport.MemberLaunch, error) {
 	return launch, nil
 }
 
-func (e *localEngine) Read(context.Context) (*claude.Launch, error) {
+func (e *localEngine) ReadLaunch(context.Context) (*claude.Launch, error) {
 	e.current++
 	return &claude.Launch{
 		File:       "/run/computer-go-launch.json",

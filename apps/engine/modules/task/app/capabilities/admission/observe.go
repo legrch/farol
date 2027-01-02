@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Observe(ctx context.Context, p repoport.ObserveParams) error {
+func (r *Route) RecordObservation(ctx context.Context, p repoport.RecordObservationParams) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -30,7 +30,7 @@ func (r *Route) Observe(ctx context.Context, p repoport.ObserveParams) error {
 	if err != nil {
 		return err
 	}
-	if err := o.store.Observe(ctx, p); err != nil {
+	if err := o.store.RecordObservation(ctx, p); err != nil {
 		r.Fence()
 		return err
 	}

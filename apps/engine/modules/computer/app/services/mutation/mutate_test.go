@@ -38,9 +38,9 @@ type mutationRecord struct {
 	rested  bool
 }
 
-func (l *mutationLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
+func (l *mutationLedger) AdmitOperation(_ context.Context, a repoport.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repoport.LedgerHeld[*writecap.Attempt]) {
+	l.WithGate(func(held repoport.LedgerHeld[*writecap.Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &mutationRecord{
 				attempt: a.Attempt,
@@ -55,7 +55,7 @@ func (l *mutationLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*wr
 	return refusal, l.claim
 }
 
-func (l *mutationLedger) With(fn func(repoport.LedgerHeld[*writecap.Attempt])) {
+func (l *mutationLedger) WithGate(fn func(repoport.LedgerHeld[*writecap.Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(mutationHeld{l})
@@ -227,8 +227,8 @@ func digesterOf(digester clientport.MutationDigester) digestStub {
 	return func() clientport.MutationDigester { return digester }
 }
 
-func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{
+func (h *mutationHarness) command(id string) MutateWorkspaceCommand {
+	return MutateWorkspaceCommand{
 		OperationID: id,
 		CallID:      "call",
 		Request: ConnectorCommand{
@@ -268,7 +268,7 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 
 func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 	h := newMutationHarness(t)
-	out, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op"))
+	out, err := For(h.c, h.slot).MutateWorkspace(context.Background(), h.command("op"))
 	if err != nil || out.Response == nil || out.Response.OperationID != "op" || len(h.l.claims) != 1 {
 		t.Fatal("mutation", out, err)
 	}
@@ -276,7 +276,7 @@ func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 	if r.pending || r.attempt.Unran() || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
 		t.Fatal("finished attempt lost its engine or target")
 	}
-	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); len(h.l.claims) != 1 {
+	if _, err := For(h.c, h.slot).MutateWorkspace(context.Background(), h.command("op")); len(h.l.claims) != 1 {
 		t.Fatal("a consumed operation was admitted again", err)
 	} else {
 		boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
@@ -287,14 +287,14 @@ func TestMutateRefusalsBeforeTheEngine(t *testing.T) {
 	ctx := context.Background()
 	h := newMutationHarness(t)
 	bad := h.command("bad id")
-	_, err := For(h.c, h.slot).Mutate(ctx, bad)
+	_, err := For(h.c, h.slot).MutateWorkspace(ctx, bad)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 	h.l.state.Draining = true
-	if _, err := For(h.c, h.slot).Mutate(ctx, h.command("draining")); err != nil {
+	if _, err := For(h.c, h.slot).MutateWorkspace(ctx, h.command("draining")); err != nil {
 		t.Fatal("a draining ledger refused a connector mutation", err)
 	}
 	h.l.state.Frozen = true
-	_, err = For(h.c, h.slot).Mutate(ctx, h.command("frozen"))
+	_, err = For(h.c, h.slot).MutateWorkspace(ctx, h.command("frozen"))
 	boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if len(h.l.claims) != 1 {
 		t.Fatal("a refusal claimed", h.l.claims)
@@ -305,7 +305,7 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	h := newMutationHarness(t)
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	h.slot.denied = denied
-	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); err != denied {
+	if _, err := For(h.c, h.slot).MutateWorkspace(context.Background(), h.command("op")); err != denied {
 		t.Fatal("admission error was not kept", err)
 	}
 	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || !r.attempt.Unran() {
@@ -313,7 +313,7 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	}
 	h.l.claim = errors.New("claimed")
 	h.slot.denied = nil
-	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
+	if _, err := For(h.c, h.slot).MutateWorkspace(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
 		t.Fatal("claim refusal", err)
 	}
 }
@@ -347,7 +347,7 @@ func TestMutateRequestLimit(t *testing.T) {
 		c := New(h.d)
 		// The route denies after admission, so no engine runs.
 		h.slot.denied = errors.New("route")
-		_, err := For(c, h.slot).Mutate(context.Background(), h.command(tc.name))
+		_, err := For(c, h.slot).MutateWorkspace(context.Background(), h.command(tc.name))
 		if tc.refused {
 			boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 			if len(h.l.claims) != 0 {
@@ -423,7 +423,7 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 			AfterSHA256:  writtenHash,
 		}, nil
 	}
-	out, err := For(h.c, h.slot).Mutate(context.Background(), cmd)
+	out, err := For(h.c, h.slot).MutateWorkspace(context.Background(), cmd)
 	if err != nil || out.Response.Phase != "completed" || hash == before || h.f.native.calls != 1 || h.f.store.admissions != 1 {
 		t.Fatal(out, err)
 	}
@@ -437,13 +437,13 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 	h.f.store.saveErr = errors.New("lost acknowledgement")
 	on := For(h.c, h.slot)
 	ctx := context.Background()
-	first, err := on.Mutate(ctx, h.command("op"))
+	first, err := on.MutateWorkspace(ctx, h.command("op"))
 	if err != nil || first.Response.Publication != "memory_only" {
 		t.Fatal(first, err)
 	}
 	first.Response.Receipt.AfterSHA256 = "discarded"
 	readable(h)
-	observed, err := on.Observe(ctx, ObserveQuery{
+	observed, err := on.ObserveMutation(ctx, ObserveMutationQuery{
 		OperationID: "op",
 		Request: ConnectorObservation{
 			WorkspaceID:  "work",
@@ -467,7 +467,7 @@ func (s *mutationSlot) ConnectionID() string {
 func TestARefusedEngineLeavesAnUnranAttempt(t *testing.T) {
 	h := newMutationHarness(t)
 	h.d.Identity = identityOf("other")
-	_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
+	_, err := For(New(h.d), h.slot).MutateWorkspace(context.Background(), h.command("op"))
 	requireCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	if r := h.l.records["op"]; r.pending || !r.settled || !r.attempt.Unran() || h.f.store.admissions != 0 {
 		t.Fatal("a refused engine was retained", r.attempt)

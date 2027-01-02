@@ -60,15 +60,15 @@ func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*folderca
 func (a *recorder) Check(ctx context.Context, c capabilityport.FolderCheckParams) (*capabilityport.FolderCheckResult, error) {
 	return &capabilityport.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
-func (a *recorder) Observe(ctx context.Context, cmd foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error) {
-	return &foldersvc.ObserveResult{
+func (a *recorder) ObserveFolder(ctx context.Context, cmd foldersvc.ObserveFolderCommand) (*foldersvc.ObserveFolderResult, error) {
+	return &foldersvc.ObserveFolderResult{
 		Outcome:  a.outcome,
 		Mutation: a.mutation,
 		Offered:  a.offered,
 	}, a.note(ctx, cmd)
 }
-func (a *recorder) Acknowledge(ctx context.Context, c foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error) {
-	return &foldersvc.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) AcknowledgeFolder(ctx context.Context, c foldersvc.AcknowledgeFolderCommand) (*foldersvc.AcknowledgeFolderResult, error) {
+	return &foldersvc.AcknowledgeFolderResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 
 // shownState is the state of every answer as the desktop reads it.
@@ -253,9 +253,9 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "pick")
 		case capabilityport.FolderCheckParams:
 			asked = append(asked, "check")
-		case foldersvc.ObserveCommand:
+		case foldersvc.ObserveFolderCommand:
 			asked = append(asked, "observe")
-		case foldersvc.AcknowledgeCommand:
+		case foldersvc.AcknowledgeFolderCommand:
 			asked = append(asked, "acknowledge")
 		}
 	}

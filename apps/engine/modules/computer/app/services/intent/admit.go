@@ -16,9 +16,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-// AdmitCommand asks for one preview of a fresh Task and Turn. Digest is that of
+// AdmitIntentCommand asks for one preview of a fresh Task and Turn. Digest is that of
 // the whole request.
-type AdmitCommand struct {
+type AdmitIntentCommand struct {
 	OperationID  string
 	Publication  identity.Publication
 	SessionID    string
@@ -28,17 +28,17 @@ type AdmitCommand struct {
 	Digest       string
 }
 
-// AdmitResult is the receipt of a committed admission.
-type AdmitResult struct {
+// AdmitIntentResult is the receipt of a committed admission.
+type AdmitIntentResult struct {
 	Receipt intent.Receipt
 }
 
-// Admit admits one preview: after every refusal that needs no effect it claims
+// AdmitIntent admits one preview: after every refusal that needs no effect it claims
 // the operation, consumes the Task and Turn IDs, admits in Chat, then in the
 // Store, and publishes the route, receipt and ceiling together at the fence it
 // started from. Whatever stops it before Chat is asked, except the claim, is
 // refused. A failure after that leaves the outcome unknown and the root closed.
-func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
+func (s *Service) AdmitIntent(ctx context.Context, cmd AdmitIntentCommand) (*AdmitIntentResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	proposed, err := s.propose(ctx, cmd)
@@ -106,7 +106,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, err
 	}
-	participant, err := s.deps.Store.Admit(ctx, repoport.ParticipantParams{
+	participant, err := s.deps.Store.AdmitParticipant(ctx, repoport.AdmitParticipantParams{
 		Revision:  revision,
 		Admission: admission,
 		Participant: authority.ParticipantAdmission{
@@ -131,7 +131,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, err
 	}
-	after, err := s.deps.Store.Status(ctx)
+	after, err := s.deps.Store.ReadApprovalStatus(ctx)
 	if err != nil || revision == math.MaxUint64 || after.Revision != revision+1 || ctx.Err() != nil {
 		s.deps.Root.Poison()
 		return nil, errAdmissionUnknown
@@ -167,7 +167,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	if err != nil {
 		return nil, errAdmissionUnknown
 	}
-	return &AdmitResult{Receipt: receipt}, nil
+	return &AdmitIntentResult{Receipt: receipt}, nil
 }
 
 // refused is the refusal of an admission that claimed nothing, and so changed
@@ -194,7 +194,7 @@ type proposal struct {
 // propose makes every check that precedes the claim. None of them writes, so
 // whatever it reports refused an admission that changed nothing. The caller
 // holds Effects.
-func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, error) {
+func (s *Service) propose(ctx context.Context, cmd AdmitIntentCommand) (*proposal, error) {
 	if s.chat == nil || s.deps.Root.Retiring() || ctx == nil || ctx.Err() != nil {
 		return nil, workspace.Unavailable()
 	}
@@ -226,7 +226,7 @@ func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, err
 	// Validate the current native publication and the complete narrowed grant
 	// before the first Chat journal effect. A stale/expired proposal must not
 	// create a stranded live Chat membership. Store.Admit rechecks at commit.
-	before, err := s.deps.Store.Status(ctx)
+	before, err := s.deps.Store.ReadApprovalStatus(ctx)
 	if err != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != approval.Generation {
 		return nil, workspace.Unavailable()
 	}

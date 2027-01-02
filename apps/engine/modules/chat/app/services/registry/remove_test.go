@@ -9,14 +9,14 @@ import (
 func TestRemoveClosesTheTaskAndAnswersWithoutIt(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
-	closed := must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{
+	closed := must[*RemoveTaskResult](t)(w.s.RemoveTask(background, RemoveTaskCommand{
 		ID:     id,
 		TurnID: w.turnOf(id),
 	}))
 	if closed.Task != nil || closed.Revision != 2 || len(w.read().Tasks) != 0 || len(w.disk.held().Tasks) != 0 {
 		t.Fatalf("%+v", closed)
 	}
-	_, err := w.s.Remove(background, RemoveCommand{
+	_, err := w.s.RemoveTask(background, RemoveTaskCommand{
 		ID:     id,
 		TurnID: w.turnOf(id),
 	})

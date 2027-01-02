@@ -27,7 +27,7 @@ func (r *Capability) StopOwned(ctx context.Context, params capabilityport.StopOw
 		var wait <-chan struct{}
 		var claim *control
 		var ended bool
-		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			if ending != nil {
 				// A finished attempt may have left the ledger by now.
 				if ended = ending.execution.Result != nil && ending.collectionErr == nil; !ended {

@@ -10,22 +10,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-// ApproveCommand approves one account for one preview.
-type ApproveCommand struct {
+// ApproveIntentCommand approves one account for one preview.
+type ApproveIntentCommand struct {
 	OperationID  string
 	Receipt      intent.Receipt
 	Confirmation Confirmation
 }
 
-// ApproveResult is the approval's receipt.
-type ApproveResult struct {
+// ApproveIntentResult is the approval's receipt.
+type ApproveIntentResult struct {
 	Approved Approved
 }
 
-// Approve is called only for an explicit owner confirmation; observation alone
+// ApproveIntent is called only for an explicit owner confirmation; observation alone
 // never approves an account. The private grant belongs to the original preview,
 // including its exact follow-ups.
-func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
+func (s *Service) ApproveIntent(ctx context.Context, cmd ApproveIntentCommand) (*ApproveIntentResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	in := cmd.Confirmation
@@ -43,7 +43,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		if c.accountInput == nil || *c.accountInput != in {
 			return nil, domain.IntentRefusal("read_intent_account_conflict")
 		}
-		return &ApproveResult{Approved: *c.accountReceipt}, nil
+		return &ApproveIntentResult{Approved: *c.accountReceipt}, nil
 	}
 	if c.promoted != nil || c.account != nil {
 		return nil, domain.IntentRefusal("read_intent_account_already_selected")
@@ -93,7 +93,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	}
 	retained := approved
 	c.accountInput, c.accountReceipt = &in, &retained
-	return &ApproveResult{Approved: approved}, nil
+	return &ApproveIntentResult{Approved: approved}, nil
 }
 
 var errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")

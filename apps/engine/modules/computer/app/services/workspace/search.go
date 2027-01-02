@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type SearchQuery struct {
+type SearchFilesQuery struct {
 	Expected authority.Binding
 
 	WorkspaceID  string
@@ -18,16 +18,16 @@ type SearchQuery struct {
 	Pattern      string
 }
 
-type SearchResult struct {
+type SearchFilesResult struct {
 	Matches       []workspace.Match
 	ResultLimited bool
 	ScanLimited   bool
 	Unshown       folder.Unshown
 }
 
-// Search uses the selected operation's existing execution lease for both native
+// SearchFiles uses the selected operation's existing execution lease for both native
 // admission and final disclosure. It publishes no transport or fallback route.
-func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
+func (service *Service) SearchFiles(ctx context.Context, q SearchFilesQuery) (*SearchFilesResult, error) {
 	s, err := service.take(ctx, q.Expected, authority.Search)
 	if err != nil {
 		return nil, err
@@ -65,9 +65,9 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	if !validSearchResult(result, q, admitted.descriptor) {
 		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 	}
-	var response *SearchResult
+	var response *SearchFilesResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &SearchResult{
+		response = &SearchFilesResult{
 			Matches:       result.Matches,
 			ResultLimited: result.ResultLimited,
 			ScanLimited:   result.ScanLimited,
@@ -80,7 +80,7 @@ func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResul
 	return response, nil
 }
 
-func validSearchResult(result *clientport.SearchResult, q SearchQuery, d clientport.Descriptor) bool {
+func validSearchResult(result *clientport.SearchResult, q SearchFilesQuery, d clientport.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != q.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > workspace.MaxMatches {
 		return false
 	}

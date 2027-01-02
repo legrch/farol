@@ -6,18 +6,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-type StepsQuery struct {
+type ReadTaskStepsQuery struct {
 	Command conversation.Command
 }
 
-// StepsResult is what the desktop does for a command, in order.
-type StepsResult struct {
+// ReadTaskStepsResult is what the desktop does for a command, in order.
+type ReadTaskStepsResult struct {
 	Steps []conversation.Step
 }
 
-// Steps judges a command over the committed tasks and changes nothing, also
+// ReadTaskSteps judges a command over the committed tasks and changes nothing, also
 // before an open, when no task is held.
-func (s *Service) Steps(ctx context.Context, q StepsQuery) (*StepsResult, error) {
+func (s *Service) ReadTaskSteps(ctx context.Context, q ReadTaskStepsQuery) (*ReadTaskStepsResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if q.Command.Verb == conversation.CreateTask {
@@ -27,5 +27,5 @@ func (s *Service) Steps(ctx context.Context, q StepsQuery) (*StepsResult, error)
 	if err != nil {
 		return nil, err
 	}
-	return &StepsResult{steps}, nil
+	return &ReadTaskStepsResult{steps}, nil
 }

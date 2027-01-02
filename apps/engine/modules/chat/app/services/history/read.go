@@ -11,17 +11,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-// ReadQuery names one earlier result by its original key.
-type ReadQuery struct {
+// ReadAnswerQuery names one earlier result by its original key.
+type ReadAnswerQuery struct {
 	BackendGeneration string
 	OperationID       string
 }
 
-type ReadResult struct {
+type ReadAnswerResult struct {
 	Result conversation.Result
 }
 
-func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (r *Service) ReadAnswer(ctx context.Context, q ReadAnswerQuery) (*ReadAnswerResult, error) {
 	key := handoff.HistoryKey(q)
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
 		return nil, domain.ErrHandoffInvalid
@@ -79,18 +79,18 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
-	return &ReadResult{Result: *out}, nil
+	return &ReadAnswerResult{Result: *out}, nil
 }
 
 // readRetained checks the stored result of a match. The caller has validated the
 // match and current lease after selection.
-func (r *Service) readRetained(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope, v repoport.HistoryMatch) (*repoport.RetainParams, error) {
-	read := repoport.ResultRead{
+func (r *Service) readRetained(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope, v repoport.HistoryMatch) (*repoport.RetainResultParams, error) {
+	read := repoport.ReadResultParams{
 		Binding:     v.Turn.Binding,
 		Result:      v.Turn.Snapshot.Result,
 		Publication: v.Turn.ResultPublication,
 	}
-	retained, err := r.deps.Results.Read(ctx, read)
+	retained, err := r.deps.Results.ReadResult(ctx, read)
 	if err != nil {
 		return nil, err
 	}

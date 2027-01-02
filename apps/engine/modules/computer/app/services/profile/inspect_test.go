@@ -11,8 +11,8 @@ import (
 // An inspection checks no arguments and no HOME, and opens nothing.
 func TestInspectOnlyReads(t *testing.T) {
 	f := &fake{saved: "s"}
-	got, err := f.service().Inspect(context.Background(), InspectQuery{StateDirectory: "/state"})
-	if err != nil || *got != (InspectResult{
+	got, err := f.service().InspectProfile(context.Background(), InspectProfileQuery{StateDirectory: "/state"})
+	if err != nil || *got != (InspectProfileResult{
 		ComputerID:    "s",
 		SavedSettings: true,
 	}) || !slices.Equal(f.calls, []string{"newer", "saved", "recorded"}) {
@@ -22,7 +22,7 @@ func TestInspectOnlyReads(t *testing.T) {
 		recorded: "r",
 		saved:    "s",
 	}
-	if got, err := f.service().Inspect(context.Background(), InspectQuery{StateDirectory: "/state"}); got != nil || err != domain.ErrProfileComputer {
+	if got, err := f.service().InspectProfile(context.Background(), InspectProfileQuery{StateDirectory: "/state"}); got != nil || err != domain.ErrProfileComputer {
 		t.Fatal(got, err)
 	}
 }

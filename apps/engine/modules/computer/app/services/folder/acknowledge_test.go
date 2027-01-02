@@ -14,20 +14,20 @@ import (
 func TestAnOutcomeIsAcknowledgedOverItsReceipt(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "pending")
-	ask := AcknowledgeCommand{OperationID: pendedA}
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
+	ask := AcknowledgeFolderCommand{OperationID: pendedA}
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
 	w.offered = &capabilityport.FolderOffer{OperationID: pendedA}
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA})).Outcome, connector.RecordUnknown, folder.CodeInProgress)
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
+	expect(t, must[*ObserveFolderResult](t)(s.ObserveFolder(ctx, ObserveFolderCommand{OperationID: pendedA})).Outcome, connector.RecordUnknown, folder.CodeInProgress)
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
 	if w.called("ack") != 0 {
 		t.Fatal(w.calls)
 	}
 	w.offered = completed
-	seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
+	seen := must[*ObserveFolderResult](t)(s.ObserveFolder(ctx, ObserveFolderCommand{OperationID: pendedA}))
 	if seen.Mutation == nil || !seen.Mutation.Redelivered {
 		t.Fatal(seen.Code)
 	}
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordDone, "")
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, ask)).Outcome, connector.RecordDone, "")
 	if w.called("ack") != 1 || w.called("edit") != 0 {
 		t.Fatal(w.calls)
 	}
@@ -36,8 +36,8 @@ func TestAnOutcomeIsAcknowledgedOverItsReceipt(t *testing.T) {
 func TestTheHistoricalRecordIsCleared(t *testing.T) {
 	ctx := context.Background()
 	_, s := opened(t, "legacy")
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordDone, "")
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeNotPending)
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, AcknowledgeFolderCommand{OperationID: pendedA})).Outcome, connector.RecordDone, "")
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, AcknowledgeFolderCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeNotPending)
 }
 
 // The request can end while the record is read for an acknowledgement.
@@ -45,7 +45,7 @@ func TestARequestThatEndsDuringTheReadClearsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w, s := opened(t, "legacy")
 	w.reading = cancel
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeResultPending)
+	expect(t, must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, AcknowledgeFolderCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeResultPending)
 	if w.called("journal") != 1 || w.called("clear") != 0 {
 		t.Fatal(w.calls)
 	}
@@ -54,7 +54,7 @@ func TestARequestThatEndsDuringTheReadClearsNothing(t *testing.T) {
 // checkOffer asks the owner to take the very operation named by the command.
 func checkOffer(t *testing.T, ctx context.Context, s *Service, id, offered string, want bool) {
 	t.Helper()
-	ack := must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: id}))
+	ack := must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(ctx, AcknowledgeFolderCommand{OperationID: id}))
 	if want {
 		if offered != id || ack.Status != connector.RecordDone {
 			t.Fatalf("offered %q for %q, acknowledgement %+v", offered, id, ack)
@@ -134,7 +134,7 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 				id = "other"
 			}
 			w.offered = offer
-			observed := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: id}))
+			observed := must[*ObserveFolderResult](t)(s.ObserveFolder(ctx, ObserveFolderCommand{OperationID: id}))
 			got, code := observed.Offered, observed.Code
 			if name == "result pending" && code != folder.CodeResultPending {
 				t.Fatalf("got %q, want a pending result", code)
@@ -150,7 +150,7 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 				Phase:   "failed",
 				Failure: row.failure,
 			}
-			seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
+			seen := must[*ObserveFolderResult](t)(s.ObserveFolder(ctx, ObserveFolderCommand{OperationID: pendedA}))
 			checkOffer(t, ctx, s, pendedA, seen.Offered, true)
 		})
 	}

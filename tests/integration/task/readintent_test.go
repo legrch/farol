@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
@@ -33,7 +35,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/readintent"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -1267,7 +1268,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{
+	out, err := s.intents.AdmitIntent(ctx, intentsvc.AdmitIntentCommand{
 		OperationID:  operation,
 		Publication:  mapping.PublicationFromWire(in.Publication),
 		SessionID:    in.SessionId,
@@ -1284,7 +1285,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 
 func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readintent.Confirmation) (*readApproved, error) {
 	seen := in.Observation
-	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{
+	out, err := s.intents.ApproveIntent(ctx, intentsvc.ApproveIntentCommand{
 		OperationID: operation,
 		Receipt:     in.Admission,
 		Confirmation: intentsvc.Confirmation{
@@ -1326,7 +1327,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 		if err := protojson.Unmarshal(shown, asked); err != nil {
 			return nil, err
 		}
-		var cmd readsvc.SubmitCommand
+		var cmd readsvc.SubmitPreviewCommand
 		err = turnrpc.ConfigureRead(asked, &cmd)
 		if err != nil {
 			return nil, err
@@ -1438,7 +1439,7 @@ func portReadSelection(s wire.BrowserSelection) intent.Selection {
 
 func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in readPromotion) (*wire.ChatHandle, error) {
 	r := in.Resolution
-	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{
+	out, err := s.intents.PromoteIntent(ctx, intentsvc.PromoteIntentCommand{
 		OperationID: operation,
 		Receipt:     in.Admission,
 		Promotion: intent.Promotion{
@@ -1483,7 +1484,7 @@ func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in 
 }
 
 func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
-	if err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{
+	if err := s.intents.WithdrawIntent(ctx, intentsvc.WithdrawIntentCommand{
 		OperationID: operation,
 		Receipt:     in.Admission,
 	}); err != nil {

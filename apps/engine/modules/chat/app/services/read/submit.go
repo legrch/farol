@@ -16,11 +16,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-// SubmitCommand asks for the one Send of the held preview under the facts of
+// SubmitPreviewCommand asks for the one Send of the held preview under the facts of
 // now. Saved: the saved conversation is still the one the preview was made
 // beside. Confirmed: the owner was shown that the account is approved. Policy,
 // Profiles and Request select the model. Digest covers all three.
-type SubmitCommand struct {
+type SubmitPreviewCommand struct {
 	OperationID string
 	ID          string
 	Facts       task.Facts
@@ -32,27 +32,27 @@ type SubmitCommand struct {
 	Digest      [32]byte
 }
 
-// SubmitResult has the queued turn where Started: it was sent, found no free page
+// SubmitPreviewResult has the queued turn where Started: it was sent, found no free page
 // and stays queued, or has ended, as its state says. Otherwise Code says why
 // nothing was queued, and Dropped that the preview is gone.
-type SubmitResult struct {
+type SubmitPreviewResult struct {
 	Code    string
 	Dropped bool
 	Started *Started
 }
 
-// Submit judges the preview, takes the model, turns the intent into a turn and
+// SubmitPreview judges the preview, takes the model, turns the intent into a turn and
 // sends it. Up to the turn a refusal leaves nothing queued and the preview as it
 // is. From there on the preview is given to its Send: a failure is unknown and
 // nothing is asked again.
-func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
+func (s submission) SubmitPreview(ctx context.Context, cmd SubmitPreviewCommand) (*SubmitPreviewResult, error) {
 	held, err := s.parts.Previews.FindAndHold()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held == nil || held.ID != cmd.ID {
-		return &SubmitResult{Code: domain.ErrPreviewAbsent.Code()}, nil
+		return &SubmitPreviewResult{Code: domain.ErrPreviewAbsent.Code()}, nil
 	}
 	if held.Given {
 		// Its message may have been sent, so this is no refusal of it.
@@ -83,7 +83,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 			}
 			held = nil
 		}
-		return &SubmitResult{
+		return &SubmitPreviewResult{
 			Code:    next.Code,
 			Dropped: next.Drop,
 		}, nil
@@ -91,13 +91,13 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	began := s.parts.Clock.NowMillis()
 	started, why := s.start(ctx, cmd, held)
 	if why != nil && why.Kind() == failure.Refused {
-		return &SubmitResult{Code: why.Code()}, nil
+		return &SubmitPreviewResult{Code: why.Code()}, nil
 	}
 	held.Given = true
 	if why != nil {
 		return nil, why
 	}
-	result := &SubmitResult{Started: started}
+	result := &SubmitPreviewResult{Started: started}
 	if s.parts.Clock.NowMillis()-began > uint64(budget.Milliseconds()) {
 		return result, nil
 	}
@@ -118,7 +118,7 @@ type Started struct {
 
 // Submitter sends one preview with the caller's wire check.
 type Submitter interface {
-	Submit(context.Context, SubmitCommand) (*SubmitResult, error)
+	SubmitPreview(context.Context, SubmitPreviewCommand) (*SubmitPreviewResult, error)
 }
 
 type submission struct {
@@ -137,7 +137,7 @@ func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
 }
 
 // start captures the model and turns the intent into its queued turn.
-func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabilityport.Preview) (*Started, *failure.Error) {
+func (s submission) start(ctx context.Context, cmd SubmitPreviewCommand, held *capabilityport.Preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.IDs.NewID()
 	if err != nil {
 		return nil, domain.ErrConversationRefused
@@ -168,7 +168,7 @@ func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabili
 	}, nil
 }
 
-func (s submission) choose(cmd SubmitCommand, account string) (selection.Capture, error) {
+func (s submission) choose(cmd SubmitPreviewCommand, account string) (selection.Capture, error) {
 	chosen, err := s.parts.Models.Resolve(capabilityport.ResolveParams{
 		Policy:    cmd.Policy,
 		Requested: cmd.Request,

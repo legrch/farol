@@ -18,18 +18,18 @@ import (
 )
 
 type tasks interface {
-	Admit(context.Context, registrysvc.AdmitCommand) (*registrysvc.AdmitResult, error)
-	Cancel(context.Context, registrysvc.CancelCommand) (*registrysvc.CancelResult, error)
-	Cancelled(context.Context, registrysvc.CancelledCommand) (*registrysvc.CancelledResult, error)
+	AdmitTask(context.Context) (*registrysvc.AdmitTaskResult, error)
+	CancelTask(context.Context, registrysvc.CancelTaskCommand) (*registrysvc.CancelTaskResult, error)
+	RecordCancellation(context.Context, registrysvc.RecordCancellationCommand) (*registrysvc.RecordCancellationResult, error)
 	DeleteContext(context.Context, registrysvc.DeleteContextCommand) (*registrysvc.DeleteContextResult, error)
-	Drain(context.Context, registrysvc.DrainCommand) (*registrysvc.DrainResult, error)
-	Edit(context.Context, registrysvc.EditCommand) (*registrysvc.EditResult, error)
-	Observe(context.Context, registrysvc.ObserveCommand) (*registrysvc.ObserveResult, error)
-	Open(context.Context, registrysvc.OpenCommand) (*registrysvc.OpenResult, error)
-	Read(context.Context, registrysvc.ReadQuery) (*registrysvc.ReadResult, error)
-	RecoverContexts(context.Context, registrysvc.RecoverContextsCommand) (*registrysvc.RecoverContextsResult, error)
-	Remove(context.Context, registrysvc.RemoveCommand) (*registrysvc.RemoveResult, error)
-	Steps(context.Context, registrysvc.StepsQuery) (*registrysvc.StepsResult, error)
+	DrainRegistry(context.Context) (*registrysvc.DrainRegistryResult, error)
+	EditTask(context.Context, registrysvc.EditTaskCommand) (*registrysvc.EditTaskResult, error)
+	ObserveTask(context.Context, registrysvc.ObserveTaskCommand) (*registrysvc.ObserveTaskResult, error)
+	OpenRegistry(context.Context, registrysvc.OpenRegistryCommand) (*registrysvc.OpenRegistryResult, error)
+	ReadRegistry(context.Context) (*registrysvc.ReadRegistryResult, error)
+	RecoverContexts(context.Context) (*registrysvc.RecoverContextsResult, error)
+	RemoveTask(context.Context, registrysvc.RemoveTaskCommand) (*registrysvc.RemoveTaskResult, error)
+	ReadTaskSteps(context.Context, registrysvc.ReadTaskStepsQuery) (*registrysvc.ReadTaskStepsResult, error)
 }
 
 // Server holds the one owner of the live tasks.

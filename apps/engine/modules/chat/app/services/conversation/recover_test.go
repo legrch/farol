@@ -8,8 +8,8 @@ import (
 func TestRecoverHandsTheValuesOn(t *testing.T) {
 	held := &record{}
 	s := over(t, held)
-	got, err := s.Recover(background, RecoverCommand{FixtureOrigin: "origin"})
-	if err != nil || *got != (RecoverResult{
+	got, err := s.RecoverConversation(background, RecoverConversationCommand{FixtureOrigin: "origin"})
+	if err != nil || *got != (RecoverConversationResult{
 		Known:    stored,
 		Address:  "address",
 		SetAside: true,
@@ -17,7 +17,7 @@ func TestRecoverHandsTheValuesOn(t *testing.T) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Recover(background, RecoverCommand{FixtureOrigin: "origin"}); got != nil || err != refused {
+	if got, err := s.RecoverConversation(background, RecoverConversationCommand{FixtureOrigin: "origin"}); got != nil || err != refused {
 		t.Fatal(got, err)
 	}
 }

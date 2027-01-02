@@ -12,7 +12,7 @@ func TestAcknowledgeIsBoundedByItsDeadline(t *testing.T) {
 	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.acknowledge", "one", bodies()["computer.folder.acknowledge"]), `{"status":"done",`+shownState+`}`)
-	if !owner.bounded || !reflect.DeepEqual(owner.calls, []any{foldersvc.AcknowledgeCommand{OperationID: "operation"}}) {
+	if !owner.bounded || !reflect.DeepEqual(owner.calls, []any{foldersvc.AcknowledgeFolderCommand{OperationID: "operation"}}) {
 		t.Fatalf("%#v", owner.calls)
 	}
 }

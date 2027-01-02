@@ -523,12 +523,12 @@ func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResp
 
 type completedResults struct {
 	root         journal.Root
-	records      map[string]repoport.RetainParams
+	records      map[string]repoport.RetainResultParams
 	publications map[string]journal.ResultPublication
 	reads        int
 }
 
-func (s *completedResults) Retain(_ context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (s *completedResults) RetainResult(_ context.Context, r repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	key := r.Binding.OperationID
 	p := journal.ResultPublication{
 		Version: 1,
@@ -552,7 +552,7 @@ func (s *completedResults) Retain(_ context.Context, r repoport.RetainParams) (*
 	}, nil
 }
 
-func (s *completedResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
+func (s *completedResults) ReadResult(_ context.Context, r repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
@@ -562,7 +562,7 @@ func (s *completedResults) Read(_ context.Context, r repoport.ResultRead) (*repo
 	return &v, nil
 }
 
-func (*completedResults) Fence(context.Context) error { panic("unexpected uncertainty") }
+func (*completedResults) FenceResults(context.Context) error { panic("unexpected uncertainty") }
 
 func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T) {
 	ctx := context.Background()
@@ -571,7 +571,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	b := &completedBrowser{}
 	results := &completedResults{
 		root:         bound.ChatRoot,
-		records:      make(map[string]repoport.RetainParams),
+		records:      make(map[string]repoport.RetainResultParams),
 		publications: make(map[string]journal.ResultPublication),
 	}
 	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Deps{
@@ -729,7 +729,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 						Selection:  i.Selection,
 						Resolution: i.Resolution,
 					}
-					intended, err := lifecyclerepo.Codec{}.TurnIntent(repoport.TurnIntentParams{
+					intended, err := lifecyclerepo.Codec{}.EncodeTurnIntent(repoport.EncodeTurnIntentParams{
 						Binding: fixed,
 						Target:  target,
 						Prompt:  i.Prompt,

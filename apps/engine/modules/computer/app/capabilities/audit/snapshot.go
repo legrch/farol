@@ -61,7 +61,7 @@ const heldLimit = 4
 // files of the log, the owner's index and the log's own counts. It is empty
 // where the files cannot be told.
 func (c *Capability) mark(writer string, labels []audit.Label) string {
-	files := c.Repository.Mark([]string{writer, c.Repository.Writer()})
+	files := c.Repository.FindMark([]string{writer, c.Repository.WriterName()})
 	if files == nil {
 		return ""
 	}

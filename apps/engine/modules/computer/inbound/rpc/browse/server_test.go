@@ -26,12 +26,12 @@ const (
 
 // folders answers a listing as told and records what it was asked.
 type folders struct {
-	asked []browsesvc.ListCommand
-	out   browsesvc.ListResult
+	asked []browsesvc.ListFolderCommand
+	out   browsesvc.ListFolderResult
 	fails error
 }
 
-func (f *folders) List(_ context.Context, cmd browsesvc.ListCommand) (*browsesvc.ListResult, error) {
+func (f *folders) ListFolder(_ context.Context, cmd browsesvc.ListFolderCommand) (*browsesvc.ListFolderResult, error) {
 	f.asked = append(f.asked, cmd)
 	if f.fails != nil {
 		return nil, f.fails
@@ -39,8 +39,8 @@ func (f *folders) List(_ context.Context, cmd browsesvc.ListCommand) (*browsesvc
 	return &f.out, nil
 }
 
-func listed() browsesvc.ListResult {
-	return browsesvc.ListResult{
+func listed() browsesvc.ListFolderResult {
+	return browsesvc.ListFolderResult{
 		WorkspaceID:  "work",
 		RelativePath: ".",
 		Root:         "/disposable",

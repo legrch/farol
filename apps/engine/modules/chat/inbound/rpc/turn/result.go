@@ -15,7 +15,7 @@ var reading = invocation.Call[wire.ChatHandleRequest, *chatv1.TurnResult]{
 
 // Result reads the result of a turn that has ended.
 func (s *Server) Result(ctx context.Context, in *chatv1.TurnKey) (*chatv1.TurnResult, error) {
-	out, err := s.turns.Read(ctx, turnsvc.ReadQuery{Handle: in.GetHandleId()})
+	out, err := s.turns.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: in.GetHandleId()})
 	if err != nil {
 		return nil, err
 	}

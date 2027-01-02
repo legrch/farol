@@ -52,7 +52,7 @@ func New(dependencies Deps) command.Command {
 						return dependencies.Launch(executable, args, input, output, diagnostics, asked)
 					},
 				}
-				result, err := supervisesvc.New(deps).Run(context.Background(), supervisesvc.RunCommand{})
+				result, err := supervisesvc.New(deps).RunDesktop(context.Background())
 				if err != nil {
 					return 78
 				}

@@ -121,12 +121,12 @@ func (a *memoryAttempt) release() error {
 // prepared and, its reply confirmed, finalized at once.
 func advance(ctx context.Context, store *Repo, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
-		return store.Publish(ctx, repoport.HandoffParams{
+		return store.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: expected,
 			Record:      r,
 		})
 	}
-	step, err := store.Prepare(ctx, repoport.HandoffParams{
+	step, err := store.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: expected,
 		Record:      r,
 	})
@@ -309,11 +309,11 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 		// Every stage is decoded in a fresh fixture repository; no live owner is restored.
 		fresh := repoFixture(d)
 		fresh.owner.roots = store.owner.roots
-		loaded, err := fresh.Load(ctx)
+		loaded, err := fresh.LoadHandoff(ctx)
 		if err != nil || loaded.Digest != head.Digest || !journal.SameRetirement(loaded.Record.Receipt.Write, original) {
 			t.Fatal("cancelled receipt changed in persisted chain", err)
 		}
-		if _, err := store.Publish(ctx, repoport.HandoffParams{
+		if _, err := store.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: previous,
 			Record:      r,
 		}); !errors.Is(err, Refused) {
@@ -339,7 +339,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 func publishRetirementHead(t *testing.T, store *Repo, record handoff.Record) *handoff.Head {
 	t.Helper()
 	ctx := context.Background()
-	head, err := store.Load(ctx)
+	head, err := store.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,9 +443,9 @@ type consumption struct {
 
 func (c *consumption) Scope() journal.Scope { return c.scope }
 
-func (c *consumption) Create(context.Context) error { panic("a consumption creates no journal") }
+func (c *consumption) CreateJournal(context.Context) error { panic("a consumption creates no journal") }
 
-func (c *consumption) Succeed(_ context.Context, p repoport.SucceedParams) error {
+func (c *consumption) SucceedJournal(_ context.Context, p repoport.SucceedJournalParams) error {
 	c.scope, c.CleanRetirement = p.Next, p.Origin
 	return nil
 }

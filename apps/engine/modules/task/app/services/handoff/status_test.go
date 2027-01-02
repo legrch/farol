@@ -24,13 +24,13 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.Reported = &task.TurnEvidence{CommandCount: 2}
-	asking := StatusCommand{
+	asking := ReadHandoffStatusCommand{
 		TaskID:          id,
 		IncludeEvidence: true,
 	}
-	asked := func() *StatusResult {
+	asked := func() *ReadHandoffStatusResult {
 		t.Helper()
-		out, err := e.call(handofffixture.Allowed).Status(context.Background(), asking)
+		out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), asking)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	// What was read is told only under a grant that still holds.
 	e.Codex.Reported = &task.TurnEvidence{CommandCount: 2}
 	e.Codex.Reading = func() { e.Recheck = domain.ErrIdentity }
-	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), asking); err == nil {
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), asking); err == nil {
 		t.Fatal("told after the grant was withdrawn", out)
 	}
 }
@@ -94,7 +94,7 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	unseen := func(when string) {
 		t.Helper()
 		s := e.status(id)
-		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+		out, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 			TaskID:     id,
 			DispatchID: "op",
 		})
@@ -130,7 +130,7 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() {
-		_, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
+		_, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 		ended <- err
 	}()
 	<-e.Codex.Hang
@@ -147,12 +147,12 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	e.Codex.End("op", task.Completed, "done")
 	e.Codex.Seen = cancel
-	_, _ = e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
+	_, _ = e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 	e.Codex.Seen, e.Codex.Down = nil, true
 	if s := e.status(id); s.Row.Lifecycle != task.Completed || !s.Capabilities.Continue {
 		t.Fatal("what was seen is lost", s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("a call that went cost the journal", out, err)
 	}
 }
@@ -163,7 +163,7 @@ func TestALostCreateIsSettledFromItsRecordedTurn(t *testing.T) {
 	for _, restarted := range []bool{false, true} {
 		e := start(t)
 		e.Codex.Lost = "recorded"
-		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+		out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op"))
 		if err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
@@ -181,7 +181,7 @@ func TestALostCreateIsSettledFromItsRecordedTurn(t *testing.T) {
 		if again := e.created("op"); again != out.TaskID || e.Codex.Sent() != 1 {
 			t.Fatal("sent again", e.Codex.Sent())
 		}
-		if stop, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); err != nil || !stop.Receipt.CancelRequested {
+		if stop, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(out.TaskID, "op", "stop")); err != nil || !stop.Receipt.CancelRequested {
 			t.Fatal("a settled task cannot be stopped", stop, err)
 		}
 	}
@@ -193,7 +193,7 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 	for _, restarted := range []bool{false, true} {
 		e := start(t)
 		e.Codex.Lost = "start"
-		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+		out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op"))
 		if err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
@@ -205,7 +205,7 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused || s.Row.Pending != "" {
 			t.Fatal(s)
 		}
-		if again, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{
+		if again, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{
 			State: task.Rejected,
 			Code:  task.NotStarted,
 		}) || e.Codex.Sent() != 2 {
@@ -236,13 +236,13 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				}
 				send := func() (task.Receipt, error) {
 					if action == task.Create {
-						out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+						out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op"))
 						if err != nil {
 							return task.Receipt{}, err
 						}
 						return out.Receipt, nil
 					}
-					out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "op")))
+					out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "before", "op")))
 					if err != nil {
 						return task.Receipt{}, err
 					}
@@ -272,7 +272,7 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				if receipt, err := send(); err != nil || (receipt.State == task.Known) != found || !found && receipt.State != task.Uncertain {
 					t.Fatal(action, name, restarted, receipt, err)
 				}
-				if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != sent {
+				if _, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != sent {
 					t.Fatal(action, name, restarted, "sent again, or the folder was given away", err)
 				}
 			}
@@ -293,10 +293,10 @@ func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
 			e.Codex.Lost = "turn"
 			if action == task.Create {
 				id = e.TaskID("op")
-				if out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
+				if out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op")); err != nil || out.Receipt.State != task.Uncertain {
 					t.Fatal(out, err)
 				}
-			} else if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
+			} else if out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "before", "op"))); err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
 			e.Codex.Lost = ""
@@ -314,7 +314,7 @@ func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
 			if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Running || !s.Observed {
 				t.Fatal(action, restarted, "the turn is not found", s)
 			}
-			if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+			if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
 				t.Fatal(action, restarted, out, err)
 			}
 		}
@@ -331,7 +331,7 @@ func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost = "turn"
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended || out.Receipt.State != task.Uncertain {
+		if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		if s := e.status(id); s.Row.Pending != task.Cancel || s.Row.Lifecycle != task.Running {
@@ -341,11 +341,11 @@ func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != end || s.Row.CancelRequested != (want == task.Known) {
 			t.Fatal(end, s)
 		}
-		op, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "stop"})
+		op, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: "stop"})
 		if err != nil || op.Receipt.State != want || want == task.Uncertain && op.Receipt != neverKnown || op.Action != task.Cancel || e.Codex.Sent() != 2 {
 			t.Fatal(end, op, err)
 		}
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.Codex.Sent() != 2 {
+		if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || out.Receipt != op.Receipt || e.Codex.Sent() != 2 {
 			t.Fatal(end, "the end is not told", out, err)
 		}
 	}
@@ -357,14 +357,14 @@ func TestARecordedAcknowledgementSettlesAControl(t *testing.T) {
 		id := e.created("op")
 		e.Codex.Lost = "recorded"
 		if action == task.Message {
-			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "control")); err != nil || out.Receipt.State != task.Uncertain {
+			if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "control")); err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
-		} else if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "control")); err != nil || !out.Receipt.CancelRequested {
+		} else if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "control")); err != nil || !out.Receipt.CancelRequested {
 			t.Fatal("the look after the stop was not told", out, err)
 		}
 		s := e.status(id)
-		op, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "control"})
+		op, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: "control"})
 		if err != nil || op.Receipt.State != task.Known || s.Row.Pending != "" || s.Row.CancelRequested != (action == task.Cancel) {
 			t.Fatal(action, s, op, err)
 		}
@@ -378,7 +378,7 @@ func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost = "turn"
-		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.Codex.Lost = ""
@@ -388,7 +388,7 @@ func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || !s.Observed {
 			t.Fatal(ended, s)
 		}
-		out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer"))
+		out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer"))
 		if err != nil || out.Receipt.State != task.Known || e.Codex.Sent() != 2 {
 			t.Fatal(ended, out, err)
 		}
@@ -405,7 +405,7 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost = lost
-		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.Codex.Lost, e.Codex.Unread = "", true
@@ -421,7 +421,7 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
 			t.Fatal(lost, s)
 		}
-		op, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "steer"})
+		op, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: "steer"})
 		if err != nil || op.Receipt.State != want || e.Codex.Sent() != 2 {
 			t.Fatal(lost, op, err)
 		}
@@ -429,11 +429,11 @@ func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.Lost = "turn"
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
 	e.Codex.Lost, e.Codex.Unread = "", true
-	if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+	if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
 		t.Fatal("an unread history held back a stop", out, err)
 	}
 }
@@ -452,7 +452,7 @@ func lostMessageEnds(t *testing.T, unnamed bool) {
 	if e.Codex.Lost, e.Codex.Unnamed = "start", unnamed; unnamed {
 		e.Codex.Lost = "turn"
 	}
-	if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+	if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
 	e.Codex.Lost = ""
@@ -461,7 +461,7 @@ func lostMessageEnds(t *testing.T, unnamed bool) {
 	if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt != neverKnown || e.Codex.Sent() != 3 {
+	if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt != neverKnown || e.Codex.Sent() != 3 {
 		t.Fatal("an unknown message was told as known, or sent again", out, err)
 	}
 }
@@ -472,7 +472,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.Lost = "start" // The turn's history never shows it.
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
 	e.Codex.Lost = ""
@@ -497,7 +497,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := e.Store.Admit(context.Background(), repoport.AdmitParams{
+		again, err := e.Store.AdmitTask(context.Background(), repoport.AdmitTaskParams{
 			Intent:   stored.Intent,
 			Revision: now.Revision,
 			Prepared: now.Task,
@@ -506,7 +506,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			t.Fatal(again, err)
 		}
 		told["journal, asked to store it again"] = again.Operation.Receipt
-		rows, err := e.Store.List(context.Background())
+		rows, err := e.Store.ListTasks(context.Background())
 		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
 			t.Fatal("the list still waits for it", rows, err)
 		}
@@ -560,12 +560,12 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		told["Task service, repeated"] = repeat
-		op, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "steer"})
+		op, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: "steer"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		told["operation"] = op.Receipt
-		message, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer"))
+		message, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -614,7 +614,7 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	e.Codex.Hang = make(chan struct{}, 1)
 	c := collecting(t, e, &slotted{})
 	ctx := context.Background()
-	if _, err := c.List(ctx, ListQuery{}); err != nil {
+	if _, err := c.ListHandoffs(ctx, ListHandoffsQuery{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -622,11 +622,11 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no observation on opening")
 	}
-	answers := make(chan *StatusResult, 2)
+	answers := make(chan *ReadHandoffStatusResult, 2)
 	for range cap(answers) {
 		go func() {
 			reader := c.over((&slotted{}).slot())
-			s, err := reader.Status(ctx, StatusCommand{TaskID: id})
+			s, err := reader.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 			if err != nil {
 				t.Error(err)
 			}
@@ -645,7 +645,7 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	e.Codex.End("op", task.Completed, "while stopped")
 	e = e.restart()
 	c = collecting(t, e, &slotted{})
-	if _, err := c.List(ctx, ListQuery{}); err != nil {
+	if _, err := c.ListHandoffs(ctx, ListHandoffsQuery{}); err != nil {
 		t.Fatal(err)
 	}
 	e.Answered("while stopped")
@@ -665,18 +665,18 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	e.status(id)
 	asked := w.Looks()
 	// Ended: a result asks nothing, and so does a status that offers nothing.
-	if out, err := call.Result(ctx, ResultCommand{
+	if out, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
 		t.Fatal(out, err, w.Looks())
 	}
 	e.rights.Control = false
-	s, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
+	s, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 	if err != nil || !s.Observed || w.Looks() != asked {
 		t.Fatal(s, err, w.Looks())
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{
+	if _, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 		TaskID:          id,
 		IncludeEvidence: true,
 	}); err != nil || w.Looks() != asked+1 {
@@ -684,7 +684,7 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	}
 	// A launch that may control asks once, to tell whether it can be continued.
 	e.rights.Control = true
-	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id}); err != nil || !s.Observed || !s.Capabilities.Continue || w.Looks() != asked+2 {
+	if s, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id}); err != nil || !s.Observed || !s.Capabilities.Continue || w.Looks() != asked+2 {
 		t.Fatal(s, err, w.Looks())
 	}
 }
@@ -699,7 +699,7 @@ func TestWithoutACodexTheStoredRowAnswers(t *testing.T) {
 	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.Clients) != before {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || out.Observed || out.Lifecycle != task.Running {
@@ -755,7 +755,7 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 
 	e.Grant.Capabilities = task.Capabilities{Message: true}
 	offers("route that only steers", task.Capabilities{Message: true})
-	if _, err := call.Stop(ctx, stopping(id, "op", "refused")); err != domain.ErrUnsupported {
+	if _, err := call.StopHandoff(ctx, stopping(id, "op", "refused")); err != domain.ErrUnsupported {
 		t.Fatal("a stop that was not offered", err)
 	}
 	e.Grant.Capabilities = saved.Capabilities
@@ -764,16 +764,16 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 		Message: true,
 		Cancel:  true,
 	})
-	if _, err := call.Message(ctx, following(id, "op", "steer")); err != nil {
+	if _, err := call.SendMessage(ctx, following(id, "op", "steer")); err != nil {
 		t.Fatal("the offered message", err)
 	}
-	if _, err := call.Stop(ctx, stopping(id, "op", "stop")); err != nil {
+	if _, err := call.StopHandoff(ctx, stopping(id, "op", "stop")); err != nil {
 		t.Fatal("the offered stop", err)
 	}
 	e.Codex.End("op", task.Interrupted, "")
 	e.status(id)
 	offers("ended", task.Capabilities{Continue: true})
-	if out, err := call.Continue(ctx, ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := call.ContinueHandoff(ctx, ContinueHandoffCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("the offered continue", out, err)
 	}
 }
@@ -796,7 +796,7 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 		e.Codex.Reported = &task.TurnEvidence{CommandCount: 1}
 		_, over := e.shared()
 		e.Codex.Reading = func() { c.during(e, *over) }
-		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{
+		out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{
 			TaskID:          id,
 			IncludeEvidence: true,
 		})
@@ -812,7 +812,7 @@ func TestMayNeedApprovalFollowsTheSavedRouteOfTheRow(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	saved := e.Grant
-	told := func(when string, mayAsk bool) *StatusResult {
+	told := func(when string, mayAsk bool) *ReadHandoffStatusResult {
 		t.Helper()
 		s := e.status(id)
 		if s.Row.Lifecycle != task.Running || s.MayNeedApproval != mayAsk {
@@ -880,7 +880,7 @@ func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 	if w.Outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
 		t.Fatal(w.Outlived, s, end)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
@@ -901,7 +901,7 @@ func TestARouteThatIsWaitedForGivesTheStoredRow(t *testing.T) {
 			return context.WithTimeout(ctx, 50*time.Millisecond)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		out, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
+		out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 		if err != nil || ctx.Err() != nil || out.Row.Lifecycle != task.Running || out.Observed || out.Capabilities != (task.Capabilities{}) || !out.MayNeedApproval {
 			t.Error(control, out, err, ctx.Err())
 		}
@@ -948,7 +948,7 @@ func TestACallerThatLeftDuringTheLookIsToldNothing(t *testing.T) {
 		leave()
 		return domain.ErrUnavailable
 	}
-	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id}); out != nil || err != domain.ErrUnavailable {
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id}); out != nil || err != domain.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }

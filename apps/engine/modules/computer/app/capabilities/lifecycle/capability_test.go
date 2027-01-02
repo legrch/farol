@@ -27,8 +27,8 @@ import (
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
-func (f *faults) Marker(name string) (bool, error) {
-	held, err := f.Repo.Marker(name)
+func (f *faults) HasMarker(name string) (bool, error) {
+	held, err := f.Repo.HasMarker(name)
 	if hook := f.marked; hook != nil {
 		f.marked = nil
 		hook()
@@ -70,12 +70,12 @@ var (
 	errDisk = errors.New("disk")
 )
 
-func (f *faults) Fenced() ([]string, error) {
+func (f *faults) ListFences() ([]string, error) {
 	if hook := f.fenced; hook != nil {
 		f.fenced = nil
 		hook()
 	}
-	return f.Repo.Fenced()
+	return f.Repo.ListFences()
 }
 
 type broken struct {
@@ -96,38 +96,38 @@ func (b broken) Release() error {
 	return err
 }
 
-func (f *faults) Lock(ctx context.Context, p repoport.LockParams) (repoport.LifetimeLock, error) {
+func (f *faults) LockLifetime(ctx context.Context, p repoport.LockLifetimeParams) (repoport.LifetimeLock, error) {
 	if hook := f.locking; hook != nil && p.Exclusive {
 		f.locking = nil
 		hook()
 	}
-	lock, err := f.Repo.Lock(ctx, p)
+	lock, err := f.Repo.LockLifetime(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	return broken{lock, f}, nil
 }
 
-func (f *faults) Mark(name string) (bool, error) {
+func (f *faults) CreateMarker(name string) (bool, error) {
 	if hook := f.marking; hook != nil {
 		f.marking = nil
 		hook(name)
 	}
-	return f.Repo.Mark(name)
+	return f.Repo.CreateMarker(name)
 }
 
-func (f *faults) Sync() error {
+func (f *faults) SyncDirectory() error {
 	if f.sync != nil {
 		return f.sync
 	}
-	return f.Repo.Sync()
+	return f.Repo.SyncDirectory()
 }
 
-func (f *faults) Unmark(name string) error {
+func (f *faults) DeleteMarker(name string) error {
 	if f.unmark != nil {
 		return f.unmark
 	}
-	return f.Repo.Unmark(name)
+	return f.Repo.DeleteMarker(name)
 }
 
 func fixture(t *testing.T) (*Capability, *faults, string) {
@@ -218,7 +218,7 @@ func stop(t *testing.T, s *Capability) {
 	}
 }
 
-func (noIdentity) Identity() (string, error) { return "", fs.ErrPermission }
+func (noIdentity) NewIdentity() (string, error) { return "", fs.ErrPermission }
 
 func freshStart(s *Capability) error {
 	return s.Begin(ctx, true, false, func(context.Context) error { return nil }, nil)

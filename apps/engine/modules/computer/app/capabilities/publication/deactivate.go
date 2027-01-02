@@ -19,7 +19,7 @@ func (s *Capability) Deactivate(ctx context.Context, operation string) (uint64, 
 	if err != nil {
 		return 0, err
 	}
-	_, err = s.store.Status(ctx)
+	_, err = s.store.ReadApprovalStatus(ctx)
 	if err != nil {
 		return 0, err
 	}

@@ -20,7 +20,7 @@ func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
 	for _, recorded := range []*PlanOutcome{nil, &outcome} {
 		r, p := initial(t)
 		plan := storePlan(t, r, p, "plan-op", recorded)
-		if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
+		if _, err := r.CommitJournal(context.Background(), admissionWrite(t)); err != nil {
 			t.Fatal(err)
 		}
 		image, err := decode(p.raw, r.owner.limits)
@@ -34,14 +34,14 @@ func TestExactKnownCASAndRepositoryCopiesHaveOneOwner(t *testing.T) {
 	r, p := initial(t)
 	copy := *r
 	w := admissionWrite(t)
-	receipt, err := copy.Commit(context.Background(), w)
+	receipt, err := copy.CommitJournal(context.Background(), w)
 	if err != nil || receipt.Write != w || p.replaces != 1 {
 		t.Fatal(receipt, err)
 	}
-	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
+	if _, err := r.CommitJournal(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("duplicate replay", err)
 	}
-	if _, err := copy.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
+	if _, err := copy.CommitJournal(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("copy escaped sticky owner", err)
 	}
 }
@@ -57,7 +57,7 @@ func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 			p.replaceFault = true
 		}
 		w := admissionWrite(t)
-		receipt, err := r.Commit(ctx, w)
+		receipt, err := r.CommitJournal(ctx, w)
 		if receipt != nil || !errors.Is(err, Unknown) || p.replaces != 1 {
 			t.Fatal("uncertain publication became known", receipt, err)
 		}
@@ -65,7 +65,7 @@ func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 		if !errors.As(err, &classified) || !classified.OutcomeUnknown {
 			t.Fatal("lost uncertainty", err)
 		}
-		if _, err := r.Commit(context.Background(), w); !errors.Is(err, Unknown) || p.replaces != 1 {
+		if _, err := r.CommitJournal(context.Background(), w); !errors.Is(err, Unknown) || p.replaces != 1 {
 			t.Fatal("mutation retried", err)
 		}
 		retained, err := decode(p.raw, r.owner.limits)
@@ -78,13 +78,13 @@ func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 	r, p := initial(t)
 	p.raw = append(p.raw, ' ')
-	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Unavailable) || p.replaces != 0 {
+	if _, err := r.CommitJournal(context.Background(), admissionWrite(t)); !errors.Is(err, Unavailable) || p.replaces != 0 {
 		t.Fatal("external replacement accepted", err)
 	}
 	r, p = initial(t)
 	r.owner.limits.Records = 1
 	w := admissionWrite(t)
-	if _, err := r.Commit(context.Background(), w); err != nil {
+	if _, err := r.CommitJournal(context.Background(), w); err != nil {
 		t.Fatal(err)
 	}
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
@@ -101,12 +101,12 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 			After:   after,
 		},
 	}
-	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
+	if _, err := r.CommitJournal(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("record budget evicted evidence", err)
 	}
 	r, p = initial(t)
 	r.owner.limits.Bytes = len(p.raw)
-	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
+	if _, err := r.CommitJournal(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("byte budget violated", err)
 	}
 }
@@ -115,8 +115,8 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	r, p := initial(t)
 	bad := admissionWrite(t)
 	bad.Revision = 2
-	firstErr := func() error { _, err := r.Commit(context.Background(), bad); return err }()
-	_, again := r.Commit(context.Background(), admissionWrite(t))
+	firstErr := func() error { _, err := r.CommitJournal(context.Background(), bad); return err }()
+	_, again := r.CommitJournal(context.Background(), admissionWrite(t))
 	var f *Failure
 	if firstErr != again || !errors.As(again, &f) || f.OutcomeUnknown || f.Code != Refused || p.replaces != 0 {
 		t.Fatal("known refusal changed classification", firstErr, again)

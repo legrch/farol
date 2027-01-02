@@ -11,8 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
@@ -42,7 +43,7 @@ func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
 			t.Fatal("existing/live child admitted", mode, err)
 		}
 	}
-	duplicate, err := n.Retain(context.Background(), q)
+	duplicate, err := n.RetainResult(context.Background(), q)
 	if err != nil || *duplicate != *r {
 		t.Fatal("live exact duplicate", err)
 	}
@@ -59,7 +60,7 @@ func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
 			t.Fatal("record/claim physical mode", err)
 		}
 	}
-	request, err := n.Read(context.Background(), resultReadFixture(r))
+	request, err := n.ReadResult(context.Background(), resultReadFixture(r))
 	if err != nil || request.Conversation != q.Conversation || !bytes.Equal(request.Payload, q.Payload) {
 		t.Fatal("native readback", err)
 	}
@@ -70,11 +71,11 @@ func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
 	nextScope := scopeFixture()
 	nextScope.BackendGeneration = "successor"
 	next := nativeResultOwner(t, root, nextScope, TextLimits(), "open")
-	original, err := next.Read(context.Background(), resultReadFixture(r))
+	original, err := next.ReadResult(context.Background(), resultReadFixture(r))
 	if err != nil || original.Binding != q.Binding || !bytes.Equal(original.Payload, q.Payload) {
 		t.Fatal("historical exact read lost", err)
 	}
-	if _, err := next.Retain(context.Background(), q); !errors.Is(err, Mismatch) {
+	if _, err := next.RetainResult(context.Background(), q); !errors.Is(err, Mismatch) {
 		t.Fatal("old scope retained", err)
 	}
 	newQ := q
@@ -86,7 +87,7 @@ func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
 	}
 	// Reloading even the same scope cannot mint a known successful retry.
 	reload := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "open")
-	if _, err := reload.Retain(context.Background(), q); !errors.Is(err, Unknown) {
+	if _, err := reload.RetainResult(context.Background(), q); !errors.Is(err, Unknown) {
 		t.Fatal("reload promoted valid bytes into success", err)
 	}
 	if err := reload.Close(); err != nil {

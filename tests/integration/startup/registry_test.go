@@ -84,7 +84,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		if named {
-			if ownResult, err := repository.Own(context.Background()); err != nil || !ownResult.Busy {
+			if ownResult, err := repository.OwnRegistry(context.Background()); err != nil || !ownResult.Busy {
 				t.Fatal("not owned while open", ownResult, err)
 			}
 		}
@@ -92,7 +92,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		if named {
-			ownResult, err := repository.Own(context.Background())
+			ownResult, err := repository.OwnRegistry(context.Background())
 			if err != nil || ownResult.Busy {
 				t.Fatal("still owned after the run ended", ownResult, err)
 			}

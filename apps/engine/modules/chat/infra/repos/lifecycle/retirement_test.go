@@ -190,7 +190,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 				t.Fatal("uncertain publication discarded", err)
 			}
 			replaces := p.replaces
-			if _, err := r.Retire(context.Background(), journal.RetirementWrite(*stored.Retirement)); !errors.Is(err, Unknown) || p.replaces != replaces {
+			if _, err := r.RetireJournal(context.Background(), journal.RetirementWrite(*stored.Retirement)); !errors.Is(err, Unknown) || p.replaces != replaces {
 				t.Fatal("retirement replay", err)
 			}
 			if _, err := retired(s, context.Background()); !errors.Is(err, domain.ErrLifecycleUnsettled) || p.replaces != replaces {
@@ -452,7 +452,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 		Revision:         uint64(len(stored.Writes)) + 1,
 		Turns:            []journal.RetirementTurn{retiring},
 	}
-	if receipt, err := r.Retire(context.Background(), w); receipt != nil || !errors.Is(err, Refused) || p.replaces != before {
+	if receipt, err := r.RetireJournal(context.Background(), w); receipt != nil || !errors.Is(err, Refused) || p.replaces != before {
 		t.Fatal("codec forgot unresolved call", receipt, err)
 	}
 }

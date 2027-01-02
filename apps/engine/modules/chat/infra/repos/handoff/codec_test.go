@@ -104,10 +104,10 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 		Parent:    Root{Identity: b.ParentRoot},
 		Chat:      Root{Identity: b.ChatRoot},
 	}
-	if _, err := repository.Digest(oversized); !errors.Is(err, Invalid) {
+	if _, err := repository.DigestHandoff(oversized); !errors.Is(err, Invalid) {
 		t.Fatal("oversize digest admitted", err)
 	}
-	if h, err := repository.Publish(context.Background(), repoport.HandoffParams{
+	if h, err := repository.PublishHandoff(context.Background(), repoport.HandoffParams{
 		PriorDigest: [32]byte{},
 		Record:      oversized,
 	}); h != nil || !errors.Is(err, Invalid) || d.calls != 0 {
@@ -127,7 +127,7 @@ func TestCodecNeverDispatchedRejectsUnsafePersistedProjection(t *testing.T) {
 		t.Fatal("unsafe persisted cancellation decoded")
 	}
 	d := &memoryDisk{records: [][]byte{raw}}
-	if head, err := repoFixture(d).Load(context.Background()); head != nil || !errors.Is(err, Unknown) {
+	if head, err := repoFixture(d).LoadHandoff(context.Background()); head != nil || !errors.Is(err, Unknown) {
 		t.Fatal("unsafe persisted cancellation minted known head", err)
 	}
 	if d.calls != 0 {

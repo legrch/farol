@@ -452,7 +452,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			if err != nil || changedKey != key {
 				t.Fatal("origin acquired another key", err)
 			}
-			a, err := r.Admit(context.Background(), changed)
+			a, err := r.AdmitMutation(context.Background(), changed)
 			if err != nil || a.Status != repoport.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != mutation.Prepared {
 				t.Fatal("changed origin admitted or replaced existing record", err)
 			}
@@ -474,8 +474,8 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			code(t, r.Save(context.Background(), terminal), "WORKSPACE_MUTATION_BINDING_MISMATCH")
-			loaded, err := r.Load(context.Background(), b.Identity)
+			code(t, r.SaveMutation(context.Background(), terminal), "WORKSPACE_MUTATION_BINDING_MISMATCH")
+			loaded, err := r.LoadMutation(context.Background(), b.Identity)
 			if err != nil || loaded == nil || loaded.Binding() != s.Binding() {
 				t.Fatal("original origin lost", err)
 			}
@@ -550,7 +550,7 @@ func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := context.Background()
-			if err := r.Save(ctx, final); err != nil {
+			if err := r.SaveMutation(ctx, final); err != nil {
 				t.Fatal(err)
 			}
 			key, err := recordKey(final.Binding().Identity)
@@ -573,11 +573,11 @@ func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
 			if got := final.Failure().Code; got != "WORKSPACE_METADATA_NOT_KEPT" {
 				t.Fatal("the answer in memory changed", got)
 			}
-			loaded, err := r.Load(ctx, final.Binding().Identity)
+			loaded, err := r.LoadMutation(ctx, final.Binding().Identity)
 			if err != nil || loaded.Failure().Code != "WORKSPACE_PATH_REFUSED" {
 				t.Fatal("replay", loaded, err)
 			}
-			if err := r.Save(ctx, final); err != nil || m.replaces != 1 {
+			if err := r.SaveMutation(ctx, final); err != nil || m.replaces != 1 {
 				t.Fatal("the same answer wrote again", err, m.replaces)
 			}
 		})
@@ -1063,7 +1063,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = r.Save(ctx, stored); err != nil {
+			if err = r.SaveMutation(ctx, stored); err != nil {
 				t.Fatal(err)
 			}
 			key, err := recordKey(s.Binding().Identity)
@@ -1085,7 +1085,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 					if err != nil {
 						t.Fatal(err)
 					}
-					a, err := r.Admit(ctx, next)
+					a, err := r.AdmitMutation(ctx, next)
 					if err != nil || a.Status != repoport.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != phase {
 						t.Fatalf("changed binding minted permit/lost existing fact: %#v %v", a, err)
 					}
@@ -1094,7 +1094,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 					if out != nil || !errors.As(err, &classified) || classified.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" || classified.Source != "operation-store" {
 						t.Fatalf("changed binding did not conflict: %v %v", out, err)
 					}
-					code(t, r.Save(ctx, completed(t, next)), "WORKSPACE_MUTATION_BINDING_MISMATCH")
+					code(t, r.SaveMutation(ctx, completed(t, next)), "WORKSPACE_MUTATION_BINDING_MISMATCH")
 					if m.creates != creates || m.replaces != replaces || !bytes.Equal(m.files[key], before) || r.fenced {
 						t.Fatal("binding conflict changed publication/storage state")
 					}
@@ -1103,11 +1103,11 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			// A new injected observer sees the same original binding. This is not
 			// native reopen/restart qualification and never permits effects.
 			observer := newRepository(m)
-			a, err := observer.Admit(ctx, s)
+			a, err := observer.AdmitMutation(ctx, s)
 			if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != stored.Binding() || a.Record.Phase() != phase {
 				t.Fatal("owner observer acquired execution", err)
 			}
-			loaded, err := observer.Load(ctx, s.Binding().Identity)
+			loaded, err := observer.LoadMutation(ctx, s.Binding().Identity)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1135,7 +1135,7 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 			t.Fatal(err)
 		}
 		wg.Go(func() {
-			a, err := r.Admit(context.Background(), next)
+			a, err := r.AdmitMutation(context.Background(), next)
 			results <- result{
 				binding:   b,
 				admission: a,
@@ -1145,7 +1145,7 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 	}
 	wg.Wait()
 	close(results)
-	loaded, err := r.Load(context.Background(), s.Binding().Identity)
+	loaded, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 	if err != nil || loaded == nil {
 		t.Fatal("owner record missing", err)
 	}
@@ -1186,19 +1186,19 @@ func TestOwnerRepositoryTaskAndOwnerKeysStaySeparateAndCrossingFails(t *testing.
 	}
 	ownerBytes, taskBytes := bytes.Clone(m.files[ownerKey]), bytes.Clone(m.files[taskKey])
 	for _, s := range []*mutation.State{owner, task} {
-		a, err := r.Admit(ctx, s)
+		a, err := r.AdmitMutation(ctx, s)
 		if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != s.Binding() {
 			t.Fatal("scopes interfered", err)
 		}
 	}
 	m.files[ownerKey], m.files[taskKey] = taskBytes, ownerBytes
 	for _, s := range []*mutation.State{owner, task} {
-		got, err := r.Load(ctx, s.Binding().Identity)
+		got, err := r.LoadMutation(ctx, s.Binding().Identity)
 		if got != nil {
 			t.Fatal("crossed identity returned")
 		}
 		code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
-		_, err = r.Admit(ctx, s)
+		_, err = r.AdmitMutation(ctx, s)
 		code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 	if m.creates != 2 || m.replaces != 0 {
@@ -1225,7 +1225,7 @@ func TestOwnerRepositoryRejectsMixedKeysAndCorruptionWithoutEffects(t *testing.T
 			t.Fatal("invalid identity got a key")
 		}
 		code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
-		got, err := r.Load(context.Background(), id)
+		got, err := r.LoadMutation(context.Background(), id)
 		if got != nil {
 			t.Fatal("invalid identity loaded")
 		}
@@ -1238,12 +1238,12 @@ func TestOwnerRepositoryRejectsMixedKeysAndCorruptionWithoutEffects(t *testing.T
 	key, _ := recordKey(s.Binding().Identity)
 	raw := bytes.Clone(m.files[key])
 	m.files[key] = bytes.Replace(raw, []byte(`"computerGeneration":7`), []byte(`"computerGeneration":7.0`), 1)
-	got, err := r.Load(context.Background(), s.Binding().Identity)
+	got, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 	if got != nil {
 		t.Fatal("corrupt owner record returned")
 	}
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	_, err = r.Admit(context.Background(), s)
+	_, err = r.AdmitMutation(context.Background(), s)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if m.creates != 1 || m.replaces != 0 || bytes.Equal(m.files[key], raw) {
 		t.Fatal("corrupt owner record repaired/readmitted")

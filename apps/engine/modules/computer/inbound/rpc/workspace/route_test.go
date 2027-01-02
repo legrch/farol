@@ -22,10 +22,10 @@ import (
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
 	served := fixedCalls(&executioncap.Capability{})
-	if out, err := served.service.List(context.Background(), workspacesvc.ListQuery{}); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+	if out, err := served.service.ListEntries(context.Background(), workspacesvc.ListEntriesQuery{}); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 		t.Fatal("list without an issuer", err)
 	}
-	if out, err := served.service.Catalogue(context.Background(), workspacesvc.CatalogueQuery{}); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+	if out, err := served.service.ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{}); out != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 		t.Fatal("catalogue without an issuer", err)
 	}
 	if (Calls{}).Authorize(context.Background(), nil) != "" {

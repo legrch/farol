@@ -8,7 +8,6 @@ import (
 	"io"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
@@ -32,7 +31,7 @@ func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Laun
 	// ends; closing also joins the calls under way.
 	defer func() {
 		// A failed close joins the result and hides nothing that came before.
-		err := conduit.Close(context.Background(), tunnelsvc.CloseCommand{})
+		err := conduit.CloseTunnel(context.Background())
 		if err != nil {
 			result = errors.Join(result, err)
 		}

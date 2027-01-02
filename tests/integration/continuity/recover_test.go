@@ -111,10 +111,10 @@ func boot(t *testing.T, root string, fences func(string) (clientport.ContextFenc
 
 func (l launched) end(t *testing.T) {
 	t.Helper()
-	if err := l.tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
+	if err := l.tasks.SealContexts(ctx); err != nil {
 		t.Error(err)
 	}
-	if err := l.tasks.Close(ctx, registrysvc.CloseCommand{}); err != nil {
+	if err := l.tasks.CloseRegistry(ctx); err != nil {
 		t.Error(err)
 	}
 }
@@ -122,11 +122,11 @@ func (l launched) end(t *testing.T) {
 // admit opens the registry and adds the tasks of the case.
 func (l launched) admit(t *testing.T, tasks int) {
 	t.Helper()
-	if _, err := l.tasks.Open(ctx, registrysvc.OpenCommand{}); err != nil {
+	if _, err := l.tasks.OpenRegistry(ctx, registrysvc.OpenRegistryCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	for range tasks {
-		if _, err := l.tasks.Admit(ctx, registrysvc.AdmitCommand{}); err != nil {
+		if _, err := l.tasks.AdmitTask(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,7 +142,7 @@ func ran(t *testing.T, root string, tasks int) {
 
 func (l launched) recover(t *testing.T) registrysvc.State {
 	t.Helper()
-	got, err := l.tasks.RecoverContexts(ctx, registrysvc.RecoverContextsCommand{})
+	got, err := l.tasks.RecoverContexts(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func contextStore(t *testing.T, root string) *sessionrepo.Repo {
 // settled stores the session of a task that owes nothing.
 func settled(t *testing.T, root, task string) {
 	t.Helper()
-	if err := contextStore(t, root).Save(ctx, repoport.ContextSaveParams{
+	if err := contextStore(t, root).SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(stored(task)),
 		Grant: nil,
 	}); err != nil {
@@ -460,11 +460,11 @@ func TestAnUnreadableRegistrySweepsNothing(t *testing.T) {
 	}
 	broken(t, filepath.Join(root, "live-tasks", "live-tasks.json"))
 	l := boot(t, root, launchroot.Fences)
-	if _, err := l.tasks.Open(ctx, registrysvc.OpenCommand{}); err == nil {
+	if _, err := l.tasks.OpenRegistry(ctx, registrysvc.OpenRegistryCommand{}); err == nil {
 		t.Fatal("the registry opened")
 	}
 	// The recovery concludes and answers no state.
-	if _, err := l.tasks.RecoverContexts(ctx, registrysvc.RecoverContextsCommand{}); err != registrysvc.ErrUnavailable {
+	if _, err := l.tasks.RecoverContexts(ctx); err != registrysvc.ErrUnavailable {
 		t.Fatal(err)
 	}
 	l.concluded(t, follows, true)
@@ -654,13 +654,13 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 	answered := make(chan error, 1)
 	go func() {
-		_, err := l.tasks.RecoverContexts(ctx, registrysvc.RecoverContextsCommand{})
+		_, err := l.tasks.RecoverContexts(ctx)
 		answered <- err
 	}()
 	<-reconciling
 	closing, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := l.tasks.SealContexts(closing, registrysvc.SealContextsCommand{}); err != nil {
+	if err := l.tasks.SealContexts(closing); err != nil {
 		t.Fatal("the close waited for a fence that was left held", err)
 	}
 	select {
@@ -679,7 +679,7 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 	l.concluded(t, connector.FenceRecovery{}, false)
 	// Nothing begins after the seal.
-	if _, err := l.tasks.RecoverContexts(ctx, registrysvc.RecoverContextsCommand{}); err != registrysvc.ErrUnavailable {
+	if _, err := l.tasks.RecoverContexts(ctx); err != registrysvc.ErrUnavailable {
 		t.Fatal(err)
 	}
 	if _, err := l.tasks.DeleteContext(ctx, registrysvc.DeleteContextCommand{ID: closedTask}); err != registrysvc.ErrUnavailable {
@@ -712,7 +712,7 @@ func TestTheContextOfATaskThatIsGoneIsRemoved(t *testing.T) {
 			t.Fatal(recorded, gone, err, sessions(t, root))
 		}
 		// A task still here keeps its context.
-		if _, err := l.tasks.Admit(ctx, registrysvc.AdmitCommand{}); err != nil {
+		if _, err := l.tasks.AdmitTask(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := l.delete(t, openTask); failure.Of(err) != failure.Refused || err.Error() != "TASK_OPERATION_IN_PROGRESS" || len(sessions(t, root)) != 1 {

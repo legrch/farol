@@ -10,12 +10,12 @@ func TestEditRenamesOrPins(t *testing.T) {
 	w := opened(t)
 	a, b := w.admit(), w.admit()
 	label, on := " Renamed ", true
-	renamed := must[*EditResult](t)(w.s.Edit(background, EditCommand{
+	renamed := must[*EditTaskResult](t)(w.s.EditTask(background, EditTaskCommand{
 		ID:     a,
 		TurnID: w.turnOf(a),
 		Label:  &label,
 	}))
-	pinned := must[*EditResult](t)(w.s.Edit(background, EditCommand{
+	pinned := must[*EditTaskResult](t)(w.s.EditTask(background, EditTaskCommand{
 		ID:     b,
 		TurnID: w.turnOf(b),
 		Pinned: &on,
@@ -26,7 +26,7 @@ func TestEditRenamesOrPins(t *testing.T) {
 	if state := w.read(); state.Tasks[0].ID != b || w.disk.held().Tasks[0].ID != b {
 		t.Fatalf("%+v", state)
 	}
-	for _, cmd := range []EditCommand{{
+	for _, cmd := range []EditTaskCommand{{
 		ID:     a,
 		TurnID: w.turnOf(a),
 	}, {
@@ -35,7 +35,7 @@ func TestEditRenamesOrPins(t *testing.T) {
 		Label:  &label,
 		Pinned: &on,
 	}} {
-		_, err := w.s.Edit(background, cmd)
+		_, err := w.s.EditTask(background, cmd)
 		refused(t, err, domain.ErrConversationValue)
 	}
 }

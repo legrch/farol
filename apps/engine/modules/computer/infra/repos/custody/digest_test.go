@@ -11,21 +11,21 @@ import (
 
 func TestTheKeyFileIsPrivateAndNamed(t *testing.T) {
 	file, root := open(t)
-	if stored, err := file.Stored(); err != nil || stored {
+	if stored, err := file.HasCredential(); err != nil || stored {
 		t.Fatal("no key yet", err)
 	}
-	if digest, err := file.Digest(); err != nil || digest != nil {
+	if digest, err := file.DigestCredential(); err != nil || digest != nil {
 		t.Fatal("no digest yet", err)
 	}
-	if _, err := file.Reference(); !errors.Is(err, errMissing) {
+	if _, err := file.ReferenceCredential(); !errors.Is(err, errMissing) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{first, second} {
-		if err := file.Store(connector.NewSecret(key)); err != nil {
+		if err := file.SaveCredential(connector.NewSecret(key)); err != nil {
 			t.Fatal(err)
 		}
 		holds(t, root, key)
-		digest, err := file.Digest()
+		digest, err := file.DigestCredential()
 		if err != nil || digest == nil || *digest != connector.NewSecret(key).Digest() {
 			t.Fatal("the digest is of the saved key", err)
 		}
@@ -33,13 +33,13 @@ func TestTheKeyFileIsPrivateAndNamed(t *testing.T) {
 	if mode(t, root) != 0o700 || mode(t, filepath.Join(root, "control-plane-api-key")) != 0o600 {
 		t.Fatal("modes")
 	}
-	if reference, err := file.Reference(); err != nil || reference != "file:"+filepath.Join(root, "control-plane-api-key") {
+	if reference, err := file.ReferenceCredential(); err != nil || reference != "file:"+filepath.Join(root, "control-plane-api-key") {
 		t.Fatal(reference, err)
 	}
 	if err := os.Chmod(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if stored, err := file.Stored(); err != nil || !stored || mode(t, root) != 0o700 {
+	if stored, err := file.HasCredential(); err != nil || !stored || mode(t, root) != 0o700 {
 		t.Fatal("an open folder is closed again", err)
 	}
 	if _, err := Open("relative"); !errors.Is(err, errRoot) {

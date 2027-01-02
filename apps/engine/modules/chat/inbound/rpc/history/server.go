@@ -19,8 +19,8 @@ import (
 // History is the consumer-owned view of the retained-result reader, which checks
 // the current read authority and the exact ancestor at every call.
 type History interface {
-	List(context.Context, historysvc.ListQuery) (*historysvc.ListResult, error)
-	Read(context.Context, historysvc.ReadQuery) (*historysvc.ReadResult, error)
+	ListAnswers(context.Context, historysvc.ListAnswersQuery) (*historysvc.ListAnswersResult, error)
+	ReadAnswer(context.Context, historysvc.ReadAnswerQuery) (*historysvc.ReadAnswerResult, error)
 }
 
 // Server holds the reader of the retained history.

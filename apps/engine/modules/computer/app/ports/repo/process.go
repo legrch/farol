@@ -31,7 +31,7 @@ var ErrOperationRecorded = errors.New("process operation already recorded")
 // ACK is unknown. The root journal owner supplies this port; this module does
 // not add a journal.
 type ProcessReservation interface {
-	Reserve(context.Context, process.Intent) (*ProcessReceipt, error)
+	ReserveProcess(context.Context, process.Intent) (*ProcessReceipt, error)
 }
 
 // ProcessJournal is the mutation journal as the connector's processes use it.

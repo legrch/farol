@@ -20,7 +20,7 @@ type memory struct {
 	writes  int
 }
 
-func (m *memory) Load() (*document.Object, error) {
+func (m *memory) LoadDocument() (*document.Object, error) {
 	switch {
 	case m.broken:
 		return nil, errors.New("input/output error")
@@ -30,7 +30,7 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repoport.SaveParams) (bool, error) {
+func (m *memory) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
@@ -45,15 +45,15 @@ func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (m *memory) ReplaceDocument(repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
-func (m *memory) Fence()      {}
-func (m *memory) Room() error { return nil }
+func (m *memory) FenceDocument()   {}
+func (m *memory) CheckRoom() error { return nil }
 
-// Approved says no approval was ever held: a first run.
-func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
+// HasApproval says no approval was ever held: a first run.
+func (m *memory) HasApproval(context.Context) (bool, error) { return false, nil }
 
 // owned is the owner of the document that file holds, before it has read it.
 func owned(file *memory) *settingscap.Capability {

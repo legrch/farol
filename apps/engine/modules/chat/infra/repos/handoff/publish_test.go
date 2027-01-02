@@ -16,7 +16,7 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 	d := &memoryDisk{}
 	repository := repoFixture(d)
 	r := recordFixture()
-	head, err := repository.Load(ctx)
+	head, err := repository.LoadHandoff(ctx)
 	if err != nil || head.Record != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = repository.Publish(ctx, repoport.HandoffParams{
+		if _, err = repository.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: prior,
 			Record:      r,
 		}); !errors.Is(err, Refused) {
@@ -40,7 +40,7 @@ func TestRepositoryComparePublishAndReplay(t *testing.T) {
 		t.Fatal("refused replay wrote bytes")
 	}
 	reopened := repoFixture(d)
-	loaded, err := reopened.Load(ctx)
+	loaded, err := reopened.LoadHandoff(ctx)
 	if err != nil || loaded.Digest != head.Digest || loaded.Record.Stage != handoff.Consumed {
 		t.Fatal("consumed fence lost", err)
 	}
@@ -74,16 +74,16 @@ func TestRepositoryPublicationFailureFencesReopen(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			d := &memoryDisk{fault: fault}
 			repository := repoFixture(d)
-			if h, err := repository.Publish(context.Background(), repoport.HandoffParams{
+			if h, err := repository.PublishHandoff(context.Background(), repoport.HandoffParams{
 				PriorDigest: [32]byte{},
 				Record:      recordFixture(),
 			}); !errors.Is(err, Unknown) || h != nil {
 				t.Fatal("unknown minted receipt", err)
 			}
-			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repository.LoadHandoff(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("sticky failure lost", err)
 			}
-			if _, err := repoFixture(d).Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repoFixture(d).LoadHandoff(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("unknown reopened", err)
 			}
 			if d.calls != 1 {
@@ -102,7 +102,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			var head *handoff.Head
 			var err error
 			r := recordFixture()
-			head, _ = repository.Load(ctx)
+			head, _ = repository.LoadHandoff(ctx)
 			for step := 0; step < 4; step++ {
 				head, err = advance(ctx, repository, head.Digest, r)
 				if err != nil {
@@ -138,7 +138,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			if err := r.Validate(); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := repository.Publish(ctx, repoport.HandoffParams{
+			if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: head.Digest,
 				Record:      r,
 			}); got != nil || !errors.Is(err, Refused) {
@@ -164,25 +164,25 @@ func TestRepositoryCrossBuildEmptyChainReopenAndCAS(t *testing.T) {
 		before, calls := head.Digest, d.calls
 		head.EmptyRetirementChain = false
 		repository = repoFixture(d)
-		head, err := repository.Load(ctx)
+		head, err := repository.LoadHandoff(ctx)
 		if err != nil || !head.EmptyRetirementChain || head.Digest != before {
 			t.Fatal("derived fact was lost or caller mutation escaped", err)
 		}
 		next := nextBuildRecord(t, *head.Record, cycle+1, fmt.Sprintf("build-%d", cycle+1))
-		if got, err := repository.Publish(ctx, repoport.HandoffParams{
+		if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: [32]byte{55},
 			Record:      next,
 		}); got != nil || !errors.Is(err, Refused) || d.calls != calls || d.fenced {
 			t.Fatal("cross-build stale CAS appended or fenced", err)
 		}
-		published, err := repository.Publish(ctx, repoport.HandoffParams{
+		published, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: before,
 			Record:      next,
 		})
 		if err != nil || !published.EmptyRetirementChain || published.Record.Publication != r.Publication || published.Record.Consumption.NextBinding != next.Consumption.NextBinding {
 			t.Fatal("cross-build publication changed build provenance", err)
 		}
-		loaded, err := repoFixture(d).Load(ctx)
+		loaded, err := repoFixture(d).LoadHandoff(ctx)
 		if err != nil || loaded.Digest != published.Digest || !loaded.EmptyRetirementChain {
 			t.Fatal("cross-build chain did not reopen", err)
 		}
@@ -208,7 +208,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 			if fault == "late" {
 				d.afterAppend = cancel
 			}
-			if got, err := repository.Publish(ctx, repoport.HandoffParams{
+			if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: head.Digest,
 				Record:      next,
 			}); got != nil || !errors.Is(err, Unknown) || !d.fenced {
@@ -217,11 +217,11 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 			calls := d.calls
 			d.fault, d.afterAppend = "", nil
 			fresh := repoFixture(d)
-			if got, err := fresh.Load(context.Background()); got != nil || !errors.Is(err, Unknown) {
+			if got, err := fresh.LoadHandoff(context.Background()); got != nil || !errors.Is(err, Unknown) {
 				t.Fatal("new repository forgot unknown", err)
 			}
 			next.Consumption.NextBinding.BuildID = "another-build"
-			if got, err := fresh.Publish(context.Background(), repoport.HandoffParams{
+			if got, err := fresh.PublishHandoff(context.Background(), repoport.HandoffParams{
 				PriorDigest: head.Digest,
 				Record:      next,
 			}); got != nil || !errors.Is(err, Unknown) || d.calls != calls {
@@ -237,12 +237,12 @@ func memoryTerminal(t *testing.T, repository *Repo) (*handoff.Head, handoff.Reco
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()
-	head, err := repository.Load(ctx)
+	head, err := repository.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 2; step++ {
-		if head, err = repository.Publish(ctx, repoport.HandoffParams{
+		if head, err = repository.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: head.Digest,
 			Record:      r,
 		}); err != nil {
@@ -260,19 +260,19 @@ func TestRepositoryTerminatedStageIsOnlyPrepared(t *testing.T) {
 	d := &memoryDisk{}
 	repository := repoFixture(d)
 	head, terminated := memoryTerminal(t, repository)
-	if got, err := repository.Publish(ctx, repoport.HandoffParams{
+	if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      terminated,
 	}); got != nil || !errors.Is(err, Refused) {
 		t.Fatal("a terminal was published complete", err)
 	}
-	if got, err := repository.Prepare(ctx, repoport.HandoffParams{
+	if got, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      *head.Record,
 	}); got != nil || !errors.Is(err, Invalid) {
 		t.Fatal("another stage was prepared", err)
 	}
-	if got, err := repository.Prepare(ctx, repoport.HandoffParams{
+	if got, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: [32]byte{5},
 		Record:      terminated,
 	}); got != nil || !errors.Is(err, Refused) {
@@ -280,7 +280,7 @@ func TestRepositoryTerminatedStageIsOnlyPrepared(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if got, err := repository.Prepare(cancelled, repoport.HandoffParams{
+	if got, err := repository.PrepareHandoff(cancelled, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      terminated,
 	}); got != nil || !errors.Is(err, Cancelled) {
@@ -298,7 +298,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	d := &memoryDisk{}
 	repository := repoFixture(d)
 	head, terminated := memoryTerminal(t, repository)
-	step, err := repository.Prepare(ctx, repoport.HandoffParams{
+	step, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      terminated,
 	})
@@ -315,7 +315,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	if strings.Join(d.events, ",") != "prepare,verify,commit" || d.released != 1 {
 		t.Fatal("the commit was not after the verification", d.events, d.released)
 	}
-	loaded, err := repository.Load(ctx)
+	loaded, err := repository.LoadHandoff(ctx)
 	if err != nil || loaded.Digest != done.Digest {
 		t.Fatal("the completed head differs from the stored one", err)
 	}
@@ -325,7 +325,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	if err := step.Abandon(ctx); !errors.Is(err, Invalid) || d.fenced || d.released != 1 {
 		t.Fatal("a completed stage was abandoned", err, d.fenced)
 	}
-	if _, err := repository.Publish(ctx, repoport.HandoffParams{
+	if _, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: done.Digest,
 		Record:      nextRecord(t, terminated),
 	}); err != nil {
@@ -345,7 +345,7 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 			head, terminated := memoryTerminal(t, repository)
 			if fault == "prepare" {
 				d.fault = fault
-				if step, err := repository.Prepare(ctx, repoport.HandoffParams{
+				if step, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 					PriorDigest: head.Digest,
 					Record:      terminated,
 				}); step != nil || !errors.Is(err, Unknown) || !d.fenced {
@@ -353,7 +353,7 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 				}
 				return
 			}
-			step, err := repository.Prepare(ctx, repoport.HandoffParams{
+			step, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: head.Digest,
 				Record:      terminated,
 			})
@@ -372,11 +372,11 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 			case "prefix-gone":
 				d.records = d.records[:1]
 			case "loaded":
-				if got, err := repository.Load(ctx); got != nil || !errors.Is(err, Unknown) {
+				if got, err := repository.LoadHandoff(ctx); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("a provisional stage was readable", err)
 				}
 			case "published":
-				if got, err := repository.Publish(ctx, repoport.HandoffParams{
+				if got, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 					PriorDigest: head.Digest,
 					Record:      terminated,
 				}); got != nil || !errors.Is(err, Unknown) {
@@ -408,7 +408,7 @@ func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
 	repository := repoFixture(d)
-	head, err := repository.Load(ctx)
+	head, err := repository.LoadHandoff(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
 	r.Publication.HandoffID = "handoff-2"
 	r.Receipt.Write.Scope = consumed.Consumption.Next
 	for step := 0; step < 2; step++ {
-		if head, err = repository.Publish(ctx, repoport.HandoffParams{
+		if head, err = repository.PublishHandoff(ctx, repoport.HandoffParams{
 			PriorDigest: head.Digest,
 			Record:      r,
 		}); err != nil {
@@ -435,7 +435,7 @@ func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
 		}
 		r = nextRecord(t, r)
 	}
-	step, err := repository.Prepare(ctx, repoport.HandoffParams{
+	step, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      r,
 	})
@@ -462,7 +462,7 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 			d := &memoryDisk{}
 			repository := repoFixture(d)
 			head, terminated := memoryTerminal(t, repository)
-			step, err := repository.Prepare(ctx, repoport.HandoffParams{
+			step, err := repository.PrepareHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: head.Digest,
 				Record:      terminated,
 			})

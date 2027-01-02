@@ -21,7 +21,7 @@ func (s *Server) Create(ctx context.Context, in *chatv1.TurnCreate) (*chatv1.Tur
 	if !envelope.ValidID(operation) {
 		return nil, capabilityport.ErrOperationRefused
 	}
-	out, err := s.turns.Create(ctx, turnsvc.CreateCommand{
+	out, err := s.turns.CreateTurn(ctx, turnsvc.CreateTurnCommand{
 		OperationID: operation,
 		SessionID:   in.GetSessionId(),
 		Previous:    in.PreviousHandle,

@@ -14,10 +14,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
 )
 
-// PublishCommand is the file the owner chose, what only the desktop knows of
+// PublishReportCommand is the file the owner chose, what only the desktop knows of
 // itself and its part of the operations log: the name it records under, the
 // counts of what it could not record and the operations it has under way.
-type PublishCommand struct {
+type PublishReportCommand struct {
 	Target   string
 	Facts    evidence.Facts
 	Writer   string
@@ -25,19 +25,19 @@ type PublishCommand struct {
 	Active   []string
 }
 
-// PublishResult names the written file and its bytes.
-type PublishResult struct {
+// PublishReportResult names the written file and its bytes.
+type PublishReportResult struct {
 	FileName string
 	Bytes    uint32
 	SHA256   string
 }
 
-// Publish builds the report and writes it once. The work has its own goroutine,
+// PublishReport builds the report and writes it once. The work has its own goroutine,
 // for a folder that does not answer must not hold the caller. At the limit, or
 // when the caller leaves, one decision is taken: a write that has not begun to
 // put its file in place is given up and publishes nothing any more, and the
 // outcome of one that has is unknown.
-func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
+func (s *Service) PublishReport(ctx context.Context, cmd PublishReportCommand) (*PublishReportResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure.New(failure.Refused, codeFailed)
 	}
@@ -61,7 +61,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 		}
 	}
 	type answer struct {
-		result *PublishResult
+		result *PublishReportResult
 		err    error
 	}
 	done := make(chan answer, 1)
@@ -103,7 +103,7 @@ const answerLimit = 20 * time.Second
 const stalledLimit = 4
 
 // publish reads the owners, builds the report and hands it to the writer.
-func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func() bool) (*PublishResult, error) {
+func (s *Service) publish(ctx context.Context, cmd PublishReportCommand, decide func() bool) (*PublishReportResult, error) {
 	var settings evidence.Settings
 	shown, err := s.Settings.Shown(ctx)
 	if err != nil {
@@ -115,7 +115,7 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	if err != nil {
 		return nil, err
 	}
-	name, err := s.Files.Replace(ctx, repoport.ReplaceParams{
+	name, err := s.Files.ReplaceFile(ctx, repoport.ReplaceFileParams{
 		Target:  cmd.Target,
 		Content: content,
 		Publish: decide,
@@ -123,7 +123,7 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	if err != nil {
 		return nil, err
 	}
-	return &PublishResult{
+	return &PublishReportResult{
 		FileName: name,
 		Bytes:    uint32(len(content)),
 		SHA256:   digest.Of(content),
@@ -132,7 +132,7 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 
 // operations is the log beside the desktop's own counts. A log that cannot be
 // read leaves a report that says its read is incomplete.
-func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []audit.Label) *evidence.Operations {
+func (s *Service) operations(ctx context.Context, cmd PublishReportCommand, labels []audit.Label) *evidence.Operations {
 	read, err := s.Log.Retained(ctx, capabilityport.RetainedParams{
 		Writer: cmd.Writer,
 		Labels: labels,

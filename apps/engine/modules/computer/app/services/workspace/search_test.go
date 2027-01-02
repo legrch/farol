@@ -53,7 +53,7 @@ func (n *searchNative) Search(ctx context.Context, r clientport.SearchParams) (*
 	}
 	return n.result, nil
 }
-func searchFixture(t *testing.T) (fixtureService, *authorities, *approvals, *searchNative, *testClock, SearchQuery) {
+func searchFixture(t *testing.T) (fixtureService, *authorities, *approvals, *searchNative, *testClock, SearchFilesQuery) {
 	t.Helper()
 	_, p, a, n, c, r := fixture(t)
 	p.p.Grant.Capabilities = append(p.p.Grant.Capabilities, authority.Search)
@@ -71,7 +71,7 @@ func searchFixture(t *testing.T) (fixtureService, *authorities, *approvals, *sea
 		},
 		binding: binding,
 	})
-	return s, p, a, search, c, SearchQuery{
+	return s, p, a, search, c, SearchFilesQuery{
 		WorkspaceID:  r.WorkspaceID,
 		RelativePath: ".",
 		Pattern:      "Markdown",
@@ -86,7 +86,7 @@ func TestSearchServiceDescriptorAndCorrelation(t *testing.T) {
 	}}
 	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
 	ctx := context.WithValue(context.Background(), struct{}{}, "same operation")
-	out, err := s.Search(ctx, r)
+	out, err := s.SearchFiles(ctx, r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,29 +110,33 @@ func TestSearchServiceInitialRefusals(t *testing.T) {
 		name   string
 		code   string
 		source string
-		change func(*fixtureService, *authorities, *approvals, *SearchQuery)
+		change func(*fixtureService, *authorities, *approvals, *SearchFilesQuery)
 	}{
-		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) {
+		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchFilesQuery) {
 			s.Access.(*selectedAccess).binding.OwnerID = "other"
 		}},
-		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) {
+		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchFilesQuery) {
 			s.Access.(*selectedAccess).binding.TaskEpoch++
 		}},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Generation++ }},
-		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Capabilities = nil }},
-		{"path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.RelativePath = "../escape" }},
-		{"empty pattern", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "" }},
-		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = string([]byte{255}) }},
-		{"UTF16 bound", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) {
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchFilesQuery) { a.a.Generation++ }},
+		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchFilesQuery) { a.a.Capabilities = nil }},
+		{"path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchFilesQuery) {
+			r.RelativePath = "../escape"
+		}},
+		{"empty pattern", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchFilesQuery) { r.Pattern = "" }},
+		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchFilesQuery) {
+			r.Pattern = string([]byte{255})
+		}},
+		{"UTF16 bound", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchFilesQuery) {
 			r.Pattern = strings.Repeat("🌊", 2049)
 		}},
-		{"control", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "bad\npattern" }},
-		{"optional port", "WORKSPACE_HELPER_FAILED", "native-workspace", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) { s.Files = &native{} }},
+		{"control", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchFilesQuery) { r.Pattern = "bad\npattern" }},
+		{"optional port", "WORKSPACE_HELPER_FAILED", "native-workspace", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchFilesQuery) { s.Files = &native{} }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, _, r := searchFixture(t)
 			test.change(&s, p, a, &r)
-			out, err := s.Search(context.Background(), r)
+			out, err := s.SearchFiles(context.Background(), r)
 			if out != nil || n.calls != 0 {
 				t.Fatal("refusal reached native or disclosed")
 			}
@@ -167,7 +171,7 @@ func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, c, r := searchFixture(t)
 			n.searchHook = func() { test.change(p, a, c) }
-			out, err := s.Search(context.Background(), r)
+			out, err := s.SearchFiles(context.Background(), r)
 			if out != nil || n.calls != 1 {
 				t.Fatal("stale bytes disclosed or retried")
 			}
@@ -177,7 +181,7 @@ func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 	s, _, _, n, _, r := searchFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	n.searchHook = cancel
-	out, err := s.Search(ctx, r)
+	out, err := s.SearchFiles(ctx, r)
 	if out != nil || n.calls != 1 {
 		t.Fatal("cancelled result disclosed")
 	}
@@ -186,7 +190,7 @@ func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 	s, _, _, n, _, r := searchFixture(t)
 	n.searchErr = errors.New("private host detail")
-	out, err := s.Search(context.Background(), r)
+	out, err := s.SearchFiles(context.Background(), r)
 	if out != nil || n.calls != 1 {
 		t.Fatal("retried unknown")
 	}
@@ -212,7 +216,7 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 			}},
 		}
 		change(n.result)
-		out, err := s.Search(context.Background(), r)
+		out, err := s.SearchFiles(context.Background(), r)
 		if out != nil {
 			t.Fatal("malformed native bytes disclosed")
 		}
@@ -237,12 +241,12 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 		Matches:     []workspace.Match{},
 		ScanLimited: true,
 	}
-	out, err := s.Search(context.Background(), r)
+	out, err := s.SearchFiles(context.Background(), r)
 	if err != nil || out == nil || !out.ScanLimited || out.ResultLimited || out.Matches == nil || len(n.request.Workspace.ExactFilePaths) != 1 {
 		t.Fatalf("exact/partial result %+v %v", out, err)
 	}
 	r.RelativePath = "."
-	out, err = s.Search(context.Background(), r)
+	out, err = s.SearchFiles(context.Background(), r)
 	if out != nil || n.calls != 1 {
 		t.Fatal("exact grant widened")
 	}
@@ -260,7 +264,7 @@ func TestSearchServiceSealsOutputBeforeDisclosureCallback(t *testing.T) {
 			n.result.Binding.Root = "/other"
 		}
 	}
-	out, err := s.Search(context.Background(), r)
+	out, err := s.SearchFiles(context.Background(), r)
 	if err != nil || out == nil || out.Matches[0].Path != "README.md" || out.Matches[0].Text != "# Known Markdown 🌊" {
 		t.Fatalf("aliased native output after validation: %+v %v", out, err)
 	}
@@ -294,7 +298,7 @@ func TestSearchServiceInvalidatedExecutionLeaseRefusesFinalBytes(t *testing.T) {
 	}}
 	bound := fixed(n, c, lease)
 	n.searchHook = func() { lease.invalid = true }
-	out, err := bound.Search(context.Background(), r)
+	out, err := bound.SearchFiles(context.Background(), r)
 	if out != nil || n.calls != 1 {
 		t.Fatal("invalidated operation disclosed/retried")
 	}
@@ -342,7 +346,7 @@ func TestSearchBounds(t *testing.T) {
 				}},
 			}
 		}
-		out, err := s.Search(context.Background(), r)
+		out, err := s.SearchFiles(context.Background(), r)
 		if (err == nil) != tc.want || (out != nil) != tc.want {
 			t.Errorf("pattern bytes %d, line %d, text bytes %d: %v", len(tc.pattern), tc.line, len(tc.text), err)
 		}
@@ -390,7 +394,7 @@ func (n *searchContractNative) Search(_ context.Context, r clientport.SearchPara
 	}
 	return n.result, n.err
 }
-func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative, *searchContractAccess, SearchQuery) {
+func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative, *searchContractAccess, SearchFilesQuery) {
 	t.Helper()
 	now := time.Unix(1000, 0)
 	a := &authority.Approval{
@@ -475,7 +479,7 @@ func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative,
 		ScanLimited:   true,
 	}}
 	service := fixed(n, fake.Clock{At: now}, access)
-	return service, n, access, SearchQuery{
+	return service, n, access, SearchFilesQuery{
 		WorkspaceID:  "work",
 		RelativePath: ".",
 		Pattern:      "Markdown",
@@ -483,7 +487,7 @@ func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative,
 }
 func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 	c, n, _, r := searchContractFixture(t)
-	out, err := c.Search(context.Background(), r)
+	out, err := c.SearchFiles(context.Background(), r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +501,7 @@ func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 	n.result.Matches = []workspace.Match{}
 	n.result.ResultLimited = false
 	n.result.ScanLimited = true
-	out, err = c.Search(context.Background(), r)
+	out, err = c.SearchFiles(context.Background(), r)
 	if err != nil || out.Matches == nil || len(out.Matches) != 0 || out.ResultLimited || !out.ScanLimited {
 		t.Fatalf("lost empty partial: %+v %v", out, err)
 	}
@@ -516,7 +520,7 @@ func TestSearchContractClassifiesFailuresWithoutRetry(t *testing.T) {
 	} {
 		c, n, _, r := searchContractFixture(t)
 		n.err = test.native
-		out, err := c.Search(context.Background(), r)
+		out, err := c.SearchFiles(context.Background(), r)
 		var failure *domain.WorkspaceFailure
 		if out != nil || n.calls != 1 || !errors.As(workspace.DisclosedSearch(err), &failure) || failure.Code != test.code || failure.Source != test.source || failure.Retry != "never" {
 			t.Fatalf("unsafe refusal: %+v %v", out, err)
@@ -524,7 +528,7 @@ func TestSearchContractClassifiesFailuresWithoutRetry(t *testing.T) {
 	}
 	c, n, a, r := searchContractFixture(t)
 	n.hook = func() { a.a.Generation++ }
-	out, err := c.Search(context.Background(), r)
+	out, err := c.SearchFiles(context.Background(), r)
 	var failure *domain.WorkspaceFailure
 	if out != nil || !errors.As(workspace.DisclosedSearch(err), &failure) || failure.Code != "AUTHORITY_COMPUTER_MISMATCH" || n.calls != 1 {
 		t.Fatalf("stale disclosure: %+v %v", out, err)

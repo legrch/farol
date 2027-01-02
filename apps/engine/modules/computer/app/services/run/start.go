@@ -11,8 +11,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// StartCommand names what the engine serves.
-type StartCommand struct {
+// StartEngineCommand names what the engine serves.
+type StartEngineCommand struct {
 	StateDirectory string
 	Home           string
 	// Connect starts the connector that the profile has saved. Tunnel is the path
@@ -21,19 +21,19 @@ type StartCommand struct {
 	Tunnel  string
 }
 
-// StartResult is one serving engine.
-type StartResult struct {
+// StartEngineResult is one serving engine.
+type StartEngineResult struct {
 	Session   *Session
 	ProfileID string
 	BuildID   string
 }
 
-// Start starts an engine and waits until it serves. Ending ctx gives the start
+// StartEngine starts an engine and waits until it serves. Ending ctx gives the start
 // up: the engine is then asked nothing more, its input ends and it is waited
 // for, and Start answers no result and, where the engine left cleanly, no
 // failure. An engine that serves is not left without the connector it was
 // started for: it is ended in order, and Start fails with the start's code.
-func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+func (h Host) StartEngine(ctx context.Context, cmd StartEngineCommand) (*StartEngineResult, error) {
 	s := h.s
 	if ctx.Err() != nil {
 		return nil, nil
@@ -68,7 +68,7 @@ func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error)
 			return nil, session.unconnected(ctx, err)
 		}
 	}
-	return &StartResult{
+	return &StartEngineResult{
 		Session:   session,
 		ProfileID: identity.ProfileID,
 		BuildID:   identity.BuildID,
@@ -84,7 +84,7 @@ func (s *Session) unconnected(ctx context.Context, cause error) error {
 	if errors.Is(cause, clientport.ErrEngineSilent) {
 		return s.unserved(ctx, failure.Unknown, cause)
 	}
-	if err := s.End(context.WithoutCancel(ctx), EndCommand{}); err != nil || gaveUp {
+	if err := s.EndEngine(context.WithoutCancel(ctx)); err != nil || gaveUp {
 		return err
 	}
 	return failure.Wrap(failure.Of(cause), refusal(cause, s.engine), cause)

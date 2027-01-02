@@ -19,7 +19,7 @@ var stopping = invocation.Call[wire.TaskHandoffStop, *taskv1.HandoffStopped]{
 
 // Stop stops the turn at work.
 func (s *Server) Stop(ctx context.Context, in *taskv1.HandoffStop) (*taskv1.HandoffStopped, error) {
-	done, err := s.tasks.Stop(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.StopCommand{
+	done, err := s.tasks.StopHandoff(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.StopHandoffCommand{
 		OperationID:    invocation.Operation(ctx),
 		DeadlineMillis: in.GetDeadlineMillis(),
 		TaskID:         in.GetTaskId(),
@@ -31,7 +31,7 @@ func (s *Server) Stop(ctx context.Context, in *taskv1.HandoffStop) (*taskv1.Hand
 	return stopped(done), nil
 }
 
-func stopped(r *handoffsvc.StopResult) *taskv1.HandoffStopped {
+func stopped(r *handoffsvc.StopHandoffResult) *taskv1.HandoffStopped {
 	return &taskv1.HandoffStopped{
 		TaskId:    r.TaskID,
 		Receipt:   receipt(r.Receipt),

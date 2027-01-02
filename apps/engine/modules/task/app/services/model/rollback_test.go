@@ -19,11 +19,11 @@ type fixture struct {
 }
 
 func (f *fixture) Close() {}
-func (f *fixture) Read() (repoport.ConfigFile, error) {
+func (f *fixture) ReadConfig() (repoport.ConfigFile, error) {
 	f.events += "read "
 	return repoport.ConfigFile{Text: f.text}, f.read
 }
-func (f *fixture) Save(p repoport.SaveParams) error {
+func (f *fixture) SaveConfig(p repoport.SaveConfigParams) error {
 	f.events += "save "
 	f.saved = p.Text
 	if p.Before.Text != f.text {
@@ -31,8 +31,8 @@ func (f *fixture) Save(p repoport.SaveParams) error {
 	}
 	return f.save
 }
-func (f *fixture) Sweep() error { f.events += "sweep "; return f.sweep }
-func (f *fixture) Backups(func(string) (string, error)) error {
+func (f *fixture) SweepConfig() error { f.events += "sweep "; return f.sweep }
+func (f *fixture) SaveBackups(func(string) (string, error)) error {
 	f.events += "backups"
 	return f.backups
 }
@@ -80,7 +80,7 @@ func TestRefusalOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := tc.file
-			got, err := New(&file).Rollback(t.Context(), RollbackCommand{})
+			got, err := New(&file).RollbackModel(t.Context())
 			if err != nil || got.Status != tc.status || got.Code != tc.code || file.events != tc.events || file.saved != "" {
 				t.Errorf("%+v %v, %q, wrote %q", got, err, file.events, file.saved)
 			}

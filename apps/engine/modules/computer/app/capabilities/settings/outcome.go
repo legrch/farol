@@ -58,7 +58,7 @@ func (one *saving) failure(err error) Outcome {
 	// The save may have landed before its readback failed: what the file holds
 	// is the truth, and the document read before is only a fallback. After a
 	// sent save it is only what is shown.
-	reloaded, loadErr := s.deps.Documents.Load()
+	reloaded, loadErr := s.deps.Documents.LoadDocument()
 	if loadErr != nil {
 		reloaded = nil
 	}

@@ -83,7 +83,7 @@ func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (
 		}
 	}
 	// A sweep that fails leaves its directories for the next start.
-	_, _ = c.deps.Tasks.Sweep(ctx, repoport.SweepParams{
+	_, _ = c.deps.Tasks.SweepTasks(ctx, repoport.SweepTasksParams{
 		Live:       live,
 		BindingFor: session.StoredBinding,
 	})
@@ -100,7 +100,7 @@ func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (
 // the turn that asked ended with its process. A closed task's compaction is
 // ended, so that the sweep can take its context. A start never sends.
 func (c *Capability) settleAll(ctx context.Context, live session.Inventory, bindingFor func(string) session.Binding) {
-	tasks, err := c.deps.Tasks.Tasks(ctx)
+	tasks, err := c.deps.Tasks.ListTasks(ctx)
 	if err != nil {
 		return
 	}

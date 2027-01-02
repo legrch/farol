@@ -14,10 +14,10 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-// Save replaces the record: a synced temporary file takes its name, and the
+// SaveConversation replaces the record: a synced temporary file takes its name, and the
 // directory is synced. The context is observed only before the work starts: a
 // started write is finished, never abandoned.
-func (r *Repo) Save(ctx context.Context, record conversation.Record) repoport.SavedConversationWrite {
+func (r *Repo) SaveConversation(ctx context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	if ctx.Err() != nil || !record.Valid() {
 		return repoport.SavedConversationRefused
 	}

@@ -26,17 +26,17 @@ type journal struct {
 	labels []audit.Label
 }
 
-func (j *journal) Append(entries []audit.Entry) error {
+func (j *journal) AppendEntries(entries []audit.Entry) error {
 	for _, entry := range entries {
 		j.kinds = append(j.kinds, entry.Kind)
 	}
 	return nil
 }
-func (*journal) Prune() error                                   { return nil }
-func (j *journal) Labels() []audit.Label                        { return j.labels }
+func (*journal) PruneSegments() error                           { return nil }
+func (j *journal) ListLabels() []audit.Label                    { return j.labels }
 func (j *journal) SaveLabels(labels []audit.Label) error        { j.labels = labels; return nil }
 func (*journal) SaveCounters(repoport.SaveCountersParams) error { return nil }
-func (*journal) Writer() string                                 { return "owner" }
+func (*journal) WriterName() string                             { return "owner" }
 func (*journal) NewID() string                                  { return "99999999-0000-4000-8000-000000000001" }
 
 // The log as the launch opens it: only the desktop tells the names of the

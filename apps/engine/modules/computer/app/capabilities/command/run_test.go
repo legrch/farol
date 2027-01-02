@@ -57,7 +57,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 		t.Fatal(handle, err)
 	}
 	<-p.CollectionDone()
-	h.l.With(func(repoport.LedgerHeld[*Attempt]) {
+	h.l.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 		if p.handle != handle || p.inputOpen || p.startedAt == 0 {
 			t.Error("the child was not kept", p.handle, p.inputOpen)
 		}
@@ -96,7 +96,7 @@ func TestDispatchFinishesUnderItsOwnDrainMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.owned.Launch.After = func() {
-			h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+			h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 				batch := collectDrain(held, owner)
 				if len(batch.preparing) != 0 && owner != identity.ChatGPT {
 					t.Error("a foreign drain selected the pending dispatch")

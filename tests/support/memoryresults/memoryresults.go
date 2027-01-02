@@ -62,12 +62,12 @@ func New(lifetime context.Context, root journal.Root, scope journal.Scope, limit
 
 // publication attests the request by its own bytes, so that every distinct
 // content has a distinct digest.
-func publication(root journal.Root, request repoport.RetainParams) (journal.ResultPublication, error) {
+func publication(root journal.Root, request repoport.RetainResultParams) (journal.ResultPublication, error) {
 	below := memoryRoot(root)
 	raw, err := json.Marshal(struct {
 		Root        journal.Root
 		StorageRoot journal.Root
-		Request     repoport.RetainParams
+		Request     repoport.RetainResultParams
 	}{root, below, request})
 	if err != nil || len(raw) > journal.MaxResultRecordBytes {
 		return journal.ResultPublication{}, resultrepo.Invalid
@@ -87,10 +87,10 @@ func memoryRoot(root journal.Root) journal.Root {
 	return root
 }
 
-// Retain copies real bytes before attesting them. An exact known duplicate reads
+// RetainResult copies real bytes before attesting them. An exact known duplicate reads
 // the existing receipt, including at capacity; any changed binding/result/bytes
 // conflicts without overwriting it. An error authorizes no lifecycle retry.
-func (m *Store) Retain(ctx context.Context, request repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (m *Store) RetainResult(ctx context.Context, request repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	if m == nil || nilContext(ctx) {
 		return nil, resultrepo.Invalid
 	}
@@ -139,8 +139,8 @@ func (m *Store) Retain(ctx context.Context, request repoport.RetainParams) (*rep
 	return &receipt, nil
 }
 
-// Read answers one exact original publication with independent bytes.
-func (m *Store) Read(ctx context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
+// ReadResult answers one exact original publication with independent bytes.
+func (m *Store) ReadResult(ctx context.Context, q repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	if m == nil || nilContext(ctx) {
 		return nil, resultrepo.Invalid
 	}
@@ -153,7 +153,7 @@ func (m *Store) Read(ctx context.Context, q repoport.ResultRead) (*repoport.Reta
 	if !found || held.receipt.Binding != q.Binding || held.receipt.Result != q.Result || held.receipt.Publication != q.Publication {
 		return nil, resultrepo.Mismatch
 	}
-	return &repoport.RetainParams{
+	return &repoport.RetainResultParams{
 		Binding:      q.Binding,
 		Result:       q.Result,
 		Payload:      append([]byte(nil), held.payload...),
@@ -161,8 +161,8 @@ func (m *Store) Read(ctx context.Context, q repoport.ResultRead) (*repoport.Reta
 	}, nil
 }
 
-// Fence makes every later call refuse with the unknown outcome.
-func (m *Store) Fence(ctx context.Context) error {
+// FenceResults makes every later call refuse with the unknown outcome.
+func (m *Store) FenceResults(ctx context.Context) error {
 	if m == nil || nilContext(ctx) {
 		return resultrepo.Invalid
 	}

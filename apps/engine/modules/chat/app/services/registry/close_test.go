@@ -12,7 +12,7 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
 	for range 2 {
-		if err := w.s.Close(background, CloseCommand{}); err != nil {
+		if err := w.s.CloseRegistry(background); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -20,17 +20,17 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 		t.Fatal(w.disk.owned, w.disk.closes)
 	}
 	for name, call := range map[string]func() error{
-		"open":  func() error { _, err := w.s.Open(background, OpenCommand{}); return err },
-		"read":  func() error { _, err := w.s.Read(background, ReadQuery{}); return err },
-		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
+		"open":  func() error { _, err := w.s.OpenRegistry(background, OpenRegistryCommand{}); return err },
+		"read":  func() error { _, err := w.s.ReadRegistry(background); return err },
+		"admit": func() error { _, err := w.s.AdmitTask(background); return err },
 		"remove": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{
+			_, err := w.s.RemoveTask(background, RemoveTaskCommand{
 				ID:     id,
 				TurnID: w.turnOf(id),
 			})
 			return err
 		},
-		"drain": func() error { _, err := w.s.Drain(background, DrainCommand{}); return err },
+		"drain": func() error { _, err := w.s.DrainRegistry(background); return err },
 	} {
 		if err := call(); !errors.Is(err, ErrUnavailable) {
 			t.Fatal(name, err)
@@ -43,10 +43,10 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 
 func TestCloseBeforeOpenTouchesNothing(t *testing.T) {
 	w := fresh(t)
-	if err := w.s.Close(background, CloseCommand{}); err != nil {
+	if err := w.s.CloseRegistry(background); err != nil {
 		t.Fatal(err)
 	}
-	_, err := w.s.Open(background, OpenCommand{})
+	_, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, ErrUnavailable)
 	if w.disk.owned || w.disk.loads != 0 {
 		t.Fatal("taken after close")
@@ -56,9 +56,9 @@ func TestCloseBeforeOpenTouchesNothing(t *testing.T) {
 func TestCloseAnswersAFailedRelease(t *testing.T) {
 	w := opened(t)
 	w.disk.released = errors.New("disk")
-	err := w.s.Close(background, CloseCommand{})
+	err := w.s.CloseRegistry(background)
 	refused(t, err, w.disk.released)
-	if err := w.s.Close(background, CloseCommand{}); err != nil {
+	if err := w.s.CloseRegistry(background); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -76,13 +76,13 @@ func TestCloseWaitsForTheRunningSave(t *testing.T) {
 	}
 	admitted := make(chan error, 1)
 	go func() {
-		_, err := w.s.Admit(background, AdmitCommand{})
+		_, err := w.s.AdmitTask(background)
 		admitted <- err
 	}()
 	<-saving
 	closed := make(chan error, 1)
 	go func() {
-		err := w.s.Close(background, CloseCommand{})
+		err := w.s.CloseRegistry(background)
 		closed <- err
 	}()
 	select {

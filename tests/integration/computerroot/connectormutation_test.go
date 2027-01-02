@@ -274,13 +274,13 @@ type connectorColdLoadFixture struct {
 	before func()
 }
 
-func (s *connectorColdLoadFixture) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+func (s *connectorColdLoadFixture) LoadMutation(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 	if s.before != nil {
 		before := s.before
 		s.before = nil
 		before()
 	}
-	return s.MutationJournal.Load(ctx, id)
+	return s.MutationJournal.LoadMutation(ctx, id)
 }
 
 func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T) {
@@ -430,7 +430,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods do.
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*mutation.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).MutateWorkspace(ctx, mutationsvc.MutateWorkspaceCommand{
 		OperationID: operation,
 		CallID:      call,
 		Request:     command,
@@ -442,7 +442,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*mutation.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).ObserveMutation(ctx, mutationsvc.ObserveMutationQuery{
 		OperationID: operation,
 		Request:     request,
 	})

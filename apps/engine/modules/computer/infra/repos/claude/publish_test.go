@@ -6,14 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func TestPublishStopsBeforeRename(t *testing.T) {
 	r := fixture(t)
 	old := launch()
-	must(t, r.Publish(t.Context(), old))
+	must(t, r.PublishLaunch(t.Context(), old))
 	path := filepath.Join(r.directory, "launch.json")
 	original, err := os.ReadFile(path)
 	must(t, err)
@@ -23,7 +24,7 @@ func TestPublishStopsBeforeRename(t *testing.T) {
 		expect(t, r, &old)
 		return unix.EIO
 	}
-	refused(t, r.Publish(t.Context(), next))
+	refused(t, r.PublishLaunch(t.Context(), next))
 	current, err := os.ReadFile(path)
 	must(t, err)
 	if string(current) != string(original) {
@@ -48,7 +49,7 @@ func TestPublishUnknownAfterRename(t *testing.T) {
 		}
 		return unix.Fsync(fd)
 	}
-	err := r.Publish(t.Context(), launch())
+	err := r.PublishLaunch(t.Context(), launch())
 	if err == nil || failure.Of(err) != failure.Unknown || strings.Contains(err.Error(), "/") {
 		t.Fatalf("expected unknown publication, got %v", err)
 	}
@@ -59,6 +60,6 @@ func TestPublishRefusesInvalidLaunch(t *testing.T) {
 	r := fixture(t)
 	value := launch()
 	value.Generation = 0
-	refused(t, r.Publish(t.Context(), value))
+	refused(t, r.PublishLaunch(t.Context(), value))
 	expect(t, r, nil)
 }

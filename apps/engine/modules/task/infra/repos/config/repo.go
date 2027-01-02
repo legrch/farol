@@ -46,7 +46,7 @@ func (f *Repo) persist() error {
 	return nil
 }
 
-func (f *Repo) Read() (repoport.ConfigFile, error) {
+func (f *Repo) ReadConfig() (repoport.ConfigFile, error) {
 	if err := f.pin(); err != nil || f.missing {
 		return repoport.ConfigFile{}, err
 	}
@@ -99,7 +99,7 @@ func snapshot(info unix.Stat_t, text string) repoport.ConfigFile {
 	}
 }
 
-func (f *Repo) Save(p repoport.SaveParams) error {
+func (f *Repo) SaveConfig(p repoport.SaveConfigParams) error {
 	if f.dir == nil || p.Before.Version == "" {
 		return domain.ErrConfigChanged
 	}
@@ -126,7 +126,7 @@ func (f *Repo) Save(p repoport.SaveParams) error {
 	return f.replace(name, p.Before, p.Text, mode)
 }
 
-func (f *Repo) Backups(clean func(string) (string, error)) error {
+func (f *Repo) SaveBackups(clean func(string) (string, error)) error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}

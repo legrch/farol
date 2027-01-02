@@ -15,14 +15,14 @@ import (
 )
 
 type turns interface {
-	Acknowledge(context.Context, turnsvc.AcknowledgeCommand) error
+	AcknowledgeTurn(context.Context, turnsvc.AcknowledgeTurnCommand) error
 	AcknowledgeFrame(context.Context, turnsvc.AcknowledgeFrameCommand) (*turnsvc.AcknowledgeFrameResult, error)
-	Create(context.Context, turnsvc.CreateCommand) (*turnsvc.CreateResult, error)
-	Observe(context.Context, turnsvc.ObserveCommand) error
-	Read(context.Context, turnsvc.ReadQuery) (*turnsvc.ReadResult, error)
+	CreateTurn(context.Context, turnsvc.CreateTurnCommand) (*turnsvc.CreateTurnResult, error)
+	ObserveTurn(context.Context, turnsvc.ObserveTurnCommand) error
+	ReadTurn(context.Context, turnsvc.ReadTurnQuery) (*turnsvc.ReadTurnResult, error)
 	ReadEvents(context.Context, turnsvc.ReadEventsQuery) (*turnsvc.ReadEventsResult, error)
-	Start(context.Context, turnsvc.StartCommand) (*turnsvc.StartResult, error)
-	State(context.Context, turnsvc.StateQuery) (*turnsvc.StateResult, error)
+	StartTurn(context.Context, turnsvc.StartTurnCommand) (*turnsvc.StartTurnResult, error)
+	ReadTurnState(context.Context, turnsvc.ReadTurnStateQuery) (*turnsvc.ReadTurnStateResult, error)
 }
 
 // Server holds the one owner of the live turns.

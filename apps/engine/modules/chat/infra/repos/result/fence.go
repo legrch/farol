@@ -4,9 +4,9 @@ import (
 	"context"
 )
 
-// Fence attempts a durable UNKNOWN marker once, even after known publication or
+// FenceResults attempts a durable UNKNOWN marker once, even after known publication or
 // cancellation. A failed attempt stays sticky in this owner; it is never retried.
-func (n *Repo) Fence(ctx context.Context) error {
+func (n *Repo) FenceResults(ctx context.Context) error {
 	if n == nil || nilContext(ctx) {
 		return Invalid
 	}

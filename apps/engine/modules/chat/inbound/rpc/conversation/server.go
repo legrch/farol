@@ -27,8 +27,8 @@ import (
 )
 
 type conversations interface {
-	Recover(context.Context, conversationsvc.RecoverCommand) (*conversationsvc.RecoverResult, error)
-	Remove(context.Context, conversationsvc.RemoveCommand) (*conversationsvc.RemoveResult, error)
+	RecoverConversation(context.Context, conversationsvc.RecoverConversationCommand) (*conversationsvc.RecoverConversationResult, error)
+	RemoveConversation(context.Context) (*conversationsvc.RemoveConversationResult, error)
 }
 
 // Server holds the one owner of the saved conversation.

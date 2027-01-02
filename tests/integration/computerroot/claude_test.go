@@ -230,7 +230,7 @@ func TestClaudeSlotRenewalAndWithdrawal(t *testing.T) {
 	child := pair.child.connectorProcessNativeDouble
 	// Use a synthetic child for ChatGPT's Full command. The registered Full producer would launch a native shell.
 	start := processsvc.For(primary.Runs(), primary.SlotPort(original), shellDouble(pair.child.selectShell)).ForStart(func(ctx context.Context) error { return primary.Confirm(original)(ctx, original.Execution()) })
-	_, err := start.Start(t.Context(), processsvc.StartCommand{
+	_, err := start.StartProcess(t.Context(), processsvc.StartProcessCommand{
 		OperationID: "job",
 		CallID:      "start",
 		Full:        true,

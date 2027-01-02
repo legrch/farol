@@ -53,12 +53,12 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 		Gate: &sync.Mutex{},
 		Root: p.lifetime,
 	})
-	err = member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest})
+	err = member.AdmitMember(ctx, lifecyclesvc.AdmitMemberCommand{Digest: digest})
 	check(err)
 	_, err = p.lifetime.BeginStop(ctx)
 	check(err)
 	observed(`"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false,"fenced":false}`)
-	err = member.Depart(ctx, lifecyclesvc.DepartCommand{})
+	err = member.DepartMember(ctx, lifecyclesvc.DepartMemberCommand{})
 	check(err)
 	// A wait proves nothing for good: the tunnel may still be running.
 	err = p.lifetime.WaitForStop(ctx)

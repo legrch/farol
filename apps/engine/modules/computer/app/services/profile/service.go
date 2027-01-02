@@ -34,7 +34,7 @@ func New(d Deps) *Service {
 // answers the Computer of the directory for the claimed one. Only a native
 // launch has arguments to check. A newer profile takes precedence.
 func (s *Service) inspect(directory, claimed string, validate func() error) (string, bool, error) {
-	if err := s.Profiles.RefuseNewer(directory); err != nil {
+	if err := s.Profiles.RefuseNewerProfile(directory); err != nil {
 		return "", false, err
 	}
 	if validate != nil {
@@ -49,7 +49,7 @@ func (s *Service) inspect(directory, claimed string, validate func() error) (str
 	if err != nil {
 		return "", false, profile.DocumentFailure(err)
 	}
-	held, err := profile.Computer(claimed, s.Profiles.Recorded(directory), document)
+	held, err := profile.Computer(claimed, s.Profiles.ReadComputer(directory), document)
 	if err != nil {
 		return "", false, err
 	}

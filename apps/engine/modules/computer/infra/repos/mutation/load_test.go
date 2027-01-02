@@ -16,18 +16,18 @@ func TestPreparedRestartIsObservationOnly(t *testing.T) {
 	admitted(t, r, s)
 	// Independent injected successor observation, NOT native reopen qualification.
 	successor := newRepository(m)
-	a, err := successor.Admit(context.Background(), s)
+	a, err := successor.AdmitMutation(context.Background(), s)
 	if err != nil || a.Status != repoport.MutationExisting || a.Record.Phase() != mutation.Prepared || m.creates != 1 {
 		t.Fatal("restart minted permit")
 	}
-	got, err := successor.Load(context.Background(), s.Binding().Identity)
+	got, err := successor.LoadMutation(context.Background(), s.Binding().Identity)
 	if err != nil || got.Phase() != mutation.Prepared || m.replaces != 0 {
 		t.Fatal("prepared observer tombstoned active peer")
 	}
-	if err = r.Save(context.Background(), completed(t, s)); err != nil {
+	if err = r.SaveMutation(context.Background(), completed(t, s)); err != nil {
 		t.Fatal(err)
 	}
-	got, err = successor.Load(context.Background(), s.Binding().Identity)
+	got, err = successor.LoadMutation(context.Background(), s.Binding().Identity)
 	if err != nil || got.Phase() != mutation.Completed {
 		t.Fatal("same-key terminal could not be observed")
 	}
@@ -51,7 +51,7 @@ func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 		}
 		// Deliberately put another identity's valid record at the requested filename.
 		m.files[key] = bytes.Clone(m.files[original])
-		_, err = r.Load(context.Background(), id)
+		_, err = r.LoadMutation(context.Background(), id)
 		code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 }
@@ -94,7 +94,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = r.Load(ctx, id)
+		_, err = r.LoadMutation(ctx, id)
 		requireOwner(err)
 		completed := terminalValue(nil, nil)
 		completed.Scope.Host.Client = owner
@@ -102,9 +102,9 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = r.Load(ctx, id)
+		_, err = r.LoadMutation(ctx, id)
 		requireOwner(err)
-		out, err := r.Admit(ctx, edit)
+		out, err := r.AdmitMutation(ctx, edit)
 		if err != nil || out.Status != repoport.MutationHeld || out.Record != nil {
 			t.Fatal("lost the command manifest", owner, out, err)
 		}

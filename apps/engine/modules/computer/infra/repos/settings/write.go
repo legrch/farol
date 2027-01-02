@@ -17,8 +17,8 @@ import (
 // errChanged is a conditional write whose source is no longer the one expected.
 var errChanged = errors.New("SETTINGS_CONDITIONAL_SOURCE_CHANGED")
 
-// Save replaces the document.
-func (f *Repo) Save(p repoport.SaveParams) (bool, error) {
+// SaveDocument replaces the document.
+func (f *Repo) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if f.unknown.Load() {
 		return false, domain.ErrSettingsWriteUnknown
 	}
@@ -96,8 +96,8 @@ func (f *Repo) stage(name string, raw []byte) (string, error) {
 // The publication's state beside the settings may grow this large.
 const room = 1 << 20
 
-// Room writes and syncs a private sibling of that size.
-func (f *Repo) Room() error {
+// CheckRoom writes and syncs a private sibling of that size.
+func (f *Repo) CheckRoom() error {
 	if err := f.prepare(); err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (f *Repo) nameless() (*os.File, error) {
 
 // holds reports that the file is exactly the document.
 func (f *Repo) holds(expected *document.Object) error {
-	saved, err := f.Load()
+	saved, err := f.LoadDocument()
 	if err != nil {
 		return err
 	}
@@ -133,11 +133,11 @@ func (f *Repo) holds(expected *document.Object) error {
 	return nil
 }
 
-// SaveConditional replaces exactly expected with next, one revision later. It
+// ReplaceDocument replaces exactly expected with next, one revision later. It
 // is a replacement under the one writer, not a compare-and-swap of the file
 // system against strangers. Once the replacement was submitted, a failure is
 // unknown and no later write of this store is admitted.
-func (f *Repo) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (f *Repo) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	if f.unknown.Load() {
 		return repoport.DocumentWrite{Written: document.Unknown}
 	}
@@ -150,7 +150,7 @@ func (f *Repo) SaveConditional(p repoport.SaveConditionalParams) repoport.Docume
 	if err != nil || candidate.Count("revision") != before.Count("revision")+1 || f.holds(before) != nil {
 		return refused
 	}
-	attempted, err := f.Save(repoport.SaveParams{
+	attempted, err := f.SaveDocument(repoport.SaveDocumentParams{
 		Document: candidate,
 		Fence: repoport.DocumentFence{
 			BeforeWrite: func() error {
@@ -167,7 +167,7 @@ func (f *Repo) SaveConditional(p repoport.SaveConditionalParams) repoport.Docume
 	})
 	if err == nil {
 		var saved *document.Object
-		if saved, err = f.Load(); err == nil && saved != nil && document.Same(saved, candidate) {
+		if saved, err = f.LoadDocument(); err == nil && saved != nil && document.Same(saved, candidate) {
 			return repoport.DocumentWrite{
 				Written:  document.Committed,
 				Document: saved,
@@ -176,6 +176,6 @@ func (f *Repo) SaveConditional(p repoport.SaveConditionalParams) repoport.Docume
 	} else if !attempted {
 		return refused
 	}
-	f.Fence()
+	f.FenceDocument()
 	return repoport.DocumentWrite{Written: document.Unknown}
 }

@@ -10,10 +10,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// StartCommand is one owner-confirmed account observation and configured
+// StartTurnCommand is one owner-confirmed account observation and configured
 // request. The trusted host calls it only after that explicit confirmation; the
 // caller has validated the operation ID.
-type StartCommand struct {
+type StartTurnCommand struct {
 	OperationID string
 	SessionID   string
 	Prompt      string
@@ -25,16 +25,16 @@ type StartCommand struct {
 	Observation           approval.AccountObservation
 }
 
-// StartResult names the admitted turn and the capture it was built from.
-type StartResult struct {
+// StartTurnResult names the admitted turn and the capture it was built from.
+type StartTurnResult struct {
 	Handle  string
 	Binding turn.TurnBinding
 	Capture selection.Capture
 }
 
-// Start admits the turn of an owner-confirmed account. A *domain.TurnRefusal is known to
+// StartTurn admits the turn of an owner-confirmed account. A *domain.TurnRefusal is known to
 // have admitted nothing; every other error leaves that unknown.
-func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+func (s *Service) StartTurn(ctx context.Context, cmd StartTurnCommand) (*StartTurnResult, error) {
 	if cmd.ConfirmedPrincipalKey != cmd.Observation.PrincipalKey {
 		return nil, &domain.TurnRefusal{Code: "chat_start_invalid"}
 	}
@@ -50,7 +50,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if err != nil {
 		return nil, err
 	}
-	return &StartResult{
+	return &StartTurnResult{
 		Handle:  started.Handle,
 		Binding: started.Binding,
 		Capture: started.Capture,

@@ -13,7 +13,7 @@ type Selected struct {
 
 var _ repoport.ScratchDirectory = Selected{}
 
-func (s Selected) Open(ctx context.Context) (repoport.Scratch, error) {
+func (s Selected) OpenScratch(ctx context.Context) (repoport.Scratch, error) {
 	root, err := s.Resource.Open(ctx)
 	return repoport.Scratch{
 		Path:   root.Path,
@@ -22,9 +22,9 @@ func (s Selected) Open(ctx context.Context) (repoport.Scratch, error) {
 	}, err
 }
 
-// Close keeps the retention evidence with the Resource; the port carries only
+// CloseScratch keeps the retention evidence with the Resource; the port carries only
 // the outcome.
-func (s Selected) Close(ctx context.Context, joins repoport.ScratchJoins) error {
+func (s Selected) CloseScratch(ctx context.Context, joins repoport.ScratchJoins) error {
 	_, err := s.Resource.Close(ctx, Joined{
 		ClientsExited: joins.ClientsExited,
 		CallsReturned: joins.CallsReturned,

@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type ReadQuery struct {
+type ReadFileQuery struct {
 	Expected authority.Binding
 
 	WorkspaceID  string
@@ -15,7 +15,7 @@ type ReadQuery struct {
 	Range        *workspace.Range
 }
 
-type ReadResult struct {
+type ReadFileResult struct {
 	Text       string
 	Bytes      uint64
 	SHA256     string
@@ -27,7 +27,7 @@ type ReadResult struct {
 	ApprovedPhysical workspace.Root
 }
 
-func (service *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (service *Service) ReadFile(ctx context.Context, q ReadFileQuery) (*ReadFileResult, error) {
 	s, err := service.take(ctx, q.Expected, authority.Read)
 	if err != nil {
 		return nil, err

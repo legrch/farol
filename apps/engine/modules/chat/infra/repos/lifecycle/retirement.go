@@ -94,7 +94,7 @@ func qualifySuccessor(ctx context.Context, r *Repo, next journal.Scope, proof jo
 	return nil
 }
 
-func (r *Repo) Retire(ctx context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (r *Repo) RetireJournal(ctx context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}

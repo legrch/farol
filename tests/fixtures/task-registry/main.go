@@ -63,13 +63,13 @@ type holding struct {
 	folder string
 }
 
-func (h holding) Own(ctx context.Context) (*repoport.OwnResult, error) {
-	ownResult, err := h.Registry.Own(ctx)
+func (h holding) OwnRegistry(ctx context.Context) (*repoport.OwnRegistryResult, error) {
+	ownResult, err := h.Registry.OwnRegistry(ctx)
 	if err != nil || ownResult.Owned == nil {
 		return ownResult, err
 	}
 	owned, busy := ownResult.Owned, ownResult.Busy
-	return &repoport.OwnResult{
+	return &repoport.OwnRegistryResult{
 		Owned: waiting{owned, h.folder},
 		Busy:  busy,
 	}, err
@@ -80,11 +80,11 @@ type waiting struct {
 	folder string
 }
 
-func (w waiting) Save(ctx context.Context, p repoport.RegistrySaveParams) error {
+func (w waiting) SaveRegistry(ctx context.Context, p repoport.SaveRegistryParams) error {
 	for has(w.folder, "hold") {
 		time.Sleep(10 * time.Millisecond)
 	}
-	return w.Owned.Save(ctx, p)
+	return w.Owned.SaveRegistry(ctx, p)
 }
 
 // alone is every owner around the settings document in a process that has none.
@@ -103,8 +103,8 @@ func (alone) Changed(context.Context, peerport.ChangedParams) (bool, error) {
 	return false, nil
 }
 
-// Approved says that nothing was ever approved: a missing file is a first run.
-func (alone) Approved(context.Context) (bool, error) { return false, nil }
+// HasApproval says that nothing was ever approved: a missing file is a first run.
+func (alone) HasApproval(context.Context) (bool, error) { return false, nil }
 
 // settingsDocument is the settings document of a state directory under its one
 // writer. computer names the computer of a first run.
@@ -196,7 +196,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	}
 	tasks := registrysvc.New(parts)
 	var closing lifetime.Step = func() error {
-		return tasks.Close(context.Background(), registrysvc.CloseCommand{})
+		return tasks.CloseRegistry(context.Background())
 	}
 	var documents, logged map[string]envelope.Method
 	err = state(func(directory string) (err error) {

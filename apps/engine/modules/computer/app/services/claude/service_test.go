@@ -179,11 +179,11 @@ func (f *fixture) Admit(client identity.Client) error {
 	return nil
 }
 
-func (p pointer) Read(context.Context) (*claude.Launch, error) {
+func (p pointer) ReadLaunch(context.Context) (*claude.Launch, error) {
 	return p.f.pointer, nil
 }
 
-func (p pointer) Publish(_ context.Context, l claude.Launch) error {
+func (p pointer) PublishLaunch(_ context.Context, l claude.Launch) error {
 	f := p.f
 	f.writes++
 	f.pointer = &l
@@ -198,7 +198,7 @@ func (p pointer) Publish(_ context.Context, l claude.Launch) error {
 	return nil
 }
 
-func (p pointer) Withdraw(_ context.Context, l claude.Launch) error {
+func (p pointer) WithdrawLaunch(_ context.Context, l claude.Launch) error {
 	if p.f.fail == "hide" {
 		return domain.ErrConnectorUnknown
 	}
@@ -258,13 +258,13 @@ func (f *fixture) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 }
 
 func (f *fixture) reconcile() {
-	if err := f.service.Reconcile(context.Background(), ReconcileCommand{}); err != nil {
+	if err := f.service.reconcile(context.Background()); err != nil {
 		panic(err)
 	}
 }
 
 func (f *fixture) state() claude.State {
-	got, err := f.service.Observe(context.Background(), ObserveQuery{})
+	got, err := f.service.ObserveClaude(context.Background(), ObserveClaudeQuery{})
 	if err != nil {
 		panic(err)
 	}

@@ -23,7 +23,7 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	if out, err := w.submit(true); out != nil || err != domain.ErrConversationUnconfirmed {
 		t.Fatal(out, err)
 	}
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 		ID:   id,
 		Next: "blocked",
 		Code: domain.ErrConversationRefused.Code(),
@@ -71,7 +71,7 @@ func TestAPreviewThatMayNotBeSentStartsNothing(t *testing.T) {
 			w := approved(t)
 			row.set(w)
 			out, err := w.submit(row.saved)
-			if err != nil || *out != (SubmitResult{
+			if err != nil || *out != (SubmitPreviewResult{
 				Code:    row.code,
 				Dropped: row.dropped,
 			}) {
@@ -107,7 +107,7 @@ func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
 	w := approved(t)
 	w.fail["id"] = errLost
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || out.Next != "again" {
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || out.Next != "again" {
 		t.Fatal(out, err)
 	}
 	w.fail["id"], w.said = nil, nil
@@ -167,19 +167,19 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 					if out != nil || err == nil || err.Error() != row.code || failure.Of(err) != failure.Unknown {
 						t.Fatal(out, err)
 					}
-				} else if err != nil || *out != (SubmitResult{Code: row.code}) {
+				} else if err != nil || *out != (SubmitPreviewResult{Code: row.code}) {
 					t.Fatal(out, err)
 				}
 				w.fail, w.busy, w.wrong, w.said = map[string]error{}, false, false, nil
 				if next == "discard" {
-					want := DiscardResult{
+					want := DiscardPreviewResult{
 						ID:   id,
 						Next: "discarded",
 					}
 					if row.discarded != nil {
 						want.Next, want.Code = "blocked", row.discarded.Error()
 					}
-					if got, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *got != want {
+					if got, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *got != want {
 						t.Fatal(got, err)
 					}
 				} else if out, err := w.submit(true); row.again && (err != nil || out.Started == nil) || !row.again && (out != nil || err != domain.ErrConversationUnconfirmed) {

@@ -16,7 +16,7 @@ var cancelling = invocation.Call[wire.ChatTaskCancel, *chatv1.TaskCancelled]{
 
 // Cancel gives a preview up.
 func (s *Server) Cancel(ctx context.Context, in *chatv1.TaskCancel) (*chatv1.TaskCancelled, error) {
-	answer, err := s.tasks.Cancel(ctx, tasksvc.CancelCommand{
+	answer, err := s.tasks.CancelTask(ctx, tasksvc.CancelTaskCommand{
 		ID:         in.GetOperationId(),
 		KeepRecord: in.GetKeepRecord(),
 	})
@@ -26,7 +26,7 @@ func (s *Server) Cancel(ctx context.Context, in *chatv1.TaskCancel) (*chatv1.Tas
 	return cancelled(answer), nil
 }
 
-func cancelled(answer *tasksvc.CancelResult) *chatv1.TaskCancelled {
+func cancelled(answer *tasksvc.CancelTaskResult) *chatv1.TaskCancelled {
 	out := &chatv1.TaskCancelled{Removed: answer.Removed}
 	if answer.Discard != nil {
 		status, code := failed(answer.Discard)

@@ -52,12 +52,12 @@ type unreadable struct {
 	fail int
 }
 
-func (u *unreadable) Load() (*document.Object, error) {
+func (u *unreadable) LoadDocument() (*document.Object, error) {
 	if u.fail > 0 {
 		u.fail--
 		return nil, errors.New("controlled read failure")
 	}
-	return u.Repo.Load()
+	return u.Repo.LoadDocument()
 }
 
 // checkedDocument approves reading one verified folder.
@@ -160,7 +160,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := &unreadable{Repo: opened}
-	if _, err := files.Save(repoport.SaveParams{
+	if _, err := files.SaveDocument(repoport.SaveDocumentParams{
 		Document: checkedDocument(t),
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
@@ -253,7 +253,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	narrowed := writer.Record(ctx, narrowing)
-	saved, err := opened.Load()
+	saved, err := opened.LoadDocument()
 	if err != nil || narrowed.Status != connector.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
 	}
@@ -306,7 +306,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repoport.SaveParams{
+	if _, err := files.SaveDocument(repoport.SaveDocumentParams{
 		Document: checkedDocument(t),
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {

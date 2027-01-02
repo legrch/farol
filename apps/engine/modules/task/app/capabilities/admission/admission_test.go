@@ -59,8 +59,8 @@ func (m *disk) publish(write func() error) error {
 	return err
 }
 
-func (m *disk) Admit(ctx context.Context, p repoport.AdmitParams) (out *repoport.Admission, err error) {
-	err = m.publish(func() error { out, err = m.Filesystem.Admit(ctx, p); return err })
+func (m *disk) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (out *repoport.Admission, err error) {
+	err = m.publish(func() error { out, err = m.Filesystem.AdmitTask(ctx, p); return err })
 	return out, err
 }
 
@@ -72,16 +72,16 @@ func (m *disk) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (out *
 	return out, err
 }
 
-func (m *disk) Progress(ctx context.Context, p repoport.ProgressParams) error {
-	return m.publish(func() error { return m.Filesystem.Progress(ctx, p) })
+func (m *disk) RecordProgress(ctx context.Context, p repoport.RecordProgressParams) error {
+	return m.publish(func() error { return m.Filesystem.RecordProgress(ctx, p) })
 }
 
-func (m *disk) Finish(ctx context.Context, p repoport.FinishParams) error {
-	return m.publish(func() error { return m.Filesystem.Finish(ctx, p) })
+func (m *disk) FinishTask(ctx context.Context, p repoport.FinishTaskParams) error {
+	return m.publish(func() error { return m.Filesystem.FinishTask(ctx, p) })
 }
 
-func (m *disk) Observe(ctx context.Context, p repoport.ObserveParams) error {
-	return m.publish(func() error { return m.Filesystem.Observe(ctx, p) })
+func (m *disk) RecordObservation(ctx context.Context, p repoport.RecordObservationParams) error {
+	return m.publish(func() error { return m.Filesystem.RecordObservation(ctx, p) })
 }
 
 func (m *disk) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
@@ -286,7 +286,7 @@ func filesystemReference(p task.Provider, id string) task.Reference {
 func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(t, p)
-	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	a, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -295,7 +295,7 @@ func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) tas
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := j.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     ref,
 	}); err != nil {
@@ -304,7 +304,7 @@ func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) tas
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+	if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt: task.Receipt{
 			State:     task.Known,
@@ -329,7 +329,7 @@ func filesystemComplete(t *testing.T, j *taskrepo.Filesystem) task.Task {
 	if next.Admission().State != task.AdmissionRevoked {
 		next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionClosed })
 	}
-	if err := j.Observe(filesystemCtx, repoport.ObserveParams{
+	if err := j.RecordObservation(filesystemCtx, repoport.RecordObservationParams{
 		Snapshot: *before,
 		Task:     next,
 	}); err != nil {
@@ -368,7 +368,7 @@ func reservationOwner(t *testing.T, store repoport.AdmissionJournal) (*Capabilit
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -445,7 +445,7 @@ func createEffect(message string) capabilityport.HandoffEffect {
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
 	FindTask(context.Context, string) (*repoport.Snapshot, error)
-	Observe(context.Context, repoport.ObserveParams) error
+	RecordObservation(context.Context, repoport.RecordObservationParams) error
 }, p interface {
 	Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error)
 }, id string) (task.Task, error) {
@@ -468,7 +468,7 @@ func observed(ctx context.Context, journal interface {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, journal.Observe(ctx, repoport.ObserveParams{
+	return next, journal.RecordObservation(ctx, repoport.RecordObservationParams{
 		Snapshot: *before,
 		Task:     next,
 	})

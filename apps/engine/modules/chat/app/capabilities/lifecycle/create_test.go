@@ -444,7 +444,7 @@ func TestIntentDigestInputBytes(t *testing.T) {
 	binding, target := goldenIntent()
 	s := &Capability{deps: Deps{Codec: lifecyclerepo.Codec{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
-	encoded, encodeErr := lifecyclerepo.Codec{}.TurnIntent(repoport.TurnIntentParams{
+	encoded, encodeErr := lifecyclerepo.Codec{}.EncodeTurnIntent(repoport.EncodeTurnIntentParams{
 		Binding: binding,
 		Target:  target,
 		Prompt:  "say <&> \u2028 проверка",

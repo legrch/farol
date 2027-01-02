@@ -97,12 +97,12 @@ func (e chatEnd) QuiesceBrowser(context.Context) error {
 }
 
 func (e chatEnd) SealContexts(ctx context.Context) error {
-	return e.chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
+	return e.chats.tabs.SealContexts(ctx)
 }
 
 func (e chatEnd) CloseTabs(ctx context.Context) error {
 	return desktoplifetime.Owned(e.chats.tabs, func(s *registrysvc.Service) error {
-		return s.Close(ctx, registrysvc.CloseCommand{})
+		return s.CloseRegistry(ctx)
 	})()
 }
 
@@ -129,18 +129,18 @@ type computerEnd struct {
 
 func (e computerEnd) SealGuide(ctx context.Context) error {
 	return desktoplifetime.Owned(e.computers.folderGuide, func(s *guidesvc.Service) error {
-		return s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
+		return s.CloseGuide(ctx, guidesvc.CloseGuideCommand{SealOnly: true})
 	})()
 }
 
 func (e computerEnd) CloseGuide(ctx context.Context) error {
 	return desktoplifetime.Owned(e.computers.folderGuide, func(s *guidesvc.Service) error {
-		return s.Close(ctx, guidesvc.CloseCommand{})
+		return s.CloseGuide(ctx, guidesvc.CloseGuideCommand{})
 	})()
 }
 
 func (e computerEnd) StopLocalConnector(ctx context.Context) error {
-	return desktoplifetime.Owned(e.computers.claude, func(s *claudesvc.Service) error { return s.Stop(ctx, claudesvc.StopCommand{}) })()
+	return desktoplifetime.Owned(e.computers.claude, func(s *claudesvc.Service) error { return s.StopClaude(ctx) })()
 }
 
 func (e computerEnd) CloseConnection(ctx context.Context) error {
@@ -186,7 +186,7 @@ func (e computerEnd) ShutdownConnector(context.Context) error {
 
 func (e computerEnd) CloseTunnel(ctx context.Context) error {
 	return desktoplifetime.Owned(e.computers.desktopTunnel, func(s *tunnelsvc.Service) error {
-		return s.Close(ctx, tunnelsvc.CloseCommand{})
+		return s.CloseTunnel(ctx)
 	})()
 }
 

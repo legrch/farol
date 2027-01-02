@@ -28,7 +28,7 @@ func another(t *testing.T, base string, n int) (string, authority.RootIdentity) 
 	t.Helper()
 	root := filepath.Join(base, fmt.Sprint("folder", n))
 	must(t, os.Mkdir(root, 0o700))
-	identity, err := folderrepo.Roots{}.Identity(root)
+	identity, err := folderrepo.Roots{}.IdentifyRoot(root)
 	must(t, err)
 	return root, identity
 }

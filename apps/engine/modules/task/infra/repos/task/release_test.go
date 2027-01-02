@@ -2,8 +2,9 @@ package task
 
 import (
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -15,20 +16,20 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	i, row := filesystemCreate(t, task.Codex)
 	i.Parent = task.Parent{}
 	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
-	if _, err := j.Admit(t.Context(), repoport.AdmitParams{
+	if _, err := j.AdmitTask(t.Context(), repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: row,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Progress(t.Context(), repoport.ProgressParams{
+	if err := j.RecordProgress(t.Context(), repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     task.Reference{ThreadID: "thread"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := j.List(t.Context())
+	rows, err := j.ListTasks(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
@@ -36,14 +37,14 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	stale := target
 	stale.Revision--
 	count := m.writes
-	if _, err := j.Release(t.Context(), repoport.ReleaseParams{
+	if _, err := j.ReleaseTask(t.Context(), repoport.ReleaseTaskParams{
 		Owner:  "owner",
 		Target: stale,
 		At:     111,
 	}); err != domain.ErrConflict {
 		t.Fatal(err)
 	}
-	if _, err := j.Release(t.Context(), repoport.ReleaseParams{
+	if _, err := j.ReleaseTask(t.Context(), repoport.ReleaseTaskParams{
 		Owner:  "other",
 		Target: target,
 		At:     111,
@@ -51,7 +52,7 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, at := range []uint64{123, 456} {
-		if got, err := j.Release(t.Context(), repoport.ReleaseParams{
+		if got, err := j.ReleaseTask(t.Context(), repoport.ReleaseTaskParams{
 			Owner:  "owner",
 			Target: target,
 			At:     at,
@@ -65,7 +66,7 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	}
 	// A Chat does not go through handoff's idle check. The journal must
 	// restore occupancy as soon as it stores proof, even before Finish.
-	if err := j.Progress(t.Context(), repoport.ProgressParams{
+	if err := j.RecordProgress(t.Context(), repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     filesystemReference(task.Codex, "late"),
 	}); err != nil {
@@ -74,7 +75,7 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	chat, prepared := filesystemCreate(t, task.Codex)
 	chat.OperationID, chat.TaskID, chat.Admission.TaskID = "other", "chat", "chat"
 	prepared = revised(t, prepared, func(v *task.Stored) { v.ID, v.Admission.Binding = chat.TaskID, chat.Admission })
-	if _, err := j.Admit(t.Context(), repoport.AdmitParams{
+	if _, err := j.AdmitTask(t.Context(), repoport.AdmitTaskParams{
 		Intent:   chat,
 		Revision: 0,
 		Prepared: prepared,
@@ -88,33 +89,33 @@ func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
 	i, row := filesystemCreate(t, task.Codex)
 	i.Parent = task.Parent{}
 	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
-	if _, err := j.Admit(t.Context(), repoport.AdmitParams{
+	if _, err := j.AdmitTask(t.Context(), repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: row,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Progress(t.Context(), repoport.ProgressParams{
+	if err := j.RecordProgress(t.Context(), repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     task.Reference{ThreadID: "thread"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := j.List(t.Context())
+	rows, err := j.ListTasks(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
 	m.failAfter = true
 	writes := m.writes
-	if at, err := j.Release(t.Context(), repoport.ReleaseParams{
+	if at, err := j.ReleaseTask(t.Context(), repoport.ReleaseTaskParams{
 		Owner:  "owner",
 		Target: rows[0].Release,
 		At:     123,
-	}); at != 0 || err != domain.ErrUnknown || !j.Fenced() || m.writes != writes+1 {
+	}); at != 0 || err != domain.ErrUnknown || !j.IsFenced() || m.writes != writes+1 {
 		t.Fatal(at, err)
 	}
-	if _, err := j.List(t.Context()); err != domain.ErrUnknown {
+	if _, err := j.ListTasks(t.Context()); err != domain.ErrUnknown {
 		t.Fatal(err)
 	}
 }
@@ -124,7 +125,7 @@ func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
 	i, row := filesystemCreate(t, task.Codex)
 	i.Parent = task.Parent{}
 	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
-	a, err := j.Admit(t.Context(), repoport.AdmitParams{
+	a, err := j.AdmitTask(t.Context(), repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: row,
@@ -135,16 +136,16 @@ func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
 	stale := a.Snapshot
 	stale.Revision++
 	writes := m.writes
-	if err := j.RejectUnstarted(t.Context(), stale); err != domain.ErrConflict || m.writes != writes {
+	if err := j.RejectUnstartedTask(t.Context(), stale); err != domain.ErrConflict || m.writes != writes {
 		t.Fatal(err)
 	}
-	if err := j.Progress(t.Context(), repoport.ProgressParams{
+	if err := j.RecordProgress(t.Context(), repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     task.Reference{ThreadID: "thread"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.RejectUnstarted(t.Context(), a.Snapshot); err != domain.ErrConflict || m.writes != writes+1 {
+	if err := j.RejectUnstartedTask(t.Context(), a.Snapshot); err != domain.ErrConflict || m.writes != writes+1 {
 		t.Fatal(err)
 	}
 }

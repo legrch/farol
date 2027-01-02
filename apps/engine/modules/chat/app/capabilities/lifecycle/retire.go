@@ -89,7 +89,7 @@ func (s *Capability) Retire(ctx context.Context) (repoport.CleanRetirement, erro
 	}
 
 	// The journal receives its own copy; a port cannot mutate the owner's proof.
-	receipt, err := s.deps.Journal.Retire(ctx, journal.CopyRetirement(write))
+	receipt, err := s.deps.Journal.RetireJournal(ctx, journal.CopyRetirement(write))
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil || s.unknown || !s.retiring || s.pending != nil || s.fence != fence || s.revision != write.PreviousRevision || err != nil || receipt == nil || !journal.SameRetirement(receipt.Write, write) || receipt.PublicationDigest == ([32]byte{}) {
@@ -180,7 +180,7 @@ func (s *Capability) verifyRetirementResults(ctx context.Context, retained []ret
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
 			return domain.ErrLifecycleMismatch
 		}
-		read, err := s.deps.Results.Read(ctx, repoport.ResultRead{
+		read, err := s.deps.Results.ReadResult(ctx, repoport.ReadResultParams{
 			Binding:     expected.Binding,
 			Result:      expected.Result,
 			Publication: expected.Publication,

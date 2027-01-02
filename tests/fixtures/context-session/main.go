@@ -127,7 +127,7 @@ func lay(directory, left string) error {
 		Mode:              "chatgpt",
 	}
 	ctx := context.Background()
-	if err := kept.Save(ctx, repoport.ContextSaveParams{
+	if err := kept.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,
 	}); err != nil || left == "settled" {
@@ -197,10 +197,10 @@ func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Se
 // admit keeps the laid task in the registry, as the earlier version did.
 func admit(tasks *registrysvc.Service) error {
 	ctx := context.Background()
-	if _, err := tasks.Open(ctx, registrysvc.OpenCommand{}); err != nil {
+	if _, err := tasks.OpenRegistry(ctx, registrysvc.OpenRegistryCommand{}); err != nil {
 		return err
 	}
-	_, err := tasks.Admit(ctx, registrysvc.AdmitCommand{})
+	_, err := tasks.AdmitTask(ctx)
 	return err
 }
 
@@ -254,10 +254,10 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 		ended()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
+		if err := tasks.SealContexts(ctx); err != nil {
 			return err
 		}
-		return tasks.Close(ctx, registrysvc.CloseCommand{})
+		return tasks.CloseRegistry(ctx)
 	}, nil
 }
 

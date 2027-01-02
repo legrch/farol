@@ -33,7 +33,7 @@ type memory struct {
 	full bool
 }
 
-func (m *memory) Append(entries []audit.Entry) error {
+func (m *memory) AppendEntries(entries []audit.Entry) error {
 	m.appends++
 	if m.full {
 		return errors.New("disk full")
@@ -42,21 +42,21 @@ func (m *memory) Append(entries []audit.Entry) error {
 	return nil
 }
 
-func (m *memory) Prune() error {
+func (m *memory) PruneSegments() error {
 	m.pruned++
 	return nil
 }
 
-func (m *memory) Read(repoport.ReadParams) audit.Read {
+func (m *memory) ReadEntries(repoport.ReadEntriesParams) audit.Read {
 	return audit.Read{
 		Entries: slices.Clone(m.entries),
 		Until:   start.Add(audit.Day).UnixMilli(),
 	}
 }
 
-func (m *memory) Mark([]string) *string { return nil }
+func (m *memory) FindMark([]string) *string { return nil }
 
-func (m *memory) Labels() []audit.Label { return nil }
+func (m *memory) ListLabels() []audit.Label { return nil }
 
 func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	if m.counters == nil {
@@ -66,7 +66,7 @@ func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	return nil
 }
 
-func (m *memory) Writer() string { return "owner" }
+func (m *memory) WriterName() string { return "owner" }
 
 func (m *memory) NewID() string {
 	m.ids++
@@ -113,10 +113,10 @@ type stuck struct {
 	release chan struct{}
 }
 
-func (s stuck) Append(entries []audit.Entry) error {
+func (s stuck) AppendEntries(entries []audit.Entry) error {
 	s.entered <- struct{}{}
 	<-s.release
-	return s.memory.Append(entries)
+	return s.memory.AppendEntries(entries)
 }
 
 func sticking(store *memory) stuck {

@@ -26,7 +26,7 @@ func TestAnEndedConnectionIsNoMember(t *testing.T) {
 	if err := confirm(t, m.owner, 20*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := m.files.Entries()
+	entries, err := m.files.ListMarkers()
 	if err != nil {
 		t.Fatal(err)
 	}

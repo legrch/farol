@@ -40,9 +40,9 @@ func (r Roots) stat(path string) (unix.Stat_t, error) {
 	return found, proven(call(path, &found))
 }
 
-// Identity is the device and inode of the directory at root; a link and
+// IdentifyRoot is the device and inode of the directory at root; a link and
 // anything that is no directory are gone.
-func (r Roots) Identity(root string) (authority.RootIdentity, error) {
+func (r Roots) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	found, err := r.stat(root)
 	if err != nil {
 		return authority.RootIdentity{}, err
@@ -56,10 +56,10 @@ func (r Roots) Identity(root string) (authority.RootIdentity, error) {
 	}, nil
 }
 
-// Reachable reports that root is its own canonical path. A folder that may not
+// CheckRoot reports that root is its own canonical path. A folder that may not
 // be opened, by its mode or by a privacy setting, is still there: then only the
 // links on the way are asked about.
-func (r Roots) Reachable(root string) error {
+func (r Roots) CheckRoot(root string) error {
 	spell := canonical
 	if r.spelled != nil {
 		spell = r.spelled

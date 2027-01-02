@@ -35,12 +35,12 @@ type Mapping struct {
 }
 
 type tasks interface {
-	Cancel(context.Context, tasksvc.CancelCommand) (*tasksvc.CancelResult, error)
-	Current(context.Context, tasksvc.CurrentQuery) (*tasksvc.CurrentResult, error)
-	Finish(context.Context, tasksvc.FinishCommand) (*tasksvc.FinishResult, error)
-	Prepare(context.Context, tasksvc.PrepareCommand) (*tasksvc.PrepareResult, error)
-	Recover(context.Context, tasksvc.RecoverCommand) error
-	Submit(context.Context, tasksvc.SubmitCommand) (*tasksvc.SubmitResult, error)
+	CancelTask(context.Context, tasksvc.CancelTaskCommand) (*tasksvc.CancelTaskResult, error)
+	ReadTask(context.Context, tasksvc.ReadTaskQuery) (*tasksvc.ReadTaskResult, error)
+	FinishTask(context.Context, tasksvc.FinishTaskCommand) (*tasksvc.FinishTaskResult, error)
+	PrepareTask(context.Context, tasksvc.PrepareTaskCommand) (*tasksvc.PrepareTaskResult, error)
+	RecoverTask(context.Context) error
+	SubmitTask(context.Context, tasksvc.SubmitTaskCommand) (*tasksvc.SubmitTaskResult, error)
 }
 
 // Server holds the one owner of the prepared task.

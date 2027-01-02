@@ -8,10 +8,10 @@ import (
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
 
-type result modelsvc.RollbackResult
+type result modelsvc.RollbackModelResult
 
-func (r result) Rollback(context.Context, modelsvc.RollbackCommand) (*modelsvc.RollbackResult, error) {
-	return (*modelsvc.RollbackResult)(&r), nil
+func (r result) RollbackModel(context.Context) (*modelsvc.RollbackModelResult, error) {
+	return (*modelsvc.RollbackModelResult)(&r), nil
 }
 
 func TestReceipt(t *testing.T) {

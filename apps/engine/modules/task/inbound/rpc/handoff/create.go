@@ -18,7 +18,7 @@ var creating = invocation.Call[wire.TaskHandoffCreate, *taskv1.HandoffMutation]{
 
 // Create starts a task.
 func (s *Server) Create(ctx context.Context, in *taskv1.HandoffCreate) (*taskv1.HandoffMutation, error) {
-	made, err := s.tasks.Create(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CreateCommand{
+	made, err := s.tasks.CreateHandoff(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CreateHandoffCommand{
 		OperationID:      invocation.Operation(ctx),
 		DeadlineMillis:   in.GetDeadlineMillis(),
 		ProjectID:        in.GetProjectId(),
