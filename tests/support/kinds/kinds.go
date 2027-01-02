@@ -11,6 +11,7 @@ var Settings = []string{
 	"check",
 	"clearCodexHost",
 	"clearCodexRoute",
+	"claude",
 	"commands",
 	"completeCredential",
 	"drift",

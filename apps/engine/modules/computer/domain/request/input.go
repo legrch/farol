@@ -48,6 +48,7 @@ var ruled = map[string]func(*Change){
 	"add": nil, "remove": nil, "exclude": nil, "rename": nil, "check": nil, "bind": nil, "uncertain": nil,
 	"selectClient": nil, "selectTunnel": nil, "recordCredential": nil, "selectApp": nil,
 	"publishStop": nil, "verify": nil,
+	"claude": unchanged,
 	"access": unchanged, "history": unchanged, "commands": unchanged, "policy": unchanged,
 	"drift":              unchanged,
 	"beginCredential":    fenced,

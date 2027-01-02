@@ -89,3 +89,19 @@ func TestHost(t *testing.T) {
 		t.Error("a host was read from nothing")
 	}
 }
+
+func TestClaudeInput(t *testing.T) {
+	const folder = `{"workspaceId":"00000000-0000-4000-8000-000000000001","access":"read"}`
+	for _, bad := range []string{
+		`{"enabled":true,"folders":[],"commands":"none","generation":2}`,
+		`{"enabled":true,"folders":[],"commands":"full"}`,
+		`{"enabled":true,"folders":null,"commands":"none"}`,
+		`{"enabled":true,"folders":[{"workspaceId":"bad","access":"read"}],"commands":"workspace"}`,
+		`{"enabled":true,"folders":[` + folder + `,` + folder + `],"commands":"none"}`,
+		`{"folders":[],"commands":"none"}`,
+	} {
+		if _, err := admitted(t, "claude", bad); err == nil {
+			t.Error("accepted", bad)
+		}
+	}
+}

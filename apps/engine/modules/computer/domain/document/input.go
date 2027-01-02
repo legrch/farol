@@ -96,7 +96,22 @@ func Host(value any) (*Object, error) {
 	return read, nil
 }
 
+func uniqueFolders(value *Object) bool {
+	seen := map[string]bool{}
+	for _, member := range value.List("folders") {
+		id := member.(*Object).Text("workspaceId")
+		if seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
 var inputs = map[string]check{
+	"claude": strict(uniqueFolders, field{"enabled", boolean()},
+		field{"folders", array(64, strict(nil, field{"workspaceId", identifier}, field{"access", oneOf("read", "write")}))},
+		field{"commands", oneOf("none", "workspace")}),
 	"add": strict(nil, field{"id", anyText()}, field{"home", anyText()}, field{"root", anyText()},
 		field{"label", trimmed(1, 120)}, field{"access", oneOf("read", "write")},
 		field{"rootIdentity", optional(rootIdentity)}),

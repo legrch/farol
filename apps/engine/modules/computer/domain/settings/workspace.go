@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -212,4 +213,45 @@ func replace(state State, updated snapshot.Workspace) State {
 	state.Computer.Workspaces = slices.Clone(state.Computer.Workspaces)
 	*state.Folder(updated.WorkspaceID) = updated
 	return state
+}
+
+// narrowClaude applies a withdrawal in the same revision as the Computer edit.
+// Other edits preserve the grant, including a disabled owner's stale choices.
+func narrowClaude(next, patch *document.Object) (*document.Object, error) {
+	if next.At("connectors.claude") == nil {
+		return next, nil
+	}
+	removed := patch.Text("removed")
+	lowered := map[string]bool{}
+	for _, member := range patch.List("folders") {
+		selection := member.(*document.Object)
+		if selection.Text("access") == string(authority.ReadAccess) {
+			lowered[selection.Text("workspaceId")] = true
+		}
+	}
+	if removed == "" && len(lowered) == 0 {
+		return next, nil
+	}
+	grant := Claude(next)
+	changed := false
+	kept := grant.Folders[:0]
+	for _, selection := range grant.Folders {
+		if selection.WorkspaceID == removed {
+			changed = true
+			continue
+		}
+		if lowered[selection.WorkspaceID] && selection.Access == authority.WriteAccess {
+			selection.Access = authority.ReadAccess
+			changed = true
+		}
+		kept = append(kept, selection)
+	}
+	if !changed {
+		return next, nil
+	}
+	grant.Folders = kept
+	if len(kept) == 0 {
+		grant.Enabled = false
+	}
+	return saveClaude(next, grant)
 }
