@@ -32,9 +32,11 @@ function same(before: BigIntStats, after: BigIntStats): boolean {
     before.gid === after.gid &&
     before.nlink === after.nlink &&
     before.size === after.size &&
-    before.mtimeNs === after.mtimeNs &&
-    before.ctimeNs === after.ctimeNs
+    before.mtimeNs === after.mtimeNs
   );
+}
+function untouched(before: BigIntStats, after: BigIntStats): boolean {
+  return same(before, after) && before.ctimeNs === after.ctimeNs;
 }
 function u32(value: number): Buffer {
   const bytes = Buffer.alloc(4);
@@ -153,7 +155,7 @@ export async function attestShellRuntime(
       );
       try {
         if (
-          !same(
+          !untouched(
             before,
             await metrics.time("stat", () => handle.stat({ bigint: true })),
           )
@@ -180,7 +182,7 @@ export async function attestShellRuntime(
         }
         if (
           offset !== Number(before.size) ||
-          !same(
+          !untouched(
             before,
             await metrics.time("stat", () => handle.stat({ bigint: true })),
           )
@@ -239,15 +241,15 @@ export async function attestShellRuntime(
     if (hash.digest("hex") !== support.runtime.treeSHA256) refuse();
     // Recheck every earlier observation after the last read, including directory
     // entry-set changes and replacement of a previously hashed file/link.
+    // macOS marks the folder of the application with com.apple.macl during its
+    // first start. That moves only the change time of this one folder, which is
+    // not compared: its identity, rights and entries are.
     for (const [file, before] of observed) {
       checkTime();
-      if (
-        !same(
-          before,
-          await metrics.time("recheck", () => fs.lstat(file, { bigint: true })),
-        )
-      )
-        refuse();
+      const after = await metrics.time("recheck", () =>
+        fs.lstat(file, { bigint: true }),
+      );
+      if (!(file === appRoot ? same : untouched)(before, after)) refuse();
     }
     checkTime();
     if (
