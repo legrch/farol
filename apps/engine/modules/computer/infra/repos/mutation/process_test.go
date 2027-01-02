@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +21,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/tests/support/computerfixture"
 )
@@ -72,6 +73,7 @@ func processFixture() (*Repo, *memory, process.ConnectorScope, process.Intent) {
 	}
 	return r, m, s, i
 }
+
 func processAdapter(t *testing.T, r *Repo, s process.ConnectorScope) repoport.ProcessReservation {
 	t.Helper()
 	a, err := r.ConnectorProcessReservation(s)
@@ -80,6 +82,7 @@ func processAdapter(t *testing.T, r *Repo, s process.ConnectorScope) repoport.Pr
 	}
 	return a
 }
+
 func processReceipt(t *testing.T, a repoport.ProcessReservation, i process.Intent, status repoport.ReservationStatus) {
 	t.Helper()
 	out, err := a.ReserveProcess(context.Background(), i)
@@ -87,6 +90,7 @@ func processReceipt(t *testing.T, a repoport.ProcessReservation, i process.Inten
 		t.Fatalf("receipt: %#v %v", out, err)
 	}
 }
+
 func TestConnectorProcessFreshDuplicateAndRetainedLifetime(t *testing.T) {
 	r, m, s, i := processFixture()
 	a := processAdapter(t, r, s)
@@ -113,6 +117,7 @@ func TestConnectorProcessFreshDuplicateAndRetainedLifetime(t *testing.T) {
 		t.Fatal("retained operation repeated")
 	}
 }
+
 func TestConnectorProcessConcurrentAdaptersOnePermit(t *testing.T) {
 	r, m, s, i := processFixture()
 	out := make(chan repoport.ReservationStatus, 32)
@@ -183,6 +188,7 @@ func processChanges() map[string]func(*process.ConnectorScope, *process.Intent) 
 		},
 	}
 }
+
 func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 	for name, change := range processChanges() {
 		t.Run(name, func(t *testing.T) {
@@ -190,7 +196,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 			original := i
 			a := processAdapter(t, r, s)
 			processReceipt(t, a, i, repoport.Reserved)
-			key, _ := recordKey(processIdentity(s, i.OperationID))
+			key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 			before := bytes.Clone(m.files[key])
 			change(&s, &i)
 			out, err := processAdapter(t, r, s).ReserveProcess(context.Background(), i)
@@ -202,6 +208,7 @@ func TestConnectorProcessChangedScopeIntentCannotRepeat(t *testing.T) {
 		})
 	}
 }
+
 func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 	for _, kind := range []mutation.Kind{mutation.WriteKind, mutation.EditKind} {
 		for _, processFirst := range []bool{true, false} {
@@ -217,8 +224,8 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				key, _ := recordKey(b.Identity)
-				processKey, _ := recordKey(processIdentity(s, i.OperationID))
+				key, _ := document.RecordKey(b.Identity)
+				processKey, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 				if key != processKey {
 					t.Fatal("separate kind namespace")
 				}
@@ -244,6 +251,7 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 		}
 	}
 }
+
 func TestConnectorProcessPublicationFaultFencesSameRepository(t *testing.T) {
 	for _, mode := range []string{"lost-ack-invisible", "lost-ack-visible", "substitution", "valid-substitution", "missing", "cancel-create", "check-create", "readback-error", "cancel-readback", "check-readback"} {
 		t.Run(mode, func(t *testing.T) {
@@ -261,12 +269,12 @@ func TestConnectorProcessPublicationFaultFencesSameRepository(t *testing.T) {
 				m.afterCreate = func() {
 					changed := i
 					changed.Seal.Digest = strings.Repeat("f", 64)
-					raw, _ := encodeProcess(s, changed)
-					key, _ := recordKey(processIdentity(s, i.OperationID))
+					raw, _ := document.EncodeProcess(s, changed)
+					key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 					m.files[key] = raw
 				}
 			case "missing":
-				m.afterCreate = func() { key, _ := recordKey(processIdentity(s, i.OperationID)); delete(m.files, key) }
+				m.afterCreate = func() { key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID)); delete(m.files, key) }
 			case "cancel-create":
 				m.afterCreate = cancel
 			case "check-create":
@@ -306,6 +314,7 @@ func TestConnectorProcessPublicationFaultFencesSameRepository(t *testing.T) {
 		})
 	}
 }
+
 func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 	for _, mode := range []string{"visible", "missing", "corrupt", "changed", "cancel", "check", "late-visible", "read-error"} {
 		t.Run(mode, func(t *testing.T) {
@@ -313,7 +322,7 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 			a := processAdapter(t, r, s)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			m.createErr = errExists
+			m.createErr = fault.ErrExists
 			m.visibleBeforeError = mode != "missing" && mode != "late-visible"
 			switch mode {
 			case "corrupt":
@@ -322,8 +331,8 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 				m.afterCreate = func() {
 					changed := i
 					changed.Binding.TurnID += "2"
-					raw, _ := encodeProcess(s, changed)
-					key, _ := recordKey(processIdentity(s, i.OperationID))
+					raw, _ := document.EncodeProcess(s, changed)
+					key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 					m.files[key] = raw
 				}
 			case "cancel":
@@ -333,8 +342,8 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 			case "late-visible":
 				m.afterRead = func() {
 					if m.reads == 2 {
-						raw, _ := encodeProcess(s, i)
-						key, _ := recordKey(processIdentity(s, i.OperationID))
+						raw, _ := document.EncodeProcess(s, i)
+						key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 						m.files[key] = raw
 					}
 				}
@@ -364,6 +373,7 @@ func TestConnectorProcessRaceNeverMintsFreshPermit(t *testing.T) {
 		})
 	}
 }
+
 func TestConnectorProcessBeforeCreateAndClose(t *testing.T) {
 	for _, mode := range []string{"nil-context", "cancelled", "check", "read", "cancel-read", "check-after-read", "close", "close-error", "malformed"} {
 		t.Run(mode, func(t *testing.T) {
@@ -398,7 +408,7 @@ func TestConnectorProcessBeforeCreateAndClose(t *testing.T) {
 					t.Fatal("close did not retain result")
 				}
 			case "malformed":
-				key, _ := recordKey(processIdentity(s, i.OperationID))
+				key, _ := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 				m.files[key] = []byte("bad")
 				want = "WORKSPACE_MUTATION_STATE_CORRUPT"
 			}
@@ -424,9 +434,11 @@ type processTestLease struct {
 func (e *processTestLease) Binding() authority.Binding {
 	return e.intent.Binding
 }
+
 func (e *processTestLease) Deadline() time.Time {
 	return e.intent.Deadline
 }
+
 func (e *processTestLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
 	inspect := params.Inspect
 
@@ -448,6 +460,7 @@ type processTestSelected struct {
 var _ clientport.Prepared = (*processTestSelected)(nil)
 
 func (p *processTestSelected) Seal() process.Seal { return p.seal }
+
 func (p *processTestSelected) Invocation() process.Invocation {
 	return process.Invocation{
 		RuntimeID:   "runtime",
@@ -456,6 +469,7 @@ func (p *processTestSelected) Invocation() process.Invocation {
 		AdmissionID: "authority",
 	}
 }
+
 func (p *processTestSelected) Spawn(ctx context.Context, req clientport.Spawn) (clientport.Child, error) {
 	p.calls++
 	p.deadline = req.Deadline
@@ -473,6 +487,7 @@ type processTestChild struct {
 }
 
 func (c *processTestChild) Handle() string { return "selected-child" }
+
 func (c *processTestChild) Read(context.Context, process.Window) (*process.Observation, error) {
 	c.reads++
 	// Root wait without cohort proof is deliberately insufficient for terminal.
@@ -487,12 +502,14 @@ func (c *processTestChild) Read(context.Context, process.Window) (*process.Obser
 		DescendantCleanup: process.CleanupUnverified,
 	}, nil
 }
+
 func (c *processTestChild) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	return &clientport.CancelReceipt{
 		Handle: c.Handle(),
 		Status: process.CancelStatusRequested,
 	}, nil
 }
+
 func processServiceFixture(i process.Intent, s process.ConnectorScope) (*processTestLease, *processTestSelected, fake.Clock) {
 	policy := authority.Policy{
 		Workspaces: []authority.Scope{{
@@ -590,6 +607,7 @@ func (r processReader) ConnectorScope() process.ReadScope {
 		ComputerGeneration: s.ComputerGeneration,
 	}
 }
+
 func (r processReader) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
 	id := params.ParticipantID
 	inspect := params.Inspect
@@ -607,6 +625,7 @@ func (r processReader) WithSnapshot(ctx context.Context, params repoport.WithSna
 		},
 	})
 }
+
 func (r processReader) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
 	return &clientport.ObservedWorkspace{
 		WorkspaceID:  r.seal.WorkspaceID,
@@ -614,6 +633,7 @@ func (r processReader) ObserveWorkspace(context.Context) (*clientport.ObservedWo
 		RootIdentity: r.seal.RootIdentity,
 	}, nil
 }
+
 func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T) {
 	for _, mode := range []string{"started", "lost-spawn-ack", "lost-reserve-ack", "incomplete-cohort"} {
 		t.Run(mode, func(t *testing.T) {
@@ -722,109 +742,6 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	}
 }
 
-func TestConnectorProcessCanonicalVectorAndFullCounters(t *testing.T) {
-	_, _, s, i := processFixture()
-	want := `{"schemaVersion":4,"kind":"workspace_connector_process","record":{"scope":{"host":{"profileId":"profile","backendGeneration":"backend","buildId":"build","runtimeId":"runtime","launchDigest":"` + strings.Repeat("b", 64) + `","connectorGeneration":"2"},"ownerId":"owner","computerId":"computer","callId":"call","computerGeneration":"7","generation":"4"},"intent":{"operationId":"op","binding":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"3","participantId":"participant","turnId":"turn"},"seal":{"digest":"` + strings.Repeat("a", 64) + `","workspaceId":"work","root":"/workspace/code","cwd":"/workspace/code/sub","device":"12","inode":"34","write":false},"deadlineUnixNano":"1900000000123456789"},"phase":"reserved"}}` + "\n"
-	raw, err := encodeProcess(s, i)
-	if err != nil || string(raw) != want {
-		t.Fatalf("canonical format drift: %s %v", raw, err)
-	}
-	for _, counter := range []uint64{0, 1, 9007199254740993, 1<<63 + 3, ^uint64(0)} {
-		t.Run(strconv.FormatUint(counter, 10), func(t *testing.T) {
-			s.ComputerGeneration, s.Generation, i.Binding.TaskEpoch = counter, counter, counter
-			s.Host.ConnectorGeneration = counter
-			if counter == 0 {
-				s.Host.ConnectorGeneration = 1
-			}
-			i.Seal.RootIdentity.Device, i.Seal.RootIdentity.Inode = strconv.FormatUint(counter, 10), strconv.FormatUint(counter, 10)
-			raw, err := encodeProcess(s, i)
-			if err != nil {
-				t.Fatal(err)
-			}
-			gotScope, gotIntent, err := decodeProcess(raw)
-			if err != nil || gotScope != s || gotIntent.Binding != i.Binding || gotIntent.Seal != i.Seal || !gotIntent.Deadline.Equal(i.Deadline) {
-				t.Fatal("counter lost", err)
-			}
-			if !bytes.Contains(raw, []byte(`"taskEpoch":"`+strconv.FormatUint(counter, 10)+`"`)) {
-				t.Fatal("counter not lossless decimal string")
-			}
-		})
-	}
-	for _, n := range []int64{1, 1900000000123456789, 1<<63 - 1} {
-		i.Deadline = time.Unix(0, n)
-		raw, err := encodeProcess(s, i)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, out, err := decodeProcess(raw)
-		if err != nil || !out.Deadline.Equal(i.Deadline) {
-			t.Fatal("deadline did not roundtrip", err)
-		}
-	}
-}
-
-func TestConnectorProcessStrictCanonicalDecode(t *testing.T) {
-	_, _, s, i := processFixture()
-	raw, err := encodeProcess(s, i)
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := string(raw)
-	variants := map[string]string{
-		"unknown":           strings.Replace(base, `"phase":"reserved"`, `"phase":"reserved","argv":[]`, 1),
-		"missing-false":     strings.Replace(base, `,"write":false`, ``, 1),
-		"missing":           strings.Replace(base, `"callId":"call",`, ``, 1),
-		"duplicate":         strings.Replace(base, `"ownerId":"owner"`, `"ownerId":"owner","ownerId":"owner"`, 1),
-		"case":              strings.Replace(base, `"callId"`, `"CallId"`, 1),
-		"alternate-version": strings.Replace(base, `"schemaVersion":4`, `"schemaVersion":3`, 1),
-		"fraction-version":  strings.Replace(base, `"schemaVersion":4`, `"schemaVersion":4.0`, 1),
-		"kind":              strings.Replace(base, `workspace_connector_process`, `workspace_connector_mutation`, 1),
-		"terminal":          strings.Replace(base, `"phase":"reserved"`, `"phase":"completed"`, 1),
-		"newline":           strings.TrimSuffix(base, "\n"),
-		"whitespace":        " " + base,
-		"trailing":          base + "{}",
-		"escape":            strings.Replace(base, `"call"`, `"\u0063all"`, 1),
-		"surrogate":         strings.Replace(base, `"call"`, `"\ud800"`, 1),
-		"utf8":              strings.Replace(base, `"call"`, "\"\xff\"", 1),
-		"null":              strings.Replace(base, `"callId":"call"`, `"callId":null`, 1),
-		"owner-mismatch":    strings.Replace(base, `"binding":{"ownerId":"owner"`, `"binding":{"ownerId":"other"`, 1),
-		"oversized":         strings.Repeat(" ", maxRecordBytes+1),
-	}
-	for _, field := range []string{"connectorGeneration", "computerGeneration", "generation", "taskEpoch", "device", "inode", "deadlineUnixNano"} {
-		old := map[string]string{
-			"connectorGeneration": "2",
-			"computerGeneration":  "7",
-			"generation":          "4",
-			"taskEpoch":           "3",
-			"device":              "12",
-			"inode":               "34",
-			"deadlineUnixNano":    "1900000000123456789",
-		}[field]
-		for _, bad := range []string{"01", "+1", "-1", "1.0", "1e0", "18446744073709551616", "", "9007199254740993.0"} {
-			variants[field+"-"+bad] = strings.Replace(base, `"`+field+`":"`+old+`"`, `"`+field+`":"`+bad+`"`, 1)
-		}
-		variants[field+"-number"] = strings.Replace(base, `"`+field+`":"`+old+`"`, `"`+field+`":`+old, 1)
-	}
-	variants["deadline-overflow"] = strings.Replace(base, `"1900000000123456789"`, `"9223372036854775808"`, 1)
-	variants["deadline-zero"] = strings.Replace(base, `"1900000000123456789"`, `"0"`, 1)
-	for name, bad := range variants {
-		t.Run(name, func(t *testing.T) {
-			if bad == base {
-				t.Fatal("ineffective vector")
-			}
-			_, _, err := decodeProcess([]byte(bad))
-			code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-		})
-	}
-	if _, err := decode(raw); err == nil {
-		t.Fatal("legacy parser widened to v4")
-	}
-	_, _, state := connectorV3Fixture(t)
-	old, _ := encode(state)
-	_, _, err = decodeProcess(old)
-	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-}
-
 func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
 	changes := map[string]func(*process.ConnectorScope, *process.Intent){
 		"owner":    func(s *process.ConnectorScope, _ *process.Intent) { s.OwnerID = "" },
@@ -893,26 +810,6 @@ func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
 	}
 }
 
-func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
-	value := terminalValue(nil, nil)
-	raw, _, err := encodeProcessTerminal(value)
-	if err != nil || bytes.Contains(raw, []byte("supervisorState")) {
-		t.Fatal("old representation changed", err)
-	}
-	got, envelope, err := decodeProcessTerminal(raw)
-	if err != nil || envelope.Version != 5 || got.State() != process.Terminal {
-		t.Fatal("old complete result is not compatible", err)
-	}
-	envelope.Version = 6
-	changed, err := processCanonical(envelope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if value, _, err := decodeProcessTerminal(changed); err == nil || value != nil {
-		t.Fatal("version bump invented supervisor proof")
-	}
-}
-
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*processTestSelected) MatchesPolicy(authority.Snapshot) bool { return true }
 
@@ -928,7 +825,7 @@ func TestFullReservationSurvivesRestart(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	key, err := recordKey(processIdentity(s, i.OperationID))
+	key, err := document.RecordKey(document.ProcessIdentity(s, i.OperationID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -945,27 +842,12 @@ func TestFullReservationSurvivesRestart(t *testing.T) {
 		t.Fatal("replayed running command")
 	}
 	i.Seal.Write = false
-	if validProcessIntent(s, i) {
+	if _, err := document.EncodeProcess(s, i); err == nil {
 		t.Fatal("read-only full reservation")
 	}
 	i.Seal.Write, i.Seal.Full = true, false
-	if validProcessIntent(s, i) {
+	if _, err := document.EncodeProcess(s, i); err == nil {
 		t.Fatal("unbound restricted reservation")
-	}
-}
-
-func TestProcessConnectionRoundTrip(t *testing.T) {
-	_, _, scope, intent := processFixture()
-	for _, id := range []string{"", "chatgpt", "other"} {
-		scope.ConnectionID = id
-		raw, err := encodeProcess(scope, intent)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, _, err := decodeProcess(raw)
-		if err != nil || got != scope {
-			t.Fatal("lost connection", id, err)
-		}
 	}
 }
 
@@ -980,33 +862,11 @@ func TestAChangeOfClientCannotReserveTheOperationAgain(t *testing.T) {
 	}
 }
 
-func TestProcessClientEncoding(t *testing.T) {
-	_, _, scope, intent := processFixture()
-	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
-		scope.Host.Client = owner
-		raw, err := encodeProcess(scope, intent)
-		if err != nil || bytes.Contains(raw, []byte(`"client"`)) != (owner == identity.ClaudeLocal) {
-			t.Fatal("unexpected process client field", owner, err)
-		}
-		got, _, err := decodeProcess(raw)
-		if err != nil || got != scope {
-			t.Fatal("lost process owner", owner, err)
-		}
-		if owner == identity.ClaudeLocal {
-			for _, name := range []string{"other", "", "chatgpt"} {
-				if _, _, err := decodeProcess(bytes.Replace(raw, []byte(owner), []byte(name), 1)); err == nil {
-					t.Fatal("accepted noncanonical client", name)
-				}
-			}
-		}
-	}
-}
-
 func TestEditLosesToACommandPublishedDuringCreate(t *testing.T) {
 	r, m, scope, intent := processFixture()
 	_, _, edit := connectorV3Fixture(t)
-	key, _ := recordKey(edit.Binding().Identity)
-	raw, err := encodeProcess(scope, intent)
+	key, _ := document.RecordKey(edit.Binding().Identity)
+	raw, err := document.EncodeProcess(scope, intent)
 	if err != nil {
 		t.Fatal(err)
 	}

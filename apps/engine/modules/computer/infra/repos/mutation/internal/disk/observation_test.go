@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package mutation
+package disk
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 )
 
 func TestObservationRefusesANonemptyWriterLock(t *testing.T) {
-	o, root, _, _ := streamFixture(t, 1)
+	o, root, _ := streamFixture(t, 1)
 	if err := o.check(); err != nil {
 		t.Fatal(err)
 	}

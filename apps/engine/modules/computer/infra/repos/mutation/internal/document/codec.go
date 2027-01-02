@@ -1,4 +1,6 @@
-package mutation
+// Package document is the form of the records of the mutation journal and of
+// their keys. It reads and spells bytes, and touches no disk.
+package document
 
 import (
 	"bytes"
@@ -11,8 +13,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/ipc"
 )
+
+const MaxRecordBytes = 64 * 1024
 
 // Field order, nullable fields, receipt vocabulary and newline are those of the
 // former TypeScript store's schemaVersion=1 JSON.stringify format.
@@ -156,9 +161,9 @@ func quoteJS(text string) string {
 	return string(codec.Quote(nil, text))
 }
 
-func recordKey(i mutation.Identity) (string, error) {
+func RecordKey(i mutation.Identity) (string, error) {
 	if !mutation.ValidIdentity(i) {
-		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return "", fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	raw := "[" + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.SessionID) + "," + quoteJS(i.TaskID) + "," + strconv.FormatUint(i.TaskEpoch, 10) + "," + quoteJS(i.ParticipantID) + "]"
 	if i.Scope == mutation.ScopeOwnerSettings {
@@ -173,11 +178,11 @@ func recordKey(i mutation.Identity) (string, error) {
 // notKeptCode is a refusal that the release before this one does not read.
 const notKeptCode = "WORKSPACE_METADATA_NOT_KEPT"
 
-// durable is state as its record holds it. A release that does not know a code
+// Durable is state as its record holds it. A release that does not know a code
 // refuses to start over the record that has it, and a rollback lands on such a
 // release: so this one saves the refusal that release reads, while the answer
 // in memory keeps the exact code. The next release saves the code itself.
-func durable(state *mutation.State) (*mutation.State, error) {
+func Durable(state *mutation.State) (*mutation.State, error) {
 	if state == nil || state.Failure() == nil || state.Failure().Code != notKeptCode {
 		return state, nil
 	}
@@ -185,7 +190,7 @@ func durable(state *mutation.State) (*mutation.State, error) {
 	refused.Code = "WORKSPACE_PATH_REFUSED"
 	out, err := mutation.Rehydrate(state.Binding(), state.Phase(), nil, &refused)
 	if err != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	return out, nil
 }
@@ -206,13 +211,13 @@ func v1Failure(f mutation.Failure) bool {
 	}
 	return code && source
 }
-func encode(state *mutation.State) ([]byte, error) {
+func Encode(state *mutation.State) ([]byte, error) {
 	if state == nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	b := state.Binding()
 	if _, err := mutation.Rehydrate(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	r := record{
 		Identity:      toIdentity(b.Identity),
@@ -235,7 +240,7 @@ func encode(state *mutation.State) ([]byte, error) {
 		// v1 cannot encode the newer Go-only authority-store errors. Refuse storage
 		// instead of widening its enum or converting a known fact into another fact.
 		if b.Identity.Scope == "" && !v1Failure(*f) {
-			return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+			return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 		}
 		r.Outcome = &outcome{
 			Code:   f.Code,
@@ -296,8 +301,8 @@ func encode(state *mutation.State) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxRecordBytes {
-		return nil, failure("WORKSPACE_MUTATION_STATE_OVERSIZED")
+	if len(raw) > MaxRecordBytes {
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_OVERSIZED")
 	}
 	return raw, nil
 }
@@ -306,27 +311,27 @@ func encode(state *mutation.State) ([]byte, error) {
 func spell(value any) ([]byte, error) {
 	raw, err := ipc.Stringify(value)
 	if err != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	return append(raw, '\n'), nil
 }
-func decodeStrict(raw []byte, value any) error {
+func DecodeStrict(raw []byte, value any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(value); err != nil {
 		return err
 	}
 	if dec.Decode(new(any)) != io.EOF {
-		return failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+		return fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	return nil
 }
 
-// declared is the schema version and kind a record's line starts with, zero and
+// Declared is the schema version and kind a record's line starts with, zero and
 // empty for any other start. It decodes nothing: the caller's decoder for that
 // kind requires the whole canonical line, so a line that says its kind any other
 // way is refused.
-func declared(raw []byte) (uint8, string) {
+func Declared(raw []byte) (uint8, string) {
 	rest, ok := bytes.CutPrefix(raw, []byte(`{"schemaVersion":`))
 	number, rest, found := bytes.Cut(rest, []byte(`,"kind":"`))
 	name, _, closed := bytes.Cut(rest, []byte(`"`))
@@ -336,20 +341,20 @@ func declared(raw []byte) (uint8, string) {
 	}
 	return uint8(version), string(name)
 }
-func decode(raw []byte) (*mutation.State, error) {
-	corrupt := func() (*mutation.State, error) { return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT") }
-	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
+func Decode(raw []byte) (*mutation.State, error) {
+	corrupt := func() (*mutation.State, error) { return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT") }
+	if len(raw) == 0 || len(raw) > MaxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
 	}
 	var b mutation.Binding
 	var phase mutation.Phase
 	var result *outcome
-	switch version, kind := declared(raw); {
+	switch version, kind := Declared(raw); {
 	case version == scratchVersion && kind == scratchKind:
 		return usedScratch(raw)
 	case version == 1 && kind == "workspace_mutation":
 		var e envelope
-		if decodeStrict(raw, &e) != nil {
+		if DecodeStrict(raw, &e) != nil {
 			return corrupt()
 		}
 		r := e.Record
@@ -361,7 +366,7 @@ func decode(raw []byte) (*mutation.State, error) {
 		phase, result = r.Phase, r.Outcome
 	case version == 2 && kind == "workspace_owner_mutation":
 		var e ownerEnvelope
-		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeOwnerSettings {
+		if DecodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeOwnerSettings {
 			return corrupt()
 		}
 		r, i := e.Record, e.Record.Identity
@@ -381,7 +386,7 @@ func decode(raw []byte) (*mutation.State, error) {
 		phase, result = r.Phase, r.Outcome
 	case version == 3 && kind == "workspace_connector_mutation":
 		var e connectorEnvelope
-		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeConnector {
+		if DecodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeConnector {
 			return corrupt()
 		}
 		r, i := e.Record, e.Record.Identity
@@ -430,7 +435,7 @@ func decode(raw []byte) (*mutation.State, error) {
 	if err != nil {
 		return corrupt()
 	}
-	canonical, err := encode(state)
+	canonical, err := Encode(state)
 	// Strict canonical bytes only. No conversion of alternate numbers, duplicate keys,
 	// malformed surrogates, unknown/missing fields, whitespace or historical formats.
 	if err != nil || !bytes.Equal(canonical, raw) {

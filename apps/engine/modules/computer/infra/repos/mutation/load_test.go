@@ -9,6 +9,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
 )
 
 func TestPreparedRestartIsObservationOnly(t *testing.T) {
@@ -36,7 +37,7 @@ func TestPreparedRestartIsObservationOnly(t *testing.T) {
 func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 	r, m, s := fixture()
 	admitted(t, r, s)
-	original, _ := recordKey(s.Binding().Identity)
+	original, _ := document.RecordKey(s.Binding().Identity)
 	variants := []mutation.Identity{s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity}
 	variants[0].OperationID = "other"
 	variants[1].OwnerID = "other"
@@ -45,7 +46,7 @@ func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 	variants[4].TaskEpoch++
 	variants[5].ParticipantID = "other"
 	for _, id := range variants {
-		key, err := recordKey(id)
+		key, err := document.RecordKey(id)
 		if err != nil || key == original {
 			t.Fatal("identity component absent from key")
 		}
@@ -68,7 +69,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := binding.Identity
-		key, _ := recordKey(id)
+		key, _ := document.RecordKey(id)
 		ctx := t.Context()
 		requireOwner := func(err error) {
 			t.Helper()
@@ -81,7 +82,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 				t.Fatal("lost the original client", err)
 			}
 		}
-		m.files[key], err = encode(edit)
+		m.files[key], err = document.Encode(edit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +91,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 			Client:   owner,
 		})
 		requireOwner(err)
-		m.files[key], err = encodeProcess(scope, intent)
+		m.files[key], err = document.EncodeProcess(scope, intent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +99,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		requireOwner(err)
 		completed := terminalValue(nil, nil)
 		completed.Scope.Host.Client = owner
-		m.files[key], _, err = encodeProcessTerminal(completed)
+		m.files[key], _, err = document.EncodeProcessTerminal(completed)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
 )
 
 func terminalFixture(t *testing.T, out, errout []byte) (*Repo, *memory, process.Completion, mutation.Identity, string) {
@@ -21,13 +23,14 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repo, *memory, process.
 	v := terminalValue(out, errout)
 	v.Scope, v.Intent = scope, intent
 	processReceipt(t, processAdapter(t, r, scope), intent, repoport.Reserved)
-	id := processIdentity(scope, intent.OperationID)
-	key, err := recordKey(id)
+	id := document.ProcessIdentity(scope, intent.OperationID)
+	key, err := document.RecordKey(id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return r, m, v, id, key
 }
+
 func publishTerminal(t *testing.T, r *Repo, v process.Completion) string {
 	t.Helper()
 	published, err := r.PublishProcessTerminal(context.Background(), v)
@@ -36,6 +39,7 @@ func publishTerminal(t *testing.T, r *Repo, v process.Completion) string {
 	}
 	return published
 }
+
 func sameTerminal(t *testing.T, a, b *process.Completion) {
 	t.Helper()
 	if a == nil || b == nil || a.Scope != b.Scope || a.Intent.Binding != b.Intent.Binding || a.Intent.Seal != b.Intent.Seal ||
@@ -79,7 +83,7 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 				m.files[key] = []byte("bad")
 			case "cross-kind":
 				_, _, state := connectorV3Fixture(t)
-				raw, _ := encode(state)
+				raw, _ := document.Encode(state)
 				m.files[key] = raw
 			}
 			creates, replaces := m.creates, m.replaces
@@ -91,6 +95,7 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 		})
 	}
 }
+
 func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing.T) {
 	changes := map[string]func(*process.Completion){
 		"handle":    func(v *process.Completion) { v.Observation.Handle += "2" },
@@ -156,35 +161,39 @@ type terminalFaultStore struct {
 	beforeCheck        func() error
 }
 
-func (s *terminalFaultStore) create(key string, raw []byte) error {
-	err := s.memory.create(key, raw)
+func (s *terminalFaultStore) Create(key string, raw []byte) error {
+	err := s.memory.Create(key, raw)
 	if err == nil && s.afterChunkCreate != nil {
 		err = s.afterChunkCreate(key)
 	}
 	return err
 }
-func (s *terminalFaultStore) replace(key string, raw, previous []byte) error {
-	err := s.memory.replace(key, raw, previous)
+
+func (s *terminalFaultStore) Replace(key string, raw, previous []byte) error {
+	err := s.memory.Replace(key, raw, previous)
 	if err == nil && s.afterRecordReplace != nil {
 		err = s.afterRecordReplace(key)
 	}
 	return err
 }
-func (s *terminalFaultStore) read(key string) ([]byte, error) {
-	raw, err := s.memory.read(key)
+
+func (s *terminalFaultStore) Read(key string) ([]byte, error) {
+	raw, err := s.memory.Read(key)
 	if err == nil && s.afterRecordRead != nil {
 		return s.afterRecordRead(key, raw)
 	}
 	return raw, err
 }
-func (s *terminalFaultStore) check() error {
+
+func (s *terminalFaultStore) Check() error {
 	if s.beforeCheck != nil {
 		if err := s.beforeCheck(); err != nil {
 			return err
 		}
 	}
-	return s.memory.check()
+	return s.memory.Check()
 }
+
 func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testing.T) {
 	for _, name := range []string{"chunk-create-before-visible", "chunk-create-after-visible", "chunk-read-error", "chunk-missing", "chunk-crossed", "chunk-cancel", "chunk-host-fence", "next-chunk-check", "pre-CAS-loss", "CAS-before-visible", "CAS-after-visible", "CAS-cancel", "CAS-host-fence", "manifest-read-error", "manifest-missing", "manifest-crossed", "manifest-cancel", "manifest-host-fence", "final-chunk-loss", "late-check"} {
 		t.Run(name, func(t *testing.T) {
@@ -312,28 +321,29 @@ func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testin
 		})
 	}
 }
+
 func TestProcessTerminalOrphanAndDuplicateConfirmationLossNeverRepair(t *testing.T) {
 	for _, name := range []string{"orphan-identical", "orphan-crossed", "duplicate-missing-chunk", "duplicate-read-error", "duplicate-cancel"} {
 		t.Run(name, func(t *testing.T) {
 			r, m, v, id, _ := terminalFixture(t, []byte("out"), nil)
-			_, chunks, _ := encodeProcessTerminal(v)
+			_, chunks, _ := document.EncodeProcessTerminal(v)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if strings.HasPrefix(name, "orphan") {
-				m.files[chunks[0].key] = bytes.Clone(chunks[0].raw)
+				m.files[chunks[0].Key] = bytes.Clone(chunks[0].Raw)
 				if name == "orphan-crossed" {
-					m.files[chunks[0].key] = []byte("bad")
+					m.files[chunks[0].Key] = []byte("bad")
 				}
 			} else {
 				publishTerminal(t, r, v)
 				if name == "duplicate-missing-chunk" {
-					delete(m.files, chunks[0].key)
+					delete(m.files, chunks[0].Key)
 				}
 				if name == "duplicate-read-error" || name == "duplicate-cancel" {
 					s := &terminalFaultStore{memory: m}
 					r.disk = s
 					s.afterRecordRead = func(k string, raw []byte) ([]byte, error) {
-						if k == chunks[0].key {
+						if k == chunks[0].Key {
 							if name == "duplicate-read-error" {
 								return nil, errors.New("lost read")
 							}
@@ -360,6 +370,7 @@ func TestProcessTerminalOrphanAndDuplicateConfirmationLossNeverRepair(t *testing
 		})
 	}
 }
+
 func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	for name, change := range terminalInvalidChanges() {
 		t.Run(name, func(t *testing.T) {
@@ -411,7 +422,7 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	_, err := r.PublishProcessTerminal(context.Background(), terminalValue(nil, nil))
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	_, err = r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
-		Identity: processIdentity(terminalValue(nil, nil).Scope, "op"),
+		Identity: document.ProcessIdentity(terminalValue(nil, nil).Scope, "op"),
 		Client:   identity.ChatGPT,
 	})
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
@@ -423,5 +434,84 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.reads+m.creates+m.replaces+m.checks != 0 {
 		t.Fatal("invalid read identity IO")
+	}
+}
+
+// All result/codec evidence uses values and memory only, never native witnesses.
+func terminalValue(stdout, stderr []byte) process.Completion {
+	_, _, scope, intent := processFixture()
+	code := 7
+	return process.Completion{
+		Scope:  scope,
+		Intent: intent,
+		Observation: process.Observation{
+			Handle:            "handle",
+			Root:              process.RootExited,
+			Waited:            true,
+			ExitCode:          &code,
+			GroupCleanup:      process.CleanupConfirmed,
+			DescendantCleanup: process.CleanupConfirmed,
+			OutputDrained:     true,
+			Stdout:            stdout,
+			Stderr:            stderr,
+			StdoutNext:        uint64(len(stdout)),
+			StderrNext:        uint64(len(stderr)),
+			StdoutBytes:       uint64(len(stdout)),
+			StderrBytes:       uint64(len(stderr)),
+		},
+	}
+}
+
+// terminalMetadata is an observation without its output.
+func terminalMetadata(o process.Observation) process.Observation {
+	o.Stdout, o.Stderr = nil, nil
+	return o
+}
+
+func terminalInvalidChanges() map[string]func(*process.Completion) {
+	return map[string]func(*process.Completion){
+		"running":             func(v *process.Completion) { v.Observation.Root = process.RootRunning },
+		"root-unknown":        func(v *process.Completion) { v.Observation.Root = "unknown" },
+		"not-waited":          func(v *process.Completion) { v.Observation.Waited = false },
+		"missing-exit":        func(v *process.Completion) { v.Observation.ExitCode = nil },
+		"negative-exit":       func(v *process.Completion) { *v.Observation.ExitCode = -1 },
+		"large-exit":          func(v *process.Completion) { *v.Observation.ExitCode = 256 },
+		"exit-and-signal":     func(v *process.Completion) { v.Observation.ExitSignal = 9 },
+		"negative-signal":     func(v *process.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = -1 },
+		"large-signal":        func(v *process.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 129 },
+		"group-pending":       func(v *process.Completion) { v.Observation.GroupCleanup = process.CleanupPending },
+		"descendants-unknown": func(v *process.Completion) { v.Observation.DescendantCleanup = process.CleanupUnverified },
+		"undrained":           func(v *process.Completion) { v.Observation.OutputDrained = false },
+		"empty-handle":        func(v *process.Completion) { v.Observation.Handle = "" },
+		"invalid-handle":      func(v *process.Completion) { v.Observation.Handle = "handle/other" },
+		"long-handle":         func(v *process.Completion) { v.Observation.Handle = strings.Repeat("h", 161) },
+		"stdout-offset":       func(v *process.Completion) { v.Observation.StdoutOffset = 1 },
+		"stderr-offset":       func(v *process.Completion) { v.Observation.StderrOffset = 1 },
+		"stdout-next":         func(v *process.Completion) { v.Observation.StdoutNext++ },
+		"stderr-next":         func(v *process.Completion) { v.Observation.StderrNext++ },
+		"stdout-bytes":        func(v *process.Completion) { v.Observation.StdoutBytes++ },
+		"stderr-bytes":        func(v *process.Completion) { v.Observation.StderrBytes++ },
+		"overflow":            func(v *process.Completion) { v.Observation.StdoutBytes = ^uint64(0) },
+		"window-only":         func(v *process.Completion) { v.Observation.Stdout = v.Observation.Stdout[:1] },
+		"combined-oversize": func(v *process.Completion) {
+			v.Observation.Stdout = make([]byte, process.MaximumOutput)
+			v.Observation.StdoutBytes, v.Observation.StdoutNext = process.MaximumOutput, process.MaximumOutput
+		},
+		"bad-scope":        func(v *process.Completion) { v.Scope.Host.LaunchDigest = "bad" },
+		"scope-owner":      func(v *process.Completion) { v.Scope.OwnerID = "other" },
+		"scope-host":       func(v *process.Completion) { v.Scope.Host.ConnectorGeneration = 0 },
+		"scope-call":       func(v *process.Completion) { v.Scope.CallID = strings.Repeat("c", 121) },
+		"scope-runtime":    func(v *process.Completion) { v.Scope.Host.RuntimeID = strings.Repeat("r", 121) },
+		"intent-operation": func(v *process.Completion) { v.Intent.OperationID = "" },
+		"intent-session":   func(v *process.Completion) { v.Intent.Binding.SessionID = strings.Repeat("s", 121) },
+		"intent-seal":      func(v *process.Completion) { v.Intent.Seal.Digest = "bad" },
+		"intent-workspace": func(v *process.Completion) { v.Intent.Seal.WorkspaceID = "" },
+		"intent-root":      func(v *process.Completion) { v.Intent.Seal.Root = "/" },
+		"intent-cwd":       func(v *process.Completion) { v.Intent.Seal.Cwd = "/other" },
+		"intent-path":      func(v *process.Completion) { v.Intent.Seal.Cwd += "/.." },
+		"intent-control":   func(v *process.Completion) { v.Intent.Seal.Cwd += "/\n" },
+		"intent-device":    func(v *process.Completion) { v.Intent.Seal.RootIdentity.Device = "01" },
+		"intent-inode":     func(v *process.Completion) { v.Intent.Seal.RootIdentity.Inode = "-1" },
+		"intent-deadline":  func(v *process.Completion) { v.Intent.Deadline = time.Time{} },
 	}
 }

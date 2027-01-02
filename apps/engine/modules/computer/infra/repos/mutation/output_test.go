@@ -11,6 +11,8 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/pkg/ipc"
 )
 
 func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
@@ -19,7 +21,7 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 		stdout int
 		stderr int
 	}{
-		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
+		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", process.OutputChunkBytes, 0},
 		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", process.MaximumOutput, 0},
 		{"four-MiB-stderr", 0, process.MaximumOutput}, {"four-MiB-129-chunks", process.MaximumOutput - 1, 1},
 	} {
@@ -37,11 +39,11 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 			}
 			creates, replaces := m.creates, m.replaces
 			for _, raw := range m.files {
-				if len(raw) > maxRecordBytes {
+				if len(raw) > document.MaxRecordBytes {
 					t.Fatal("per-record limit widened")
 				}
 			}
-			wantChunks := (len(v.Observation.Stdout)+processOutputChunkBytes-1)/processOutputChunkBytes + (len(v.Observation.Stderr)+processOutputChunkBytes-1)/processOutputChunkBytes
+			wantChunks := (len(v.Observation.Stdout)+process.OutputChunkBytes-1)/process.OutputChunkBytes + (len(v.Observation.Stderr)+process.OutputChunkBytes-1)/process.OutputChunkBytes
 			if creates != wantChunks+1 || replaces != 1 {
 				t.Fatal("unexpected publications", creates, replaces)
 			}
@@ -135,9 +137,9 @@ func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 	}
 	m.files[key] = reserved
 	publishTerminal(t, r, v)
-	_, e, _ := decodeProcessTerminal(m.files[key])
-	chunkKey := processOutputKey(key, "stdout", e.Record.Stdout[0])
-	stderrKey := processOutputKey(key, "stderr", e.Record.Stderr[0])
+	_, e, _ := document.DecodeProcessTerminal(m.files[key])
+	chunkKey := document.ProcessOutputKey(key, "stdout", e.Record.Stdout[0])
+	stderrKey := document.ProcessOutputKey(key, "stderr", e.Record.Stderr[0])
 	baseline := make(map[string][]byte)
 	for key, raw := range m.files {
 		baseline[key] = bytes.Clone(raw)
@@ -167,11 +169,11 @@ func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
 				files[key] = []byte("bad")
 			case "cross-kind":
 				_, _, state := connectorV3Fixture(t)
-				files[key], _ = encode(state)
+				files[key], _ = document.Encode(state)
 			case "swapped-operation":
 				other := v.Clone()
 				other.Intent.OperationID = "other"
-				files[key], _, _ = encodeProcessTerminal(other)
+				files[key], _, _ = document.EncodeProcessTerminal(other)
 				want = "WORKSPACE_MUTATION_BINDING_MISMATCH"
 			case "read-error":
 				store.readErr = errors.New("read lost")
@@ -228,16 +230,16 @@ func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.
 	if got.State() != process.Exited {
 		t.Fatal("known supervisor exit promoted to confirmed cleanup")
 	}
-	var envelope processTerminalEnvelope
+	var envelope document.ProcessTerminalEnvelope
 	if json.Unmarshal(disk.files[key], &envelope) != nil || envelope.Version != 6 || envelope.Record.Phase != "exited" {
 		t.Fatal("new semantics used old record identity")
 	}
-	for _, change := range []func(*processTerminalEnvelope){
-		func(e *processTerminalEnvelope) { e.Version = 5 },
-		func(e *processTerminalEnvelope) { e.Record.Phase = "terminal" },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = "" },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorUnknown },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorRunning },
+	for _, change := range []func(*document.ProcessTerminalEnvelope){
+		func(e *document.ProcessTerminalEnvelope) { e.Version = 5 },
+		func(e *document.ProcessTerminalEnvelope) { e.Record.Phase = "terminal" },
+		func(e *document.ProcessTerminalEnvelope) { e.Record.Observation.Supervisor = "" },
+		func(e *document.ProcessTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorUnknown },
+		func(e *document.ProcessTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorRunning },
 	} {
 		bad := envelope
 		change(&bad)
@@ -245,7 +247,7 @@ func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if value, _, err := decodeProcessTerminal(raw); value != nil || err == nil {
+		if value, _, err := document.DecodeProcessTerminal(raw); value != nil || err == nil {
 			t.Fatal("cross-version or incomplete supervisor result accepted")
 		}
 	}
@@ -272,4 +274,13 @@ func TestForeignReadSkipsMissingOutput(t *testing.T) {
 	}); err == nil || result != nil {
 		t.Fatal("the owner lost the chunk failure", result, err)
 	}
+}
+
+// processCanonical spells a value as the journal stores a record.
+func processCanonical(value any) ([]byte, error) {
+	raw, err := ipc.Stringify(value)
+	if err != nil {
+		return nil, err
+	}
+	return append(raw, '\n'), nil
 }

@@ -4,56 +4,30 @@ package mutation
 
 import (
 	"context"
-	"errors"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
+	"github.com/legrch/farol/pkg/profile"
 )
 
-const maxRecordBytes = 64 * 1024
-
-var errExists = errors.New("mutation target already exists")
-
-// Failure never carries a path or raw OS diagnostic. An unknown publication
-// fences this retained writer; a different constructor is not recovery authority.
-type Failure struct {
-	Code  string
-	owner identity.Client
-}
-
-func (e *Failure) Error() string { return e.Code }
-
-// ForeignTo recognizes a valid record of the other kind at this exact key.
-func (e *Failure) ForeignTo(caller identity.Client) bool {
-	return e != nil && e.owner.Valid() && e.owner != caller
-}
-
-func failure(code string) error {
-	return &Failure{Code: code}
-}
-
-func settledRefusal() error {
-	return failure("COMPUTER_MUTATION_STORE_NOT_SETTLED")
-}
-
-func unavailable() error {
-	return failure("COMPUTER_MUTATION_STORE_UNAVAILABLE")
-}
-
-func unknown() error {
-	return failure("WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-}
+// Root and SettledSelection are what the trusted composition hands to this
+// journal.
+type Root = disk.Root
+type SettledSelection = disk.SettledSelection
 
 // storage is a private CPU-test seam. Production always selects its native
 // adapter, retained descriptors and exclusive writer lock. Reads never repair.
 type storage interface {
-	check() error
-	read(string) ([]byte, error)          // nil means a qualified ENOENT, never an IO error
-	create(string, []byte) error          // durable create-only; errExists cannot authorize execution
-	replace(string, []byte, []byte) error // exact previous bytes; durable terminal publication
-	close() error
+	Check() error
+	Read(string) ([]byte, error)          // nil means a qualified ENOENT, never an IO error
+	Create(string, []byte) error          // durable create-only; ErrExists cannot authorize execution
+	Replace(string, []byte, []byte) error // exact previous bytes; durable terminal publication
+	Close() error
 }
 
 type Repo struct {
@@ -75,7 +49,7 @@ func newRepository(d storage) *Repo {
 
 func (r *Repo) ready(ctx context.Context) error {
 	if r != nil && r.disk != nil && !r.closed && r.fenced {
-		return unknown()
+		return fault.Unknown()
 	}
 	return r.readable(ctx)
 }
@@ -83,13 +57,13 @@ func (r *Repo) ready(ctx context.Context) error {
 // readable is ready without the writer's fence.
 func (r *Repo) readable(ctx context.Context) error {
 	if r == nil || r.disk == nil || r.closed {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	if ctx == nil || ctx.Err() != nil {
-		return failure("WORKSPACE_MUTATION_CANCELLED")
+		return fault.NewFailure("WORKSPACE_MUTATION_CANCELLED")
 	}
-	if r.disk.check() != nil {
-		return unavailable()
+	if r.disk.Check() != nil {
+		return fault.Unavailable()
 	}
 	return nil
 }
@@ -106,9 +80,38 @@ func (r *Repo) Close() error {
 		return r.closeErr
 	}
 	r.closed = true
-	if r.disk == nil || r.disk.close() != nil {
-		r.closeErr = unavailable()
+	if r.disk == nil || r.disk.Close() != nil {
+		r.closeErr = fault.Unavailable()
 		return r.closeErr
 	}
 	return nil
+}
+
+// RootOf maps the computer profile root the start verified to the mutation root.
+func RootOf(computer profile.Root) Root {
+	return Root{
+		Path:     computer.Path,
+		Device:   computer.Device,
+		Inode:    computer.Inode,
+		OwnerUID: computer.OwnerUID,
+	}
+}
+
+func validRoot(r Root) bool {
+	return filepath.IsAbs(r.Path) && r.Path != "/" && len(r.Path) <= 4096 && filepath.Clean(r.Path) == r.Path && !strings.ContainsAny(r.Path, "\x00\r\n") && r.Device != 0 && r.Inode != 0
+}
+
+func New(ctx context.Context, root Root) (*Repo, error) {
+	if ctx == nil || ctx.Err() != nil || !validRoot(root) {
+		return nil, fault.Unavailable()
+	}
+	native, err := disk.OpenNative(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		_ = native.Close()
+		return nil, fault.Unavailable()
+	}
+	return newRepository(native), nil
 }

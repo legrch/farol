@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package mutation
+package disk
 
 import (
 	"io"
@@ -10,9 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/progress"
-	"golang.org/x/sys/unix"
 )
 
 // listingBatch is how many names a listing hands over at once, and so how many
@@ -23,10 +26,10 @@ const listingBatch = 256
 const maxReaders = 8
 
 // recordReader decodes one record on its own and returns what is left to count.
-type recordReader func(key string, raw []byte) recordStep
+type recordReader func(key string, raw []byte) RecordStep
 
 // each lists the namespace in batches and calls visit once per record name.
-func (o *nativeSettledObservation) each(visit func(name string) error) error {
+func (o *Observation) each(visit func(name string) error) error {
 	return o.listing(func(names []string) error {
 		for _, name := range names {
 			if err := visit(name); err != nil {
@@ -41,13 +44,13 @@ func (o *nativeSettledObservation) each(visit func(name string) error) error {
 // about the listing is retained, and only the directory descriptor stays open,
 // so the count of records is bounded by neither memory nor descriptors. Any name
 // that is not a canonical record key refuses.
-func (o *nativeSettledObservation) listing(visit func(names []string) error) error {
+func (o *Observation) listing(visit func(names []string) error) error {
 	if o.check() != nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
-	fd, err := unix.Openat(o.d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(o.disk.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	f := os.NewFile(uintptr(fd), "settled-mutation-inventory")
 	walkErr := o.walk(f.Readdirnames, visit)
@@ -56,7 +59,7 @@ func (o *nativeSettledObservation) listing(visit func(names []string) error) err
 		return walkErr
 	}
 	if closeErr != nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	return o.check()
 }
@@ -64,18 +67,18 @@ func (o *nativeSettledObservation) listing(visit func(names []string) error) err
 // walk reads names in batches through read until its end and calls visit with
 // each batch. A failed read outranks every name in the batch it returned, so an
 // invalid name cannot mask a failed directory read.
-func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit func(names []string) error) error {
+func (o *Observation) walk(read func(int) ([]string, error), visit func(names []string) error) error {
 	for {
 		if o.ctx != nil && o.ctx.Err() != nil {
-			return unavailable()
+			return fault.Unavailable()
 		}
 		batch, readErr := read(listingBatch)
 		if readErr != nil && readErr != io.EOF {
-			return unavailable()
+			return fault.Unavailable()
 		}
 		for _, name := range batch {
 			if !validKey(name) {
-				return settledRefusal()
+				return fault.SettledRefusal()
 			}
 		}
 		progress.Add(o.ctx, len(batch))
@@ -86,7 +89,7 @@ func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit 
 		case readErr == io.EOF:
 			return nil
 		case len(batch) == 0:
-			return unavailable()
+			return fault.Unavailable()
 		}
 	}
 }
@@ -96,11 +99,11 @@ func (o *nativeSettledObservation) walk(read func(int) ([]string, error), visit 
 // closes the descriptor again. It does not check the store: listing does that
 // before and after it lists, not around each batch, and the records are reached
 // through the pinned directory.
-func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error) {
+func (o *Observation) load(key string) ([]byte, unix.Stat_t, error) {
 	var none unix.Stat_t
-	fd, err := unix.Openat(o.d.dir, key, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(o.disk.dir, key, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, none, unavailable()
+		return nil, none, fault.Unavailable()
 	}
 	file := os.NewFile(uintptr(fd), key)
 	o.observe(key)
@@ -109,7 +112,7 @@ func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error)
 	before, err := descriptor.Stat(fd)
 	var raw []byte
 	var after, named unix.Stat_t
-	if err == nil && descriptor.Private(before, unix.S_IFREG, 0600, o.d.root.OwnerUID) && before.Size >= 1 && before.Size <= maxRecordBytes {
+	if err == nil && descriptor.Private(before, unix.S_IFREG, 0600, o.disk.root.OwnerUID) && before.Size >= 1 && before.Size <= document.MaxRecordBytes {
 		// One byte more than the size, so that a file that grew does not end.
 		raw = make([]byte, before.Size+1)
 		n, readErr := file.ReadAt(raw, 0)
@@ -120,26 +123,26 @@ func (o *nativeSettledObservation) load(key string) ([]byte, unix.Stat_t, error)
 			raw = raw[:n]
 		}
 	}
-	nameErr := unix.Fstatat(o.d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW)
+	nameErr := unix.Fstatat(o.disk.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW)
 	if closeErr := file.Close(); closeErr != nil || err != nil || nameErr != nil || raw == nil || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) {
-		return nil, none, unavailable()
+		return nil, none, fault.Unavailable()
 	}
 	return raw, before, nil
 }
 
-func (o *nativeSettledObservation) observe(key string) {
-	if o.d.opened != nil {
-		o.d.opened(key)
+func (o *Observation) observe(key string) {
+	if o.disk.opened != nil {
+		o.disk.opened(key)
 	}
 }
 
-// streamNames is the names-only listing: it refuses a name that is not a record
+// StreamNames is the names-only listing: it refuses a name that is not a record
 // key before any record is opened.
-func (o *nativeSettledObservation) streamNames() error {
+func (o *Observation) StreamNames() error {
 	return o.each(func(string) error { return nil })
 }
 
-// streamRecords is the record pass that follows streamNames. read runs for
+// StreamRecords is the record pass that follows streamNames. read runs for
 // several records at once and only looks at its own; the step it returns runs
 // alone, in the order of the listing. It returns a stamp per record for confirm.
 //
@@ -151,10 +154,10 @@ func (o *nativeSettledObservation) streamNames() error {
 //
 // At most one batch of records is in memory, and one descriptor per reader is
 // open.
-func (o *nativeSettledObservation) streamRecords(read recordReader, late error) (map[string]recordStamp, error) {
+func (o *Observation) StreamRecords(read recordReader, late error) (map[string]recordStamp, error) {
 	stamps := make(map[string]recordStamp)
 	visitErr := late
-	var steps [listingBatch]recordStep
+	var steps [listingBatch]RecordStep
 	var found [listingBatch]recordStamp
 	err := o.listing(func(names []string) error {
 		failed := o.together(len(names), func(n int) error {
@@ -171,10 +174,10 @@ func (o *nativeSettledObservation) streamRecords(read recordReader, late error) 
 		}
 		for n, key := range names {
 			if o.ctx != nil && o.ctx.Err() != nil {
-				return unavailable()
+				return fault.Unavailable()
 			}
 			if _, duplicate := stamps[key]; duplicate {
-				return settledRefusal()
+				return fault.SettledRefusal()
 			}
 			stamps[key] = found[n]
 			if visitErr == nil {
@@ -195,7 +198,7 @@ func (o *nativeSettledObservation) streamRecords(read recordReader, late error) 
 
 // together runs do for 0 to count-1 on a few readers and returns the error of
 // the lowest one that failed.
-func (o *nativeSettledObservation) together(count int, do func(int) error) error {
+func (o *Observation) together(count int, do func(int) error) error {
 	errs := make([]error, count)
 	var next atomic.Int64
 	var readers sync.WaitGroup
@@ -203,7 +206,7 @@ func (o *nativeSettledObservation) together(count int, do func(int) error) error
 		readers.Go(func() {
 			for n := int(next.Add(1)) - 1; n < count; n = int(next.Add(1)) - 1 {
 				if o.ctx != nil && o.ctx.Err() != nil {
-					errs[n] = unavailable()
+					errs[n] = fault.Unavailable()
 					continue
 				}
 				errs[n] = do(n)

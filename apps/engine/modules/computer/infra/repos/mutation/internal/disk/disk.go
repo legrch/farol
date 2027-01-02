@@ -1,6 +1,9 @@
 //go:build darwin || linux
 
-package mutation
+// Package disk keeps the records of the mutation journal in its private
+// directory: the held descriptors, the writer lock, and the reads and writes
+// below them.
+package disk
 
 import (
 	"bytes"
@@ -8,11 +11,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 const writerName = ".mutation-writer.lock"
@@ -23,7 +30,7 @@ type pin struct {
 	name    string
 	initial unix.Stat_t
 }
-type disk struct {
+type Disk struct {
 	pins         []pin
 	root         Root
 	dir          int
@@ -33,15 +40,15 @@ type disk struct {
 	opened func(key string)
 }
 
-func (d *disk) add(parent int, name string) error {
+func (d *Disk) add(parent int, name string) error {
 	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	s, err := descriptor.Stat(fd)
 	if err != nil || uint32(s.Mode)&unix.S_IFMT != unix.S_IFDIR {
 		_ = unix.Close(fd)
-		return unavailable()
+		return fault.Unavailable()
 	}
 	d.pins = append(d.pins, pin{
 		fd:      fd,
@@ -51,28 +58,28 @@ func (d *disk) add(parent int, name string) error {
 	})
 	return nil
 }
-func openNative(ctx context.Context, root Root) (storage, error) {
+func OpenNative(ctx context.Context, root Root) (*Disk, error) {
 	return openNativeMode(ctx, root, true)
 }
 
-func openNativeMode(ctx context.Context, root Root, createWriter bool) (*disk, error) {
+func openNativeMode(ctx context.Context, root Root, createWriter bool) (*Disk, error) {
 	if root.OwnerUID != uint32(os.Geteuid()) {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
-	d := &disk{
+	d := &Disk{
 		root: root,
 		dir:  -1,
 		lock: -1,
 	}
-	fail := func() (*disk, error) { _ = d.close(); return nil, unavailable() }
+	fail := func() (*Disk, error) { _ = d.Close(); return nil, fault.Unavailable() }
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	s, err := descriptor.Stat(fd)
 	if err != nil {
 		_ = unix.Close(fd)
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	d.pins = append(d.pins, pin{
 		fd:      fd,
@@ -107,24 +114,24 @@ func openNativeMode(ctx context.Context, root Root, createWriter bool) (*disk, e
 		return fail()
 	}
 	d.lockIdentity, err = descriptor.Stat(d.lock)
-	if err != nil || !descriptor.Private(d.lockIdentity, unix.S_IFREG, 0600, root.OwnerUID) || descriptor.Flock(ctx, d.lock, unix.LOCK_EX) != nil || d.check() != nil {
+	if err != nil || !descriptor.Private(d.lockIdentity, unix.S_IFREG, 0600, root.OwnerUID) || descriptor.Flock(ctx, d.lock, unix.LOCK_EX) != nil || d.Check() != nil {
 		return fail()
 	}
 	return d, nil
 }
-func (d *disk) check() error {
+func (d *Disk) Check() error {
 	if d.dir < 0 || d.lock < 0 {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	for _, p := range d.pins {
 		current, err := descriptor.Stat(p.fd)
 		if err != nil || !descriptor.Same(current, p.initial) || current.Mode != p.initial.Mode || current.Uid != p.initial.Uid {
-			return unavailable()
+			return fault.Unavailable()
 		}
 		if p.parent >= 0 {
 			var named unix.Stat_t
 			if unix.Fstatat(p.parent, p.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(named, current) || named.Mode != current.Mode || named.Uid != current.Uid {
-				return unavailable()
+				return fault.Unavailable()
 			}
 		}
 	}
@@ -132,11 +139,11 @@ func (d *disk) check() error {
 	current, err := descriptor.Stat(d.lock)
 	var named unix.Stat_t
 	if err != nil || !descriptor.Same(current, d.lockIdentity) || !descriptor.Private(current, unix.S_IFREG, 0600, d.root.OwnerUID) || unix.Fstatat(root, writerName, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(named, current) || !descriptor.Private(named, unix.S_IFREG, 0600, d.root.OwnerUID) {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	return nil
 }
-func (d *disk) close() error {
+func (d *Disk) Close() error {
 	var err error
 	if d.lock >= 0 {
 		err = unix.Close(d.lock)
@@ -148,6 +155,24 @@ func (d *disk) close() error {
 	d.pins = nil
 	d.dir = -1
 	return err
+}
+
+// Borrow returns a copy of the held directory with the versions of the state
+// root and of the mutations directory captured now. The copy owns no
+// descriptor.
+func (d *Disk) Borrow() (*Disk, error) {
+	// Borrow the same descriptors. Capture current versions after the writer's
+	// own allowed lock creation; identity/mode continuity was checked by ready.
+	copy := *d
+	copy.pins = slices.Clone(d.pins)
+	for n := len(copy.pins) - 2; n < len(copy.pins); n++ {
+		var err error
+		copy.pins[n].initial, err = descriptor.Stat(copy.pins[n].fd)
+		if err != nil {
+			return nil, fault.Unavailable()
+		}
+	}
+	return &copy, nil
 }
 func validKey(name string) bool {
 	if len(name) != 69 || filepath.Base(name) != name || !strings.HasSuffix(name, ".json") {
@@ -161,30 +186,30 @@ func validKey(name string) bool {
 	return true
 }
 
-func (d *disk) read(key string) ([]byte, error) {
-	if !validKey(key) || d.check() != nil {
-		return nil, unavailable()
+func (d *Disk) Read(key string) ([]byte, error) {
+	if !validKey(key) || d.Check() != nil {
+		return nil, fault.Unavailable()
 	}
 	fd, err := unix.Openat(d.dir, key, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		if errors.Is(err, unix.ENOENT) && d.check() == nil {
+		if errors.Is(err, unix.ENOENT) && d.Check() == nil {
 			return nil, nil
 		}
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	f := os.NewFile(uintptr(fd), key)
 	before, err := descriptor.Stat(fd)
-	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.OwnerUID) || before.Size < 1 || before.Size > maxRecordBytes {
+	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.OwnerUID) || before.Size < 1 || before.Size > document.MaxRecordBytes {
 		_ = f.Close()
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
-	raw, readErr := limit.Read(f, maxRecordBytes)
+	raw, readErr := limit.Read(f, document.MaxRecordBytes)
 	after, statErr := descriptor.Stat(fd)
 	var named unix.Stat_t
 	nameErr := unix.Fstatat(d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW)
 	closeErr := f.Close()
-	if readErr != nil || statErr != nil || nameErr != nil || closeErr != nil || len(raw) != int(before.Size) || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) || d.check() != nil {
-		return nil, unavailable()
+	if readErr != nil || statErr != nil || nameErr != nil || closeErr != nil || len(raw) != int(before.Size) || !descriptor.Stable(before, after) || !descriptor.Stable(after, named) || d.Check() != nil {
+		return nil, fault.Unavailable()
 	}
 	return raw, nil
 }
@@ -194,17 +219,17 @@ type staged struct {
 	version unix.Stat_t
 }
 
-func (d *disk) stage(key string, raw []byte) (staged, error) {
-	if !validKey(key) || len(raw) == 0 || len(raw) > maxRecordBytes || d.check() != nil {
-		return staged{}, unavailable()
+func (d *Disk) stage(key string, raw []byte) (staged, error) {
+	if !validKey(key) || len(raw) == 0 || len(raw) > document.MaxRecordBytes || d.Check() != nil {
+		return staged{}, fault.Unavailable()
 	}
 	name, err := descriptor.Name("."+key+".tmp-", 8, "")
 	if err != nil {
-		return staged{}, unavailable()
+		return staged{}, fault.Unavailable()
 	}
 	fd, err := unix.Openat(d.dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
-		return staged{}, unavailable()
+		return staged{}, fault.Unavailable()
 	}
 	f := os.NewFile(uintptr(fd), name)
 	count, writeErr := f.Write(raw)
@@ -212,79 +237,79 @@ func (d *disk) stage(key string, raw []byte) (staged, error) {
 	s, statErr := descriptor.Stat(fd)
 	closeErr := f.Close()
 	// An uncertain attempt retains its staging; no additional cleanup/undo pass.
-	if writeErr != nil || count != len(raw) || syncErr != nil || statErr != nil || closeErr != nil || !descriptor.Private(s, unix.S_IFREG, 0600, d.root.OwnerUID) || s.Size != int64(len(raw)) || d.check() != nil {
-		return staged{}, unknown()
+	if writeErr != nil || count != len(raw) || syncErr != nil || statErr != nil || closeErr != nil || !descriptor.Private(s, unix.S_IFREG, 0600, d.root.OwnerUID) || s.Size != int64(len(raw)) || d.Check() != nil {
+		return staged{}, fault.Unknown()
 	}
 	return staged{
 		name:    name,
 		version: s,
 	}, nil
 }
-func (d *disk) checkStage(s staged) error {
+func (d *Disk) checkStage(s staged) error {
 	var named unix.Stat_t
 	if unix.Fstatat(d.dir, s.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(s.version, named) || !descriptor.Private(named, unix.S_IFREG, 0600, d.root.OwnerUID) {
-		return unknown()
+		return fault.Unknown()
 	}
 	return nil
 }
-func (d *disk) removeStage(s staged, links uint64) error {
-	if d.check() != nil {
-		return unknown()
+func (d *Disk) removeStage(s staged, links uint64) error {
+	if d.Check() != nil {
+		return fault.Unknown()
 	}
 	var named unix.Stat_t
 	if unix.Fstatat(d.dir, s.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(s.version, named) || named.Mode != s.version.Mode || named.Uid != s.version.Uid || named.Size != s.version.Size || named.Mtim != s.version.Mtim || uint64(named.Nlink) != links {
-		return unknown()
+		return fault.Unknown()
 	}
 	if unix.Unlinkat(d.dir, s.name, 0) != nil {
-		return unknown()
+		return fault.Unknown()
 	}
 	return nil
 }
-func (d *disk) create(key string, raw []byte) error {
+func (d *Disk) Create(key string, raw []byte) error {
 	s, err := d.stage(key, raw)
 	if err != nil {
 		return err
 	}
-	if d.check() != nil || d.checkStage(s) != nil {
-		return unknown()
+	if d.Check() != nil || d.checkStage(s) != nil {
+		return fault.Unknown()
 	}
 	if err = unix.Linkat(d.dir, s.name, d.dir, key, 0); err != nil {
 		if errors.Is(err, unix.EEXIST) {
-			if d.removeStage(s, 1) != nil || unix.Fsync(d.dir) != nil || d.check() != nil {
-				return unknown()
+			if d.removeStage(s, 1) != nil || unix.Fsync(d.dir) != nil || d.Check() != nil {
+				return fault.Unknown()
 			}
-			return errExists
+			return fault.ErrExists
 		}
-		return unknown()
+		return fault.Unknown()
 	}
 	// Both links must still refer to exactly this attempt's owned inode.
 	var named unix.Stat_t
-	if unix.Fstatat(d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(s.version, named) || named.Nlink != 2 || d.removeStage(s, 2) != nil || unix.Fsync(d.dir) != nil || d.check() != nil {
-		return unknown()
+	if unix.Fstatat(d.dir, key, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(s.version, named) || named.Nlink != 2 || d.removeStage(s, 2) != nil || unix.Fsync(d.dir) != nil || d.Check() != nil {
+		return fault.Unknown()
 	}
-	observed, err := d.read(key)
+	observed, err := d.Read(key)
 	if err != nil || !bytes.Equal(observed, raw) {
-		return unknown()
+		return fault.Unknown()
 	}
 	return nil
 }
-func (d *disk) replace(key string, raw, previous []byte) error {
+func (d *Disk) Replace(key string, raw, previous []byte) error {
 	s, err := d.stage(key, raw)
 	if err != nil {
 		return err
 	}
-	observed, err := d.read(key)
-	if err != nil || !bytes.Equal(observed, previous) || d.check() != nil || d.checkStage(s) != nil {
-		return unknown()
+	observed, err := d.Read(key)
+	if err != nil || !bytes.Equal(observed, previous) || d.Check() != nil || d.checkStage(s) != nil {
+		return fault.Unknown()
 	}
 	// One ordinary private-journal publication under the retained exclusive writer;
 	// this is not workspace hash CAS and not protection against same-user attackers.
-	if unix.Renameat(d.dir, s.name, d.dir, key) != nil || unix.Fsync(d.dir) != nil || d.check() != nil {
-		return unknown()
+	if unix.Renameat(d.dir, s.name, d.dir, key) != nil || unix.Fsync(d.dir) != nil || d.Check() != nil {
+		return fault.Unknown()
 	}
-	observed, err = d.read(key)
+	observed, err = d.Read(key)
 	if err != nil || !bytes.Equal(observed, raw) {
-		return unknown()
+		return fault.Unknown()
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-package mutation
+package document
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 // The self-test of the connector is gone and nothing writes its records. Journals
@@ -27,8 +28,8 @@ import (
 const scratchVersion = 7
 const scratchKind = "workspace_owner_selftest_scratch"
 
-// scratchEnvelope is how a scratch record starts.
-var scratchEnvelope = []byte(`{"schemaVersion":7,`)
+// ScratchEnvelope is how a scratch record starts.
+var ScratchEnvelope = []byte(`{"schemaVersion":7,`)
 
 // The places a retired record may name its identity in. The cleanups name that of
 // the creation they cleaned up.
@@ -52,23 +53,23 @@ var retiredKinds = map[uint8]struct {
 	11:             {"workspace_owner_selftest_marker", "owner-selftest-marker-v1", ownIdentity},
 }
 
-func retired(version uint8, kind string) bool {
+func Retired(version uint8, kind string) bool {
 	known, ok := retiredKinds[version]
 	return ok && known.kind == kind
 }
 
-// decodeRetired returns a retired record's identity, the key it must be under
+// DecodeRetired returns a retired record's identity, the key it must be under
 // and its body.
-func decodeRetired(raw []byte) (mutation.Identity, string, json.RawMessage, error) {
+func DecodeRetired(raw []byte) (mutation.Identity, string, json.RawMessage, error) {
 	corrupt := func() (mutation.Identity, string, json.RawMessage, error) {
-		return mutation.Identity{}, "", nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+		return mutation.Identity{}, "", nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	var e struct {
 		Version uint8           `json:"schemaVersion"`
 		Kind    string          `json:"kind"`
 		Record  json.RawMessage `json:"record"`
 	}
-	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) || decodeStrict(raw, &e) != nil || !retired(e.Version, e.Kind) {
+	if len(raw) == 0 || len(raw) > MaxRecordBytes || !utf8.Valid(raw) || DecodeStrict(raw, &e) != nil || !Retired(e.Version, e.Kind) {
 		return corrupt()
 	}
 	line := bytes.NewBufferString(`{"schemaVersion":` + strconv.Itoa(int(e.Version)) + `,"kind":` + quoteJS(e.Kind) + `,"record":`)
@@ -114,7 +115,7 @@ func decodeRetired(raw []byte) (mutation.Identity, string, json.RawMessage, erro
 // usedScratch is a scratch record as the journal answers for its key: a prepared
 // edit of the scratch folder, which no request matches.
 func usedScratch(raw []byte) (*mutation.State, error) {
-	identity, _, body, err := decodeRetired(raw)
+	identity, _, body, err := DecodeRetired(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func usedScratch(raw []byte) (*mutation.State, error) {
 		RequestDigest      string `json:"requestDigest"`
 	}
 	if json.Unmarshal(body, &r) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	state, err := mutation.NewPrepared(mutation.Binding{
 		Identity:           identity,
@@ -135,7 +136,7 @@ func usedScratch(raw []byte) (*mutation.State, error) {
 		RequestDigest:      r.RequestDigest,
 	})
 	if err != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	return state, nil
 }

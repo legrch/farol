@@ -25,6 +25,9 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 // InspectFreshProcesses runs the inspection of a fresh start alone, without the
@@ -36,7 +39,7 @@ func (r *Repo) InspectFreshProcesses(ctx context.Context, selection SettledSelec
 // inspectProcessHistoryStream takes the writer lock for that inspection.
 func (r *Repo) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
 	if r == nil || ctx == nil {
-		return false, unavailable()
+		return false, fault.Unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -57,11 +60,11 @@ func freshHistoryBoundaryFixture(t *testing.T, count int) (SettledSelection, []s
 	for n := 0; n < count; n++ {
 		intent.OperationID = fmt.Sprintf("retained-boundary-%d", n)
 		intent.Seal.Write = n == 0
-		raw, err := encodeProcess(scope, intent)
+		raw, err := document.EncodeProcess(scope, intent)
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := recordKey(processIdentity(scope, intent.OperationID))
+		key, err := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,11 +87,11 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 	for n := 0; n < 129; n++ {
 		intent.OperationID = fmt.Sprintf("retained-read-%d", n)
 		intent.Seal.Write = false
-		raw, err := encodeProcess(scope, intent)
+		raw, err := document.EncodeProcess(scope, intent)
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := recordKey(processIdentity(scope, intent.OperationID))
+		key, err := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,13 +179,13 @@ func TestFreshHistoryPastOldBoundsPreservesRecords(t *testing.T) {
 
 func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 1024)
-	result := terminalValue(bytes.Repeat([]byte("a"), processOutputChunkBytes+1), []byte("error"))
+	result := terminalValue(bytes.Repeat([]byte("a"), process.OutputChunkBytes+1), []byte("error"))
 	result.Intent.OperationID = "cross-page-terminal"
-	raw, chunks, err := encodeProcessTerminal(result)
+	raw, chunks, err := document.EncodeProcessTerminal(result)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent, err := recordKey(processIdentity(result.Scope, result.Intent.OperationID))
+	parent, err := document.RecordKey(document.ProcessIdentity(result.Scope, result.Intent.OperationID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +195,8 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	})
 	for _, chunk := range chunks {
 		entries = append(entries, settledBytes{
-			key: chunk.key,
-			raw: chunk.raw,
+			key: chunk.Key,
+			raw: chunk.Raw,
 		})
 	}
 	root := settledNativeFixtureForRecords(t, entries)
@@ -203,7 +206,7 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	position := func(key string) int { return slices.Index(listed, key) }
 	first, last := position(parent), position(parent)
 	for _, chunk := range chunks {
-		first, last = min(first, position(chunk.key)), max(last, position(chunk.key))
+		first, last = min(first, position(chunk.Key)), max(last, position(chunk.Key))
 	}
 	if last-first < 256 {
 		t.Skipf("this volume lists the fixture's parent and chunks within %d names of each other", last-first)
@@ -218,7 +221,7 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 		t.Fatalf("cross-page history: unknown=%v err=%v", unknown, err)
 	}
 	settledNativePreserved(t, root.Path, before)
-	chunkPath := filepath.Join(root.Path, "mutations", chunks[0].key)
+	chunkPath := filepath.Join(root.Path, "mutations", chunks[0].Key)
 	if err := os.WriteFile(chunkPath, []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -288,11 +291,11 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 		case 0:
 			intent.OperationID = fmt.Sprintf("settled-reservation-%d", n)
 			intent.Seal.Write = false
-			raw, err := encodeProcess(scope, intent)
+			raw, err := document.EncodeProcess(scope, intent)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := recordKey(processIdentity(scope, intent.OperationID))
+			key, err := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -310,11 +313,11 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, err := encode(state)
+			raw, err := document.Encode(state)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := recordKey(b.Identity)
+			key, err := document.RecordKey(b.Identity)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -322,17 +325,17 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 		default:
 			result := terminalValue([]byte(fmt.Sprintf("out-%d", n)), []byte("err"))
 			result.Intent.OperationID = fmt.Sprintf("settled-terminal-%d", n)
-			raw, chunks, err := encodeProcessTerminal(result)
+			raw, chunks, err := document.EncodeProcessTerminal(result)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := recordKey(processIdentity(result.Scope, result.Intent.OperationID))
+			key, err := document.RecordKey(document.ProcessIdentity(result.Scope, result.Intent.OperationID))
 			if err != nil {
 				t.Fatal(err)
 			}
 			add(key, raw)
 			for _, chunk := range chunks {
-				add(chunk.key, chunk.raw)
+				add(chunk.Key, chunk.Raw)
 			}
 		}
 	}
@@ -351,11 +354,11 @@ func unsettledProcess(t *testing.T, operation string) settledBytes {
 	_, _, scope, intent := processFixture()
 	intent.OperationID = operation
 	intent.Seal.Write = true
-	key, err := recordKey(processIdentity(scope, intent.OperationID))
+	key, err := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := encodeProcess(scope, intent)
+	raw, err := document.EncodeProcess(scope, intent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,11 +498,11 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 	template := terminalValue(stdout, nil)
 	templateID := fmt.Sprintf("large-output-%06d", 0)
 	template.Intent.OperationID = templateID
-	templateRaw, templateChunks, err := encodeProcessTerminal(template)
+	templateRaw, templateChunks, err := document.EncodeProcessTerminal(template)
 	if err != nil {
 		t.Fatal(err)
 	}
-	templateKey, err := recordKey(processIdentity(template.Scope, templateID))
+	templateKey, err := document.RecordKey(document.ProcessIdentity(template.Scope, templateID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +515,7 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 	var total int64
 	for n := 0; total <= over; n++ {
 		id := fmt.Sprintf("large-output-%06d", n)
-		key, err := recordKey(processIdentity(template.Scope, id))
+		key, err := document.RecordKey(document.ProcessIdentity(template.Scope, id))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -523,19 +526,19 @@ func largeOutputTerminals(t *testing.T, over int64) (SettledSelection, []settled
 		})
 		total += int64(len(raw))
 		for _, chunk := range templateChunks {
-			raw := bytes.ReplaceAll(chunk.raw, []byte(templateKey), []byte(key))
-			var envelope processOutputEnvelope
-			if err := decodeStrict(raw, &envelope); err != nil {
+			raw := bytes.ReplaceAll(chunk.Raw, []byte(templateKey), []byte(key))
+			var envelope document.ProcessOutputEnvelope
+			if err := document.DecodeStrict(raw, &envelope); err != nil {
 				t.Fatal(err)
 			}
 			r := envelope.Record
-			digest := processOutputDigest{
+			digest := document.ProcessOutputDigest{
 				Offset: r.Offset,
 				Bytes:  uint32(len(r.Data)),
 				SHA256: r.SHA256,
 			}
 			entries = append(entries, settledBytes{
-				key: processOutputKey(key, r.Stream, digest),
+				key: document.ProcessOutputKey(key, r.Stream, digest),
 				raw: raw,
 			})
 			total += int64(len(raw))
@@ -577,11 +580,11 @@ func TestNativeProcessRootsBorrowOriginalWriterAndPreserveRecords(t *testing.T) 
 		t.Run(fmt.Sprint(write), func(t *testing.T) {
 			_, _, scope, intent := processFixture()
 			intent.Seal.Write = write
-			raw, err := encodeProcess(scope, intent)
+			raw, err := document.EncodeProcess(scope, intent)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, _ := recordKey(processIdentity(scope, intent.OperationID))
+			key, _ := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 			selection := SettledSelection{
 				OwnerID:    scope.OwnerID,
 				ProfileID:  scope.Host.ProfileID,
@@ -637,7 +640,7 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	key, err := recordKey(b.Identity)
+	key, err := document.RecordKey(b.Identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -733,11 +736,11 @@ func TestFreshHistoryFollowsRetainedWrites(t *testing.T) {
 				ComputerID: scope.ComputerID,
 			}
 			intent.OperationID, intent.Seal.Write = "retained-write", write
-			raw, err := encodeProcess(scope, intent)
+			raw, err := document.EncodeProcess(scope, intent)
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := recordKey(processIdentity(scope, intent.OperationID))
+			key, err := document.RecordKey(document.ProcessIdentity(scope, intent.OperationID))
 			if err != nil {
 				t.Fatal(err)
 			}

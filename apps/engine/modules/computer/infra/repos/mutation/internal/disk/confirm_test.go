@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package mutation
+package disk
 
 import (
 	"os"
@@ -22,7 +22,7 @@ func TestStreamRecheckReadsAgainWhatItsTimesCannotShow(t *testing.T) {
 		"rewritten within one tick": true,
 	} {
 		t.Run(name, func(t *testing.T) {
-			o, root, entries, _ := streamFixture(t, 30)
+			o, root, entries := streamFixture(t, 30)
 			time.Sleep(2 * stampMargin)
 			fresh := filepath.Join(root.Path, "mutations", entries[3].key)
 			write(t, fresh, entries[3].raw, 0600)
@@ -55,12 +55,12 @@ func TestStreamRecheckReadsAgainWhatItsTimesCannotShow(t *testing.T) {
 			}
 			var mu sync.Mutex
 			var opened []string
-			o.d.opened = func(key string) {
+			o.disk.opened = func(key string) {
 				mu.Lock()
 				defer mu.Unlock()
 				opened = append(opened, key)
 			}
-			if err := o.confirm(stamps); (err != nil) != rewrite {
+			if err := o.Confirm(stamps); (err != nil) != rewrite {
 				t.Fatal(err)
 			}
 			if !slices.Equal(opened, []string{entries[3].key}) {
@@ -125,14 +125,14 @@ func TestStreamRecheckRefusesEveryKindOfChange(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
-			o, root, entries, _ := streamFixture(t, 30)
+			o, root, entries := streamFixture(t, 30)
 			stamps, err := o.stream(func(string, []byte) error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			change(t, filepath.Join(root.Path, "mutations"), entries)
 			after := settledNativeSnapshot(t, root.Path)
-			if err := o.confirm(stamps); err == nil {
+			if err := o.Confirm(stamps); err == nil {
 				t.Fatal("a changed store passed the recheck")
 			}
 			settledNativePreserved(t, root.Path, after)
@@ -143,13 +143,13 @@ func TestStreamRecheckRefusesEveryKindOfChange(t *testing.T) {
 // The last listing and stat of every name is what catches a record that changed
 // after it was read.
 func TestStreamConfirmCatchesAnInPlaceChange(t *testing.T) {
-	o, root, entries, _ := streamFixture(t, 30)
+	o, root, entries := streamFixture(t, 30)
 	stamps, err := o.stream(func(string, []byte) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(root.Path, "mutations", entries[5].key), append(entries[5].raw[:len(entries[5].raw):len(entries[5].raw)], '\n'), 0600)
-	if err := o.confirm(stamps); err == nil {
+	if err := o.Confirm(stamps); err == nil {
 		t.Fatal("in-place change after the record was read passed")
 	}
 }
