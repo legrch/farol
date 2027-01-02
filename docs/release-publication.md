@@ -61,7 +61,8 @@ The product is `Farol` and the bundle identifier is `io.github.legrch.farol`.
 Schemas 5 and 6 remain historical verification and recovery boundaries.
 The [signed package policy](reference/modules/release/signed-package.md) requires
 a stable version and build number above the last unsigned release. The Team ID
-pin is empty, so production currently refuses all signed packages.
+is pinned to `86WTRL7VG2`, and production refuses a signed package of any other
+team.
 
 The preparation gates are:
 

@@ -19,6 +19,7 @@ import { test } from "vitest";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
   INNER_COMPONENTS,
+  LAST_UNSIGNED_RELEASE,
   OUTER_COMPONENT,
   SIGNING_TEAM_ID,
   designatedRequirement,
@@ -165,6 +166,14 @@ const mismatches = {
   sourceTreeDigest: "c".repeat(64),
   buildVersion: "124",
   channel: "owner-beta",
+};
+// The fixture is version 1.2.3 with build 123. Each floor leaves one number of it
+// at or below the last unsigned release.
+const floors = {
+  "signed-same-version": { LAST_UNSIGNED_VERSION: "1.2.3" },
+  "signed-lower-version": { LAST_UNSIGNED_VERSION: "1.2.10" },
+  "signed-same-build": { LAST_UNSIGNED_BUILD: "123" },
+  "signed-lower-build": { LAST_UNSIGNED_BUILD: "1000" },
 };
 function prepare(root, scenario) {
   const identity = createBuildIdentity({
@@ -761,6 +770,33 @@ for (const scenario of [
   });
 }
 
+for (const scenario of Object.keys(floors)) {
+  test(`refuses ${scenario} as the last unsigned release`, () => {
+    isolatedInstall(scenario, (result, root, log) => {
+      assert.equal(result.status, 1);
+      assert.match(
+        result.stderr,
+        /signed release is not above the last unsigned release/,
+      );
+      assert.equal(log, "");
+      assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+    });
+  });
+}
+
+test("the installer names the pinned last unsigned release and team", () => {
+  const source = readFileSync(script, "utf8");
+  const named = (name) => new RegExp(`^${name}='(.*)'$`, "m").exec(source)?.[1];
+  assert.deepEqual(
+    {
+      version: named("LAST_UNSIGNED_VERSION"),
+      buildVersion: named("LAST_UNSIGNED_BUILD"),
+    },
+    LAST_UNSIGNED_RELEASE,
+  );
+  assert.equal(named("SIGNING_TEAM_ID"), SIGNING_TEAM_ID);
+});
+
 for (const scenario of [
   "claims-signed",
   "signed-empty",
@@ -1263,6 +1299,13 @@ else process.exit(2);
         /^SIGNING_TEAM_ID='.*'$/m,
         `SIGNING_TEAM_ID='${scenario === "signed-empty" ? "" : testTeam}'`,
       );
+    for (const [name, value] of Object.entries(floors[scenario] ?? {})) {
+      assert.match(copy, new RegExp(`^${name}='.*'$`, "m"));
+      copy = copy.replace(
+        new RegExp(`^${name}='.*'$`, "m"),
+        `${name}='${value}'`,
+      );
+    }
     // Advance a fixture clock without making a failed launch take 30 seconds.
     copy = copy.replace(
       "def confirm_launch(rows):",
