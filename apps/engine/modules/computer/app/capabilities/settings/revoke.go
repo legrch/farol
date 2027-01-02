@@ -5,13 +5,14 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // reduce adds what candidate takes away from before, which the caller knows to
 // be something. The caller holds the turn, as for all below.
 func (s *Capability) reduce(ctx context.Context, before, candidate *document.Object) {
-	taken := settings.Taken(before, candidate)
+	taken := reduction.Taken(before, candidate)
 	s.asked = s.asked.With(taken, byOwner(ctx) && taken.Before != nil)
 }
 
@@ -74,7 +75,7 @@ func (s *Capability) settleMark() {
 // unkept reports a reduction of the owner that this engine alone withholds: the
 // mark could not be written, or not in time, so the next start of Farol serves
 // the file.
-func (s *Capability) unkept(taken *settings.Reduction) bool {
+func (s *Capability) unkept(taken *reduction.Reduction) bool {
 	return taken != nil && !s.recorded && s.asked.Owned(*taken) && !s.mayServe()
 }
 

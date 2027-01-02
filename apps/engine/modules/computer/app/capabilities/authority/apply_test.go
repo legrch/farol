@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 func asks(t *testing.T, s *Capability, command ApplyCommand) *ApplyResult {
@@ -304,12 +304,12 @@ type program struct {
 	// unchanged: a failure that says nothing about the settings.
 	unchanged bool
 	recorded  connector.Recorded
-	asked     []settings.CodexChoice
+	asked     []proof.CodexChoice
 	calls     []string
 	reserved  bool
 }
 
-func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capabilityport.CodexChecked, error) {
+func (p *program) Check(_ context.Context, choice proof.CodexChoice) (capabilityport.CodexChecked, error) {
 	p.asked = append(p.asked, choice)
 	p.reserved = len(p.w.asked) > 0 || len(p.w.commanded) > 0 || p.w.claimed
 	if p.during != nil {
@@ -345,7 +345,7 @@ func running(t *testing.T) (*Capability, *world, *program) {
 	s, w := open(t)
 	p := &program{
 		w:        w,
-		answer:   capabilityport.CodexChecked{Found: &settings.Checked{Version: "1.2.3"}},
+		answer:   capabilityport.CodexChecked{Found: &proof.Checked{Version: "1.2.3"}},
 		recorded: connector.Recorded{Status: connector.RecordDone},
 	}
 	s.deps.Codex = p
@@ -355,28 +355,28 @@ func running(t *testing.T) (*Capability, *world, *program) {
 func selecting() ApplyCommand {
 	return ApplyCommand{
 		Command: `{"kind":"host.select-codex"}`,
-		Codex:   &settings.CodexChoice{Path: "/c"},
+		Codex:   &proof.CodexChoice{Path: "/c"},
 	}
 }
 
 func checking() ApplyCommand {
 	return ApplyCommand{
 		Command: `{"kind":"host.verify-codex"}`,
-		Codex:   &settings.CodexChoice{},
+		Codex:   &proof.CodexChoice{},
 	}
 }
 
 // The three commands name their file each in its own way, and any other combination
 // is refused before a program runs.
 func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
-	file := &settings.Codex{
+	file := &proof.Codex{
 		ExecutablePath:   "/d",
 		ExecutableSHA256: "x",
 	}
-	ask := func(kind, path string, expected *settings.Codex) ApplyCommand {
+	ask := func(kind, path string, expected *proof.Codex) ApplyCommand {
 		return ApplyCommand{
 			Command: kind,
-			Codex: &settings.CodexChoice{
+			Codex: &proof.CodexChoice{
 				Path:     path,
 				Expected: expected,
 			},
@@ -402,8 +402,8 @@ func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
 		"offered without a file":   {ask(offered, "/c", nil), false},
 		"offered nothing":          {ask(offered, "", file), false},
 		"offered another path":     {ask(offered, "/e", file), false},
-		"offered without a digest": {ask(offered, "/c", &settings.Codex{ExecutablePath: "/d"}), false},
-		"offered without its path": {ask(offered, "/c", &settings.Codex{ExecutableSHA256: "x"}), false},
+		"offered without a digest": {ask(offered, "/c", &proof.Codex{ExecutablePath: "/d"}), false},
+		"offered without its path": {ask(offered, "/c", &proof.Codex{ExecutableSHA256: "x"}), false},
 		"another command":          {ask(`{"kind":"host.clear-codex"}`, "/c", nil), false},
 		"no command":               {ask(`[]`, "/c", nil), false},
 		"no JSON":                  {ask(`{`, "/c", nil), false},

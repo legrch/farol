@@ -11,7 +11,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/pkg/durable"
 )
 
@@ -43,12 +43,12 @@ func (m Mark) path() string {
 }
 
 // ReadHeld answers nothing held only where there is no mark, or one that says so.
-func (m Mark) ReadHeld() settings.HeldAccess {
-	unknown := settings.HeldAccess{Unknown: true}
+func (m Mark) ReadHeld() reduction.HeldAccess {
+	unknown := reduction.HeldAccess{Unknown: true}
 	file, err := os.OpenFile(m.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return settings.HeldAccess{}
+		return reduction.HeldAccess{}
 	case err != nil:
 		return unknown
 	}
@@ -68,32 +68,32 @@ func (m Mark) ReadHeld() settings.HeldAccess {
 }
 
 // heldFrom reads exactly what heldText writes.
-func heldFrom(raw []byte) (settings.HeldAccess, error) {
+func heldFrom(raw []byte) (reduction.HeldAccess, error) {
 	value, err := document.Decode(raw)
 	if err != nil {
-		return settings.HeldAccess{}, err
+		return reduction.HeldAccess{}, err
 	}
 	mark, _ := value.(*document.Object)
 	entries, listed := mark.Get("reductions").([]any)
 	unknown, said := mark.Get("unknown").(bool)
 	if mark.Get("version") != heldVersion || !listed || !said || len(mark.Keys()) != 3 {
-		return settings.HeldAccess{}, domain.ErrSettingsCorrupt
+		return reduction.HeldAccess{}, domain.ErrSettingsCorrupt
 	}
-	held := settings.HeldAccess{Unknown: unknown}
+	held := reduction.HeldAccess{Unknown: unknown}
 	for _, entry := range entries {
 		pair, _ := entry.(*document.Object)
 		before, err := document.Parse(pair.Get("before"))
 		if err != nil {
-			return settings.HeldAccess{}, err
+			return reduction.HeldAccess{}, err
 		}
 		lowered, err := document.Parse(pair.Get("lowered"))
 		if err != nil {
-			return settings.HeldAccess{}, err
+			return reduction.HeldAccess{}, err
 		}
 		if len(pair.Keys()) != 2 {
-			return settings.HeldAccess{}, domain.ErrSettingsCorrupt
+			return reduction.HeldAccess{}, domain.ErrSettingsCorrupt
 		}
-		held.Reductions = append(held.Reductions, settings.Reduction{
+		held.Reductions = append(held.Reductions, reduction.Reduction{
 			Before:  before,
 			Lowered: lowered,
 		})
@@ -101,7 +101,7 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 	return held, nil
 }
 
-func heldText(held settings.HeldAccess) []byte {
+func heldText(held reduction.HeldAccess) []byte {
 	entries := make([]any, 0, len(held.Reductions))
 	for _, one := range held.Reductions {
 		entries = append(entries, document.New(document.Pair{
@@ -127,10 +127,10 @@ func heldText(held settings.HeldAccess) []byte {
 
 // SaveHeld replaces the mark through a synced sibling. What does not fit, or would
 // not be read back, is written as unknown.
-func (m Mark) SaveHeld(held settings.HeldAccess) error {
+func (m Mark) SaveHeld(held reduction.HeldAccess) error {
 	raw := heldText(held)
 	if _, err := heldFrom(raw); err != nil || len(raw) > heldMaximum {
-		raw = heldText(settings.HeldAccess{Unknown: true})
+		raw = heldText(reduction.HeldAccess{Unknown: true})
 	}
 	if err := m.beside.prepare(); err != nil {
 		return err

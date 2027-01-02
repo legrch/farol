@@ -6,15 +6,15 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // measurement is what is held of it, read and written under mu.
 type measurement struct {
 	enabled bool
 	// served is what the last acknowledged publication carried of held.
-	held   *settings.Controls
-	served *settings.Controls
+	held   *proof.Controls
+	served *proof.Controls
 	// owed says that something needs one also where none is published.
 	owed func() bool
 }
@@ -40,7 +40,7 @@ func once(ask func() bool) func() bool {
 	}
 }
 
-func (s *Capability) proven() *settings.Controls {
+func (s *Capability) proven() *proof.Controls {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.measured.held
@@ -48,8 +48,8 @@ func (s *Capability) proven() *settings.Controls {
 
 // unproven names the Codex the document chose for its tasks, where a measurement of
 // it is wanted and none is held.
-func (s *Capability) unproven(saved *document.Object) *settings.Codex {
-	chosen := settings.Unmeasured(saved, s.proven())
+func (s *Capability) unproven(saved *document.Object) *proof.Codex {
+	chosen := proof.Unmeasured(saved, s.proven())
 	if chosen == nil || !s.wanted() {
 		return nil
 	}
@@ -70,12 +70,12 @@ func (s *Capability) wanted() bool {
 // beside states what a check proved of the further controls, for
 // Writer.Beside: it is held from the turn of that change, so that its
 // publication carries it.
-func (s *Capability) beside(controls *settings.Controls) func() (undo func()) {
+func (s *Capability) beside(controls *proof.Controls) func() (undo func()) {
 	return func() func() { return s.remember(controls) }
 }
 
 // remember holds one measurement in the place of the last.
-func (s *Capability) remember(next *settings.Controls) (undo func()) {
+func (s *Capability) remember(next *proof.Controls) (undo func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := s.measured.held
@@ -93,8 +93,8 @@ func (s *Capability) remember(next *settings.Controls) (undo func()) {
 // recheck takes the measurement of a check nobody asked for, only of the file the
 // saved document chose and only where none of it is held: one an owner's check took
 // meanwhile stands. The caller holds the turn.
-func (s *Capability) recheck(saved *document.Object, found settings.Checked) bool {
-	if s.unproven(saved) == nil || !settings.Rechecks(saved, found) {
+func (s *Capability) recheck(saved *document.Object, found proof.Checked) bool {
+	if s.unproven(saved) == nil || !proof.Rechecks(saved, found) {
 		return false
 	}
 	s.remember(&found.Controls)
@@ -109,7 +109,7 @@ func (s *Capability) behind() bool {
 }
 
 // offered is what a publication made now carries.
-func (s *Capability) offered() *settings.Controls {
+func (s *Capability) offered() *proof.Controls {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.measured.enabled {
@@ -119,7 +119,7 @@ func (s *Capability) offered() *settings.Controls {
 }
 
 // carried counts what an acknowledged publication carries.
-func (s *Capability) carried(controls *settings.Controls) {
+func (s *Capability) carried(controls *proof.Controls) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.measured.served = controls

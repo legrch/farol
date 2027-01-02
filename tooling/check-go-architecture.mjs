@@ -198,6 +198,7 @@ const words = new Set(
   cleanup custody guide remove stable stage
   hold host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
+  reduction proof sighting
   owner search observe operations list prepare retained preservation cancel runtime
   relaunch context write delivery publish execute operation anchor refusal
   bootstrap current start binding health retention snapshot submission verifier

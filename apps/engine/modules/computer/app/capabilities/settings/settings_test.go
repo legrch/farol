@@ -13,6 +13,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -55,12 +56,12 @@ func (m *mark) reached(call string) {
 	}
 }
 
-func (m *mark) ReadHeld() settings.HeldAccess {
+func (m *mark) ReadHeld() reduction.HeldAccess {
 	m.reached("read")
 	return m.held
 }
 
-func (m *mark) SaveHeld(held settings.HeldAccess) error {
+func (m *mark) SaveHeld(held reduction.HeldAccess) error {
 	m.asked = append(m.asked, "write")
 	m.reached("write")
 	if m.write == nil {
@@ -73,7 +74,7 @@ func (m *mark) DeleteHeld() error {
 	m.asked = append(m.asked, "remove")
 	m.reached("remove")
 	if m.remove == nil {
-		m.held = settings.HeldAccess{}
+		m.held = reduction.HeldAccess{}
 	}
 	return m.remove
 }

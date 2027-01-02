@@ -9,6 +9,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -79,8 +80,8 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 	}
 	if byOwner(ctx) {
 		s.announced = nil
-		if settings.TakenByChoice(before, candidate) {
-			s.announced = &settings.Reduction{
+		if reduction.TakenByChoice(before, candidate) {
+			s.announced = &reduction.Reduction{
 				Before:  before,
 				Lowered: candidate,
 			}
@@ -174,7 +175,7 @@ func (one *saving) withdraw(changed bool) error {
 			return err
 		}
 		one.publisher = nil
-	case settings.OnlyTakes(one.before, one.candidate):
+	case reduction.OnlyTakes(one.before, one.candidate):
 		// What only takes away is saved whatever the withdrawal came
 		// to, unpublished, and nothing is published before the owner
 		// writes again.
@@ -245,7 +246,7 @@ func (one *saving) publish(saved *document.Object) error {
 	// for it ends everything, also where a Stop keeps it unpublished.
 	ended := s.asked
 	if w.keep {
-		s.asked = settings.Holds{}
+		s.asked = reduction.Holds{}
 	} else {
 		if byOwner(ctx) {
 			s.asked = s.asked.Rebased(one.before, saved)

@@ -1,13 +1,14 @@
-package settings
+package sighting
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // RecoverObservation compares the time of the result, never the time of
 // redelivery. A live check wins a tie. Older documents dated only verification.
-func RecoverObservation(state, code, partition, build, at string) Change {
+func RecoverObservation(state, code, partition, build, at string) settings.Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if !document.CanonicalTime(at) {
 			return nil, domain.ErrSettingsInput

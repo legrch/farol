@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -13,10 +14,10 @@ import (
 var chosenDigest, otherDigest = strings.Repeat("a", 64), strings.Repeat("d", 64)
 
 // measuredOf is what a check of the Codex with that digest says of the controls.
-func measuredOf(digest string, message bool) *settings.Controls {
-	controls := &settings.Controls{ExecutableSHA256: digest}
+func measuredOf(digest string, message bool) *proof.Controls {
+	controls := &proof.Controls{ExecutableSHA256: digest}
 	if message {
-		controls.Message = &settings.Control{
+		controls.Message = &proof.Control{
 			Kind:             "codex-message-schema/v1",
 			Protocol:         "codex-app-server/v2",
 			BaseSchemaSHA256: strings.Repeat("e", 64),
@@ -32,7 +33,7 @@ func enable(t *testing.T, s *Capability) {
 }
 
 // recordHost states a bare host and its controls in the same writer turn.
-func recordHost(t *testing.T, s *Capability, controls *settings.Controls) Outcome {
+func recordHost(t *testing.T, s *Capability, controls *proof.Controls) Outcome {
 	t.Helper()
 	host := settings.Host{
 		ExecutablePath:   "/x/codex",
@@ -51,7 +52,7 @@ func recordHost(t *testing.T, s *Capability, controls *settings.Controls) Outcom
 	})
 }
 
-func provenOf(t *testing.T, s *Capability) *settings.Controls {
+func provenOf(t *testing.T, s *Capability) *proof.Controls {
 	t.Helper()
 	return s.Measured()
 }
@@ -126,7 +127,7 @@ func overARoute(t *testing.T) *document.Object {
 // none of the file is held.
 func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) {
 	saved := overARoute(t)
-	want := settings.Codex{
+	want := proof.Codex{
 		ExecutablePath:   "/x/codex",
 		ExecutableSHA256: chosenDigest,
 	}

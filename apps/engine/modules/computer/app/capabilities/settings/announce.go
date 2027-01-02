@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -37,7 +38,7 @@ func (s *Capability) Announce(ctx context.Context, change request.Change) (unmad
 
 // lowers is what the owner's change is to take away from the last document
 // known, nil where that is nothing of what he chose.
-func (s *Capability) lowers(change settings.Change) *settings.Reduction {
+func (s *Capability) lowers(change settings.Change) *reduction.Reduction {
 	current := s.current()
 	if current == nil {
 		return nil
@@ -46,7 +47,7 @@ func (s *Capability) lowers(change settings.Change) *settings.Reduction {
 	s.mu.Lock()
 	floor := s.floor
 	s.mu.Unlock()
-	return settings.Lowers(before, change, floor)
+	return reduction.Lowers(before, change, floor)
 }
 
 // unheard refuses a change over a file that a write left unread. What the owner

@@ -11,6 +11,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -52,7 +53,7 @@ func (d *Capability) serve(served settings.Served) {
 }
 
 // documentFacts is what a publication of saved says beside its approval.
-func documentFacts(saved *document.Object, now time.Time, measured *settings.Controls) *peerport.DocumentFacts {
+func documentFacts(saved *document.Object, now time.Time, measured *proof.Controls) *peerport.DocumentFacts {
 	return &peerport.DocumentFacts{
 		Snapshot:  document.Compact(settings.TaskFacts(saved)),
 		NowMillis: now.UnixMilli(),

@@ -4,10 +4,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func TestTheStopPlanBindsTheExactDocuments(t *testing.T) {
-	d := rich(t)
+	d := documentfixture.Rich(t)
 	s := Selection{
 		EffectID:            "effect",
 		ExpectedRevision:    10,

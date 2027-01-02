@@ -1,4 +1,4 @@
-package settings
+package proof
 
 import (
 	"errors"
@@ -6,8 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/documentfixture"
 )
 
 func digestOf(letter string) string { return strings.Repeat(letter, 64) }
@@ -109,7 +110,7 @@ func TestACheckThatContradictsItselfIsNoHost(t *testing.T) {
 }
 
 func TestAFailureIsRecordedAsItsKind(t *testing.T) {
-	held := rich(t)
+	held := documentfixture.Rich(t)
 	for _, row := range []struct {
 		err         error
 		code        domain.CodexCode
@@ -130,7 +131,7 @@ func TestAFailureIsRecordedAsItsKind(t *testing.T) {
 		if row.unsupported {
 			kind, version = "unsupported", failed.Version
 		}
-		got, want := made(t, RecordedOf(failed), held), made(t, HostFailed(kind, version), held)
+		got, want := documentfixture.Made(t, RecordedOf(failed), held), documentfixture.Made(t, settings.HostFailed(kind, version), held)
 		if string(document.Compact(got)) != string(document.Compact(want)) {
 			t.Error(row.code, string(document.Compact(got)))
 		}
@@ -148,7 +149,7 @@ func TestACheckOfTheSavedCodexIsNoneOfAnother(t *testing.T) {
 	}
 	same := func(d *document.Object) (*document.Object, error) { return d, nil }
 	keep := StillOf(&saved, same)
-	for _, other := range []Change{keep, StillOf(nil, same), WhileOf(&saved, same)} {
+	for _, other := range []settings.Change{keep, StillOf(nil, same), WhileOf(&saved, same)} {
 		if next, err := other(d); err != nil || next != d {
 			t.Fatal(err)
 		}

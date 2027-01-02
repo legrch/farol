@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/tests/support/settingsfixture"
@@ -264,7 +265,7 @@ func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
 	w := &world{
 		t:    t,
 		file: verified(t),
-		mark: mark{held: settings.HeldAccess{Unknown: true}},
+		mark: mark{held: reduction.HeldAccess{Unknown: true}},
 	}
 	s := relaunch(t, w)
 	for _, command := range []request.Change{removal, another(true), rename} {
@@ -282,7 +283,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 	s, w := open(t, taken)
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]settings.HeldAccess{
+	for name, held := range map[string]reduction.HeldAccess{
 		"known":   w.mark.held,
 		"unknown": {Unknown: true},
 	} {
@@ -394,7 +395,7 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 	}
 	before := verified(t).With("setup.computer.verified", nil).With("computer.workspaces", folders)
 	after := before.With("computer.workspaces", folders[1:])
-	held := settings.HeldAccess{Reductions: []settings.Reduction{{Before: before, Lowered: after}}}
+	held := reduction.HeldAccess{Reductions: []reduction.Reduction{{Before: before, Lowered: after}}}
 	w := &world{
 		t:    t,
 		file: after,
@@ -414,7 +415,7 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
 	saved := afterChange(t, verified(t), excluding("/a/b"))
 	s, w := open(t, saved)
-	var held settings.HeldAccess
+	var held reduction.HeldAccess
 	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
 	outcome(t, owned(t, s, excluding("/a/secrets")), Done, "")
 	w.mark.held = held

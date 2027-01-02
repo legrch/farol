@@ -49,3 +49,9 @@ func TestAnObjectSharesNoArray(t *testing.T) {
 		t.Fatal(built.Keys())
 	}
 }
+
+func TestPairOfMakesAMember(t *testing.T) {
+	if got := string(Compact(New(PairOf("a", "b")))); got != `{"a":"b"}` {
+		t.Fatal(got)
+	}
+}

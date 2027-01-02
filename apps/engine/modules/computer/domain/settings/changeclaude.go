@@ -36,7 +36,7 @@ func ChangeClaude(choice claude.Grant) Change {
 		if before.Count("revision") >= lastRevision {
 			return nil, domain.ErrSettingsInput
 		}
-		return saveClaude(bumped(before), allowed)
+		return saveClaude(Bumped(before), allowed)
 	}
 }
 
@@ -45,7 +45,7 @@ func ChangeClaude(choice claude.Grant) Change {
 func limited(grant claude.Grant, workspaces []any) claude.Grant {
 	folders := make([]claude.Folder, 0, len(grant.Folders))
 	for _, folder := range grant.Folders {
-		workspace, _ := folderAt(workspaces, folder.WorkspaceID)
+		workspace, _ := FolderAt(workspaces, folder.WorkspaceID)
 		if workspace == nil {
 			continue
 		}

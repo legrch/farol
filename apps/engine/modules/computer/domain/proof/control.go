@@ -1,4 +1,4 @@
-package settings
+package proof
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 

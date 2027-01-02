@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -199,7 +200,7 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]settings.HeldAccess{
+	for name, held := range map[string]reduction.HeldAccess{
 		"nothing held":   {},
 		"a removal held": w.mark.held,
 		"unknown held":   {Unknown: true},

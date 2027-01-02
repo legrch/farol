@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -12,7 +13,7 @@ import (
 
 type AmendParams struct {
 	Saved    *document.Object
-	Measured *settings.Controls
+	Measured *proof.Controls
 }
 
 // DocumentAuthority serves the Computer approval of the saved settings. What a
@@ -35,7 +36,7 @@ type DocumentAuthority interface {
 
 type PublishParams struct {
 	Saved    *document.Object
-	Measured *settings.Controls
+	Measured *proof.Controls
 }
 
 // DocumentPublisher serves the approval of the exact document read back after
@@ -51,7 +52,7 @@ type DocumentPublisher interface {
 type DocumentFacts struct {
 	Snapshot  []byte
 	NowMillis int64
-	Controls  *settings.Controls
+	Controls  *proof.Controls
 }
 
 type CarryParams struct {

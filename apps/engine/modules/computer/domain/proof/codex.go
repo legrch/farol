@@ -1,10 +1,11 @@
-package settings
+package proof
 
 import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // CodexPick names the Codex that is to be checked. The name may be a link. With
@@ -25,11 +26,11 @@ func FailureOf(err error) domain.CodexFailure {
 
 // RecordedOf is the record of the failure: what the settings say of the saved
 // Codex after it.
-func RecordedOf(f domain.CodexFailure) Change {
+func RecordedOf(f domain.CodexFailure) settings.Change {
 	if f.Code == domain.CodexIncompatible {
-		return HostFailed("unsupported", f.Version)
+		return settings.HostFailed("unsupported", f.Version)
 	}
-	return HostFailed("unreachable", "")
+	return settings.HostFailed("unreachable", "")
 }
 
 // Proof is what a check says of one part of a Task source: the digests that prove
@@ -62,34 +63,34 @@ const (
 
 // HostOf is what the settings save of a check that build made. It refuses a check
 // whose parts contradict each other: what a Codex lacks is saved as a fact.
-func HostOf(checked Checked, build string) (Host, error) {
+func HostOf(checked Checked, build string) (settings.Host, error) {
 	source := func(proof Proof, contract *document.Object) *document.Object {
-		side := document.New(kv("executablePath", checked.ExecutablePath), kv("executableSha256", checked.ExecutableSHA256),
-			kv("baseSchemaSha256", checked.SchemaSHA256))
+		side := document.New(document.PairOf("executablePath", checked.ExecutablePath), document.PairOf("executableSha256", checked.ExecutableSHA256),
+			document.PairOf("baseSchemaSha256", checked.SchemaSHA256))
 		if !proof.Supported() {
 			return side.With("status", "unavailable").With("code", proof.Code)
 		}
 		return side.With("status", "supported").With("contract", contract)
 	}
 	handoff, followup := checked.Handoff, checked.Followup
-	read, err := document.Host(document.New(kv("executablePath", checked.ExecutablePath), kv("executableSha256", checked.ExecutableSHA256),
-		kv("version", checked.Version), kv("protocol", checked.Protocol), kv("schemaSha256", checked.SchemaSHA256), kv("buildId", build),
-		kv("taskSource", document.New(
-			kv("handoff", source(handoff, document.New(kv("version", checked.Version), kv("protocol", checked.Protocol),
-				kv("schemaSha256", handoff.SchemaSHA256), kv("projectBoundCreateStatus", true)))),
-			kv("followup", source(followup, document.New(kv("kind", followupKind), kv("protocol", checked.Protocol),
-				kv("baseSchemaSha256", followup.BaseSchemaSHA256), kv("schemaSha256", followup.SchemaSHA256)))),
+	read, err := document.Host(document.New(document.PairOf("executablePath", checked.ExecutablePath), document.PairOf("executableSha256", checked.ExecutableSHA256),
+		document.PairOf("version", checked.Version), document.PairOf("protocol", checked.Protocol), document.PairOf("schemaSha256", checked.SchemaSHA256), document.PairOf("buildId", build),
+		document.PairOf("taskSource", document.New(
+			document.PairOf("handoff", source(handoff, document.New(document.PairOf("version", checked.Version), document.PairOf("protocol", checked.Protocol),
+				document.PairOf("schemaSha256", handoff.SchemaSHA256), document.PairOf("projectBoundCreateStatus", true)))),
+			document.PairOf("followup", source(followup, document.New(document.PairOf("kind", followupKind), document.PairOf("protocol", checked.Protocol),
+				document.PairOf("baseSchemaSha256", followup.BaseSchemaSHA256), document.PairOf("schemaSha256", followup.SchemaSHA256)))),
 		))))
 	if err != nil {
-		return Host{}, err
+		return settings.Host{}, err
 	}
 	controls := checked.Controls
 	if handoff.Supported() && handoff.BaseSchemaSHA256 != checked.SchemaSHA256 || controls.ExecutableSHA256 != checked.ExecutableSHA256 ||
 		controls.MessageLacking && controls.Message != nil ||
 		!controls.Message.over(messageKind, checked) || !controls.Interrupt.over(interruptKind, checked) {
-		return Host{}, domain.ErrCodexContradiction
+		return settings.Host{}, domain.ErrCodexContradiction
 	}
-	return Host{
+	return settings.Host{
 		ExecutablePath:   checked.ExecutablePath,
 		ExecutableSHA256: checked.ExecutableSHA256,
 		Version:          checked.Version,
@@ -130,7 +131,7 @@ func SavedCodexOf(d *document.Object) SavedCodex {
 // StillOf makes change only over a document that has saved, and refuses it with
 // AuthorityMoved over any other: what the owner chose, checked or removed while a
 // check ran stands. A nil saved is not known and refuses nothing.
-func StillOf(saved *SavedCodex, change Change) Change {
+func StillOf(saved *SavedCodex, change settings.Change) settings.Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if saved != nil && SavedCodexOf(d) != *saved {
 			return nil, domain.ErrAuthorityMoved
@@ -141,7 +142,7 @@ func StillOf(saved *SavedCodex, change Change) Change {
 
 // WhileOf is StillOf for a change that says nothing about another saved Codex: over
 // that it changes nothing.
-func WhileOf(saved *SavedCodex, change Change) Change {
+func WhileOf(saved *SavedCodex, change settings.Change) settings.Change {
 	still := StillOf(saved, change)
 	return func(d *document.Object) (*document.Object, error) {
 		next, err := still(d)

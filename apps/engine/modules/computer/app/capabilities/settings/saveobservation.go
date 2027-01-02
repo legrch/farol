@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/sighting"
 )
 
 // SaveObservation orders a retained result against the saved page evidence
@@ -16,7 +16,7 @@ func (s *Capability) SaveObservation(ctx context.Context, state, code, partition
 		return failure.New(failure.Refused, codeUnavailable)
 	}
 	change := request.Change{
-		Rule:          settings.RecoverObservation(state, code, partition, s.deps.BuildID, stamp(updated)),
+		Rule:          sighting.RecoverObservation(state, code, partition, s.deps.BuildID, stamp(updated)),
 		SkipUnchanged: true,
 	}
 	answer := s.Change(ctx, change)

@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -83,7 +84,7 @@ type Outcome struct {
 	Error    string
 	Held     string
 	Withheld bool
-	Stays    *settings.AccessStays
+	Stays    *reduction.AccessStays
 	Served   settings.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -150,7 +151,7 @@ type Capability struct {
 	holding string
 	// withheld is what the asked documents say of the held one; see judge.
 	withheld bool
-	stays    *settings.AccessStays // protected by mu
+	stays    *reduction.AccessStays // protected by mu
 	floor    uint64
 	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
@@ -183,13 +184,13 @@ type Capability struct {
 	withdrawn bool
 	// asked are the reductions that are not known as saved: what is published
 	// gives no more than any of them; see held.go.
-	asked settings.Holds
+	asked reduction.Holds
 	// announced is the owner's reduction under way. recalled says the mark was
 	// read, onDisk what it was last given to say, and recorded that it does.
-	announced *settings.Reduction
+	announced *reduction.Reduction
 	recalled  bool
 	recorded  bool
-	onDisk    settings.HeldAccess
+	onDisk    reduction.HeldAccess
 	// marking is the call to the mark that is under way, or not yet taken in.
 	marking *marking
 	// inherited says that asked holds a change of the engine before this one, or

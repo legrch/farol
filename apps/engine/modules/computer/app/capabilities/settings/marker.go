@@ -3,7 +3,7 @@ package settings
 import (
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 )
 
 // The disk under the mark may hang, and what the owner takes away may not wait
@@ -20,7 +20,7 @@ const markLimit = 2 * time.Second
 type marking struct {
 	// reading says that it asks what the mark holds, and does not change it.
 	reading bool
-	held    settings.HeldAccess
+	held    reduction.HeldAccess
 	err     error
 	over    chan struct{}
 }
@@ -72,7 +72,7 @@ func (s *Capability) found() {
 		s.asked = s.asked.With(taken, true)
 	}
 	if s.onDisk.Unknown {
-		s.asked = s.asked.With(settings.Reduction{}, true)
+		s.asked = s.asked.With(reduction.Reduction{}, true)
 	}
 	s.holdBack()
 }
@@ -95,14 +95,14 @@ func (s *Capability) recall() {
 // it already. A failure is tried again: by the next change, and beside the
 // window's asking.
 func (s *Capability) record() {
-	s.bring(func() settings.HeldAccess { return s.asked.Marked(s.announced) })
+	s.bring(func() reduction.HeldAccess { return s.asked.Marked(s.announced) })
 }
 
 // bring has the mark hold exactly what is answered once an earlier call is taken
 // in: a reading that ends late adds to what is held, and may not be written over
 // by what was held before it. Where that call is still under way nothing is
 // written and nobody waits: the next one writes what holds then.
-func (s *Capability) bring(holds func() settings.HeldAccess) {
+func (s *Capability) bring(holds func() reduction.HeldAccess) {
 	if !s.recalled {
 		return
 	}
@@ -135,6 +135,6 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 // until that word is saved.
 func (s *Capability) unmark() bool {
 	s.announced = nil
-	s.bring(func() settings.HeldAccess { return settings.Holds{}.Marked(s.announced) })
+	s.bring(func() reduction.HeldAccess { return reduction.Holds{}.Marked(s.announced) })
 	return s.recorded
 }

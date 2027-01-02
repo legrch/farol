@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -20,7 +21,7 @@ type Shown struct {
 	// Withheld says that the document grants what a refused write was to take
 	// away, so that it is not published until that is settled.
 	Withheld bool
-	Stays    *settings.AccessStays
+	Stays    *reduction.AccessStays
 	// Unread says that the file may hold another document than this one: a write
 	// was sent and never read back.
 	Unread   bool

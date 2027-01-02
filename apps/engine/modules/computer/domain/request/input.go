@@ -5,6 +5,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/sighting"
 )
 
 // Command reads one change. buildID is the running build, over which a first
@@ -123,11 +124,11 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 		}, nil
 	},
 	"observeChatGpt": func(in *document.Object, asked Asked, _ string) (Change, error) {
-		seen, err := settings.SightingOf(in.At("observation"))
+		seen, err := sighting.Of(in.At("observation"))
 		if err != nil {
 			return Change{}, err
 		}
-		return Change{Edit: settings.Observe(seen, asked.Now, in.Flag("preserve"))}, nil
+		return Change{Edit: sighting.Observe(seen, asked.Now, in.Flag("preserve"))}, nil
 	},
 	"clearCodexHost": func(*document.Object, Asked, string) (Change, error) {
 		return Change{
