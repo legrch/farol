@@ -21,7 +21,7 @@ import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
   PendingChatGptReadonlyTask,
-} from "../../settings/ports";
+} from "../../settings/conversation";
 
 type ReadonlyCommand = Extract<
   ChatgptConfigurationCommand,

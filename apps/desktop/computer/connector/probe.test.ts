@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { expect, it, vi } from "vitest";
 import { unavailableConnectionStatus } from "../../ipc/computer/status";
 import type { ConnectionStatusCapture } from "./capture";
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 import { connectorProbe } from "./probe";
 import { ConnectionStatusTracker } from "./status";
 

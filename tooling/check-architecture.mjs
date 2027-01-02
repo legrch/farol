@@ -82,12 +82,12 @@ const legacyHostTypes = new Map([
   ["settings/composition.ts", "DesktopGoCore"],
   ["computer/connector/commands.ts", "DesktopGoCore"],
   ["computer/host.ts", "DesktopGoCore"],
-  ["settings/ports.ts", "DesktopGoCore"],
+  ["settings/conversation.ts", "DesktopGoCore"],
   ["settings/service.ts", "DesktopGoCore"],
   ["settings/support/commands.ts", "DesktopGoCore"],
   ["computer/connector/assembly.ts", "DesktopGoCore"],
   ["computer/connector/capture.ts", "DesktopGoCore"],
-  ["computer/connector/ports.ts", "DesktopGoCore"],
+  ["computer/connector/host.ts", "DesktopGoCore"],
   ["computer/connector/watch.ts", "DesktopGoCore"],
   ["chat/tabs/assembly.ts", "DesktopGoCore"],
 ]);
@@ -104,6 +104,8 @@ const boundaryTargets =
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;
+// A file is named after its theme, never after the kind of thing it holds.
+const kindNames = new Set(["port", "ports", "type", "types"]);
 const testName = /\.test\.[cm]?[jt]sx?$/u;
 const generatedHeader = /^\/\/ Generated .*DO NOT EDIT\./u;
 
@@ -212,6 +214,31 @@ function children(node, visit) {
         if (item && typeof item === "object") visit(item, node, key);
     } else if (child && typeof child === "object") visit(child, node, key);
   }
+}
+
+// The components a file exports: its functions, classes and constants in
+// PascalCase, declared in the export or named by it.
+function componentsOf(ast) {
+  return ast.program.body.flatMap((statement) => {
+    if (
+      !/^Export(?:Named|Default)Declaration$/u.test(statement.type) ||
+      statement.source ||
+      statement.exportKind === "type"
+    )
+      return [];
+    const declared = statement.declaration;
+    const names =
+      declared?.type === "VariableDeclaration"
+        ? declared.declarations.map(({ id }) => id.name)
+        : ["FunctionDeclaration", "ClassDeclaration"].includes(declared?.type)
+          ? [declared.id?.name]
+          : declared?.type === "Identifier"
+            ? [declared.name]
+            : (statement.specifiers ?? [])
+                .filter(({ exportKind }) => exportKind !== "type")
+                .map(({ local }) => local.name);
+    return names.filter((name) => /^[A-Z][A-Za-z0-9]*$/u.test(name));
+  });
 }
 
 // A file has behavior when it executes a statement at module level other
@@ -948,15 +975,36 @@ export function checkArchitecture(root, options = {}) {
   }
 
   // File names, test pairing and the composition folders.
+  // A component file carries the name of its component, and so does its test.
   const named = new Map();
+  const components = new Set();
   for (const file of [...files, ...tests]) {
     const name = fileName(path.basename(file));
     named.set(file, name);
-    if (!word.test(name.stem))
+    const own = `${path.dirname(file)}/${name.stem}`;
+    const held =
+      !name.test && file.endsWith(".tsx")
+        ? componentsOf(syntax(file).ast)
+        : undefined;
+    if (held?.length) {
+      components.add(own);
+      if (!held.includes(name.stem))
+        report(
+          "TS_FILE_WORD",
+          relative(file),
+          `File name is not its component: ${name.stem} (${held.join(", ")})`,
+        );
+    } else if (!word.test(name.stem) && !(name.test && components.has(own)))
       report(
         "TS_FILE_WORD",
         relative(file),
         `File name is not one lowercase word: ${name.stem}`,
+      );
+    else if (kindNames.has(name.stem))
+      report(
+        "TS_FILE_WORD",
+        relative(file),
+        `File name says what it holds, not its theme: ${name.stem}`,
       );
   }
   const pairKey = (file) => `${path.dirname(file)}/${named.get(file).stem}`;

@@ -1,5 +1,5 @@
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { SignInPorts } from "./ports";
+import type { SignInPorts } from "./signin";
 
 const readDelaysMs = [500, 1_500, 3_000, 5_000, 8_000, 10_000];
 

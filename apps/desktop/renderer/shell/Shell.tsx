@@ -1,0 +1,80 @@
+import { useRef, useState, type CSSProperties } from "react";
+import { shellGeometry } from "../../ipc/shell/geometry";
+import { useRenderer } from "./Services";
+import type { ActivityFilter } from "../computer/activity/model";
+import { useSetupIntents } from "../command/feedback/feedback";
+import { sidebarWidth } from "./sidebar";
+import {
+  useCompactWindow,
+  useKeptFocus,
+  useSidebarPreference,
+  useWindowKeys,
+} from "./hooks";
+import { Rail } from "./Rail";
+import { Sheets } from "./Sheets";
+import { Stage } from "./Stage";
+import { Toolbar } from "./Toolbar";
+
+export function Shell() {
+  const { snapshot, facade } = useRenderer();
+  // Shared by the toolbar, the activity page and the recorded event's sheet.
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const activityHeading = useRef<HTMLHeadingElement>(null);
+  // The setup page tells of them; the sidebar's count reads them.
+  const [setupInputsChanged, setSetupInputsChanged] = useState(false);
+  const retained = useSetupIntents(facade, snapshot);
+  const frame = useKeptFocus();
+  const compactWindow = useCompactWindow(facade);
+  const expanded = snapshot.sidebar === "full" && !compactWindow;
+  useSidebarPreference(facade, snapshot.sidebar, snapshot.status);
+  useWindowKeys(facade);
+  return (
+    <div
+      ref={frame}
+      className="desktop"
+      data-theme={snapshot.appearance.theme}
+      data-accent={snapshot.appearance.accent}
+      data-font={snapshot.appearance.font}
+      data-sidebar={expanded ? "full" : "rail"}
+      data-window-active={snapshot.window.focused}
+      style={
+        {
+          "--rail-width": `${sidebarWidth(expanded, compactWindow)}px`,
+          "--toolbar-height": `${shellGeometry.windowBar}px`,
+        } as CSSProperties
+      }
+    >
+      <Toolbar
+        snapshot={snapshot}
+        facade={facade}
+        expanded={expanded}
+        compact={compactWindow}
+        filter={activityFilter}
+        heading={activityHeading}
+      />
+      <Rail
+        snapshot={snapshot}
+        facade={facade}
+        retained={retained}
+        inputsChanged={setupInputsChanged}
+      />
+      <Stage
+        snapshot={snapshot}
+        facade={facade}
+        retained={retained}
+        onInputsChanged={setSetupInputsChanged}
+        filter={activityFilter}
+        onFilter={setActivityFilter}
+        heading={activityHeading}
+      />
+      <Sheets
+        key={snapshot.overlay}
+        snapshot={snapshot}
+        facade={facade}
+        filter={activityFilter}
+        onFilter={setActivityFilter}
+        heading={activityHeading}
+      />
+    </div>
+  );
+}

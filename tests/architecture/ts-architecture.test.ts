@@ -406,6 +406,59 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
     expect(result.stdout).toMatch(/^PASS: 2 files, 0 violation\(s\)$/mu);
   });
 
+  it("names a component file and its test after the component", () => {
+    const at = "apps/desktop/renderer/kit";
+    const draw = "() { return null; }\n";
+    const result = check({
+      [`${at}/SetupStep.tsx`]: `export function SetupStep${draw}`,
+      [`${at}/SetupStep.test.tsx`]: "export {};\n",
+      [`${at}/Badge.tsx`]: "export const Badge = () => null;\n",
+      [`${at}/Badge.test.tsx`]: "export {};\n",
+      [`${at}/icon.tsx`]: `export function Icon${draw}`,
+      [`${at}/icon.test.tsx`]: "export {};\n",
+      [`${at}/list.tsx`]: `function List${draw}export { List };\n`,
+      [`${at}/list.test.tsx`]: "export {};\n",
+      [`${at}/sheet.tsx`]: `function Sheet${draw}export default Sheet;\n`,
+      [`${at}/sheet.test.tsx`]: "export {};\n",
+      [`${at}/props.tsx`]: "type Props = string;\nexport type { Props };\n",
+      [`${at}/Hook.ts`]: `export function Hook${draw}`,
+      [`${at}/Hook.test.ts`]: "export {};\n",
+      [`${at}/start.tsx`]: `function Start${draw}Start();\n`,
+      [`${at}/start.test.tsx`]: "export {};\n",
+    });
+    expect(
+      result.report.report.findings
+        .filter(({ code }: { code: string }) => code === "TS_FILE_WORD")
+        .map(({ file, detail }: { file: string; detail: string }) => [
+          file,
+          detail,
+        ])
+        .sort(),
+    ).toEqual([
+      [`${at}/Hook.test.ts`, "File name is not one lowercase word: Hook"],
+      [`${at}/Hook.ts`, "File name is not one lowercase word: Hook"],
+      [`${at}/icon.tsx`, "File name is not its component: icon (Icon)"],
+      [`${at}/list.tsx`, "File name is not its component: list (List)"],
+      [`${at}/sheet.tsx`, "File name is not its component: sheet (Sheet)"],
+    ]);
+  });
+
+  it("refuses a file named after the kind of thing it holds", () => {
+    const at = "apps/desktop/chat/startup";
+    const result = check({
+      [`${at}/ports.ts`]: "export type Start = { id: string };\n",
+      [`${at}/port.ts`]: "export type Stop = { id: string };\n",
+      [`${at}/types.ts`]: "export type Look = { id: string };\n",
+      [`${at}/begin.ts`]: "export type Begin = { id: string };\n",
+    });
+    expect(
+      result.report.report.findings
+        .filter(({ code }: { code: string }) => code === "TS_FILE_WORD")
+        .map(({ file }: { file: string }) => file)
+        .sort(),
+    ).toEqual([`${at}/port.ts`, `${at}/ports.ts`, `${at}/types.ts`]);
+  });
+
   it("blocks a rule only in its migrated scope", () => {
     const result = check({
       ...files,

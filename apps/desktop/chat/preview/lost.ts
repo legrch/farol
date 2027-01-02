@@ -6,7 +6,7 @@ import type {
   DirectChatStart,
   GoReadonlyConversation,
   PendingChatGptReadonlyTask,
-} from "../../settings/ports";
+} from "../../settings/conversation";
 import type { Cell } from "../../host/cell";
 
 // What an engine that is gone held of Chat, and the desktop with it: the one

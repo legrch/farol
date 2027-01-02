@@ -1,9 +1,9 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Services } from "../../apps/desktop/renderer/shell/services";
-import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
-import { Shell } from "../../apps/desktop/renderer/shell/shell";
+import { Services } from "../../apps/desktop/renderer/shell/Services";
+import { Setup } from "../../apps/desktop/renderer/pages/setup/Setup";
+import { Shell } from "../../apps/desktop/renderer/shell/Shell";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
@@ -19,7 +19,7 @@ import {
   connectionRuntime,
 } from "../../apps/desktop/computer/connector/projection";
 import { connectorStatus } from "../../apps/desktop/computer/connector/view";
-import type { ConnectorSupervisorPorts } from "../../apps/desktop/computer/connector/ports";
+import type { ConnectorSupervisorPorts } from "../../apps/desktop/computer/connector/host";
 import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";
 import { fixture } from "./fixture";

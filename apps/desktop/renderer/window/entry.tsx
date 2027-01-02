@@ -1,11 +1,11 @@
 import { isCompactShell } from "../../ipc/shell/geometry";
 import { parseNavigationShortcuts } from "../../ipc/shell/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
-import { ConnectionGuide } from "./guide";
+import { ConnectionGuide } from "./ConnectionGuide";
 import { createRoot } from "react-dom/client";
-import { Services } from "../shell/services";
+import { Services } from "../shell/Services";
 import { WindowController } from "./controller";
-import { Shell } from "../shell/shell";
+import { Shell } from "../shell/Shell";
 import type { PreloadApi } from "../contract/preload";
 import type { Appearance } from "../contract/snapshot";
 // Only the fixed local shell document may enter the read-only guide mode.

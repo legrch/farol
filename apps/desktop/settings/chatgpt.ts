@@ -6,7 +6,7 @@ import { createChatgptReadonly } from "../chat/preview/commands";
 import type {
   ChatgptConfigurationCommand,
   ConfigurationChatgptPorts,
-} from "./ports";
+} from "./conversation";
 
 export type {
   ChatgptConfigurationCommand,
@@ -15,7 +15,7 @@ export type {
   GoReadonlyConversation,
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,
-} from "./ports";
+} from "./conversation";
 
 // The commands that write what Quit waits for. The preview's own holds a file
 // picker open and writes only before the claim, in one call.

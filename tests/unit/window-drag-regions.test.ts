@@ -4,7 +4,7 @@ import { ABOUT_PANEL_CSS } from "../../apps/desktop/shell/document";
 it.each([
   [
     "shell",
-    "apps/desktop/renderer/shell/toolbar.tsx",
+    "apps/desktop/renderer/shell/Toolbar.tsx",
     "apps/desktop/renderer/shell/shell.css",
   ],
 ])(

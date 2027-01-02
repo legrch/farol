@@ -2,7 +2,7 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { expect } from "vitest";
-import { Home } from "../../apps/desktop/renderer/pages/homepage/home";
+import { Home } from "../../apps/desktop/renderer/pages/homepage/Home";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";

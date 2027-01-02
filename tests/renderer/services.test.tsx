@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   Services,
   useRenderer,
-} from "../../apps/desktop/renderer/shell/services";
-import { PanelBoundary } from "../../apps/desktop/renderer/kit/boundary";
+} from "../../apps/desktop/renderer/shell/Services";
+import { PanelBoundary } from "../../apps/desktop/renderer/kit/PanelBoundary";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { deferred, fixture } from "./fixture";
 (

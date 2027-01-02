@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./controller", () => ({
   WindowController: mocks.controller,
 }));
-vi.mock("../shell/shell", () => ({
+vi.mock("../shell/Shell", () => ({
   Shell: mocks.shell,
 }));
 
