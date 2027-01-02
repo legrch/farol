@@ -18,7 +18,7 @@ import (
 
 func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *testing.T) {
 	s, _ := pinnedScratchSelection(t)
-	boundary := NativeBoundary()
+	boundary := oneBoundary()
 	probe := &steppingContext{Context: context.Background()}
 	if err := boundary.Verify(probe, s); err != nil {
 		t.Fatal("original scratch was refused", err)
@@ -41,7 +41,7 @@ func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *test
 func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *testing.T) {
 	ctx := context.Background()
 	s, retain := pinnedScratchSelection(t)
-	if err := NativeBoundary().Verify(ctx, s); err != nil {
+	if err := oneBoundary().Verify(ctx, s); err != nil {
 		t.Fatal("original scratch was refused", err)
 	}
 	for name, change := range map[string]func(*selectionclient.Selection){
@@ -50,7 +50,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 	} {
 		crossed := s
 		change(&crossed)
-		if err := NativeBoundary().Verify(ctx, crossed); !errors.Is(err, domain.ErrIdentity) {
+		if err := oneBoundary().Verify(ctx, crossed); !errors.Is(err, domain.ErrIdentity) {
 			t.Error("crossed scratch identity accepted", name, err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 	if err := os.Mkdir(s.ScratchRoot, 0700); err != nil {
 		t.Fatal(err)
 	}
-	boundary := NativeBoundary()
+	boundary := oneBoundary()
 	if err := boundary.Verify(ctx, s); !errors.Is(err, domain.ErrIdentity) {
 		t.Error("replaced scratch became the first baseline", err)
 	}
@@ -81,7 +81,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 
 func TestNativeBoundaryReadsTheExecutableOnlyWhereItMust(t *testing.T) {
 	s, retain := paddedSelection(t)
-	b := NativeBoundary()
+	b := oneBoundary()
 	// Written just now: its times cannot stand for its bytes yet.
 	if first, again := consulted(t, b, s), consulted(t, b, s); again < first {
 		t.Fatal("rested on a file written just now", first, again)
@@ -91,7 +91,7 @@ func TestNativeBoundaryReadsTheExecutableOnlyWhereItMust(t *testing.T) {
 	if rested := consulted(t, b, s); read-rested < 30 {
 		t.Fatal("read an unchanged file again", read, rested)
 	}
-	if other := consulted(t, NativeBoundary(), s); other != read {
+	if other := consulted(t, oneBoundary(), s); other != read {
 		t.Fatal("one boundary's measurement served another", read, other)
 	}
 	probe := &steppingContext{Context: context.Background()}
@@ -150,7 +150,7 @@ func TestNativeBoundariesOfOneCompositionShareOnlyTheReading(t *testing.T) {
 func TestJournalChecksFoldersWithoutChangingThePinnedSocket(t *testing.T) {
 	s, _ := pinnedScratchSelection(t)
 	ctx := context.Background()
-	b := NativeBoundary().(*nativeBoundary)
+	b := oneBoundary().(*nativeBoundary)
 	if err := b.Verify(ctx, s); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 	settle()
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
-			s, b := selections[name], NativeBoundary()
+			s, b := selections[name], oneBoundary()
 			read := consulted(t, b, s)
 			if rested := consulted(t, b, s); read-rested < 30 {
 				t.Fatal("nothing was rested on, so this proves nothing", read, rested)
@@ -249,17 +249,17 @@ func TestNativeBoundaryVerifiesAStopWithoutItsFolder(t *testing.T) {
 		stop := s
 		stop.StopOnly = true
 		for _, selected := range []selectionclient.Selection{s, stop} {
-			if err := NativeBoundary().Verify(context.Background(), selected); err != nil {
+			if err := oneBoundary().Verify(context.Background(), selected); err != nil {
 				t.Fatal(name, "refused before the change", err)
 			}
 		}
 		if err := tc.change(s); err != nil {
 			t.Fatal(name, err)
 		}
-		if err := NativeBoundary().Verify(context.Background(), s); !errors.Is(err, domain.ErrIdentity) {
+		if err := oneBoundary().Verify(context.Background(), s); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, "a selection that may start a turn passed", err)
 		}
-		if err := NativeBoundary().Verify(context.Background(), stop); tc.stops != (err == nil) {
+		if err := oneBoundary().Verify(context.Background(), stop); tc.stops != (err == nil) {
 			t.Fatal(name, "a stop", err)
 		}
 	}
@@ -272,16 +272,16 @@ func TestNativeBoundaryHoldsToTheMeasuredServer(t *testing.T) {
 	if s.Server == (codex.ServerIdentity{}) {
 		t.Fatal("no server was measured")
 	}
-	if err := NativeBoundary().Verify(ctx, s); err != nil {
+	if err := oneBoundary().Verify(ctx, s); err != nil {
 		t.Fatal(err)
 	}
 	other := s
 	other.Server.Inode++
 	// A boundary that has seen nothing refuses another server than the selected.
-	if err := NativeBoundary().Verify(ctx, other); !errors.Is(err, domain.ErrIdentity) {
+	if err := oneBoundary().Verify(ctx, other); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("another server than the measured one passed", err)
 	}
-	if p, err := NativeBoundary().Launch(ctx, other); p != nil || !errors.Is(err, domain.ErrIdentity) {
+	if p, err := oneBoundary().Launch(ctx, other); p != nil || !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("a proxy was started for another server", err)
 	}
 }

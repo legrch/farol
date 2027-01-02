@@ -20,7 +20,7 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 		if err := s.Reconcile(ctx, wanted); failure.Of(err) != kind {
 			t.Fatal(writes, err)
 		}
-		if inspection := repo.Inspect(fence.Name("stale")); inspection.Entry != fence.Raised {
+		if inspection := repo.InspectEntry(fence.Name("stale")); inspection.Entry != fence.Raised {
 			t.Fatal("removed before the raises", inspection.Entry)
 		}
 	}
@@ -32,10 +32,10 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 	if err := s.Reconcile(ctx, twice); err != nil {
 		t.Fatal(err)
 	}
-	if inspection := repo.Inspect(fence.Name("1")); inspection.Record.Task != "other" {
+	if inspection := repo.InspectEntry(fence.Name("1")); inspection.Record.Task != "other" {
 		t.Fatal("the last naming of an operation does not count", inspection.Record)
 	}
-	if inspection := repo.Inspect(fence.Name("stale")); inspection.Entry != fence.Gone {
+	if inspection := repo.InspectEntry(fence.Name("stale")); inspection.Entry != fence.Gone {
 		t.Fatal(inspection.Entry)
 	}
 }

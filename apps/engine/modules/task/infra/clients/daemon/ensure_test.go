@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -34,21 +33,13 @@ func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
 			f.does("version", tc.version)
 			f.does("start", f.says(tc.start))
 			server, err := f.ensure()
-			var socket syscall.Stat_t
-			if err := syscall.Lstat(codex.ControlSocket(f.home), &socket); err != nil {
-				t.Fatal(err)
-			}
 			sum := sha256.Sum256([]byte("managed"))
 			want := codex.Server{
-				Socket:        codex.ControlSocket(f.home),
-				ManagedPath:   f.release() + "/bin/codex",
-				ManagedDigest: hex.EncodeToString(sum[:]),
-				Version:       "1",
-				ServerIdentity: codex.ServerIdentity{
-					Device: uint64(socket.Dev),
-					Inode:  uint64(socket.Ino),
-					Made:   socketNode(t, codex.ControlSocket(f.home)).Made,
-				},
+				Socket:         codex.ControlSocket(f.home),
+				ManagedPath:    f.release() + "/bin/codex",
+				ManagedDigest:  hex.EncodeToString(sum[:]),
+				Version:        "1",
+				ServerIdentity: socketNode(t, codex.ControlSocket(f.home)),
 			}
 			if err != nil || server != want || f.asked() != tc.asked {
 				t.Error(server, err, f.asked())
@@ -144,15 +135,15 @@ func TestEnsureProvesTheSocketBehindCodexsLink(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
 			l := linked(t, codex.ControlSocket(f.home))
-			f.daemon.sockets.Temporary = l.temporary
-			tc.change(t, l)
+			tc.change(t, &l)
+			f.daemon.sockets = l
 			if tc.want != nil {
 				f.refused(codex.DaemonIdentityMismatch)
 				return
 			}
 			server, err := f.ensure()
 			want := socketNode(t, l.target)
-			if err != nil || server.Socket != l.link || server.Device != want.Device || server.Inode != want.Inode || server.Made != want.Made {
+			if err != nil || server.Socket != l.link || server.ServerIdentity != want {
 				t.Error(server, err)
 			}
 		})

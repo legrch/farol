@@ -126,7 +126,7 @@ func (f *Repo) SaveConfig(p repoport.SaveConfigParams) error {
 	return f.replace(name, p.Before, p.Text, mode)
 }
 
-func (f *Repo) SaveBackups(clean func(string) (string, error)) error {
+func (f *Repo) CleanBackups(clean func(string) (string, error)) error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}

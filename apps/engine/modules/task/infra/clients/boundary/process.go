@@ -15,20 +15,17 @@ import (
 	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
-// NativeBoundary implements the actual filesystem/Git/proxy boundary on
-// Darwin, and on Linux, which is a test target. Lstat, symlink resolution,
-// device/inode identity, mode, owner, link count, one SIGTERM to the owned
-// child and its observed Wait mean the same on both; only ChildPath differs.
-// Construction is inert. Verify/Launch are opt-in host operations; hermetic
-// tests never call them. It has no installed-profile/auth/discovery reads.
-func NativeBoundary() Boundary {
-	boundary, _ := NativeBoundaries()
-	return boundary()
-}
-
-// NativeBoundaries makes boundaries that share what they have read of an
-// executable, and counts the full reads among them. Each still holds its own
-// account of the socket, scratch and executable it has seen.
+// NativeBoundaries makes boundaries that implement the actual filesystem/Git/
+// proxy boundary on Darwin, and on Linux, which is a test target. Lstat, symlink
+// resolution, device/inode identity, mode, owner, link count, one SIGTERM to the
+// owned child and its observed Wait mean the same on both; only ChildPath
+// differs. Construction is inert. Verify/Launch are opt-in host operations;
+// hermetic tests never call them. It has no installed-profile/auth/discovery
+// reads.
+//
+// The boundaries share what they have read of an executable, and the second
+// result counts the full reads among them. Each still holds its own account of
+// the socket, scratch and executable it has seen.
 func NativeBoundaries() (func() Boundary, func() int) {
 	shared := &Reading{}
 	sockets := SocketsOf(uint32(os.Getuid()))

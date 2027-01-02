@@ -19,7 +19,7 @@ func (s *Capability) Reconcile(ctx context.Context, unresolved []fence.Operation
 		}
 		keep[name] = operation
 	}
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListEntries()
 	if err != nil {
 		return fence.Refused(err)
 	}
@@ -30,7 +30,7 @@ func (s *Capability) Reconcile(ctx context.Context, unresolved []fence.Operation
 	raised := false
 	for _, name := range order {
 		if present[name] {
-			if inspection := s.files.Inspect(name); inspection.Entry == fence.Raised && inspection.Record.Operation == keep[name] {
+			if inspection := s.files.InspectEntry(name); inspection.Entry == fence.Raised && inspection.Record.Operation == keep[name] {
 				continue
 			}
 		}

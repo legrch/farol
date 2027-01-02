@@ -130,7 +130,7 @@ func (b *nativeBoundary) verify(ctx context.Context, s selectionclient.Selection
 		return "", err
 	}
 	identities["scratch"] = scratch
-	socket, err := Find(b.sockets, s.SocketPath)
+	socket, err := b.sockets.Find(s.SocketPath)
 	if err != nil || s.Server != (codex.ServerIdentity{}) && Server(socket) != s.Server {
 		return "", domain.ErrIdentity
 	}

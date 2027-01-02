@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,6 +98,84 @@ func (c *steppingContext) Err() error {
 		c.step()
 	}
 	return nil
+}
+
+// The child that Launch starts is the selected file with the selected
+// arguments, folder and environment and nothing more, Close signals that child
+// once, and its own collector sees it leave. The image proves its side: it
+// writes its PID only under those arguments, and again only when told to end.
+func TestNativeBoundaryLaunchesTheSelectedProxyAndCloseEndsIt(t *testing.T) {
+	s, retain := pinnedScratchSelection(t)
+	// The image takes the socket at this name below its HOME only.
+	s.SocketPath = filepath.Join(s.ScratchRoot, "p.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: s.SocketPath,
+		Net:  "unix",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener.SetUnlinkOnClose(false)
+	t.Cleanup(func() { _ = listener.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Until the exit is proven the child's outcome is not known.
+	*retain = true
+	process, err := oneBoundary().Launch(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, native := process.(*nativeProcess)
+	if !native || p.cmd.Process == nil {
+		t.Fatal("no child of this process", process)
+	}
+	if p.cmd.Path != s.ExecutablePath || p.cmd.Dir != s.ScratchRoot {
+		t.Error("another file or folder", p.cmd.Path, p.cmd.Dir)
+	}
+	if want := []string{s.ExecutablePath, "app-server", "proxy", "--sock", s.SocketPath}; !slices.Equal(p.cmd.Args, want) {
+		t.Error("other arguments", p.cmd.Args)
+	}
+	if want := []string{"HOME=" + s.ScratchRoot, proxyfixture.Path, "NO_COLOR=1", "TERM=dumb"}; !slices.Equal(p.cmd.Env, want) {
+		t.Error("another environment", p.cmd.Env)
+	}
+	if p.cmd.Cancel != nil {
+		t.Error("the child is tied to a context")
+	}
+	own := strconv.Itoa(p.cmd.Process.Pid) + "\n"
+	// The image installs its trap before it writes this.
+	for {
+		data, err := os.ReadFile(filepath.Join(s.ScratchRoot, "child.pid"))
+		if string(data) == own {
+			break
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) || strings.HasSuffix(string(data), "\n") {
+			t.Fatal("another child, or its evidence cannot be read", string(data), err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("the child did not say that it is ready")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal("termination unknown", err)
+	}
+	select {
+	case <-p.done:
+	case <-time.After(12 * time.Second):
+		t.Fatal("the collector did not end")
+	}
+	state := p.cmd.ProcessState // done synchronizes the collector's Wait.
+	if state == nil || state.Pid() != p.cmd.Process.Pid || !state.Success() {
+		t.Fatal("the child's own successful exit was not observed", state)
+	}
+	if data, err := os.ReadFile(filepath.Join(s.ScratchRoot, "term.pid")); err != nil || string(data) != own {
+		t.Fatal("the child was not told to end", string(data), err)
+	}
+	if err := p.Wait(ctx); err != nil {
+		t.Fatal("exit unknown", err)
+	}
+	*retain = t.Failed()
 }
 
 // A child that ended by itself is collected before the collector says so. Close

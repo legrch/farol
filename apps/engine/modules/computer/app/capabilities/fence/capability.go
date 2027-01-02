@@ -97,7 +97,7 @@ func released(err error, lock repoport.FenceLock) error {
 // told why.
 func (s *Capability) exclusive(ctx context.Context, why error) (repoport.FenceLock, error) {
 	defer s.clear(ctx, why)()
-	admission, err := s.files.Admission(ctx, true)
+	admission, err := s.files.LockAdmission(ctx, true)
 	if err != nil {
 		return nil, fence.Refused(err)
 	}
@@ -111,14 +111,14 @@ func (s *Capability) exclusive(ctx context.Context, why error) (repoport.FenceLo
 func (s *Capability) remove(names []string) error {
 	removed := false
 	for _, name := range names {
-		gone, err := s.files.Remove(name)
+		gone, err := s.files.RemoveEntry(name)
 		removed = removed || gone
 		if err != nil {
 			return changed(err, removed)
 		}
 	}
 	if removed {
-		return fence.Doubtful(s.files.Sync())
+		return fence.Doubtful(s.files.SyncEntries())
 	}
 	return nil
 }
@@ -165,7 +165,7 @@ func (s *Capability) leave(gone *reader) {
 // clear ends the readers, telling them why, and waits for them to go. New ones
 // wait until the returned function is called.
 func (s *Capability) clear(ctx context.Context, why error) func() {
-	bound := s.files.Within(ctx, s.yield)
+	bound := s.files.BoundWait(ctx, s.yield)
 	mine := &taker{bound.Context}
 	s.turn <- struct{}{}
 	s.readers.takers[mine] = struct{}{}

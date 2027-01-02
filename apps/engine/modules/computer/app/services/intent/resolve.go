@@ -9,23 +9,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-// ResolveCommand resolves one preview's model. Digest is that of the whole
+// ResolveSelectionCommand resolves one preview's model. Digest is that of the whole
 // request.
-type ResolveCommand struct {
+type ResolveSelectionCommand struct {
 	OperationID string
 	Receipt     intent.Receipt
 	Digest      [32]byte
 	Request     intent.Request
 }
 
-// ResolveResult is the preview's one resolved selection.
-type ResolveResult struct {
+// ResolveSelectionResult is the preview's one resolved selection.
+type ResolveSelectionResult struct {
 	Capture intent.Capture
 }
 
-// Resolve captures one detached selection for the approved account before
+// ResolveSelection captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.
-func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) {
+func (r resolution) ResolveSelection(ctx context.Context, cmd ResolveSelectionCommand) (*ResolveSelectionResult, error) {
 	s := r.service
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
@@ -43,7 +43,7 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 		if c.modelInput != cmd.Digest {
 			return nil, domain.IntentRefusal("read_intent_selection_conflict")
 		}
-		return &ResolveResult{Capture: *c.modelCapture}, nil
+		return &ResolveSelectionResult{Capture: *c.modelCapture}, nil
 	}
 	if c.promoted != nil {
 		return nil, domain.IntentRefusal("read_intent_already_promoted")
@@ -82,12 +82,12 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 		s.deps.Root.Poison()
 		return nil, errSelectionUnconfirmed
 	}
-	return &ResolveResult{Capture: out}, nil
+	return &ResolveSelectionResult{Capture: out}, nil
 }
 
 // Resolver captures a selection for one caller.
 type Resolver interface {
-	Resolve(context.Context, ResolveCommand) (*ResolveResult, error)
+	ResolveSelection(context.Context, ResolveSelectionCommand) (*ResolveSelectionResult, error)
 }
 
 type resolution struct {

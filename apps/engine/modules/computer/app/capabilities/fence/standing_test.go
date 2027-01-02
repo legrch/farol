@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (f *faults) Admission(ctx context.Context, exclusive bool) (*repoport.AdmissionResult, error) {
-	admission, err := f.Repo.Admission(ctx, exclusive)
+func (f *faults) LockAdmission(ctx context.Context, exclusive bool) (*repoport.LockAdmissionResult, error) {
+	admission, err := f.Repo.LockAdmission(ctx, exclusive)
 	if admission != nil && admission.Lock != nil && f.admission != nil {
 		admission.Lock = broken{admission.Lock, f.admission}
 	}

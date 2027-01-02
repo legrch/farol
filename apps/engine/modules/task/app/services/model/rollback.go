@@ -58,7 +58,7 @@ func (s *Service) RollbackModel(ctx context.Context) (*RollbackModelResult, erro
 	}
 	// A failed sweep must never keep another copy from being cleaned.
 	swept := s.file.SweepConfig()
-	cleaned := s.file.SaveBackups(config.Clean)
+	cleaned := s.file.CleanBackups(config.Clean)
 	if swept != nil || cleaned != nil {
 		return uncertain(), nil
 	}

@@ -7,7 +7,7 @@ type Config interface {
 	Close()
 	SaveConfig(SaveConfigParams) error
 	SweepConfig() error
-	SaveBackups(func(string) (string, error)) error
+	CleanBackups(func(string) (string, error)) error
 }
 
 type SaveConfigParams struct {

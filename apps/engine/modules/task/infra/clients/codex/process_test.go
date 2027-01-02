@@ -51,10 +51,11 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	if err != nil {
 		t.Fatal(err)
 	}
+	boundary, _ := boundaryclient.NativeBoundaries()
 	f := &nativeProxyFixture{
 		ctx:      ctx,
 		root:     root,
-		boundary: boundaryclient.NativeBoundary(),
+		boundary: boundary(),
 	}
 	t.Logf("fresh synthetic proxy root: %s", root)
 	t.Cleanup(func() { f.cleanup(t) })

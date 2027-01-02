@@ -22,7 +22,7 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	if s.Selection.Server != first || s.Followup.Selection != s.Selection || s.Interrupt.Selection != s.Selection || s.Message.Selection != s.Selection {
 		t.Fatal("a witness did not move with the server", s)
 	}
-	if err := Check(s); err != nil {
+	if err := check(s); err != nil {
 		t.Fatal(err)
 	}
 	for name, now := range map[string]codex.ServerIdentity{

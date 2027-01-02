@@ -68,7 +68,7 @@ func (c *Server) Resolve(ctx context.Context, request ResolveRequest) (*ResolveR
 	}
 	resolver := c.owner.For(func() (peerport.IntentCatalogue, error) { return catalogue(request.Select), nil },
 		func(intent.Capture) bool { return true })
-	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{
+	out, err := resolver.ResolveSelection(ctx, intentsvc.ResolveSelectionCommand{
 		OperationID: request.OperationID,
 		Receipt:     intent.Receipt(request.Receipt),
 		Digest:      request.Digest,

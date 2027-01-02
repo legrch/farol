@@ -13,22 +13,22 @@ type FenceLock interface {
 	Release() error
 }
 
-type WithinResult struct {
+type BoundWaitResult struct {
 	Context context.Context
 	Cancel  context.CancelFunc
 }
 
-type AdmissionResult struct {
+type LockAdmissionResult struct {
 	Lock FenceLock
 	Busy bool
 }
 
-type EntriesResult struct {
+type ListEntriesResult struct {
 	Names   []string
 	Present bool
 }
 
-type InspectResult struct {
+type InspectEntryResult struct {
 	Record fence.Record
 	Entry  fence.Entry
 }
@@ -37,38 +37,38 @@ type InspectResult struct {
 // are those of the fence directory. A change that may have reached the disk
 // fails with an unknown outcome.
 type Fence interface {
-	// Mutation excludes a second raise in any process, waiting up to wait.
-	Mutation(ctx context.Context, wait time.Duration) (FenceLock, error)
-	// Within bounds another wait by the clock: the context it gives ends after
+	// LockMutation excludes a second raise in any process, waiting up to wait.
+	LockMutation(ctx context.Context, wait time.Duration) (FenceLock, error)
+	// BoundWait bounds another wait by the clock: the context it gives ends after
 	// limit, or with ctx.
-	Within(ctx context.Context, limit time.Duration) *WithinResult
-	// Held says whether the directory Mutation makes stands.
-	Held() (bool, error)
-	// Reclaim removes that directory when it is empty, for a caller that knows
+	BoundWait(ctx context.Context, limit time.Duration) *BoundWaitResult
+	// HasMutationLock says whether the directory LockMutation makes stands.
+	HasMutationLock() (bool, error)
+	// ReclaimMutationLock removes that directory when it is empty, for a caller that knows
 	// its holder is gone. Anything else under the name stays.
-	Reclaim() error
-	// Admission takes the lock every Computer effect shares and a raise owns
+	ReclaimMutationLock() error
+	// LockAdmission takes the lock every Computer effect shares and a raise owns
 	// alone. Busy is true with no lock and no error while another holds it.
-	Admission(ctx context.Context, exclusive bool) (*AdmissionResult, error)
-	// Entries lists the directory in byte order; Present is false while there
+	LockAdmission(ctx context.Context, exclusive bool) (*LockAdmissionResult, error)
+	// ListEntries lists the directory in byte order; Present is false while there
 	// is no directory.
-	Entries() (*EntriesResult, error)
-	// Inspect judges a record file as admission does: without following links.
-	Inspect(name string) *InspectResult
-	// Load reads a record file wherever its name leads. It returns nil if the
+	ListEntries() (*ListEntriesResult, error)
+	// InspectEntry judges a record file as admission does: without following links.
+	InspectEntry(name string) *InspectEntryResult
+	// LoadRecord reads a record file wherever its name leads. It returns nil if the
 	// record cannot be read or decoded.
-	Load(name string) *fence.Record
-	Write(record fence.Record) error
-	// Remove unlinks an entry; removed is false when it was already gone.
-	Remove(name string) (removed bool, err error)
-	// Private refuses an entry others can reach or that is not one plain file.
-	Private(name string) error
-	Exists(name string) (bool, error)
-	Rename(RenameParams) error
-	Sync() error
+	LoadRecord(name string) *fence.Record
+	WriteRecord(record fence.Record) error
+	// RemoveEntry unlinks an entry; removed is false when it was already gone.
+	RemoveEntry(name string) (removed bool, err error)
+	// CheckEntry refuses an entry others can reach or that is not one plain file.
+	CheckEntry(name string) error
+	HasEntry(name string) (bool, error)
+	RenameEntry(RenameEntryParams) error
+	SyncEntries() error
 }
 
-type RenameParams struct {
+type RenameEntryParams struct {
 	From string
 	To   string
 }

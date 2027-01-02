@@ -31,7 +31,7 @@ func TestARecordIsWrittenAsTheTypeScriptWritesIt(t *testing.T) {
 	if err := os.Mkdir(repo.directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Write(record("a</>\u2028")); err != nil {
+	if err := repo.WriteRecord(record("a</>\u2028")); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(repo.directory, fence.Name("a</>\u2028"))
@@ -40,11 +40,11 @@ func TestARecordIsWrittenAsTheTypeScriptWritesIt(t *testing.T) {
 	if err != nil || string(raw) != want {
 		t.Fatalf("%q %v", raw, err)
 	}
-	inspection := repo.Inspect(fence.Name("a</>\u2028"))
+	inspection := repo.InspectEntry(fence.Name("a</>\u2028"))
 	if inspection.Entry != fence.Raised || inspection.Record != record("a</>\u2028") {
 		t.Fatal(inspection.Record, inspection.Entry)
 	}
-	if inspection := repo.Inspect("absent"); inspection.Entry != fence.Gone {
+	if inspection := repo.InspectEntry("absent"); inspection.Entry != fence.Gone {
 		t.Fatal(inspection.Entry)
 	}
 }
@@ -72,11 +72,11 @@ func TestARecordThatMayHaveLandedIsUnknown(t *testing.T) {
 			}
 			return unix.Fsync(fd)
 		}
-		err := fence.Refused(repo.Write(record("op")))
+		err := fence.Refused(repo.WriteRecord(record("op")))
 		if !errors.Is(err, refused) || failure.Of(err) != step.kind {
 			t.Fatal(step.name, err, failure.Of(err))
 		}
-		if inspection := repo.Inspect(fence.Name("op")); inspection.Entry != step.entry {
+		if inspection := repo.InspectEntry(fence.Name("op")); inspection.Entry != step.entry {
 			t.Fatal(step.name, inspection.Entry)
 		}
 	}
@@ -84,11 +84,11 @@ func TestARecordThatMayHaveLandedIsUnknown(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo.directory, fence.Name("op")), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Write(record("op")); failure.Of(err) != failure.Unknown {
+	if err := repo.WriteRecord(record("op")); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 	temporary := fence.Name("op") + "." + strconv.Itoa(os.Getpid()) + ".tmp"
-	if found, _ := repo.Exists(temporary); found {
+	if found, _ := repo.HasEntry(temporary); found {
 		t.Fatal("temporary of a failed rename stayed")
 	}
 }
@@ -106,19 +106,19 @@ func TestLoadFollowsALinkAndInspectDoesNot(t *testing.T) {
 	if err := os.Symlink("../elsewhere", filepath.Join(repo.directory, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if inspection := repo.Inspect("link"); inspection.Entry != fence.Unreadable {
+	if inspection := repo.InspectEntry("link"); inspection.Entry != fence.Unreadable {
 		t.Fatal(inspection.Entry)
 	}
-	if loaded := repo.Load("link"); loaded == nil || *loaded != record("op") {
+	if loaded := repo.LoadRecord("link"); loaded == nil || *loaded != record("op") {
 		t.Fatal(loaded)
 	}
 	if err := unix.Mkfifo(filepath.Join(repo.directory, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if record := repo.Load("pipe"); record != nil {
+	if record := repo.LoadRecord("pipe"); record != nil {
 		t.Fatal("read a pipe")
 	}
-	if inspection := repo.Inspect("pipe"); inspection.Entry != fence.Unreadable {
+	if inspection := repo.InspectEntry("pipe"); inspection.Entry != fence.Unreadable {
 		t.Fatal(inspection.Entry)
 	}
 }
