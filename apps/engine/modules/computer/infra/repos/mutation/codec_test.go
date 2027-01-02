@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -150,7 +151,7 @@ func connectorV3Fixture(t *testing.T) (*Repo, *memory, *mutation.State) {
 	b := mutation.Binding{
 		Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
 		ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64),
-		Connector: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
+		Connector: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
 			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: mutation.WriteKind},
 	}
 	s, err := mutation.NewPrepared(b)
@@ -1123,5 +1124,36 @@ func TestOwnerRepositoryRejectsMixedKeysAndCorruptionWithoutEffects(t *testing.T
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if m.creates != 1 || m.replaces != 0 || bytes.Equal(m.files[key], raw) {
 		t.Fatal("corrupt owner record repaired/readmitted")
+	}
+}
+
+func TestConnectorEditClientEncoding(t *testing.T) {
+	_, _, old := connectorV3Fixture(t)
+	legacy, err := encode(old)
+	if err != nil || bytes.Contains(legacy, []byte(`"client"`)) {
+		t.Fatal("changed the original edit", err)
+	}
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		binding := old.Binding()
+		binding.Connector.Client = owner
+		state, err := mutation.NewPrepared(binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := encode(state)
+		if err != nil || bytes.Equal(legacy, raw) != (owner == identity.ChatGPT) {
+			t.Fatal(owner, err)
+		}
+		got, err := decode(raw)
+		if err != nil || got.Binding() != binding {
+			t.Fatal("lost edit owner", owner, err)
+		}
+		if owner == identity.ClaudeLocal {
+			for _, name := range []string{"other", "", "chatgpt"} {
+				if _, err := decode(bytes.Replace(raw, []byte(owner), []byte(name), 1)); err == nil {
+					t.Fatal("accepted noncanonical client", name)
+				}
+			}
+		}
 	}
 }

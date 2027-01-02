@@ -15,7 +15,7 @@ import (
 // absent from the snapshot and refuse; nothing is re-admitted or restored.
 func (r *Capability) ResumeConnector(ctx context.Context, input capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
 	var result capability.ConnectorPublication
-	if input.Host.ProfileID != r.profileID {
+	if !input.Host.Client.Valid() || input.Host.ProfileID != r.profileID {
 		return result, unavailable()
 	}
 	var before repo.ApprovalStatus

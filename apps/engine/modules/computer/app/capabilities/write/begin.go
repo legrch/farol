@@ -17,7 +17,7 @@ func (c *Capability) Begin(ctx context.Context, in capability.WriteAttempt) (cap
 		return nil, mutation.InvalidRequest()
 	}
 	operation := in.OperationID
-	attempt := &Attempt{workspace: in.Workspace, path: in.Path, generation: in.Generation}
+	attempt := &Attempt{client: in.Client, workspace: in.Workspace, path: in.Path, generation: in.Generation}
 	decision, err := view.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			_, exists := held.Attempt(operation)

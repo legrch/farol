@@ -165,14 +165,14 @@ func (p SlotPort[A]) Sealed() authority.Approval {
 
 // Routed reports a slot of a root whose route can admit.
 func (p SlotPort[A]) Routed() bool {
-	return p.slot != nil && p.home != nil && p.home.Composed() &&
+	return p.slot != nil && p.slot.host.Client.Valid() && p.home != nil && p.home.Composed() &&
 		p.home.Routed(p.slot.Attachment()) && p.home.Issues(p.slot.Attachment())
 }
 
 // Ready reports a routed slot whose guard joins this root and whose root has
 // its own mutation owner.
 func (p SlotPort[A]) Ready() bool {
-	if p.slot == nil || p.home == nil || !p.home.Composed() {
+	if p.slot == nil || !p.slot.host.Client.Valid() || p.home == nil || !p.home.Composed() {
 		return false
 	}
 	return p.home.Writes() &&

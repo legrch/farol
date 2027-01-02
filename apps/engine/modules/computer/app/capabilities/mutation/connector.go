@@ -2,8 +2,10 @@ package mutation
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -165,7 +167,13 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 	if record == nil {
 		record, err = s.records.Load(ctx, s.owner.Identity())
 		if err != nil {
-			return nil, storeUnavailable()
+			var other repo.OtherKind
+			if !errors.As(err, &other) || !other.ForeignTo(s.current.Client()) {
+				return nil, storeUnavailable()
+			}
+			// A foreign command shares the key. Answer as for an absent edit
+			// under the same final read guard.
+			record = nil
 		}
 	}
 	var response *mutation.ConnectorOutcome
@@ -178,6 +186,9 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
 		}
 		b := record.Binding()
+		if b.Connector.Client.Valid() && b.Connector.Client != s.current.Client() {
+			return authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
+		}
 		if _, err := mutation.Restore(b, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 			return storeUnavailable()
 		}

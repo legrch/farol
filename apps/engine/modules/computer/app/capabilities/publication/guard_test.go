@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	guardHost        = connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	guardHost        = connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guardPublication = identity.Publication{Fence: "1", SettingsRevision: "2"}
 )
 

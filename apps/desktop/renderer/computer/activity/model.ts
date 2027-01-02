@@ -133,9 +133,11 @@ export function activityGroups(
   rows: readonly ActivityEntry[],
 ): ActivityEntry[][] {
   const referenceKey = (
+    source: ActivityEntry["source"],
     reference: NonNullable<ActivityEntry["operationRef"]>,
   ) =>
     JSON.stringify([
+      source,
       reference.owner,
       reference.operationId,
       reference.buildId,
@@ -156,7 +158,9 @@ export function activityGroups(
       row.kind === "computer_shell_read" || row.kind === "computer_shell_cancel"
         ? row.subjectRef
         : row.operationRef;
-    return ref?.owner === "computer.process" ? referenceKey(ref) : null;
+    return ref?.owner === "computer.process"
+      ? referenceKey(row.source, ref)
+      : null;
   };
   const starts = new Set(
     rows

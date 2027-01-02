@@ -205,7 +205,7 @@ func parse(in object) (Entry, bool) {
 	var id, at, source, kind, target, outcome bool
 	out.ID, id = matching(in["id"], uuidPattern)
 	out.At, at = count(in["at"])
-	out.Source, source = one(in["source"], "ChatGPT", "Setup", "You", "Updater", "Codex")
+	out.Source, source = one(in["source"], string(ChatGPT), string(Claude), "Setup", "You", "Updater", "Codex")
 	out.Kind, kind = text(in["kind"])
 	out.Target, target = parseTarget(in["target"])
 	out.Outcome, outcome = one(in["outcome"], "done", "refused", "failed", "unknown", "pending")

@@ -1,12 +1,17 @@
 package audit
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // entryBytes caps a terminal record, its excerpts included.
 const entryBytes = 12 * 1024
 
 // Fact is how one process ended, as its owner observed it.
 type Fact struct {
+	// Client started the process, which the log may hold beside a try of the other.
+	Client                          identity.Client
 	OperationID, BuildID, RuntimeID string
 	ExitCode                        *uint32
 	ExitSignal                      uint32
@@ -20,7 +25,7 @@ type Fact struct {
 // TerminalFact is one end as the log takes it. Excerpts the log cannot read are
 // marked damaged, which refuses the whole fact.
 func TerminalFact(end process.TerminalAudit, found process.AuditDetails, available bool) Fact {
-	fact := Fact{OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
+	fact := Fact{Client: end.Client, OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
 		Facts: Facts{Mode: end.Mode, RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
 			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}
 	if end.ExitCode != nil {
@@ -103,10 +108,13 @@ func Repeat(prior Entry, fact Fact) string {
 
 // Terminal is the entry of one settled process, its excerpts withheld when the
 // record would pass the cap. It reports false when it cannot fit even then.
-func Terminal(id string, at int64, reference Reference, fact Fact) (Entry, bool) {
+func Terminal(id string, at int64, source Source, reference Reference, fact Fact) (Entry, bool) {
+	if source != ChatGPT && source != Claude {
+		return Entry{}, false
+	}
 	reference.Binding = "accepted"
 	exit, facts := Ended(fact), fact.Facts
-	entry := Entry{ID: id, At: at, Source: "ChatGPT", Kind: "computer.process.terminal", Outcome: "done",
+	entry := Entry{ID: id, At: at, Source: string(source), Kind: "computer.process.terminal", Outcome: "done",
 		Execution: &Execution{Schema: "farol.operation/2", OperationRef: &reference, Exit: &exit, ExecutionFacts: &facts, AuditDetails: fact.Details}}
 	if len(Line(entry)) > entryBytes && fact.Details != nil {
 		reason := "entry_limit"

@@ -76,6 +76,13 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         file === "apps/desktop/ipc/shell/state.ts")
     )
       return;
+    // What the journal tells its caller about an ID it already has. The
+    // operation then ends with COMPUTER_MUTATION_OPERATION_CONFLICT.
+    if (
+      value === "held" &&
+      file === "apps/engine/modules/computer/app/ports/repo/mutation.go"
+    )
+      return;
     // Names of the system's own things, not codes a producer can return.
     const named = ["ACCESS_TOKEN", "O_NOFOLLOW", "O_CLOEXEC", "ABORT_ERR"];
     if (

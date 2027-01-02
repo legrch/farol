@@ -343,7 +343,7 @@ func hosted(t *testing.T) *host {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
 	current := handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approval.New(h)), Read: lease, Write: lease,
+		Slot: capability.HandoffSlot{Client: task.ChatGPT, Project: approvalpeer.Project(approval.New(h)), Read: lease, Write: lease,
 			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {

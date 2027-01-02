@@ -349,7 +349,7 @@ func WorkspaceOf(seal process.Seal, e *Execution) *Workspace {
 }
 
 func Scope() process.ConnectorScope {
-	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
@@ -389,7 +389,8 @@ type Stored struct {
 	Loads  []mutation.Identity
 }
 
-func (s *Stored) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*process.Completion, error) {
+func (s *Stored) LoadProcessTerminal(_ context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+	id := params.Identity
 	s.Loads = append(s.Loads, id)
 	return s.Result, s.Err
 }
@@ -582,7 +583,7 @@ func (j *Journal) PublishProcessTerminal(context.Context, process.Completion) (s
 	return "", errors.New("no publication")
 }
 
-func (j *Journal) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
+func (j *Journal) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
 	return nil, nil
 }
 

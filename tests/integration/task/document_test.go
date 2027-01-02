@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
 	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
@@ -300,7 +301,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })

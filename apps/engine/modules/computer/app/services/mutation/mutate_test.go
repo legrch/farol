@@ -72,7 +72,11 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	if r == nil {
 		return ledger.Entry{Missing: true}
 	}
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
+	owner := identity.ChatGPT
+	if r.attempt != nil {
+		owner = r.attempt.Client()
+	}
+	return ledger.Entry{Client: owner, Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
 }
 
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
@@ -98,6 +102,7 @@ func (h mutationHeld) Attempts() func(func(string, *write.Attempt) bool) {
 
 // mutationSlot is one live slot whose route admits the fixture's lease.
 type mutationSlot struct {
+	caller identity.Client
 	lease  capability.Execution
 	ready  bool
 	denied error
@@ -106,7 +111,7 @@ type mutationSlot struct {
 func (*mutationSlot) Background(capability.Execution) capability.Execution { return nil }
 
 func (s *mutationSlot) Host() connector.Host {
-	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
+	return connector.Host{Client: s.caller, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
 
 func (s *mutationSlot) Publication() identity.Publication {
@@ -150,7 +155,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
 	d := Deps{Writes: writes(l), Identity: identityOf("owner"), Engine: engineOf(f.engine(testDigest{})),
 		Digester: digesterOf(testDigest{}), Clock: func() clock.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
-	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
+	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{caller: identity.ChatGPT, lease: f.lease, ready: true}}
 }
 
 func identityOf(owner string) func() client.ConnectorIdentity {
@@ -355,7 +360,7 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 	}
 }
 
-func (*mutationSlot) ConnectionID() string { return "chatgpt" }
+func (s *mutationSlot) ConnectionID() string { return s.Host().ConnectionID() }
 
 // An attempt whose engine was refused holds no engine at all, so the journal is
 // known to hold nothing of it.

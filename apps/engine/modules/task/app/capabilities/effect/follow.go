@@ -16,7 +16,7 @@ func (c *Capability) Follow(ctx context.Context, by capability.HandoffParty, eff
 
 // follow admits a message or a continue. A continue takes the folder again, under
 // the next epoch of the task's admission.
-func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+func (c *Capability) follow(ctx context.Context, client task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
 	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
 	if err != nil {
 		return none, err
@@ -29,7 +29,7 @@ func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant,
 	}
 	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission().Binding.Current()}
 	if effect.Action == task.Continue {
-		if err := c.idle(ctx, grant); err != nil {
+		if err := c.idle(ctx, client, grant); err != nil {
 			return none, err
 		}
 		turn.Turn.TaskEpoch++

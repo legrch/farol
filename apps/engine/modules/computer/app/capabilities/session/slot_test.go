@@ -12,7 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-func hostOf(runtime string) connector.Host { return connector.Host{RuntimeID: runtime} }
+func hostOf(runtime string) connector.Host {
+	return connector.Host{Client: identity.ChatGPT, RuntimeID: runtime}
+}
 
 // The accessors return copies: changing a returned value never changes the
 // slot.
@@ -110,7 +112,7 @@ func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 // fails ends the reading.
 func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 	home := newPortHome()
-	slotPort := PortOf(&Slot[parts]{attachment: parts{"first"}}, &home.SlotHome)
+	slotPort := PortOf(&Slot[parts]{host: hostOf("runtime"), attachment: parts{"first"}}, &home.SlotHome)
 	for _, tc := range []struct {
 		name string
 		call func() bool
@@ -193,5 +195,17 @@ func TestSlotHandleIsTheSlotsIdentity(t *testing.T) {
 	}
 	if handle.Binding() != slot.Binding() || handle.Execution() != slot.Execution() {
 		t.Fatal("handle reads another slot")
+	}
+}
+
+func TestSlotRefusesAnInvalidClient(t *testing.T) {
+	home := newPortHome()
+	for _, caller := range []identity.Client{"", "other"} {
+		host := hostOf("runtime")
+		host.Client = caller
+		port := PortOf(&Slot[parts]{host: host}, &home.SlotHome)
+		if port.Ready() || port.Routed() || port.ConnectionID() != "" {
+			t.Fatal("admitted an invalid client", caller)
+		}
 	}
 }

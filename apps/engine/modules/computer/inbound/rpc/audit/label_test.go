@@ -2,6 +2,8 @@ package audit
 
 import (
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
@@ -11,7 +13,7 @@ func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
 	if status, _, _ := call(t, log.Host(), "operation.log.labels", names); status != "ok" {
 		t.Fatal(status)
 	}
-	socket := log.Socket(nil)
+	socket := log.SocketFor(identity.ChatGPT, nil)
 	for _, told := range []string{`{"workspaces":[{"id":"ws","label":"Other"}]}`, `{"workspaces":[]}`} {
 		if status, code, _ := call(t, socket, "operation.log.labels", told); status != "refused" || code != "invalid_ingress_request" {
 			t.Fatal(told, status, code)

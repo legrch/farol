@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Records is the root's operation ledger: the connector's recovery ledger and
@@ -57,6 +58,7 @@ func WriterOf[R interface {
 // Attempt is one original connector mutation: its target and, once
 // constructed, its engine. The ledger Gate guards it.
 type Attempt struct {
+	client          identity.Client
 	workspace, path string
 	generation      uint64
 	// engine is nil for an attempt that never had one.
@@ -65,6 +67,9 @@ type Attempt struct {
 	// before this attempt, so the attempt retained nothing of it.
 	repeat bool
 }
+
+// Client is the trusted client at admission, even for an early refusal.
+func (a *Attempt) Client() identity.Client { return a.client }
 
 // Earlier reports that the journal held the operation before this attempt.
 func (a *Attempt) Earlier() bool {

@@ -8,10 +8,13 @@ package registry
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Deps are the registry's ports, all of them required.
 type Deps struct {
+	// Client is fixed by the trusted MCP command at composition.
+	Client identity.Client
 	Shapes client.Shapes
 	IDs    client.IDs
 	Timers client.Timers

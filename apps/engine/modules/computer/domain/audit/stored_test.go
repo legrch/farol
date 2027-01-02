@@ -2,6 +2,7 @@ package audit
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -79,3 +80,14 @@ func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
 }
 
 const identifier = "11111111-2222-4333-8444-555555555555"
+
+func TestConnectorRowsKeepTheirStoredSpellingAndOrder(t *testing.T) {
+	const original = `{"id":"11111111-2222-4333-8444-555555555555","at":1,"source":"ChatGPT","kind":"computer_workspace_list","target":{},"outcome":"done","code":null,"durationMs":1}` + "\n"
+	for _, source := range []string{"ChatGPT", "Claude"} {
+		line := strings.Replace(original, "ChatGPT", source, 1)
+		entry, ok := Stored([]byte(line), nil)
+		if !ok || string(Line(entry)) != line {
+			t.Fatalf("%s changed to %s", line, Line(entry))
+		}
+	}
+}

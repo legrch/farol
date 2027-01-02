@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 const request = "11111111-2222-4333-8444-555555555555"
@@ -14,7 +15,7 @@ var binding = strings.Repeat("a", 64)
 
 func diagnosed(t *testing.T, s *Capability, id int) {
 	t.Helper()
-	raw := entry(t, id, map[string]any{"kind": "computer_workspace_read", "outcome": "refused", "code": "WORKSPACE_PATH_REFUSED",
+	raw := entry(t, id, map[string]any{"source": "ChatGPT", "kind": "computer_workspace_read", "outcome": "refused", "code": "WORKSPACE_PATH_REFUSED",
 		"requestId": request, "diagnosticBinding": binding, "target": map[string]any{"relativePath": "a/b"},
 		"readDiagnostic": map[string]any{"stage": "target", "reason": "os_permission_denied"}})
 	workspace := "ws"
@@ -33,7 +34,7 @@ type lookupCase struct {
 
 func looked(t *testing.T, s *Capability, change func(*lookupCase)) diagnosis {
 	t.Helper()
-	query := lookupCase{LookupQuery: audit.LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
+	query := lookupCase{LookupQuery: audit.LookupQuery{Client: identity.ChatGPT, Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
 		authorize: func(context.Context) string { return binding }}
 	if change != nil {
 		change(&query)
@@ -61,6 +62,8 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 		change func(*lookupCase)
 		want   string
 	}{
+		"other client":      {func(q *lookupCase) { q.Client = identity.ClaudeLocal }, audit.NotRetained},
+		"invalid client":    {func(q *lookupCase) { q.Client = "" }, audit.Unavailable},
 		"bad request":       {func(q *lookupCase) { q.RequestID = "x" }, audit.Unavailable},
 		"no authority":      {func(q *lookupCase) { q.authorize = func(context.Context) string { return "" } }, audit.Unavailable},
 		"unknown workspace": {func(q *lookupCase) { q.WorkspaceID = "other" }, audit.Unavailable},

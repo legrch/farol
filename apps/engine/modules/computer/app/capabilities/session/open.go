@@ -136,7 +136,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		return connector.Opened{}, s.unavailable()
 	}
 	id := s.home.Identity()
-	host := connector.Host{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
+	host := connector.Host{Client: identity.ChatGPT, ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
 		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
 	ids := make([]string, 5)
@@ -271,7 +271,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, err
 	}
 	slot.startupUncertain = false
-	slot.participant = &participant{background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
+	slot.participant = &participant{Client: slot.host.Client, background: background, Generation: cmd.ConnectorGeneration, Publication: slot.publication,
 		Admission: launch.Admission, Identity: launch.Participant, Seal: ceiling.Participant.Clone()}
 	s.parts.AttachRenewal(slot.attachment)
 	s.startRenewal(slot)

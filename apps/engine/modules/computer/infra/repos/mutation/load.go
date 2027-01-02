@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -16,7 +17,7 @@ func (r *Repo) load(key string, id mutation.Identity) (*mutation.State, []byte, 
 	}
 	state, err := decode(raw)
 	if err != nil {
-		return nil, nil, err
+		return nil, raw, err
 	}
 	if state.Binding().Identity != id {
 		return nil, nil, failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
@@ -39,12 +40,34 @@ func (r *Repo) Load(ctx context.Context, id mutation.Identity) (*mutation.State,
 	if err = r.ready(ctx); err != nil {
 		return nil, err
 	}
-	state, _, err := r.load(key, id)
+	state, raw, err := r.load(key, id)
 	if err != nil {
+		if id.Scope == mutation.ScopeConnector && raw != nil {
+			if owner := commandClient(raw, id); owner.Valid() {
+				return nil, &Failure{Code: "WORKSPACE_MUTATION_STATE_CORRUPT", owner: owner}
+			}
+		}
 		return nil, err
 	}
 	if err = r.ready(ctx); err != nil {
 		return nil, err
 	}
 	return state, nil
+}
+
+// commandClient accepts only a complete canonical reservation or manifest for id.
+func commandClient(raw []byte, id mutation.Identity) identity.Client {
+	switch version, _ := declared(raw); version {
+	case 4:
+		scope, intent, err := decodeProcess(raw)
+		if err == nil && processIdentity(scope, intent.OperationID) == id {
+			return scope.Host.Client
+		}
+	case 5, 6:
+		result, _, err := decodeProcessTerminal(raw)
+		if err == nil && processIdentity(result.Scope, result.Intent.OperationID) == id {
+			return result.Scope.Host.Client
+		}
+	}
+	return ""
 }

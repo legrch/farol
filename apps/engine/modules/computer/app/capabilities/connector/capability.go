@@ -55,7 +55,7 @@ var (
 func New(ownerGate gate.Gate, journal capability.ConnectorJournal, guard capability.CurrentConnectorGuard, now clock.Clock, launch capability.ConnectorLaunch) (*Capability, error) {
 	h := launch.Host
 	i := launch.Admission
-	if ownerGate == nil || journal == nil || guard == nil || now == nil || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
+	if ownerGate == nil || journal == nil || guard == nil || now == nil || !h.Client.Valid() || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
 		return nil, failure()
 	}
 	launch = cloneLaunch(launch)

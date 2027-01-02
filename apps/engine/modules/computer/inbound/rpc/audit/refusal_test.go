@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -140,10 +141,10 @@ func joined(t *testing.T, log opened) {
 }
 
 func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
-	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)
+	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + strings.Replace(entry, "You", "ChatGPT", 1) + `}]}`)
 	for side, methods := range map[string]func(opened) map[string]envelope.Method{
 		"host":   func(l opened) map[string]envelope.Method { return l.Host() },
-		"socket": func(l opened) map[string]envelope.Method { return l.Socket(nil) },
+		"socket": func(l opened) map[string]envelope.Method { return l.SocketFor(identity.ChatGPT, nil) },
 	} {
 		t.Run(side, func(t *testing.T) {
 			store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
@@ -246,7 +247,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 				abandon(log, cancel)
 			}
 			answered := make(chan *envelope.Outcome, 1)
-			lookup := log.Socket(granting)["operation.log.lookup"]
+			lookup := log.SocketFor(identity.ChatGPT, granting)["operation.log.lookup"]
 			go func() {
 				out, _ := lookup.Handle(ctx, envelope.Request{RequestID: "r", Body: []byte(lookupBody)})
 				answered <- out
@@ -276,7 +277,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 				t.Fatal("authorized after it ended", asked.Load())
 			}
 			// A closed log begins nothing.
-			status, code, _ := call(t, log.Socket(granting), "operation.log.lookup", lookupBody)
+			status, code, _ := call(t, log.SocketFor(identity.ChatGPT, granting), "operation.log.lookup", lookupBody)
 			if status != "unavailable" || code != "handler_backpressure" || asked.Load() != 1 {
 				t.Fatal(status, code, asked.Load())
 			}

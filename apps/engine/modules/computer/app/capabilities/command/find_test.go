@@ -3,12 +3,13 @@ package command
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 	h := newHarness(t)
-	lease := reader{Execution: h.slot.Lease, connection: "configured"}
+	lease := reader{Execution: h.slot.Lease, caller: identity.ChatGPT, connection: "configured"}
 	found, err := h.capability().Find("operation", lease)
 	if err != nil || !found.Missing || found.Reader == nil || found.Journal != h.journal || found.Process != nil || found.Stored != nil {
 		t.Fatal("an operation this root does not own", found, err)
@@ -20,7 +21,7 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		code  string
 	}{
 		"foreign":      {staged{Origin: scope, Service: h.owned.S}, false, "PROCESS_RESULT_UNAVAILABLE"},
-		"no-origin":    {staged{Service: h.owned.S}, false, "PROCESS_UNAVAILABLE"},
+		"no-origin":    {staged{Owner: h.slot, Service: h.owned.S}, false, "PROCESS_UNAVAILABLE"},
 		"no-engine":    {staged{Origin: scope}, false, "PROCESS_UNAVAILABLE"},
 		"no-workspace": {staged{Origin: scope, Service: h.owned.S}, false, "PROCESS_UNAVAILABLE"},
 		"full":         {staged{Origin: scope, Service: h.owned.S}, true, ""},
@@ -41,6 +42,26 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		}
 		if f := commandfixture.FailureOf(t, err); f.Code != tc.code || f.Unknown || found != nil {
 			t.Fatal(name, f)
+		}
+	}
+}
+
+func TestForeignAdmissionIsHiddenBeforeReservationAndAfterRefusal(t *testing.T) {
+	h := newHarness(t)
+	other := h.slot.Served
+	other.Client = identity.ClaudeLocal
+	lease := reader{Execution: h.slot.Lease, caller: other.Client, connection: other.ConnectionID()}
+	c := h.capability()
+	start, err := c.Begin(t.Context(), attempted(h, "pending"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"pending", "refused"} {
+		if phase == "refused" {
+			start.Refuse(uncertain())
+		}
+		if result, err := c.Find("pending", lease); result != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+			t.Fatal(phase, result, err)
 		}
 	}
 }

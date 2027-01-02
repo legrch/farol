@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func identity(value string) (string, error) { return value, nil }
+func unchanged(value string) (string, error) { return value, nil }
 
 // measured stands for the adapter's codec where only an ordinary size matters.
 type measured struct{}
@@ -90,7 +90,7 @@ func TestProjectionSyntheticCorpus(t *testing.T) {
 		{"too-large", strings.Repeat("x", 64*1024+1), "withheld", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := projectAudit(complete("git status", test.value, ""), identity, measured{}.measure).Stdout
+			got := projectAudit(complete("git status", test.value, ""), unchanged, measured{}.measure).Stdout
 			if got.State != test.state || got.Text != test.want || strings.Contains(got.Text, "FAKE_SECRET") {
 				t.Fatalf("unexpected filtered projection: %#v", got)
 			}
@@ -101,25 +101,25 @@ func TestProjectionSyntheticCorpus(t *testing.T) {
 func TestProjectionNeverExposesIncompleteOrInlineInputs(t *testing.T) {
 	in := complete("cat <<EOF\nFAKE_SECRET\nEOF", "partial", "error")
 	in.OutputLimited = true
-	got := projectAudit(in, identity, measured{}.measure)
+	got := projectAudit(in, unchanged, measured{}.measure)
 	if got.Command.State != "withheld" || got.Command.Text != "" || got.Stdout.State != "unavailable" || got.Stdout.Text != "" || got.Stderr.Text != "" {
 		t.Fatal("incomplete input escaped")
 	}
 	in = complete("pwd", "text", "")
 	in.StdoutNext--
-	if out := projectAudit(in, identity, measured{}.measure).Stdout; out.State != "unavailable" || out.Text != "" {
+	if out := projectAudit(in, unchanged, measured{}.measure).Stdout; out.State != "unavailable" || out.Text != "" {
 		t.Fatal("invalid offsets escaped")
 	}
 }
 
 func TestProjectionFiltersBeforeValidUTF8Truncation(t *testing.T) {
 	in := complete("git status", strings.Repeat("a", 2*1024-1)+"é"+"\npassword=FAKE_SECRET", "")
-	got := projectAudit(in, identity, measured{}.measure).Stdout
+	got := projectAudit(in, unchanged, measured{}.measure).Stdout
 	if got.Text != "[REDACTED]" || strings.Contains(got.Text, "FAKE_SECRET") {
 		t.Fatal("secret beyond excerpt boundary escaped filtering")
 	}
 	in = complete("git status", strings.Repeat("a", 2*1024-1)+"é", "")
-	got = projectAudit(in, identity, measured{}.measure).Stdout
+	got = projectAudit(in, unchanged, measured{}.measure).Stdout
 	if got.State != "filtered-truncated" || !utf8.ValidString(got.Text) || len(got.Text) > 2*1024 {
 		t.Fatal("invalid truncated text")
 	}
@@ -155,21 +155,21 @@ func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 		"unmeasurable":    {unmeasured{}.measure, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 		"without a codec": {nil, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 	} {
-		if got := projectAudit(in, identity, test.codec); got != test.want {
+		if got := projectAudit(in, unchanged, test.codec); got != test.want {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
 }
 
 func TestCommandIsFilteredBeforeRetainedAndRawInputIsIgnored(t *testing.T) {
-	command := ProjectCommand("git --password=FAKE_SECRET", identity)
+	command := ProjectCommand("git --password=FAKE_SECRET", unchanged)
 	in := complete("raw FAKE_SECRET", "ordinary output", "")
-	got := Project(in.Capture, command, identity, measured{}.measure)
+	got := Project(in.Capture, command, unchanged, measured{}.measure)
 	encoded, err := json.Marshal(got)
 	if err != nil || strings.Contains(string(encoded), "FAKE_SECRET") || got.Command.Text != "[REDACTED]" || got.Stdout.Text != "ordinary output" {
 		t.Fatal("command was not filtered before retention")
 	}
-	got = Project(in.Capture, CommandExcerpt{}, identity, measured{}.measure)
+	got = Project(in.Capture, CommandExcerpt{}, unchanged, measured{}.measure)
 	if got.Command.State != "unavailable" || got.Command.Text != "" {
 		t.Fatal("zero command exposed unfiltered input")
 	}
@@ -177,7 +177,7 @@ func TestCommandIsFilteredBeforeRetainedAndRawInputIsIgnored(t *testing.T) {
 
 func TestCommandMasksAdditionalCredentialForms(t *testing.T) {
 	for _, command := range []string{"curl " + "-u fake:FAKE_SECRET example.test", "curl " + "-ufake:FAKE_SECRET example.test", "tool --auth FAKE_SECRET", "git fetch ssh://fake:FAKE_SECRET@example.test/repo"} {
-		got := ProjectCommand(command, identity).excerpt
+		got := ProjectCommand(command, unchanged).excerpt
 		if got.State != "filtered" || got.Text != "[REDACTED]" {
 			t.Fatalf("credential-bearing command escaped masking: %#v", got)
 		}
@@ -195,13 +195,13 @@ func TestInlineCommandBodiesAreNotRetained(t *testing.T) {
 		"pwd && bash -c 'echo 42'",
 		"cat <<EOF\nprivate fixture\nEOF",
 	} {
-		result := ProjectCommand(command, identity).excerpt
+		result := ProjectCommand(command, unchanged).excerpt
 		if result.State != "withheld" || result.Reason != "inline_body" || result.Text != "" {
 			t.Fatalf("inline command retained: %#v", result)
 		}
 	}
 	for _, command := range []string{"pwd", "git status --short", "git config user.name"} {
-		result := ProjectCommand(command, identity).excerpt
+		result := ProjectCommand(command, unchanged).excerpt
 		if result.State != "filtered" || result.Text != command {
 			t.Fatalf("ordinary command not retained: %#v", result)
 		}

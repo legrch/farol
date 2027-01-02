@@ -2,10 +2,35 @@ package audit
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/envelope"
 )
+
+func TestAppendChecksTheSourceAgainstTheSlot(t *testing.T) {
+	for _, tc := range []struct {
+		slot         identity.Client
+		name, answer string
+	}{
+		{identity.ChatGPT, "ChatGPT", "kept"},
+		{identity.ClaudeLocal, "Claude", "kept"},
+		{identity.ChatGPT, "Claude", "refused"},
+		{identity.ClaudeLocal, "ChatGPT", "refused"},
+		{identity.ClaudeLocal, "You", "refused"},
+		{"", "ChatGPT", "refused"},
+	} {
+		store := &memory{}
+		log := openedWith(t, composed(store))
+		event := strings.Replace(entry, "You", tc.name, 1)
+		_, _, got := call(t, log.SocketFor(tc.slot, nil), "operation.log.append", `{"writer":"`+writer+`","entries":[{"event":`+event+`}]}`)
+		log.Close()
+		if text(got["entries"]) != `["`+tc.answer+`"]` || (len(store.entries) == 1) != (tc.answer == "kept") {
+			t.Fatal(tc, got, store.entries)
+		}
+	}
+}
 
 // The identifier a writer sends for a row whose workspace it can no longer name.
 func TestAnEmptyWorkspaceIdentifierNamesNoWorkspace(t *testing.T) {
@@ -28,8 +53,8 @@ func TestAWriteIsMadeThoughItsCallerHasLeft(t *testing.T) {
 	log := openedWith(t, composed(store))
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	for _, methods := range []map[string]envelope.Method{log.Host(), log.Socket(nil)} {
-		_, err := methods["operation.log.append"].Handle(gone, envelope.Request{Body: []byte(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)})
+	for _, methods := range []map[string]envelope.Method{log.Host(), log.SocketFor(identity.ChatGPT, nil)} {
+		_, err := methods["operation.log.append"].Handle(gone, envelope.Request{Body: []byte(`{"writer":"` + writer + `","entries":[{"event":` + strings.Replace(entry, "You", "ChatGPT", 1) + `}]}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

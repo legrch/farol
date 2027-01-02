@@ -179,6 +179,14 @@
     {
       "why": "The answer about one edit (the phase, how it was published and its receipt) uses the receipt and the failure of the record itself, so the reader of the source follows it from the record. It is told to the caller and never stored: the codec writes the record alone, under the keys it always had.",
       "added": ["Publication", "durable", "memory_only"]
+    },
+    {
+      "why": "Only a command or an edit of a local Claude stores client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. Client is the in-memory field.",
+      "added": ["Client", "claude-local", "client"]
+    },
+    {
+      "why": "The answer of an admission whose ID a stored command already has. It is a status between the repository and its caller; the journal writes nothing then.",
+      "added": ["held"]
     }
   ],
   "computer-access": [
@@ -1457,6 +1465,10 @@
     {
       "why": "Members of a page of events that the release built in memory for a reader that is gone. No file held them.",
       "gone": ["Gap", "More", "Next"]
+    },
+    {
+      "why": "Only a task or an operation of a local Claude stores Client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. chatgpt is the in-memory name and is refused in a record.",
+      "added": ["Client", "chatgpt", "claude-local"]
     }
   ],
   "quit-receipt": [

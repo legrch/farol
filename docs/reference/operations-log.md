@@ -13,8 +13,8 @@ identity isolation. The Go core of the launch is the only reader and writer of
 that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`), the files
 (`infra/repos/audit`), the log and its serving (`app/capabilities/audit`, `app/capabilities/operations`) and the pipe methods
 (`inbound/rpc/audit`). File names, bytes, modes and limits are those of the earlier
-TypeScript writer, so existing history opens and an earlier build reads what the
-core writes.
+TypeScript writer. Existing entries keep their bytes. Earlier builds recognize
+the original sources and skip a row with an unfamiliar source.
 
 Desktop and the Go MCP process only record. `apps/desktop/operations` says what
 happened and sends it: Desktop over its host pipe, the MCP process over its
@@ -31,6 +31,14 @@ core, or without a state directory, records nothing.
 | `operation.log.interrupted` | Writes the notice of a command an earlier run left under way, once (Desktop only).                                                  |
 
 ## Rules the core applies to a row
+
+The MCP process names the client of its launch on each tool call. The engine
+checks that name against the client of the attached slot before it stores the
+event. The current launch serves ChatGPT. The log also recognizes Claude for
+the local client. A command's terminal row inherits the source of the stored
+start, even after a change of connection. A connector that asks for another
+client's read diagnostic gets `not_retained`. The owner sees both sources in
+Activity. Claude appears in the source filter only when a loaded row names it.
 
 An event carries the metadata of one operation (source, kind, target without its
 workspace, request ID, diagnostic), its time and duration, the sender's
@@ -227,7 +235,7 @@ out of the vocabulary is added there. No new row takes one.
 
 | Stored field                            | Origin and recording rule                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`                                | Farol adapter selection; exact `ChatGPT`, `Setup`, `You`, `Updater`, `Codex` enum.                                                                                                                                                 |
+| `source`                                | Farol adapter selection; exact `ChatGPT`, `Claude`, `Setup`, `You`, `Updater`, `Codex` enum.                                                                                                                                       |
 | `kind`                                  | Static Farol operation names and validated command discriminants; exact `operationKinds` enum. Arbitrary strings are rejected, including regex-shaped names.                                                                       |
 | `target.workspace`                      | Exact caller ID resolved to the owner-configured label at observation time; otherwise `[unknown workspace]`. Labels retain existing bounded owner-text normalization.                                                              |
 | `target.workspaceIdentity`              | Lowercase 64-character SHA-256 of the exact configured workspace ID, computed only after exact caller-ID resolution. Caller-supplied identity fields are ignored. It grants no authority.                                          |

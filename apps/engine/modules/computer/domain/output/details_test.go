@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -17,7 +18,7 @@ func finished(stdout, stderr []byte) process.Completion {
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	return process.Completion{
 		Scope: process.ConnectorScope{ConnectionID: "connection", OwnerID: "owner", ComputerID: "computer", CallID: "call",
-			Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}},
+			Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}},
 		Intent: process.Intent{OperationID: "operation", Deadline: time.UnixMilli(1900000000000),
 			Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"},
 			Seal:    process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: root}},

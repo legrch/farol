@@ -3,12 +3,14 @@ package registry
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // connection is the tools of one connection. It is safe for concurrent use.
 type connection struct {
+	source  audit.Source
 	deps    Deps
 	session capability.ToolSession
 	log     client.MemberLog

@@ -384,7 +384,7 @@ func (e *Engine) Bytes() []byte {
 
 // Party is the participant of a slot, asking as caller.
 func (e *Engine) Party(caller capability.HandoffCaller) capability.HandoffParty {
-	return capability.HandoffParty{Caller: caller, Project: e.Project, Grants: e.Saved}
+	return capability.HandoffParty{Client: task.ChatGPT, Caller: caller, Project: e.Project, Grants: e.Saved}
 }
 
 // Within ends a look after its share of a clock that stands still.

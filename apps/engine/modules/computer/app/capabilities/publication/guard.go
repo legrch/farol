@@ -40,7 +40,7 @@ func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, i
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	return g.root.WithCurrent(context.Background(), func(held publication.Current) error {
-		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
+		current := host.Client.Valid() && !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
 			!held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision == g.fence &&
 			held.Known != nil && held.Known.Publication == g.publication
 		return inspect(current)

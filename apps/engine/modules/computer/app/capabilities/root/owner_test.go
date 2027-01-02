@@ -19,7 +19,7 @@ func launch() capability.ConnectorLaunch {
 		Commands: authority.NoCommands, ExpiresAt: time.UnixMilli(1000).Add(time.Hour)}
 	policy, ownership := connector.LaunchPolicy(approval, false, false)
 	return capability.ConnectorLaunch{Approval: approval, TurnCorrelation: "turn",
-		Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
+		Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
 			AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 1, Policy: policy},
 		Participant: authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: ownership}}

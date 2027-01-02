@@ -1,9 +1,10 @@
 package audit
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 var reference = Reference{Owner: "computer.process", OperationID: "op", BuildID: "build", RuntimeID: "runtime", Binding: "requested"}
@@ -48,7 +49,7 @@ func TestOnlyASettledFactOfItsReferenceIsAdmitted(t *testing.T) {
 }
 
 func TestARepeatIsADuplicateOnlyWithTheSameExitAndFacts(t *testing.T) {
-	entry, ok := Terminal("i", 1, reference, settled())
+	entry, ok := Terminal("i", 1, ChatGPT, reference, settled())
 	if !ok || entry.OperationRef.Binding != "accepted" || entry.Kind != "computer.process.terminal" || entry.DurationMs != nil || !About(entry, settled()) {
 		t.Fatalf("%+v", entry)
 	}
@@ -75,7 +76,7 @@ func TestExcerptsAreWithheldOverTheCap(t *testing.T) {
 	excerpt := Excerpt{State: "filtered", Text: &long}
 	fact := settled()
 	fact.Details = &Details{Command: excerpt, Stdout: excerpt, Stderr: excerpt}
-	entry, ok := Terminal("i", 1, reference, fact)
+	entry, ok := Terminal("i", 1, ChatGPT, reference, fact)
 	if !ok || entry.AuditDetails.Stdout.State != "withheld" || *entry.AuditDetails.Stdout.Reason != "entry_limit" || entry.AuditDetails.Stdout.Text != nil {
 		t.Fatalf("%+v %v", entry.AuditDetails, ok)
 	}

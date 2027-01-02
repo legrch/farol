@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -37,6 +38,9 @@ func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testin
 			t.Error(err)
 		}
 	})
+	if slot.Client != task.ChatGPT {
+		t.Fatal("unexpected handoff client", slot.Client)
+	}
 	_, current, err := slot.Read(ctx)
 	if err != nil || current(ctx) != nil || slot.Published(ctx) != nil {
 		t.Fatal("an approved slot does not read", err)

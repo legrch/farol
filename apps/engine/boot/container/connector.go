@@ -232,8 +232,10 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 	methods, err := connectorrpc.SocketMethods{
 		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
 		Verification: func() (map[string]envelope.Method, error) { return SlotConnectorCalls(c.Service, slot) },
-		Reads:        func() (map[string]envelope.Method, error) { return invocation.Open(handoffGroup(c.handoff, parts)) },
-		Editing:      func() bool { return c.edits().Editing() },
+		Reads: func() (map[string]envelope.Method, error) {
+			return invocation.Open(slotHandoff(c.handoff, parts, taskClient(slot.Host().Client)))
+		},
+		Editing: func() bool { return c.edits().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
 			return SlotMutationCalls(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
@@ -243,7 +245,7 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 				return SlotProcessCalls(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
 			}
 		},
-		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
+		Log: func() (map[string]envelope.Method, error) { return c.Log.SocketFor(slot.Host().Client, authorize), nil },
 	}.Merge()
 	if err != nil {
 		return err

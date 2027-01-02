@@ -53,7 +53,7 @@ func (v Completion) Valid() bool {
 	boundedID := func(v string, max int) bool { return len(v) <= max && Identifier(v) }
 	nanos := i.Deadline.UnixNano()
 	if s.ConnectionID != "" && !Identifier(s.ConnectionID) || !Identifier(s.OwnerID) || !Identifier(s.ComputerID) || !boundedID(s.CallID, 120) ||
-		!Identifier(h.ProfileID) || !boundedID(h.BackendGeneration, 120) || !boundedID(h.BuildID, 120) ||
+		!h.Client.Valid() || !Identifier(h.ProfileID) || !boundedID(h.BackendGeneration, 120) || !boundedID(h.BuildID, 120) ||
 		!boundedID(h.RuntimeID, 120) || !digest.Valid(h.LaunchDigest) || h.ConnectorGeneration == 0 ||
 		!Identifier(i.OperationID) || b.OwnerID != s.OwnerID || !Identifier(b.OwnerID) ||
 		!boundedID(b.SessionID, 120) || !boundedID(b.TaskID, 120) || !boundedID(b.ParticipantID, 120) || !boundedID(b.TurnID, 120) ||

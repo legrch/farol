@@ -3,9 +3,11 @@ package mutation
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -51,5 +53,57 @@ func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 		m.files[key] = bytes.Clone(m.files[original])
 		_, err = r.Load(context.Background(), id)
 		code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
+	}
+}
+
+func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		r, m, scope, intent := processFixture()
+		scope.Host.Client = owner
+		_, _, edit := connectorV3Fixture(t)
+		binding := edit.Binding()
+		binding.Connector.Client = owner
+		edit, err := mutation.NewPrepared(binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := binding.Identity
+		key, _ := recordKey(id)
+		ctx := t.Context()
+		requireOwner := func(err error) {
+			t.Helper()
+			var other repo.OtherKind
+			foreign := identity.ChatGPT
+			if owner == identity.ChatGPT {
+				foreign = identity.ClaudeLocal
+			}
+			if !errors.As(err, &other) || other.ForeignTo(owner) || !other.ForeignTo(foreign) {
+				t.Fatal("lost the original client", err)
+			}
+		}
+		m.files[key], err = encode(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = r.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: id, Client: owner})
+		requireOwner(err)
+		m.files[key], err = encodeProcess(scope, intent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = r.Load(ctx, id)
+		requireOwner(err)
+		completed := terminalValue(nil, nil)
+		completed.Scope.Host.Client = owner
+		m.files[key], _, err = encodeProcessTerminal(completed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = r.Load(ctx, id)
+		requireOwner(err)
+		out, err := r.Admit(ctx, edit)
+		if err != nil || out.Status != repo.MutationHeld || out.Record != nil {
+			t.Fatal("lost the command manifest", owner, out, err)
+		}
 	}
 }

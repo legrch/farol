@@ -30,6 +30,8 @@ type HandoffCaller func(context.Context) error
 // which a change of a stored task takes while it covers the task's binding. With
 // OwnWay it is the only way of a change: the owner's.
 type HandoffParty struct {
+	// Client comes from the slot. The owner has OwnWay and no client.
+	Client  task.Client
 	Caller  HandoffCaller
 	Project ProjectAccess
 	Grants  HandoffGrants

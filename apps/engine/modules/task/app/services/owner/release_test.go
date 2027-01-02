@@ -12,37 +12,41 @@ import (
 )
 
 func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
-	e := start(t)
-	e.Codex.Lost = "thread"
-	out, err := e.connector().Create(t.Context(), creating("op"))
-	if err != nil || out.Receipt.State != task.Uncertain {
-		t.Fatal(out, err)
-	}
-	o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
-	rows, err := rowsOf(t.Context(), o)
-	if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "op" {
-		t.Fatal(rows, err)
-	}
-	c := ReleaseCommand{Target: rows[0].Release}
-	held, err := e.Served.Claim("op", owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if busy, err := rowsOf(t.Context(), o); err != nil || len(busy) != 1 || busy[0].Release != (task.Release{}) {
-		t.Fatal("offered a release during dispatch", busy, err)
-	}
-	before := e.Bytes()
-	if _, err := o.Release(t.Context(), c); err != capability.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
-		t.Fatal(err)
-	}
-	held()
-	got, err := o.Release(t.Context(), c)
-	if err != nil || got.ReleasedAt == 0 {
-		t.Fatal(got, err)
-	}
-	before = e.Bytes()
-	if again, err := o.Release(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
-		t.Fatal(again, err)
+	for _, client := range []task.Client{task.ChatGPT, task.ClaudeLocal} {
+		t.Run(string(client), func(t *testing.T) {
+			e := start(t)
+			e.Codex.Lost = "thread"
+			out, err := e.slotFor(client).Create(t.Context(), creating("op"))
+			if err != nil || out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err)
+			}
+			o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
+			rows, err := rowsOf(t.Context(), o)
+			if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "op" {
+				t.Fatal(rows, err)
+			}
+			c := ReleaseCommand{Target: rows[0].Release}
+			held, err := e.Served.Claim("op", owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if busy, err := rowsOf(t.Context(), o); err != nil || len(busy) != 1 || busy[0].Release != (task.Release{}) {
+				t.Fatal("offered a release during dispatch", busy, err)
+			}
+			before := e.Bytes()
+			if _, err := o.Release(t.Context(), c); err != capability.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
+				t.Fatal(err)
+			}
+			held()
+			got, err := o.Release(t.Context(), c)
+			if err != nil || got.ReleasedAt == 0 {
+				t.Fatal(got, err)
+			}
+			before = e.Bytes()
+			if again, err := o.Release(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
+				t.Fatal(again, err)
+			}
+		})
 	}
 }
 

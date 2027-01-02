@@ -122,7 +122,7 @@ func (c *Capability) seal(ctx context.Context, in *capability.HandoffScope) erro
 		return err
 	}
 	b, g := in.Turn, in.Grant
-	admission := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+	admission := task.AdmissionBinding(b)
 	if g == nil || !admission.Valid() || c.d.Missing(g.Selection) || c.d.Missing(g.Authority) {
 		return domain.ErrInvalid
 	}

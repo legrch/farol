@@ -76,6 +76,18 @@ permissions. Host, consent and execution identities remain fixtures; these tests
 do not qualify crash recovery or a process launch. Root production registration,
 shell/process execution, Task/provider activation and packaging remain unactivated.
 
+## Connector clients
+
+The slot supplies the client at admission. Connector edits keep it in
+`record.origin.client`, and process reservations and terminal results keep it in
+`record.scope.host.client`. ChatGPT records omit the field and retain their exact
+bytes. A missing field means ChatGPT. The only other accepted value is
+`claude-local`. An unknown value invalidates the record.
+
+The client belongs to the original attempt. Both clients share the operation
+key, so a change of client cannot admit the same ID again. A connector sees
+an operation of the other client as missing. Owner controls cover both clients.
+
 ## Stage files a killed writer left
 
 A writer killed inside a publication leaves its stage file,

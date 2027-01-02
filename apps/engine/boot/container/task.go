@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect/v2"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	modelpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
 	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/publication"
 	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
@@ -61,6 +62,14 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
 )
+
+// taskClient wires the two closed vocabularies. An unmapped slot has no service.
+func taskClient(connectorClient identity.Client) task.Client {
+	return map[identity.Client]task.Client{
+		identity.ChatGPT:     task.ChatGPT,
+		identity.ClaudeLocal: task.ClaudeLocal,
+	}[connectorClient]
+}
 
 // taskOwners are the owners of Task.
 type taskOwners struct {

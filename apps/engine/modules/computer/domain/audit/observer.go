@@ -12,6 +12,7 @@ const (
 )
 
 type attempt struct {
+	source            Source
 	count             int
 	next              int64
 	stopped, recorded bool
@@ -40,8 +41,13 @@ func (r Read) TrustedStart(entry Entry) bool {
 	return entry.Kind == "computer_shell_start" && (r.Corrupt == 0 || r.Undamaged[entry.ID])
 }
 
+type processEnd struct {
+	process Process
+	source  Source
+}
+
 // unsettled are the started processes of this generation without a recorded end.
-func (o *Observer) unsettled(entries []Entry, ended map[Process]bool) []Reference {
+func (o *Observer) unsettled(entries []Entry, ended map[processEnd]bool) []Reference {
 	var found []Reference
 	seen := map[Process]bool{}
 	for _, entry := range entries {
@@ -54,7 +60,10 @@ func (o *Observer) unsettled(entries []Entry, ended map[Process]bool) []Referenc
 			continue
 		}
 		key := Named(ref.BuildID, ref.RuntimeID, ref.OperationID)
-		if ended[key] || seen[key] {
+		if ended[processEnd{key, Source(entry.Source)}] {
+			continue
+		}
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
@@ -81,15 +90,17 @@ func (o *Observer) evictable() (Process, bool) {
 
 // Next admits one read of a whole snapshot, and reports false when none is due.
 func (o *Observer) Next(entries []Entry, now int64) (Reference, bool) {
-	ended := map[Process]bool{}
+	ended := map[processEnd]bool{}
 	for _, entry := range entries {
 		if entry.Execution != nil && entry.Kind == "computer.process.terminal" && entry.OperationRef != nil {
-			ended[Named(entry.OperationRef.BuildID, entry.OperationRef.RuntimeID, entry.OperationRef.OperationID)] = true
+			ref := entry.OperationRef
+			ended[processEnd{Named(ref.BuildID, ref.RuntimeID, ref.OperationID), Source(entry.Source)}] = true
 		}
 	}
-	// Only an end the log itself now proves frees its slot.
+	// An end frees only the slot of the client whose write was confirmed.
 	for _, key := range slices.Clone(o.admitted) {
-		if o.attempts[key].recorded && ended[key] {
+		tried := o.attempts[key]
+		if tried.recorded && ended[processEnd{key, tried.source}] {
 			o.forget(key)
 		}
 	}
@@ -138,11 +149,12 @@ func (o *Observer) Next(entries []Entry, now int64) (Reference, bool) {
 
 // Observed takes what came of the write of one read fact. Only a write that
 // certainly did not start may be asked for again.
-func (o *Observer) Observed(reference Reference, result string) {
+func (o *Observer) Observed(reference Reference, source Source, result string) {
 	if tried := o.attempts[Named(reference.BuildID, reference.RuntimeID, reference.OperationID)]; tried != nil {
 		if result != "unavailable" {
 			tried.stopped = true
 		}
+		tried.source = source
 		tried.recorded = result == "recorded" || result == "duplicate"
 	}
 }

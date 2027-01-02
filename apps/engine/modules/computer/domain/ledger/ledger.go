@@ -6,6 +6,8 @@
 // both.
 package ledger
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+
 // Capacity is the most records one ledger keeps in memory. A record that Rests
 // leaves it when a new one needs the place, so only records the journal cannot
 // answer for fill it.
@@ -97,6 +99,8 @@ type Edit struct {
 
 // Entry is one record as the ledger's rules read it.
 type Entry struct {
+	// Client is the original admission, including a refusal that outlives its attempt.
+	Client identity.Client
 	// Missing is a key without a record.
 	Missing bool
 	Phase   Phase

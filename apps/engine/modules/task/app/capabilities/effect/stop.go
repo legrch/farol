@@ -46,7 +46,7 @@ func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effec
 // run: once this stop is stored that one is never known, and never sent again. A
 // stop that is refused before leaves it to be learned. Without an unknown one no
 // observation is needed, for Codex itself looks at the turn.
-func (c *Capability) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+func (c *Capability) stop(ctx context.Context, _ task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
 	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
 	if err != nil {
 		return none, err

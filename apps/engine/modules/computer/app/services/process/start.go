@@ -102,6 +102,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if err != nil {
 		return nil, err
 	}
+	in.Client = selected.Host.Client
 	prepared, workspace, err := on.selected(ctx, lease, in)
 	switch {
 	case err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full:

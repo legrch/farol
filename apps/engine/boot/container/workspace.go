@@ -21,6 +21,7 @@ import (
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -36,10 +37,10 @@ func WriteOwner(base mutation.Deps, grant func(string) error, claims *claim.Capa
 	return owner.New(owner.Deps{Root: base, Claim: grant, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
 }
 
-// handoffGroup is the methods of the handoff for one connector slot, where the launch
+// slotHandoff is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(transfer func(taskport.HandoffSlot) *handoff.Service, parts *root.Parts[map[string]envelope.Method]) invocation.Group {
-	return HandoffCalls(transfer(taskport.HandoffSlot{Project: approvalpeer.Project(approval.New(parts.Route)), Read: parts.LendRead, Write: parts.LendWrite,
+func slotHandoff(transfer func(taskport.HandoffSlot) *handoff.Service, parts *root.Parts[map[string]envelope.Method], client task.Client) invocation.Group {
+	return HandoffCalls(transfer(taskport.HandoffSlot{Client: client, Project: approvalpeer.Project(approval.New(parts.Route)), Read: parts.LendRead, Write: parts.LendWrite,
 		Published: connector.Lent{Owner: parts.Owner, Unavailable: workspace.Unavailable}.Published, Stopped: envelope.StopOf}))
 }
 

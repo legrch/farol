@@ -47,6 +47,10 @@ func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 // connector is the connector's service of the same run, over a slot that may ask
 // everything: it makes the tasks an owner is told of.
 func (e *engine) connector() *handoff.Service {
+	return e.slotFor(task.ChatGPT)
+}
+
+func (e *engine) slotFor(client task.Client) *handoff.Service {
 	end := time.Now().Add(time.Hour)
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return end, handofffixture.Allowed, nil
@@ -60,7 +64,7 @@ func (e *engine) connector() *handoff.Service {
 			}
 			return e.Within(ctx, until)
 		},
-		Slot: capability.HandoffSlot{Read: lease, Write: lease, Published: handofffixture.Allowed,
+		Slot: capability.HandoffSlot{Client: client, Read: lease, Write: lease, Published: handofffixture.Allowed,
 			Project: func(ctx context.Context, project publication.AgentProject) (bool, error) {
 				return e.Project(ctx, project)
 			},

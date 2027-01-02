@@ -3,6 +3,7 @@ package mutation
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 const ScopeOwnerSettings = "owner-settings"
@@ -11,6 +12,7 @@ const ScopeConnector = "external-connector"
 // ConnectorOrigin retains the original execution correlation, never authority.
 // It is part of the immutable binding, not the stable profile operation key.
 type ConnectorOrigin struct {
+	Client                                           identity.Client
 	BuildID, BackendGeneration, RuntimeID            string
 	ConnectorGeneration                              uint64
 	SessionID, TaskID, ParticipantID, TurnID, CallID string
@@ -19,7 +21,7 @@ type ConnectorOrigin struct {
 }
 
 func (o ConnectorOrigin) Valid() bool {
-	return Identifier(o.BuildID, 120) && Identifier(o.BackendGeneration, 120) && Identifier(o.RuntimeID, 120) &&
+	return o.Client.Valid() && Identifier(o.BuildID, 120) && Identifier(o.BackendGeneration, 120) && Identifier(o.RuntimeID, 120) &&
 		o.ConnectorGeneration > 0 && Identifier(o.SessionID, 120) &&
 		Identifier(o.TaskID, 120) && Identifier(o.ParticipantID, 120) && Identifier(o.TurnID, 120) && Identifier(o.CallID, 120) &&
 		o.TaskEpoch <= MaxSafeInteger && o.Generation <= MaxSafeInteger && (o.Operation == WriteKind || o.Operation == EditKind || o.Operation == RemoveKind)

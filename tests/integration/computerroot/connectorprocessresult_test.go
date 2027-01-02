@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -28,7 +29,8 @@ type storedProcessDouble struct {
 	err   error
 }
 
-func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*process.Completion, error) {
+func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+	id := params.Identity
 	if !ledgerGateFree(r.s) {
 		return nil, errors.New("load under ledger gate")
 	}

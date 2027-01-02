@@ -34,6 +34,7 @@ type Opened struct {
 // Host is an immutable exact host lifetime selected by trusted root. None of
 // these values or the execution IDs may come from an MCP request body.
 type Host struct {
+	Client                                                         identity.Client
 	ProfileID, BackendGeneration, BuildID, RuntimeID, LaunchDigest string
 	ConnectorGeneration                                            uint64
 }
@@ -42,10 +43,14 @@ type Host struct {
 // the connector generation on replacement. Neither the runtime nor any key,
 // launch digest or tunnel credential participates in the identity.
 func (h Host) ConnectionID() string {
-	if h.ProfileID == "" || h.ConnectorGeneration == 0 {
+	if !h.Client.Valid() || h.ProfileID == "" || h.ConnectorGeneration == 0 {
 		return ""
 	}
-	return digest.Of([]byte("connection\x00" + h.ProfileID + "\x00" + strconv.FormatUint(h.ConnectorGeneration, 10)))
+	prefix := "connection\x00"
+	if h.Client != identity.ChatGPT {
+		prefix += string(h.Client) + "\x00"
+	}
+	return digest.Of([]byte(prefix + h.ProfileID + "\x00" + strconv.FormatUint(h.ConnectorGeneration, 10)))
 }
 
 // Unconfirmed marks a failure that follows an acknowledged or possibly

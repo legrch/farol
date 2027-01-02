@@ -45,6 +45,7 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 	if err = r.ready(ctx); err != nil {
 		return "", err
 	}
+	owner := repo.LoadProcessTerminalParams{Identity: id, Client: result.Scope.Host.Client}
 	previous, err := r.disk.read(key)
 	if err != nil {
 		return "", unavailable()
@@ -69,7 +70,7 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 		}
 		// An identical manifest alone is insufficient: all chunks must still
 		// match. A failed confirmation cannot be upgraded by a later reload.
-		if _, err = r.readProcessTerminal(ctx, key, id, previous); err != nil || r.ready(ctx) != nil {
+		if checked, readErr := r.readProcessTerminal(ctx, key, owner, previous); readErr != nil || checked == nil || r.ready(ctx) != nil {
 			return r.processPublicationUnknown()
 		}
 		return digest.Of(raw), nil
@@ -104,7 +105,7 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 	if err != nil || !bytes.Equal(raw, observed) || ctx.Err() != nil || r.disk.check() != nil {
 		return r.processPublicationUnknown()
 	}
-	if _, err = r.readProcessTerminal(ctx, key, id, observed); err != nil || r.ready(ctx) != nil {
+	if checked, readErr := r.readProcessTerminal(ctx, key, owner, observed); readErr != nil || checked == nil || r.ready(ctx) != nil {
 		return r.processPublicationUnknown()
 	}
 	return digest.Of(raw), nil
@@ -115,14 +116,18 @@ func (r *Repo) processPublicationUnknown() (string, error) {
 }
 
 // Caller holds r.mu. Every read is bounded and guarded; corruption never means
-// absence. This helper neither writes nor clears the writer's sticky fence.
-func (r *Repo) readProcessTerminal(ctx context.Context, key string, id mutation.Identity, raw []byte) (*process.Completion, error) {
+// absence. A validated result held by another client answers as missing
+// before any output read. This helper never clears the writer's sticky fence.
+func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repo.LoadProcessTerminalParams, raw []byte) (*process.Completion, error) {
 	v, e, err := decodeProcessTerminal(raw)
 	if err != nil {
 		return nil, err
 	}
-	if processIdentity(v.Scope, v.Intent.OperationID) != id {
+	if processIdentity(v.Scope, v.Intent.OperationID) != params.Identity {
 		return nil, failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
+	}
+	if v.Scope.Host.Client != params.Client {
+		return nil, nil
 	}
 	for _, stream := range []struct {
 		name string

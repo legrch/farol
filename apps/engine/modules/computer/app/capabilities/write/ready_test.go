@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Without this root's own ledger nothing is admitted or looked at.
@@ -22,7 +23,7 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 		}
 		started, err := c.Begin(context.Background(), capability.WriteAttempt{OperationID: "op"})
 		requireCode(t, err, "COMPUTER_INVALID_REQUEST")
-		found, unfound := c.Find("op", "work", "note.md")
+		found, unfound := c.Find("op", "work", "note.md", identity.ChatGPT)
 		requireCode(t, unfound, "COMPUTER_INVALID_REQUEST")
 		if started != nil || found != nil {
 			t.Fatal(name, "answered")

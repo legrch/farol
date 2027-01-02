@@ -326,3 +326,28 @@ func TestAnOwnersStopWhoseGrantWentStaleLooksForNothingBehindTheTurnstile(t *tes
 		t.Fatal("asked again", stale.stale, stale.asked)
 	}
 }
+
+func TestOwnerListsAndStopsEachClientsTaskAfterRestart(t *testing.T) {
+	for _, client := range []task.Client{task.ChatGPT, task.ClaudeLocal} {
+		t.Run(string(client), func(t *testing.T) {
+			e := start(t)
+			out, err := e.slotFor(client).Create(t.Context(), creating("op"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e = e.restart()
+			o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
+			rows, err := rowsOf(t.Context(), o)
+			if err != nil || len(rows) != 1 || rows[0].TaskID != out.TaskID {
+				t.Fatal(rows, err)
+			}
+			if got, err := o.Stop(t.Context(), pressing(out.TaskID, "stop")); err != nil || !got.Requested {
+				t.Fatal(got, err)
+			}
+			op, err := e.Store.Lookup(t.Context(), "stop")
+			if err != nil || op == nil || !client.Owns(op.Intent.Admission) {
+				t.Fatal("owner changed the task client", op, err)
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -116,7 +117,11 @@ func (h editHeld) Attempt(id string) (*Attempt, bool) {
 
 func (h editHeld) Entry(id string) ledger.Entry {
 	r := h.ledger.records[id]
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
+	owner := identity.ChatGPT
+	if r.attempt != nil {
+		owner = r.attempt.Client()
+	}
+	return ledger.Entry{Client: owner, Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
 }
 
 func (h editHeld) Failure(id string) error { return h.ledger.records[id].failure }
@@ -158,5 +163,5 @@ type Fixture struct {
 
 // Attempt is a new attempt in the fixture's state.
 func (f Fixture) Attempt() *Attempt {
-	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
+	return &Attempt{client: identity.ChatGPT, workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
 }

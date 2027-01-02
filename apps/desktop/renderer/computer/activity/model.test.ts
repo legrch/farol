@@ -3,6 +3,7 @@ import type { ActivityEntry } from "./entry";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   activityGroupResult,
+  activityGroups,
   activityItems,
   activityPhase,
   activityResult,
@@ -193,4 +194,44 @@ it.each([
   [null, "Recorded"],
 ])("calls the state %s %s", (phase, word) => {
   expect(eventState(phase)).toBe(word);
+});
+
+it("keeps a refused repeat by another client out of a successful command", () => {
+  const ref = {
+    owner: "computer.process" as const,
+    operationId: "shared",
+    buildId: "build",
+    runtimeId: "runtime",
+    binding: "accepted" as const,
+  };
+  const start: ActivityEntry = {
+    ...done,
+    source: "ChatGPT",
+    kind: "computer_shell_start",
+    operationRef: ref,
+  };
+  const end: ActivityEntry = {
+    ...start,
+    id: "end",
+    kind: "computer.process.terminal",
+    exit: { kind: "code", value: 0 },
+  };
+  const repeat: ActivityEntry = {
+    ...start,
+    id: "repeat",
+    source: "Claude",
+    outcome: "refused",
+  };
+  const read: ActivityEntry = {
+    ...repeat,
+    id: "read",
+    kind: "computer_shell_read",
+    subjectRef: ref,
+  };
+  const groups = activityGroups([read, repeat, end, start]);
+  expect(groups).toEqual([
+    [read, repeat],
+    [end, start],
+  ]);
+  expect(activityGroupResult(groups[1]!)).toMatchObject({ outcome: "done" });
 });

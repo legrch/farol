@@ -4,9 +4,9 @@ import (
 	"context"
 	"maps"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -67,15 +67,15 @@ func (p Pipes) Host() map[string]envelope.Method {
 	if p.Owner == nil {
 		return nil
 	}
-	return Methods(p.Desktop, nil)
+	return methods(p.Desktop, peer{})
 }
 
-// Socket is what the process of one attachment calls, under its path authority.
-func (p Pipes) Socket(authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
+// SocketFor is what the process of one attachment calls, under its path authority.
+func (p Pipes) SocketFor(c identity.Client, authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
 	if p.Owner == nil {
 		return nil
 	}
-	return Methods(p.Attached, authorize)
+	return methods(p.Attached, peer{client: c, authorize: authorize})
 }
 
 // Close ends the background work of the log and joins the calls'.

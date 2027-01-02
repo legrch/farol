@@ -17,7 +17,7 @@ const maxMessage = 8192
 // admission checks one kind of change against the task and the folder as they are
 // now, behind the turnstile, and completes the effect. A refusal stores nothing
 // of the change.
-type admission func(context.Context, *capability.HandoffGrant, *capability.HandoffEffect) (capability.HandoffScope, error)
+type admission func(context.Context, task.Client, *capability.HandoffGrant, *capability.HandoffEffect) (capability.HandoffScope, error)
 
 // way finds the route that a change goes over, once it is known not to be stored,
 // and the binding that the grant of that route has to be of.
@@ -32,7 +32,7 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
 		return none, nil, domain.ErrInvalid
 	}
-	if by.Caller == nil {
+	if by.Caller == nil || !by.OwnWay && !by.Client.Valid() {
 		return none, nil, domain.ErrUnavailable
 	}
 	if err := by.Caller(ctx); err != nil {
@@ -70,6 +70,10 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
 	if stored != nil {
+		// A hidden operation can have run. Never replay it or describe its grant.
+		if !by.OwnWay && !by.Client.Owns(stored.Intent.Admission) {
+			return none, nil, domain.ErrUnknown
+		}
 		// A party learns nothing of a folder that is hidden from it, and no Codex
 		// is looked for or started for one.
 		if !by.OwnWay {
@@ -98,12 +102,12 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 				return none, nil, err
 			}
 		}
-		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, client task.Client, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 			sending = current
 			if bound != (task.Binding{}) && !current.Selection.Binding().Same(bound) {
 				return capability.HandoffScope{}, domain.ErrIdentity
 			}
-			return admit(ctx, current, effect)
+			return admit(ctx, client, current, effect)
 		})
 		// The turnstile is free. Even an unknown launch may have started.
 		if grant != nil {
@@ -162,7 +166,7 @@ func (c *Capability) launch(ctx context.Context, by capability.HandoffParty, eff
 	if !grant.Control {
 		return none, nil, domain.ErrUnsupported
 	}
-	turn, err := admit(ctx, grant, &effect)
+	turn, err := admit(ctx, by.Client, grant, &effect)
 	if err != nil {
 		return none, nil, err
 	}

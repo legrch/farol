@@ -83,7 +83,7 @@ func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, an
 
 // recorded is what the log is told of a call that begins.
 func (a *attempt) recorded() client.LogCall {
-	call := client.LogCall{Source: "ChatGPT", Kind: a.tool.Name, Target: a.target()}
+	call := client.LogCall{Source: string(a.registry.source), Kind: a.tool.Name, Target: a.target()}
 	switch a.tool.Family {
 	case catalogue.Tasks:
 		call.RequestID = a.id

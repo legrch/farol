@@ -20,8 +20,7 @@ func (c *Capability) Build(route capability.SelectedJournal, over client.Profile
 		budget: c.budget, progress: c.progress, effects: effects}
 	if effects {
 		selected := route.Selection()
-		binding := task.AdmissionBinding{OwnerID: selected.OwnerID, SessionID: selected.SessionID, TaskID: selected.TaskID,
-			TaskEpoch: selected.TaskEpoch, ParticipantID: selected.ParticipantID, TurnID: selected.TurnID}
+		binding := task.AdmissionBinding(selected)
 		if !binding.Valid() {
 			return nil, domain.ErrInvalid
 		}

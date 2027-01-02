@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"google.golang.org/protobuf/proto"
 )
 
 const lookupBody = `{"writer":"w","requestId":"11111111-2222-4333-8444-555555555555","read":{"ownerId":"o","sessionId":"s","taskId":"t",` +
@@ -17,9 +17,23 @@ const lookupBody = `{"writer":"w","requestId":"11111111-2222-4333-8444-555555555
 
 // retained is a log that holds the refusal lookupBody asks for, under binding.
 func retained(binding string) *memory {
-	id, identity, path := "11111111-2222-4333-8444-555555555555", audit.Identity("ws"), "a"
-	return &memory{entries: []audit.Entry{{Kind: "computer_workspace_read", RequestID: &id, DiagnosticBinding: &binding,
-		Target: audit.Target{WorkspaceIdentity: &identity, RelativePath: &path}, ReadDiagnostic: &audit.Diagnostic{Stage: "target", Reason: "os_permission_denied"}}}}
+	id, workspace, path := "11111111-2222-4333-8444-555555555555", audit.Identity("ws"), "a"
+	return &memory{entries: []audit.Entry{{Source: "ChatGPT", Kind: "computer_workspace_read", RequestID: &id, DiagnosticBinding: &binding,
+		Target: audit.Target{WorkspaceIdentity: &workspace, RelativePath: &path}, ReadDiagnostic: &audit.Diagnostic{Stage: "target", Reason: "os_permission_denied"}}}}
+}
+
+func TestAnotherSlotsReadIsNotRetainedForThisClient(t *testing.T) {
+	binding := strings.Repeat("a", 64)
+	log := openedWith(t, composed(retained(binding)))
+	defer log.Close()
+	call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
+	authorize := func(context.Context, *computerv1.ReadRequest) string { return binding }
+	if got := lookedUp(t, log.SocketFor(identity.ChatGPT, authorize), lookupBody); !strings.Contains(got, `"status":"found"`) {
+		t.Fatal(got)
+	}
+	if got := lookedUp(t, log.SocketFor(identity.ClaudeLocal, authorize), lookupBody); got != `{"status":"not_retained"}` {
+		t.Fatal(got)
+	}
 }
 
 func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
@@ -57,10 +71,10 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 			}
 			log := openedWith(t, composed(tc.store))
 			call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
-			if got := lookedUp(t, log.Socket(authorize), lookupBody); got != tc.want || asked != len(tc.grants) {
+			if got := lookedUp(t, log.SocketFor(identity.ChatGPT, authorize), lookupBody); got != tc.want || asked != len(tc.grants) {
 				t.Fatal(got, asked)
 			}
-			if got := lookedUp(t, log.Socket(nil), lookupBody); got != unavailable {
+			if got := lookedUp(t, log.SocketFor(identity.ChatGPT, nil), lookupBody); got != unavailable {
 				t.Fatal("found without an authority", got)
 			}
 		})
@@ -75,7 +89,7 @@ func TestALookupTellsItsAuthorityOfARange(t *testing.T) {
 		return ""
 	}
 	body := strings.Replace(lookupBody, `"relativePath":"a"`, `"relativePath":"a","range":{"offset":"8","length":4}`, 1)
-	got := lookedUp(t, openedWith(t, composed(&memory{})).Socket(authorize), body)
+	got := lookedUp(t, openedWith(t, composed(&memory{})).SocketFor(identity.ChatGPT, authorize), body)
 	if got != `{"status":"unavailable"}` || asked == nil || asked.GetOffset() != 8 || asked.GetLength() != 4 {
 		t.Fatal(got, asked)
 	}

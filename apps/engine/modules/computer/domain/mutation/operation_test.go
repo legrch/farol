@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func digest(c string) string { return strings.Repeat(c, 64) }
@@ -148,7 +149,7 @@ func connectorV3Binding() Binding {
 	return Binding{
 		Identity:           Identity{Scope: ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
 		ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: digest("a"),
-		Connector: ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
+		Connector: ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
 			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: WriteKind},
 	}
 }

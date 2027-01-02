@@ -135,7 +135,7 @@ func unasked(rights task.HandoffRights) handoff.Deps {
 		Budget:    struct{ capability.Budget }{},
 		Revisions: struct{ client.Revisions }{},
 		Clock:     systemclock.System{}, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Read: lease, Write: lease,
+		Slot: capability.HandoffSlot{Client: task.ChatGPT, Read: lease, Write: lease,
 			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
 			Published: func(context.Context) error { return nil },
 			Stopped:   func(context.Context) func(context.Context) bool { return nil }}}

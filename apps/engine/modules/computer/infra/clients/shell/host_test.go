@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fence"
@@ -120,7 +121,7 @@ func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
 		f.scratch = func(context.Context) (Scratch, error) { return Scratch{Path: path}, os.Mkdir(path, 0o700) }
 		gone := errors.New("the root is gone")
 		f.rootIdentity = func(string) (authority.RootIdentity, error) { return authority.RootIdentity{}, gone }
-		if prepared, _, err := f.Select(context.Background(), lease, process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "true"}); prepared != nil || !errors.Is(err, gone) {
+		if prepared, _, err := f.Select(context.Background(), lease, process.ShellInput{Client: identity.ChatGPT, WorkspaceID: "work", RelativeCwd: ".", Command: "true"}); prepared != nil || !errors.Is(err, gone) {
 			t.Fatal(err)
 		}
 		if _, err := os.Lstat(path); os.IsNotExist(err) != fenced {

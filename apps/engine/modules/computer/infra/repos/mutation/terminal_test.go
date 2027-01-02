@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -286,5 +287,21 @@ func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 	got, _, err := decodeProcessTerminal(raw)
 	if err != nil || got.Scope != v.Scope || got.Observation.StdoutDropped != 123 || !got.Intent.Same(v.Intent) {
 		t.Fatal("lost full intent", err)
+	}
+}
+
+func TestTerminalPublicationKeepsItsClient(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		value := terminalValue([]byte("private"), nil)
+		value.Scope.Host.Client = owner
+		value.Scope.ConnectionID = value.Scope.Host.ConnectionID()
+		raw, _, err := encodeProcessTerminal(value)
+		if err != nil || bytes.Contains(raw, []byte(`"client"`)) != (owner == identity.ClaudeLocal) {
+			t.Fatal("terminal client field", owner, err)
+		}
+		got, _, err := decodeProcessTerminal(raw)
+		if err != nil || got.Scope != value.Scope {
+			t.Fatal("terminal client was lost", owner, err)
+		}
 	}
 }

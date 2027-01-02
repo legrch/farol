@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Seal is immutable correlation from a trusted prepared native launch. It is
@@ -38,8 +39,17 @@ type ConnectorScope struct {
 // profile and configured generation establish the same connection.
 func (s ConnectorScope) BelongsTo(connection string) bool {
 	id := s.ConnectionID
-	if id == "" || id == "chatgpt" {
-		id = s.Host.ConnectionID()
+	switch s.Host.Client {
+	case identity.ChatGPT:
+		if id == "" || id == string(identity.ChatGPT) {
+			id = s.Host.ConnectionID()
+		}
+	case identity.ClaudeLocal:
+		if id != s.Host.ConnectionID() {
+			return false
+		}
+	default:
+		return false
 	}
 	return Identifier(connection) && id == connection
 }

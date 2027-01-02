@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fake"
@@ -28,7 +29,7 @@ import (
 // No native filesystem, native process, provider or production constructor runs.
 func processFixture() (*Repo, *memory, process.ConnectorScope, process.Intent) {
 	r, m, _ := fixture()
-	s := process.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
+	s := process.ConnectorScope{Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
 	i := process.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
@@ -183,9 +184,8 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 				if processFirst {
 					processReceipt(t, a, i, repo.Reserved)
 					out, err := r.Admit(context.Background(), state)
-					code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-					if out.Record != nil || out.Status != "" {
-						t.Fatal("legacy admitted v4")
+					if err != nil || out.Status != repo.MutationHeld || out.Record != nil {
+						t.Fatal("the edit did not recognize the command", out, err)
 					}
 				} else {
 					admitted(t, r, state)
@@ -550,35 +550,30 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	_, _, state := connectorV3Fixture(t)
 	a := processAdapter(t, r, s)
 	var wg sync.WaitGroup
-	fresh := make(chan bool, 2)
-	errs := make(chan error, 2)
+	var receipt *repo.ProcessReceipt
+	var admission repo.MutationAdmission
+	var reserveErr, admitErr error
 	wg.Go(func() {
-		out, err := a.Reserve(context.Background(), i)
-		fresh <- out != nil && out.Status == repo.Reserved
-		errs <- err
+		receipt, reserveErr = a.Reserve(t.Context(), i)
 	})
 	wg.Go(func() {
-		out, err := r.Admit(context.Background(), state)
-		fresh <- out.Status == repo.MutationAdmitted
-		errs <- err
+		admission, admitErr = r.Admit(t.Context(), state)
 	})
 	wg.Wait()
-	close(fresh)
-	close(errs)
-	permits, refused := 0, 0
-	for permitted := range fresh {
-		if permitted {
-			permits++
-		}
+	if admitErr != nil || m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
+		t.Fatal("cross-kind race changed the journal twice", admitErr, m.creates, m.replaces)
 	}
-	for err := range errs {
-		if err != nil {
-			code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-			refused++
+	switch admission.Status {
+	case repo.MutationHeld:
+		if reserveErr != nil || receipt == nil || receipt.Status != repo.Reserved {
+			t.Fatal("command won without a reservation", receipt, reserveErr)
 		}
-	}
-	if permits != 1 || refused != 1 || m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
-		t.Fatal("cross-kind race minted two permits", permits, refused)
+	case repo.MutationAdmitted:
+		if receipt != nil || !errors.Is(reserveErr, repo.ErrOperationRecorded) {
+			t.Fatal("the edit did not hold the key", receipt, reserveErr)
+		}
+	default:
+		t.Fatal("neither writer held the key", admission.Status, reserveErr)
 	}
 }
 
@@ -809,5 +804,56 @@ func TestProcessConnectionRoundTrip(t *testing.T) {
 		if err != nil || got != scope {
 			t.Fatal("lost connection", id, err)
 		}
+	}
+}
+
+func TestAChangeOfClientCannotReserveTheOperationAgain(t *testing.T) {
+	r, m, scope, intent := processFixture()
+	processReceipt(t, processAdapter(t, r, scope), intent, repo.Reserved)
+	scope.Host.Client = identity.ClaudeLocal
+	got, err := processAdapter(t, r, scope).Reserve(t.Context(), intent)
+	code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
+	if got != nil || !errors.Is(err, repo.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 {
+		t.Fatal("a client change minted a permit", got, err)
+	}
+}
+
+func TestProcessClientEncoding(t *testing.T) {
+	_, _, scope, intent := processFixture()
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		scope.Host.Client = owner
+		raw, err := encodeProcess(scope, intent)
+		if err != nil || bytes.Contains(raw, []byte(`"client"`)) != (owner == identity.ClaudeLocal) {
+			t.Fatal("unexpected process client field", owner, err)
+		}
+		got, _, err := decodeProcess(raw)
+		if err != nil || got != scope {
+			t.Fatal("lost process owner", owner, err)
+		}
+		if owner == identity.ClaudeLocal {
+			for _, name := range []string{"other", "", "chatgpt"} {
+				if _, _, err := decodeProcess(bytes.Replace(raw, []byte(owner), []byte(name), 1)); err == nil {
+					t.Fatal("accepted noncanonical client", name)
+				}
+			}
+		}
+	}
+}
+
+func TestEditLosesToACommandPublishedDuringCreate(t *testing.T) {
+	r, m, scope, intent := processFixture()
+	_, _, edit := connectorV3Fixture(t)
+	key, _ := recordKey(edit.Binding().Identity)
+	raw, err := encodeProcess(scope, intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.afterRead = func() {
+		m.afterRead = nil
+		m.files[key] = raw
+	}
+	out, err := r.Admit(t.Context(), edit)
+	if err != nil || out.Status != repo.MutationHeld || out.Record != nil || r.fenced || m.creates != 1 {
+		t.Fatal("racing command did not retain the operation", out, err, r.fenced)
 	}
 }

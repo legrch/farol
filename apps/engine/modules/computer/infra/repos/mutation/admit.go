@@ -34,25 +34,22 @@ func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repo.MutationA
 	if err = r.ready(ctx); err != nil {
 		return out, err
 	}
-	existing, _, err := r.load(key, id)
+	existing, err := r.existingEdit(key, id)
 	if err != nil {
 		return out, err
-	}
-	if existing != nil {
-		if err = r.ready(ctx); err != nil {
-			return out, err
-		}
-		return repo.MutationAdmission{Status: repo.MutationExisting, Record: existing}, nil
 	}
 	if err = r.ready(ctx); err != nil {
 		return out, err
 	}
+	if existing.Status != "" {
+		return existing, nil
+	}
 	err = r.disk.create(key, bytes.Clone(raw))
 	if errors.Is(err, errExists) {
 		// A racing publication is never this writer's fresh permit.
-		existing, _, err = r.load(key, id)
-		if err == nil && existing != nil && ctx.Err() == nil && r.disk.check() == nil {
-			return repo.MutationAdmission{Status: repo.MutationExisting, Record: existing}, nil
+		existing, err = r.existingEdit(key, id)
+		if err == nil && existing.Status != "" && ctx.Err() == nil && r.disk.check() == nil {
+			return existing, nil
 		}
 		// Even a nil-error missing observation cannot confirm this create.
 		// Do not fall through to a later read that could mint a fresh permit.
@@ -69,4 +66,17 @@ func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repo.MutationA
 		return out, unknown()
 	}
 	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
+}
+
+// A command holds the same connector key as an edit. Only a complete record
+// under this exact identity proves that this attempt could not have written.
+func (r *Repo) existingEdit(key string, id mutation.Identity) (repo.MutationAdmission, error) {
+	state, raw, err := r.load(key, id)
+	if err != nil && id.Scope == mutation.ScopeConnector && raw != nil && commandClient(raw, id).Valid() {
+		return repo.MutationAdmission{Status: repo.MutationHeld}, nil
+	}
+	if state == nil || err != nil {
+		return repo.MutationAdmission{}, err
+	}
+	return repo.MutationAdmission{Status: repo.MutationExisting, Record: state}, nil
 }

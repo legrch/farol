@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -69,7 +70,7 @@ func publish(s *session) wire.SettingsDocumentAnswer {
 func approveToWrite(s *session, chosen string) (workspace string) {
 	s.t.Helper()
 	publish(s)
-	identity, err := folder.Roots{}.Identity(chosen)
+	bindingID, err := folder.Roots{}.Identity(chosen)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -83,7 +84,7 @@ func approveToWrite(s *session, chosen string) (workspace string) {
 	}
 	added := change("add", wire.ComputerAuthorityChange{
 		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &chosen, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: identity.Device, Inode: identity.Inode}}}})
+			Identity: &wire.FolderRootIdentity{Device: bindingID.Device, Inode: bindingID.Inode}}}})
 	id := code(added.WorkspaceId)
 	change("write", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
 		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + id + `","access":"write"}`}})
@@ -151,7 +152,7 @@ func reserveCommand(t *testing.T, launch role.Launch) {
 	}
 	defer journal.Close()
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
-	scope := process.ConnectorScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+	scope := process.ConnectorScope{Host: connector.Host{Client: identity.ChatGPT, ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
 	reservation, err := journal.ConnectorProcessReservation(scope)
 	if err != nil {
 		t.Fatal(err)

@@ -58,7 +58,11 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, mutation.InvalidRequest()
 	}
 	operation, id := cmd.OperationID, c.d.Identity()
-	attempt, err := c.d.Writes.Begin(ctx, capability.WriteAttempt{OperationID: operation, Workspace: edit.Workspace(), Path: edit.Path(), Generation: generation})
+	h := on.slot.Host()
+	if !h.Client.Valid() {
+		return nil, mutation.InvalidRequest()
+	}
+	attempt, err := c.d.Writes.Begin(ctx, capability.WriteAttempt{Client: h.Client, OperationID: operation, Workspace: edit.Workspace(), Path: edit.Path(), Generation: generation})
 	if err != nil {
 		return nil, err
 	}
@@ -67,9 +71,9 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		attempt.Finish(nil, err, true)
 		return nil, err
 	}
-	b, h := lease.Binding(), on.slot.Host()
+	b := lease.Binding()
 	selected := mutation.Selection{Owner: mutation.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID},
-		ComputerGeneration: generation, Origin: mutation.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
+		ComputerGeneration: generation, Origin: mutation.ConnectorOrigin{Client: h.Client, BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
 	engine, err := engines.Attempt(selected, lease)
 	if err != nil {

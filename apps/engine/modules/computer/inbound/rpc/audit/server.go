@@ -7,8 +7,6 @@ package audit
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -50,18 +48,15 @@ func (s *Server) Register(server *connect.Server) {
 	computerv1connect.RegisterAuditServiceHandler(server, s)
 }
 
-// Methods are the methods of the opened ones. authorize is the peer's current
-// path authority over one read, under which a lookup runs; without it nothing is
-// found. They run beside each other: the log orders them itself, and none waits
-// behind other work.
-func Methods(opened map[string]rpc.Method, authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
+// methods binds the opened calls to one peer. The desktop has no slot.
+func methods(opened map[string]rpc.Method, slot peer) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"operation.log.append":      writing(appending.Read(refusal)),
+		"operation.log.append":      under(slot, writing(appending.Read(refusal))),
 		"operation.log.labels":      writing(labelling.Read(refusal)),
 		"operation.log.interrupted": writing(noticing.Read(refusal)),
 		"operation.log.flush":       writing(flushing.Read(refusal)),
 		"operation.log.snapshot":    paging.Read(refusal).Beside(),
-		"operation.log.lookup":      under(authorize, looking.Read(refusal)).Beside(),
+		"operation.log.lookup":      under(slot, looking.Read(refusal)).Beside(),
 	})
 }
 

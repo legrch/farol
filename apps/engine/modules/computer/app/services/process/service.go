@@ -65,7 +65,7 @@ func For(c *Service, slot capability.Slot, selected capability.ShellSelection) S
 
 // slot reports a ready slot of this root.
 func (c *Service) slot(slot capability.Slot) bool {
-	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
+	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && slot.Host().Client.Valid() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
 }
 
 func (c *Service) valid(id string) bool {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -27,9 +28,10 @@ type fileAttempt struct {
 func (a *fileAttempt) Unran() bool   { return a.unran }
 func (a *fileAttempt) Earlier() bool { return a.earlier }
 
-func (a *fileAttempt) Workspace() string  { return a.workspace }
-func (a *fileAttempt) Path() string       { return a.path }
-func (a *fileAttempt) Generation() uint64 { return a.generation }
+func (a *fileAttempt) Workspace() string       { return a.workspace }
+func (a *fileAttempt) Path() string            { return a.path }
+func (a *fileAttempt) Client() identity.Client { return identity.ChatGPT }
+func (a *fileAttempt) Generation() uint64      { return a.generation }
 
 type processAttempt struct {
 	generation uint64
@@ -37,6 +39,7 @@ type processAttempt struct {
 	earlier    bool
 }
 
+func (a *processAttempt) Client() identity.Client { return identity.ChatGPT }
 func (a *processAttempt) Generation() uint64      { return a.generation }
 func (a *processAttempt) Process() ledger.Process { return a.facts }
 func (a *processAttempt) Earlier() bool           { return a.earlier }
@@ -117,10 +120,10 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if len(*viewed) != 2 {
 		t.Fatal("views did not claim through the given claim", *viewed)
 	}
-	if m := recordOf(records, "mutation"); m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != attempt || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
+	if m := recordOf(records, "mutation"); m == nil || m.Entry().Client != identity.ChatGPT || !m.Pending || !m.ConnectorScope || m.Mutation != attempt || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
 		t.Fatalf("mutation record %#v", m)
 	}
-	if p := recordOf(records, "process"); p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
+	if p := recordOf(records, "process"); p == nil || p.Entry().Client != identity.ChatGPT || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
 		t.Fatalf("process record %#v", p)
 	}
 }
@@ -299,10 +302,10 @@ func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 // What stays of a rested record holds no target and no attempt, so that a long
 // lifetime keeps the mark and the one failure alone.
 func TestARestedRecordKeepsNoTarget(t *testing.T) {
-	record := &row[*fileAttempt, *processAttempt]{Workspace: "work", Path: "a/long/path", Generation: 3,
+	record := &row[*fileAttempt, *processAttempt]{Client: identity.ClaudeLocal, Workspace: "work", Path: "a/long/path", Generation: 3,
 		Settled: true, ConnectorScope: true, Mutation: &fileAttempt{}}
 	kept, ok := record.Rest()
-	if !ok || !kept.Rested || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
+	if !ok || !kept.Rested || kept.Entry().Client != identity.ClaudeLocal || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
 		t.Fatal(kept, ok)
 	}
 }

@@ -4,10 +4,12 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestPublishedIsWhatTheSocketServes(t *testing.T) {
-	served := slices.Sorted(maps.Keys(openedWith(t, composed(nil)).Socket(nil)))
+	served := slices.Sorted(maps.Keys(openedWith(t, composed(nil)).SocketFor(identity.ChatGPT, nil)))
 	if got := slices.Sorted(maps.Keys(Published())); !slices.Equal(got, served) {
 		t.Fatal("published and served methods differ", got, served)
 	}

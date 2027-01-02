@@ -583,6 +583,47 @@ it("shows the time first and searches recorded workspace metadata", async () => 
     c.dispose();
   }
 });
+it("offers Claude only while Activity holds a Claude row", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const show = (activity: ActivityEntry[]) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{ ...c.getSnapshot(), activity }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  try {
+    await show(entries);
+    const source = host.querySelectorAll("select")[1]!;
+    expect(source.textContent).not.toContain("Claude");
+    await show([...entries, { ...entries[1]!, id: "local", source: "Claude" }]);
+    expect(source.textContent).toContain("Claude");
+    expect(host.querySelectorAll(".operation-row")).toHaveLength(4);
+    await act(async () => {
+      source.value = "Claude";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.querySelectorAll(".operation-row")).toHaveLength(1);
+    const row = host.querySelector<HTMLDetailsElement>(".operation-row")!;
+    expect(row.querySelector("summary")?.textContent).toContain("Claude");
+    row.open = true;
+    expect(row.textContent).toContain("README.md");
+    await show(entries);
+    expect(source.textContent).not.toContain("Claude");
+    expect(source.value).toBe("all");
+    expect(host.querySelectorAll(".operation-row")).toHaveLength(3);
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+
 it("filters shared operations, expands metadata and links attention to the unresolved sheet", async () => {
   const f = fixture(),
     c = new WindowController(f.api);

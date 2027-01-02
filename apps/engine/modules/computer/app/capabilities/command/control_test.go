@@ -3,7 +3,9 @@ package command
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -84,5 +86,56 @@ func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	control, err := h.capability().Control("operation", "owned-child", h.slot)
 	if err != nil || !control.Exited() || p.cancelling {
 		t.Fatal("an exited child was claimed", err)
+	}
+}
+
+func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		h := newHarness(t)
+		origin := commandfixture.Scope()
+		origin.Host.Client = owner
+		origin.ConnectionID = origin.Host.ConnectionID()
+		other := origin.Host
+		other.Client = identity.ChatGPT
+		if owner == identity.ChatGPT {
+			other.Client = identity.ClaudeLocal
+		}
+		foreign := &commandfixture.Slot{Served: other, Connection: other.ConnectionID()}
+		p := staged{Origin: origin, Service: h.owned.S, CollectionDone: make(chan struct{})}.Attempt()
+		p.full, p.inputOpen, p.handle = true, true, "child"
+		h.stage("operation", p, false)
+		c := h.capability()
+		if got, err := c.Find("operation", reader{Execution: h.slot.Lease, caller: owner, connection: origin.ConnectionID}); err != nil || got.Process != p.service {
+			t.Fatal("owner lost its command", got, err)
+		}
+		if len(c.Jobs(origin.ConnectionID)) != 1 || len(c.Jobs(foreign.ConnectionID())) != 0 {
+			t.Fatal("job crossed clients")
+		}
+		if got, err := c.Write(capability.CommandWrite{OperationID: "operation", Handle: "child", ConnectionID: foreign.ConnectionID()}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+			t.Fatal("foreign input", got, err)
+		}
+		if got, err := c.Control("operation", "child", foreign); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+			t.Fatal("foreign cancellation", got, err)
+		}
+		asked := reader{Execution: h.slot.Lease, caller: other.Client, connection: foreign.ConnectionID()}
+		for _, state := range []string{"running", "unknown", "released"} {
+			switch state {
+			case "unknown":
+				p.cancelUnknown = true
+			case "released":
+				p.cancelUnknown = false
+				p.execution.Result = &process.Completion{Scope: origin}
+				p.released = &released{}
+				p.service = nil
+			}
+			if got, err := c.Find("operation", asked); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+				t.Fatal(state, got, err)
+			}
+		}
+		repeat := attempted(h, "operation")
+		repeat.Owner = foreign
+		if got, err := c.Begin(t.Context(), repeat); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" {
+			t.Fatal("operation ID reused", got, err)
+		}
 	}
 }

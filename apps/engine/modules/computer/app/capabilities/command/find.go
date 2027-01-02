@@ -4,6 +4,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -23,16 +24,23 @@ func (r *Capability) Find(operation string, reader capability.ProcessReader) (*c
 	var kept *released
 	var facts process.Completion
 	stored := false
+	scope := reader.ConnectorScope()
+	if !scope.Host.Client.Valid() {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, exists := original(held, operation)
+		entry := held.Entry(operation)
 		switch {
 		case !exists:
 			stored = true
+		case foreign(entry, attempt, scope.Host.Client):
+			err = refuse("PROCESS_RESULT_UNAVAILABLE")
 		case attempt == nil:
 			err = refuse("PROCESS_HANDLE_MISMATCH")
-		case attempt.execution.Origin != (process.ConnectorScope{}) && !attempt.execution.Origin.BelongsTo(reader.ConnectorScope().ConnectionID):
+		case attempt.execution.Origin != (process.ConnectorScope{}) && !attempt.execution.Origin.BelongsTo(scope.ConnectionID):
 			err = refuse("PROCESS_RESULT_UNAVAILABLE")
-		case held.Entry(operation).Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
+		case entry.Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
 			err = uncertain()
 		case attempt.execution.Origin == (process.ConnectorScope{}):
 			err = refuse("PROCESS_UNAVAILABLE")
@@ -58,4 +66,13 @@ func (r *Capability) Find(operation string, reader capability.ProcessReader) (*c
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	return found, nil
+}
+
+// foreign also covers pending admissions and a different operation kind at the
+// same ID. An earlier journal record has to answer for its own client.
+func foreign(entry ledger.Entry, attempt *Attempt, caller identity.Client) bool {
+	if attempt != nil {
+		return attempt.Client() != caller
+	}
+	return entry.Client.Valid() && entry.Client != caller
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -24,6 +25,7 @@ type MutationOwners struct {
 // against connector withdrawal and policy changes. Entry and inspect perform no
 // native IO and must not reenter those owners. Repository IO happens outside it.
 type CurrentMutationObservation interface {
+	Client() identity.Client
 	WithMutationObservation(context.Context, mutation.Identity, string, string, func() error) error
 }
 
