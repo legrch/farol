@@ -6,7 +6,7 @@ import type {
   PhysicalSelection,
   PhysicalWitness,
 } from "./api";
-import type { ChatGptPhysicalHostPort, PhysicalSurface } from "./port";
+import type { ChatGptPhysicalHostPort, PhysicalSurface } from "./surface";
 
 const home: PhysicalBinding = {
   viewId: "42",

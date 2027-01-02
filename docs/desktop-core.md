@@ -186,7 +186,7 @@ retirement, persisted result bodies and cross-build recovery remain open.
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/account/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `tests/integration/task/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                        |
 | M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/account/commands.test.ts`                                                                                                                                              | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.            |
-| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `apps/desktop/renderer/chat/readonly/page.test.tsx`; pinned React confirmation/remount witness                        | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation. |
+| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `apps/desktop/renderer/chat/readonly/ChatReadonly.test.tsx`; pinned React confirmation/remount witness                | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation. |
 
 ## Wire and generation
 
@@ -617,9 +617,9 @@ expectation incorrectly rejected escaped punctuation in the earlier witness.
 The oracle now uses independent expected Markdown kept outside the provider
 scenario; production receives no expected answer. Focused evidence includes:
 
-| Layer              | Executable check                                                                                     | Boundary                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| React / controller | `apps/desktop/renderer/chat/readonly/page.test.tsx`, two automatic polls through the real projection | Cursor 0 → 1 → 4, useful text while running, one Send, no result ACK or Follow |
+| Layer              | Executable check                                                                                             | Boundary                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| React / controller | `apps/desktop/renderer/chat/readonly/ChatReadonly.test.tsx`, two automatic polls through the real projection | Cursor 0 → 1 → 4, useful text while running, one Send, no result ACK or Follow |
 
 Earlier memory-only candidates retained answers within a backend lifetime.
 Current source composes the bounded native result store, with the same

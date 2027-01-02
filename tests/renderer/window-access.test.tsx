@@ -1,8 +1,8 @@
 import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Overlay } from "../../apps/desktop/renderer/kit/overlay";
-import { ConnectionTestButton } from "../../apps/desktop/renderer/computer/check/probe";
+import { Overlay } from "../../apps/desktop/renderer/kit/Overlay";
+import { ConnectionTestButton } from "../../apps/desktop/renderer/computer/check/ConnectionTestButton";
 import { mount, readySettings } from "./setup-fixture";
 import { bootstrap, settings } from "./fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.

@@ -58,13 +58,13 @@ for (const [name, files, code] of [
   ],
   [
     "direct Node",
-    { "apps/desktop/renderer/shell/shell.tsx": 'import fs from "node:fs";' },
+    { "apps/desktop/renderer/shell/Shell.tsx": 'import fs from "node:fs";' },
     "ARCH_RENDERER_HOST_IMPORT",
   ],
   [
     "indirect Node",
     {
-      "apps/desktop/renderer/shell/shell.tsx":
+      "apps/desktop/renderer/shell/Shell.tsx":
         'import "../../../../src/pkg/io/file";',
       "src/pkg/io/file.ts": 'import fs from "node:fs";',
     },
@@ -73,7 +73,7 @@ for (const [name, files, code] of [
   [
     "backend internals",
     {
-      "apps/desktop/renderer/shell/shell.tsx":
+      "apps/desktop/renderer/shell/Shell.tsx":
         'import "../../../../src/modules/chat/app/service";',
       "src/modules/chat/app/service.ts": "export const value=1;",
     },
@@ -82,7 +82,7 @@ for (const [name, files, code] of [
   [
     "dynamic host",
     {
-      "apps/desktop/renderer/shell/shell.tsx":
+      "apps/desktop/renderer/shell/Shell.tsx":
         'const target="electron"; import(target);',
     },
     "ARCH_DYNAMIC_IMPORT",
@@ -101,7 +101,7 @@ for (const [name, files, code] of [
 it("R03 accepts renderer JSX and pure contract imports", () =>
   sandbox(
     {
-      "apps/desktop/renderer/shell/shell.tsx":
+      "apps/desktop/renderer/shell/Shell.tsx":
         'import {useState} from "react"; import "../../../../src/modules/chat/contract/view"; export const View=()=> <span/>;',
       "src/modules/chat/contract/view.ts": "export type View={id:string};",
     },

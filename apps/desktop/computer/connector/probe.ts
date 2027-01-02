@@ -1,4 +1,4 @@
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 import type { ConnectorStatus } from "./view";
 
 // The existing isolated-home proof is checked before this join starts.

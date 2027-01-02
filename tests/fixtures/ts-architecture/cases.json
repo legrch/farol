@@ -189,12 +189,12 @@
       "apps/desktop/renderer/kit/clock.ts": "export function now() {\n  return 1;\n}\n",
       "apps/desktop/renderer/kit/timer.ts": "export function tick() {\n  return 1;\n}\n",
       "apps/desktop/renderer/kit/timer.test.ts": "export {};\n",
-      "apps/desktop/renderer/kit/view.tsx": "export function View() {\n  return null;\n}\n",
-      "apps/desktop/renderer/kit/view.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/View.tsx": "export function View() {\n  return null;\n}\n",
+      "apps/desktop/renderer/kit/View.test.ts": "export {};\n",
       "apps/desktop/renderer/kit/arrow.ts": "export const double = (value: number) => value * 2;\n",
       "apps/desktop/renderer/kit/effect.ts": "console.log(\"loaded\");\n",
       "apps/desktop/renderer/kit/method.ts": "export const store = {\n  load() {\n    return 1;\n  },\n};\n",
-      "apps/desktop/renderer/kit/port.ts": "export interface Port {\n  load(id: string): Promise<string>;\n}\nexport type Id = string;\nexport enum Kind {\n  One,\n}\n",
+      "apps/desktop/renderer/kit/loader.ts": "export interface Port {\n  load(id: string): Promise<string>;\n}\nexport type Id = string;\nexport enum Kind {\n  One,\n}\n",
       "apps/desktop/renderer/kit/box.ts": "export class Box {\n  constructor(readonly value: string) {}\n}\n",
       "apps/desktop/renderer/kit/schema.ts": "import { z } from \"zod\";\nexport const schema = z.object({});\nexport { schema as other };\nexport default schema;\n",
       "apps/desktop/renderer/kit/refine.ts": "import { z } from \"zod\";\nexport const id = z.string().refine((value) => value !== \"\");\n",
@@ -235,8 +235,8 @@
     "name": "orphan tests",
     "files": {
       "apps/desktop/renderer/kit/journey.test.ts": "export {};\n",
-      "apps/desktop/renderer/kit/types.d.ts": "declare const value: string;\n",
-      "apps/desktop/renderer/kit/types.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/globe.d.ts": "declare const value: string;\n",
+      "apps/desktop/renderer/kit/globe.test.ts": "export {};\n",
       "apps/desktop/renderer/kit/page.ts": "export type Page = string;\n",
       "apps/desktop/renderer/kit/page.test.tsx": "export {};\n"
     },
@@ -248,8 +248,8 @@
       },
       {
         "code": "TS_TEST_ORPHAN",
-        "file": "apps/desktop/renderer/kit/types.test.ts",
-        "detail": "No same-named source beside this test: types"
+        "file": "apps/desktop/renderer/kit/globe.test.ts",
+        "detail": "No same-named source beside this test: globe"
       }
     ],
     "blocking": []

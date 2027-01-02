@@ -1,0 +1,478 @@
+import { published } from "../../../../../tests/fixtures/steps";
+import { expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { runExplicitConnectionTest } from "./ping";
+import { ConnectionTestButton } from "./ConnectionTestButton";
+import { commandAllowed } from "../../command/admission/allowed";
+import { WindowController } from "../../window/controller";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { fixture, deferred } from "../../../../../tests/renderer/fixture";
+import { readySettings } from "../../../../../tests/renderer/setup-fixture";
+
+// Orchestration only. Fake host replies cannot prove native confirmation/Go Send.
+async function setup() {
+  const f = fixture(),
+    controller = new WindowController(f.api);
+  await controller.start();
+  const settings = readySettings(true);
+  settings.setup.journey.dismissed = true;
+  settings.connectors.secureMcp.chatgptApp = {
+    name: "Farol",
+    tunnelId: settings.connectors.secureMcp.tunnelId!,
+    connectorGeneration: settings.connectors.secureMcp.generation,
+  };
+  let snapshot: WindowSnapshot = {
+    ...controller.getSnapshot(),
+    configuration: published(settings),
+  };
+  const configure = vi.fn<RendererFacade["configure"]>(
+    async (_command, id) => ({
+      id,
+      state: "applied",
+      code: null,
+    }),
+  );
+  const facade = {
+    getSnapshot: () => snapshot,
+    configure,
+    navigate: vi.fn(),
+  } as unknown as RendererFacade;
+  return {
+    facade,
+    controller,
+    configure,
+    settings,
+    get snapshot() {
+      return snapshot;
+    },
+    set: (next: WindowSnapshot) => {
+      snapshot = next;
+    },
+    cleanup: () => controller.dispose(),
+  };
+}
+it("shows the ChatGPT home surface and sends one command", async () => {
+  const h = await setup();
+  try {
+    h.set({
+      ...h.snapshot,
+      destination: { ...h.snapshot.destination, area: "chatgpt", taskId: "" },
+    });
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
+    expect(h.configure).toHaveBeenCalledTimes(1);
+    expect(h.configure.mock.calls[0]![0]).toMatchObject({
+      kind: "connector.test-connection",
+      operationId: expect.any(String),
+    });
+    expect(h.facade.navigate).toHaveBeenCalledExactlyOnceWith({
+      area: "chatgpt",
+      taskId: "",
+    });
+  } finally {
+    h.cleanup();
+  }
+});
+it("does not acknowledge an ambiguous manual send", async () => {
+  const h = await setup();
+  try {
+    h.set({
+      ...h.snapshot,
+      destination: { ...h.snapshot.destination, area: "chatgpt", taskId: "" },
+    });
+    h.configure.mockResolvedValue({
+      id: "check",
+      state: "unknown",
+      code: null,
+    });
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("unknown");
+    expect(h.configure).toHaveBeenCalledTimes(1);
+  } finally {
+    h.cleanup();
+  }
+});
+it.each([
+  ["refused", "Nothing was sent: the composer already has a draft."],
+  [
+    "unknown",
+    "Not known whether the message was sent. Look in ChatGPT before you ping again.",
+  ],
+] as const)(
+  "keeps %s visible in the toolbar without repeating the check",
+  async (state, message) => {
+    const h = await setup();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    h.configure.mockResolvedValue({
+      id: "check",
+      state,
+      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+    });
+    try {
+      await act(async () => {
+        root.render(
+          createElement(ConnectionTestButton, {
+            facade: h.facade,
+            toolbar: true,
+          }),
+        );
+      });
+      await act(async () => {
+        await runExplicitConnectionTest(h.facade);
+      });
+      const toolbar = host.querySelector(
+        ".connection-test-control[data-toolbar]",
+      );
+      expect(toolbar?.querySelector('[role="status"]')?.textContent).toBe(
+        message,
+      );
+      expect(
+        toolbar?.querySelector('[role="status"]')?.nextElementSibling
+          ?.textContent,
+      ).toBe("Ping");
+      expect(h.configure).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      h.cleanup();
+    }
+  },
+);
+it("says Sending while it runs and Sent at the click", async () => {
+  const h = await setup();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const wait = deferred<void>();
+  const original = h.configure.getMockImplementation()!;
+  h.configure.mockImplementation(async (command, id) => {
+    await wait.promise;
+    return original(command, id);
+  });
+  try {
+    await act(async () => {
+      root.render(
+        createElement(ConnectionTestButton, {
+          facade: h.facade,
+          toolbar: true,
+        }),
+      );
+    });
+    let sent!: Promise<unknown>;
+    await act(async () => {
+      sent = runExplicitConnectionTest(h.facade);
+    });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Sending…");
+    expect(host.querySelector("button")?.textContent).toBe("Sending…");
+    await act(async () => {
+      wait.resolve();
+      await sent;
+    });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "Sent. Look at the answer in ChatGPT.",
+    );
+    expect(host.querySelectorAll("button")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    h.cleanup();
+  }
+});
+it.each([
+  [
+    "CHATGPT_COMPOSER_UNAVAILABLE",
+    "Nothing was sent: no ChatGPT composer was found.",
+  ],
+  [
+    "CHATGPT_UI_UNRECOGNIZED",
+    "Nothing was sent: Farol did not recognize the ChatGPT page.",
+  ],
+  [
+    "CONNECTOR_APP_TARGET_REQUIRED",
+    "Nothing was sent: no ChatGPT app is chosen in Setup.",
+  ],
+  ["SOMETHING_ELSE", "Nothing was sent. You can try again."],
+] as const)(
+  "says in one line that nothing was sent and why, for %s",
+  async (code, message) => {
+    const h = await setup();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    h.configure.mockResolvedValue({ id: "check", state: "refused", code });
+    try {
+      await act(async () => {
+        root.render(
+          createElement(ConnectionTestButton, {
+            facade: h.facade,
+            toolbar: true,
+          }),
+        );
+      });
+      await act(async () => {
+        await runExplicitConnectionTest(h.facade);
+      });
+      expect(host.querySelector('[role="status"]')?.textContent).toBe(message);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      h.cleanup();
+    }
+  },
+);
+it("uses fresh original identities for completed explicit checks without repair", async () => {
+  const h = await setup();
+  try {
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
+    expect(h.configure).toHaveBeenCalledTimes(2);
+    const first = h.configure.mock.calls[0]![0];
+    const second = h.configure.mock.calls[1]![0];
+    expect(first.kind).toBe("connector.test-connection");
+    expect(second.kind).toBe("connector.test-connection");
+    if (
+      first.kind !== "connector.test-connection" ||
+      second.kind !== "connector.test-connection"
+    )
+      throw Error("fixture");
+    expect(first.operationId).not.toBe(second.operationId);
+  } finally {
+    h.cleanup();
+  }
+});
+it("does not repair or rebind an old app selection before asking the host", async () => {
+  const h = await setup();
+  try {
+    h.settings.connectors.secureMcp.chatgptApp!.connectorGeneration -= 1;
+    h.configure.mockResolvedValue({
+      id: "check",
+      state: "refused",
+      code: "CONNECTOR_APP_TARGET_REQUIRED",
+    });
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("refused");
+    expect(h.configure).toHaveBeenCalledTimes(1);
+    expect(h.configure.mock.calls[0]![0].kind).toBe(
+      "connector.test-connection",
+    );
+  } finally {
+    h.cleanup();
+  }
+});
+it("two simultaneous controls admit at most one original check", async () => {
+  const h = await setup();
+  try {
+    const wait = deferred<void>();
+    const original = h.configure.getMockImplementation()!;
+    h.configure.mockImplementation(async (command, id) => {
+      await wait.promise;
+      return original(command, id);
+    });
+    const first = runExplicitConnectionTest(h.facade);
+    const second = await runExplicitConnectionTest(h.facade);
+    expect(second.code).toBe("CONNECTION_TEST_IN_PROGRESS");
+    wait.resolve();
+    expect((await first).state).toBe("applied");
+    expect(h.configure).toHaveBeenCalledTimes(1);
+  } finally {
+    h.cleanup();
+  }
+});
+it("scoped unknown cannot release another writer fence", async () => {
+  const h = await setup();
+  try {
+    h.set({
+      ...h.snapshot,
+      intents: {
+        "unknown-writer": {
+          id: "unknown-writer",
+          state: "unknown",
+          code: "SETTINGS_WRITE_FAILED",
+        },
+      },
+    });
+    expect(commandAllowed(h.snapshot, "connector.repair")).toBe(false);
+    // A Ping is not held by writer fences.
+    expect(commandAllowed(h.snapshot, "connector.test-connection")).toBe(true);
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
+    expect(h.configure).toHaveBeenCalledOnce();
+    expect(h.snapshot.intents["unknown-writer"]!.state).toBe("unknown");
+  } finally {
+    h.cleanup();
+  }
+});
+
+it.each([
+  ["refused", "CHATGPT_COMPOSER_DRAFT_PRESENT", "already has a draft"],
+  ["refused", "CHATGPT_APP_SELECTION_CONFLICT", "another app is selected"],
+  ["refused", "CHATGPT_CONVERSATION_UNCONFIRMED", "Nothing was sent"],
+  ["unknown", "CHATGPT_APP_SELECTION_CONFLICT", "before you ping again"],
+  ["refused", "CONNECTION_CHECK_OUTCOME_UNKNOWN", "Not known whether"],
+  ["refused", "CHATGPT_TASK_IN_PROGRESS", "busy with another check or task"],
+] as const)(
+  "shows %s / %s without another send",
+  async (intentState, code, expected) => {
+    const h = await setup();
+    h.set({
+      ...h.snapshot,
+      destination: { ...h.snapshot.destination, area: "chatgpt", taskId: "" },
+    });
+    h.configure.mockResolvedValue({ id: "check", state: intentState, code });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(ConnectionTestButton, {
+            facade: h.facade,
+            toolbar: true,
+          }),
+        ),
+      );
+      await act(async () => {
+        await runExplicitConnectionTest(h.facade);
+      });
+      expect(host.querySelector('[role="status"]')?.textContent).toContain(
+        expected,
+      );
+      expect(h.configure).toHaveBeenCalledTimes(1);
+      expect(h.configure.mock.calls[0]![0].kind).toBe(
+        "connector.test-connection",
+      );
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      h.cleanup();
+    }
+  },
+);
+
+it("keeps an unconfirmed send unknown and lets the owner ping again", async () => {
+  const h = await setup();
+  try {
+    h.configure.mockResolvedValue({
+      id: "check",
+      state: "unknown",
+      code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    });
+    const first = await runExplicitConnectionTest(h.facade);
+    const second = await runExplicitConnectionTest(h.facade);
+    expect(first.state).toBe("unknown");
+    expect(second.state).toBe("unknown");
+    // Each click is a fresh operation; the first one is never re-sent.
+    expect(h.configure).toHaveBeenCalledTimes(2);
+    const ids = h.configure.mock.calls.map(
+      ([command]) => (command as { operationId?: string }).operationId,
+    );
+    expect(ids[0]).toBeTruthy();
+    expect(ids[0]).not.toBe(ids[1]);
+  } finally {
+    h.cleanup();
+  }
+});
+
+it("pings the home surface from completed Setup, with a way back", async () => {
+  const h = await setup();
+  try {
+    h.controller.navigate({ area: "chatgpt", taskId: "selected-task" });
+    h.controller.navigate({ area: "setup", setupStep: "attachment" });
+    const destination = h.controller.getSnapshot().destination;
+    expect(destination).toMatchObject({
+      area: "setup",
+      taskId: "selected-task",
+    });
+    h.set({ ...h.snapshot, destination });
+    expect((await runExplicitConnectionTest(h.facade)).state).toBe("applied");
+    expect(h.configure).toHaveBeenCalledTimes(1);
+    expect(h.configure.mock.calls[0]![0]).not.toHaveProperty("taskId");
+    expect(h.facade.navigate).toHaveBeenCalledExactlyOnceWith({
+      area: "chatgpt",
+      taskId: "",
+      connectionCheckReturn: true,
+    });
+  } finally {
+    h.cleanup();
+  }
+});
+
+// A success is about the connection it was made on.
+it.each([
+  "another tunnel",
+  "a reconnected runtime",
+  "a stopped connection",
+  "a changed folder",
+])("drops the Ping success after %s", async (change) => {
+  const h = await setup();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = () =>
+    act(async () => {
+      root.render(
+        createElement(ConnectionTestButton, {
+          facade: h.facade,
+          toolbar: true,
+        }),
+      );
+    });
+  try {
+    await render();
+    await act(async () => {
+      await runExplicitConnectionTest(h.facade);
+    });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "Sent. Look at the answer in ChatGPT.",
+    );
+    const next = structuredClone(h.settings);
+    const connector = next.connectors.secureMcp;
+    if (change === "another tunnel")
+      connector.tunnelId = `tunnel_${"9".repeat(32)}`;
+    if (change === "a reconnected runtime")
+      connector.runtime!.runtimeGeneration = "9".repeat(64);
+    if (change === "a stopped connection") connector.runtime = null;
+    if (change === "a changed folder") next.computer.generation += 1;
+    h.set({
+      ...h.snapshot,
+      configuration: published(next),
+    });
+    await render();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    h.cleanup();
+  }
+});
+
+it.each([
+  [true, 1],
+  [false, 0],
+])(
+  "sends only once what has to hold before it does: %s",
+  async (holds, sent) => {
+    const h = await setup();
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const before = vi.fn(async () => holds);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(ConnectionTestButton, {
+            facade: h.facade,
+            quiet: true,
+            before,
+          }),
+        ),
+      );
+      await act(async () => host.querySelector("button")!.click());
+      expect(before).toHaveBeenCalledOnce();
+      expect(h.configure).toHaveBeenCalledTimes(sent);
+      expect(host.querySelector('[role="status"]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      h.cleanup();
+    }
+  },
+);

@@ -1,7 +1,7 @@
 import { commandAllowed } from "../../command/admission/allowed";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Destination } from "../../contract/destination";
-import type { SignInPorts } from "./ports";
+import type { SignInPorts } from "./signin";
 
 type ReturnAttempt = Readonly<{
   destination: Destination;

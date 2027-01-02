@@ -22,7 +22,7 @@ import {
 import type {
   GoReadonlyConversation,
   PendingChatGptReadonlyTask,
-} from "../../settings/ports";
+} from "../../settings/conversation";
 import { createChatgptReadonly } from "./commands";
 import {
   preparedBridge,

@@ -3,7 +3,7 @@ import { chatGptAccountProbeScript } from "../observation/account";
 import { observeBoundChatGptAccount } from "../../chat/account/observation";
 import type { ChatGptPhysicalApi, PhysicalBinding } from "../physical/api";
 import { ChatGptPhysical } from "../physical/chatgpt";
-import type { PhysicalSurface } from "../physical/port";
+import type { PhysicalSurface } from "../physical/surface";
 import type { LiveRoute } from "./live";
 import { routePartition } from "../options";
 import {

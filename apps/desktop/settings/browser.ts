@@ -6,7 +6,7 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
-} from "./ports";
+} from "./conversation";
 
 type BrowserCommand = Extract<
   ChatgptConfigurationCommand,
