@@ -21,7 +21,7 @@ import {
 // Quit ends it between two steps and never leaves two engines: a
 // step in flight settles first, which Quit waits for, and the engine it may have
 // started is in main's cell, where Quit collects it. A start under way is given
-// up at once, as at a launch; see bridge/abandon.ts.
+// up at once, as at a launch; see bridge/process/abandon.ts.
 
 /** What this needs of a core; see DesktopGoCore. */
 export type Engine = Readonly<{

@@ -1,13 +1,13 @@
 import { atDeadline, wallClock } from "../deadline";
 
 // The receipt's on-disk contract (schema, serializer, parser) is owned by
-// `host/quit/receipt.ts` and shared with the promotion reader; the desktop's
+// `host/quit/record/receipt.ts` and shared with the promotion reader; the desktop's
 // `recordQuitReceipt` writes exactly `serializeQuitReceipt(receipt, at)`.
 export {
   serializeQuitReceipt,
   type QuitReceipt,
   type QuitReceiptInput,
-} from "./receipt";
+} from "./record/receipt";
 
 export type OwnedCloser = Readonly<{ name: string; close(): Promise<void> }>;
 

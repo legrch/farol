@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuildIdentity } from "../ipc/shell/identity";
-import { StartAbandoned } from "./bridge/abandon";
+import { StartAbandoned } from "./bridge/process/abandon";
 import type { DesktopCoreSelection, DesktopGoCore } from "./host";
 import { startGoCore, type GoCoreStartPorts } from "./start";
 

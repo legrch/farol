@@ -4,7 +4,7 @@ import {
   CommandListSchema,
 } from "../../../ipc/computer/commands.ts";
 import type { Client } from "../client.ts";
-import { mismatchOf } from "../correlation.ts";
+import { mismatchOf } from "../channel/correlation.ts";
 import { validate, type ComputerOwnedCommandStopped } from "../wire.ts";
 
 export class CommandBridge {

@@ -141,8 +141,8 @@ export const stores = {
     rewritten: true,
     release: [`${oldDesktop}/quit-receipt.ts`],
     current: [
-      `${desktop}/host/quit/receipt.ts`,
-      `${desktop}/host/quit/store.ts`,
+      `${desktop}/host/quit/record/receipt.ts`,
+      `${desktop}/host/quit/record/store.ts`,
     ],
   },
   profile: {

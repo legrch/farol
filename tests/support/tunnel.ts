@@ -9,8 +9,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Client } from "../../apps/desktop/engine/bridge/client";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn";
 import { TunnelBridge } from "../../apps/desktop/engine/bridge/computer/tunnel";
 import type { Json } from "../../apps/desktop/engine/bridge/wire";
 import {

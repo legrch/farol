@@ -109,7 +109,7 @@ describe("ChatGPT session wiring in main", () => {
     expect(status).toContain(
       "chatgptConversationState: chatGptConversationState(),",
     );
-    expect(composition("status").replace(/\s+/g, " ")).toContain(
+    expect(composition("window/status").replace(/\s+/g, " ")).toContain(
       " chatGptConversationState: done.chatGptConversationState,",
     );
     const recovery = composition("recover").replace(/\s+/g, " ");
@@ -157,7 +157,7 @@ describe("ChatGPT session wiring in main", () => {
   it("leaves none of the moved bodies behind", async () => {
     const { source, owner } = await factoryBody();
     const everywhere =
-      source + owner + composition("recover") + composition("status");
+      source + owner + composition("recover") + composition("window/status");
     for (const fragment of [
       "const chatGptAppPreSubmitCodes",
       "chatgpt-page-app-binding-block/1",

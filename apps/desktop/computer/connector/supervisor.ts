@@ -1,7 +1,7 @@
 import type { ConnectorSupervisorPorts } from "./host";
-import { connectorHealth } from "./health";
-import { connectorStatus } from "./view";
-import { connectorWatch } from "./watch";
+import { connectorHealth } from "./status/health";
+import { connectorStatus } from "./status/view";
+import { connectorWatch } from "./status/watch";
 
 // What the window shows of the one Secure MCP connector: the health
 // capture that correlates an observation with its original owner, the passive

@@ -1,4 +1,4 @@
-import type { QuitTraceEvent } from "./trace";
+import type { QuitTraceEvent } from "./record/trace";
 
 // The record gate chooses one terminal run. If the drain ends after Force
 // Quit, it adds a trace event while the original flush continues.

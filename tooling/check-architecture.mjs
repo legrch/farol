@@ -80,7 +80,7 @@ const legacyHostTypes = new Map([
   ["chat/host.ts", "DesktopBrowserConnection"],
   ["chat/readonly.ts", "DesktopGoCore"],
   ["settings/composition.ts", "DesktopGoCore"],
-  ["computer/connector/commands.ts", "DesktopGoCore"],
+  ["computer/connector/command/commands.ts", "DesktopGoCore"],
   ["computer/host.ts", "DesktopGoCore"],
   ["settings/conversation.ts", "DesktopGoCore"],
   ["settings/service.ts", "DesktopGoCore"],
@@ -88,7 +88,7 @@ const legacyHostTypes = new Map([
   ["computer/connector/assembly.ts", "DesktopGoCore"],
   ["computer/connector/capture.ts", "DesktopGoCore"],
   ["computer/connector/host.ts", "DesktopGoCore"],
-  ["computer/connector/watch.ts", "DesktopGoCore"],
+  ["computer/connector/status/watch.ts", "DesktopGoCore"],
   ["chat/tabs/assembly.ts", "DesktopGoCore"],
 ]);
 // A page composes entities, the shell composes pages and the window composes the

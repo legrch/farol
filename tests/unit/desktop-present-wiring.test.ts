@@ -6,7 +6,7 @@ import { composition } from "../support/composition";
 
 describe("presentation order in main", () => {
   it("installs the IPC and menus, starts the local runtime, then opens the window", () => {
-    const source = composition("present").replace(/\s+/g, " ");
+    const source = composition("window/present").replace(/\s+/g, " ");
     const steps = [
       "applyStartupEntry(cells.surface, entry);",
       "await holdStartup(",

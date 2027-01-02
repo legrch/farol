@@ -6,7 +6,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import {
+  Decoder,
+  frame,
+} from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import {
   maxFrameBytes,
   protocolMajor,

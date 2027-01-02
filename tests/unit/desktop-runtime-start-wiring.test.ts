@@ -6,7 +6,7 @@ import { composition, lends } from "../support/composition";
 // this asserts the wiring as text; it executes nothing from the composition.
 
 it("lends the runtime start its cells and the owners main already holds", () => {
-  const views = composition("views").replace(/\s+/g, " ");
+  const views = composition("window/views").replace(/\s+/g, " ");
   const begin = views.indexOf("const startRuntime = createRuntimeStart({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const call = views.slice(begin, views.indexOf("});", begin));

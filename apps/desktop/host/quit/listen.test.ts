@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCell } from "../cell";
 import { traceStartupQuit } from "./listen";
-import type { QuitTrace } from "./trace";
+import type { QuitTrace } from "./record/trace";
 
 describe("startup Quit trace", () => {
   it("records each Quit with the phase of that moment", () => {

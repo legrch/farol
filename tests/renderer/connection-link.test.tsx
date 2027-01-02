@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import cases from "../fixtures/connection-link-cases.json";
 import type { ConnectionSeen } from "../../apps/desktop/engine/bridge/computer/connection";
-import { connectionRuntime } from "../../apps/desktop/computer/connector/projection";
+import { connectionRuntime } from "../../apps/desktop/computer/connector/status/projection";
 import { connectionPresentation } from "../../apps/desktop/renderer/computer/connection/model";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";

@@ -2,8 +2,12 @@
 // it may wait, the frame it becomes and what is kept of it until its answer.
 // Nothing here is sent or remembered; pending.ts does both.
 import { BridgeError } from "./errors.ts";
-import { frame } from "./frame.ts";
-import { expiresAlone, expiresByItself, type ReadLane } from "./lane.ts";
+import { frame } from "./channel/frame.ts";
+import {
+  expiresAlone,
+  expiresByItself,
+  type ReadLane,
+} from "./channel/lane.ts";
 import type { HealthObservation, PollingObservation } from "./observation.ts";
 import {
   validate,

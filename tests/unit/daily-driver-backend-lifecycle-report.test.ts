@@ -18,7 +18,7 @@ import {
 // Execute the actual desktop diagnostic sink and its selected callback values.
 // Child/native mechanics are covered separately with controlled producers;
 // this fixture is not an installed process or durable diagnostic witness.
-const status = fs.readFileSync("apps/desktop/boot/status.ts", "utf8");
+const status = fs.readFileSync("apps/desktop/boot/window/status.ts", "utf8");
 const owners = fs.readFileSync("apps/desktop/boot/owners.ts", "utf8");
 const host = fs.readFileSync("apps/desktop/engine/host.ts", "utf8");
 const statusTree = parse(status, {

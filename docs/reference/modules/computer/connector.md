@@ -735,7 +735,7 @@ sent twice. A read that expires ends alone and does not end the core's pipe. It
 follows `observe`, whose answers carry the newest state and the recoveries not
 yet told, and keeps what Go last showed once the core is gone.
 
-- `computer/connector/command.ts` asks the owner's start, repair, stop and
+- `computer/connector/command/command.ts` asks the owner's start, repair, stop and
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
 - `computer/connector/launch.ts` tells Go that the launch is done and that a command was
@@ -755,7 +755,7 @@ yet told, and keeps what Go last showed once the core is gone.
   the same withdrawal, then the owner's plain start. Where it is not settled the
   answer carries the withdrawal's own status and code. A Stop ends that start
   also while the folders are looked at.
-- `computer/connector/watch.ts` passes sleep and wake on, from the moment it follows
+- `computer/connector/status/watch.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
   instead of the old one. `check-health` records nothing: Go
@@ -1168,7 +1168,7 @@ lease, whichever comes first, and no place is taken for less than a second.
 A call that expires on the MCP side ends the whole connection, and with it every
 tool. A call that names no deadline therefore waits out the core: 18 seconds
 without an answer, the 15-second execution lease under which the core answers it
-and a margin (`leaseAnswerMillis` in `apps/desktop/engine/bridge/lane.ts`). A lease
+and a margin (`leaseAnswerMillis` in `apps/desktop/engine/bridge/channel/lane.ts`). A lease
 starts when the core reaches the call, so an answer to a call sent before it
 starts that wait anew, up to 30 seconds in all. A core that answers nothing is
 still noticed after 18 seconds, and a deadline a caller names is kept as named.

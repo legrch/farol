@@ -15,7 +15,7 @@ import type {
 import { conversationAddressSchema } from "../../../chat/tabs/record.ts";
 import { behindSaveMillis } from "../call.ts";
 import type { Client } from "../client.ts";
-import { fenceAnswerMillis } from "../lane.ts";
+import { fenceAnswerMillis } from "../channel/lane.ts";
 import {
   BridgeError,
   ReadExpiredError,

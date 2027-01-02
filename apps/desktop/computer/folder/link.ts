@@ -8,7 +8,7 @@ import type {
   SettingsDocuments,
 } from "../../engine/bridge/computer/settings";
 import type { Json } from "../../engine/bridge/wire";
-import { notSaved } from "../connector/unrecorded";
+import { notSaved } from "../connector/command/unrecorded";
 import { caveatOf } from "../authority";
 import type { Evidence } from "./evidence";
 import type { ProductConfigurationService } from "../../settings/product";

@@ -18,7 +18,7 @@ import {
   type CoreArtifactDeclaration,
 } from "../resources/attested.ts";
 import type { BrowserDriver } from "./bridge/chat/browser.ts";
-import { nativeArguments } from "./bridge/launch.ts";
+import { nativeArguments } from "./bridge/process/launch.ts";
 import type { Client } from "./bridge/client.ts";
 import { BridgeError } from "./bridge/errors.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../resources/core.ts";

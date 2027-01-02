@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { BrowserPump, type BrowserDriver } from "./bridge/chat/browser.ts";
 import { ChatBridge } from "./bridge/chat/chat.ts";
 import type { Client } from "./bridge/client.ts";
-import { exitSeenMillis } from "./bridge/ending.ts";
+import { exitSeenMillis } from "./bridge/process/ending.ts";
 import { BridgeError } from "./bridge/errors.ts";
 import type { CoreRetirementAcknowledged } from "./bridge/wire.ts";
 import type { CoreBridges } from "./bridges.ts";

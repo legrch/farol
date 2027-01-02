@@ -2,12 +2,12 @@ import type { RunWitness } from "../host/recovery/marker";
 import type { AuthorityStep } from "./authority";
 import type { ChatStep } from "./chat";
 import type { composeConfiguration } from "./configuration";
-import type { NavigationStep } from "./navigation";
+import type { NavigationStep } from "./window/navigation";
 import type { ServiceStep } from "./services";
 import type { ShellStep } from "./shell";
-import type { StatusStep } from "./status";
+import type { StatusStep } from "./window/status";
 import type { TaskStep } from "./tasks";
-import type { ViewStep } from "./views";
+import type { ViewStep } from "./window/views";
 
 // What the composition hands to the startup steps.
 
