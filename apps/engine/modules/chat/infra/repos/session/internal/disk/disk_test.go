@@ -189,20 +189,20 @@ func TestReadRefusesAPipeAndAPathThroughAFile(t *testing.T) {
 	pipe := filepath.Join(directory, "session.json")
 	check(t, unix.Mkfifo(pipe, 0o600))
 	class := Defaults().SessionClass()
-	if _, _, err := (Disk{}).Read(pipe, class); err == nil || err.Error() != "CONTEXT_STATE_UNSAFE" {
+	if _, _, err := Over(Direct).Read(pipe, class); err == nil || err.Error() != "CONTEXT_STATE_UNSAFE" {
 		t.Errorf("pipe: %v", err)
 	}
-	if _, found, err := (Disk{}).Read(filepath.Join(pipe, "session.json"), class); found || !errors.Is(err, unix.ENOTDIR) {
+	if _, found, err := Over(Direct).Read(filepath.Join(pipe, "session.json"), class); found || !errors.Is(err, unix.ENOTDIR) {
 		t.Errorf("through a file: %v %v", found, err)
 	}
 	// A create-only record follows the directory's link count, which decides
 	// the code but never lets it be read.
 	sealed := filepath.Join(directory, "record.json")
 	check(t, os.Mkdir(sealed, 0o700))
-	if _, found, err := (Disk{}).Read(sealed, Defaults().OriginalClass()); found || err == nil {
+	if _, found, err := Over(Direct).Read(sealed, Defaults().OriginalClass()); found || err == nil {
 		t.Errorf("directory: %v %v", found, err)
 	}
-	if _, found, err := (Disk{}).Read(filepath.Join(directory, "none", "session.json"), class); found || err != nil {
+	if _, found, err := Over(Direct).Read(filepath.Join(directory, "none", "session.json"), class); found || err != nil {
 		t.Errorf("missing directory: %v %v", found, err)
 	}
 }
@@ -238,7 +238,7 @@ func TestFinishingRefusesWhatItCannotComplete(t *testing.T) {
 	file := filepath.Join(root(t), "record.json")
 	arrange(t, file, "{}\n", "twice")
 	check(t, os.Chmod(file, 0o640))
-	if _, _, err := (Disk{}).Read(file, class); err == nil || err.Error() != incomplete {
+	if _, _, err := Over(Direct).Read(file, class); err == nil || err.Error() != incomplete {
 		t.Errorf("shared mode: %v", err)
 	}
 	if os.Geteuid() == 0 {
@@ -249,7 +249,7 @@ func TestFinishingRefusesWhatItCannotComplete(t *testing.T) {
 	check(t, os.Chmod(file, 0o600))
 	for _, mode := range []os.FileMode{0o500, 0o300} {
 		check(t, os.Chmod(directory, mode))
-		if _, found, err := (Disk{}).Read(file, class); found || !errors.Is(err, fs.ErrPermission) {
+		if _, found, err := Over(Direct).Read(file, class); found || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("directory %v: %v %v", mode, found, err)
 		}
 	}
@@ -263,7 +263,7 @@ func TestReadersFinishOnePublicationTogether(t *testing.T) {
 		var group sync.WaitGroup
 		read := func() {
 			defer group.Done()
-			if stored, found, err := (Disk{}).Read(file, class); err != nil || (found && string(stored.Data) != "{}\n") {
+			if stored, found, err := Over(Direct).Read(file, class); err != nil || (found && string(stored.Data) != "{}\n") {
 				t.Errorf("%v %v %q", found, err, stored.Data)
 			}
 		}
@@ -403,7 +403,7 @@ func TestATemporaryThatCannotBeDiscardedStaysRefused(t *testing.T) {
 	if names := listed(t, directory); len(names) != 1 || !temporaryName.MatchString(names[0]) {
 		t.Errorf("%v", names)
 	}
-	if _, found, err := (Disk{}).Read(file, Defaults().SessionClass()); found || err != nil {
+	if _, found, err := Over(Direct).Read(file, Defaults().SessionClass()); found || err != nil {
 		t.Errorf("a leftover is not a record: %v %v", found, err)
 	}
 }
