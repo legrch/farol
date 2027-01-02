@@ -109,7 +109,11 @@ it.each([
     "The check has no confirmed result. Review Unresolved actions.",
   ],
   ["refused", "CLAUDE_FOLDER_REQUIRED", "Choose a folder to allow access."],
-  ["refused", "SETTINGS_SAVED_NOT_RESTORED", ""],
+  [
+    "refused",
+    "SETTINGS_SAVED_NOT_RESTORED",
+    "Full access is saved, but the folder check was not restored. Check the folder again.",
+  ],
   ["refused", "SOMETHING_ELSE", "The check could not finish. Review Setup."],
   ["pending", null, "The check could not finish. Review Setup."],
 ] as const)(
@@ -122,11 +126,7 @@ it.each([
       { kind: "connector.check-health" },
       "settings:connector.check-health:",
     );
-    if (sentence) expect(said(h.host)).toBe(sentence);
-    else
-      expect(said(h.host)).not.toBe(
-        "The check could not finish. Review Setup.",
-      );
+    expect(said(h.host)).toBe(sentence);
   },
 );
 

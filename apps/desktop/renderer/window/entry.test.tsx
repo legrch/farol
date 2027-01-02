@@ -93,7 +93,10 @@ const APPEARANCE = "farol.appearance.v1";
 const SHORTCUTS = "farol.navigation-shortcuts.v1";
 
 // The application document, over a controller that only records what it is given.
-async function start(refusal?: "appearance" | "shortcuts") {
+async function start(
+  refusal?: "appearance" | "shortcuts",
+  started: Promise<void> = Promise.resolve(),
+) {
   vi.resetModules();
   const controller = {
     appearance: vi.fn(() => {
@@ -102,7 +105,7 @@ async function start(refusal?: "appearance" | "shortcuts") {
     shortcuts: vi.fn(async () => {
       if (refusal === "shortcuts") throw new Error("REFUSED");
     }),
-    start: vi.fn(async () => {}),
+    start: vi.fn(() => started),
     dispose: vi.fn(),
   };
   let keep!: [(value: unknown) => void, (value: unknown) => void];
@@ -173,8 +176,17 @@ it("activates stored shortcuts after the start", async () => {
   const value = { ...defaultNavigationShortcuts, home: 0 };
   const parsed = parseNavigationShortcuts(value);
   expect(parsed).not.toBeNull();
+  localStorage.setItem(SHORTCUTS, JSON.stringify(defaultNavigationShortcuts));
+  let finish!: () => void;
+  const started = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const { controller } = await start(undefined, started);
+  expect(controller.start).toHaveBeenCalledOnce();
+  expect(controller.shortcuts).not.toHaveBeenCalled();
+  // They are read only once the start is over, so the newer value counts.
   localStorage.setItem(SHORTCUTS, JSON.stringify(value));
-  const { controller } = await start();
+  await act(async () => finish());
   expect(controller.shortcuts).toHaveBeenCalledExactlyOnceWith(parsed);
   localStorage.clear();
 });

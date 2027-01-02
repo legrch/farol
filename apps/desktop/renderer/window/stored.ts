@@ -27,6 +27,9 @@ export function keepShortcuts(storage: Kept, value: NavigationShortcuts): void {
   }
 }
 
+const known = (allowed: readonly string[], value: unknown): boolean =>
+  typeof value === "string" && allowed.includes(value);
+
 /** Applies a stored appearance only where every part of it is known. */
 export function restoreAppearance(
   storage: Kept,
@@ -42,9 +45,9 @@ export function restoreAppearance(
       "theme" in stored &&
       "accent" in stored &&
       "font" in stored &&
-      ["light", "graphite", "system"].includes(String(stored.theme)) &&
-      ["iris", "cobalt", "amber"].includes(String(stored.accent)) &&
-      ["geist", "system"].includes(String(stored.font))
+      known(["light", "graphite", "system"], stored.theme) &&
+      known(["iris", "cobalt", "amber"], stored.accent) &&
+      known(["geist", "system"], stored.font)
     )
       apply({
         theme: stored.theme as Appearance["theme"],
