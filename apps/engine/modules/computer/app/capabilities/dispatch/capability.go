@@ -12,9 +12,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Deps are what the capability needs. All are required.
+// Deps are what the capability needs. Local is optional.
 type Deps struct {
 	Entry  client.MemberEntry
+	Local  client.LocalLaunch
 	Tools  capability.ToolEntry
 	Timers client.Timers
 	// WithTimeout is context.WithTimeout.

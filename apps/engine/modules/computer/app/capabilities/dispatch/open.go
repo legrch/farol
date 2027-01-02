@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Open loads the launch file, opens the one connection, joins and opens the
@@ -14,6 +15,10 @@ func (c *Capability) Open(ctx context.Context, file string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.open(ctx, launch)
+}
+
+func (c *Capability) open(ctx context.Context, launch client.MemberLaunch) (*Session, error) {
 	member, err := c.dependencies.Entry.Open(ctx, launch.Opened.Endpoint)
 	if err != nil {
 		return nil, err

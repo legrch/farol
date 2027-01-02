@@ -2,9 +2,18 @@ package client
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
+
+// ErrNoLaunch means the local client has no launch it may use.
+var ErrNoLaunch = errors.New("no local launch is available")
+
+// LocalLaunch supplies the launch for this local client.
+type LocalLaunch interface {
+	Current(context.Context) (MemberLaunch, error)
+}
 
 // MemberEntry is how a process that serves a connector reaches it: the launch
 // file the engine published and one connection to the endpoint it names.
