@@ -71,13 +71,12 @@ func (s Session[A]) WithApproval(ctx context.Context, record identity.Publicatio
 	return current.WithCurrent(ctx, inspect)
 }
 
-// RefreshApproval renews through the attached renewal, or through the owner's
-// own publication when none is attached.
+// RefreshApproval refreshes the owner's publication before opening a slot.
 func (s Session[A]) RefreshApproval(ctx context.Context) error {
 	return s.Publications.Refresh(ctx)
 }
 
-// AttachRenewal makes the started slot's renewal the root's current one.
+// AttachRenewal makes the started slot's renewal its client's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)
 	renewing{s: s.Publications, renewal: held.Built, slot: held}.attach()

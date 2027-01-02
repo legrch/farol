@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -179,84 +178,12 @@ type slot struct {
 	h       *harness
 }
 
-// Attached selects the renewal attached when the refresh starts, and the
-// owner's own publication when none is.
-func TestRefreshAttachedSelectsTheAttachedSlot(t *testing.T) {
-	h := renewable(t)
-	owner := &slot{h: h}
-	h.svc.renewal = &Renewal{Owner: owner, Publication: h.svc.known.Publication}
-	if out, err := h.svc.refreshOnce(context.Background(), refreshCommand{Attached: true}, nil); out != nil || !errors.Is(err, errUnavailable) || owner.calls != 1 {
-		t.Fatal("attached slot not consulted", out, err, owner.calls)
-	}
-	h.svc.renewal, h.ownerReads = nil, 0
-	if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{Attached: true}, nil); err != nil || owner.calls != 1 || h.svc.known.RefreshCount != 1 {
-		t.Fatal("owner publication not refreshed", err, owner.calls, h.svc.known.RefreshCount)
-	}
-}
-
-// The bound or the attached renewal selects the owner that is asked; with
-// neither, the root's own publication is renewed. Attached overrides a bound one.
-func TestRefreshAsksTheSelectedOwner(t *testing.T) {
-	for name, tc := range map[string]struct {
-		bind, bound, attach, attached bool
-		asked                         string
-	}{
-		"bound renewal":          {bind: true, bound: true, attach: true, asked: "bound"},
-		"nil bound renewal":      {bind: true, attach: true, asked: "own"},
-		"attached renewal":       {attach: true, attached: true, asked: "attached"},
-		"attached with none":     {attached: true, asked: "own"},
-		"attached over a bound":  {bind: true, bound: true, attach: true, attached: true, asked: "attached"},
-		"attached none over one": {bind: true, bound: true, attached: true, asked: "own"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := renewable(t)
-			bound, attachedOwner := &slot{h: h}, &slot{h: h}
-			var renewal *Renewal
-			if tc.bound {
-				renewal = &Renewal{Owner: bound, Publication: h.svc.known.Publication}
-			}
-			if tc.attach {
-				h.svc.renewal = &Renewal{Owner: attachedOwner, Publication: h.svc.known.Publication}
-			}
-			var scope *Renewal
-			if tc.bind {
-				scope = renewal
-			}
-			// A slot owner holds no binding, so only the own publication renews.
-			_, err := h.svc.refreshOnce(context.Background(), refreshCommand{Attached: tc.attached}, scope)
-			asked := "own"
-			switch {
-			case bound.calls > 0 && attachedOwner.calls > 0:
-				asked = "both"
-			case bound.calls > 0:
-				asked = "bound"
-			case attachedOwner.calls > 0:
-				asked = "attached"
-			}
-			if asked != tc.asked || (err == nil) != (asked == "own") || (h.svc.known.RefreshCount == 1) != (asked == "own") {
-				t.Fatal(asked, err, h.svc.known.RefreshCount)
-			}
-		})
-	}
-}
-
-// attachingTimers attaches another renewal while a bound is being made.
-type attachingTimers struct {
-	client.Timers
-	attach func()
-}
-
-// The attached renewal is read after the bound is made, so one attached
-// meanwhile is the one that is asked.
-func TestRefreshReadsTheAttachedRenewalAfterItsBound(t *testing.T) {
-	h := renewable(t)
-	bound, before, after := &slot{h: h}, &slot{h: h}, &slot{h: h}
-	of := func(owner *slot) *Renewal { return &Renewal{Owner: owner, Publication: h.svc.known.Publication} }
-	h.svc.renewal = of(before)
-	h.svc.timers = attachingTimers{Timers: h.svc.timers, attach: func() { h.svc.renewal = of(after) }}
-	_, _ = h.svc.refreshOnce(context.Background(), refreshCommand{Attached: true, Bound: pollBound}, of(bound))
-	if bound.calls != 0 || before.calls != 0 || after.calls != 1 {
-		t.Fatal(bound.calls, before.calls, after.calls)
+func TestOwnerRefreshIgnoresInvalidParticipant(t *testing.T) {
+	h, _, owner := attached(t)
+	h.access.Participant = nil
+	if err := h.svc.Refresh(t.Context()); err != nil || owner.calls != 0 || len(h.participants) != 0 ||
+		len(h.claimed) != 1 || h.published != 1 || h.ownerReads != 2 || h.svc.known.RefreshCount != 1 {
+		t.Fatal(err, owner.calls, h.participants, h.claimed, h.published, h.ownerReads)
 	}
 }
 
@@ -272,7 +199,8 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
 		Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
 		Seal: connector.ExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
-	h.svc.renewal = renewal
+	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	session.AttachRenewal(&Renewals{Built: renewal})
 	return h, renewal, owner
 }
 
@@ -301,10 +229,10 @@ func TestRefreshRefusesAnUnqualifiedSlot(t *testing.T) {
 		},
 		"approval policy": func(h *harness, _ *Renewal, _ *slot) { h.access.Approval.Commands = authority.WorkspaceCommands },
 		"detached during qualification": func(h *harness, _ *Renewal, _ *slot) {
-			h.onSnapshot = func() { h.svc.renewal = nil }
+			h.onSnapshot = func() { h.svc.renewals.set(identity.ChatGPT, nil) }
 		},
 		"no connector generation": func(_ *harness, r *Renewal, _ *slot) { r.Host.ConnectorGeneration = 0 },
-		"not the attached slot":   func(h *harness, _ *Renewal, _ *slot) { h.svc.renewal = &Renewal{} },
+		"not the attached slot":   func(h *harness, _ *Renewal, _ *slot) { h.svc.renewals.set(identity.ChatGPT, &Renewal{}) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, renewal, owner := attached(t)

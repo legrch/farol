@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -54,11 +55,6 @@ func (s *slot) WithCurrent(_ context.Context, inspect func(*authority.Binding) e
 	return inspect(s.binding)
 }
 
-func (a attachingTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
-	a.attach()
-	return a.Timers.Timer(d)
-}
-
 func (g announcedProjection) Lock() {
 	close(g.entering)
 	g.RWMutex.Lock()
@@ -87,10 +83,10 @@ func (g attachmentGate) Unlock() {
 func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
 	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
-	older, newer := &Renewals{Built: &Renewal{}}, &Renewals{Built: &Renewal{}}
+	older, newer := builtSlot(identity.ChatGPT), builtSlot(identity.ChatGPT)
 	recorded := false
 	h.svc.state = attachmentGate{&h.state, func() {
-		recorded = mutexHeld(&h.state) && h.svc.renewal == older.Built && older.Renewal == older.Built
+		recorded = mutexHeld(&h.state) && h.svc.renewals.get(identity.ChatGPT) == older.Built && older.Renewal == older.Built
 	}}
 	session.AttachRenewal(older)
 	h.svc.state = &h.state
@@ -99,59 +95,80 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	}
 	session.AttachRenewal(newer)
 	session.DetachRenewal(older)
-	if h.svc.renewal != newer.Built || newer.Renewal != newer.Built {
+	if h.svc.renewals.get(identity.ChatGPT) != newer.Built || newer.Renewal != newer.Built {
 		t.Fatal("a stale slot detached a newer renewal")
 	}
 	session.DetachRenewal(newer)
-	if h.svc.renewal != nil {
+	if h.svc.renewals.get(identity.ChatGPT) != nil {
 		t.Fatal("detach")
 	}
 	session.AttachRenewal(older)
 	older.Built = nil
 	session.AttachRenewal(older)
-	if h.svc.renewal != nil || older.Renewal != nil {
+	if h.svc.renewals.get(identity.ChatGPT) != nil || older.Renewal != nil {
 		t.Fatal("a nil renewal did not detach")
 	}
 }
 
-// P10b pin. The root renewal scope is one pointer. Attach makes the started
-// slot's built scope the root's and the slot's; Detach clears it only when
-// the closing slot's own scope is still the root's, so a stale slot never
-// clears a newer one, and a nil slot changes nothing.
-func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
-	h := newHarness(t)
-	s := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
-	older, newer := &Renewals{Built: &Renewal{}}, &Renewals{Built: &Renewal{}}
-	s.AttachRenewal(older)
-	if h.svc.renewal != older.Built || older.Renewal != older.Built {
-		t.Fatal("attach")
+func builtSlot(client identity.Client) *Renewals {
+	return &Renewals{Built: &Renewal{Host: connector.Host{Client: client}}}
+}
+
+func TestBothClientsKeepTheirRenewals(t *testing.T) {
+	h, chat, owner := attached(t)
+	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	first := &Renewals{Built: chat}
+	claude := *chat
+	claude.Host.Client = identity.ClaudeLocal
+	local := &Renewals{Built: &claude}
+	session.AttachRenewal(first)
+	session.AttachRenewal(local)
+	if err := For(h.svc, chat).BeforeAdmission(t.Context()); err != nil || owner.calls != 4 {
+		t.Fatal("second client displaced the first", err, owner.calls)
 	}
-	s.AttachRenewal(newer)
-	if h.svc.renewal != newer.Built || newer.Renewal != newer.Built || older.Renewal != older.Built {
-		t.Fatal("second attach")
+	session.DetachRenewal(first)
+	if h.svc.renewals.get(identity.ChatGPT) != nil || h.svc.renewals.get(identity.ClaudeLocal) != &claude {
+		t.Fatal("detach cleared the wrong client's renewal")
 	}
-	s.DetachRenewal(older)
-	s.DetachRenewal(nil)
-	if h.svc.renewal != newer.Built {
-		t.Fatal("a stale or nil slot detached the current scope")
+}
+
+func TestStaleDetachKeepsReplacementAcrossClients(t *testing.T) {
+	h, chat, _ := attached(t)
+	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	older := &Renewals{Built: chat}
+	replacement := *chat
+	newer := &Renewals{Built: &replacement}
+	session.AttachRenewal(older)
+	session.AttachRenewal(newer)
+	local := builtSlot(identity.ClaudeLocal)
+	session.AttachRenewal(local)
+	session.DetachRenewal(older)
+	if err := session.Renew(t.Context(), newer); err != nil || h.svc.renewals.get(identity.ClaudeLocal) != local.Built {
+		t.Fatal("stale detach displaced a current slot", err)
 	}
-	s.DetachRenewal(newer)
-	if h.svc.renewal != nil {
-		t.Fatal("the current slot did not detach its scope")
+}
+
+func TestInvalidClientCannotAttach(t *testing.T) {
+	h, chat, _ := attached(t)
+	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	invalid := builtSlot("unknown")
+	session.AttachRenewal(invalid)
+	if invalid.Renewal != nil || For(h.svc, chat).BeforeAdmission(t.Context()) != nil {
+		t.Fatal("invalid client attached or displaced a valid renewal")
 	}
 }
 
 func TestCallbacksReportUncertaintyWithoutRetry(t *testing.T) {
-	for _, attached := range []bool{false, true} {
+	for _, owner := range []bool{false, true} {
 		root := newLeasing(t).svc
 		root.unknown = true
 		renew := For(root, nil).BeforeAdmission
-		if attached {
+		if owner {
 			renew = root.Refresh
 		}
 		var uncertain *domain.PublicationUncertain
 		if err := renew(t.Context()); !errors.As(err, &uncertain) {
-			t.Fatal(attached, err)
+			t.Fatal(owner, err)
 		}
 	}
 }

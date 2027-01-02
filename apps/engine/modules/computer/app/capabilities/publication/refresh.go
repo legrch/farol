@@ -12,15 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
-// refreshCommand renews the record's approval once for the bound renewal of
-// one connector slot, for the renewal attached when it starts if Attached is
-// set, or for the owner's own publication when neither names one. A positive Bound
-// ends the whole refresh after it, and marks it the proactive poll, whose wait
-// for the effects and projection gates ends with it and with its caller.
-type refreshCommand struct {
-	Attached bool
-	Bound    time.Duration
-}
+// A positive Bound marks a proactive poll and limits the whole refresh,
+// including the wait for the effects and projection gates.
+type refreshCommand struct{ Bound time.Duration }
 
 // refreshResult reports a refresh that published or found nothing to do.
 // NotAttempted reports instead a poll that ended first: it claimed and wrote
@@ -30,37 +24,23 @@ type refreshResult struct{ NotAttempted bool }
 // readbackBound bounds the independent readback of one acknowledged renewal.
 const readbackBound = 5 * time.Second
 
-// Refresh occurs only before the admission of a new operation, or in the
-// bounded proactive poll. It never touches an issued lease, an old intent or
-// a mutation. It refreshes the attached renewal, and without one the owner's own
-// publication.
+// Refresh renews the owner's publication independently of connector slots.
 func (s *Capability) Refresh(ctx context.Context) error {
-	_, err := s.refreshOnce(ctx, refreshCommand{Attached: true}, nil)
+	_, err := s.refreshOnce(ctx, refreshCommand{}, nil)
 	return err
 }
 
-// refreshOnce bounds the call first and reads the attached renewal after it.
 func (s *Capability) refreshOnce(ctx context.Context, cmd refreshCommand, scope *Renewal) (*refreshResult, error) {
 	if cmd.Bound > 0 && ctx != nil {
 		bounded, stop := s.bound(ctx, cmd.Bound)
 		defer stop()
 		ctx = bounded
 	}
-	if cmd.Attached {
-		scope = s.attached()
-	}
 	out := &refreshResult{}
 	if err := s.refresh(ctx, scope, cmd.Bound > 0, out); err != nil {
 		return nil, err
 	}
 	return out, nil
-}
-
-// attached reads the attached renewal under R.
-func (s *Capability) attached() *Renewal {
-	s.state.Lock()
-	defer s.state.Unlock()
-	return s.renewal
 }
 
 // refresh is one renewal attempt. It joins the live host, the owner's
