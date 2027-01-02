@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -98,8 +98,8 @@ func (in Source) WellFormed(journalOnly bool) bool {
 			return false
 		}
 	}
-	for _, digest := range []string{in.ConfigDigest, in.ExecutableSHA256, in.BaseSchemaSHA256, in.HandoffSchemaSHA256} {
-		if !hexdigest.Valid(digest) {
+	for _, sum := range []string{in.ConfigDigest, in.ExecutableSHA256, in.BaseSchemaSHA256, in.HandoffSchemaSHA256} {
+		if !digest.Valid(sum) {
 			return false
 		}
 	}

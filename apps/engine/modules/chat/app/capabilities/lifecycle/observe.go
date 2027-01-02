@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"

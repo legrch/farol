@@ -8,12 +8,12 @@ import (
 // withdrawal have both acknowledged. It cannot activate or republish this owner.
 func (c *Capability) ConfirmOwnerStop(ctx context.Context) error {
 	if c == nil || ctx == nil || ctx.Err() != nil {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	defer c.gate.Unlock()
 	if ctx.Err() != nil || c.phase != withdrawn || !c.withdrawalConfirmed {
-		return failure()
+		return outage()
 	}
 	c.ownerStopConfirmed = true
 	return nil

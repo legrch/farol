@@ -289,17 +289,17 @@ describe("the executable root Go architecture boundary", () => {
         prefix + "apps/engine/modules/task/domain/task",
       ),
       "apps/engine/modules/task/domain/task/task.go": source(
-        prefix + "apps/engine/kernel/domain/id",
+        prefix + "apps/engine/kernel/domain/opaque",
       ),
       "apps/engine/modules/task/infra/peers/computer/client.go": source(
         prefix + "apps/engine/modules/computer/inbound/peers/workspace",
       ),
       "apps/engine/modules/computer/inbound/peers/workspace/server.go": source(
-        prefix + "apps/engine/kernel/domain/id",
+        prefix + "apps/engine/kernel/domain/opaque",
       ),
-      "apps/engine/kernel/domain/id/id.go": source(),
+      "apps/engine/kernel/domain/opaque/opaque.go": source(),
       "apps/engine/kernel/app/pkg/clock/clock.go": source(
-        prefix + "apps/engine/kernel/domain/id",
+        prefix + "apps/engine/kernel/domain/opaque",
       ),
       "pkg/clock/clock.go": source("time"),
       "apps/engine/modules/chat/infra/client/client.go": source(
@@ -329,7 +329,10 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/domain/turn",
       "apps/engine/modules/chat/domain/id",
     ],
-    ["apps/engine/modules/chat/domain/turn", "apps/engine/kernel/domain/id"],
+    [
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/kernel/domain/opaque",
+    ],
     [
       "apps/engine/modules/chat/app/services/turn",
       "apps/engine/modules/chat/app/ports/client",
@@ -356,7 +359,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/inbound/peers/turn",
-      "apps/engine/kernel/domain/id",
+      "apps/engine/kernel/domain/opaque",
     ],
     [
       "apps/engine/modules/chat/inbound/peers/turn",
@@ -366,7 +369,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/inbound/peers/turn",
       "apps/engine/modules/chat/app/services/turn",
     ],
-    ["apps/engine/kernel/app/pkg/clock", "apps/engine/kernel/domain/id"],
+    ["apps/engine/kernel/app/pkg/clock", "apps/engine/kernel/domain/opaque"],
     // ADR-0002 shared code: flat kits serve infrastructure, adapters and kits.
     ["apps/engine/modules/chat/infra/client", "pkg/limit"],
     ["apps/engine/modules/chat/infra/peers", "pkg/limit"],
@@ -526,7 +529,7 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CROSS_MODULE",
     ],
     [
-      "apps/engine/kernel/domain/id",
+      "apps/engine/kernel/domain/opaque",
       "apps/engine/modules/task/domain/task",
       "GO_KERNEL_TO_MODULE",
     ],
@@ -2854,7 +2857,7 @@ func (s *session) End() {}
   });
 
   it("GO_KERNEL_USERS asks two owners of a kernel package", () => {
-    const shared = "apps/engine/kernel/domain/id";
+    const shared = "apps/engine/kernel/domain/opaque";
     const imports = `package turn\nimport _ "${prefix}${shared}"\n`;
     const users = (files: Record<string, string>) =>
       check({

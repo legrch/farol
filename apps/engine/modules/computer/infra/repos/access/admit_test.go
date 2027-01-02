@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -690,7 +690,7 @@ func TestNativeConnectorJournalUnknownCommitNeverReturnsOriginal(t *testing.T) {
 	calls := 0
 	f.faults.SyncDirectory = func(int) error { calls++; return unix.EIO }
 	out, err := r.PublishConnector(context.Background(), connectorInput(f))
-	if !fault.OutcomeUnknown(err) || out.OriginalPublished || calls != 1 || kernel.Of(err) != kernel.Unknown {
+	if !fault.OutcomeUnknown(err) || out.OriginalPublished || calls != 1 || failure.Of(err) != failure.Unknown {
 		t.Fatal("unknown publication accepted", out, err, calls)
 	}
 	if out, err = r.PublishConnector(context.Background(), connectorInput(f)); err == nil || out.OriginalPublished || calls != 1 {
@@ -717,7 +717,7 @@ func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) 
 	if err == nil || out.OriginalPublished {
 		t.Fatal("failed readback reported an original publication", out, err)
 	}
-	if kernel.Of(err) != kernel.Unknown {
+	if failure.Of(err) != failure.Unknown {
 		t.Fatal("failed readback after a committed Admit is not unknown", err)
 	}
 	var first *domain.AuthorityFailure
@@ -770,7 +770,7 @@ func TestNativeConnectorJournalCleanAdmitRefusalStaysRefused(t *testing.T) {
 		t.Fatal("full store published", out, err)
 	}
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if kernel.Of(err) != kernel.Refused || fault.OutcomeUnknown(err) {
+	if failure.Of(err) != failure.Refused || fault.OutcomeUnknown(err) {
 		t.Fatal("clean Admit refusal became unknown", err)
 	}
 }
@@ -791,7 +791,7 @@ func TestNativeConnectorJournalChangedApprovalRefusesBeforePublication(t *testin
 		t.Fatal("changed seal published", out, err)
 	}
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if kernel.Of(err) != kernel.Refused {
+	if failure.Of(err) != failure.Refused {
 		t.Fatal("pre-publication refusal stopped being a clean refusal", err)
 	}
 }
@@ -811,7 +811,7 @@ func TestNativeConnectorJournalWrongProfileRefusesBeforePublication(t *testing.T
 		t.Fatal("wrong profile published", out, err)
 	}
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if kernel.Of(err) != kernel.Refused {
+	if failure.Of(err) != failure.Refused {
 		t.Fatal("pre-publication refusal stopped being a clean refusal", err)
 	}
 }

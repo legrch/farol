@@ -3,7 +3,7 @@ package handoff
 import (
 	"math"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"

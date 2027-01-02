@@ -1,4 +1,4 @@
-package id
+package opaque
 
 import (
 	"strings"

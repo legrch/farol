@@ -19,7 +19,7 @@ func binding() Binding {
 			ParticipantID: "main",
 		},
 		WorkspaceID:   "work",
-		RequestDigest: digest("a"),
+		RequestDigest: sum("a"),
 	}
 }
 func prepared(t *testing.T) *State {
@@ -36,7 +36,7 @@ func receipt() Receipt {
 		RelativePath: "README.md",
 		Bytes:        8,
 		BeforeSHA256: hash("a"),
-		AfterSHA256:  digest("b"),
+		AfterSHA256:  sum("b"),
 	}
 }
 func expectState(t *testing.T, err error, code string) {
@@ -77,7 +77,7 @@ func TestCompletedAndRefusedResultsRecoverWithoutReexecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, ok := out.(CompletedRecovery)
-	if !ok || v.Receipt.AfterSHA256 != digest("b") {
+	if !ok || v.Receipt.AfterSHA256 != sum("b") {
 		t.Fatal("completed receipt lost")
 	}
 	for _, f := range []Failure{{
@@ -105,7 +105,7 @@ func TestCompletedAndRefusedResultsRecoverWithoutReexecution(t *testing.T) {
 }
 func TestSameKeyConflictsAndEveryIdentityDimensionRemainDistinct(t *testing.T) {
 	r := prepared(t)
-	for _, change := range []func(*Binding){func(b *Binding) { b.WorkspaceID = "other" }, func(b *Binding) { b.RequestDigest = digest("b") }, func(b *Binding) { b.Identity.OperationID = "other" }, func(b *Binding) { b.Identity.OwnerID = "other" }, func(b *Binding) { b.Identity.SessionID = "other" }, func(b *Binding) { b.Identity.TaskID = "other" }, func(b *Binding) { b.Identity.TaskEpoch++ }, func(b *Binding) { b.Identity.ParticipantID = "other" }} {
+	for _, change := range []func(*Binding){func(b *Binding) { b.WorkspaceID = "other" }, func(b *Binding) { b.RequestDigest = sum("b") }, func(b *Binding) { b.Identity.OperationID = "other" }, func(b *Binding) { b.Identity.OwnerID = "other" }, func(b *Binding) { b.Identity.SessionID = "other" }, func(b *Binding) { b.Identity.TaskID = "other" }, func(b *Binding) { b.Identity.TaskEpoch++ }, func(b *Binding) { b.Identity.ParticipantID = "other" }} {
 		b := binding()
 		change(&b)
 		out, err := r.Recover(b)
@@ -144,7 +144,7 @@ func TestTerminalStateCannotBeReopenedChangedOrRebound(t *testing.T) {
 		changed, err := prepared(t).Complete(Receipt{
 			Operation:    WriteKind,
 			RelativePath: "other",
-			AfterSHA256:  digest("c"),
+			AfterSHA256:  sum("c"),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -206,16 +206,16 @@ func TestStateAndRecoveryCopiesCannotAlterStoredReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	*in.BeforeSHA256 = digest("c")
+	*in.BeforeSHA256 = sum("c")
 	exposed := r.Receipt()
-	*exposed.BeforeSHA256 = digest("d")
+	*exposed.BeforeSHA256 = sum("d")
 	out, err := r.Recover(binding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := out.(CompletedRecovery)
-	*v.Receipt.BeforeSHA256 = digest("e")
-	if *r.Receipt().BeforeSHA256 != digest("a") {
+	*v.Receipt.BeforeSHA256 = sum("e")
+	if *r.Receipt().BeforeSHA256 != sum("a") {
 		t.Fatal("stored receipt aliases external values")
 	}
 }

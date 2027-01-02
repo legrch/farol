@@ -16,7 +16,7 @@ import (
 	"crypto/sha256"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 // ErrInvalid reports an identifier that is not a valid opaque identifier.
@@ -46,7 +46,7 @@ func New() *Fence {
 // Claim records operation. It returns ErrInvalid for an invalid identifier and
 // ErrReused when operation was claimed before. A refused claim changes nothing.
 func (f *Fence) Claim(operation string) error {
-	if !id.Valid(operation) {
+	if !opaque.Valid(operation) {
 		return ErrInvalid
 	}
 	k := keyOf(operation)

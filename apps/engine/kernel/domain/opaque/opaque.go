@@ -1,5 +1,5 @@
-// Package id holds the one predicate for an opaque identifier.
-package id
+// Package opaque holds the one predicate for an opaque identifier.
+package opaque
 
 import (
 	"strings"

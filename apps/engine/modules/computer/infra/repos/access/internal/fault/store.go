@@ -4,7 +4,7 @@ package fault
 import (
 	"errors"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -22,11 +22,11 @@ func (e *storeFailure) Unwrap() error {
 }
 
 // Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
-func (e *storeFailure) Kind() kernel.Kind {
+func (e *storeFailure) Kind() failure.Kind {
 	if e == nil {
-		return kernel.Unknown
+		return failure.Unknown
 	}
-	return kernel.Refused
+	return failure.Refused
 }
 
 // Refuse is a refusal of the store that keeps its causes for Is and As.

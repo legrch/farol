@@ -46,7 +46,7 @@ var commandsChoice = text(func(s string) bool { return authority.Commands(s).Val
 // chatGptSighting is one observation of the signed-in browser.
 var chatGptSighting = either(
 	strict(nil, field{"state", exactly("authenticated")}, field{"profile", sized(1, 160)},
-		field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)}),
+		field{"runtimeGeneration", sized(1, 160)}, field{"buildId", sha}, field{"protocol", sized(1, 160)}),
 	strict(nil, field{"state", oneOf("signed_out", "unreachable", "unsupported", "outcome_unknown")}),
 )
 
@@ -58,7 +58,7 @@ var pageReading = strict(nil, field{"documentGeneration", integer()}, field{"seq
 // the owner made in setup.
 var signInSeen = strict(nil, field{"state", oneOf("authenticated", "signed_out", "unknown")},
 	field{"binding", nullable(pageReading)},
-	field{"check", nullable(strict(nil, field{"buildId", digest}, field{"binding", pageReading}))})
+	field{"check", nullable(strict(nil, field{"buildId", sha}, field{"binding", pageReading}))})
 
 // hostSource binds the reported Task source to the reported host.
 func hostSource(host *Object) bool {
@@ -78,9 +78,9 @@ func hostSource(host *Object) bool {
 }
 
 // checkedHost is what one check says of a Codex host, as the settings save it.
-var checkedHost = strict(hostSource, field{"executablePath", absolute}, field{"executableSha256", digest},
+var checkedHost = strict(hostSource, field{"executablePath", absolute}, field{"executableSha256", sha},
 	field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
-	field{"schemaSha256", digest}, field{"buildId", digest}, field{"taskSource", nullable(taskEvidence)})
+	field{"schemaSha256", sha}, field{"buildId", sha}, field{"taskSource", nullable(taskEvidence)})
 
 // Host reads what a check says of a host, in its saved shape. Whatever else is
 // there, or a source of another host, is none.
@@ -120,18 +120,18 @@ var inputs = map[string]check{
 	"commands": strict(nil, field{"commands", commandsChoice}),
 	"policy":   strict(nil, field{"filePolicy", oneOf("", "approved-roots-v1")}),
 	"check": strict(nil, field{"workspaceId", anyText()}, field{"expectedGeneration", integer()},
-		field{"buildId", digest}, field{"checkId", optional(identifier)}, field{"rootIdentity", rootIdentity},
+		field{"buildId", sha}, field{"checkId", optional(identifier)}, field{"rootIdentity", rootIdentity},
 		field{"success", boolean()}, field{"writableByOthers", optional(exactly(true))}, field{"at", anyText()}),
 	"bind": strict(nil, field{"workspaceId", anyText()}, field{"expectedRevision", integer()},
 		field{"expectedRoot", anyText()}, field{"rootIdentity", rootIdentity}),
 	"verify": strict(nil, field{"workspaceId", anyText()}, field{"profile", sized(1, 160)},
-		field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
+		field{"runtimeGeneration", sized(1, 160)}, field{"buildId", sha}, field{"protocol", sized(1, 160)},
 		field{"checkId", optional(identifier)}, field{"checkedAt", anyText()}, field{"verifiedAt", anyText()},
 		field{"rootIdentity", rootIdentity}, field{"writableByOthers", optional(exactly(true))},
 		field{"expectedGeneration", optional(integer())}, field{"expectedRoot", optional(anyText())},
 		field{"gitMetadata", optional(nullable(strict(nil, field{"gitDirectory", absolute}, field{"commonDirectory", absolute})))}),
 
-	"selectClient": strict(nil, field{"executablePath", anyText()}, field{"executableSha256", digest},
+	"selectClient": strict(nil, field{"executablePath", anyText()}, field{"executableSha256", sha},
 		field{"version", version}, field{"protocol", exactly("openai-tunnel-client/v1")}),
 	"selectTunnel": strict(nil, field{"tunnelId", tunnelID}),
 	"completeCredential": strict(nil, field{"tunnelId", tunnelID}, field{"generation", integer()},
@@ -141,7 +141,7 @@ var inputs = map[string]check{
 		field{"tunnelId", tunnelID}, field{"connectorGeneration", positive()}),
 	"recordCredential": strict(nil, field{"credential", oneOf("missing", "stored")}),
 	"observeRuntime": strict(nil, field{"state", oneOf("ready", "unreachable", "outcome_unknown")},
-		field{"runtimeGeneration", digest}, field{"computerGeneration", positive()}, field{"buildId", digest}),
+		field{"runtimeGeneration", sha}, field{"computerGeneration", positive()}, field{"buildId", sha}),
 
 	"general":   strict(nil, generalFields...),
 	"visitStep": strict(nil, field{"step", stepID}),

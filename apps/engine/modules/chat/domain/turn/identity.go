@@ -1,7 +1,7 @@
 package turn
 
 import (
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 // Identity never contains a slot ordinal. Generation identifies the logical turn.

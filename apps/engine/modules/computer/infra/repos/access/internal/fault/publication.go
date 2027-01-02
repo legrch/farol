@@ -3,7 +3,7 @@ package fault
 import (
 	"errors"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 // A current-consent refusal before rename is known and leaves Store usable for
@@ -27,9 +27,9 @@ func (e *PublicationRefusal) Unwrap() error {
 }
 
 // Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
-func (e *PublicationRefusal) Kind() kernel.Kind {
+func (e *PublicationRefusal) Kind() failure.Kind {
 	if e == nil {
-		return kernel.Unknown
+		return failure.Unknown
 	}
-	return kernel.Refused
+	return failure.Refused
 }

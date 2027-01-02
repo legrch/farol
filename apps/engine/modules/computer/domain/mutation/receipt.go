@@ -1,7 +1,7 @@
 package mutation
 
 import (
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 // Matches checks the preimage and result while the requested content is still available.
@@ -15,7 +15,7 @@ func (r Receipt) Matches(op Operation) bool {
 func resultMatches(op Operation, receipt Receipt) bool {
 	switch v := op.(type) {
 	case Write:
-		return receipt.Bytes == uint64(len(v.Content)) && receipt.AfterSHA256 == hexdigest.Of([]byte(v.Content))
+		return receipt.Bytes == uint64(len(v.Content)) && receipt.AfterSHA256 == digest.Of([]byte(v.Content))
 	case Edit:
 		return receipt.Replacements == uint32(len(v.Edits))
 	}

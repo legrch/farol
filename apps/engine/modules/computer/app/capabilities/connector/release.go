@@ -10,12 +10,12 @@ import (
 // publication or resume readback it refuses, and the caller must Withdraw.
 func (c *Capability) Release(ctx context.Context) error {
 	if c == nil || ctx == nil {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	defer c.gate.Unlock()
 	if c.phase == withdrawn || !c.publicationConfirmed || ctx.Err() != nil {
-		return failure()
+		return outage()
 	}
 	c.phase = withdrawn
 	return nil

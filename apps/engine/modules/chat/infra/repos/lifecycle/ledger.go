@@ -1,7 +1,7 @@
 package lifecycle
 
 import (
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -38,10 +38,10 @@ type planRecord struct {
 }
 
 func validPlan(v planRecord, value record) bool {
-	return v.Source.Scope == value.Scope && v.Source.Revision <= uint64(len(value.Writes)) && hexdigest.Valid(v.Source.PublicationDigest) && hexdigest.Valid(v.OperationDigest) && hexdigest.Valid(v.BindingDigest) && hexdigest.Valid(v.IntentDigest) && hexdigest.Valid(v.WitnessDigest) && (v.Outcome == nil || validPlanOutcome(*v.Outcome))
+	return v.Source.Scope == value.Scope && v.Source.Revision <= uint64(len(value.Writes)) && digest.Valid(v.Source.PublicationDigest) && digest.Valid(v.OperationDigest) && digest.Valid(v.BindingDigest) && digest.Valid(v.IntentDigest) && digest.Valid(v.WitnessDigest) && (v.Outcome == nil || validPlanOutcome(*v.Outcome))
 }
 func validPlanOutcome(o PlanOutcome) bool {
-	if o.HTTPStatus < 0 || o.HTTPStatus > 599 || (o.HTTPStatus > 0 && o.HTTPStatus < 100) || (o.ResponseDigest != "" && !hexdigest.Valid(o.ResponseDigest)) {
+	if o.HTTPStatus < 0 || o.HTTPStatus > 599 || (o.HTTPStatus > 0 && o.HTTPStatus < 100) || (o.ResponseDigest != "" && !digest.Valid(o.ResponseDigest)) {
 		return false
 	}
 	if o.State == "completed" {
@@ -69,7 +69,7 @@ func validatePlans(value record, limits Limits, browser map[string]turn.TurnBind
 	count := len(value.Writes) + len(value.Plans)
 	used := make(map[string]bool, len(browser)+len(value.Plans))
 	for operation := range browser {
-		used[hexdigest.Of([]byte(operation))] = true
+		used[digest.Of([]byte(operation))] = true
 	}
 	for _, v := range value.Plans {
 		if !validPlan(v, value) || used[v.OperationDigest] {

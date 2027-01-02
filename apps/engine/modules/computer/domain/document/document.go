@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
@@ -85,7 +85,7 @@ func Default(computerID string) (*Object, error) {
 
 var (
 	identifier = text(uuid.V4)
-	digest     = text(hexdigest.Valid)
+	sha        = text(digest.Valid)
 	version    = matching(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 	decimal    = matching(`^[0-9]{1,20}$`)
 	absolute   = text(canonicalPath)
@@ -134,7 +134,7 @@ var generalFields = []field{
 
 var witness = nullable(strict(nil,
 	field{"profile", sized(1, 160)}, field{"configRevision", positive()}, field{"workspaceId", nullable(identifier)},
-	field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
+	field{"runtimeGeneration", sized(1, 160)}, field{"buildId", sha}, field{"protocol", sized(1, 160)},
 	field{"verifiedAt", timestamp}))
 
 func readinessStep(verified check, extra ...field) check {

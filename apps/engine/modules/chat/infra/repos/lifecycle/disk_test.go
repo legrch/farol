@@ -875,7 +875,7 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 		},
 		Prompt: codecFixturePrompt,
 	}
-	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
+	h, err := admitOn(n.service, ctx, n.input.Binding, sum)
 	if err != nil {
 		t.Fatal(err)
 	}

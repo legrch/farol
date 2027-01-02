@@ -4,7 +4,7 @@ package digest
 import (
 	"encoding/json"
 
-	digestdomain "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -34,5 +34,5 @@ func digested(record any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return digestdomain.Of(raw), nil
+	return digest.Of(raw), nil
 }

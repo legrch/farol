@@ -448,7 +448,7 @@ func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.
 		},
 		Prompt: codecFixturePrompt,
 	}
-	h, err := admitOn(s, context.Background(), i.Binding, digest)
+	h, err := admitOn(s, context.Background(), i.Binding, sum)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestReadIntentCodecPromotionRoundtripAndOriginalAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := codecRoundtrip(t, r, p)
-	if stored.Version != 3 || len(stored.Writes) != 2 || stored.Writes[0] != admitted || stored.Writes[1].Entry.Kind != "promote-conversation" || stored.Writes[1].Entry.IntentDigest == digest || stored.Writes[1].Entry.Binding != admitted.Entry.Binding || stored.Writes[1].Entry.Before.Phase != turn.Admitted || stored.Writes[1].Entry.After.Phase != turn.Pending {
+	if stored.Version != 3 || len(stored.Writes) != 2 || stored.Writes[0] != admitted || stored.Writes[1].Entry.Kind != "promote-conversation" || stored.Writes[1].Entry.IntentDigest == sum || stored.Writes[1].Entry.Binding != admitted.Entry.Binding || stored.Writes[1].Entry.Before.Phase != turn.Admitted || stored.Writes[1].Entry.After.Phase != turn.Pending {
 		t.Fatal("promotion rewrote admission/storage version")
 	}
 	raw := append([]byte(nil), p.raw...)
@@ -498,7 +498,7 @@ func TestReadIntentCodecRejectsDuplicatePromotionAndChangedPhase(t *testing.T) {
 				duplicate.PreviousRevision, duplicate.Revision = 2, 3
 				duplicate.Entry.Before = duplicate.Entry.After
 				if scenario == "duplicate changed digest" {
-					duplicate.Entry.IntentDigest = digest
+					duplicate.Entry.IntentDigest = sum
 				}
 				bad.Writes = append(bad.Writes, duplicate)
 			case "pending before":
@@ -543,7 +543,7 @@ func TestReadIntentCodecWithdrawalAndOldRecordsKeepMeaning(t *testing.T) {
 	// digest. Validation does not infer a conversation from this old record.
 	old := admitted
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
-	before, _ := q.Admit(identity(binding()), digest)
+	before, _ := q.Admit(identity(binding()), sum)
 	after, _ := q.Enqueue(identity(binding()))
 	old.Writes = append(old.Writes, repoport.JournalWrite{
 		Scope:            scope,
@@ -927,11 +927,11 @@ func unknownSendRecord(t *testing.T) record {
 			},
 		})
 	}
-	after, err := q.Admit(identity(b), digest)
+	after, err := q.Admit(identity(b), sum)
 	if err != nil {
 		t.Fatal(err)
 	}
-	appendWrite("admit", turn.Snapshot{}, after, "", digest)
+	appendWrite("admit", turn.Snapshot{}, after, "", sum)
 	before := after
 	after, err = q.Enqueue(identity(b))
 	if err != nil {

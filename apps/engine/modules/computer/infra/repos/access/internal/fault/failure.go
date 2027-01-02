@@ -3,7 +3,7 @@ package fault
 import (
 	"errors"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 // CommitFailure preserves the distinction between an unavailable owner and a
@@ -35,15 +35,15 @@ func (e *CommitFailure) Unwrap() error {
 // refusal, and Refused otherwise to keep the wire status refused with
 // COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing that to Unavailable is a
 // separate error-migration decision.
-func (e *CommitFailure) Kind() kernel.Kind {
+func (e *CommitFailure) Kind() failure.Kind {
 	if e == nil || e.Unknown {
-		return kernel.Unknown
+		return failure.Unknown
 	}
-	return kernel.Refused
+	return failure.Refused
 }
 
 // OutcomeUnknown reports an error whose effect may have happened.
 func OutcomeUnknown(err error) bool {
-	var failure *CommitFailure
-	return errors.As(err, &failure) && failure.Unknown
+	var commit *CommitFailure
+	return errors.As(err, &commit) && commit.Unknown
 }

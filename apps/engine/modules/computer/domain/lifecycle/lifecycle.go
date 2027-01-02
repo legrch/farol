@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
@@ -101,17 +101,17 @@ func Revocable(content string) bool {
 
 // Digest reports whether s names one launch contract.
 func Digest(s string) bool {
-	return hexdigest.Valid(s)
+	return digest.Valid(s)
 }
 
 // Prepared is the marker that admits members of one launch contract.
-func Prepared(digest string) string {
-	return "prepared-" + digest
+func Prepared(sum string) string {
+	return "prepared-" + sum
 }
 
 // Revoked is the marker that ends one launch contract for good.
-func Revoked(digest string) string {
-	return "revoked-" + digest
+func Revoked(sum string) string {
+	return "revoked-" + sum
 }
 
 // Instance is the marker of one member.

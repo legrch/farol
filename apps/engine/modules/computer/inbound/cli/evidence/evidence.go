@@ -9,12 +9,13 @@ import (
 	"errors"
 	"io"
 
+	"github.com/legrch/netgex/command"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/pipe"
-	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument of the command.

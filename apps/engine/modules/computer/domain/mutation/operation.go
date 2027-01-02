@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -117,7 +117,7 @@ func RelativePath(v string) bool {
 }
 
 func SHA256(v string) bool {
-	return hexdigest.Valid(v)
+	return digest.Valid(v)
 }
 
 func inputText(v string) bool {

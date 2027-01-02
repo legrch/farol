@@ -11,12 +11,12 @@ import (
 // fallback after C7 fences the current approval gate.
 func (c *Capability) WithdrawOriginalStop(ctx context.Context, parentID string) error {
 	if c == nil || parentID == "" {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	if c.phase == withdrawn || ctx == nil || ctx.Err() != nil {
 		c.gate.Unlock()
-		return failure()
+		return outage()
 	}
 	c.phase = withdrawn
 	id := c.binding.ParticipantID

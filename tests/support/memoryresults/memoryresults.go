@@ -10,7 +10,7 @@ import (
 	"reflect"
 	"sync"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"

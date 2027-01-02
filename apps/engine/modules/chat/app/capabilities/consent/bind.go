@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -31,7 +31,7 @@ func (c *Capability) Bind(cmd capabilityport.BindParams) (capabilityport.SendGua
 		model = captured
 	}
 	principal, original := cmd.Account, cmd.Original
-	if principal == nil || principal.Grant == nil || !id.Valid(principal.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
+	if principal == nil || principal.Grant == nil || !opaque.Valid(principal.ApprovalID) || !opaque.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
 		return nil, errAuthorizationInvalid
 	}
 	return &sendGuard{

@@ -5,8 +5,8 @@ package selection
 import (
 	"strings"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
@@ -125,7 +125,7 @@ func resolve(policy selection.TaskPolicy, requested selection.ModelRequest, prof
 		Resolved:          chosen,
 		TranslationID:     strings.Clone(p.ID),
 	}
-	resolution.ConfigSHA256 = hexdigest.Of(identity)
+	resolution.ConfigSHA256 = digest.Of(identity)
 	if !resolution.Valid(chosen) {
 		return nil, digestUnavailable
 	}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -430,43 +430,43 @@ func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
 func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *testing.T) {
 	const code = "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"
 	lost := errors.New("lost ACK")
-	ownUnknown := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
+	ownUnknown := failure.New(failure.Unknown, "FIXTURE_OWN_UNKNOWN")
 	refusal := authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "fixture")
 	for _, test := range []struct {
 		name   string
 		change func(*journal)
-		kind   kernel.Kind
+		kind   failure.Kind
 		code   string
 		cause  error
 	}{
-		{"lost reply", func(j *journal) { j.publishErr = lost }, kernel.Unknown, code, lost},
-		{"journal's own unknown", func(j *journal) { j.publishErr = ownUnknown }, kernel.Unknown, "", ownUnknown},
-		{"journal's clean refusal before the write", func(j *journal) { j.preCommitErr = refusal }, kernel.Refused, "COMPUTER_APPROVAL_NOT_FOUND", refusal},
-		{"refusal contradicting an acknowledged write", func(j *journal) { j.publishErr = refusal }, kernel.Unknown, code, refusal},
+		{"lost reply", func(j *journal) { j.publishErr = lost }, failure.Unknown, code, lost},
+		{"journal's own unknown", func(j *journal) { j.publishErr = ownUnknown }, failure.Unknown, "", ownUnknown},
+		{"journal's clean refusal before the write", func(j *journal) { j.preCommitErr = refusal }, failure.Refused, "COMPUTER_APPROVAL_NOT_FOUND", refusal},
+		{"refusal contradicting an acknowledged write", func(j *journal) { j.publishErr = refusal }, failure.Unknown, code, refusal},
 		{"lost reply with an acknowledged but unverifiable write", func(j *journal) {
 			j.publishErr = lost
 			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 }
-		}, kernel.Unknown, code, lost},
+		}, failure.Unknown, code, lost},
 		{"not original", func(j *journal) {
 			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.OriginalPublished = false }
-		}, kernel.Unknown, code, nil},
-		{"unknown revision", func(j *journal) { j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 } }, kernel.Unknown, code, nil},
+		}, failure.Unknown, code, nil},
+		{"unknown revision", func(j *journal) { j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Revision = 0 } }, failure.Unknown, code, nil},
 		{"conflicting identity", func(j *journal) {
 			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Participant.Grant.TaskEpoch++ }
-		}, kernel.Unknown, code, nil},
+		}, failure.Unknown, code, nil},
 		{"conflicting policy", func(j *journal) {
 			j.changeResult = func(v *capabilityport.ConnectorPublication) { v.Approval.Generation++ }
-		}, kernel.Unknown, code, nil},
+		}, failure.Unknown, code, nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
 			test.change(f.journal)
 			err := f.owner.Publish(ctx)
-			var failure *domain.AuthorityFailure
-			if test.code != "" && (!errors.As(err, &failure) || failure.Retry != "never" || failure.Code != test.code) {
+			var refusal *domain.AuthorityFailure
+			if test.code != "" && (!errors.As(err, &refusal) || refusal.Retry != "never" || refusal.Code != test.code) {
 				t.Fatalf("want first failure %s, got %v", test.code, err)
 			}
-			if got := kernel.Of(err); got != test.kind {
+			if got := failure.Of(err); got != test.kind {
 				t.Fatalf("classified %v, want %v: %v", got, test.kind, err)
 			}
 			if test.cause != nil && !errors.Is(err, test.cause) {
@@ -888,7 +888,7 @@ func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testin
 	close(release)
 	err := <-done
 	var first *domain.AuthorityFailure
-	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, refusal) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+	if failure.Of(err) != failure.Unknown || !errors.Is(err, refusal) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("fenced acknowledged write became a refusal", err)
 	}
 }
@@ -903,8 +903,8 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	f.guard.check = cancel
 	inspected := false
 	err := f.owner.WithCurrent(c, func(*authority.Binding) error { inspected = true; return nil })
-	var failure *domain.AuthorityFailure
-	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || failure.Source != "native-workspace" || inspected {
+	var refusal *domain.AuthorityFailure
+	if !errors.As(err, &refusal) || refusal.Code != "WORKSPACE_REQUEST_CANCELLED" || refusal.Source != "native-workspace" || inspected {
 		t.Fatal("cancelled request", inspected, err)
 	}
 	f.guard.check = nil

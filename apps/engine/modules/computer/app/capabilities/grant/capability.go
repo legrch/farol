@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -56,11 +56,11 @@ func unavailable() *domain.AuthorityFailure {
 // publication code, the cause staying reachable. cause may be nil.
 func publicationUnknown(cause error) error {
 	if cause != nil {
-		switch kernel.Of(cause) {
-		case kernel.Refused, kernel.Unavailable:
+		switch failure.Of(cause) {
+		case failure.Refused, failure.Unavailable:
 			return cause
 		}
-		if kernel.Marked(cause) {
+		if failure.Marked(cause) {
 			return cause
 		}
 	}

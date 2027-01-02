@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 type FactSource string

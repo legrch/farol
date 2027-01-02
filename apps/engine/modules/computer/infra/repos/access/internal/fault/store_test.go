@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func TestStoreWrappersAreClassifiedRefusals(t *testing.T) {
@@ -14,14 +14,14 @@ func TestStoreWrappersAreClassifiedRefusals(t *testing.T) {
 		"store":        &storeFailure{cause: cause},
 		"store refuse": Refuse(cause),
 	} {
-		if got := kernel.Of(fmt.Errorf("wrapped: %w", err)); got != kernel.Refused {
+		if got := failure.Of(fmt.Errorf("wrapped: %w", err)); got != failure.Refused {
 			t.Fatalf("%s classified %v, want Refused", name, got)
 		}
 	}
-	for name, got := range map[string]kernel.Kind{
+	for name, got := range map[string]failure.Kind{
 		"store": (*storeFailure)(nil).Kind(),
 	} {
-		if got != kernel.Unknown {
+		if got != failure.Unknown {
 			t.Fatalf("nil %s classified %v, want Unknown", name, got)
 		}
 	}

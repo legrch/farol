@@ -3,7 +3,7 @@ package connector
 import (
 	"context"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,11 +25,11 @@ func (c *Capability) Publish(ctx context.Context) error {
 // publication code and the cause stays reachable. cause may be nil.
 func publicationUnknown(cause error) error {
 	if cause != nil {
-		switch kernel.Of(cause) {
-		case kernel.Refused, kernel.Unavailable:
+		switch failure.Of(cause) {
+		case failure.Refused, failure.Unavailable:
 			return classify(cause)
 		}
-		if kernel.Marked(cause) {
+		if failure.Marked(cause) {
 			return cause
 		}
 	}
@@ -43,12 +43,12 @@ func publicationUnknown(cause error) error {
 // publicationUnknown applies.
 func journalFailure(resume bool, result capabilityport.ConnectorPublication, err error) error {
 	switch {
-	case resume && err != nil && kernel.Marked(err):
+	case resume && err != nil && failure.Marked(err):
 		return err
 	case resume && err != nil:
 		return classify(err)
 	case resume:
-		return failure()
+		return outage()
 	case result.OriginalPublished:
 		return unconfirmed(err)
 	}
@@ -63,17 +63,17 @@ func unconfirmed(cause error) error {
 
 func (c *Capability) publish(ctx context.Context, resume bool) error {
 	if c == nil {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	if c.phase != pending {
 		c.gate.Unlock()
-		return failure()
+		return outage()
 	}
 	if ctx.Err() != nil {
 		c.phase = unavailable
 		c.gate.Unlock()
-		return failure()
+		return outage()
 	}
 	if err := c.guarded(ctx, func() error { return nil }); err != nil {
 		c.gate.Unlock()
@@ -94,7 +94,7 @@ func (c *Capability) publish(ctx context.Context, resume bool) error {
 	if c.phase != publishing {
 		// A concurrent withdrawal fenced this owner while the journal call ran.
 		if resume {
-			return failure()
+			return outage()
 		}
 		return journalFailure(false, result, err)
 	}

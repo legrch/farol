@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -14,7 +14,7 @@ import (
 func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
 	outcome := PlanOutcome{
 		State:          "completed",
-		ResponseDigest: hexdigest.Of([]byte("response-original")),
+		ResponseDigest: digest.Of([]byte("response-original")),
 		HTTPStatus:     200,
 	}
 	for _, recorded := range []*PlanOutcome{nil, &outcome} {
@@ -88,7 +88,7 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
-	q.Admit(identity(binding()), digest)
+	q.Admit(identity(binding()), sum)
 	after, _ := q.Enqueue(identity(binding()))
 	next := repoport.JournalWrite{
 		Scope:            scope,

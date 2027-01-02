@@ -54,7 +54,7 @@ func New(ownerGate gate.Gate, journal capabilityport.ConnectorJournal, guard cap
 	h := launch.Host
 	i := launch.Admission
 	if ownerGate == nil || journal == nil || guard == nil || now == nil || !h.Client.Valid() || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
-		return nil, failure()
+		return nil, outage()
 	}
 	launch = cloneLaunch(launch)
 	g, err := authority.Derive(launch.Approval, launch.Admission, now.Now())
@@ -89,7 +89,7 @@ func cloneLaunch(v capabilityport.ConnectorLaunch) capabilityport.ConnectorLaunc
 	v.Admission.Policy = (authority.Grant{Policy: v.Admission.Policy}).Clone().Policy
 	return v
 }
-func failure() error {
+func outage() error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner")
 }
 func classify(err error) error {
@@ -97,7 +97,7 @@ func classify(err error) error {
 	if errors.As(err, &f) {
 		return err
 	}
-	return failure()
+	return outage()
 }
 
 func healthCopyMillis(value *uint64) *uint64 {
@@ -120,7 +120,7 @@ func (c *Capability) guarded(ctx context.Context, inspect func() error) error {
 		Inspect: func(current bool) error {
 			calls++
 			if calls != 1 || !current {
-				callbackErr = failure()
+				callbackErr = outage()
 				return callbackErr
 			}
 			valid = true
@@ -130,7 +130,7 @@ func (c *Capability) guarded(ctx context.Context, inspect func() error) error {
 	})
 	if calls != 1 || !valid || err != nil && (callbackErr == nil || !errors.Is(err, callbackErr)) {
 		c.phase = unavailable
-		return failure()
+		return outage()
 	}
 	return callbackErr
 }
@@ -143,7 +143,7 @@ func (c *Capability) guarded(ctx context.Context, inspect func() error) error {
 // staging, durability and readback stay outside, with no owner/Store reentry.
 func (c *Capability) withCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if c == nil || inspect == nil {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	defer c.gate.Unlock()
@@ -151,7 +151,7 @@ func (c *Capability) withCurrent(ctx context.Context, inspect func(*authority.Bi
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
 	if c.phase == unavailable || c.phase == withdrawn {
-		return failure()
+		return outage()
 	}
 	// The guard reads a done request as lost host authority, which is terminal
 	// for this owner. A caller that gave up while the guard waited for its gates

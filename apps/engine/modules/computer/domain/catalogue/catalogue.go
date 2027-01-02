@@ -95,7 +95,7 @@ var table = []Tool{
 		Kind:        Change,
 		Asks:        "ComputerConnectorWrite",
 		Answers:     "ComputerConnectorMutationResponse",
-		Input:       target(field("content", content), field("expectedSha256", nullable(digest))),
+		Input:       target(field("content", content), field("expectedSha256", nullable(sha))),
 	},
 	{
 		Name:        "computer_workspace_edit",
@@ -106,7 +106,7 @@ var table = []Tool{
 		Kind:        Change,
 		Asks:        "ComputerConnectorEdit",
 		Answers:     "ComputerConnectorMutationResponse",
-		Input:       target(field("expectedSha256", digest), field("edits", edits())),
+		Input:       target(field("expectedSha256", sha), field("edits", edits())),
 	},
 	{
 		Name:        "computer_mutation_read",
@@ -129,7 +129,7 @@ var table = []Tool{
 		Asks:        "ComputerConnectorRemove",
 		Answers:     "ComputerConnectorMutationResponse",
 		needs:       Offer.mutates,
-		Input:       target(field("expectedSha256", digest)),
+		Input:       target(field("expectedSha256", sha)),
 	},
 	{
 		Name:        "computer_shell_start",

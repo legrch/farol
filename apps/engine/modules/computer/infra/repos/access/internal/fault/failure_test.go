@@ -4,24 +4,24 @@ import (
 	"errors"
 	"testing"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func TestCommitFailureKindKeepsAnUnknownOutcomeUnknown(t *testing.T) {
 	cause := errors.New("unclassified native cause")
-	if got := kernel.Of(&CommitFailure{cause: cause}); got != kernel.Refused {
+	if got := failure.Of(&CommitFailure{cause: cause}); got != failure.Refused {
 		t.Fatalf("known commit failure classified %v, want Refused", got)
 	}
-	if got := kernel.Of(&CommitFailure{
+	if got := failure.Of(&CommitFailure{
 		Unknown: true,
 		cause:   cause,
-	}); got != kernel.Unknown {
+	}); got != failure.Unknown {
 		t.Fatalf("outcome-unknown commit failure classified %v, want Unknown", got)
 	}
-	if got := kernel.Of(&CommitFailure{}); got != kernel.Refused {
+	if got := failure.Of(&CommitFailure{}); got != failure.Refused {
 		t.Fatalf("known commit failure without a cause classified %v, want Refused", got)
 	}
-	if got := (*CommitFailure)(nil).Kind(); got != kernel.Unknown {
+	if got := (*CommitFailure)(nil).Kind(); got != failure.Unknown {
 		t.Fatalf("nil commit failure classified %v, want Unknown", got)
 	}
 }

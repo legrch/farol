@@ -225,7 +225,7 @@ const words = new Set(
   trace transport validator vault window wire
     assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
     origin recorders reach sparkle supervise walk scan change executable argument place report fault
-    versions job`
+    versions job opaque`
     .trim()
     .split(/\s+/u),
 );

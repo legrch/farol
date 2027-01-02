@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -46,8 +46,8 @@ func TestPublishConnectorRefusalBeforeAdmitWritesNothing(t *testing.T) {
 func TestPublishConnectorKeepsTheClassOfACleanAdmitError(t *testing.T) {
 	for name, cause := range map[string]error{
 		"refused":        authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"),
-		"unavailable":    kernel.New(kernel.Unavailable, "NOT_READY"),
-		"marked unknown": kernel.New(kernel.Unknown, "COMMIT_UNKNOWN"),
+		"unavailable":    failure.New(failure.Unavailable, "NOT_READY"),
+		"marked unknown": failure.New(failure.Unknown, "COMMIT_UNKNOWN"),
 	} {
 		s := approvedStore()
 		s.admitErr = cause

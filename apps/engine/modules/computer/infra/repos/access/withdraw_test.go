@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -143,7 +143,7 @@ func requireUnknownAtTheDesktop(t *testing.T, err error) {
 		t.Fatal("committed withdrawal reported a clean success")
 	}
 	outcome, passed := envelope.Result(struct{}{}, err)
-	if outcome != nil || passed == nil || kernel.Of(passed) != kernel.Unknown {
+	if outcome != nil || passed == nil || failure.Of(passed) != failure.Unknown {
 		t.Fatalf("committed withdrawal is not unknown at the desktop: %+v %v", outcome, err)
 	}
 }
@@ -194,7 +194,7 @@ func TestNativeConnectorJournalRefusalBeforeRevocationStaysRefused(t *testing.T)
 		"cancelled": {r.WithdrawConnector(cancelled, "main"), "WORKSPACE_REQUEST_CANCELLED"},
 		"absent":    {r.WithdrawConnector(context.Background(), "never-published"), "COMPUTER_PARTICIPANT_NOT_FOUND"},
 	} {
-		if kernel.Of(got.err) != kernel.Refused || !hasFailureCode(got.err, got.code) ||
+		if failure.Of(got.err) != failure.Refused || !hasFailureCode(got.err, got.code) ||
 			hasFailureCode(got.err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 			t.Fatal(name, got.err)
 		}

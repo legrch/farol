@@ -10,12 +10,12 @@ import (
 // journal separately without replaying Publish or this withdrawal.
 func (c *Capability) Withdraw(ctx context.Context) error {
 	if c == nil {
-		return failure()
+		return outage()
 	}
 	c.gate.Lock()
 	if c.phase == withdrawn {
 		c.gate.Unlock()
-		return failure()
+		return outage()
 	}
 	c.phase = withdrawn
 	id := c.binding.ParticipantID

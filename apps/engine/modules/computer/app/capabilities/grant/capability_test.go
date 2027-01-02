@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -230,14 +230,14 @@ func failureCode(err error) string {
 // requireUnconfirmed fails unless err is the unknown publication outcome.
 func requireUnconfirmed(t *testing.T, name string, err error) {
 	t.Helper()
-	if kernel.Of(err) != kernel.Unknown || failureCode(err) != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+	if failure.Of(err) != failure.Unknown || failureCode(err) != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal(name, "is not an unknown publication:", err)
 	}
 }
 
 func requireUnavailable(t *testing.T, name string, err error) {
 	t.Helper()
-	if kernel.Of(err) != kernel.Refused || failureCode(err) != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+	if failure.Of(err) != failure.Refused || failureCode(err) != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 		t.Fatal(name, "is not a refusal:", err)
 	}
 }

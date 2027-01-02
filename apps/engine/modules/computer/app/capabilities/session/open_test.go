@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -450,7 +450,7 @@ func (h *harness) openWith(cmd connector.OpenCommand) (*openResult, error) {
 
 func unknownPublication(err error) bool {
 	var first *domain.AuthorityFailure
-	return kernel.Of(err) == kernel.Unknown && errors.As(err, &first) && first.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"
+	return failure.Of(err) == failure.Unknown && errors.As(err, &first) && first.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"
 }
 
 func countOf(log []string, entry string) int {

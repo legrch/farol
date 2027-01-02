@@ -106,7 +106,7 @@ var scope = journal.Scope{
 	BackendGeneration: "backend",
 }
 
-const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const sum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func binding() turn.TurnBinding {
 	return turn.TurnBinding{
@@ -126,7 +126,7 @@ func admissionWrite(t *testing.T) repoport.JournalWrite {
 	t.Helper()
 	b := binding()
 	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
-	s, err := q.Admit(identity(b), digest)
+	s, err := q.Admit(identity(b), sum)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func admissionWrite(t *testing.T) repoport.JournalWrite {
 		Entry: repoport.JournalEntry{
 			Binding:      b,
 			Kind:         "admit",
-			IntentDigest: digest,
+			IntentDigest: sum,
 			After:        s,
 		},
 	}
@@ -217,7 +217,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, err := admitOn(s, context.Background(), binding(), digest)
+		h, err := admitOn(s, context.Background(), binding(), sum)
 		if lost {
 			if h != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
@@ -371,8 +371,8 @@ func storedCall(t *testing.T, unresolved bool) (*Repo, *physicalFixture) {
 	}
 	write(repoport.JournalEntry{
 		Kind:         "admit",
-		IntentDigest: digest,
-	}, must(q.Admit(id, digest)))
+		IntentDigest: sum,
+	}, must(q.Admit(id, sum)))
 	write(repoport.JournalEntry{Kind: "enqueue"}, must(q.Enqueue(id)))
 	reservation, err := q.Reserve()
 	if err != nil {
