@@ -8,12 +8,13 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	original, _ := newFixture(t)
 	s := testSelection()
-	sealed := ProfileSelection{
+	sealed := selectionclient.ProfileSelection{
 		Selection: s,
 		Followup:  authorityFollowup(s),
 		Interrupt: authorityInterrupt(s),
@@ -28,7 +29,7 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 		"refused":           {nil, uncertain},
 		"absent":            {nil, nil},
 	} {
-		clients := &ProfileClients{New: func(got ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+		clients := &ProfileClients{New: func(got selectionclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
 			if got != sealed || grant == nil || dispatch == nil {
 				t.Fatal(name, "sealed selection or grants replaced")
 			}
@@ -45,7 +46,7 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	}
 	// The native constructor refuses an invalid selection before any effect.
 	if handle, err := NewNative().Clients.Open(clientport.OpenParams{
-		Selection: ProfileSelection{},
+		Selection: selectionclient.ProfileSelection{},
 		Grant:     nil,
 		Dispatch:  nil,
 	}); handle != nil || !errors.Is(err, domain.ErrInvalid) {
@@ -58,11 +59,11 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	s := testSelection()
 	allow := func(context.Context, task.Binding) error { return nil }
-	for name, q := range map[string]InterruptQualification{
+	for name, q := range map[string]selectionclient.InterruptQualification{
 		"granted": authorityInterrupt(s),
 		"absent":  {},
 	} {
-		sealed := ProfileSelection{
+		sealed := selectionclient.ProfileSelection{
 			Selection: s,
 			Interrupt: q,
 		}
@@ -81,7 +82,7 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	crossed := authorityInterrupt(s)
 	crossed.Selection.SocketPath = "/other/socket"
 	if handle, err := NewNative().Clients.Open(clientport.OpenParams{
-		Selection: ProfileSelection{
+		Selection: selectionclient.ProfileSelection{
 			Selection: s,
 			Interrupt: crossed,
 		},

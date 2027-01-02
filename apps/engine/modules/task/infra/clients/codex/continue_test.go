@@ -1,6 +1,7 @@
 package codex
 
 // These tests use only the inherited net.Pipe fixture, never NativeBoundary.
+
 import (
 	"context"
 	"errors"
@@ -13,13 +14,15 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
-func followupQualification(s Selection) FollowupQualification {
-	return FollowupQualification{
+func followupQualification(s selectionclient.Selection) selectionclient.FollowupQualification {
+	return selectionclient.FollowupQualification{
 		Selection: s,
-		Witness: FollowupSchemaWitness{
-			Kind:             FollowupSchemaKind,
+		Witness: selectionclient.FollowupSchemaWitness{
+			Kind:             selectionclient.FollowupSchemaKind,
 			Protocol:         s.Protocol,
 			BaseSchemaSHA256: s.SchemaSHA256,
 			SchemaSHA256:     strings.Repeat("e", 64),
@@ -46,7 +49,7 @@ func newFollowupFixture(t *testing.T) (*Client, *pipeFixture) {
 	f.handle = func(q fixtureRequest) (any, bool) { return followupResponse(f, q) }
 	return c, f
 }
-func followupDispatch(s Selection, id string) clientport.Dispatch {
+func followupDispatch(s selectionclient.Selection, id string) clientport.Dispatch {
 	d := dispatch(s, id)
 	d.Intent.Action, d.Intent.Expected = task.Continue, completeRef()
 	d.Intent.Admission = task.AdmissionBinding{
@@ -184,30 +187,36 @@ func TestContinueChecksTheLoadedThread(t *testing.T) {
 }
 
 func TestSourceOnlyFollowupQualificationBindsWholeSelection(t *testing.T) {
-	mutations := map[string]func(*FollowupQualification){
-		"kind":              func(q *FollowupQualification) { q.Witness.Kind = "baseline" },
-		"protocol":          func(q *FollowupQualification) { q.Witness.Protocol = "v1" },
-		"baseline":          func(q *FollowupQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("f", 64) },
-		"same-digest":       func(q *FollowupQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
-		"invalid-digest":    func(q *FollowupQualification) { q.Witness.SchemaSHA256 = "invalid" },
-		"profile":           func(q *FollowupQualification) { q.Selection.Binding.ProfileID = "other" },
-		"host":              func(q *FollowupQualification) { q.Selection.Binding.HostID = "other" },
-		"project":           func(q *FollowupQualification) { q.Selection.Binding.ProjectID = "other" },
-		"physical-project":  func(q *FollowupQualification) { q.Selection.Binding.Project.Inode = "99" },
-		"physical-writer":   func(q *FollowupQualification) { q.Selection.Binding.Writer.Inode = "99" },
-		"workspace":         func(q *FollowupQualification) { q.Selection.Binding.WorkspaceID = "other" },
-		"model":             func(q *FollowupQualification) { q.Selection.Binding.Model = "other" },
-		"effort":            func(q *FollowupQualification) { q.Selection.Binding.Effort = "low" },
-		"config":            func(q *FollowupQualification) { q.Selection.Binding.ConfigDigest = strings.Repeat("f", 64) },
-		"executable":        func(q *FollowupQualification) { q.Selection.ExecutablePath = "/other/bin" },
-		"executable-digest": func(q *FollowupQualification) { q.Selection.ExecutableSHA256 = strings.Repeat("f", 64) },
-		"socket":            func(q *FollowupQualification) { q.Selection.SocketPath = "/other/socket" },
-		"home":              func(q *FollowupQualification) { q.Selection.ExpectedCodexHome = "/other/home" },
-		"scratch":           func(q *FollowupQualification) { q.Selection.ScratchRoot = "/other/scratch" },
-		"sandbox":           func(q *FollowupQualification) { q.Selection.Sandbox = "read-only" },
-		"approval":          func(q *FollowupQualification) { q.Selection.ApprovalPolicy = "on-request" },
-		"granted":           func(q *FollowupQualification) { q.Selection.GrantedAt = q.Selection.GrantedAt.Add(time.Second) },
-		"expires":           func(q *FollowupQualification) { q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second) },
+	mutations := map[string]func(*selectionclient.FollowupQualification){
+		"kind":             func(q *selectionclient.FollowupQualification) { q.Witness.Kind = "baseline" },
+		"protocol":         func(q *selectionclient.FollowupQualification) { q.Witness.Protocol = "v1" },
+		"baseline":         func(q *selectionclient.FollowupQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("f", 64) },
+		"same-digest":      func(q *selectionclient.FollowupQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
+		"invalid-digest":   func(q *selectionclient.FollowupQualification) { q.Witness.SchemaSHA256 = "invalid" },
+		"profile":          func(q *selectionclient.FollowupQualification) { q.Selection.Binding.ProfileID = "other" },
+		"host":             func(q *selectionclient.FollowupQualification) { q.Selection.Binding.HostID = "other" },
+		"project":          func(q *selectionclient.FollowupQualification) { q.Selection.Binding.ProjectID = "other" },
+		"physical-project": func(q *selectionclient.FollowupQualification) { q.Selection.Binding.Project.Inode = "99" },
+		"physical-writer":  func(q *selectionclient.FollowupQualification) { q.Selection.Binding.Writer.Inode = "99" },
+		"workspace":        func(q *selectionclient.FollowupQualification) { q.Selection.Binding.WorkspaceID = "other" },
+		"model":            func(q *selectionclient.FollowupQualification) { q.Selection.Binding.Model = "other" },
+		"effort":           func(q *selectionclient.FollowupQualification) { q.Selection.Binding.Effort = "low" },
+		"config": func(q *selectionclient.FollowupQualification) {
+			q.Selection.Binding.ConfigDigest = strings.Repeat("f", 64)
+		},
+		"executable":        func(q *selectionclient.FollowupQualification) { q.Selection.ExecutablePath = "/other/bin" },
+		"executable-digest": func(q *selectionclient.FollowupQualification) { q.Selection.ExecutableSHA256 = strings.Repeat("f", 64) },
+		"socket":            func(q *selectionclient.FollowupQualification) { q.Selection.SocketPath = "/other/socket" },
+		"home":              func(q *selectionclient.FollowupQualification) { q.Selection.ExpectedCodexHome = "/other/home" },
+		"scratch":           func(q *selectionclient.FollowupQualification) { q.Selection.ScratchRoot = "/other/scratch" },
+		"sandbox":           func(q *selectionclient.FollowupQualification) { q.Selection.Sandbox = "read-only" },
+		"approval":          func(q *selectionclient.FollowupQualification) { q.Selection.ApprovalPolicy = "on-request" },
+		"granted": func(q *selectionclient.FollowupQualification) {
+			q.Selection.GrantedAt = q.Selection.GrantedAt.Add(time.Second)
+		},
+		"expires": func(q *selectionclient.FollowupQualification) {
+			q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second)
+		},
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -253,10 +262,10 @@ func TestSourceOnlyContinueStartsNewTurnOnExactCompletedThread(t *testing.T) {
 		t.Fatal("selection changed or wrong effect count")
 	}
 	turn := f.seen("turn/start")[0].params
-	policy, ok := object(turn, "sandboxPolicy")
-	network, haveNetwork := boolean(policy, "networkAccess")
-	roots, haveRoots := array(policy, "writableRoots", 1)
-	if !equals(turn, "threadId", completeRef().ThreadID) || !equals(turn, "cwd", before.Binding.Writer.Path) || !equals(turn, "model", before.Binding.Model) || !equals(turn, "effort", before.Binding.Effort) || !equals(turn, "approvalPolicy", before.ApprovalPolicy) || !ok || !equals(policy, "type", "workspaceWrite") || !haveNetwork || network || !haveRoots || len(roots) != 1 || string(roots[0]) != `"/fixture/writer"` {
+	policy, ok := fields.Object(turn, "sandboxPolicy")
+	network, haveNetwork := fields.Bool(policy, "networkAccess")
+	roots, haveRoots := fields.Array(policy, "writableRoots", 1)
+	if !fields.Equals(turn, "threadId", completeRef().ThreadID) || !fields.Equals(turn, "cwd", before.Binding.Writer.Path) || !fields.Equals(turn, "model", before.Binding.Model) || !fields.Equals(turn, "effort", before.Binding.Effort) || !fields.Equals(turn, "approvalPolicy", before.ApprovalPolicy) || !ok || !fields.Equals(policy, "type", "workspaceWrite") || !haveNetwork || network || !haveRoots || len(roots) != 1 || string(roots[0]) != `"/fixture/writer"` {
 		t.Fatal("turn binding/policy not exact")
 	}
 	queries := f.seen("thread/turns/list")
@@ -265,16 +274,16 @@ func TestSourceOnlyContinueStartsNewTurnOnExactCompletedThread(t *testing.T) {
 		t.Fatal("expected one resume", resumes)
 	}
 	params := resumes[0].params
-	if len(params) != 6 || !equals(params, "threadId", completeRef().ThreadID) || string(params["excludeTurns"]) != "true" ||
-		!equals(params, "cwd", before.Binding.Writer.Path) || !equals(params, "model", before.Binding.Model) ||
-		!equals(params, "sandbox", before.Sandbox) || !equals(params, "approvalPolicy", before.ApprovalPolicy) {
+	if len(params) != 6 || !fields.Equals(params, "threadId", completeRef().ThreadID) || string(params["excludeTurns"]) != "true" ||
+		!fields.Equals(params, "cwd", before.Binding.Writer.Path) || !fields.Equals(params, "model", before.Binding.Model) ||
+		!fields.Equals(params, "sandbox", before.Sandbox) || !fields.Equals(params, "approvalPolicy", before.ApprovalPolicy) {
 		t.Fatal("resume binding changed")
 	}
 	if len(queries) != 3 {
 		t.Fatal("missing history witnesses")
 	}
 	for j, q := range queries {
-		if !equals(q.params, "threadId", completeRef().ThreadID) || !equals(q.params, "sortDirection", "desc") || !equals(q.params, "itemsView", "notLoaded") || string(q.params["cursor"]) != "null" || string(q.params["limit"]) != []string{"1", "1", "2"}[j] {
+		if !fields.Equals(q.params, "threadId", completeRef().ThreadID) || !fields.Equals(q.params, "sortDirection", "desc") || !fields.Equals(q.params, "itemsView", "notLoaded") || string(q.params["cursor"]) != "null" || string(q.params["limit"]) != []string{"1", "1", "2"}[j] {
 			t.Fatal("history witness not exact")
 		}
 	}
@@ -567,10 +576,10 @@ func TestSourceOnlyContinueReadOnlyPolicyAndTerminalNewTurn(t *testing.T) {
 	if err != nil || r.State != task.Known || r.Reference != followupRef() {
 		t.Fatalf("ACK: %+v %v", r, err)
 	}
-	policy, ok := object(f.seen("turn/start")[0].params, "sandboxPolicy")
-	network, haveNetwork := boolean(policy, "networkAccess")
+	policy, ok := fields.Object(f.seen("turn/start")[0].params, "sandboxPolicy")
+	network, haveNetwork := fields.Bool(policy, "networkAccess")
 	_, haveRoots := policy["writableRoots"]
-	if !ok || !equals(policy, "type", "readOnly") || !haveNetwork || network || haveRoots {
+	if !ok || !fields.Equals(policy, "type", "readOnly") || !haveNetwork || network || haveRoots {
 		t.Fatal("read-only policy widened")
 	}
 	// The start ACK is not a result/parent-delivery witness, even if a source

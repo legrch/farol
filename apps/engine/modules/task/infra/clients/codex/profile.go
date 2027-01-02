@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // HomeName is the folder of an account's home in which its Codex keeps its
@@ -26,28 +26,10 @@ func WorkFolder(state string) string {
 	return filepath.Join(state, "codex-agent")
 }
 
-// ProfileSelection is the comparable selection a profile lifetime seals.
-type ProfileSelection struct {
-	Selection Selection
-	Followup  FollowupQualification
-	// Zero leaves the lifetime without stop.
-	Interrupt InterruptQualification
-	// Zero leaves a handed off task without create and follow-up.
-	Message MessageQualification
-	// Measured is that of the snapshot.
-	Measured bool
-}
-
-// SelectedProfile returns the concrete selection behind a retained one.
-func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
-	original, _ := selection.(ProfileSelection)
-	return original
-}
-
 // ProfileClients opens the lifetime's lazy clients. New is the one constructor,
 // so composition names the native boundary exactly once.
 type ProfileClients struct {
-	New func(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
+	New func(selectionclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
 }
 
 // Native is what one composition takes from the Codex of its host: the checks
@@ -57,7 +39,7 @@ type ProfileClients struct {
 type Native struct {
 	// Verifier makes the check of one sealed authority, which keeps what it first
 	// saw for as long as it lives.
-	Verifier func() SelectionVerifier
+	Verifier func() selectionclient.SelectionVerifier
 	// Clients are inert, each over a boundary of its own.
 	Clients *ProfileClients
 	// Reads counts the full reads of an executable so far.
@@ -66,11 +48,11 @@ type Native struct {
 
 // NewNative is inert.
 func NewNative() *Native {
-	boundary, reads := nativeBoundaries()
+	boundary, reads := boundaryclient.NativeBoundaries()
 	return &Native{
-		Verifier: func() SelectionVerifier { return boundary() },
+		Verifier: func() selectionclient.SelectionVerifier { return boundary() },
 		Reads:    reads,
-		Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+		Clients: &ProfileClients{New: func(s selectionclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
 			return New(Options{
 				Selection:       s.Selection,
 				Followup:        s.Followup,
@@ -83,34 +65,5 @@ func NewNative() *Native {
 				RecheckDispatch: dispatch,
 			})
 		}},
-	}
-}
-
-// ProfileAuthority defers the construction of an immutable selection authority
-// until the lifetime has accepted the selection.
-func ProfileAuthority(o SelectionAuthorityOptions) func() (peerport.Authority, error) {
-	return func() (peerport.Authority, error) {
-		selected, err := NewSelectionAuthority(o)
-		if err != nil {
-			return nil, err
-		}
-		return selected, nil
-	}
-}
-
-// ProfileCurrent pairs the sealed selection of an authority with the
-// construction of that authority, so the two cannot name different grants.
-func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peerport.Authority, error)) {
-	return o.Selected.Profile(), ProfileAuthority(o)
-}
-
-// Profile seals the selection and proofs of this snapshot.
-func (s AuthoritySnapshot) Profile() ProfileSelection {
-	return ProfileSelection{
-		Selection: s.Selection,
-		Followup:  s.Followup,
-		Interrupt: s.Interrupt,
-		Message:   s.Message,
-		Measured:  s.Measured,
 	}
 }

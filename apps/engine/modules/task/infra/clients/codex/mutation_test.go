@@ -18,6 +18,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/websocket"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
 func TestSourceOnlyLostMutationAcknowledgementIsSticky(t *testing.T) {
@@ -205,7 +207,7 @@ func epochNotice(peer net.Conn, connection *proxy, method string) error {
 	if err != nil {
 		return err
 	}
-	if err := fixtureSend(peer, 1, raw); err != nil {
+	if err := frame.Send(peer, 1, raw); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(time.Second)
@@ -267,9 +269,7 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 						d := guardDispatch(c, followup, "epoch-window")
 						expected = d.Intent
 						var refs []task.Reference
-						locked := make(chan uint64, 1)
-						var releaseOnce sync.Once
-						release := func() { releaseOnce.Do(func() { original.ws.writes.Unlock() }) }
+						locked := make(chan heldSend, 1)
 						if window == "queued-before" {
 							method := "project/list"
 							if followup {
@@ -282,8 +282,10 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 									if err := json.Unmarshal(q.id, &id); err != nil {
 										return err
 									}
-									original.ws.writes.Lock()
-									locked <- id
+									locked <- heldSend{
+										prior:   id,
+										release: holdWrites(original.ws),
+									}
 								}
 								return nil
 							}
@@ -291,11 +293,14 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 						progress := func(ref task.Reference) error {
 							refs = append(refs, ref)
 							if window == "queued-between" {
-								original.ws.writes.Lock()
+								release := holdWrites(original.ws)
 								original.mu.Lock()
 								prior := original.nextID - 1
 								original.mu.Unlock()
-								locked <- prior
+								locked <- heldSend{
+									prior:   prior,
+									release: release,
+								}
 							}
 							return nil
 						}
@@ -308,17 +313,17 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 						defer cancel()
 						go func() { r, err := guardInvoke(c, callCtx, observed, d, progress); done <- answer{r, err} }()
 						if strings.HasPrefix(window, "queued") {
-							var prior uint64
+							var held heldSend
 							select {
-							case prior = <-locked:
+							case held = <-locked:
 							case <-time.After(time.Second):
 								t.Fatal("mutation did not hold send lock")
 							}
-							defer release()
+							defer held.release()
 							deadline := time.Now().Add(time.Second)
 							for {
 								original.mu.Lock()
-								queued := original.pending != nil && original.pendingID > prior
+								queued := original.pending != nil && original.pendingID > held.prior
 								original.mu.Unlock()
 								if queued {
 									break
@@ -331,7 +336,7 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 							if err := epochNotice(peer, original, notification); err != nil {
 								t.Fatal(err)
 							}
-							release()
+							held.release()
 						}
 						var out answer
 						select {
@@ -521,9 +526,7 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 				if _, err := c.Supports(context.Background(), c.selection.Binding); err != nil {
 					t.Fatal(err)
 				}
-				locked := make(chan uint64, 1)
-				var unlock sync.Once
-				var ws *websocket
+				locked := make(chan heldSend, 1)
 				window := "project/list"
 				if followup {
 					window = "thread/turns/list"
@@ -531,13 +534,14 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 				var armed atomic.Bool
 				f.beforeReply = func(q fixtureRequest, _ net.Conn, _ *bufio.Reader) error {
 					if q.method == window && armed.CompareAndSwap(false, true) {
-						ws = c.connection.ws
-						ws.writes.Lock()
 						var id uint64
 						if err := json.Unmarshal(q.id, &id); err != nil {
 							return err
 						}
-						locked <- id
+						locked <- heldSend{
+							prior:   id,
+							release: holdWrites(c.connection.ws),
+						}
 					}
 					return nil
 				}
@@ -553,20 +557,19 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 					r, err := guardInvoke(c, callCtx, observed, d, func(task.Reference) error { return nil })
 					done <- answer{r, err}
 				}()
-				var prior uint64
+				var held heldSend
 				select {
-				case prior = <-locked:
+				case held = <-locked:
 				case <-time.After(time.Second):
 					t.Fatal("qualification did not hold write lock")
 				}
-				release := func() { unlock.Do(func() { ws.writes.Unlock() }) }
-				defer release()
+				defer held.release()
 				// The next RPC is registered, and its writer is queued behind
 				// the held transport mutex. No timed guess at qualification.
 				deadline := time.Now().Add(time.Second)
 				for {
 					c.connection.mu.Lock()
-					queued := c.connection.pending != nil && c.connection.pendingID > prior
+					queued := c.connection.pending != nil && c.connection.pendingID > held.prior
 					c.connection.mu.Unlock()
 					if queued {
 						break
@@ -580,7 +583,7 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 					t.Fatal("dispatch hook ran before send-lock acquisition")
 				}
 				withdrawn.Store(true)
-				release()
+				held.release()
 				var out answer
 				select {
 				case out = <-done:
@@ -865,4 +868,29 @@ func TestDispatchGuardImmutableOptionsAndOriginalIntent(t *testing.T) {
 			})
 		}
 	}
+}
+
+// heldSend is a write lock in the hands of a test, and the request before it.
+type heldSend struct {
+	prior   uint64
+	release func()
+}
+
+// holdWrites takes the transport's write lock where a sender holds it, in the
+// last check before a write, and gives it back with nothing written.
+func holdWrites(ws *websocket.Conn) (release func()) {
+	held, free, gone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(gone)
+		_ = ws.SendChecked(1, nil, func() error {
+			close(held)
+			<-free
+			return domain.ErrState
+		})
+	}()
+	<-held
+	return sync.OnceFunc(func() {
+		close(free)
+		<-gone
+	})
 }

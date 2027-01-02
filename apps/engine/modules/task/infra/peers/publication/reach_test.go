@@ -17,7 +17,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // found is the reach port: what the agent capability answers, and how often it
@@ -91,10 +93,10 @@ func cancelOnly(t *testing.T, s *stopping, binding task.Binding) *capabilityport
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := codexclient.SelectedProfile(got.Selection)
+	selected := selectionclient.SelectedProfile(got.Selection)
 	x := selected.Selection
-	if got.Capabilities != (task.Capabilities{Cancel: true}) || !x.StopOnly || x.FullShell || selected.Followup != (codexclient.FollowupQualification{}) || selected.Interrupt == (codexclient.InterruptQualification{}) ||
-		selected.Message != (codexclient.MessageQualification{}) || selected.Measured || x.Binding != binding || !got.See || !got.Control {
+	if got.Capabilities != (task.Capabilities{Cancel: true}) || !x.StopOnly || x.FullShell || selected.Followup != (selectionclient.FollowupQualification{}) || selected.Interrupt == (selectionclient.InterruptQualification{}) ||
+		selected.Message != (selectionclient.MessageQualification{}) || selected.Measured || x.Binding != binding || !got.See || !got.Control {
 		t.Fatal(got.Capabilities, selected)
 	}
 	return got
@@ -126,7 +128,7 @@ func onDisk(t *testing.T, s *stopping) (publication.Candidate, func(content stri
 	return publication.Candidate{
 		Program: write("stand-in"),
 		Socket:  socket,
-		Server:  codexclient.ServerOf(socket),
+		Server:  boundaryclient.ServerOf(socket),
 	}, write
 }
 
@@ -148,7 +150,7 @@ func TestAStopReachesCodexOnceWhereNothingIsRemembered(t *testing.T) {
 		t.Fatal("Owner looked for Codex", f.asked)
 	}
 	first := cancelOnly(t, s, s.binding)
-	x := codexclient.SelectedProfile(first.Selection).Selection
+	x := selectionclient.SelectedProfile(first.Selection).Selection
 	if x.ExecutablePath != candidate.Program.Path || x.SocketPath != candidate.Socket || x.ExpectedCodexHome != s.way.Home ||
 		x.ScratchRoot == "" || x.SchemaSHA256 != strings.Repeat("c", 64) {
 		t.Fatal(x)
@@ -197,7 +199,7 @@ func TestAStopLooksAgainOnceTheReachedProgramWasReplaced(t *testing.T) {
 	cancelOnly(t, s, s.binding)
 	f.candidate.Program = write("the update")
 	grant := cancelOnly(t, s, s.binding)
-	if x := codexclient.SelectedProfile(grant.Selection).Selection; x.ExecutableSHA256 != f.candidate.Program.SHA256 || f.asked != 2 {
+	if x := selectionclient.SelectedProfile(grant.Selection).Selection; x.ExecutableSHA256 != f.candidate.Program.SHA256 || f.asked != 2 {
 		t.Fatal(x, f.asked)
 	}
 	if err := grant.Authority.Recheck(ctx, s.binding); err != nil {
@@ -241,7 +243,7 @@ func reproved(t *testing.T) (*stopping, *found, func(again bool)) {
 	s, f := restarted(t)
 	candidate, _ := onDisk(t, s)
 	socket, replace := listening(t, "/app-server-control/app-server-control.sock")
-	candidate.Socket, candidate.Server = socket, codexclient.ServerOf(socket)
+	candidate.Socket, candidate.Server = socket, boundaryclient.ServerOf(socket)
 	s.way.Home, f.candidate = filepath.Dir(filepath.Dir(socket)), candidate
 	return s, f, replace
 }
@@ -251,8 +253,8 @@ func reproved(t *testing.T) (*stopping, *found, func(again bool)) {
 // which the client asks for again at the write.
 func refusedAGrant(t *testing.T, grant *capabilityport.HandoffGrant, binding task.Binding) {
 	t.Helper()
-	x := codexclient.SelectedProfile(grant.Selection).Selection
-	if err := grant.Authority.Recheck(context.Background(), binding); err == nil || x.Server == codexclient.ServerOf(x.SocketPath) {
+	x := selectionclient.SelectedProfile(grant.Selection).Selection
+	if err := grant.Authority.Recheck(context.Background(), binding); err == nil || x.Server == boundaryclient.ServerOf(x.SocketPath) {
 		t.Fatal("the new server may be written to", err, x.Server)
 	}
 }
@@ -287,9 +289,9 @@ func TestAStopLooksAgainOnceTheReachedServerWasReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("the update"))
-	f.candidate.Program, f.candidate.Server = reachedProgram(update, hex.EncodeToString(sum[:])), codexclient.ServerOf(f.candidate.Socket)
+	f.candidate.Program, f.candidate.Server = reachedProgram(update, hex.EncodeToString(sum[:])), boundaryclient.ServerOf(f.candidate.Socket)
 	grant := cancelOnly(t, s, s.binding)
-	x := codexclient.SelectedProfile(grant.Selection).Selection
+	x := selectionclient.SelectedProfile(grant.Selection).Selection
 	if x.ExecutablePath != update || x.ExecutableSHA256 != f.candidate.Program.SHA256 || x.Server != f.candidate.Server || f.asked != 2 {
 		t.Fatal(x, f.asked)
 	}
@@ -340,8 +342,8 @@ func TestAnAgentsReadStopsOnlyAtTheServerItWasProvenFor(t *testing.T) {
 // granted under, or one reached, stands on the managed program.
 func TestAReadOfTheManagedProgramIsNotAskedTheDesktopsProof(t *testing.T) {
 	ctx := context.Background()
-	other := func() (string, codexclient.InterruptSchemaWitness, bool) {
-		return strings.Repeat("9", 64), codexclient.InterruptSchemaWitness{}, true
+	other := func() (string, selectionclient.InterruptSchemaWitness, bool) {
+		return strings.Repeat("9", 64), selectionclient.InterruptSchemaWitness{}, true
 	}
 	c := agentGrants(t)
 	c.grants.Retained = new(Retained)
@@ -372,8 +374,8 @@ func TestAReadOfTheManagedProgramIsNotAskedTheDesktopsProof(t *testing.T) {
 
 func TestASavedRouteOfAnotherMeasuredFileIsRefusedAsBefore(t *testing.T) {
 	s := approved(t, true).seen(t).withdrawn()
-	s.way.Measured = func() (string, codexclient.InterruptSchemaWitness, bool) {
-		return strings.Repeat("9", 64), codexclient.InterruptSchemaWitness{}, true
+	s.way.Measured = func() (string, selectionclient.InterruptSchemaWitness, bool) {
+		return strings.Repeat("9", 64), selectionclient.InterruptSchemaWitness{}, true
 	}
 	s.refused(t, "another file", s.binding)
 	if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != domain.ErrUnavailable {
@@ -384,7 +386,7 @@ func TestASavedRouteOfAnotherMeasuredFileIsRefusedAsBefore(t *testing.T) {
 	s.way.Reach, s.way.Home = f.made, "/fixture/home"
 	f.candidate, _ = onDisk(t, s)
 	s.refused(t, "Owner still looks for nothing", s.binding)
-	if got := codexclient.SelectedProfile(cancelOnly(t, s, s.binding).Selection).Selection.ExecutablePath; got != f.candidate.Program.Path || f.asked != 1 {
+	if got := selectionclient.SelectedProfile(cancelOnly(t, s, s.binding).Selection).Selection.ExecutablePath; got != f.candidate.Program.Path || f.asked != 1 {
 		t.Fatal(got, f.asked)
 	}
 }

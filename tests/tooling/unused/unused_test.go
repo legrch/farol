@@ -36,8 +36,6 @@ var admitted = []row{
 		"Tests of publication and access make a client without a file policy, which a program never does."},
 	{"Create", "apps/engine/modules/computer/infra/repos/access",
 		"Tests of publication, the folder and the computer root provision a new store with it, while a program calls OpenMode."},
-	{"NativeBoundary", "apps/engine/modules/task/infra/clients/codex",
-		"The codex client's tests take one native boundary by itself, while a program shares what was read through nativeBoundaries."},
 }
 
 func isAdmitted(function Function) bool {

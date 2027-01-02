@@ -2,6 +2,7 @@ package codex
 
 // Controlled pipe tests exercise the production producer and JSON/RPC boundary.
 // They do not qualify an account, native host, installed tool or live provider.
+
 import (
 	"bufio"
 	"context"
@@ -21,9 +22,13 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
-func messageDispatch(s Selection, id string) clientport.Dispatch {
+func messageDispatch(s selectionclient.Selection, id string) clientport.Dispatch {
 	d := followupDispatch(s, id)
 	d.Intent.Action = task.Message
 	d.Intent.Admission.TaskEpoch = 1
@@ -89,12 +94,12 @@ func TestSourceOnlyMessageSteersExactActiveTurn(t *testing.T) {
 		t.Fatal("wrong owner, selection, effect or connection")
 	}
 	p := f.seen("turn/steer")[0].params
-	input, ok := array(p, "input", 1)
-	if len(p) != 3 || !equals(p, "threadId", d.Intent.Expected.ThreadID) || !equals(p, "expectedTurnId", d.Intent.Expected.TurnID) || !ok || len(input) != 1 {
+	input, ok := fields.Array(p, "input", 1)
+	if len(p) != 3 || !fields.Equals(p, "threadId", d.Intent.Expected.ThreadID) || !fields.Equals(p, "expectedTurnId", d.Intent.Expected.TurnID) || !ok || len(input) != 1 {
 		t.Fatal("steer did not carry exact vendor precondition")
 	}
-	text, err := parse(input[0])
-	if err != nil || len(text) != 2 || !equals(text, "type", "text") || !equals(text, "text", d.Message) {
+	text, err := fields.Parse(input[0])
+	if err != nil || len(text) != 2 || !fields.Equals(text, "type", "text") || !fields.Equals(text, "text", d.Message) {
 		t.Fatal("message changed or additional input authority sent")
 	}
 	if len(f.seen("thread/items/list")) != 0 {
@@ -311,7 +316,7 @@ func completionNotice(peer net.Conn, c *Client, ref task.Reference) error {
 	if err != nil {
 		return err
 	}
-	if err := fixtureSend(peer, 1, raw); err != nil {
+	if err := frame.Send(peer, 1, raw); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(time.Second)
@@ -401,8 +406,9 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 				return nil
 			}
 			type heldWrite struct {
-				peer  net.Conn
-				prior uint64
+				peer    net.Conn
+				prior   uint64
+				release func()
 			}
 			locked := make(chan heldWrite, 1)
 			var armed atomic.Bool
@@ -418,8 +424,11 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 					if err := json.Unmarshal(q.id, &prior); err != nil {
 						return err
 					}
-					original.ws.writes.Lock()
-					locked <- heldWrite{peer, prior}
+					locked <- heldWrite{
+						peer:    peer,
+						prior:   prior,
+						release: holdWrites(original.ws),
+					}
 				}
 				return nil
 			}
@@ -441,9 +450,7 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("history did not hold write lock")
 			}
-			var once sync.Once
-			release := func() { once.Do(func() { original.ws.writes.Unlock() }) }
-			defer release()
+			defer held.release()
 			deadline := time.Now().Add(time.Second)
 			for {
 				original.mu.Lock()
@@ -480,7 +487,7 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 			case "close":
 				_ = c.Close(context.Background())
 			}
-			release()
+			held.release()
 			var out answer
 			select {
 			case out = <-done:
@@ -500,15 +507,15 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 // The proofs of a publication can join while Codex holds a correction: its
 // acknowledgement is still recorded. One that goes leaves it unknown.
 func TestSourceOnlyMessageAcknowledgedWhileTheProofsChange(t *testing.T) {
-	prove := func(s *AuthoritySnapshot) {
+	prove := func(s *selectionclient.AuthoritySnapshot) {
 		s.Message, s.Interrupt, s.Measured = messageQualification(s.Selection), authorityInterrupt(s.Selection), true
 	}
-	unprove := func(s *AuthoritySnapshot) {
-		s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
+	unprove := func(s *selectionclient.AuthoritySnapshot) {
+		s.Message, s.Interrupt, s.Measured = selectionclient.MessageQualification{}, selectionclient.InterruptQualification{}, false
 	}
 	for name, tc := range map[string]struct {
-		sealed func(*AuthoritySnapshot)
-		during func(*AuthoritySnapshot)
+		sealed func(*selectionclient.AuthoritySnapshot)
+		during func(*selectionclient.AuthoritySnapshot)
 		want   task.ReceiptState
 	}{
 		"join": {sealed: unprove, during: prove, want: task.Known},
@@ -589,7 +596,7 @@ func TestSourceOnlyMessageKeepsOriginalObservedDispatch(t *testing.T) {
 			},
 		},
 	})
-	m, _ := parse(raw)
+	m, _ := fields.Parse(raw)
 	if err := c.notification(m); err != nil || len(events) != 1 || events[0].DispatchID != "original-create" {
 		t.Fatal("original event stream lost", events, err)
 	}
@@ -635,7 +642,7 @@ func TestSourceOnlyMessageHistoryIsBoundedAndUniqueAcrossPages(t *testing.T) {
 				case "missing-cursor":
 					delete(m, "nextCursor")
 				case "oversized-page":
-					for len(rows) <= pageSize {
+					for len(rows) <= catalogueclient.PageSize {
 						rows = append(rows, map[string]any{
 							"id":     "item-" + strconv.Itoa(len(rows)),
 							"status": "completed",
@@ -655,14 +662,14 @@ func TestSourceOnlyMessageHistoryIsBoundedAndUniqueAcrossPages(t *testing.T) {
 				if r.State != task.Known || pages != 2 || len(f.seen("turn/steer")) != 1 {
 					t.Fatal("valid bounded history rejected", r, pages)
 				}
-			} else if r.State != task.Rejected || len(f.seen("turn/steer")) != 0 || pages > maxPages {
+			} else if r.State != task.Rejected || len(f.seen("turn/steer")) != 0 || pages > catalogueclient.MaxPages {
 				t.Fatal("unbounded/ambiguous history reached steer", r, pages)
 			}
-			if mode == "page-cap" && pages != maxPages {
+			if mode == "page-cap" && pages != catalogueclient.MaxPages {
 				t.Fatal("page bound was not exercised", pages)
 			}
 			for _, q := range f.seen("thread/turns/list") {
-				if !equals(q.params, "threadId", completeRef().ThreadID) || !equals(q.params, "itemsView", "notLoaded") || string(q.params["limit"]) != strconv.Itoa(pageSize) {
+				if !fields.Equals(q.params, "threadId", completeRef().ThreadID) || !fields.Equals(q.params, "itemsView", "notLoaded") || string(q.params["limit"]) != strconv.Itoa(catalogueclient.PageSize) {
 					t.Fatal("wrong history witness request")
 				}
 			}
@@ -694,7 +701,7 @@ func TestSourceOnlyMessageUnrelatedCompletionCannotRetarget(t *testing.T) {
 						},
 					},
 				})
-				return fixtureSend(peer, 1, raw)
+				return frame.Send(peer, 1, raw)
 			}
 			r, err := c.Message(context.Background(), messageDispatch(c.selection, "unrelated-completion"), func(task.Reference) error { return nil })
 			if err != nil || r.State != task.Known || r.Reference != completeRef() || len(f.seen("turn/steer")) != 1 {

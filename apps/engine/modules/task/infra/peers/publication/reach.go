@@ -6,7 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // reach looks for the shared server and remembers a read of the stored binding,
@@ -26,7 +27,7 @@ func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
 	// The server that was proven is the only one a stop may go to: one that is not
 	// named, is of another home or no longer listens leaves nothing to remember.
 	if err != nil || found.Server == (codex.ServerIdentity{}) || found.Socket != codex.ControlSocket(o.Home) ||
-		codexclient.ServerOf(found.Socket) != found.Server {
+		boundaryclient.ServerOf(found.Socket) != found.Server {
 		return false
 	}
 	scratch, err := o.Grants.Scratch(ctx)
@@ -34,7 +35,7 @@ func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
 		return false
 	}
 	now, program := o.Grants.Now(), found.Program
-	read := codexclient.Published(&publication.Publication{
+	read := selectionclient.Published(&publication.Publication{
 		Binding:                    binding,
 		ExecutablePath:             program.Path,
 		ExecutableSHA256:           program.SHA256,
@@ -52,13 +53,13 @@ func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
 		GrantComputerGeneration:    1,
 		VerifiedComputerGeneration: 1,
 		VerifiedWorkspaceID:        binding.WorkspaceID,
-		Access:                     string(codexclient.WorkspaceWrite),
+		Access:                     string(selectionclient.WorkspaceWrite),
 	})
 	read.Selection.ScratchRoot, read.Selection.ScratchDevice, read.Selection.ScratchInode = scratch.Path, scratch.Device, scratch.Inode
 	read.Selection.StopOnly, read.Selection.Server = true, found.Server
-	read.Interrupt = codexclient.InterruptQualification{
+	read.Interrupt = selectionclient.InterruptQualification{
 		Selection: read.Selection,
-		Witness: codexclient.InterruptSchemaWitness{
+		Witness: selectionclient.InterruptSchemaWitness{
 			Kind:             codex.InterruptKind,
 			Protocol:         program.Protocol,
 			BaseSchemaSHA256: program.Interrupt.BaseSchemaSHA256,

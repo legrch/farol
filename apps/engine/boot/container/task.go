@@ -41,11 +41,13 @@ import (
 	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	daemonclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/daemon"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	launchclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/launch"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	signatureclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
@@ -124,7 +126,7 @@ func taskReaders() computersettingspeer.Client {
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
 // those grants cover and the clock of both.
 type taskCodex struct {
-	verifier func() codexclient.SelectionVerifier
+	verifier func() selectionclient.SelectionVerifier
 	native   *codexclient.Native
 	now      func() time.Time
 }
@@ -211,14 +213,14 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 		Now:         time.Now,
 	}
 	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
-	daemon := codexclient.NewDaemon(a.home, work, signatureclient.New())
+	daemon := daemonclient.NewDaemon(a.home, work, signatureclient.New())
 	discovery := codexDiscovery(probeclient.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
 	worker := agentcap.New(a.lifetime, agentcap.Deps{
 		Publication: published,
 		Hosts:       discovery,
 		Daemon:      daemon,
-		Connections: codexclient.NewConnections(work),
+		Connections: daemonclient.NewConnections(work),
 		Folders:     gitclient.Client{},
 		Models:      modelPolicy(),
 		ProfileID:   parentpeer.Origin(chats).ProfileID,

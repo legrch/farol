@@ -12,6 +12,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestSourceOnlyFailedConnectionNeverRelaunches(t *testing.T) {
@@ -114,24 +116,24 @@ func (p *clientCloseProcess) Wait(ctx context.Context) error {
 }
 
 type clientCloseBoundary struct {
-	selection Selection
+	selection selectionclient.Selection
 	launches  atomic.Int32
 	started   chan struct{}
 	cancelled chan struct{}
 	released  chan struct{}
 	release   sync.Once
-	process   Process
+	process   boundaryclient.Process
 	launchErr error
 }
 
-func (b *clientCloseBoundary) Verify(ctx context.Context, s Selection) error {
+func (b *clientCloseBoundary) Verify(ctx context.Context, s selectionclient.Selection) error {
 	if ctx.Err() != nil || s != b.selection {
 		return domain.ErrIdentity
 	}
 	return nil
 }
 
-func (b *clientCloseBoundary) Launch(ctx context.Context, s Selection) (Process, error) {
+func (b *clientCloseBoundary) Launch(ctx context.Context, s selectionclient.Selection) (boundaryclient.Process, error) {
 	if s != b.selection {
 		return nil, domain.ErrIdentity
 	}
@@ -145,7 +147,7 @@ func (b *clientCloseBoundary) Launch(ctx context.Context, s Selection) (Process,
 
 func (b *clientCloseBoundary) releaseLaunch() { b.release.Do(func() { close(b.released) }) }
 
-func newClientCloseFixture(t *testing.T, process Process) (*Client, *clientCloseBoundary) {
+func newClientCloseFixture(t *testing.T, process boundaryclient.Process) (*Client, *clientCloseBoundary) {
 	t.Helper()
 	s := testSelection()
 	b := &clientCloseBoundary{

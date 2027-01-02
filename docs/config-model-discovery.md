@@ -54,7 +54,8 @@ Do not run an older preview against the renamed state and expect compatibility.
 The desktop reads no catalogue. The reader of the TypeScript task chain, its
 display cache and the command behind "Refresh models" were removed on 2026-12-25;
 no window sent the command. Go reads `model/list` of the selected Codex before it
-hands a task over (`apps/engine/modules/task/infra/clients/codex/catalogue.go`),
+hands a task over (`apps/engine/modules/task/infra/clients/codex/catalogue.go`,
+using the shared reader in `apps/engine/modules/task/infra/clients/catalogue/page.go`),
 in the route that is [switched off as it is](reference/modules/task/handoff.md).
 
 The configured concrete string is matched against **Model.model**, never Model.id,

@@ -24,6 +24,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // revision is the commit the project's HEAD names.
@@ -100,10 +101,10 @@ func buildProxy(t *testing.T) (path, digest string) {
 // its socket. It outlives every client made over it.
 type fixture struct {
 	server    *appServer
-	selection codexclient.Selection
-	followup  codexclient.FollowupQualification
-	interrupt codexclient.InterruptQualification
-	message   codexclient.MessageQualification
+	selection selectionclient.Selection
+	followup  selectionclient.FollowupQualification
+	interrupt selectionclient.InterruptQualification
+	message   selectionclient.MessageQualification
 	// stall, where it is set, is waited in by the last check of the caller, once
 	// that has passed.
 	stall func(task.Intent)
@@ -158,7 +159,7 @@ func newFixture(t *testing.T) *fixture {
 	socket := filepath.Join(root, "codex.sock")
 	serve(t, socket, server)
 	granted := time.Now().Add(-time.Minute)
-	selection := codexclient.Selection{
+	selection := selectionclient.Selection{
 		FullShell: true,
 		Binding: task.Binding{
 			Provider:     task.Codex,
@@ -185,8 +186,8 @@ func newFixture(t *testing.T) *fixture {
 		GrantedAt:         granted,
 		ExpiresAt:         granted.Add(time.Hour),
 	}
-	witness := func(kind, digest string) codexclient.FollowupSchemaWitness {
-		return codexclient.FollowupSchemaWitness{
+	witness := func(kind, digest string) selectionclient.FollowupSchemaWitness {
+		return selectionclient.FollowupSchemaWitness{
 			Kind:             kind,
 			Protocol:         selection.Protocol,
 			BaseSchemaSHA256: selection.SchemaSHA256,
@@ -196,14 +197,14 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{
 		server:    server,
 		selection: selection,
-		followup: codexclient.FollowupQualification{
+		followup: selectionclient.FollowupQualification{
 			Selection: selection,
-			Witness:   witness(codexclient.FollowupSchemaKind, "e"),
+			Witness:   witness(selectionclient.FollowupSchemaKind, "e"),
 		},
-		interrupt: codexclient.InterruptQualification{Selection: selection,
-			Witness: codexclient.InterruptSchemaWitness(witness(codexclient.InterruptSchemaKind, "f"))},
-		message: codexclient.MessageQualification{Selection: selection,
-			Witness: codexclient.MessageSchemaWitness(witness(codexclient.MessageSchemaKind, "9"))},
+		interrupt: selectionclient.InterruptQualification{Selection: selection,
+			Witness: selectionclient.InterruptSchemaWitness(witness(selectionclient.InterruptSchemaKind, "f"))},
+		message: selectionclient.MessageQualification{Selection: selection,
+			Witness: selectionclient.MessageSchemaWitness(witness(selectionclient.MessageSchemaKind, "9"))},
 	}
 }
 
@@ -233,11 +234,11 @@ func (f *fixture) client(t *testing.T) (*codexclient.Client, *codexclient.Native
 	t.Helper()
 	s := f.selection
 	native := codexclient.NewNative()
-	published := codexclient.AuthoritySnapshot{
-		State:                      codexclient.AuthorityReady,
+	published := selectionclient.AuthoritySnapshot{
+		State:                      selectionclient.AuthorityReady,
 		Selection:                  s,
 		Approved:                   true,
-		Access:                     codexclient.WorkspaceWrite,
+		Access:                     selectionclient.WorkspaceWrite,
 		HostGeneration:             1,
 		ComputerGeneration:         1,
 		GrantHostGeneration:        1,
@@ -247,7 +248,7 @@ func (f *fixture) client(t *testing.T) (*codexclient.Client, *codexclient.Native
 		Followup:                   f.followup,
 		Interrupt:                  f.interrupt,
 		Message:                    f.message,
-		Handoff: codexclient.HandoffQualification{
+		Handoff: selectionclient.HandoffQualification{
 			ExecutablePath:           s.ExecutablePath,
 			ExecutableSHA256:         s.ExecutableSHA256,
 			Protocol:                 s.Protocol,
@@ -256,17 +257,17 @@ func (f *fixture) client(t *testing.T) (*codexclient.Client, *codexclient.Native
 			ProjectBoundCreateStatus: true,
 		},
 	}
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+	authority, err := selectionclient.NewSelectionAuthority(selectionclient.SelectionAuthorityOptions{
 		Selected:    published,
 		Verifier:    native.Verifier(),
 		Now:         time.Now,
-		ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return published, nil },
+		ReadCurrent: func(context.Context) (selectionclient.AuthoritySnapshot, error) { return published, nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	handle, err := native.Clients.Open(clientport.OpenParams{
-		Selection: codexclient.ProfileSelection{
+		Selection: selectionclient.ProfileSelection{
 			Selection: s,
 			Followup:  f.followup,
 			Interrupt: f.interrupt,

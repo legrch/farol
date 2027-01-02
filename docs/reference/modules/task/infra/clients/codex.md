@@ -1,9 +1,9 @@
 # Selected Codex App Server client
 
-This package implements the Task-owned Go `client.Provider` producer. It attaches
+The `infra/clients/codex` package implements the Task-owned Go `client.Provider` producer. It attaches
 to the explicitly selected existing Codex App Server through the selected CLI's
 `app-server proxy --sock` pipes. That client never launches a server, discovers a
-socket, reads authentication, or reconnects a lost client. Only `Daemon`, below,
+socket, reads authentication, or reconnects a lost client. Only `daemonclient.Daemon`, below,
 asks Codex to start its own shared server.
 
 Trusted boot supplies an immutable selection, qualified executable/schema
@@ -38,7 +38,7 @@ and turn, and before exact follow-up. Withdrawal after writing begins cannot
 undo bytes or attest remote cancellation; this is a point-in-time pre-write
 check, not a remote account/Parent CAS.
 
-`NativeBoundary` implements the actual macOS executable, socket, physical root,
+`boundaryclient.NativeBoundary()` implements the actual macOS executable, socket, physical root,
 Git identity and exact proxy process checks. Other platforms are unavailable.
 Schema evidence and initialize home/platform checks do not identify an account
 or prove Codex Desktop visibility. No live installed capability is claimed here.
@@ -446,7 +446,7 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 ## Opt-in original proxy lifetime qualification
 
 `process_test.go` authors one target, built on macOS and Linux, for the original
-`NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
+`boundaryclient.NativeBoundary().Verify`/`Launch`, real `boundaryclient.NativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
 unknown diagnostics are recorded under
@@ -607,14 +607,19 @@ common directory; `infra/peers/approval` admits that only with full commands.
 
 ## Source layout
 
-Files carry one admitted word each. `selection.go` owns the trusted `Selection`
-and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
-ports, `qualification.go` the follow-up and interrupt schema witnesses,
-`daemon.go` the shared server of an account,
-`socket.go` the control socket as every reader of it sees it,
-`message.go` the shared control of a running turn, `cancel.go` its interrupt,
-`evidence.go` the read of an ended turn's commands and changes,
-`client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,
-`proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
-parser and field accessors. Each file has its co-located unit test; exported
-names are unchanged.
+Under `infra/clients`, `codex` owns one task's thread. Its `client.go` holds
+`Options` and `Client`. The thread operations use `proxy.go` for calls and
+`event.go` for notifications.
+
+- `selection/selection.go` validates the trusted selection and
+  `selection/qualification.go` binds the schema witnesses to it.
+- `boundary/boundary.go` defines `Boundary` and `Process`. The boundary checks
+  the executable, checks the control socket in `boundary/socket.go` and
+  launches the proxy in `boundary/process.go`.
+- `daemon/daemon.go` manages the account's shared server.
+  `daemon/connection.go` attaches readers to it.
+- `catalogue/page.go` decodes model and project pages for both readers.
+  `catalogue/consent.go` recognizes requests for consent and checks RPC IDs.
+
+The shared transport is in `pkg/websocket/websocket.go`. Strict JSON parsing
+and field accessors live in `pkg/fields/json.go`.

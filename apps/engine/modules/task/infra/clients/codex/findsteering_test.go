@@ -12,6 +12,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	"github.com/legrch/farol/pkg/websocket"
 )
 
 func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
@@ -164,7 +165,7 @@ func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
 		"id":    "item-final",
 		"type":  "agentMessage",
 		"phase": "final_answer",
-		"text":  strings.Repeat("x", maxMessageBytes),
+		"text":  strings.Repeat("x", websocket.MaxMessageBytes),
 	}
 	turnItems(f, itemPage("two", userMessage("op-start", "start")), itemPage(nil, answer))
 	message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{

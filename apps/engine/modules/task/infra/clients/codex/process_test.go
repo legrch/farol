@@ -12,9 +12,7 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,32 +23,21 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/tests/support/proxyfixture"
 )
-
-// Fixed bytes, shell builtins only: no descendants, external sleep or network.
-// The ten-second self-exit is independent of Close; it never upgrades an
-// unknown Close/Wait. TERM proof is written before exit by this exact child.
-const nativeProxyFixtureImage = `#!/bin/bash
-[ "$#" -eq 4 ] && [ "$1" = app-server ] && [ "$2" = proxy ] && [ "$3" = --sock ] && [ "$4" = "$HOME/p.sock" ] || exit 64
-trap 'printf "%s\n" "$$" > "$HOME/term.pid"; exit 0' TERM
-printf '%s\n' "$$" > "$HOME/child.pid" || exit 65
-SECONDS=0
-while [ "$SECONDS" -lt 10 ]; do
-  IFS= read -r -t 1 unused || :
-done
-exit 70
-`
 
 type nativeProxyFixture struct {
 	ctx       context.Context
 	root      string
 	rootInfo  os.FileInfo
-	selection Selection
-	boundary  Boundary
+	selection selectionclient.Selection
+	boundary  boundaryclient.Boundary
 	listeners []*net.UnixListener
 	mu        sync.Mutex
-	original  *nativeProcess
+	original  boundaryclient.Process
 	launched  bool
 	logFailed bool
 	retain    atomic.Bool
@@ -60,14 +47,15 @@ type nativeProxyFixture struct {
 // No TempDir: testing's automatic deletion would destroy unknown evidence.
 func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixture {
 	t.Helper()
-	root, err := os.MkdirTemp(temporaryRoot, "farol-proxy-")
+	root, err := os.MkdirTemp(proxyfixture.TemporaryRoot, "farol-proxy-")
 	if err != nil {
 		t.Fatal(err)
 	}
+	boundary, _ := boundaryclient.NativeBoundaries()
 	f := &nativeProxyFixture{
 		ctx:      ctx,
 		root:     root,
-		boundary: NativeBoundary(),
+		boundary: boundary(),
 	}
 	t.Logf("fresh synthetic proxy root: %s", root)
 	t.Cleanup(func() { f.cleanup(t) })
@@ -104,10 +92,10 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 		GitCommonDirectory: filepath.Join(repo, ".git"),
 	}
 	s.Binding.Writer = s.Binding.Project
-	if err := os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage), 0700); err != nil {
+	if err := os.WriteFile(s.ExecutablePath, []byte(proxyfixture.Image), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(nativeProxyFixtureImage)))
+	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(proxyfixture.Image)))
 	f.selection = s
 	f.listen(t)
 	f.record("synthetic selection=%+v", s)
@@ -116,7 +104,7 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.record("original path=%s identity=%s uid=%d", path, identity(stat), stat.Uid)
+		f.record("original path=%s device=%d inode=%d uid=%d", path, stat.Dev, stat.Ino, stat.Uid)
 	}
 	if err := f.boundary.Verify(ctx, s); err != nil {
 		f.record("original Verify=%v", err)
@@ -159,17 +147,16 @@ func (f *nativeProxyFixture) record(format string, args ...any) {
 	f.logFailed = f.logFailed || err != nil || closeErr != nil
 }
 
-func (f *nativeProxyFixture) launch(ctx context.Context, s Selection) (Process, error) {
+func (f *nativeProxyFixture) launch(ctx context.Context, s selectionclient.Selection) (boundaryclient.Process, error) {
 	f.mu.Lock()
 	f.launched = true
 	f.mu.Unlock()
 	p, err := f.boundary.Launch(ctx, s) // ORIGINAL port, context and argv.
-	native, _ := p.(*nativeProcess)
 	f.mu.Lock()
-	f.original = native
+	f.original = p
 	f.mu.Unlock()
-	f.record("original Launch process=%p error=%v", native, err)
-	if err != nil || native == nil {
+	f.record("original Launch process=%p error=%v", p, err)
+	if err != nil || p == nil {
 		f.retain.Store(true)
 	}
 	return p, err
@@ -184,21 +171,18 @@ func nativeProxyAwait(t *testing.T, ctx context.Context, done <-chan struct{}) {
 	}
 }
 
-func (f *nativeProxyFixture) ready(t *testing.T, p *nativeProcess) {
+// The image itself refuses other arguments, another folder and another
+// environment: only the selected child writes its marker.
+func (f *nativeProxyFixture) ready(t *testing.T) {
 	t.Helper()
-	if p == nil || p.cmd.Process == nil || p.cmd.Path != f.selection.ExecutablePath || p.cmd.Dir != f.selection.ScratchRoot ||
-		!reflect.DeepEqual(p.cmd.Args, []string{f.selection.ExecutablePath, "app-server", "proxy", "--sock", f.selection.SocketPath}) ||
-		!reflect.DeepEqual(p.cmd.Env, []string{"HOME=" + f.selection.ScratchRoot, proxyPath, "NO_COLOR=1", "TERM=dumb"}) || p.cmd.Cancel != nil {
-		t.Fatal("original native child/selection missing or replaced")
-	}
-	f.record("original child PID=%d argv=%q cwd=%s", p.cmd.Process.Pid, p.cmd.Args, p.cmd.Dir)
 	ctx, cancel := context.WithTimeout(f.ctx, 2*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		data, err := os.ReadFile(filepath.Join(f.selection.ScratchRoot, "child.pid"))
-		if err == nil && string(data) == strconv.Itoa(p.cmd.Process.Pid)+"\n" {
+		if err == nil && strings.HasSuffix(string(data), "\n") {
+			f.record("original child PID=%s", strings.TrimSpace(string(data)))
 			return // Trap installed before marker; no PID lookup/signal probe.
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -212,16 +196,19 @@ func (f *nativeProxyFixture) ready(t *testing.T, p *nativeProcess) {
 	}
 }
 
-// Only observe the SAME existing cmd.Wait collector, never another Wait/signal.
-func (f *nativeProxyFixture) observeExit(t *testing.T, p *nativeProcess) {
+// Only observe the SAME existing collector of the child, never another signal.
+func (f *nativeProxyFixture) observeExit(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(f.ctx, 12*time.Second)
 	defer cancel()
-	nativeProxyAwait(t, ctx, p.done)
-	state := p.cmd.ProcessState // p.done synchronizes the original cmd.Wait.
-	f.record("same child exit state=%v", state)
-	data, err := os.ReadFile(filepath.Join(f.selection.ScratchRoot, "term.pid"))
-	if state == nil || state.Pid() != p.cmd.Process.Pid || !state.Success() || err != nil || string(data) != strconv.Itoa(state.Pid())+"\n" {
+	f.mu.Lock()
+	p := f.original
+	f.mu.Unlock()
+	waited := p.Wait(ctx)
+	f.record("same child exit=%v", waited)
+	child, childErr := os.ReadFile(filepath.Join(f.selection.ScratchRoot, "child.pid"))
+	ended, endedErr := os.ReadFile(filepath.Join(f.selection.ScratchRoot, "term.pid"))
+	if err := errors.Join(waited, childErr, endedErr); err != nil || string(ended) != string(child) {
 		t.Fatal("exact child exit/TERM proof missing; no cleanup upgrade", err)
 	}
 }
@@ -241,11 +228,9 @@ func (f *nativeProxyFixture) cleanup(t *testing.T) {
 	if p != nil {
 		// No cleanup signal. The fixture has its own finite self-exit even if a
 		// test aborts before Close. A hard test timeout keeps the root by default.
-		select {
-		case <-p.done:
-			exited = p.cmd.ProcessState != nil
-		case <-time.After(12 * time.Second):
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		exited = p.Wait(ctx) == nil
+		cancel()
 	}
 	f.record("cleanup same-child-exited=%t complete=%t retained-unknown=%t", exited, f.complete, f.retain.Load())
 	f.mu.Lock()
@@ -270,9 +255,9 @@ func (f *nativeProxyFixture) cleanup(t *testing.T) {
 }
 
 // Counting and a Launch RETURN barrier only. Every operation delegates to the
-// SAME real nativeProcess, with no substituted result, context or executor.
+// SAME real process, with no substituted result, context or executor.
 type nativeProxyCounted struct {
-	*nativeProcess
+	boundaryclient.Process
 	fixture         *nativeProxyFixture
 	closes          atomic.Int32
 	waits           atomic.Int32
@@ -285,17 +270,17 @@ type nativeProxyCounted struct {
 
 func (p *nativeProxyCounted) Read(b []byte) (int, error) {
 	p.reads.Add(1)
-	return p.nativeProcess.Read(b)
+	return p.Process.Read(b)
 }
 
 func (p *nativeProxyCounted) Write(b []byte) (int, error) {
 	p.writes.Add(1)
-	return p.nativeProcess.Write(b)
+	return p.Process.Write(b)
 }
 
 func (p *nativeProxyCounted) Close() error {
 	p.closes.Add(1)
-	err := p.nativeProcess.Close()
+	err := p.Process.Close()
 	p.fixture.record("original Process.Close=%v", err)
 	if err != nil {
 		p.fixture.retain.Store(true)
@@ -312,7 +297,7 @@ func (p *nativeProxyCounted) Wait(ctx context.Context) error {
 		p.fixture.retain.Store(true)
 	}
 	p.waitRemaining.Store(int64(time.Until(deadline)))
-	err := p.nativeProcess.Wait(ctx)
+	err := p.Process.Wait(ctx)
 	p.fixture.record("original Process.Wait deadline=%s error=%v", deadline.Format(time.RFC3339Nano), err)
 	if err != nil {
 		p.fixture.retain.Store(true)
@@ -321,7 +306,7 @@ func (p *nativeProxyCounted) Wait(ctx context.Context) error {
 }
 
 type nativeProxyRegistration struct {
-	Boundary
+	boundaryclient.Boundary
 	fixture  *nativeProxyFixture
 	started  chan struct{}
 	released chan struct{}
@@ -330,17 +315,17 @@ type nativeProxyRegistration struct {
 	process  *nativeProxyCounted // Published by started; never replaced.
 }
 
-func (b *nativeProxyRegistration) Launch(ctx context.Context, s Selection) (Process, error) {
+func (b *nativeProxyRegistration) Launch(ctx context.Context, s selectionclient.Selection) (boundaryclient.Process, error) {
 	if b.launches.Add(1) != 1 {
 		b.fixture.retain.Store(true)
 		b.fixture.record("unexpected second Launch blocked by counting instrumentation")
 		return nil, domain.ErrUnknown // Fail the count assertion; never start another child.
 	}
 	p, err := b.fixture.launch(ctx, s)
-	if native, ok := p.(*nativeProcess); ok {
+	if p != nil {
 		b.process = &nativeProxyCounted{
-			nativeProcess: native,
-			fixture:       b.fixture,
+			Process: p,
+			fixture: b.fixture,
 		}
 	}
 	close(b.started)
@@ -395,7 +380,7 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 	if b.process == nil {
 		t.Fatal("original native Launch failed; no replacement")
 	}
-	f.ready(t, b.process.nativeProcess)
+	f.ready(t)
 	closed := make(chan error, 1)
 	started := time.Now()
 	go func() {
@@ -448,7 +433,7 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 	case <-ctx.Done():
 		t.Fatal("closed read incomplete")
 	}
-	f.observeExit(t, b.process.nativeProcess)
+	f.observeExit(t)
 	for i := 0; i < 2; i++ {
 		err := c.Close(context.Background())
 		if (!expired && err != nil) || (expired && !errors.Is(err, domain.ErrUnknown)) {
@@ -468,7 +453,7 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 	same := false
 	if c.connection != nil {
 		owned, ok := c.connection.process.(*clientProcess)
-		same = ok && owned.Process == b.process && b.process.nativeProcess == f.original && c.attempted && !c.launching
+		same = ok && owned.Process == b.process && b.process.Process == f.original && c.attempted && !c.launching
 	}
 	c.mu.Unlock()
 	remaining := time.Duration(b.process.waitRemaining.Load())
@@ -486,12 +471,13 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 	defer cancel()
 	if !t.Run("original-close-wait", func(t *testing.T) {
 		f := newNativeProxyFixture(t, ctx)
-		process, err := f.launch(ctx, f.selection)
-		p, ok := process.(*nativeProcess)
-		if err != nil || !ok {
+		launchCtx, launched := context.WithCancel(ctx)
+		p, err := f.launch(launchCtx, f.selection)
+		launched() // The child belongs to its owner, not to the call that made it.
+		if err != nil || p == nil {
 			t.Fatal("original native Launch refused/unknown", err)
 		}
-		f.ready(t, p)
+		f.ready(t)
 		err = p.Close()
 		f.record("original Process.Close=%v", err)
 		if err != nil {
@@ -506,7 +492,7 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 			f.retain.Store(true)
 			t.Fatal("original exit unknown", err)
 		}
-		f.observeExit(t, p)
+		f.observeExit(t)
 		f.complete = true
 	}) {
 		return
@@ -518,7 +504,7 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 			var err error
 			switch changed {
 			case "executable":
-				err = os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage+"# changed\n"), 0700)
+				err = os.WriteFile(s.ExecutablePath, []byte(proxyfixture.Image+"# changed\n"), 0700)
 			case "socket":
 				err = os.Rename(s.SocketPath, s.SocketPath+"-original")
 				if err == nil {
@@ -552,154 +538,3 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 	// Last: retained original cleanup uncertainty must never cause another launch.
 	t.Run("expired-original-registration-retained", func(t *testing.T) { nativeProxyLateRegistration(t, ctx, true) })
 }
-
-// A real selection under one synthetic root. Verify reads physical metadata
-// only; the image is launched only if the scratch pin fails to refuse it. The
-// root is kept as evidence while the returned flag is set.
-func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
-	t.Helper()
-	root, err := os.MkdirTemp(temporaryRoot, "farol-pin-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	retain := new(bool)
-	t.Cleanup(func() {
-		if *retain {
-			t.Log("child outcome unknown; retained", root)
-			return
-		}
-		_ = os.RemoveAll(root)
-	})
-	s := testSelection()
-	s.ScratchRoot, s.ExecutablePath = filepath.Join(root, "s"), filepath.Join(root, "proxy")
-	s.SocketPath, s.ExpectedCodexHome = filepath.Join(root, "p.sock"), filepath.Join(root, "unused-home")
-	repo := filepath.Join(root, "repo")
-	for _, dir := range []string{s.ScratchRoot, filepath.Join(repo, ".git", "objects"), filepath.Join(repo, ".git", "refs")} {
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	_, stat, err := filesystemclient.Metadata(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Binding.Project = task.Root{
-		Path:               repo,
-		Device:             strconv.FormatUint(uint64(stat.Dev), 10),
-		Inode:              strconv.FormatUint(stat.Ino, 10),
-		GitCommonDirectory: filepath.Join(repo, ".git"),
-	}
-	s.Binding.Writer = s.Binding.Project
-	if err := os.WriteFile(s.ExecutablePath, []byte(nativeProxyFixtureImage), 0700); err != nil {
-		t.Fatal(err)
-	}
-	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(nativeProxyFixtureImage)))
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{
-		Name: s.SocketPath,
-		Net:  "unix",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	_, stat, err = filesystemclient.Metadata(s.ScratchRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.ScratchDevice, s.ScratchInode = uint64(stat.Dev), stat.Ino
-	return s, retain
-}
-
-// Err runs a step at one exact consultation of the context.
-type steppingContext struct {
-	context.Context
-	calls int
-	at    int
-	step  func()
-}
-
-func (c *steppingContext) Err() error {
-	c.calls++
-	if c.calls == c.at {
-		c.step()
-	}
-	return nil
-}
-
-func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
-	for _, exited := range []bool{true, false} {
-		p := &nativeProcess{
-			done:   make(chan struct{}),
-			exited: exited,
-		}
-		close(p.done)
-		if err := p.Wait(context.Background()); errors.Is(err, domain.ErrUnknown) == exited {
-			t.Fatal("collector end was read as", err, "with exit", exited)
-		}
-	}
-}
-
-// A child that ended by itself is collected before the collector says so. Close
-// in between has nothing to signal, and only the observed exit makes it known.
-func TestNativeProcessCloseOfAChildThatHasJustEnded(t *testing.T) {
-	for _, exited := range []bool{true, false} {
-		cmd := exec.Command("/bin/sh", "-c", "exit 0")
-		stdin, inErr := cmd.StdinPipe()
-		stdout, outErr := cmd.StdoutPipe()
-		stderr, diagnosticErr := cmd.StderrPipe()
-		if err := errors.Join(inErr, outErr, diagnosticErr); err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Wait(); err != nil {
-			t.Fatal(err)
-		}
-		p := &nativeProcess{
-			cmd:    cmd,
-			stdin:  stdin,
-			stdout: stdout,
-			stderr: stderr,
-			done:   make(chan struct{}),
-		}
-		if err := p.Close(); err != nil {
-			t.Fatal("a child that had ended was read as a refused signal", err)
-		}
-		p.exited = exited
-		close(p.done)
-		if err := p.Wait(context.Background()); errors.Is(err, domain.ErrUnknown) == exited {
-			t.Fatal("exit was read as", err, "with exit", exited)
-		}
-	}
-}
-
-// paddedSelection is a pinned selection whose executable is large enough that
-// reading it shows in how often a verification consults its context: hashing
-// consults it once for every 32 KiB.
-func paddedSelection(t *testing.T) (Selection, *bool) {
-	t.Helper()
-	s, retain := pinnedScratchSelection(t)
-	image := []byte(nativeProxyFixtureImage + strings.Repeat("#", 1<<20))
-	if err := os.WriteFile(s.ExecutablePath, image, 0700); err != nil {
-		t.Fatal(err)
-	}
-	s.ExecutableSHA256 = fmt.Sprintf("%x", sha256.Sum256(image))
-	return s, retain
-}
-
-// consulted verifies s and counts how often the context was asked.
-func consulted(t *testing.T, b Boundary, s Selection) int {
-	t.Helper()
-	probe := &steppingContext{Context: context.Background()}
-	if err := b.Verify(probe, s); err != nil {
-		t.Fatal(err)
-	}
-	return probe.calls
-}
-
-// settle waits until the files written so far can be rested on.
-func settle() { time.Sleep(settled + 500*time.Millisecond) }

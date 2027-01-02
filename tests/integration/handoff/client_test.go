@@ -17,6 +17,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
@@ -358,7 +359,7 @@ func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
 func TestAServerReplacedDuringTheLastCheckGetsNothing(t *testing.T) {
 	f := newFixture(t)
 	selected := func() {
-		f.selection.Server = codexclient.ServerOf(f.selection.SocketPath)
+		f.selection.Server = boundaryclient.ServerOf(f.selection.SocketPath)
 		f.followup.Selection, f.interrupt.Selection, f.message.Selection = f.selection, f.selection, f.selection
 	}
 	selected()

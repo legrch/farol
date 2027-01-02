@@ -3,6 +3,7 @@ package task_test
 // Root lifetime + real current Chat owner + Task service/repository owner and
 // concrete Codex RPC client. CPU journal and net.Pipe provider remain controlled;
 // OpenProfile/native storage, account, app selection and live Send are not run.
+
 import (
 	"context"
 	"sync/atomic"
@@ -14,7 +15,9 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -30,31 +33,31 @@ type taskProfileTestFixture struct {
 // codexTurn is the turn and the Codex that the handoff proofs work with.
 type codexTurn struct {
 	Scope     task.CurrentBinding
-	Selection codexclient.Selection
-	Followup  codexclient.FollowupQualification
+	Selection selectionclient.Selection
+	Followup  selectionclient.FollowupQualification
 }
 
 func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	t.Helper()
 	chat := newChatComputerFixture(t)
 	parent := chat.start(t, "parent", chatComputerInput(true))
-	f := taskfixture.TaskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId, func(s *codexclient.Selection) { s.FullShell = true })
+	f := taskfixture.TaskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId, func(s *selectionclient.Selection) { s.FullShell = true })
 	x := &taskProfileTestFixture{
 		chat:   chat,
 		parent: parent,
 		task:   f,
 	}
 	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.Store, func() error { x.closed.Add(1); return nil }, codexclient.NewNative().Clients)
-	followup := codexclient.FollowupQualification{
+	followup := selectionclient.FollowupQualification{
 		Selection: f.Pipe.Selection,
-		Witness: codexclient.FollowupSchemaWitness{
-			Kind:             codexclient.FollowupSchemaKind,
+		Witness: selectionclient.FollowupSchemaWitness{
+			Kind:             selectionclient.FollowupSchemaKind,
 			Protocol:         f.Pipe.Selection.Protocol,
 			BaseSchemaSHA256: f.Pipe.Selection.SchemaSHA256,
 			SchemaSHA256:     "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
 		},
 	}
-	x.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	x.profile.clients.New = func(selected selectionclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{
 			Selection:       selection,
@@ -148,11 +151,11 @@ func (o *taskProfileOrder) Recheck(ctx context.Context, b task.Binding) error {
 }
 
 type taskProfileUnclosedBoundary struct {
-	codexclient.Boundary
+	boundaryclient.Boundary
 }
 
 type taskProfileUnclosedProcess struct {
-	codexclient.Process
+	boundaryclient.Process
 }
 
 func (p taskProfileUnclosedProcess) Close() error {
@@ -160,7 +163,7 @@ func (p taskProfileUnclosedProcess) Close() error {
 	return domain.ErrUnknown // Controlled missing termination proof.
 }
 
-func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
+func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s selectionclient.Selection) (boundaryclient.Process, error) {
 	process, err := b.Boundary.Launch(ctx, s)
 	if err != nil {
 		return nil, err

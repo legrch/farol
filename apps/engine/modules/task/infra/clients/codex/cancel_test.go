@@ -2,6 +2,7 @@ package codex
 
 // Controlled pipe tests of the one interrupt this producer sends. No account,
 // native host, installed tool or live provider is qualified.
+
 import (
 	"bufio"
 	"context"
@@ -19,13 +20,17 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
-func interruptQualification(s Selection) InterruptQualification {
-	return InterruptQualification{
+func interruptQualification(s selectionclient.Selection) selectionclient.InterruptQualification {
+	return selectionclient.InterruptQualification{
 		Selection: s,
-		Witness: InterruptSchemaWitness{
-			Kind:             InterruptSchemaKind,
+		Witness: selectionclient.InterruptSchemaWitness{
+			Kind:             selectionclient.InterruptSchemaKind,
 			Protocol:         s.Protocol,
 			BaseSchemaSHA256: s.SchemaSHA256,
 			SchemaSHA256:     strings.Repeat("f", 64),
@@ -33,7 +38,7 @@ func interruptQualification(s Selection) InterruptQualification {
 	}
 }
 
-func cancelDispatch(s Selection, id string) clientport.Dispatch {
+func cancelDispatch(s selectionclient.Selection, id string) clientport.Dispatch {
 	d := messageDispatch(s, id)
 	d.Intent.Action, d.Message = task.Cancel, ""
 	return d
@@ -121,7 +126,7 @@ func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 				t.Fatalf("interrupt ACK: %+v %v refs %+v", r, err, refs)
 			}
 			sent := f.seen("turn/interrupt")
-			if len(sent) != 1 || len(sent[0].params) != 2 || !equals(sent[0].params, "threadId", "thread-exact") || !equals(sent[0].params, "turnId", "turn-exact") {
+			if len(sent) != 1 || len(sent[0].params) != 2 || !fields.Equals(sent[0].params, "threadId", "thread-exact") || !fields.Equals(sent[0].params, "turnId", "turn-exact") {
 				t.Fatal("interrupt did not name the exact turn once", sent)
 			}
 			if !reflect.DeepEqual(checked, []task.Intent{d.Intent}) || len(f.seen("turn/start")) != 0 || len(f.seen("thread/start")) != 0 || len(f.seen("turn/steer")) != 0 || len(f.seen("thread/items/list")) != 0 || f.launches.Load() != 1 {
@@ -248,7 +253,7 @@ func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *test
 			}
 			r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "live-stop"), func(task.Reference) error { return nil })
 			sent := f.seen("turn/interrupt")
-			if err != nil || r.State != task.Known || !r.CancelRequested || len(sent) != 1 || !equals(sent[0].params, "threadId", "thread-exact") || !equals(sent[0].params, "turnId", "turn-exact") {
+			if err != nil || r.State != task.Known || !r.CancelRequested || len(sent) != 1 || !fields.Equals(sent[0].params, "threadId", "thread-exact") || !fields.Equals(sent[0].params, "turnId", "turn-exact") {
 				t.Fatalf("the running turn was not stopped: %+v %v", r, err)
 			}
 			if mode == "project" || mode == "writer" || mode == "model" || mode == "lists" {
@@ -314,7 +319,7 @@ func TestSourceOnlyCancelWeighsAnotherRunningTurnByItsAge(t *testing.T) {
 				t.Fatalf("stop beside another running turn: %+v %v", r, err)
 			}
 			for _, q := range f.seen("thread/turns/list") {
-				if _, asked := q.params["sortDirection"]; asked != tc.ordered || asked && !equals(q.params, "sortDirection", "desc") {
+				if _, asked := q.params["sortDirection"]; asked != tc.ordered || asked && !fields.Equals(q.params, "sortDirection", "desc") {
 					t.Fatal("the order was not asked for as it is proven", q.params)
 				}
 			}
@@ -342,7 +347,7 @@ func TestSourceOnlyCancelUncertaintyFencesEveryMutation(t *testing.T) {
 							"message": "no active turn",
 						},
 					})
-					if err := fixtureSend(conn, 1, raw); err != nil {
+					if err := frame.Send(conn, 1, raw); err != nil {
 						return err
 					}
 					return errors.New("fixture completed its error response")
@@ -525,7 +530,7 @@ func TestSourceOnlyCancelUnqualifiedIsRefusedWithoutHost(t *testing.T) {
 
 func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 	s := testSelection()
-	options := func(q InterruptQualification) Options {
+	options := func(q selectionclient.InterruptQualification) Options {
 		return Options{
 			Selection: s,
 			Interrupt: q,
@@ -537,13 +542,15 @@ func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 	if _, err := New(options(interruptQualification(s))); err != nil {
 		t.Fatal(err)
 	}
-	for name, change := range map[string]func(*InterruptQualification){
-		"selection":      func(q *InterruptQualification) { q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second) },
-		"kind":           func(q *InterruptQualification) { q.Witness.Kind = FollowupSchemaKind },
-		"protocol":       func(q *InterruptQualification) { q.Witness.Protocol = "v1" },
-		"baseline":       func(q *InterruptQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("e", 64) },
-		"same-digest":    func(q *InterruptQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
-		"invalid-digest": func(q *InterruptQualification) { q.Witness.SchemaSHA256 = "invalid" },
+	for name, change := range map[string]func(*selectionclient.InterruptQualification){
+		"selection": func(q *selectionclient.InterruptQualification) {
+			q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second)
+		},
+		"kind":           func(q *selectionclient.InterruptQualification) { q.Witness.Kind = selectionclient.FollowupSchemaKind },
+		"protocol":       func(q *selectionclient.InterruptQualification) { q.Witness.Protocol = "v1" },
+		"baseline":       func(q *selectionclient.InterruptQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("e", 64) },
+		"same-digest":    func(q *selectionclient.InterruptQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
+		"invalid-digest": func(q *selectionclient.InterruptQualification) { q.Witness.SchemaSHA256 = "invalid" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := interruptQualification(s)
@@ -557,11 +564,11 @@ func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 
 // verifyHook runs before each verification of the fixture's boundary.
 type verifyHook struct {
-	Boundary
+	boundaryclient.Boundary
 	before func()
 }
 
-func (h verifyHook) Verify(ctx context.Context, s Selection) error {
+func (h verifyHook) Verify(ctx context.Context, s selectionclient.Selection) error {
 	h.before()
 	return h.Boundary.Verify(ctx, s)
 }

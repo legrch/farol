@@ -15,7 +15,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // agentCase is a publication an owner approved for agents, with one project of
@@ -83,7 +84,7 @@ func agentGrants(t *testing.T) *agentCase {
 		HostID:   "host",
 		Home:     home,
 		Scratch:  c.scratch.Open,
-		Verifier: func() codexclient.SelectionVerifier { c.made++; return c.verifier },
+		Verifier: func() selectionclient.SelectionVerifier { c.made++; return c.verifier },
 		Now:      func() time.Time { return c.now },
 	}
 	c.candidate = publication.Candidate{
@@ -114,7 +115,7 @@ func agentGrants(t *testing.T) *agentCase {
 			Unattended: witness,
 		},
 		Socket:             socket,
-		Server:             codexclient.ServerOf(socket),
+		Server:             boundaryclient.ServerOf(socket),
 		HostGeneration:     4,
 		ComputerGeneration: 9,
 	}

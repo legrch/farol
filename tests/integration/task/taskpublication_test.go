@@ -2,6 +2,7 @@ package task_test
 
 // Actual publication/current reader/Chat/Task/Codex composition. Only persistence,
 // clock and physical provider are controlled CPU boundaries; no native startup.
+
 import (
 	"context"
 	"crypto/sha256"
@@ -34,7 +35,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -108,7 +109,7 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 		BaseSchemaSHA256:    strings.Repeat("e", 64),
 		HandoffSchemaSHA256: x.SchemaSHA256,
 		Followup: &sourcepeer.Followup{
-			Kind:             codexclient.FollowupSchemaKind,
+			Kind:             selectionclient.FollowupSchemaKind,
 			Protocol:         x.Protocol,
 			BaseSchemaSHA256: x.SchemaSHA256,
 			SchemaSHA256:     strings.Repeat("d", 64),
@@ -255,18 +256,18 @@ func (p *taskPublicationFixture) requireFreeIDs(t *testing.T, taskID, turnID str
 	}
 }
 
-func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
+func (p *taskPublicationFixture) read() (selectionclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 }
 
 type taskPublicationVerifier struct {
-	delegate codexclient.SelectionVerifier
+	delegate selectionclient.SelectionVerifier
 	armed    atomic.Bool
 	entered  chan struct{}
 	release  chan struct{}
 }
 
-func (v *taskPublicationVerifier) Verify(ctx context.Context, s codexclient.Selection) error {
+func (v *taskPublicationVerifier) Verify(ctx context.Context, s selectionclient.Selection) error {
 	if v.armed.Swap(false) {
 		close(v.entered)
 		select {
@@ -310,9 +311,9 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+			a, err := selectionclient.NewSelectionAuthority(selectionclient.SelectionAuthorityOptions{
 				Selected:    before,
-				ReadCurrent: func(context.Context) (codexclient.AuthoritySnapshot, error) { return p.read() },
+				ReadCurrent: func(context.Context) (selectionclient.AuthoritySnapshot, error) { return p.read() },
 				Verifier:    p.f.task.Pipe,
 				Now:         p.input.Now,
 			})
@@ -1094,9 +1095,9 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 
 // publishedJoin is the one call the join pins below make, so their expectations
 // stay fixed when the join changes its owner.
-func publishedJoin(p *taskPublicationFixture, m *sourcepeer.CodexSource, grant authority.Approval) (*codexclient.AuthoritySnapshot, error) {
+func publishedJoin(p *taskPublicationFixture, m *sourcepeer.CodexSource, grant authority.Approval) (*selectionclient.AuthoritySnapshot, error) {
 	joined, err := derivedPublication(p, m, grant)
-	return codexclient.Published(joined), err
+	return selectionclient.Published(joined), err
 }
 
 func copyPublished(m sourcepeer.CodexSource) sourcepeer.CodexSource {
@@ -1117,7 +1118,7 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection := codexclient.Selection{
+	selection := selectionclient.Selection{
 		FullShell: true,
 		Binding: task.Binding{
 			Provider:    task.Codex,
@@ -1152,18 +1153,18 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 		GrantedAt:         granted.UTC(),
 		ExpiresAt:         expires.UTC(),
 	}
-	want := codexclient.AuthoritySnapshot{
-		State:                      codexclient.AuthorityReady,
+	want := selectionclient.AuthoritySnapshot{
+		State:                      selectionclient.AuthorityReady,
 		Selection:                  selection,
 		HostGeneration:             3,
 		ComputerGeneration:         7,
 		GrantHostGeneration:        3,
 		GrantComputerGeneration:    7,
 		Approved:                   true,
-		Access:                     codexclient.WorkspaceWrite,
+		Access:                     selectionclient.WorkspaceWrite,
 		VerifiedWorkspaceID:        m.VerifiedWorkspaceID,
 		VerifiedComputerGeneration: 7,
-		Handoff: codexclient.HandoffQualification{
+		Handoff: selectionclient.HandoffQualification{
 			ExecutablePath:           m.ExecutablePath,
 			ExecutableSHA256:         m.ExecutableSHA256,
 			Protocol:                 m.Protocol,
@@ -1171,9 +1172,9 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 			HostGeneration:           3,
 			ProjectBoundCreateStatus: true,
 		},
-		Followup: codexclient.FollowupQualification{
+		Followup: selectionclient.FollowupQualification{
 			Selection: selection,
-			Witness: codexclient.FollowupSchemaWitness{
+			Witness: selectionclient.FollowupSchemaWitness{
 				Kind:             m.Followup.Kind,
 				Protocol:         m.Followup.Protocol,
 				BaseSchemaSHA256: m.Followup.BaseSchemaSHA256,
@@ -1186,7 +1187,7 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 		t.Fatalf("joined snapshot = %+v, %v; want %+v", got, err, want)
 	}
 	m.Effort, m.Followup = nil, nil
-	want.Selection.Binding.Effort, want.Followup = "", codexclient.FollowupQualification{}
+	want.Selection.Binding.Effort, want.Followup = "", selectionclient.FollowupQualification{}
 	if got, err = publishedJoin(p, &m, grant); err != nil || got == nil || *got != want {
 		t.Fatalf("absent effort and follow-up = %+v, %v; want %+v", got, err, want)
 	}
@@ -1298,7 +1299,7 @@ func TestTaskPublicationJoinAcceptsItsBoundaries(t *testing.T) {
 	grant.Workspaces = append(grant.Workspaces, other)
 	grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: other.Root + "/secret"}}
 	got, err := publishedJoin(p, &m, grant)
-	if err != nil || got == nil || got.Access != codexclient.WorkspaceRead || got.HostGeneration != 9007199254740991 ||
+	if err != nil || got == nil || got.Access != selectionclient.WorkspaceRead || got.HostGeneration != 9007199254740991 ||
 		!got.Selection.GrantedAt.Equal(x) || got.Selection.GrantedAt.Location() != time.UTC {
 		t.Fatal("boundary pair refused", got, err)
 	}
@@ -1317,7 +1318,7 @@ func TestTaskPublicationReadRebindsHostScratchAndFollowupTogether(t *testing.T) 
 	m.Followup = nil
 	p.publish(t, &m)
 	got, err = p.ingress.currentCodexAuthority(context.Background(), "other-host", "/other/scratch")
-	if err != nil || got.Selection.ScratchRoot != "/other/scratch" || got.Followup != (codexclient.FollowupQualification{}) {
+	if err != nil || got.Selection.ScratchRoot != "/other/scratch" || got.Followup != (selectionclient.FollowupQualification{}) {
 		t.Fatal("absent follow-up was invented", got, err)
 	}
 }
@@ -1357,7 +1358,7 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 
 // currentCodexAuthority reads the root's publication in one visit, as Task's
 // peer does.
-func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (selectionclient.AuthoritySnapshot, error) {
 	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
 }
 

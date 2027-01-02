@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // retainedRoutes bounds what one run remembers.
@@ -34,7 +34,7 @@ const (
 )
 
 type route struct {
-	read   codexclient.AuthoritySnapshot
+	read   selectionclient.AuthoritySnapshot
 	origin origin
 	// window is that of the stop's selection, unstarted until one is asked.
 	window window
@@ -45,7 +45,7 @@ type route struct {
 // the binding, unless that is of a newer route: a read may arrive late. What was
 // reached is of no route: it replaces and is replaced by any. The oldest goes
 // when it is full.
-func (k *Retained) retain(read codexclient.AuthoritySnapshot, from origin, now time.Time) {
+func (k *Retained) retain(read selectionclient.AuthoritySnapshot, from origin, now time.Time) {
 	if k == nil || now.Before(read.Selection.GrantedAt) || !now.Before(read.Selection.ExpiresAt) {
 		return
 	}
@@ -69,14 +69,14 @@ func (k *Retained) retain(read codexclient.AuthoritySnapshot, from origin, now t
 }
 
 // older says that read is of a route from before the one held was read.
-func older(read, held codexclient.AuthoritySnapshot) bool {
+func older(read, held selectionclient.AuthoritySnapshot) bool {
 	return read.HostGeneration < held.HostGeneration || read.ComputerGeneration < held.ComputerGeneration ||
 		read.Selection.GrantedAt.Before(held.Selection.GrantedAt)
 }
 
 // of is the read held of the binding, and who made it.
-func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, origin, bool) {
-	var none codexclient.AuthoritySnapshot
+func (k *Retained) of(binding task.Binding) (selectionclient.AuthoritySnapshot, origin, bool) {
+	var none selectionclient.AuthoritySnapshot
 	if k == nil {
 		return none, saved, false
 	}

@@ -9,19 +9,20 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
 )
 
 // What reads a delegated turn asks for its items as ever. Only a
 // handed off task, which alone has the message proof, asks few at a time. Both
 // read to the same number of items.
 func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
-	const items = maxPages * pageSize
+	const items = catalogueclient.MaxPages * catalogueclient.PageSize
 	for name, tc := range map[string]struct {
 		proven bool
 		limit  int
 		calls  int
 	}{
-		"a delegated turn":  {limit: pageSize, calls: maxPages},
+		"a delegated turn":  {limit: catalogueclient.PageSize, calls: catalogueclient.MaxPages},
 		"a handed off turn": {proven: true, limit: evidencePageLimit, calls: evidencePageCount},
 	} {
 		t.Run(name, func(t *testing.T) {

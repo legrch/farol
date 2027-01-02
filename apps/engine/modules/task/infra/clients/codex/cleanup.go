@@ -1,24 +1,10 @@
 package codex
 
 import (
-	"sync"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
-
-// clientProcess retains the original termination result even when proxy.fail
-// discards it. Every proxy failure and Close shares this one termination attempt.
-type clientProcess struct {
-	Process
-	once sync.Once
-	err  error
-}
-
-func (p *clientProcess) Close() error {
-	p.once.Do(func() { p.err = p.Process.Close() })
-	return p.err
-}
 
 // scheduleCleanup starts only after the original Launch has registered its
 // result. It never waits on the read gate or holds the mutex during process IO.

@@ -2,6 +2,7 @@ package publication
 
 // Independent public-contract values script Computer's publication; no private
 // Computer import, Store, gate or provider is used.
+
 import (
 	"context"
 	"testing"
@@ -9,7 +10,7 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 type scripted struct {
@@ -42,8 +43,8 @@ func admitted(id string) bool { return id == "host" }
 
 // selected is a publication at fence three carrying one selection.
 func selected() (*scripted, *Selection) {
-	snapshot := &codexclient.AuthoritySnapshot{
-		State:          codexclient.AuthorityReady,
+	snapshot := &selectionclient.AuthoritySnapshot{
+		State:          selectionclient.AuthorityReady,
 		HostGeneration: 7,
 	}
 	snapshot.Selection.Binding.Model = "published"
@@ -119,7 +120,7 @@ func TestCurrentRefusesEachUnreadableVisit(t *testing.T) {
 		source, _ := selected()
 		c.change(source)
 		p := New(source, admitted)
-		if got, err := p.Current(ctx, "host", "/private/scratch"); err != c.want || got != (codexclient.AuthoritySnapshot{}) {
+		if got, err := p.Current(ctx, "host", "/private/scratch"); err != c.want || got != (selectionclient.AuthoritySnapshot{}) {
 			t.Fatal(name, got, err)
 		}
 	}

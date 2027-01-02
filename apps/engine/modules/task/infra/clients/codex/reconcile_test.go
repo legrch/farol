@@ -11,6 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // newLookupFixture is a client qualified to look for a lost turn, after a known
@@ -37,7 +39,7 @@ func userMessage(clientID any, text string) map[string]any {
 
 // openedWith lists the items of the asked turn.
 func openedWith(q fixtureRequest, items ...map[string]any) any {
-	turnID, _ := str(q.params, "turnId")
+	turnID, _ := fields.Text(q.params, "turnId")
 	rows := []any{}
 	for _, item := range items {
 		rows = append(rows, map[string]any{
@@ -81,11 +83,11 @@ func TestSourceOnlyOnlyAProvenHandedOffSteerNamesItsMessage(t *testing.T) {
 	}
 }
 
-func messageQualification(s Selection) MessageQualification {
-	return MessageQualification{
+func messageQualification(s selectionclient.Selection) selectionclient.MessageQualification {
+	return selectionclient.MessageQualification{
 		Selection: s,
-		Witness: MessageSchemaWitness{
-			Kind:             MessageSchemaKind,
+		Witness: selectionclient.MessageSchemaWitness{
+			Kind:             selectionclient.MessageSchemaKind,
 			Protocol:         s.Protocol,
 			BaseSchemaSHA256: s.SchemaSHA256,
 			SchemaSHA256:     strings.Repeat("9", 64),
@@ -166,7 +168,7 @@ func TestSourceOnlyOnlyHandedOffStartsNeedAndNameTheirMessage(t *testing.T) {
 
 func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 	s := testSelection()
-	options := func(q MessageQualification) Options {
+	options := func(q selectionclient.MessageQualification) Options {
 		return Options{
 			Selection: s,
 			Message:   q,
@@ -178,11 +180,13 @@ func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 	if _, err := New(options(messageQualification(s))); err != nil {
 		t.Fatal(err)
 	}
-	for name, change := range map[string]func(*MessageQualification){
-		"selection":   func(q *MessageQualification) { q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second) },
-		"kind":        func(q *MessageQualification) { q.Witness.Kind = FollowupSchemaKind },
-		"baseline":    func(q *MessageQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("e", 64) },
-		"same-digest": func(q *MessageQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
+	for name, change := range map[string]func(*selectionclient.MessageQualification){
+		"selection": func(q *selectionclient.MessageQualification) {
+			q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second)
+		},
+		"kind":        func(q *selectionclient.MessageQualification) { q.Witness.Kind = selectionclient.FollowupSchemaKind },
+		"baseline":    func(q *selectionclient.MessageQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("e", 64) },
+		"same-digest": func(q *selectionclient.MessageQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			q := messageQualification(s)

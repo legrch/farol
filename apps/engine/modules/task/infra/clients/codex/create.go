@@ -9,6 +9,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 func (c *Client) Create(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
@@ -72,7 +74,7 @@ func (c *Client) Create(parent context.Context, d clientport.Dispatch, progress 
 	if err != nil {
 		return c.unanswered(err, i, ref)
 	}
-	id, ok := c.selection.checkedThread(m)
+	id, ok := checkedThread(c.selection, m)
 	if !ok {
 		return uncertain()
 	}
@@ -82,13 +84,13 @@ func (c *Client) Create(parent context.Context, d clientport.Dispatch, progress 
 	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
 		return c.unanswered(errNotWritten, i, ref)
 	}
-	params := c.selection.turnParams(ref.ThreadID, d)
+	params := turnParameters(c.selection, ref.ThreadID, d)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
 		return c.unanswered(err, i, ref)
 	}
-	turn, ok := object(m, "turn")
-	turnID, haveID := str(turn, "id")
+	turn, ok := fields.Object(m, "turn")
+	turnID, haveID := fields.Text(turn, "id")
 	if !ok || !haveID || !codex.Identifier(turnID) {
 		return uncertain()
 	}
@@ -107,17 +109,17 @@ func (c *Client) Create(parent context.Context, d clientport.Dispatch, progress 
 }
 
 // checkedThread verifies the project and execution settings returned by start and resume.
-func (s Selection) checkedThread(m map[string]json.RawMessage) (string, bool) {
-	thread, ok := object(m, "thread")
-	id, haveID := str(thread, "id")
-	sandbox, haveSandbox := object(m, "sandbox")
+func checkedThread(s selectionclient.Selection, m map[string]json.RawMessage) (string, bool) {
+	thread, ok := fields.Object(m, "thread")
+	id, haveID := fields.Text(thread, "id")
+	sandbox, haveSandbox := fields.Object(m, "sandbox")
 	// Codex may leave out the thread's own model, but not name another one.
-	if model := thread["model"]; len(model) != 0 && string(model) != "null" && !equals(thread, "model", s.Binding.Model) {
+	if model := thread["model"]; len(model) != 0 && string(model) != "null" && !fields.Equals(thread, "model", s.Binding.Model) {
 		return "", false
 	}
 	if !ok || !haveID || !codex.Identifier(id) ||
-		!equals(thread, "projectId", s.Binding.ProjectID) || !equals(thread, "cwd", s.Binding.Writer.Path) || !equals(m, "cwd", s.Binding.Writer.Path) || !equals(m, "model", s.Binding.Model) ||
-		!equals(m, "approvalPolicy", s.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", s.sandboxKind()) {
+		!fields.Equals(thread, "projectId", s.Binding.ProjectID) || !fields.Equals(thread, "cwd", s.Binding.Writer.Path) || !fields.Equals(m, "cwd", s.Binding.Writer.Path) || !fields.Equals(m, "model", s.Binding.Model) ||
+		!fields.Equals(m, "approvalPolicy", s.ApprovalPolicy) || !haveSandbox || !fields.Equals(sandbox, "type", sandboxKind(s)) {
 		return "", false
 	}
 	return id, true

@@ -11,6 +11,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 type Client struct {
@@ -18,12 +20,12 @@ type Client struct {
 	events          *eventRoute
 	steer           atomic.Pointer[steerWitness] // transient exact-target completion fence
 	ended           task.Reference               // last turn reported completed, under eventMu
-	selection       Selection
-	followup        FollowupQualification
-	interrupt       InterruptQualification
-	message         MessageQualification
+	selection       selectionclient.Selection
+	followup        selectionclient.FollowupQualification
+	interrupt       selectionclient.InterruptQualification
+	message         selectionclient.MessageQualification
 	measured        bool
-	boundary        Boundary
+	boundary        boundaryclient.Boundary
 	now             func() time.Time
 	recheck         func(context.Context, task.Binding) error
 	dispatchRecheck func(context.Context, task.Intent) error
@@ -47,11 +49,11 @@ type Client struct {
 }
 
 // New is lazy: it does not inspect a host, socket or provider until a method is
-// explicitly invoked. Use NativeBoundary for production and an injected pipe
+// explicitly invoked. Use NativeBoundaries for production and an injected pipe
 // boundary for hermetic source tests. The current grant checker is mandatory.
 func New(o Options) (*Client, error) {
-	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) || (o.Message != (MessageQualification{}) && !o.Message.valid(o.Selection)) ||
-		(o.Selection.StopOnly && (o.Followup != (FollowupQualification{}) || o.Message != (MessageQualification{}))) {
+	if !selectionclient.Valid(o.Selection) || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (selectionclient.FollowupQualification{}) && !selectionclient.ValidFollowup(o.Followup, o.Selection)) || (o.Interrupt != (selectionclient.InterruptQualification{}) && !selectionclient.ValidInterrupt(o.Interrupt, o.Selection)) || (o.Message != (selectionclient.MessageQualification{}) && !selectionclient.ValidMessage(o.Message, o.Selection)) ||
+		(o.Selection.StopOnly && (o.Followup != (selectionclient.FollowupQualification{}) || o.Message != (selectionclient.MessageQualification{}))) {
 		return nil, domain.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -188,7 +190,7 @@ func unknown(ref task.Reference) task.Receipt {
 	}
 }
 
-func (s Selection) sandboxKind() string {
+func sandboxKind(s selectionclient.Selection) string {
 	if s.Sandbox == "workspace-write" {
 		return "workspaceWrite"
 	}
@@ -197,10 +199,10 @@ func (s Selection) sandboxKind() string {
 
 // The first turn and every continuation request identical restrictions.
 // Writable roots alone would leave both temporary directories writable.
-func (s Selection) turnParams(thread string, d clientport.Dispatch) map[string]any {
+func turnParameters(s selectionclient.Selection, thread string, d clientport.Dispatch) map[string]any {
 	b := s.Binding
 	policy := map[string]any{
-		"type":          s.sandboxKind(),
+		"type":          sandboxKind(s),
 		"networkAccess": false,
 	}
 	if s.Sandbox == "workspace-write" {
@@ -236,17 +238,17 @@ func publish(callback func(task.Reference) error, ref task.Reference) (err error
 }
 
 type Options struct {
-	Selection Selection
+	Selection selectionclient.Selection
 	// Zero leaves Continue unsupported. A nonzero value must match Selection.
-	Followup FollowupQualification
+	Followup selectionclient.FollowupQualification
 	// Zero leaves Cancel unsupported. A nonzero value must match Selection.
-	Interrupt InterruptQualification
+	Interrupt selectionclient.InterruptQualification
 	// Zero refuses create and follow-up of a handed off task, and nothing else. A
 	// nonzero value must match Selection.
-	Message MessageQualification
+	Message selectionclient.MessageQualification
 	// Measured is AuthoritySnapshot's.
 	Measured bool
-	Boundary Boundary
+	Boundary boundaryclient.Boundary
 	Now      func() time.Time
 	// Recheck must use the owning current grant and selected route/config/host
 	// generations, not only Selection.ExpiresAt or the model policy digest.
@@ -261,9 +263,6 @@ type Options struct {
 	RecheckDispatch func(context.Context, task.Intent) error
 }
 
-const maxMessageBytes = 8 * 1024 * 1024
-const maxPages = 32
-const pageSize = 100
 const maxOperations = 8192
 const maxResultBytes = 65536
 const callBudget = 20 * time.Second

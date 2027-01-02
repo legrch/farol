@@ -9,7 +9,7 @@ import (
 
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	snapshotpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/snapshot"
 )
 
@@ -50,10 +50,10 @@ func readable(held publicationpeer.Current, selected bool) error {
 	})
 }
 
-func selectedRoute(held publicationpeer.Current) (*codexclient.AuthoritySnapshot, error) {
+func selectedRoute(held publicationpeer.Current) (*selectionclient.AuthoritySnapshot, error) {
 	carried := Selected(held.Carried)
 	selected := carried.Codex
-	if carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
+	if carried.Journal != nil && carried.Journal.State == selectionclient.AuthorityJournal {
 		selected = carried.Journal
 	}
 	if err := readable(held, selected != nil); err != nil {

@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // FindNewTurn answers with the client.TurnFinder contract. An error never carries
@@ -26,7 +28,7 @@ func (c *Client) FindNewTurn(parent context.Context, input clientport.FindNewTur
 	// is a follow-up's parent, and only the follow-up witness covers the
 	// newest-first order that finds what came after it.
 	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !codex.Identifier(known.ThreadID) ||
-		(known.TurnID != "" && (!codex.Identifier(known.TurnID) || !c.followup.valid(c.selection))) {
+		(known.TurnID != "" && (!codex.Identifier(known.TurnID) || !selectionclient.ValidFollowup(c.followup, c.selection))) {
 		return nil, domain.ErrUnknown
 	}
 	if c.verify(ctx) != nil || c.ensure(ctx) != nil {
@@ -67,18 +69,18 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 	if err != nil {
 		return "", domain.ErrUnknown
 	}
-	rows, ok := array(m, "data", 2)
-	_, last, paged := next(m)
+	rows, ok := fields.Array(m, "data", 2)
+	_, last, paged := fields.Next(m)
 	if !ok || !paged {
 		return "", domain.ErrUnknown
 	}
 	ids, states := make([]string, len(rows)), make([]task.Lifecycle, len(rows))
 	for n, raw := range rows {
-		row, err := parse(raw)
+		row, err := fields.Parse(raw)
 		if err != nil {
 			return "", domain.ErrUnknown
 		}
-		id, named := str(row, "id")
+		id, named := fields.Text(row, "id")
 		state, recognized := turnLifecycle(row)
 		if !named || !codex.Identifier(id) || !recognized || slices.Contains(ids[:n], id) {
 			return "", domain.ErrUnknown

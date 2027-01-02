@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // FindSteering answers with the client.TurnFinder contract. An error never carries
@@ -21,7 +22,7 @@ func (c *Client) FindSteering(parent context.Context, input clientport.FindSteer
 	defer leave()
 	// Without the witness a message goes out with no ID, so none comes back. Of a
 	// Codex that was not asked, that is not known.
-	if !c.message.valid(c.selection) {
+	if !selectionclient.ValidMessage(c.message, c.selection) {
 		if c.measured {
 			return nil, domain.ErrUnsupported
 		}

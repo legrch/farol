@@ -12,7 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func (c *agentCase) execute() (*capabilityport.HandoffGrant, error) {
@@ -33,7 +34,7 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 	c := agentGrants(t)
 	c.grants.Retained = new(Retained)
 	grant := c.granted()
-	selection := codexclient.SelectedProfile(grant.Selection)
+	selection := selectionclient.SelectedProfile(grant.Selection)
 	selected := selection.Selection
 	want := c.candidate.Binding
 	if grant.Origin != (codex.ProfileOrigin{
@@ -48,8 +49,8 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 		Message:  true,
 		Cancel:   true,
 	}) ||
-		grant.Selection.Binding() != want || !selected.FullShell || !selection.Measured || selection.Followup == (codexclient.FollowupQualification{}) ||
-		selected.ExpectedCodexHome != c.grants.Home || selected.SocketPath != c.candidate.Socket || selected.Server != codexclient.ServerOf(c.candidate.Socket) ||
+		grant.Selection.Binding() != want || !selected.FullShell || !selection.Measured || selection.Followup == (selectionclient.FollowupQualification{}) ||
+		selected.ExpectedCodexHome != c.grants.Home || selected.SocketPath != c.candidate.Socket || selected.Server != boundaryclient.ServerOf(c.candidate.Socket) ||
 		selected.ScratchInode != 4 || selected.SchemaSHA256 != strings.Repeat("c", 64) ||
 		!selected.GrantedAt.Equal(c.now) || !grant.ExpiresAt.Equal(c.now.Add(stopWindow)) {
 		t.Fatal(grant, selected)

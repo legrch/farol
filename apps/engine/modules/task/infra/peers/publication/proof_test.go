@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestMeasuredIsHeldOnlyWithAProvenInterrupt(t *testing.T) {
@@ -17,21 +17,21 @@ func TestMeasuredIsHeldOnlyWithAProvenInterrupt(t *testing.T) {
 		"no interrupt":    {ExecutableSHA256: digest},
 	} {
 		last = none
-		if file, witness, held := measured(); held || file != "" || witness != (codexclient.InterruptSchemaWitness{}) {
+		if file, witness, held := measured(); held || file != "" || witness != (selectionclient.InterruptSchemaWitness{}) {
 			t.Fatal(name, file, witness)
 		}
 	}
 	// What is held is read at every call.
 	last = &sourcepeer.Controls{ExecutableSHA256: digest,
 		Interrupt: &sourcepeer.Control{
-			Kind:             codexclient.InterruptSchemaKind,
+			Kind:             selectionclient.InterruptSchemaKind,
 			Protocol:         "codex-app-server/v2",
 			BaseSchemaSHA256: base,
 			SchemaSHA256:     schema,
 		}}
 	file, witness, held := measured()
-	want := codexclient.InterruptSchemaWitness{
-		Kind:             codexclient.InterruptSchemaKind,
+	want := selectionclient.InterruptSchemaWitness{
+		Kind:             selectionclient.InterruptSchemaKind,
 		Protocol:         "codex-app-server/v2",
 		BaseSchemaSHA256: base,
 		SchemaSHA256:     schema,

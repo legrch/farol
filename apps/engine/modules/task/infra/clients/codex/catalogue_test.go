@@ -5,9 +5,14 @@ package codex
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
+	daemonclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/daemon"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/tests/support/standin"
 )
 
 func TestTurnLifecycleMapsOnlyKnownStatuses(t *testing.T) {
@@ -17,7 +22,7 @@ func TestTurnLifecycleMapsOnlyKnownStatuses(t *testing.T) {
 		`{"status":"failed"}`:      task.Failed,
 		`{"status":"interrupted"}`: task.Interrupted,
 	} {
-		m, err := parse([]byte(raw))
+		m, err := fields.Parse([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -26,7 +31,7 @@ func TestTurnLifecycleMapsOnlyKnownStatuses(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{`{}`, `{"status":null}`, `{"status":"paused"}`, `{"status":3}`} {
-		m, err := parse([]byte(raw))
+		m, err := fields.Parse([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,6 +40,9 @@ func TestTurnLifecycleMapsOnlyKnownStatuses(t *testing.T) {
 		}
 	}
 }
+
+// TestStandInProxy is the entry point invoked by the fixture executable.
+func TestStandInProxy(t *testing.T) { standin.Proxy(t) }
 
 // The approval of a route and the client that works over it accept the same
 // pages of project/list, or a route could be approved that never works.
@@ -74,11 +82,11 @@ func TestBothReadersOfTheCatalogueJudgePagesAlike(t *testing.T) {
 		"one page":            {beside(project("two", rooted("/a"))), true},
 		"no roots of one":     {beside(project("two")), true},
 		"the most roots":      {beside(project("two", roots(100)...)), true},
-		"the most rows":       {[]map[string]any{page(nil, append(many(pageSize-1), saved)...)}, true},
+		"the most rows":       {[]map[string]any{page(nil, append(many(catalogueclient.PageSize-1), saved)...)}, true},
 		"two pages":           {[]map[string]any{page("2", saved), page(nil, project("two"))}, true},
 		"no end said":         {[]map[string]any{{"data": []any{saved}}}, false},
 		"no rows":             {[]map[string]any{{"nextCursor": nil}}, false},
-		"too many rows":       {[]map[string]any{page(nil, append(many(pageSize), saved)...)}, false},
+		"too many rows":       {[]map[string]any{page(nil, append(many(catalogueclient.PageSize), saved)...)}, false},
 		"an empty cursor":     {[]map[string]any{page("", saved)}, false},
 		"a cursor of numbers": {[]map[string]any{page(2, saved)}, false},
 		"a row that is none":  {beside("two"), false},
@@ -104,16 +112,23 @@ func TestBothReadersOfTheCatalogueJudgePagesAlike(t *testing.T) {
 				if q.method == "project/list" {
 					var cursor string
 					if _, named := q.params["cursor"]; named {
-						cursor, _ = str(q.params, "cursor")
+						cursor, _ = fields.Text(q.params, "cursor")
 					}
 					return answer(cursor), false
 				}
 				return f.response(q)
 			}
 			_, worked := c.Supports(context.Background(), c.selection.Binding)
-			r := run(t, "")
-			r.said["project/list"] = func(params map[string]any) any { return result(answer(params["cursor"])) }
-			_, approved := r.attach().Projects(context.Background())
+			r := standin.New(t)
+			connections := daemonclient.NewConnections(filepath.Join(r.Root, "scratch"))
+			r.Start("")
+			r.Said["project/list"] = func(params map[string]any) any { return standin.Result(answer(params["cursor"])) }
+			attached, err := connections.Attach(context.Background(), r.Host)
+			if err != nil {
+				t.Fatal("attach: ", err)
+			}
+			t.Cleanup(func() { _ = attached.Close() })
+			_, approved := attached.Projects(context.Background())
 			if (worked == nil) != row.good || (approved == nil) != row.good {
 				t.Errorf("the client %v, the approval %v", worked, approved)
 			}

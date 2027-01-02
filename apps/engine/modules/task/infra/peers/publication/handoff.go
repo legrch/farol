@@ -6,12 +6,12 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // Handoff reads grants for this host and retains the exact read needed to stop.
 // Only launch rights enable observation and control.
-func (p Client) Handoff(hostID string, rights task.HandoffRights, scratch func(context.Context) (repoport.Scratch, error), verifier func() codexclient.SelectionVerifier, now func() time.Time) Grants {
+func (p Client) Handoff(hostID string, rights task.HandoffRights, scratch func(context.Context) (repoport.Scratch, error), verifier func() selectionclient.SelectionVerifier, now func() time.Time) Grants {
 	return Grants{
 		Publication: p,
 		HostID:      hostID,

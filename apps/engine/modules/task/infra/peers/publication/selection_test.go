@@ -3,11 +3,11 @@ package publication
 import (
 	"testing"
 
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestSelectedReadsOnlyItsOwnSelection(t *testing.T) {
-	known := &codexclient.AuthoritySnapshot{}
+	known := &selectionclient.AuthoritySnapshot{}
 	held := &Selection{Codex: known}
 	if got := Selected(held); got.Codex != known {
 		t.Fatal("selection", got)

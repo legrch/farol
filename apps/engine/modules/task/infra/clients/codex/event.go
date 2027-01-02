@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 type eventRoute struct {
@@ -31,29 +32,29 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	if route == nil {
 		return nil
 	}
-	method, _ := str(m, "method")
+	method, _ := fields.Text(m, "method")
 	switch method {
 	case "turn/started", "turn/completed", "item/started", "item/completed", "turn/plan/updated":
 	default:
 		return nil
 	}
-	params, ok := object(m, "params")
+	params, ok := fields.Object(m, "params")
 	if !ok {
-		return protocolError()
+		return domain.ErrProxyProtocol
 	}
-	if !equals(params, "threadId", route.ref.ThreadID) {
+	if !fields.Equals(params, "threadId", route.ref.ThreadID) {
 		return nil
 	}
-	turnID, _ := str(params, "turnId")
+	turnID, _ := fields.Text(params, "turnId")
 	if method == "turn/started" || method == "turn/completed" {
-		turn, ok := object(params, "turn")
+		turn, ok := fields.Object(params, "turn")
 		if !ok {
-			return protocolError()
+			return domain.ErrProxyProtocol
 		}
-		turnID, _ = str(turn, "id")
+		turnID, _ = fields.Text(turn, "id")
 	}
 	if !codex.Identifier(turnID) {
-		return protocolError()
+		return domain.ErrProxyProtocol
 	}
 	if route.dispatch.Intent.Action == task.Continue && turnID == route.dispatch.Intent.Expected.TurnID {
 		return nil // Delayed parent traffic never enters the new stream/queue.
@@ -76,15 +77,15 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	}
 	switch method {
 	case "turn/started", "turn/completed":
-		turn, _ := object(params, "turn")
+		turn, _ := fields.Object(params, "turn")
 		projected["turn"] = map[string]any{
 			"id":     turnID,
 			"status": turn["status"],
 		}
 	case "item/started", "item/completed":
-		item, ok := object(params, "item")
+		item, ok := fields.Object(params, "item")
 		if !ok {
-			return protocolError()
+			return domain.ErrProxyProtocol
 		}
 		projected["item"] = map[string]any{
 			"id":       item["id"],
@@ -93,15 +94,15 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 			"exitCode": item["exitCode"],
 		}
 	case "turn/plan/updated":
-		steps, ok := array(params, "plan", 128)
+		steps, ok := fields.Array(params, "plan", 128)
 		if !ok {
-			return protocolError()
+			return domain.ErrProxyProtocol
 		}
 		plan := []any{}
 		for _, raw := range steps {
-			step, err := parse(raw)
+			step, err := fields.Parse(raw)
 			if err != nil {
-				return err
+				return domain.ErrProxyProtocol
 			}
 			plan = append(plan, map[string]any{"status": step["status"]})
 		}
@@ -112,7 +113,7 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		"params": projected,
 	})
 	if err != nil {
-		return protocolError()
+		return domain.ErrProxyProtocol
 	}
 	route.sequence++
 	selected := providerclient.CodexEventSelection{
@@ -158,23 +159,23 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 // reassign the original execution route, and retains no more than the last
 // ended reference. Only a running control refuses a malformed report.
 func (c *Client) steerNotification(m map[string]json.RawMessage) error {
-	if !equals(m, "method", "turn/completed") {
+	if !fields.Equals(m, "method", "turn/completed") {
 		return nil
 	}
 	witness := c.steer.Load()
-	params, ok := object(m, "params")
+	params, ok := fields.Object(m, "params")
 	if !ok {
 		if witness != nil {
-			return protocolError()
+			return domain.ErrProxyProtocol
 		}
 		return nil
 	}
-	threadID, _ := str(params, "threadId")
-	turn, ok := object(params, "turn")
-	id, haveID := str(turn, "id")
+	threadID, _ := fields.Text(params, "threadId")
+	turn, ok := fields.Object(params, "turn")
+	id, haveID := fields.Text(turn, "id")
 	if !ok || !haveID || !codex.Identifier(id) {
 		if witness != nil && threadID == witness.ref.ThreadID {
-			return protocolError()
+			return domain.ErrProxyProtocol
 		}
 		return nil
 	}
