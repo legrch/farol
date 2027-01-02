@@ -1,9 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appcast,
   keychainArguments,
@@ -11,19 +10,20 @@ import {
 } from "../../tooling/appcast.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
-  productBundleName,
-  productName,
-} from "../../tooling/harness-identity.ts";
+  archiveName,
+  pinnedUpdates,
+  releaseRepository,
+} from "../../tooling/release-assets.mjs";
 import {
   BUNDLE_ID,
-  RESOURCES,
   LAST_UNSIGNED_RELEASE,
 } from "../../tooling/signing-policy.mjs";
 import { signFeed } from "../../tooling/sparkle-signature.mjs";
+import { verifyReleaseAssets } from "../../tooling/verify-release-assets.mjs";
 import {
-  archiveName,
-  releaseRepository,
-} from "../../tooling/verify-release-assets.mjs";
+  publishManifest,
+  writeSignedRelease,
+} from "../support/signed-release.mjs";
 
 // Synthetic ZIP metadata exercises the feed contract only, under a team of its
 // own instead of the pinned one.
@@ -40,15 +40,20 @@ function raw(key) {
 }
 const pub = raw(publicKey);
 const feedUrl = "https://example.org/stage/feed.xml";
-let root, key, file, manifest, archive;
-const make = (previous = "none", out = file) =>
-  appcast([
-    "make",
-    "--release=" + root,
-    "--previous=" + previous,
-    "--key=" + key,
-    "--out=" + out,
-  ]);
+// The updates that a test release is pinned to, in place of the real ones.
+const updates = { publicEdKey: pub, feedUrl };
+let root, keys, key, file, manifest, archive;
+const make = (previous = "none", out = file, pins = updates) =>
+  appcast(
+    [
+      "make",
+      "--release=" + root,
+      "--previous=" + previous,
+      "--key=" + key,
+      "--out=" + out,
+    ],
+    { updates: pins },
+  );
 const check = (value = pub) =>
   appcast([
     "check",
@@ -58,20 +63,7 @@ const check = (value = pub) =>
   ]);
 const read = () => fs.readFileSync(file, "utf8");
 const unsigned = () => read().split("<!--")[0];
-const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-function publish(fields = {}) {
-  const bytes = fs.readFileSync(archive);
-  Object.assign(
-    manifest,
-    { archiveSize: bytes.length, archiveSha256: digest(bytes) },
-    fields,
-  );
-  fs.writeFileSync(
-    path.join(root, "farol-release.json"),
-    JSON.stringify(manifest),
-  );
-}
+const publish = (fields) => publishManifest(root, manifest, fields);
 
 function release(
   version = "1.0.0",
@@ -80,104 +72,33 @@ function release(
   fields = {},
   alter = () => {},
 ) {
-  const source = {
+  manifest = writeSignedRelease(root, {
     version,
     buildVersion,
-    updateChannel: "github-stable",
-    builtAt: "2027-01-01T12:00:00.000Z",
-    sourceCommit: "a".repeat(40),
-    sourceTreeDigest: "d".repeat(64),
-    sourceDirty: false,
-  };
-  const parts = { identity: createBuildIdentity(source) };
-  manifest = {
-    schema: "farol.github-release/2",
-    signing: "developer-id",
-    notarized: true,
+    publicEdKey,
+    feedUrl,
     teamId: "TESTTEAM01",
-    version,
-    buildVersion,
-    repository: releaseRepository,
-    archiveName: archiveName(version),
-    bundleId: BUNDLE_ID,
-    product: productName,
-    channel: "stable",
-    platform: "darwin",
-    arch: "arm64",
-    sourceDirty: false,
-    sourceCommit: source.sourceCommit,
-    buildId: parts.identity.buildId,
-    artifactSha256: "c".repeat(64),
-    sourceTreeDigest: source.sourceTreeDigest,
-  };
+    fields,
+    alter,
+  });
   archive = path.join(root, manifest.archiveName);
-  parts.build = {
-    version,
-    buildId: manifest.buildId,
-    bundleId: BUNDLE_ID,
-    updates: { publicEdKey, feedUrl },
-  };
-  const artifact = {
-    ...manifest,
-    schema: 8,
-    signing: {
-      kind: manifest.signing,
-      teamId: manifest.teamId,
-      identifier: BUNDLE_ID,
-    },
-    ...fields,
-  };
-  parts.plist = {
-    SUFeedURL: feedUrl,
-    SUPublicEDKey: publicEdKey,
-    CFBundleIdentifier: BUNDLE_ID,
-    CFBundleShortVersionString: version,
-    CFBundleVersion: buildVersion,
-    LSMinimumSystemVersion: "13.4.1",
-  };
-  alter(parts, source);
-  execFileSync(
-    "/usr/bin/python3",
-    [
-      "-I",
-      "-c",
-      `
-import json, plistlib, sys, zipfile
-build, info, artifact, identity = json.load(sys.stdin)
-with zipfile.ZipFile(sys.argv[1],"w") as archive:
-    archive.writestr("artifact.json",json.dumps(artifact))
-    archive.writestr(sys.argv[2], json.dumps(build))
-    archive.writestr(sys.argv[3], plistlib.dumps(info))
-    archive.writestr(sys.argv[4], json.dumps(identity))
-    archive.writestr("payload",bytes(range(256)))
-`,
-      archive,
-      `${productBundleName}/${RESOURCES}/build-manifest.json`,
-      `${productBundleName}/Contents/Info.plist`,
-      `${productBundleName}/${RESOURCES}/build-identity.json`,
-    ],
-    {
-      input: JSON.stringify([
-        parts.build,
-        parts.plist,
-        artifact,
-        parts.identity,
-      ]),
-    },
-  );
-  publish();
 }
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "appcast-"));
-  key = path.join(root, "private.pem");
+  // Outside the release directory, whose set of files is exact.
+  keys = fs.mkdtempSync(path.join(os.tmpdir(), "appcast-key-"));
+  key = path.join(keys, "private.pem");
   file = path.join(root, "appcast.xml");
   fs.writeFileSync(key, privateKey.export({ format: "pem", type: "pkcs8" }), {
     mode: 0o600,
   });
   release();
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  for (const directory of [root, keys])
+    fs.rmSync(directory, { recursive: true, force: true });
+});
 
 it("makes and checks one signed item, reports the package URL and refuses overwrite", () => {
   expect(make()).toEqual({ version: "1.0.0", buildVersion: "100", feedUrl });
@@ -297,8 +218,243 @@ it("refuses an unsigned package behind a signed release manifest", () => {
   expect(() => make()).toThrow("APPCAST_SIGNED_PACKAGE_REQUIRED");
 });
 it("requires the signing key embedded in the ZIP", () => {
-  release("1.0.0", "100", raw(generateKeyPairSync("ed25519").publicKey));
-  expect(() => make()).toThrow("APPCAST_PACKAGE_KEY_MISMATCH");
+  const other = raw(generateKeyPairSync("ed25519").publicKey);
+  release("1.0.0", "100", other);
+  expect(() => make("none", file, { publicEdKey: other, feedUrl })).toThrow(
+    "APPCAST_PACKAGE_KEY_MISMATCH",
+  );
+  expect(fs.existsSync(file)).toBe(false);
+});
+it.each([
+  ["the pinned key and feed", undefined, "APPCAST_PACKAGE_KEY_MISMATCH"],
+  [
+    "another key",
+    {
+      feedUrl,
+      publicEdKey: raw(generateKeyPairSync("ed25519").publicKey),
+    },
+    "APPCAST_PACKAGE_KEY_MISMATCH",
+  ],
+  [
+    "another feed",
+    { publicEdKey: pub, feedUrl: feedUrl + "2" },
+    "APPCAST_PACKAGE_FEED_MISMATCH",
+  ],
+])(
+  "makes no feed and reads no key for a package that lacks %s",
+  (_, pins, code) => {
+    key = path.join(keys, "absent.pem");
+    expect(() =>
+      appcast(
+        [
+          "make",
+          "--release=" + root,
+          "--previous=none",
+          "--key=" + key,
+          "--out=" + file,
+        ],
+        { updates: pins },
+      ),
+    ).toThrow(code);
+    expect(fs.existsSync(file)).toBe(false);
+  },
+);
+it("pins the update key and feed of the product", () => {
+  // Named so that the secret scan does not take the public half for a secret.
+  const published = "vPEAeym3YD7xpwNWB6rrQp6I+WpHmwLs3vnZAIz0jZ4=";
+  expect(pinnedUpdates()).toEqual({
+    publicEdKey: published,
+    feedUrl:
+      "https://github.com/legrch/farol/releases/latest/download/appcast.xml",
+  });
+});
+
+describe("the feed of a signed release directory", () => {
+  const verify = (fields = {}) =>
+    verifyReleaseAssets(root, {
+      version: "1.0.0",
+      head: "a".repeat(40),
+      updates,
+      ...fields,
+    });
+  const sums = () =>
+    fs.writeFileSync(
+      path.join(root, "SHA256SUMS"),
+      `${manifest.archiveSha256}  ${manifest.archiveName}\n`,
+    );
+  const sign = (pattern, value, signer = privateKey) =>
+    fs.writeFileSync(
+      file,
+      signFeed(unsigned().replace(pattern, value), signer),
+    );
+  beforeEach(() => {
+    sums();
+    make();
+  });
+
+  it("passes with the four files", async () => {
+    await expect(verify()).resolves.toEqual([
+      manifest.archiveName,
+      "farol-release.json",
+      "SHA256SUMS",
+      "appcast.xml",
+    ]);
+  });
+  it("is required", async () => {
+    fs.rmSync(file);
+    await expect(verify()).rejects.toThrow("RELEASE_FEED_REQUIRED");
+  });
+  // The four files as they are now, to put in place of those under judgment.
+  const held = () =>
+    new Map(
+      fs
+        .readdirSync(root)
+        .map((name) => [name, fs.readFileSync(path.join(root, name))]),
+    );
+  const replace = (files) => {
+    for (const [name, bytes] of files) {
+      // A new file at the same name: an open descriptor keeps the earlier one.
+      fs.writeFileSync(path.join(root, name + ".new"), bytes);
+      fs.renameSync(path.join(root, name + ".new"), path.join(root, name));
+    }
+  };
+  // Another release of the same version, signed and complete by itself.
+  const other = async () => {
+    const first = held();
+    fs.rmSync(file);
+    release("1.0.0", "100", pub, {}, ({ plist }) => {
+      plist.LSMinimumSystemVersion = "14.0";
+    });
+    sums();
+    make();
+    await expect(verify()).resolves.toBeTruthy();
+    const second = held();
+    replace(first);
+    return second;
+  };
+  // The verifier reads the manifest, the feed, the sums and the archive, and
+  // closes each. The replacement comes behind one of these.
+  it.each([
+    ["the manifest", 1, "RELEASE_CHECKSUMS_INVALID"],
+    ["the feed", 2, "RELEASE_CHECKSUMS_INVALID"],
+    ["the checksums", 3, /RELEASE_ARCHIVE_(SIZE|DIGEST)_INVALID/u],
+    ["the archive", 4, null],
+  ])(
+    "judges one reading when another release arrives after %s",
+    async (_, point, code) => {
+      const second = await other();
+      const open = vi.spyOn(fs, "openSync");
+      const close = fs.closeSync.bind(fs);
+      let closed = 0;
+      const spy = vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+        close(fd);
+        if (++closed === point) replace(second);
+      });
+      try {
+        if (code) await expect(verify()).rejects.toThrow(code);
+        else await expect(verify()).resolves.toHaveLength(4);
+        const opened = open.mock.calls
+          .map(([name]) => String(name))
+          .filter((name) => name.startsWith(root + path.sep))
+          .filter((name) => !name.endsWith(".new"));
+        expect(new Set(opened).size).toBe(opened.length);
+      } finally {
+        open.mockRestore();
+        spy.mockRestore();
+      }
+    },
+  );
+  it.each([
+    ["it was read", 1, null],
+    ["nothing", 0, "RELEASE_CANDIDATE_MANIFEST_DIGEST_MISMATCH"],
+  ])(
+    "checks an expected digest on the manifest that it judges: replaced after %s",
+    async (_, point, code) => {
+      const manifestFile = path.join(root, "farol-release.json");
+      const manifestSha256 = createHash("sha256")
+        .update(fs.readFileSync(manifestFile))
+        .digest("hex");
+      const second = await other();
+      if (point === 0) replace(second);
+      const close = fs.closeSync.bind(fs);
+      let closed = 0;
+      const spy = vi.spyOn(fs, "closeSync").mockImplementation((fd) => {
+        close(fd);
+        if (++closed === point)
+          replace([["farol-release.json", second.get("farol-release.json")]]);
+      });
+      try {
+        if (code)
+          await expect(verify({ manifestSha256 })).rejects.toThrow(code);
+        else await expect(verify({ manifestSha256 })).resolves.toHaveLength(4);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ["too large", () => fs.appendFileSync(file, " ".repeat(16384))],
+    ["empty", () => fs.writeFileSync(file, "")],
+    [
+      "a link",
+      () => {
+        const other = path.join(keys, "feed.xml");
+        fs.renameSync(file, other);
+        fs.symlinkSync(other, file);
+      },
+    ],
+  ])("is refused when it is %s", async (_, alter) => {
+    alter();
+    await expect(verify()).rejects.toThrow("RELEASE_ASSET_FILE_INVALID");
+  });
+  it.each([
+    [
+      "APPCAST_SIGNATURE_INVALID",
+      "no signature",
+      () => fs.writeFileSync(file, unsigned()),
+    ],
+    [
+      "APPCAST_SIGNATURE_INVALID",
+      "another signer",
+      () => sign("", "", generateKeyPairSync("ed25519").privateKey),
+    ],
+    ["APPCAST_VERSION_MISMATCH", "another build", () => sign(">100<", ">101<")],
+    [
+      "APPCAST_VERSION_MISMATCH",
+      "another minimum system",
+      () => sign("13.4.1", "14.0"),
+    ],
+    [
+      "APPCAST_LENGTH_MISMATCH",
+      "another length",
+      () => sign(/ length="\d+"/u, ' length="2"'),
+    ],
+    [
+      "APPCAST_ARCHIVE_SIGNATURE_INVALID",
+      "another archive signature",
+      () =>
+        sign(
+          /edSignature="[^"]+"/u,
+          `edSignature="${Buffer.alloc(64).toString("base64")}"`,
+        ),
+    ],
+  ])("is refused with %s: %s", async (code, _, alter) => {
+    alter();
+    await expect(verify()).rejects.toThrow(code);
+  });
+  it.each([
+    ["APPCAST_PACKAGE_KEY_MISMATCH", { updates: undefined }],
+    [
+      "APPCAST_PACKAGE_FEED_MISMATCH",
+      { updates: { publicEdKey: pub, feedUrl: feedUrl + "2" } },
+    ],
+  ])(
+    "is refused with %s for a package of other updates",
+    async (code, pins) => {
+      await expect(verify(pins)).rejects.toThrow(code);
+    },
+  );
 });
 it("requires the checking key embedded in the ZIP", () => {
   make();

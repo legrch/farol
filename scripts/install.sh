@@ -340,6 +340,8 @@ fi
 version=$1
 [ "$(/usr/bin/uname -s)" = Darwin ] || fail 'macOS is required'
 [ "$(/usr/bin/uname -m)" = arm64 ] || fail 'Apple silicon is required'
+# Without the Command Line Tools, /usr/bin/python3 only opens an install dialog.
+/usr/bin/xcode-select -p >/dev/null 2>&1 || fail "This command needs Apple's Command Line Tools. Install them with \"xcode-select --install\", or download Farol by hand: https://github.com/legrch/farol/releases/latest"
 installed=/Applications/Farol.app
 if [ -e "$installed" ] || [ -L "$installed" ]; then
   [ "$replace" = yes ] || fail 'Farol is already installed. To replace it, quit Farol and run this command with --replace before the version; your data stays.'
@@ -582,27 +584,52 @@ launcher="$app/Contents/MacOS/Farol"
 native_launcher=no
 if [ "$schema" = farol.github-release/2 ] || ! /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher"; then
   /usr/bin/python3 -I - "$launcher" "$app/Contents/Resources/app/build-manifest.json" "$schema" <<'PY' || fail 'launcher does not match package contract'
-import hashlib, json, re, sys
+import hashlib, json, os, re, sys, unicodedata
+# The bounds of tooling/native-launcher.mjs, and of a signed file in
+# tooling/signed-derivative-contract.mjs.
+MAX_LAUNCHER = 32 * 1024 * 1024
+MAX_SIGNED = 2 ** 31 - 1
+def absolute(value):
+    parts = value.split('/')
+    return (value.startswith('/') and all(parts[1:-1]) and not {'.', '..'} & set(parts)
+            and not any(unicodedata.category(c) == 'Cc' for c in value))
+# As assertNativeToolchain of tooling/native-toolchain.mjs.
+def toolchain(value):
+    paths = ('developerDir', 'clang', 'ld', 'sdkRoot')
+    builds = ('xcodeBuild', 'sdkBuild')
+    hashes = ('clangSha256', 'ldSha256')
+    return (type(value) is dict and set(value) == {*paths, *builds, *hashes}
+            and all(isinstance(item, str) for item in value.values())
+            and all(absolute(value[key]) for key in paths)
+            and all(re.fullmatch('[0-9]+[A-Z][0-9]+[a-z]?', value[key]) for key in builds)
+            and all(re.fullmatch('[a-f0-9]{64}', value[key]) for key in hashes))
+# What the build declares of its launcher. Earlier releases name no toolchain.
+def declaration(value):
+    fields = {'path', 'size', 'sha256'}
+    return (type(value) is dict and set(value) in (fields, fields | {'nativeToolchain'})
+            and value['path'] == 'Contents/MacOS/Farol'
+            and type(value['size']) is int and 64 <= value['size'] <= MAX_LAUNCHER
+            and isinstance(value['sha256'], str) and bool(re.fullmatch('[a-f0-9]{64}', value['sha256']))
+            and ('nativeToolchain' not in value or toolchain(value['nativeToolchain'])))
+signed = sys.argv[3] == 'farol.github-release/2'
 with open(sys.argv[1], 'rb') as stream:
-    data = stream.read(16 * 1024 * 1024 + 1)
-if not 64 <= len(data) <= 16 * 1024 * 1024:
+    size = os.fstat(stream.fileno()).st_size
+    # A signed launcher is sealed by the outer signature, so its header is enough.
+    data = stream.read(16 if signed else MAX_LAUNCHER + 1)
+if not 64 <= size <= (MAX_SIGNED if signed else MAX_LAUNCHER):
     sys.exit(1)
 with open(sys.argv[2], encoding='utf-8') as stream:
     build = json.load(stream)
+# A 64-bit arm64 Mach-O executable.
 if data[:8] != bytes.fromhex('cffaedfe0c000001') or data[12:16] != bytes.fromhex('02000000'):
     sys.exit(1)
-if sys.argv[3] == 'farol.github-release/2':
+if signed:
     # The outer signature seals the signed launcher and this pre-signing record.
-    raw = build.get('rawLauncher')
-    sys.exit(0 if 'launcher' not in build and type(raw) is dict
-             and set(raw) == {'path', 'size', 'sha256'} and raw['path'] == 'Contents/MacOS/Farol'
-             and type(raw['size']) is int and 64 <= raw['size'] <= 16 * 1024 * 1024
-             and isinstance(raw['sha256'], str) and re.fullmatch('[a-f0-9]{64}', raw['sha256']) else 1)
+    sys.exit(0 if 'launcher' not in build and declaration(build.get('rawLauncher')) else 1)
 declared = build.get('launcher')
-# A 64-bit arm64 Mach-O executable, byte for byte the declared one.
-sys.exit(0 if type(declared) is dict and type(declared.get('size')) is int
-         and declared == {'path': 'Contents/MacOS/Farol', 'size': len(data),
-                          'sha256': hashlib.sha256(data).hexdigest()} else 1)
+# Byte for byte the declared one.
+sys.exit(0 if declaration(declared) and declared['size'] == len(data)
+         and declared['sha256'] == hashlib.sha256(data).hexdigest() else 1)
 PY
   native_launcher=yes
   if [ "$schema" = farol.github-release/1 ]; then

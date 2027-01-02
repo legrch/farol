@@ -7,6 +7,12 @@ import lastUnsigned from "./last-unsigned-release.json" with { type: "json" };
 // other team's signature passes as signed.
 export const SIGNING_TEAM_ID = "86WTRL7VG2";
 export const BUNDLE_ID = "io.github.legrch.farol";
+// What every signed package carries for its updates: the public half of the
+// update key, which is no secret, and the address that installed copies read.
+export const UPDATE_PUBLIC_ED25519 =
+  "vPEAeym3YD7xpwNWB6rrQp6I+WpHmwLs3vnZAIz0jZ4=";
+export const UPDATE_FEED_URL =
+  "https://github.com/legrch/farol/releases/latest/download/appcast.xml";
 
 const TEAM = /^[A-Z0-9]{10}$/u;
 const JIT = "com.apple.security.cs.allow-jit";

@@ -455,7 +455,8 @@ repository/workflow/source/current attempt qualifies; prepare dispatches do not.
 The supplied manifest digest is an exact-byte assertion after qualification,
 not proof of that qualification. The publisher verifies checkout/dispatch SHA,
 main ancestry, exact annotated remote tag, unpublished draft ID with the version's matching prerelease flag and
-exactly three uploaded asset IDs/names/sizes, including complete matching asset
+three uploaded asset IDs/names/sizes (four with the `appcast.xml` of a signed
+stable release), including complete matching asset
 and release listings. Existing public releases, other same-tag drafts, extra or
 private files, missing assets and tag mismatches refuse.
 

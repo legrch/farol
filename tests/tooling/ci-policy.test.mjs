@@ -286,7 +286,8 @@ describe("CI safety and selection", () => {
       teamId: team,
       buildVersion: String(Number(LAST_UNSIGNED_RELEASE.buildVersion) + 1),
     };
-    await expect(check(signed)).resolves.toHaveLength(3);
+    // The three files of an unsigned release are not enough for a signed one.
+    await expect(check(signed)).rejects.toThrow("RELEASE_FEED_REQUIRED");
     for (const buildVersion of [
       undefined,
       LAST_UNSIGNED_RELEASE.buildVersion,
@@ -340,6 +341,7 @@ describe("CI safety and selection", () => {
     "wrong size",
     "changed bytes",
     "extra file",
+    "a feed of an unsigned release",
     "symlink",
   ])("rejects broken asset handoffs: %s", async (fault) => {
     const { root, manifest, archiveName } = assets();
@@ -349,6 +351,8 @@ describe("CI safety and selection", () => {
       fs.writeFileSync(path.join(root, archiveName), "different fake bytes\n");
     if (fault === "extra file")
       fs.writeFileSync(path.join(root, "private-prompt.txt"), "synthetic");
+    if (fault === "a feed of an unsigned release")
+      fs.writeFileSync(path.join(root, "appcast.xml"), "<rss/>");
     if (fault === "symlink") {
       fs.renameSync(path.join(root, archiveName), path.join(root, "other"));
       fs.symlinkSync("other", path.join(root, archiveName));
@@ -357,9 +361,11 @@ describe("CI safety and selection", () => {
       path.join(root, "farol-release.json"),
       JSON.stringify(manifest),
     );
-    await expect(
-      verifyReleaseAssets(root, { version, head }),
-    ).rejects.toThrow();
+    await expect(verifyReleaseAssets(root, { version, head })).rejects.toThrow(
+      fault === "a feed of an unsigned release"
+        ? "RELEASE_ASSET_SET_INVALID"
+        : undefined,
+    );
   });
 });
 
