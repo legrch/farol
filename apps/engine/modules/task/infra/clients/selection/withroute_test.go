@@ -38,7 +38,7 @@ func TestWithRouteRebindsHostScratchAndFollowupTogether(t *testing.T) {
 func TestWithRouteMovesABoundInterruptWitness(t *testing.T) {
 	granted := authoritySnapshot()
 	granted.Interrupt = authorityInterrupt(granted.Selection)
-	if moved := granted.WithRoute("other-host", "/other/scratch"); moved.Interrupt.Selection != moved.Selection || moved.Selection == granted.Selection || Check(moved) != nil {
+	if moved := granted.WithRoute("other-host", "/other/scratch"); moved.Interrupt.Selection != moved.Selection || moved.Selection == granted.Selection || check(moved) != nil {
 		t.Fatal("bound witness was crossed")
 	}
 	crossed := granted

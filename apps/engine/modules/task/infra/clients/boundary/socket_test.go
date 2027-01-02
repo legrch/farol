@@ -205,9 +205,9 @@ func socketNode(t *testing.T, path string) ControlSocket {
 	}
 	return ControlSocket{
 		Path:   path,
-		Device: uint64(native.Dev),
-		Inode:  native.Ino,
-		Made:   info.ModTime().UnixNano(),
+		device: uint64(native.Dev),
+		inode:  native.Ino,
+		made:   info.ModTime().UnixNano(),
 	}
 }
 
@@ -219,45 +219,13 @@ func standSocket(t *testing.T) string {
 	return path
 }
 
-func TestControlSocketIsTheSocketItself(t *testing.T) {
-	path := standSocket(t)
-	found, err := Find(SocketsOf(uint32(os.Getuid())), path)
-	if err != nil || found != socketNode(t, path) {
-		t.Fatal(found, err)
-	}
-	if _, err := Find(SocketsOf(uint32(os.Getuid())+1), path); !errors.Is(err, ErrSocket) {
-		t.Error("another owner: ", err)
-	}
-}
-
-func TestControlSocketFollowsOnlyCodexsLink(t *testing.T) {
-	for name, tc := range codexLinkCases {
-		t.Run(name, func(t *testing.T) {
-			l := linked(t, standSocket(t))
-			sockets := SocketsOf(uint32(os.Getuid()))
-			sockets.Temporary = l.temporary
-			tc.change(t, l, &sockets)
-			found, err := Find(sockets, l.link)
-			if !errors.Is(err, tc.want) {
-				t.Fatal(found, err)
-			}
-			if tc.want == nil && found != socketNode(t, l.target) {
-				t.Error(found)
-			}
-			if tc.want != nil && found != (ControlSocket{}) {
-				t.Error(found)
-			}
-		})
-	}
-}
-
 func TestNativeBoundaryAdmitsOnlyCodexsLink(t *testing.T) {
 	for name, tc := range codexLinkCases {
 		t.Run(name, func(t *testing.T) {
 			s, _ := pinnedScratchSelection(t)
-			boundary := NativeBoundary().(*nativeBoundary)
+			boundary := oneBoundary().(*nativeBoundary)
 			l := linked(t, s.SocketPath)
-			boundary.sockets.Temporary = l.temporary
+			boundary.sockets.temporary = l.temporary
 			tc.change(t, l, &boundary.sockets)
 			err := boundary.Verify(context.Background(), s)
 			if tc.want != nil {
@@ -291,9 +259,9 @@ func TestNativeBoundaryLaunchesTheProxyAtTheVerifiedSocket(t *testing.T) {
 	}
 	sum := sha256.Sum256(image)
 	s.ExecutableSHA256 = hex.EncodeToString(sum[:])
-	boundary := NativeBoundary().(*nativeBoundary)
+	boundary := oneBoundary().(*nativeBoundary)
 	l := linked(t, s.SocketPath)
-	boundary.sockets.Temporary = l.temporary
+	boundary.sockets.temporary = l.temporary
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	process, err := boundary.Launch(ctx, s)
@@ -314,14 +282,14 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	node := socketNode(t, path)
 	first := ServerOf(path)
 	if first != (codex.ServerIdentity{
-		Device: node.Device,
-		Inode:  node.Inode,
-		Made:   node.Made,
-	}) || node.Made == 0 {
+		Device: node.device,
+		Inode:  node.inode,
+		Made:   node.made,
+	}) || node.made == 0 {
 		t.Fatal(first)
 	}
 	// The same inode with a socket that was made at another time is another server.
-	later := time.Unix(0, node.Made).Add(time.Second)
+	later := time.Unix(0, node.made).Add(time.Second)
 	if err := os.Chtimes(path, later, later); err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -45,7 +46,12 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 		},
 	})
 	snapshot := published.WithRoute(x.Binding.HostID, x.ScratchRoot).WithScratchIdentity(7, 4)
-	if err := selectionclient.Check(snapshot); err != nil {
+	if _, err := selectionclient.NewSelectionAuthority(selectionclient.SelectionAuthorityOptions{
+		Selected:    snapshot,
+		ReadCurrent: func(context.Context) (selectionclient.AuthoritySnapshot, error) { return snapshot, nil },
+		Verifier:    NewNative().Verifier(),
+		Now:         time.Now,
+	}); err != nil {
 		t.Fatal("publication is not one a lifetime accepts", err)
 	}
 	selection, _ := selectionclient.ProfileCurrent(selectionclient.SelectionAuthorityOptions{Selected: snapshot})

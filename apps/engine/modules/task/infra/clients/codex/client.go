@@ -49,7 +49,7 @@ type Client struct {
 }
 
 // New is lazy: it does not inspect a host, socket or provider until a method is
-// explicitly invoked. Use NativeBoundary for production and an injected pipe
+// explicitly invoked. Use NativeBoundaries for production and an injected pipe
 // boundary for hermetic source tests. The current grant checker is mandatory.
 func New(o Options) (*Client, error) {
 	if !selectionclient.Valid(o.Selection) || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (selectionclient.FollowupQualification{}) && !selectionclient.ValidFollowup(o.Followup, o.Selection)) || (o.Interrupt != (selectionclient.InterruptQualification{}) && !selectionclient.ValidInterrupt(o.Interrupt, o.Selection)) || (o.Message != (selectionclient.MessageQualification{}) && !selectionclient.ValidMessage(o.Message, o.Selection)) ||

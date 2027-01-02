@@ -98,7 +98,7 @@ func NewSelectionAuthority(o SelectionAuthorityOptions) (*SelectionAuthority, er
 	if o.ReadCurrent == nil || o.Verifier == nil || o.Now == nil {
 		return nil, domain.ErrInvalid
 	}
-	if err := Check(o.Selected); err != nil {
+	if err := check(o.Selected); err != nil {
 		return nil, err
 	}
 	return &SelectionAuthority{o.Selected, o.ReadCurrent, o.Verifier, o.Now}, nil
@@ -120,8 +120,8 @@ func (s AuthoritySnapshot) admits(current AuthoritySnapshot) bool {
 	return current == s
 }
 
-// Check verifies the full snapshot before the profile accepts it.
-func Check(s AuthoritySnapshot) error {
+// check verifies the full snapshot before the profile accepts it.
+func check(s AuthoritySnapshot) error {
 	switch s.State {
 	case AuthorityUnknown:
 		return domain.ErrUnknown
@@ -201,7 +201,7 @@ func (a *SelectionAuthority) read(ctx context.Context, journal bool) error {
 	if err != nil {
 		return authorityError(err)
 	}
-	if err := Check(current); err != nil {
+	if err := check(current); err != nil {
 		return err
 	}
 	// Every captured value remains fixed, including approval/access, setup,

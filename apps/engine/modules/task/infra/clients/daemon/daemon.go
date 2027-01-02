@@ -24,7 +24,7 @@ type Daemon struct {
 	account    string
 	scratch    string
 	signatures clientport.Signatures
-	sockets    boundaryclient.ControlSockets
+	sockets    controlSockets
 	bounds     daemonBounds
 	// life ends with Close, and every flight with it.
 	life   context.Context
@@ -61,6 +61,12 @@ type flight struct {
 	// start: it has neither a server nor an error.
 	absent bool
 	err    error
+}
+
+// controlSockets is what is asked about the control socket of a server.
+type controlSockets interface {
+	Find(path string) (boundaryclient.ControlSocket, error)
+	Silent(ctx context.Context, path string, bound time.Duration) bool
 }
 
 var _ clientport.CodexDaemon = (*Daemon)(nil)
