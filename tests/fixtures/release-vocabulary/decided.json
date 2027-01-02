@@ -852,6 +852,10 @@
     {
       "why": "The two new tools of commands in the background. Activity shows them by name.",
       "added": ["computer_shell_input", "computer_shell_list"]
+    },
+    {
+      "why": "Two refusals of a change of what a local Claude may use: a folder that Farol itself has no access to, and access without a folder. The window asks again; the log only says why nothing was saved.",
+      "added": ["CLAUDE_FOLDER_NOT_APPROVED", "CLAUDE_FOLDER_REQUIRED"]
     }
   ],
   "chat-conversation": [
