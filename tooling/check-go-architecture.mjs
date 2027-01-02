@@ -715,14 +715,14 @@ function repositoryValueReports(file, tokens, report) {
   }
 }
 
-// ADR-0002: a type of the domain that New or Restore of its file makes is the
+// ADR-0002: a type of the domain that New or Rehydrate of its file makes is the
 // entity of the package. Its fields are private, so it changes only by its own
 // methods. A NewRecord or another named one may make a row, which stays open.
 function entityReports(file, tokens, report) {
   if (!/\/domain\/[^/]+\/[^/]+$/u.test(file)) return;
   const made = new Set();
   for (const { name, receiver, results } of declarations(tokens).functions)
-    if (!receiver && ["New", "Restore"].includes(name))
+    if (!receiver && ["New", "Rehydrate", "Restore"].includes(name))
       for (let k = results[0]; k < results[1]; k++)
         if (tokens[k].kind === "identifier" && tokens[k - 1]?.value !== ".")
           made.add(tokens[k].value);
@@ -2592,7 +2592,8 @@ function oneLineReports(file, tokens, functions, dependencies, report) {
 }
 
 // ADR-0002 operation shape: application services take Command or Query and
-// return Result; contracts and the wire keep Request and Response.
+// return Result, or only an error; contracts and the wire keep Request and
+// Response.
 function operationReports(file, zone, tokens, parsed, report) {
   const directory = path.posix.dirname(file);
   if (zone.service && !sessionPackages.has(directory))
@@ -2611,12 +2612,12 @@ function operationReports(file, zone, tokens, parsed, report) {
         params[0].slice(-3).join("") === "context.Context" &&
         input.length <= 2 &&
         [`${fn.name}Command`, `${fn.name}Query`].includes(input.at(-1)) &&
-        results === `( * ${fn.name}Result , error )`;
+        (results === "error" || results === `( * ${fn.name}Result , error )`);
       if (!valid)
         report(
           "GO_OPERATION_SHAPE",
           file,
-          `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error)`,
+          `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error), or error when nothing is worth returning`,
         );
       // One name for the input everywhere; a method that ignores it writes _.
       const wanted = input.at(-1)?.endsWith("Query") ? "q" : "cmd";

@@ -4319,7 +4319,7 @@ func (f *Failure) Error() string { return f.Code }
     ).toHaveLength(1);
   });
 
-  it("GO_OPERATION_SHAPE: Command or Query in, Result out", () => {
+  it("GO_OPERATION_SHAPE: Command or Query in, Result or only an error out", () => {
     const valid = `package turn
 import "context"
 type CreateCommand struct{ Name string }
@@ -4330,6 +4330,8 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 type ListQuery struct{}
 type ListResult struct{}
 func (s *Service) List(_ context.Context, q ListQuery) (*ListResult, error) { return nil, nil }
+type CloseCommand struct{}
+func (s *Service) Close(ctx context.Context, cmd CloseCommand) error { return nil }
 func (s *Service) close(id string) error { return nil }
 func (r *Runner) Run(id string) error { return nil }
 `;
@@ -4369,11 +4371,11 @@ func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { re
       ).map(({ detail }) => detail),
     ).toEqual([
       "Application type ApproveRequest uses a wire suffix; use Command, Query or Result",
-      "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error)",
+      "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error), or error when nothing is worth returning",
       "Service.Close names its input command; write cmd",
       "Service.List names its input cmd; write q",
-      "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error)",
-      "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error)",
+      "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error), or error when nothing is worth returning",
+      "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error), or error when nothing is worth returning",
       "Contract type CreateCommand uses an application suffix; use Request or Response",
     ]);
   });

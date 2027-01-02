@@ -123,8 +123,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - Application services take a `Command` or `Query` and return a `Result`:
   `func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error)`.
   The input type is named after the method (`<Method>Command` or
-  `<Method>Query`); the result is `*<Method>Result`. A command is always
-  called `cmd` and a query `q`.
+  `<Method>Query`); the result is `*<Method>Result`. An operation with nothing
+  worth returning returns only `error`, never an empty result. A command is
+  always called `cmd` and a query `q`.
 - `Request`/`Response` are used at published contracts and the desktop wire,
   never as application types; contracts never declare `Command`/`Query` types.
   The checker enforces the suffixes for types declared in `app/services` and
@@ -456,7 +457,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                                                                                                                                 |
 | `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                                                                                                                                        |
 | `GO_DOMAIN_ERROR`         | An error value of a domain, or a type with the method `Error() string`, outside `domain/errors.go`; another file directly in `domain/`; a package of a module imported by `errors.go`.                                                                                  |
-| `GO_DOMAIN_ENTITY`        | An exported field of a domain type that a `New` or a `Restore` of the same file makes.                                                                                                                                                                                  |
+| `GO_DOMAIN_ENTITY`        | An exported field of a domain type that a `New` or a `Rehydrate` of the same file makes.                                                                                                                                                                                |
 | `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                                                                                                                                   |
 | `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                                                                                                                                    |
 
