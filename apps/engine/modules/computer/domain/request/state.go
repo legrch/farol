@@ -21,13 +21,13 @@ type facts struct {
 	} `json:"computer"`
 	// Step is the Computer setup step, which alone holds the folder's
 	// verification, and Connect the connector's.
-	Step      computerStep        `json:"step"`
-	Connector connector.Connector `json:"connector"`
-	Connect   connector.Readiness `json:"connect"`
+	Step      computerStep            `json:"step"`
+	Connector settings.SavedConnector `json:"connector"`
+	Connect   settings.SavedReadiness `json:"connect"`
 }
 
 type computerStep struct {
-	connector.Readiness
+	settings.SavedReadiness
 	Verified *snapshot.Verification `json:"verified"`
 }
 
@@ -149,7 +149,7 @@ func (f facts) record() connector.Settings {
 	return connector.Settings{
 		Revision:  f.Revision,
 		Computer:  computer,
-		Connector: f.Connector,
-		Connect:   f.Connect,
+		Connector: f.Connector.Value(),
+		Connect:   f.Connect.Value(),
 	}
 }

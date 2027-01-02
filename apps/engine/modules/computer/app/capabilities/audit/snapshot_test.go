@@ -666,3 +666,39 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 		}
 	}
 }
+
+func TestAPagesCountsKeepTheirBytes(t *testing.T) {
+	s, store, _ := composed(t)
+	ask := func() string {
+		got, err := s.Snapshot(context.Background(), capabilityport.SnapshotParams{
+			Writer: writer,
+			Known:  "",
+			Cursor: "",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got.Counters)
+	}
+	if got, want := ask(), `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+	s.own = audit.Counters{
+		UnmappedCodes:    1,
+		RejectedMetadata: 2,
+		RecentRejections: []audit.Rejection{{
+			Kind: "<a>&",
+			Issues: []audit.Issue{{
+				Path: "(root)",
+				Code: "custom",
+			}},
+		}},
+		WriteFailures:              3,
+		DroppedEntries:             4,
+		UnrecordedUncertainEntries: 5,
+	}
+	store.corrupt = 1
+	if got, want := ask(), `{"unmappedCodes":1,"rejectedMetadata":2,"recentRejections":[{"kind":"<a>&","issues":[{"path":"(root)","code":"custom"}]}],"writeFailures":3,"droppedEntries":4,"unrecordedUncertainEntries":5}`; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+}

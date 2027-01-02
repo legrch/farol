@@ -16,10 +16,10 @@ import (
 
 func TestApplyAnswersLikeTheDesktop(t *testing.T) {
 	replay(t, "apply", func(settings Settings, input struct {
-		Next   Settings `json:"next"`
-		Proven bool     `json:"provenPending"`
+		Next   settingsRow `json:"next"`
+		Proven bool        `json:"provenPending"`
 	}) (Delta, error) {
-		return Apply(settings, input.Next, input.Proven)
+		return Apply(settings, input.Next.value(), input.Proven)
 	})
 }
 
@@ -28,7 +28,7 @@ func TestApplyAnswersLikeTheDesktop(t *testing.T) {
 func TestNoRuleSettlesAnUnknownProcess(t *testing.T) {
 	covered := 0
 	for _, row := range recordRows(t) {
-		if !row.Settings.Connector.runtimeUnknown() {
+		if !row.Settings.value().Connector.runtimeUnknown() {
 			continue
 		}
 		covered++
@@ -241,9 +241,13 @@ func TestDeltaWritesAClearedFieldAsNullAndOmitsTheRest(t *testing.T) {
 	}
 	after := before
 	after.Connector.TunnelID = nil
-	data, err := json.Marshal(diff(before, after))
-	if err != nil || string(data) != `{"connector":{"tunnelId":null}}` {
-		t.Fatalf("%s %v", data, err)
+	delta := diff(before, after)
+	cleared := delta.Connector
+	if delta.Revision != nil || delta.Connect != nil || cleared == nil || cleared.TunnelID == nil || cleared.TunnelID.Value != nil {
+		t.Fatalf("%+v", delta)
+	}
+	if *cleared != (ConnectorDelta{TunnelID: cleared.TunnelID}) {
+		t.Fatalf("%+v", cleared)
 	}
 	if !diff(before, before).Unchanged() {
 		t.Fatal("equal settings changed")
@@ -275,8 +279,8 @@ func TestSameReadsValuesThroughEveryPointer(t *testing.T) {
 // field that is absent stays, null removes the value.
 func merged(t *testing.T, settings Settings, delta Delta) Settings {
 	t.Helper()
-	document := generic(t, settings).(map[string]any)
-	for key, value := range generic(t, delta).(map[string]any) {
+	document := generic(t, rowOf(settings)).(map[string]any)
+	for key, value := range generic(t, spelled(delta)).(map[string]any) {
 		if key != "connector" {
 			document[key] = value
 			continue
@@ -290,9 +294,12 @@ func merged(t *testing.T, settings Settings, delta Delta) Settings {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var result Settings
+	var result settingsRow
 	decodeExact(t, data, &result)
-	return result
+	out := result.value()
+	// No delta names the Computer facts.
+	out.Computer = settings.Computer
+	return out
 }
 
 func TestEveryRemovalIsWritten(t *testing.T) {

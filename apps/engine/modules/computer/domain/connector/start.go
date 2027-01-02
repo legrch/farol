@@ -225,8 +225,17 @@ func digestParts(parts ...string) string {
 	return digest.Of([]byte(strings.Join(parts, "\x00")))
 }
 
-// Intent is what one open asks for. The field order is the digest's input.
+// Intent is what one open asks for.
 type Intent struct {
+	BuildID             string
+	RuntimeID           string
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+}
+
+// spelling is the intent as its digest takes it. The field order is the digest's
+// input.
+type spelling struct {
 	BuildID             string `json:"buildId"`
 	RuntimeID           string `json:"runtimeId"`
 	ComputerGeneration  uint64 `json:"computerGeneration"`
@@ -235,7 +244,7 @@ type Intent struct {
 
 // Digest is the digest of the intent's compact JSON.
 func (i Intent) Digest() (string, error) {
-	data, err := json.Marshal(i)
+	data, err := json.Marshal(spelling(i))
 	if err != nil {
 		return "", err
 	}

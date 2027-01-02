@@ -8,12 +8,13 @@ import (
 
 func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "admit", func(t *testing.T, input struct {
-		Settings Settings     `json:"settings"`
+		Settings settingsRow  `json:"settings"`
 		Gate     startGateRow `json:"gate"`
 	}) any {
-		err := AdmitStart(input.Settings, input.Gate.gate())
+		settings := input.Settings.value()
+		err := AdmitStart(settings, input.Gate.gate())
 		if err == nil {
-			err = AdmitLaunch(input.Settings)
+			err = AdmitLaunch(settings)
 		}
 		return refused(t, err)
 	})
@@ -47,7 +48,7 @@ func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
 
 func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "fault", func(t *testing.T, input struct {
-		Settings Settings      `json:"settings"`
+		Settings settingsRow   `json:"settings"`
 		Fault    startFaultRow `json:"fault"`
 	}) any {
 		return startOutcomeRow(ClassifyStart(StartFault(input.Fault)))
@@ -120,8 +121,8 @@ func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 	}) any {
 		return map[string]any{"generation": LostOpenGeneration(input.RequestID, input.OperationID)}
 	})
-	answers(t, "intent", func(t *testing.T, input Intent) any {
-		digest, err := input.Digest()
+	answers(t, "intent", func(t *testing.T, input spelling) any {
+		digest, err := Intent(input).Digest()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,6 +189,32 @@ func TestOnlyAFenceThatHoldsCallsBackAdmits(t *testing.T) {
 	} {
 		if row.fence.Refuses() != row.refuses {
 			t.Error(name)
+		}
+	}
+}
+
+// The digest is over the intent's spelled bytes, HTML characters escaped.
+func TestTheDigestOfAnIntentStays(t *testing.T) {
+	for _, row := range []struct {
+		intent Intent
+		want   string
+	}{
+		{
+			Intent{
+				BuildID:             "build <1>&",
+				RuntimeID:           "runtime \u2028",
+				ComputerGeneration:  7,
+				ConnectorGeneration: 9,
+			},
+			"2ca89b34c239f1f5f2b3b1141d223bb65b50b18d0f3fd402e1f8faa52d00c305",
+		},
+		{
+			Intent{},
+			"34e8faecb69f58032cd105a5ee43969c9db611effb66c070c2a3ef24193003fe",
+		},
+	} {
+		if got, err := row.intent.Digest(); err != nil || got != row.want {
+			t.Errorf("%+v digests to %s, want %s (%v)", row.intent, got, row.want, err)
 		}
 	}
 }

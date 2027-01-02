@@ -124,5 +124,5 @@ func (r *Repo) SaveCounters(p repoport.SaveCountersParams) error {
 	if p.Counters.RecentRejections == nil {
 		p.Counters.RecentRejections = []audit.Rejection{}
 	}
-	return r.replace(p.Writer+".diagnostics.json", fields.Marshal(p.Counters))
+	return r.replace(p.Writer+".diagnostics.json", fields.Marshal(audit.Saved(p.Counters)))
 }
