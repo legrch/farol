@@ -65,7 +65,11 @@ func Decide(kind, now string, input *document.Object) (settings.Change, error) {
 // saved settings are two sets of rules over the same facts.
 func run(read facts, command change) (any, error) {
 	if rule, ok := records[command.Kind]; ok {
-		return rule(read.record(), command)
+		delta, err := rule(read.record(), command)
+		if err != nil {
+			return nil, err
+		}
+		return settings.SpellRecord(delta), nil
 	}
 	if rule, ok := choices[command.Kind]; ok {
 		delta, err := rule(read, command.Input)

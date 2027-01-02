@@ -1,10 +1,6 @@
 package connector
 
-import (
-	"encoding/json"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-)
+import "github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 // Apply settles a connector write the way the Settings writer commits it: live
 // records the write left stale are withdrawn, and a write that would erase an
@@ -36,29 +32,24 @@ type Next[T any] struct {
 	Value *T
 }
 
-// MarshalJSON writes the new value itself, null when the field is cleared.
-func (n Next[T]) MarshalJSON() ([]byte, error) {
-	return json.Marshal(n.Value)
-}
-
 // ConnectorDelta holds the connector fields that change. A nil field keeps the
 // saved value.
 type ConnectorDelta struct {
-	Generation   *uint64             `json:"generation,omitempty"`
-	TunnelID     *Next[string]       `json:"tunnelId,omitempty"`
-	TunnelClient *Next[TunnelClient] `json:"tunnelClient,omitempty"`
-	Credential   *Credential         `json:"credential,omitempty"`
-	ChatGPTApp   *Next[AppSelection] `json:"chatgptApp,omitempty"`
-	Runtime      *Next[Runtime]      `json:"runtime,omitempty"`
-	Confirmation *Next[Confirmation] `json:"confirmed,omitempty"`
+	Generation   *uint64
+	TunnelID     *Next[string]
+	TunnelClient *Next[TunnelClient]
+	Credential   *Credential
+	ChatGPTApp   *Next[AppSelection]
+	Runtime      *Next[Runtime]
+	Confirmation *Next[Confirmation]
 }
 
 // Delta is the new value of the fields a rule changes. The Connect step is one
 // value and is replaced whole. The zero Delta is "unchanged".
 type Delta struct {
-	Revision  *uint64         `json:"revision,omitempty"`
-	Connector *ConnectorDelta `json:"connector,omitempty"`
-	Connect   *Readiness      `json:"connect,omitempty"`
+	Revision  *uint64
+	Connector *ConnectorDelta
+	Connect   *Readiness
 }
 
 // Unchanged reports that nothing is to be written.

@@ -21,13 +21,13 @@ type facts struct {
 	} `json:"computer"`
 	// Step is the Computer setup step, which alone holds the folder's
 	// verification, and Connect the connector's.
-	Step      computerStep        `json:"step"`
-	Connector connector.Connector `json:"connector"`
-	Connect   connector.Readiness `json:"connect"`
+	Step      computerStep    `json:"step"`
+	Connector connectorRecord `json:"connector"`
+	Connect   readiness       `json:"connect"`
 }
 
 type computerStep struct {
-	connector.Readiness
+	readiness
 	Verified *snapshot.Verification `json:"verified"`
 }
 
@@ -60,6 +60,92 @@ type folder struct {
 	GitMetadata        *metadata        `json:"gitMetadata,omitempty"`
 	GitHistoryApproved *bool            `json:"gitHistoryApproved,omitempty"`
 	AccessCheck        *check           `json:"accessCheck"`
+}
+
+// The connector record as the file stores it. Its selection, app and observation
+// are also what a command gives the rules.
+type clientSelection struct {
+	ExecutablePath   string `json:"executablePath"`
+	ExecutableSHA256 string `json:"executableSha256"`
+	Version          string `json:"version"`
+	Protocol         string `json:"protocol"`
+}
+
+type tunnelClient struct {
+	clientSelection
+	VerifiedAt string `json:"verifiedAt"`
+}
+
+type appSelection struct {
+	Name                string `json:"name"`
+	TunnelID            string `json:"tunnelId"`
+	ConnectorGeneration uint64 `json:"connectorGeneration"`
+}
+
+type observation struct {
+	State              connector.RuntimeState `json:"state"`
+	RuntimeGeneration  string                 `json:"runtimeGeneration"`
+	ComputerGeneration uint64                 `json:"computerGeneration"`
+	BuildID            string                 `json:"buildId"`
+}
+
+type savedRuntime struct {
+	observation
+	ConnectorGeneration uint64 `json:"connectorGeneration"`
+	ObservedAt          string `json:"observedAt"`
+}
+
+type confirmation struct {
+	TunnelID            string `json:"tunnelId"`
+	ConnectorGeneration uint64 `json:"connectorGeneration"`
+	ConfirmedAt         string `json:"confirmedAt"`
+}
+
+type connectorRecord struct {
+	Generation   uint64               `json:"generation"`
+	Profile      string               `json:"profile"`
+	TunnelID     *string              `json:"tunnelId"`
+	TunnelClient *tunnelClient        `json:"tunnelClient"`
+	Credential   connector.Credential `json:"credential"`
+	ChatGPTApp   *appSelection        `json:"chatgptApp,omitempty"`
+	Runtime      *savedRuntime        `json:"runtime"`
+	Confirmation *confirmation        `json:"confirmed"`
+}
+
+type readiness struct {
+	Visited        bool                  `json:"visited"`
+	Skipped        bool                  `json:"skipped"`
+	Configured     bool                  `json:"configured"`
+	Reachable      snapshot.Reachability `json:"reachable"`
+	NeedsAction    *string               `json:"needsAction"`
+	Unavailable    *string               `json:"unavailable"`
+	OutcomeUnknown bool                  `json:"outcomeUnknown"`
+	Recovery       string                `json:"recovery,omitempty"`
+}
+
+func (c connectorRecord) value() connector.Connector {
+	out := connector.Connector{
+		Generation:   c.Generation,
+		Profile:      c.Profile,
+		TunnelID:     c.TunnelID,
+		Credential:   c.Credential,
+		ChatGPTApp:   (*connector.AppSelection)(c.ChatGPTApp),
+		Confirmation: (*connector.Confirmation)(c.Confirmation),
+	}
+	if client := c.TunnelClient; client != nil {
+		out.TunnelClient = &connector.TunnelClient{
+			ClientSelection: connector.ClientSelection(client.clientSelection),
+			VerifiedAt:      client.VerifiedAt,
+		}
+	}
+	if runtime := c.Runtime; runtime != nil {
+		out.Runtime = &connector.Runtime{
+			RuntimeObservation:  connector.RuntimeObservation(runtime.observation),
+			ConnectorGeneration: runtime.ConnectorGeneration,
+			ObservedAt:          runtime.ObservedAt,
+		}
+	}
+	return out
 }
 
 func (i identity) value() authority.RootIdentity {
@@ -149,7 +235,7 @@ func (f facts) record() connector.Settings {
 	return connector.Settings{
 		Revision:  f.Revision,
 		Computer:  computer,
-		Connector: f.Connector,
-		Connect:   f.Connect,
+		Connector: f.Connector.value(),
+		Connect:   connector.Readiness(f.Connect),
 	}
 }

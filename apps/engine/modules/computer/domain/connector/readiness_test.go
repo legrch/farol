@@ -127,8 +127,8 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 }
 
 func TestObserveRuntimeAnswersLikeTheDesktop(t *testing.T) {
-	replay(t, "observeRuntime", func(settings Settings, input RuntimeObservation) (Delta, error) {
-		return ObserveRuntime(settings, input, recordNow)
+	replay(t, "observeRuntime", func(settings Settings, input observationRow) (Delta, error) {
+		return ObserveRuntime(settings, RuntimeObservation(input), recordNow)
 	})
 }
 

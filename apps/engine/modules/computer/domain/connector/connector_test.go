@@ -23,38 +23,6 @@ func checkConnectorBytes[T any](t *testing.T, want string) {
 
 const fullSettings = `{"revision":7,"computer":{"generation":7,"workspaces":[{"workspaceId":"x","rootIdentity":{"device":"x","inode":"x"},"accessCheck":{"buildId":"x","computerGeneration":7,"verifiedAt":"x","rootIdentity":{"device":"x","inode":"x"}}}],"verified":{"profile":"p","configRevision":4,"workspaceId":"w","runtimeGeneration":"r","buildId":"b","protocol":"p","verifiedAt":"v"}},"connector":{"generation":7,"profile":"x","tunnelId":"x","tunnelClient":{"executablePath":"x","executableSha256":"x","version":"x","protocol":"x","verifiedAt":"x"},"credential":"x","chatgptApp":{"name":"x","tunnelId":"x","connectorGeneration":7},"runtime":{"state":"x","runtimeGeneration":"x","computerGeneration":7,"buildId":"x","connectorGeneration":7,"observedAt":"x"},"confirmed":{"tunnelId":"x","connectorGeneration":7,"confirmedAt":"x"}},"connect":{"visited":true,"skipped":true,"configured":true,"reachable":"x","needsAction":"x","unavailable":"x","outcomeUnknown":true,"recovery":"x"}}`
 
-func TestSettingsBytes(t *testing.T) {
-	checkConnectorBytes[Settings](t, fullSettings)
-	checkConnectorBytes[Settings](t, `{"revision":0,"computer":{"generation":0,"workspaces":null,"verified":null},"connector":{"generation":0,"profile":"","tunnelId":null,"tunnelClient":null,"credential":"","runtime":null,"confirmed":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"","needsAction":null,"unavailable":null,"outcomeUnknown":false}}`)
-	checkConnectorBytes[Settings](t, `{"revision":0,"computer":{"generation":0,"workspaces":[],"verified":null},"connector":{"generation":0,"profile":"","tunnelId":null,"tunnelClient":null,"credential":"","runtime":null,"confirmed":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"","needsAction":null,"unavailable":null,"outcomeUnknown":false}}`)
-	checkConnectorBytes[Settings](t, `{"revision":0,"computer":{"generation":0,"workspaces":[{"workspaceId":"w"}],"verified":null},"connector":{"generation":0,"profile":"","tunnelId":null,"tunnelClient":null,"credential":"","runtime":null,"confirmed":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"","needsAction":null,"unavailable":null,"outcomeUnknown":false}}`)
-}
-
-func TestDeltaBytes(t *testing.T) {
-	var saved Settings
-	if err := json.Unmarshal([]byte(fullSettings), &saved); err != nil {
-		t.Fatal(err)
-	}
-	full := diff(Settings{}, saved)
-	cleared := diff(saved, Settings{})
-	cleared.Revision = nil
-	cleared.Connect = nil
-	cleared.Connector.Generation = nil
-	cleared.Connector.Credential = nil
-	for _, row := range []struct {
-		value Delta
-		want  string
-	}{
-		{full, `{"revision":7,"connector":{"generation":7,"tunnelId":"x","tunnelClient":{"executablePath":"x","executableSha256":"x","version":"x","protocol":"x","verifiedAt":"x"},"credential":"x","chatgptApp":{"name":"x","tunnelId":"x","connectorGeneration":7},"runtime":{"state":"x","runtimeGeneration":"x","computerGeneration":7,"buildId":"x","connectorGeneration":7,"observedAt":"x"},"confirmed":{"tunnelId":"x","connectorGeneration":7,"confirmedAt":"x"}},"connect":{"visited":true,"skipped":true,"configured":true,"reachable":"x","needsAction":"x","unavailable":"x","outcomeUnknown":true,"recovery":"x"}}`},
-		{Delta{}, `{}`},
-		{cleared, `{"connector":{"tunnelId":null,"tunnelClient":null,"chatgptApp":null,"runtime":null,"confirmed":null}}`},
-	} {
-		if got, err := json.Marshal(row.value); err != nil || string(got) != row.want {
-			t.Fatalf("got %s, want %s (%v)", got, row.want, err)
-		}
-	}
-}
-
 func TestTunnelObservationBytes(t *testing.T) {
 	checkConnectorBytes[tunnelObservationRow](t, `{"state":"x","runtimeGeneration":"x"}`)
 	checkConnectorBytes[tunnelObservationRow](t, `{"state":"","runtimeGeneration":""}`)
@@ -90,11 +58,6 @@ func TestAttemptBytes(t *testing.T) {
 	checkConnectorBytes[attemptRow](t, `{"connectorGeneration":0,"computerGeneration":0,"buildId":"","launchContractSha256":"","phase":""}`)
 }
 
-func TestIntentBytes(t *testing.T) {
-	checkConnectorBytes[Intent](t, `{"buildId":"x","runtimeId":"x","computerGeneration":7,"connectorGeneration":7}`)
-	checkConnectorBytes[Intent](t, `{"buildId":"","runtimeId":"","computerGeneration":0,"connectorGeneration":0}`)
-}
-
 func TestStopBytes(t *testing.T) {
 	checkConnectorBytes[stopRow](t, `{"refusal":"x","purpose":"x","revision":7}`)
 	checkConnectorBytes[stopRow](t, `{"purpose":""}`)
@@ -119,7 +82,7 @@ type checkedRow struct {
 }
 
 type restorableRow struct {
-	Settings          Settings              `json:"settings"`
+	Settings          settingsRow           `json:"settings"`
 	TaskRoute         bool                  `json:"taskRoute"`
 	PendingEdit       bool                  `json:"pendingEdit"`
 	ComputerReachable snapshot.Reachability `json:"computerReachable"`
@@ -200,11 +163,21 @@ func (row startGateRow) gate() StartGate {
 	}
 }
 
+func (row restorableRow) restorable() Restorable {
+	return Restorable{
+		Settings:          row.Settings.value(),
+		TaskRoute:         row.TaskRoute,
+		PendingEdit:       row.PendingEdit,
+		ComputerReachable: row.ComputerReachable,
+		ComputerUnknown:   row.ComputerUnknown,
+	}
+}
+
 func (row refreshRow) refresh() Refresh {
 	return Refresh{
-		Before:       Restorable(row.Before),
+		Before:       row.Before.restorable(),
 		BeforeRecord: row.BeforeRecord,
-		After:        Restorable(row.After),
+		After:        row.After.restorable(),
 		AfterRecord:  row.AfterRecord,
 		WorkspaceID:  row.WorkspaceID,
 		BuildID:      row.BuildID,

@@ -8,12 +8,13 @@ import (
 
 func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "admit", func(t *testing.T, input struct {
-		Settings Settings     `json:"settings"`
+		Settings settingsRow  `json:"settings"`
 		Gate     startGateRow `json:"gate"`
 	}) any {
-		err := AdmitStart(input.Settings, input.Gate.gate())
+		settings := input.Settings.value()
+		err := AdmitStart(settings, input.Gate.gate())
 		if err == nil {
-			err = AdmitLaunch(input.Settings)
+			err = AdmitLaunch(settings)
 		}
 		return refused(t, err)
 	})
@@ -47,7 +48,7 @@ func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
 
 func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "fault", func(t *testing.T, input struct {
-		Settings Settings      `json:"settings"`
+		Settings settingsRow   `json:"settings"`
 		Fault    startFaultRow `json:"fault"`
 	}) any {
 		return startOutcomeRow(ClassifyStart(StartFault(input.Fault)))
@@ -120,8 +121,8 @@ func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 	}) any {
 		return map[string]any{"generation": LostOpenGeneration(input.RequestID, input.OperationID)}
 	})
-	answers(t, "intent", func(t *testing.T, input Intent) any {
-		digest, err := input.Digest()
+	answers(t, "intent", func(t *testing.T, input spelling) any {
+		digest, err := Intent(input).Digest()
 		if err != nil {
 			t.Fatal(err)
 		}

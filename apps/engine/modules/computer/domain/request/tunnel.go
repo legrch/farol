@@ -26,7 +26,9 @@ type tunnel struct {
 
 // records are the connector rules by the name a command gives them.
 var records = map[string]record{
-	"selectClient": with(connector.SelectClient),
+	"selectClient": with(func(s connector.Settings, in clientSelection, now string) (connector.Delta, error) {
+		return connector.SelectClient(s, connector.ClientSelection(in), now)
+	}),
 	"selectTunnel": with(func(s connector.Settings, in tunnel, _ string) (connector.Delta, error) {
 		return connector.SelectTunnel(s, in.TunnelID)
 	}),
@@ -47,9 +49,11 @@ var records = map[string]record{
 	}, _ string) (connector.Delta, error) {
 		return connector.ReleaseCredential(s, in.Generation, in.Revision)
 	}),
-	"selectApp": with(func(s connector.Settings, in connector.AppSelection, _ string) (connector.Delta, error) {
-		return connector.SelectApp(s, in)
+	"selectApp": with(func(s connector.Settings, in appSelection, _ string) (connector.Delta, error) {
+		return connector.SelectApp(s, connector.AppSelection(in))
 	}),
-	"observeRuntime": with(connector.ObserveRuntime),
-	"publishStop":    with(connector.PublishStop),
+	"observeRuntime": with(func(s connector.Settings, in observation, now string) (connector.Delta, error) {
+		return connector.ObserveRuntime(s, connector.RuntimeObservation(in), now)
+	}),
+	"publishStop": with(connector.PublishStop),
 }

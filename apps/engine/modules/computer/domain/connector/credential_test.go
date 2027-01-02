@@ -104,8 +104,8 @@ func TestSecretAndTunnelBounds(t *testing.T) {
 }
 
 func TestSelectClientAnswersLikeTheDesktop(t *testing.T) {
-	replay(t, "selectClient", func(settings Settings, input ClientSelection) (Delta, error) {
-		return SelectClient(settings, input, recordNow)
+	replay(t, "selectClient", func(settings Settings, input selectionRow) (Delta, error) {
+		return SelectClient(settings, ClientSelection(input), recordNow)
 	})
 }
 

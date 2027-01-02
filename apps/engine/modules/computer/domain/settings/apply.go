@@ -32,7 +32,7 @@ func saved(d *document.Object) (snapshot.Computer, snapshot.Readiness, error) {
 
 // record reads what the connector rules see of a document.
 func record(d *document.Object) (connector.Settings, error) {
-	var out connector.Settings
+	var out savedSettings
 	facts := document.New(
 		document.Pair{
 			Key:   "revision",
@@ -64,7 +64,8 @@ func record(d *document.Object) (connector.Settings, error) {
 			Value: d.Get("setup.connect"),
 		},
 	)
-	return out, json.Unmarshal(document.Compact(facts), &out)
+	err := json.Unmarshal(document.Compact(facts), &out)
+	return out.value(), err
 }
 
 // As reads one object of a parsed input as the value of the same member names.
@@ -329,7 +330,7 @@ func recorded(d *document.Object, delta connector.Delta) (*document.Object, erro
 	if delta.Unchanged() {
 		return d, nil
 	}
-	raw, err := json.Marshal(delta)
+	raw, err := json.Marshal(SpellRecord(delta))
 	if err != nil {
 		return nil, err
 	}
