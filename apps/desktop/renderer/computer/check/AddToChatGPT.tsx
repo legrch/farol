@@ -6,10 +6,8 @@ import type { PageProps } from "../../command/dispatch/actions";
 import { AppSection } from "./AppSection";
 import { useAppName } from "./draft";
 import { checkPage, selectedAppName } from "./model";
-import {
-  ConnectionTestButton,
-  useConnectionTest,
-} from "./ConnectionTestButton";
+import { ConnectionTestButton } from "./ConnectionTestButton";
+import { useConnectionTest } from "./tester";
 import { TestSection } from "./TestSection";
 import { keepChoice, selectApp } from "./select";
 
