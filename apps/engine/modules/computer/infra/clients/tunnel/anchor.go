@@ -7,25 +7,24 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"strconv"
 	"sync"
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
-// executable resolves the engine once for both the anchor and the MCP server.
-var executable = sync.OnceValues(os.Executable)
+// self resolves the engine once for both the anchor and the MCP server.
+var self = sync.OnceValues(os.Executable)
 
 // Executable returns the cached engine path and its original lookup error.
 func Executable() (string, error) {
-	return executable()
+	return self()
 }
 
 // Program leaves the program empty on lookup failure so the start refuses it.
 func Program() string {
-	return program(executable)
+	return program(self)
 }
 
 func program(executable func() (string, error)) string {
@@ -38,17 +37,6 @@ func program(executable func() (string, error)) string {
 
 // AnchorCommand is the backend's mode that runs Anchor.
 const AnchorCommand = "tunnel-anchor"
-
-// The anchor reports on its first extra descriptor, one line about the client.
-// The descriptor after it is the client's lock, which the anchor does not touch:
-// the client and whatever it starts inherit it, so the lock stays taken while
-// any of them lives, the anchor gone or not.
-const (
-	reportDescriptor = 3
-	reportExit       = "exit "
-	reportSignal     = "signal "
-	reportUnknown    = "unknown"
-)
 
 // Anchor is the whole program of the anchor process. arguments are the
 // tunnel-client path and its arguments; the client gets the anchor's
@@ -66,15 +54,15 @@ func Anchor(arguments []string) int {
 	ignored := make(chan os.Signal, 1)
 	signal.Notify(ignored, syscall.SIGTERM, syscall.SIGINT)
 	// The client must not hold the report open, or its end would hide ours.
-	syscall.CloseOnExec(reportDescriptor)
-	report := os.NewFile(reportDescriptor, "tunnel-report")
+	syscall.CloseOnExec(process.ReportDescriptor)
+	report := os.NewFile(process.ReportDescriptor, "tunnel-report")
 	client := exec.Command(arguments[0], arguments[1:]...)
 	if err := client.Start(); err != nil {
-		_, _ = io.WriteString(report, reportUnknown+"\n")
+		_, _ = io.WriteString(report, process.ReportUnknown+"\n")
 	} else {
 		go func() {
 			_ = client.Wait()
-			_, _ = io.WriteString(report, exitReport(client.ProcessState)+"\n")
+			_, _ = io.WriteString(report, process.ExitReport(client.ProcessState)+"\n")
 		}()
 		// Ends when the owner closes the pipe or is gone.
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -85,18 +73,4 @@ func Anchor(arguments []string) int {
 		time.Sleep(time.Second)
 	}
 	return 1
-}
-
-func exitReport(state *os.ProcessState) string {
-	if state == nil {
-		return reportUnknown
-	}
-	status, ok := state.Sys().(syscall.WaitStatus)
-	switch {
-	case ok && status.Exited():
-		return reportExit + strconv.Itoa(status.ExitStatus())
-	case ok && status.Signaled() && unix.SignalName(status.Signal()) != "":
-		return reportSignal + unix.SignalName(status.Signal())
-	}
-	return reportUnknown
 }

@@ -18,10 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/argument"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 func expect(t *testing.T, result *clientport.TunnelStarted, err error, outcome clientport.StartStatus, code string) {
@@ -55,7 +58,7 @@ func TestStartRunsTheClientInTheAnchorGroupAndBecomesReady(t *testing.T) {
 			if !state.Running || state.Unresolved || state.Exit != nil || state.RuntimeGeneration != result.RuntimeGeneration {
 				t.Fatalf("state: %+v", state)
 			}
-			info, err := os.Stat(healthURLFile(h.root))
+			info, err := os.Stat(place.HealthURLFile(h.root))
 			must(t, err)
 			if info.Mode().Perm() != 0o600 {
 				t.Fatalf("health file mode %v", info.Mode())
@@ -72,12 +75,12 @@ func TestStartGivesTheClientTheClosedCommand(t *testing.T) {
 	t.Setenv("FAROL_TUNNEL_LEAK", "leaked")
 	h := newHarness(t, "ready")
 	h.ready()
-	want := runArguments(profileRoot(h.root), healthURLFile(h.root), pidFile(h.root))
+	want := argument.RunArguments(place.ProfileRoot(h.root), place.HealthURLFile(h.root), place.PidFile(h.root))
 	if got := strings.Split(strings.TrimSuffix(h.read("arguments"), "\n"), "\n"); !slices.Equal(got, want) {
 		t.Fatalf("arguments %q", got)
 	}
 	environment := strings.Split(strings.TrimSuffix(h.read("environment"), "\n"), "\n")
-	closed := h.supervisor.command(h.start.Executable.Path, nil, 0).environment
+	closed := h.supervisor.command(h.start.Executable.Path, nil, 0).Environment
 	for _, entry := range closed {
 		if !slices.Contains(environment, entry) {
 			t.Errorf("missing %q", entry)
@@ -95,7 +98,7 @@ func TestStartGivesTheClientTheClosedCommand(t *testing.T) {
 // locked says whether another process holds the client's lock.
 func (h *harness) locked() bool {
 	h.t.Helper()
-	lock, err := tryLock(lockFile(h.root))
+	lock, err := place.TryLock(place.LockFile(h.root))
 	must(h.t, err)
 	if lock != nil {
 		must(h.t, lock.Close())
@@ -241,8 +244,8 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, "ready")
-			must(t, ensureRoots(h.root))
-			held, err := tryLock(lockFile(h.root))
+			must(t, place.EnsureRoots(h.root))
+			held, err := place.TryLock(place.LockFile(h.root))
 			must(t, err)
 			defer held.Close()
 			var refused atomic.Bool
@@ -279,7 +282,7 @@ func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
 		"a replaced executable": func(h *harness) func(*clientport.TunnelStarted, error) {
 			must(h.t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
 			return func(result *clientport.TunnelStarted, err error) {
-				if result != nil || !errors.Is(err, errSelectionStale) {
+				if result != nil || !errors.Is(err, executable.ErrSelectionStale) {
 					h.t.Fatalf("start: %+v %v", result, err)
 				}
 			}
@@ -293,8 +296,8 @@ func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, "ready")
-			must(t, ensureRoots(h.root))
-			held, err := tryLock(lockFile(h.root))
+			must(t, place.EnsureRoots(h.root))
+			held, err := place.TryLock(place.LockFile(h.root))
 			must(t, err)
 			defer held.Close()
 			h.start.Recheck = func(context.Context) error {
@@ -539,7 +542,7 @@ func TestStartNeverRepeatsAfterAnUnknownSpawn(t *testing.T) {
 	h := newHarness(t, "ready")
 	attempts := 0
 	real := h.supervisor.system.spawn
-	h.supervisor.system.spawn = func([]string, command) (*process, error) {
+	h.supervisor.system.spawn = func([]string, process.Command) (*process.Process, error) {
 		attempts++
 		return nil, errors.New("the acknowledgement was lost")
 	}
@@ -602,21 +605,24 @@ func TestStartRefusesBeforeAnyProcess(t *testing.T) {
 	if _, err := h.supervisor.Start(cancelled, h.start); !errors.Is(err, errWithdrawn) {
 		t.Fatal(err)
 	}
-	must(t, os.MkdirAll(filepath.Dir(healthURLFile(h.root)), 0o700))
-	must(t, os.Symlink("elsewhere", pidFile(h.root)))
-	refused(errUnsafe)
+	must(t, os.MkdirAll(filepath.Dir(place.HealthURLFile(h.root)), 0o700))
+	must(t, os.Symlink("elsewhere", place.PidFile(h.root)))
+	if _, err := h.run(); err == nil || err.Error() != "CONNECTOR_RUNTIME_UNSAFE" || failure.Of(err) != failure.Refused || h.spawned() != 0 {
+		t.Fatalf("a planted pid file: %v", err)
+	}
+	h.start = valid
 }
 
 // A file that is not the selected bytes is never run.
 func TestStartRunsOnlyTheSelectedExecutable(t *testing.T) {
 	h := newHarness(t, "ready")
 	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
-	if _, err := h.run(); !errors.Is(err, errSelectionStale) || h.spawned() != 0 {
+	if _, err := h.run(); !errors.Is(err, executable.ErrSelectionStale) || h.spawned() != 0 {
 		t.Fatalf("changed bytes: %v, %d spawns", err, h.spawned())
 	}
 	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	must(t, os.Chmod(h.start.Executable.Path, 0o722))
-	if _, err := h.run(); !errors.Is(err, errExecutableUnsafe) || h.spawned() != 0 {
+	if _, err := h.run(); err == nil || err.Error() != unsafeExecutable || h.spawned() != 0 {
 		t.Fatalf("writable file: %v", err)
 	}
 }
@@ -741,5 +747,35 @@ func TestDeriveGenerationSeparatesItsParts(t *testing.T) {
 	}
 	if deriveGeneration("n", start) == deriveGeneration("n", other) {
 		t.Fatal("parts run together")
+	}
+}
+
+func TestGenerationMatchesTypeScript(t *testing.T) {
+	var rows struct {
+		Generation []struct {
+			Nonce                string
+			ExecutableSha256     string
+			BuildID              string
+			LaunchContractSha256 string
+			Generation           string
+			ConnectorGeneration  uint64
+			ComputerGeneration   uint64
+		}
+	}
+	golden(t, "tunnel-command.json", &rows)
+	if len(rows.Generation) == 0 {
+		t.Fatal("no rows")
+	}
+	for _, row := range rows.Generation {
+		got := deriveGeneration(row.Nonce, clientport.TunnelStart{
+			Executable:           tunnel.Executable{SHA256: row.ExecutableSha256},
+			ConnectorGeneration:  row.ConnectorGeneration,
+			ComputerGeneration:   row.ComputerGeneration,
+			BuildID:              row.BuildID,
+			LaunchContractSHA256: row.LaunchContractSha256,
+		})
+		if got != row.Generation {
+			t.Errorf("%+v: %s", row, got)
+		}
 	}
 }

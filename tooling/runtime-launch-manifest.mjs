@@ -188,8 +188,8 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // anchor, and the tunnel-client it runs.
     launch(
       "computer.go-tunnel-anchor",
-      "apps/engine/modules/computer/infra/clients/tunnel/spawn.go",
-      "spawn",
+      "apps/engine/modules/computer/infra/clients/tunnel/internal/process/spawn.go",
+      "Spawn",
       "go.Command",
       "anchor[0]",
       "app-owned-go-executable",
@@ -197,10 +197,10 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-tunnel-command",
-      "apps/engine/modules/computer/infra/clients/tunnel/execute.go",
-      "runCommand",
+      "apps/engine/modules/computer/infra/clients/tunnel/internal/process/execute.go",
+      "RunCommand",
       "go.CommandContext",
-      "run.path",
+      "run.Path",
       "app-owned-go-executable",
       ["tunnel-client"],
     ),

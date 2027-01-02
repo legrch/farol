@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 // The version output of the reviewed client: semver first, with its build.
@@ -45,19 +46,19 @@ func newProbed(t *testing.T, answer func([]string) (string, string, error)) *pro
 		Anchor: []string{"/anchor"},
 	})
 	must(t, err)
-	p.supervisor.system.run = func(_ context.Context, run command) (bool, error) {
-		if run.path != target || run.directory != base || run.timeout != probeCommandTimeout {
+	p.supervisor.system.run = func(_ context.Context, run process.Command) (bool, error) {
+		if run.Path != target || run.Directory != base || run.Timeout != probeCommandTimeout {
 			t.Fatalf("command: %+v", run)
 		}
-		for _, variable := range run.environment {
+		for _, variable := range run.Environment {
 			if strings.HasPrefix(variable, "HOME=") || strings.HasPrefix(variable, "TUNNEL_CLIENT_") {
 				t.Fatal("a probe was given", variable)
 			}
 		}
-		p.asked = append(p.asked, run.arguments)
-		stdout, stderr, err := answer(run.arguments)
-		run.stdout.WriteString(stdout)
-		run.stderr.WriteString(stderr)
+		p.asked = append(p.asked, run.Arguments)
+		stdout, stderr, err := answer(run.Arguments)
+		run.Stdout.WriteString(stdout)
+		run.Stderr.WriteString(stderr)
 		return true, err
 	}
 	return p

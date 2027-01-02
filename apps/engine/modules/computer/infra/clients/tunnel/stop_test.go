@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 func TestStopEndsAClientThatIgnoresTerm(t *testing.T) {
@@ -110,10 +111,10 @@ func script(t *testing.T, anchorEnds bool, answers ...error) *scripted {
 		now:        time.Unix(1000, 0),
 		answers:    answers,
 	}
-	f.run = &run{process: &process{
-		group: 4321,
-		ended: f.ended,
-		reap: func() tunnel.Exit {
+	f.run = &run{process: &process.Process{
+		Group: 4321,
+		Ended: f.ended,
+		Reap: func() tunnel.Exit {
 			f.events = append(f.events, "reap")
 			return tunnel.Exit{}
 		},
@@ -236,11 +237,11 @@ func TestStopAsksTheLockWhereItOwnsNothing(t *testing.T) {
 	}
 	// A first run made no lock: the answer is immediate and nothing is made.
 	must(t, h.supervisor.Stop())
-	if waits.Load() != 0 || exists(lockFile(h.root)) {
-		t.Fatalf("%d waits, a lock %t", waits.Load(), exists(lockFile(h.root)))
+	if waits.Load() != 0 || exists(place.LockFile(h.root)) {
+		t.Fatalf("%d waits, a lock %t", waits.Load(), exists(place.LockFile(h.root)))
 	}
-	must(t, ensureRoots(h.root))
-	held, err := tryLock(lockFile(h.root))
+	must(t, place.EnsureRoots(h.root))
+	held, err := place.TryLock(place.LockFile(h.root))
 	must(t, err)
 	defer held.Close()
 	h.supervisor.limits.held = 200 * time.Millisecond

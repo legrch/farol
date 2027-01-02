@@ -18,6 +18,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/argument"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 // configuration is a valid one, with a key file whose content must never leave
@@ -51,7 +55,7 @@ func TestConfigurePassesTheKeyOnlyByReference(t *testing.T) {
 	h := newHarness(t, "ready")
 	configuration := h.configuration()
 	must(t, h.supervisor.Configure(context.Background(), configuration))
-	want, err := configureArguments(profileRoot(h.root), "tun_1", configuration.CredentialReference, configuration.MCP)
+	want, err := argument.ConfigureArguments(place.ProfileRoot(h.root), "tun_1", configuration.CredentialReference, configuration.MCP)
 	must(t, err)
 	if got := h.arguments(); !slices.Equal(got, want) || !slices.Contains(got, configuration.CredentialReference) {
 		t.Fatalf("arguments %q", got)
@@ -103,6 +107,10 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 			t.Errorf("%v: %v", want, err)
 		}
 	}
+	refusedAs := func(configuration clientport.TunnelConfiguration, code string) {
+		t.Helper()
+		refusal(t, code, h.supervisor.Configure(ctx, configuration), code)
+	}
 	changed := func(change func(*clientport.TunnelConfiguration)) clientport.TunnelConfiguration {
 		configuration := valid
 		change(&configuration)
@@ -111,10 +119,10 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	closed := func(context.Context) error { return errors.New("closed") }
 	refused(changed(func(c *clientport.TunnelConfiguration) { c.Check = closed }), errWithdrawn)
 	refused(changed(func(c *clientport.TunnelConfiguration) { c.Executable.Path = "client" }), errExecutableInvalid)
-	refused(changed(func(c *clientport.TunnelConfiguration) { c.Executable.SHA256 = strings.Repeat("0", 64) }), errSelectionStale)
-	refused(changed(func(c *clientport.TunnelConfiguration) { c.TunnelID = "a b" }), errTunnelID)
-	refused(changed(func(c *clientport.TunnelConfiguration) { c.CredentialReference = "sk-test" }), errCredentialReference)
-	refused(changed(func(c *clientport.TunnelConfiguration) { c.MCP.Program = "farol" }), errMCPCommand)
+	refused(changed(func(c *clientport.TunnelConfiguration) { c.Executable.SHA256 = strings.Repeat("0", 64) }), executable.ErrSelectionStale)
+	refusedAs(changed(func(c *clientport.TunnelConfiguration) { c.TunnelID = "a b" }), "CONNECTOR_TUNNEL_ID_INVALID")
+	refusedAs(changed(func(c *clientport.TunnelConfiguration) { c.CredentialReference = "sk-test" }), "CONNECTOR_CREDENTIAL_REFERENCE_INVALID")
+	refusedAs(changed(func(c *clientport.TunnelConfiguration) { c.MCP.Program = "farol" }), "CONNECTOR_MCP_COMMAND_INVALID")
 
 	for doctor, want := range map[*clientport.TunnelDoctor]error{
 		{
@@ -125,7 +133,7 @@ func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 		{Executable: tunnel.Executable{
 			Path:   h.start.Executable.Path,
 			SHA256: valid.Executable.SHA256[1:] + "0",
-		}}: errSelectionStale,
+		}}: executable.ErrSelectionStale,
 	} {
 		if err := h.supervisor.Doctor(ctx, *doctor); !errors.Is(err, want) {
 			t.Errorf("doctor %v: %v", want, err)
@@ -188,12 +196,12 @@ func TestConfigureSeparatesARefusedLaunch(t *testing.T) {
 			t.Fatalf("configure: %v", err)
 		}
 	}
-	h.supervisor.system.run = func(context.Context, command) (bool, error) { return false, syscall.EACCES }
+	h.supervisor.system.run = func(context.Context, process.Command) (bool, error) { return false, syscall.EACCES }
 	if err := h.supervisor.Configure(context.Background(), configuration); !errors.Is(err, errConfigureFailed) {
 		t.Fatal(err)
 	}
 	// A process that existed is never a refused launch, whatever it failed with.
-	h.supervisor.system.run = func(context.Context, command) (bool, error) { return true, syscall.ENOENT }
+	h.supervisor.system.run = func(context.Context, process.Command) (bool, error) { return true, syscall.ENOENT }
 	if err := h.supervisor.Configure(context.Background(), configuration); !errors.Is(err, errConfigureUnknown) {
 		t.Fatal(err)
 	}

@@ -14,6 +14,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/argument"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 const withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
@@ -67,15 +71,15 @@ func (s *Client) launch(ctx context.Context, start clientport.TunnelStart) (*run
 		return nil, attempt, err
 	}
 	root := s.config.Root
-	for _, path := range []string{healthURLFile(root), pidFile(root)} {
-		if err := removeRuntimeFile(path); err != nil {
+	for _, path := range []string{place.HealthURLFile(root), place.PidFile(root)} {
+		if err := place.RemoveRuntimeFile(path); err != nil {
 			return nil, nil, err
 		}
 	}
-	arguments := runArguments(profileRoot(root), healthURLFile(root), pidFile(root))
+	arguments := argument.RunArguments(place.ProfileRoot(root), place.HealthURLFile(root), place.PidFile(root))
 	startCommand := s.command(start.Executable.Path, arguments, 0)
-	startCommand.lock = lock
-	process, err := s.system.spawn(s.config.Anchor, startCommand)
+	startCommand.Lock = lock
+	started, err := s.system.spawn(s.config.Anchor, startCommand)
 	if err != nil {
 		if failure.Of(err) == failure.Unknown {
 			attempt.Outcome = clientport.TunnelUnknown
@@ -87,7 +91,7 @@ func (s *Client) launch(ctx context.Context, start clientport.TunnelStart) (*run
 		return nil, attempt, nil
 	}
 	r := &run{
-		process:    process,
+		process:    started,
 		generation: attempt.RuntimeGeneration,
 		observed:   make(chan struct{}),
 		watched:    make(chan struct{}),
@@ -114,12 +118,12 @@ func (s *Client) prepare(ctx context.Context, held *claim, start clientport.Tunn
 	if s.State().Running {
 		return nil, nil, errAlreadyRunning
 	}
-	if err := ensureRoots(s.config.Root); err != nil {
+	if err := place.EnsureRoots(s.config.Root); err != nil {
 		return nil, nil, err
 	}
 	id, err := nonce()
 	if err != nil {
-		return nil, nil, errNotStarted
+		return nil, nil, process.ErrNotStarted
 	}
 	attempt = &clientport.TunnelStarted{
 		Outcome:           clientport.TunnelUnreachable,
@@ -151,7 +155,7 @@ func (s *Client) prepare(ctx context.Context, held *claim, start clientport.Tunn
 		}
 		return attempt, nil, nil
 	}
-	if err := verifyExecutable(start.Executable); err != nil {
+	if err := executable.Verify(start.Executable); err != nil {
 		return nil, nil, err
 	}
 	if !admitted(ctx, start.Check) {
@@ -171,7 +175,7 @@ func (s *Client) prepare(ctx context.Context, held *claim, start clientport.Tunn
 func (s *Client) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
 	deadline := s.system.now().Add(s.limits.held)
 	for {
-		lock, err := tryLock(lockFile(s.config.Root))
+		lock, err := place.TryLock(place.LockFile(s.config.Root))
 		if lock != nil || err != nil {
 			return lock, err
 		}
@@ -248,14 +252,14 @@ func (s *Client) await(ctx context.Context, r *run, check func(context.Context) 
 		}
 		return nil, nil
 	}
-	healthFile := healthURLFile(s.config.Root)
+	healthFile := place.HealthURLFile(s.config.Root)
 	deadline := s.system.now().Add(s.config.Readiness)
 	published := false
 	for !s.system.now().After(deadline) {
 		if answer, err := stopped(); answer != nil || err != nil {
 			return answer, err
 		}
-		base, err := readHealthURL(healthFile)
+		base, err := place.ReadHealthURL(healthFile)
 		if err != nil {
 			return fail(result(clientport.TunnelUnreachable, clientport.TunnelStartFailed), s.limits.grace, s.limits.kill), nil
 		}
@@ -340,7 +344,7 @@ func admitted(ctx context.Context, check func(context.Context) error) bool {
 }
 
 func validateStart(start clientport.TunnelStart) error {
-	if !absolute(start.Executable.Path) {
+	if !executable.Absolute(start.Executable.Path) {
 		return errExecutableInvalid
 	}
 	if !digest.Valid(start.Executable.SHA256) || start.ConnectorGeneration == 0 || start.ComputerGeneration == 0 ||

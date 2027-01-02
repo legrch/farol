@@ -1,6 +1,6 @@
 //go:build unix
 
-package tunnel
+package process
 
 import (
 	"bytes"
@@ -9,8 +9,6 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 // The two one-shot commands of the client: writing its profile and checking it.
@@ -18,14 +16,7 @@ import (
 
 const maximumOutputBytes = 256 * 1024
 
-const configureUnknown = "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"
-
-var (
-	errConfigureFailed  = failure.New(failure.Refused, "CONNECTOR_CONFIGURE_FAILED")
-	errConfigureUnknown = failure.New(failure.Unknown, configureUnknown)
-	errDoctorFailed     = failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED")
-	errOutput           = errors.New("tunnel: command output exceeds its limit")
-)
+var errOutput = errors.New("tunnel: command output exceeds its limit")
 
 // capped ends the command once a stream says too much. It keeps the stream
 // only where one is given.
@@ -49,23 +40,23 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// runCommand runs one command to its end. launched says whether a process
+// RunCommand runs one command to its end. launched says whether a process
 // existed. On timeout or too much output it is sent TERM, and KILL a second
 // later.
-func runCommand(ctx context.Context, run command) (launched bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, run.timeout)
+func RunCommand(ctx context.Context, run Command) (launched bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, run.Timeout)
 	defer cancel()
-	execution := exec.CommandContext(ctx, run.path, run.arguments...)
-	execution.Dir, execution.Env = run.directory, run.environment
+	execution := exec.CommandContext(ctx, run.Path, run.Arguments...)
+	execution.Dir, execution.Env = run.Directory, run.Environment
 	execution.Cancel = func() error { return execution.Process.Signal(syscall.SIGTERM) }
 	execution.WaitDelay = time.Second
 	stdout := &capped{
-		keep: run.stdout,
+		keep: run.Stdout,
 		left: maximumOutputBytes,
 		end:  cancel,
 	}
 	stderr := &capped{
-		keep: run.stderr,
+		keep: run.Stderr,
 		left: maximumOutputBytes,
 		end:  cancel,
 	}

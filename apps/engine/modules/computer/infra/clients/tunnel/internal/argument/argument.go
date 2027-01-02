@@ -1,23 +1,20 @@
 //go:build unix
 
-package tunnel
+// Package argument holds the texts the client is given: the admission of the
+// values of a configuration and the arguments of its commands.
+package argument
 
 import (
-	"bytes"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
 )
 
 // profile is the one profile name the connector configures and runs.
 const profile = "farol"
-
-const safePath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
 var (
 	errTunnelID            = failure.New(failure.Refused, "CONNECTOR_TUNNEL_ID_INVALID")
@@ -27,48 +24,13 @@ var (
 
 var tunnelIDText = regexp.MustCompile(`^[0-9A-Za-z._:-]{1,160}$`)
 
-// command is one execution of the tunnel-client with its closed environment.
-type command struct {
-	path        string
-	arguments   []string
-	directory   string
-	environment []string
-	timeout     time.Duration
-	// stdout and stderr, when set, keep what the command said.
-	stdout *bytes.Buffer
-	stderr *bytes.Buffer
-	// lock, set for the tunnel only, is the taken lock the client inherits.
-	lock *os.File
-}
-
-// command runs executable in the private root with nothing inherited from this
-// process.
-func (s *Client) command(executable string, arguments []string, timeout time.Duration) command {
-	return command{
-		path:      executable,
-		arguments: arguments,
-		directory: s.config.Root,
-		timeout:   timeout,
-		environment: []string{
-			"PATH=" + filepath.Dir(executable) + ":" + safePath,
-			"HOME=" + s.config.Home,
-			"TMPDIR=" + s.config.Temp,
-			"TUNNEL_CLIENT_STATE_DIR=" + stateRoot(s.config.Root),
-			"NO_COLOR=1",
-			"TERM=dumb",
-			"LANG=en_US.UTF-8",
-			"LC_ALL=en_US.UTF-8",
-		},
-	}
-}
-
-// validateProfile admits the two values a configuration takes from settings.
+// ValidateProfile admits the two values a configuration takes from settings.
 // Only an absolute file: reference is a credential the client may be given.
-func validateProfile(tunnelID, credentialReference string) error {
+func ValidateProfile(tunnelID, credentialReference string) error {
 	if !tunnelIDText.MatchString(tunnelID) {
 		return errTunnelID
 	}
-	if path, ok := strings.CutPrefix(credentialReference, "file:"); !ok || !absolute(path) {
+	if path, ok := strings.CutPrefix(credentialReference, "file:"); !ok || !executable.Absolute(path) {
 		return errCredentialReference
 	}
 	return nil
@@ -76,7 +38,7 @@ func validateProfile(tunnelID, credentialReference string) error {
 
 // mcpCommand is the one line the client gives a shell to run the MCP server.
 func mcpCommand(mcp clientport.TunnelMCP) (string, error) {
-	if !absolute(mcp.Program) || mcp.Command == "" || !absolute(mcp.LaunchContract) {
+	if !executable.Absolute(mcp.Program) || mcp.Command == "" || !executable.Absolute(mcp.LaunchContract) {
 		return "", errMCPCommand
 	}
 	words := []string{mcp.Program, mcp.Command, "--launch-contract", mcp.LaunchContract}
@@ -89,7 +51,8 @@ func mcpCommand(mcp clientport.TunnelMCP) (string, error) {
 	return strings.Join(words, " "), nil
 }
 
-func configureArguments(profiles, tunnelID, credentialReference string, mcp clientport.TunnelMCP) ([]string, error) {
+// ConfigureArguments are the arguments of the configuring command.
+func ConfigureArguments(profiles, tunnelID, credentialReference string, mcp clientport.TunnelMCP) ([]string, error) {
 	line, err := mcpCommand(mcp)
 	if err != nil {
 		return nil, err
@@ -107,11 +70,13 @@ func configureArguments(profiles, tunnelID, credentialReference string, mcp clie
 	}, nil
 }
 
-func doctorArguments(profiles string) []string {
+// DoctorArguments are the arguments of the checking command.
+func DoctorArguments(profiles string) []string {
 	return []string{"doctor", "--profile", profile, "--profile-dir", profiles, "--json", "--explain"}
 }
 
-func runArguments(profiles, healthURLFile, pidFile string) []string {
+// RunArguments are the arguments of the tunnel command.
+func RunArguments(profiles, healthURLFile, pidFile string) []string {
 	return []string{
 		"run",
 		"--profile", profile,
@@ -122,8 +87,4 @@ func runArguments(profiles, healthURLFile, pidFile string) []string {
 		"--log.format", "json",
 		"--log.level", "info",
 	}
-}
-
-func absolute(path string) bool {
-	return filepath.IsAbs(path) && !strings.ContainsRune(path, 0)
 }

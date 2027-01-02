@@ -113,7 +113,7 @@ func TestTheAnchorsCloseTellsWhatWasObserved(t *testing.T) {
 		var said []tunnel.Report
 		f.supervisor.config.Report = func(report tunnel.Report) { said = append(said, report) }
 		f.run.life = newLifetime()
-		f.run.process.reap = func() tunnel.Exit { return ended }
+		f.run.process.Reap = func() tunnel.Exit { return ended }
 		must(t, f.supervisor.Stop())
 		if len(said) != 1 || said[0].Event != "close" || said[0].Unknown == ended.Exited || said[0].Signal != ended.Signal ||
 			said[0].ExitCode != ended.Code || !said[0].Forced {

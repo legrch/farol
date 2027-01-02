@@ -1,0 +1,101 @@
+//go:build unix
+
+// Package executable checks the selected program: its digest is read through the
+// opened file, and file and name must be the same before and after. The check does
+// not hold the file: what runs later is whatever the path names then.
+package executable
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/pkg/descriptor"
+)
+
+const maximumExecutableBytes = 128 * 1024 * 1024
+
+var (
+	// ErrSelectionInvalid is a path or a digest that names nothing.
+	ErrSelectionInvalid = failure.New(failure.Refused, "TUNNEL_CLIENT_SELECTION_INVALID")
+	errExecutableUnsafe = failure.New(failure.Refused, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
+	// ErrSelectionStale is a file that is no longer the selected one.
+	ErrSelectionStale = failure.New(failure.Refused, "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE")
+)
+
+// Verify confirms that the path is the canonical selected file with
+// the selected digest. It runs nothing.
+func Verify(selected tunnel.Executable) error {
+	if !digest.Valid(selected.SHA256) || !Absolute(selected.Path) {
+		return ErrSelectionInvalid
+	}
+	canonical, fingerprint, err := Pin(selected.Path)
+	if err != nil {
+		return err
+	}
+	if selected.Path != canonical || selected.SHA256 != fingerprint {
+		return ErrSelectionStale
+	}
+	return nil
+}
+
+func permittedOwner(uid uint32) bool {
+	return uid == 0 || uid == uint32(os.Geteuid())
+}
+
+func safeExecutable(info unix.Stat_t) bool {
+	return info.Mode&unix.S_IFMT == unix.S_IFREG && info.Size >= 1 && info.Size <= maximumExecutableBytes &&
+		permittedOwner(info.Uid) && info.Mode&0o111 != 0 && info.Mode&0o022 == 0
+}
+
+// SameFile says that every identity field of two observations of a file agrees.
+func SameFile(a, b unix.Stat_t) bool {
+	return descriptor.Same(a, b) && a.Size == b.Size && a.Mode == b.Mode &&
+		a.Uid == b.Uid && a.Gid == b.Gid && a.Mtim == b.Mtim && a.Ctim == b.Ctim
+}
+
+// Pin reads the file a path leads to and returns its canonical path and digest.
+func Pin(path string) (string, string, error) {
+	var named, target, opened, after unix.Stat_t
+	if unix.Lstat(path, &named) != nil {
+		return "", "", errExecutableUnsafe
+	}
+	canonical, err := filepath.EvalSymlinks(path)
+	if err != nil || unix.Lstat(canonical, &target) != nil {
+		return "", "", errExecutableUnsafe
+	}
+	kind := named.Mode & unix.S_IFMT
+	if (kind != unix.S_IFREG && kind != unix.S_IFLNK) || !permittedOwner(named.Uid) || !safeExecutable(target) {
+		return "", "", errExecutableUnsafe
+	}
+	handle, err := unix.Open(canonical, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return "", "", errExecutableUnsafe
+	}
+	file := os.NewFile(uintptr(handle), canonical)
+	defer file.Close()
+	if unix.Fstat(handle, &opened) != nil || !safeExecutable(opened) || !SameFile(target, opened) {
+		return "", "", errExecutableUnsafe
+	}
+	// Only the inspected size: a growing file must not extend the read.
+	hash := sha256.New()
+	if _, err := io.CopyN(hash, file, opened.Size); err != nil {
+		return "", "", errExecutableUnsafe
+	}
+	if unix.Fstat(handle, &after) != nil || !SameFile(opened, after) ||
+		unix.Lstat(canonical, &after) != nil || !SameFile(opened, after) ||
+		unix.Lstat(path, &after) != nil || !SameFile(named, after) {
+		return "", "", errExecutableUnsafe
+	}
+	if again, err := filepath.EvalSymlinks(path); err != nil || again != canonical {
+		return "", "", errExecutableUnsafe
+	}
+	return canonical, hex.EncodeToString(hash.Sum(nil)), nil
+}

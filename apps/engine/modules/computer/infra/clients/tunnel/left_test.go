@@ -2,7 +2,9 @@
 
 package tunnel
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestLeftReturnsWhenNoTunnelIsRunning(t *testing.T) {
 	h := newHarness(t, "ready")

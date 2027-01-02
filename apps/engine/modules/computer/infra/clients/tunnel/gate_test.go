@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 const (
@@ -105,7 +106,7 @@ func TestConfigureIsRefusedWhileATunnelIsOwnedOrUnresolved(t *testing.T) {
 	})
 	t.Run("unresolved", func(t *testing.T) {
 		h := newHarness(t, "ready")
-		h.supervisor.system.spawn = func([]string, command) (*process, error) {
+		h.supervisor.system.spawn = func([]string, process.Command) (*process.Process, error) {
 			return nil, errors.New("the acknowledgement was lost")
 		}
 		first, err := h.run()
@@ -128,7 +129,7 @@ func TestAConfigurationInFlightHoldsTheGate(t *testing.T) {
 	hold, entered, release := holdFirst()
 	defer release()
 	var ran atomic.Int32
-	h.supervisor.system.run = func(ctx context.Context, _ command) (bool, error) {
+	h.supervisor.system.run = func(ctx context.Context, _ process.Command) (bool, error) {
 		ran.Add(1)
 		_ = hold(ctx)
 		return true, errors.New("interrupted")
@@ -175,7 +176,7 @@ func TestConcurrentStartsAndConfigurationsNeverMix(t *testing.T) {
 	for range 5 {
 		h := newHarness(t, "ready")
 		configuration := h.configuration()
-		h.supervisor.system.run = func(context.Context, command) (bool, error) { return true, errors.New("interrupted") }
+		h.supervisor.system.run = func(context.Context, process.Command) (bool, error) { return true, errors.New("interrupted") }
 		var calls sync.WaitGroup
 		for range 4 {
 			calls.Add(2)
@@ -251,7 +252,7 @@ func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
 		must(t, within(t, "new start", later(func() error { h.ready(); return nil })))
 		release()
 		refusal(t, "withdrawn start", within(t, "start", old), withdrawn)
-		if _, err := os.Stat(healthURLFile(h.root)); err != nil || h.spawned() != 1 || !h.supervisor.Ready(context.Background()) {
+		if _, err := os.Stat(place.HealthURLFile(h.root)); err != nil || h.spawned() != 1 || !h.supervisor.Ready(context.Background()) {
 			t.Fatalf("the old start touched the new tunnel: %v, %d spawns", err, h.spawned())
 		}
 	})
@@ -264,7 +265,7 @@ func TestStopWaitsOnlyABoundedTimeForASpawn(t *testing.T) {
 		h.supervisor.limits.register = bound
 		hold, entered, release := holdFirst()
 		spawn := h.supervisor.system.spawn
-		h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
+		h.supervisor.system.spawn = func(anchor []string, run process.Command) (*process.Process, error) {
 			_ = hold(context.Background())
 			return spawn(anchor, run)
 		}

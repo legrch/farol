@@ -82,27 +82,39 @@ func TestAnchorRefusesToRunInSomeoneElsesGroup(t *testing.T) {
 	}
 }
 
-func TestExitReportNamesTheClientsEnd(t *testing.T) {
-	for script, want := range map[string]string{
-		"exit 5":        "exit 5",
-		"kill -KILL $$": "signal SIGKILL",
-	} {
-		command := exec.Command("/bin/sh", "-c", script)
-		_ = command.Run()
-		if got := exitReport(command.ProcessState); got != want {
-			t.Errorf("%q: %q", script, got)
-		}
-	}
-	if exitReport(nil) != reportUnknown {
-		t.Fatal("no state is not unknown")
-	}
-}
-
 func TestProgramRefusesAnUnresolvedExecutable(t *testing.T) {
 	if got := program(func() (string, error) { return "/partial", os.ErrNotExist }); got != "" {
 		t.Fatal(got)
 	}
 	if got := program(func() (string, error) { return "/engine", nil }); got != "/engine" {
 		t.Fatal(got)
+	}
+}
+
+func TestSpawnLeadsAGroupAndReportsTheClientsEnd(t *testing.T) {
+	h := newHarness(t, "exit")
+	started, err := h.supervisor.system.spawn(h.supervisor.config.Anchor,
+		h.supervisor.command(h.start.Executable.Path, []string{"run"}, 0))
+	must(t, err)
+	defer func() {
+		_ = syscall.Kill(-started.Group, syscall.SIGKILL)
+		<-started.Ended
+		if anchor := started.Reap(); !anchor.Exited || anchor.Signal != "SIGKILL" {
+			t.Errorf("anchor: %+v", anchor)
+		}
+	}()
+	group, err := syscall.Getpgid(started.Group)
+	must(t, err)
+	if group != started.Group {
+		t.Fatalf("anchor %d in group %d", started.Group, group)
+	}
+	exit := <-started.Reports
+	if !exit.Exited || exit.Code == nil || *exit.Code != 3 {
+		t.Fatalf("report: %+v", exit)
+	}
+	select {
+	case <-started.Ended:
+		t.Fatal("the anchor ended with its client")
+	default:
 	}
 }
