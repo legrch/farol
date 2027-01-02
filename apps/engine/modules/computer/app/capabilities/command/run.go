@@ -29,7 +29,7 @@ func (s *started) finish(err error, beforeStart bool) {
 		if !beforeStart && attempt.service != nil {
 			attempt.handle = attempt.service.Handle()
 		}
-		s.draining = held.State().Draining
+		s.draining = held.State().DrainingFor(attempt.Client())
 		held.Finish(repo.LedgerFinishParams{ID: operation, Outcome: ledger.Outcome{Failure: err, Settled: beforeStart}})
 		if beforeStart {
 			close(attempt.collectionDone)
@@ -40,6 +40,11 @@ func (s *started) finish(err error, beforeStart bool) {
 // Originate keeps the original scope on the attempt, then asks the journal for
 // the reservation of exactly that scope.
 func (s *started) Originate(selected process.ConnectorScope) (repo.ProcessReservation, error) {
+	if selected.Host.Client != s.attempt.Client() {
+		err := refuse("PROCESS_UNAVAILABLE")
+		s.finish(err, true)
+		return nil, err
+	}
 	s.c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { s.attempt.execution.Origin = selected })
 	reservation, err := s.c.d.Journal.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {

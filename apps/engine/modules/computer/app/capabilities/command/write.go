@@ -29,7 +29,7 @@ func (r *Capability) Write(cmd capability.CommandWrite) (capability.CommandInput
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		p, _ := original(held, cmd.OperationID)
 		switch {
-		case p == nil || ledger.StartBlocked(*held.State(), p.execution.Origin.Host.Client) || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(cmd.ConnectionID) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
+		case p == nil || ledger.StartBlocked(*held.State(), p.Client()) || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(cmd.ConnectionID) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
 			err = refuse("PROCESS_UNAVAILABLE")
 		case p.inputDone != nil || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
 			err = uncertain()

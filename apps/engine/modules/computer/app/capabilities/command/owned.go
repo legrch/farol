@@ -23,7 +23,7 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 			if !p.belongs(id, held.Entry(operation)) || p.cleaned() {
 				continue
 			}
-			blocked := ledger.StartBlocked(*held.State(), p.execution.Origin.Host.Client)
+			blocked := ledger.StartBlocked(*held.State(), p.Client())
 			state := p.ownedState()
 			commands = append(commands, process.OwnedCommand{OperationID: operation, Text: p.shown, Folder: p.folder, StartedAt: p.startedAt, State: state,
 				CanStop: state == process.OwnedRunning && p.service != nil && !p.capturing && !p.execution.Attempted && !blocked})

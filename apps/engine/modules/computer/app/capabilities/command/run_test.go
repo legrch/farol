@@ -60,3 +60,55 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 		}
 	})
 }
+
+func TestOriginateRefusesAnotherClientBeforeReservation(t *testing.T) {
+	h := newHarness(t)
+	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
+	start, err := h.capability().Begin(t.Context(), attempted(h, "operation"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.slot.Served.Client = identity.ClaudeLocal
+	p := h.l.Records["operation"].Attempt
+	if p.Client() != identity.ChatGPT {
+		t.Error("the slot changed the admission")
+	}
+	scope := commandfixture.Scope()
+	scope.Host.Client = identity.ClaudeLocal
+	scope.ConnectionID = scope.Host.ConnectionID()
+	reservation, err := start.Originate(scope)
+	if reservation != nil || err == nil || p.Client() != identity.ChatGPT || p.execution.Origin.Host.Client != "" {
+		t.Fatal("foreign origin changed the attempt", reservation, err, p.Client())
+	}
+	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.l.Records["operation"].Pending {
+		t.Fatal("the refused admission stayed pending", err)
+	}
+}
+
+func TestDispatchFinishesUnderItsOwnDrainMark(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		h := newHarness(t)
+		start, err := h.capability().Begin(t.Context(), attempted(h, "operation"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.owned.Launch.After = func() {
+			h.l.With(func(held repo.LedgerHeld[*Attempt]) {
+				batch := collectDrain(held, owner)
+				if len(batch.preparing) != 0 && owner != identity.ChatGPT {
+					t.Error("a foreign drain selected the pending dispatch")
+				}
+			})
+		}
+		_, err = start.Run(t.Context(), capability.CommandRun{Process: h.owned.S})
+		<-h.l.Records["operation"].Attempt.CollectionDone()
+		if owner == identity.ChatGPT {
+			commandfixture.Unknown(t, err)
+			if h.owned.Child.Cancels != 1 {
+				t.Fatal("late child missed its own drain")
+			}
+		} else if err != nil || h.owned.Child.Cancels != 0 {
+			t.Fatal("another client's drain stopped the child", err)
+		}
+	}
+}

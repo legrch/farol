@@ -116,8 +116,8 @@ type staged struct {
 	AuditDone                                   chan struct{}
 }
 
-// Attempt is a new attempt in the staged state.
-func (f staged) Attempt() *Attempt {
+// rawAttempt is a new attempt in the staged state.
+func (f staged) rawAttempt() *Attempt {
 	p := &Attempt{auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 	f.write(p)
 	return p

@@ -21,6 +21,8 @@ func TestDispose(t *testing.T) {
 		{"not ready", Recovery{}, nil, Unavailable},
 		{"frozen", Recovery{Client: identity.ChatGPT, Ready: true, State: State{Frozen: true}}, nil, Unavailable},
 		{"draining", Recovery{Client: identity.ChatGPT, Ready: true, State: State{Draining: true}}, nil, Unavailable},
+		{"own drain", Recovery{Client: identity.ChatGPT, Ready: true, State: State{DrainingChatGPT: true}}, nil, Unavailable},
+		{"foreign drain", Recovery{Client: identity.ChatGPT, Ready: true, State: State{DrainingClaudeLocal: true}}, nil, SettledLedger},
 		{"retired", Recovery{Client: identity.ChatGPT, Ready: true, State: State{Retired: errors.New("x")}}, nil, Unavailable},
 		{"unexpected reservation", Recovery{Client: identity.ChatGPT, Ready: true, State: State{Reserved: identity.ChatGPT}}, nil, Unavailable},
 		{"missing reservation", Recovery{Client: identity.ChatGPT, Ready: true, Reserved: true}, nil, Unavailable},

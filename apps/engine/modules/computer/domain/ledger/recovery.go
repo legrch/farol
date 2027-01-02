@@ -31,7 +31,7 @@ type Recovery struct {
 // retained state, never a lack of telemetry. The first uncertain record
 // decides; otherwise any pending one does.
 func Dispose(r Recovery, entries Entries) Disposition {
-	if !r.Client.Valid() || !r.Ready || r.State.Frozen || r.State.Draining || r.State.Retired != nil {
+	if !r.Client.Valid() || !r.Ready || r.State.Frozen || r.State.DrainingFor(r.Client) || r.State.Retired != nil {
 		return Unavailable
 	}
 	if (r.State.Reserved == r.Client) != r.Reserved {

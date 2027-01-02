@@ -160,3 +160,24 @@ func TestConnectorReservationScope(t *testing.T) {
 		}
 	}
 }
+
+func TestProcessDrainIsScopedAndIncludesUnknownAdmissions(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		s := State{DrainingChatGPT: owner == identity.ChatGPT, DrainingClaudeLocal: owner == identity.ClaudeLocal}
+		for _, caller := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal, "", "invalid"} {
+			want := Draining
+			if caller.Valid() && caller != owner {
+				want = Admitted
+			}
+			if got := AdmitConnectorProcess(s, caller, entries(), false, 0, "one", false); got != want || StartBlocked(s, caller) != (want == Draining) {
+				t.Fatal("wrong process admission", owner, caller, got)
+			}
+			if AdmitConnectorMutation(s, caller, false, 0) != Admitted {
+				t.Fatal("drain blocked a mutation", owner, caller)
+			}
+			if !(State{Draining: true}).DrainingFor(caller) {
+				t.Fatal("global drain missed an admission", caller)
+			}
+		}
+	}
+}

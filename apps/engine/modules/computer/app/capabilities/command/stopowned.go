@@ -36,7 +36,7 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 			}
 			p, _ := held.Attempt(operation)
 			switch {
-			case !p.belongs(id, held.Entry(operation)) || ledger.StartBlocked(*held.State(), p.execution.Origin.Host.Client) || p.cleaned():
+			case !p.belongs(id, held.Entry(operation)) || ledger.StartBlocked(*held.State(), p.Client()) || p.cleaned():
 				err = refuse("PROCESS_UNAVAILABLE")
 			case p.cancelling:
 				wait = p.cancelDone

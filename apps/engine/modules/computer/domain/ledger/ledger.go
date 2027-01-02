@@ -66,10 +66,25 @@ type State struct {
 	Frozen bool
 	// Draining refuses new processes while retirement drains them.
 	Draining bool
+	// Each client closes its process admission when collection begins.
+	DrainingChatGPT, DrainingClaudeLocal bool
 	// Reserved names the recovery owner, or is empty when there is none.
 	Reserved identity.Client
 	// Retired is the retirement refusal once one was decided.
 	Retired error
+}
+
+// DrainingFor includes global retirement. An unknown admission cannot be
+// excluded from either client's drain.
+func (s State) DrainingFor(client identity.Client) bool {
+	switch client {
+	case identity.ChatGPT:
+		return s.Draining || s.DrainingChatGPT
+	case identity.ClaudeLocal:
+		return s.Draining || s.DrainingClaudeLocal
+	default:
+		return s.Draining || s.DrainingChatGPT || s.DrainingClaudeLocal
+	}
 }
 
 func (s State) blocks(client identity.Client) bool {

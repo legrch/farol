@@ -90,7 +90,7 @@ func AdmitConnectorProcess(s State, client identity.Client, entries Entries, exi
 	switch {
 	case s.Frozen:
 		return Frozen
-	case s.Draining:
+	case s.DrainingFor(client):
 		return Draining
 	case s.blocks(client):
 		return Reserved
@@ -108,5 +108,5 @@ func AdmitConnectorProcess(s State, client identity.Client, entries Entries, exi
 // StartBlocked reports that a selected process may no longer enter Start:
 // retirement or a recovery Open already holds the ledger.
 func StartBlocked(s State, client identity.Client) bool {
-	return s.Frozen || s.Draining || s.blocks(client)
+	return s.Frozen || s.DrainingFor(client) || s.blocks(client)
 }

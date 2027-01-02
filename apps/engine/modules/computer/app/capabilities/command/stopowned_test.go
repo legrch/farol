@@ -229,6 +229,7 @@ func TestStopOwnedLeavesAnAlreadyTerminalAnswerToTheCollector(t *testing.T) {
 func TestOwnerListsAndStopsBothClients(t *testing.T) {
 	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
 		h, p, child := stopFixture(t)
+		p.client = owner
 		p.execution.Origin.Host.Client = owner
 		p.execution.Origin.ConnectionID = p.execution.Origin.Host.ConnectionID()
 		c := h.capability()
@@ -244,6 +245,7 @@ func TestOwnerListsAndStopsBothClients(t *testing.T) {
 func TestRecoveryBlocksOnlyItsOwnCommands(t *testing.T) {
 	h, p, child := stopFixture(t)
 	other := ownerAttempt(h)
+	other.client = identity.ClaudeLocal
 	other.execution.Origin.Host.Client = identity.ClaudeLocal
 	h.stage("other", other, true)
 	h.l.State.Reserved = identity.ClaudeLocal

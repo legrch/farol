@@ -43,3 +43,14 @@ func TestAttemptProcessRetainedFacts(t *testing.T) {
 		t.Fatal("empty attempt reported facts", got)
 	}
 }
+
+// Attempt stages the client as it was at admission, even for
+// fixtures that have already lost their slot.
+func (f staged) Attempt() *Attempt {
+	p := f.rawAttempt()
+	p.client = f.Origin.Host.Client
+	if f.Owner != nil {
+		p.client = f.Owner.Host().Client
+	}
+	return p
+}
