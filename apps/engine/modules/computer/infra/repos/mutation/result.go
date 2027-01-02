@@ -5,13 +5,12 @@ import (
 	"context"
 	"encoding/hex"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 // PublishProcessTerminal shares the existing repository's storage, lock, fence

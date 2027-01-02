@@ -3,12 +3,11 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 // LoadProcessTerminal is read-only. Nil means qualified missing or a valid v4
@@ -47,10 +46,7 @@ func (r *Repo) LoadProcessTerminal(ctx context.Context, params repoport.LoadProc
 	}
 	if version, _ := document.Declared(raw); version == 3 {
 		if record, err := document.Decode(raw); err == nil && record.Binding().Identity == id {
-			return nil, &fault.Failure{
-				Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
-				Owner: record.Binding().Connector.Client,
-			}
+			return nil, fault.Foreign(record.Binding().Connector.Client)
 		}
 	}
 	result, err := r.readProcessTerminal(ctx, key, params, raw)

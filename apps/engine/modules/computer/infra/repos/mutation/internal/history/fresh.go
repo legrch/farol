@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
-// HistoryQualifier is the one qualifier of retained process history. Historical
+// Qualifier is the one judge of retained process history. Historical
 // uncertainty is an observation, never permission to replay or proof of cleanup:
 // fresh startup holds the old core and MCP owner locks. It takes
 // records one at a time and keeps only what a later cross-record check needs:
@@ -21,13 +21,13 @@ import (
 // bytes are never kept, and an ordinary settled write leaves only its key.
 // Whatever order the records arrive in, finish reaches the verdict that one pass
 // over all of them would reach.
-type HistoryQualifier struct {
-	ctx             context.Context
-	selection       disk.SettledSelection
-	UnsettledWrites []string `json:"-"`
-	seen            map[string]bool
-	claims          map[string]processOutputPart
-	chunks          map[string]processOutputPart
+type Qualifier struct {
+	ctx       context.Context
+	selection disk.SettledSelection
+	unsettled []string
+	seen      map[string]bool
+	claims    map[string]processOutputPart
+	chunks    map[string]processOutputPart
 	// reservations are the processes that have no terminal result.
 	reservations map[string]bool
 }
@@ -46,14 +46,14 @@ type processOutputClaim struct {
 	part processOutputPart
 }
 
-func NewHistoryQualifier(ctx context.Context, selection disk.SettledSelection) (*HistoryQualifier, error) {
+func NewQualifier(ctx context.Context, selection disk.SettledSelection) (*Qualifier, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fault.Unavailable()
 	}
 	if !mutation.Identifier(selection.OwnerID, 160) || !mutation.Identifier(selection.ProfileID, 160) || !mutation.Identifier(selection.ComputerID, 160) {
 		return nil, preservedRefusal()
 	}
-	return &HistoryQualifier{
+	return &Qualifier{
 		ctx:          ctx,
 		selection:    selection,
 		seen:         map[string]bool{},
@@ -65,7 +65,7 @@ func NewHistoryQualifier(ctx context.Context, selection disk.SettledSelection) (
 
 // Read decodes and checks one record on its own and returns what is left to
 // count. It changes nothing, so several records are read at once.
-func (q *HistoryQualifier) Read(key string, raw []byte) disk.RecordStep {
+func (q *Qualifier) Read(key string, raw []byte) disk.RecordStep {
 	keep, err := q.decoded(key, raw)
 	return func() error {
 		if q.ctx.Err() != nil {
@@ -83,7 +83,7 @@ func (q *HistoryQualifier) Read(key string, raw []byte) disk.RecordStep {
 }
 
 // decoded is the part of read that needs only the record.
-func (q *HistoryQualifier) decoded(key string, raw []byte) (func() error, error) {
+func (q *Qualifier) decoded(key string, raw []byte) (func() error, error) {
 	if q.ctx.Err() != nil {
 		return nil, fault.Unavailable()
 	}
@@ -115,7 +115,7 @@ func (q *HistoryQualifier) decoded(key string, raw []byte) (func() error, error)
 		keep = func() error {
 			q.reservations[key] = true
 			if write {
-				q.UnsettledWrites = append(q.UnsettledWrites, key)
+				q.unsettled = append(q.unsettled, key)
 			}
 			return nil
 		}
@@ -142,7 +142,7 @@ func (q *HistoryQualifier) decoded(key string, raw []byte) (func() error, error)
 		}
 		keep = func() error {
 			if unsettled {
-				q.UnsettledWrites = append(q.UnsettledWrites, key)
+				q.unsettled = append(q.unsettled, key)
 			}
 			return q.claim(claims)
 		}
@@ -183,7 +183,7 @@ func (q *HistoryQualifier) decoded(key string, raw []byte) (func() error, error)
 
 // claim takes the chunks one terminal names. A chunk may be named once; a named
 // chunk that is already here and agrees needs nothing more.
-func (q *HistoryQualifier) claim(claims []processOutputClaim) error {
+func (q *Qualifier) claim(claims []processOutputClaim) error {
 	for _, c := range claims {
 		if q.ctx.Err() != nil {
 			return fault.Unavailable()
@@ -204,7 +204,7 @@ func (q *HistoryQualifier) claim(claims []processOutputClaim) error {
 
 // chunk takes one output chunk. One that agrees with its name needs nothing
 // more.
-func (q *HistoryQualifier) chunk(key string, part processOutputPart) {
+func (q *Qualifier) chunk(key string, part processOutputPart) {
 	if claim, named := q.claims[key]; named && claim == part {
 		delete(q.claims, key)
 		return
@@ -214,7 +214,7 @@ func (q *HistoryQualifier) chunk(key string, part processOutputPart) {
 
 // Finish runs the checks that span records and reports whether any retained
 // write-capable process is still unsettled.
-func (q *HistoryQualifier) Finish() (bool, error) {
+func (q *Qualifier) Finish() (bool, error) {
 	if q.ctx.Err() != nil {
 		return false, fault.Unavailable()
 	}
@@ -238,7 +238,12 @@ func (q *HistoryQualifier) Finish() (bool, error) {
 	if q.ctx.Err() != nil {
 		return false, fault.Unavailable()
 	}
-	return len(q.UnsettledWrites) != 0, nil
+	return len(q.unsettled) != 0, nil
+}
+
+// Unsettled is the keys of the writes that are still unsettled.
+func (q *Qualifier) Unsettled() []string {
+	return q.unsettled
 }
 
 func preservedRefusal() error {

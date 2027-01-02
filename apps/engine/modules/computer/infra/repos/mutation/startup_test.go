@@ -112,7 +112,7 @@ func verdict(unknown bool, err error) string {
 
 // The qualifier reaches the verdict of the frozen one-pass original on every
 // corpus, in every order its records may arrive in.
-func TestHistoryQualifierMatchesOnePassOriginalInAnyOrder(t *testing.T) {
+func TestQualifierMatchesOnePassOriginalInAnyOrder(t *testing.T) {
 	for _, corpus := range historyCorpora(t) {
 		t.Run(corpus.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -430,11 +430,8 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &disk.NativeSettledObservation{
-		D:   d,
-		Ctx: context.Background(),
-	}
-	q, err := history.NewHistoryQualifier(context.Background(), selection)
+	o := d.Observe(context.Background())
+	q, err := history.NewQualifier(context.Background(), selection)
 	if err != nil {
 		t.Fatal(err)
 	}

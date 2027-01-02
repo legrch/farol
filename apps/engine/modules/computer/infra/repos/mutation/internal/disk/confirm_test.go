@@ -50,12 +50,12 @@ func TestStreamRecheckReadsAgainWhatItsTimesCannotShow(t *testing.T) {
 					t.Fatal(err)
 				}
 				stamp := stamps[entries[3].key]
-				stamp.Mtime, stamp.ctime = now.Mtim, now.Ctim
+				stamp.mtime, stamp.ctime = now.Mtim, now.Ctim
 				stamps[entries[3].key] = stamp
 			}
 			var mu sync.Mutex
 			var opened []string
-			o.D.opened = func(key string) {
+			o.disk.opened = func(key string) {
 				mu.Lock()
 				defer mu.Unlock()
 				opened = append(opened, key)

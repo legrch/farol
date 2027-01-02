@@ -39,7 +39,7 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 	if len(entries) > limit {
 		return false, preservedRefusal()
 	}
-	q, err := NewHistoryQualifier(ctx, selection)
+	q, err := NewQualifier(ctx, selection)
 	if err != nil {
 		return false, err
 	}
@@ -53,7 +53,7 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 
 // add qualifies one record on its own. Checks that need another record wait
 // for finish.
-func add(q *HistoryQualifier, key string, raw []byte) error {
+func add(q *Qualifier, key string, raw []byte) error {
 	return q.Read(key, raw)()
 }
 
@@ -396,9 +396,9 @@ func TestFreshProcessHistoryRefusesUnsupportedOrExcessInventory(t *testing.T) {
 
 // Settled history leaves the qualifier nothing to hold but its keys: what stays
 // is what a later check asks for, the unfinished processes here.
-func TestHistoryQualifierKeepsOnlyWhatALaterCheckAsksFor(t *testing.T) {
+func TestQualifierKeepsOnlyWhatALaterCheckAsksFor(t *testing.T) {
 	selection, entries := settledRecords(t, 90)
-	q, err := NewHistoryQualifier(context.Background(), selection)
+	q, err := NewQualifier(context.Background(), selection)
 	if err != nil {
 		t.Fatal(err)
 	}

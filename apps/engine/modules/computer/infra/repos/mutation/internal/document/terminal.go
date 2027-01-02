@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 const processOutputChunkBytes = process.OutputChunkBytes
@@ -70,9 +69,11 @@ type ProcessOutputEnvelope struct {
 	Kind    string              `json:"kind"`
 	Record  processOutputRecord `json:"record"`
 }
+
+// ProcessOutputPublication is one output chunk as it is saved: its key and bytes.
 type ProcessOutputPublication struct {
-	Key string `json:"-"`
-	Raw []byte `json:"-"`
+	Key string
+	Raw []byte
 }
 
 func processCanonical(value any) ([]byte, error) {

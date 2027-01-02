@@ -22,10 +22,7 @@ func (r *Repo) qualifyHistoryLocked(ctx context.Context, selection SettledSelect
 	if err != nil {
 		return false, err
 	}
-	observation := &disk.NativeSettledObservation{
-		D:   borrowed,
-		Ctx: ctx,
-	}
+	observation := borrowed.Observe(ctx)
 	// Names are checked before the selection, as the hold-everything inspection
 	// did: a stage file refuses as not settled even for an invalid selection.
 	if !named {
@@ -33,7 +30,7 @@ func (r *Repo) qualifyHistoryLocked(ctx context.Context, selection SettledSelect
 			return false, err
 		}
 	}
-	q, selectionErr := history.NewHistoryQualifier(ctx, selection)
+	q, selectionErr := history.NewQualifier(ctx, selection)
 	read := func(string, []byte) disk.RecordStep { return nil }
 	if selectionErr == nil {
 		read = q.Read
@@ -52,10 +49,10 @@ func (r *Repo) qualifyHistoryLocked(ctx context.Context, selection SettledSelect
 	if observation.Confirm(stamps) != nil || ctx.Err() != nil {
 		return unknown, fault.Unavailable()
 	}
-	r.unsettled = make(map[string]time.Time, len(q.UnsettledWrites))
-	for _, key := range q.UnsettledWrites {
-		at := stamps[key].Mtime
-		r.unsettled[key] = time.Unix(at.Unix())
+	unsettled := q.Unsettled()
+	r.unsettled = make(map[string]time.Time, len(unsettled))
+	for _, key := range unsettled {
+		r.unsettled[key] = stamps[key].Written()
 	}
 	return unknown, nil
 }

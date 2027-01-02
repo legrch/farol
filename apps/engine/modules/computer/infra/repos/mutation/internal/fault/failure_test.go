@@ -10,9 +10,9 @@ import (
 // Only a refusal that names the client of the record tells another client that
 // the record is foreign to it.
 func TestOnlyAnOwnedRefusalIsForeignToTheOtherClient(t *testing.T) {
-	owned := &Failure{
-		Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
-		Owner: identity.ChatGPT,
+	var owned *Failure
+	if !errors.As(Foreign(identity.ChatGPT), &owned) || owned.Error() != "WORKSPACE_MUTATION_STATE_CORRUPT" {
+		t.Fatal("owned refusal")
 	}
 	if owned.ForeignTo(identity.ChatGPT) || !owned.ForeignTo(identity.ClaudeLocal) {
 		t.Fatal("owned refusal")

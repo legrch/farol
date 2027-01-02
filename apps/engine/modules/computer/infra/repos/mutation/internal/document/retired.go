@@ -6,10 +6,9 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 // The self-test of the connector is gone and nothing writes its records. Journals

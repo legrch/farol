@@ -33,7 +33,7 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 	if len(entries) > limit {
 		return false, preservedRefusal()
 	}
-	q, err := history.NewHistoryQualifier(ctx, selection)
+	q, err := history.NewQualifier(ctx, selection)
 	if err != nil {
 		return false, err
 	}
@@ -47,7 +47,7 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 
 // add qualifies one record on its own. Checks that need another record wait
 // for finish.
-func add(q *history.HistoryQualifier, key string, raw []byte) error {
+func add(q *history.Qualifier, key string, raw []byte) error {
 	return q.Read(key, raw)()
 }
 

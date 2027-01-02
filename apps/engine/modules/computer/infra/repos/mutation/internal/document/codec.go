@@ -9,12 +9,11 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/ipc"
 )
 

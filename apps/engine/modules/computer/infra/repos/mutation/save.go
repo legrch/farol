@@ -4,10 +4,9 @@ import (
 	"bytes"
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // SaveMutation preserves the TS store's exact no-op and prepared-to-terminal rule.

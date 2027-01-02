@@ -6,19 +6,26 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-// NativeSettledObservation is the held directory as one inspection sees it.
-type NativeSettledObservation struct {
-	D   *Disk           `json:"-"`
-	Ctx context.Context `json:"-"` // optional cancellation for borrowed fresh inspection
+// Observation is the held directory as one inspection sees it.
+type Observation struct {
+	disk *Disk
+	ctx  context.Context // optional cancellation for borrowed fresh inspection
 }
 
-func (o *NativeSettledObservation) check() error {
-	d := o.D
-	if o.Ctx != nil && o.Ctx.Err() != nil {
+// Observe is the held directory for one inspection under ctx.
+func (d *Disk) Observe(ctx context.Context) *Observation {
+	return &Observation{
+		disk: d,
+		ctx:  ctx,
+	}
+}
+
+func (o *Observation) check() error {
+	d := o.disk
+	if o.ctx != nil && o.ctx.Err() != nil {
 		return fault.Unavailable()
 	}
 	if d.Check() != nil {

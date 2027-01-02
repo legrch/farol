@@ -3,11 +3,10 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
 func (r *Repo) load(key string, id mutation.Identity) (*mutation.State, []byte, error) {
@@ -47,10 +46,7 @@ func (r *Repo) LoadMutation(ctx context.Context, id mutation.Identity) (*mutatio
 	if err != nil {
 		if id.Scope == mutation.ScopeConnector && raw != nil {
 			if owner := commandClient(raw, id); owner.Valid() {
-				return nil, &fault.Failure{
-					Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
-					Owner: owner,
-				}
+				return nil, fault.Foreign(owner)
 			}
 		}
 		return nil, err

@@ -14,11 +14,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
-
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 )

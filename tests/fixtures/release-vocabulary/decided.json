@@ -26,7 +26,6 @@
       "gone": [
         "COMPUTER_MUTATION_INSPECTION_CALLBACK_REFUSED",
         "COMPUTER_MUTATION_STORE_NOT_EMPTY",
-        "Key",
         "LockDevice",
         "LockInode",
         "MutationsDevice",
@@ -155,6 +154,10 @@
     {
       "why": "The answer of an admission whose ID a stored command already has. It is a status between the repository and its caller; the journal writes nothing then.",
       "added": ["held"]
+    },
+    {
+      "why": "The bytes of one saved output chunk, in memory with its key on their way to the disk. The codec writes the chunk itself and never this pair.",
+      "added": ["Raw"]
     }
   ],
   "computer-access": [

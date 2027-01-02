@@ -144,7 +144,7 @@ func settledNativePreserved(t *testing.T, root string, before map[string]settled
 	}
 }
 
-func streamFixture(t *testing.T, records int, prepare ...func(mutations string)) (*NativeSettledObservation, Root, []settledBytes) {
+func streamFixture(t *testing.T, records int, prepare ...func(mutations string)) (*Observation, Root, []settledBytes) {
 	t.Helper()
 	entries := settledRecords(records)
 	root := settledNativeFixtureForRecords(t, entries)
@@ -156,10 +156,7 @@ func streamFixture(t *testing.T, records int, prepare ...func(mutations string))
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	return &NativeSettledObservation{
-		D:   d,
-		Ctx: context.Background(),
-	}, root, entries
+	return d.Observe(context.Background()), root, entries
 }
 
 func openDescriptors(t *testing.T) int {
@@ -173,7 +170,7 @@ func openDescriptors(t *testing.T) int {
 
 // stream hands every record to visit after the names pass, one at a time and in
 // the order of the listing, as an inspection of the history does.
-func (o *NativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {
+func (o *Observation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {
 	if err := o.StreamNames(); err != nil {
 		return nil, err
 	}
@@ -224,7 +221,7 @@ func TestStreamCancellationStopsAndReleasesDescriptors(t *testing.T) {
 	baseline := openDescriptors(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	o.Ctx = ctx
+	o.ctx = ctx
 	visits := 0
 	_, err := o.stream(func(string, []byte) error {
 		if visits++; visits == 40 {
@@ -261,7 +258,7 @@ func TestStreamVisitorErrorIsKeptAndDescriptorsReleased(t *testing.T) {
 // A failed directory read is unavailable even when the batch it returned holds a
 // name that is not a record key, and a later failure is not masked either.
 func TestWalkFailedReadOutranksInvalidName(t *testing.T) {
-	o := &NativeSettledObservation{Ctx: context.Background()}
+	o := &Observation{ctx: context.Background()}
 	valid := strings.Repeat("a", 64) + ".json"
 	cases := map[string][]struct {
 		names []string
@@ -296,7 +293,7 @@ func TestObservationOpensEachRecordOnce(t *testing.T) {
 	time.Sleep(2 * stampMargin)
 	var mu sync.Mutex
 	opened := map[string]int{}
-	o.D.opened = func(key string) {
+	o.disk.opened = func(key string) {
 		mu.Lock()
 		defer mu.Unlock()
 		opened[key]++
