@@ -1,4 +1,4 @@
-package connector
+package audit
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ func keepAudit(value string) (string, error) { return value, nil }
 // projectAudit filters the command and then projects it with the streams, as a
 // start and then an end do.
 func projectAudit(command string, in output.Capture) process.AuditDetails {
-	return output.Project(in, output.ProjectCommand(command, keepAudit), keepAudit, AuditCodec{}.Size)
+	return output.Project(in, output.ProjectCommand(command, keepAudit), keepAudit, Codec{}.Size)
 }
 
 func completeAudit(stdout, stderr string) output.Capture {

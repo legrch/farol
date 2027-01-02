@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	auditclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/audit"
 )
 
 func TestScalarFilterMasksSyntheticCredentialsAndRetainsDiagnostics(t *testing.T) {
@@ -99,7 +99,7 @@ func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 				OutputDrained: true,
 				StdoutNext:    uint64(len(data)),
 				StdoutBytes:   uint64(len(data)),
-			}, output.ProjectCommand("", filter), filter, connectorclient.AuditCodec{}.Size).Stdout
+			}, output.ProjectCommand("", filter), filter, auditclient.Codec{}.Size).Stdout
 			if result.State != test.state || result.Text != test.want {
 				t.Fatalf("unexpected projection: %#v", result)
 			}

@@ -48,8 +48,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	holdclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/hold"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -275,7 +276,7 @@ func compose(t *testing.T) *composed {
 			}, nil
 		}),
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
-		Codec: connectorclient.Digest{},
+		Codec: digestclient.Client{},
 		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         scope.ProfileID,
@@ -406,7 +407,7 @@ func compose(t *testing.T) *composed {
 		Desktop: beside,
 		Slot:    c.slot,
 		IDs:     fixtureIDs(profile.NewID),
-		Timers:  connectorclient.Holds{},
+		Timers:  holdclient.Client{},
 	}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
 	c.resume = resumecap.New(resumecap.Deps{

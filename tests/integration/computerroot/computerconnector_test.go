@@ -35,6 +35,7 @@ import (
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
@@ -126,7 +127,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	receipt := connector.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	acknowledge := func(recovery string) (string, error) {
 		receipt.Recovery, closed.Recovery = recovery, &recovery
-		return connectorclient.Digest{}.CloseDigest(receipt)
+		return digestclient.Client{}.CloseDigest(receipt)
 	}
 	_, err := s.Service.Close(ctx, computercapabilityport.StartSessionsCloseParams{
 		Command: connector.CloseCommand{

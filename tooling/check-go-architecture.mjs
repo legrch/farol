@@ -196,7 +196,7 @@ const words = new Set(
   descriptor digest exchange failure fake fence fields limit page profile root
   contract doc server service unsupported
   cleanup custody guide remove stable stage
-  host macho measure mount namespace path platform python scope spawn watchdog
+  hold host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
   owner search observe operations list prepare retained preservation cancel runtime
   relaunch context write delivery publish execute operation anchor refusal

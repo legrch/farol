@@ -1,4 +1,4 @@
-package connector
+package lock
 
 import (
 	"sync"
@@ -6,8 +6,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
-type Guards struct{}
-
-func (Guards) NewGuard() capabilityport.PublicationLock {
+// NewGuard returns a fresh guard that serializes one publication.
+func (Client) NewGuard() capabilityport.PublicationLock {
 	return &sync.Mutex{}
 }

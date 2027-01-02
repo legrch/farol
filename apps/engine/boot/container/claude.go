@@ -11,6 +11,7 @@ import (
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	clauderpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/claude"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	clauderepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/claude"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -40,7 +41,7 @@ func (r *container) startLocal(directory string) error {
 		Publication:   owners.ingress.root,
 		LifecycleRoot: root,
 		IDs:           profilerepo.Repo{},
-		Digests:       connectorclient.Digest{},
+		Digests:       digestclient.Client{},
 		Deadlines:     systemclock.System{},
 		Closes:        new(sync.Mutex),
 		State:         new(sync.Mutex),

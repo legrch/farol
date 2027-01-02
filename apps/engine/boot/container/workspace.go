@@ -20,7 +20,7 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -44,7 +44,7 @@ func WriteOwner(base mutationcap.Deps, grant computercapabilityport.Operations, 
 	}); err != nil {
 		return nil, workspace.Unavailable()
 	}
-	base.Gate = connectorclient.Locks{}
+	base.Gate = lockclient.Client{}
 	return ownercap.New(complete(ownercap.Deps{
 		Root:   complete(base),
 		Claim:  grant,

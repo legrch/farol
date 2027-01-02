@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	digestclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/digest"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -136,7 +136,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 			return c, nil
 		}),
 		Store:    accessrepo.NewPublication(func() accessrepo.Held { return held }),
-		Codec:    connectorclient.Digest{},
+		Codec:    digestclient.Client{},
 		Identity: computerfixture.Identity(identity),
 		Clock:    computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
 		Timers:   systemclock.System{},

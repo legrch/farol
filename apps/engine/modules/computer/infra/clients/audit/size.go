@@ -1,4 +1,4 @@
-package connector
+package audit
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 )
 
 // Size is the encoded length of details.
-func (AuditCodec) Size(details process.AuditDetails) (int, error) {
+func (Codec) Size(details process.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(auditRecord(details))
 	return len(encoded), err
 }

@@ -1,4 +1,4 @@
-package connector
+package audit
 
 import (
 	"encoding/json"
@@ -36,7 +36,7 @@ func TestAuditDetailsGoldenBytes(t *testing.T) {
 		if err != nil || string(got) != tc.want {
 			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
 		}
-		if size, err := (AuditCodec{}).Size(tc.value); err != nil || size != len(tc.want) {
+		if size, err := (Codec{}).Size(tc.value); err != nil || size != len(tc.want) {
 			t.Error(tc.name, "measured another form", size, err)
 		}
 		var read auditDetails
