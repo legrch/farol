@@ -107,8 +107,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   before serving. Modules own decisions and callbacks. The consumer's
   `infra/peers` translates a neighbor's published contracts.
 - A module's `infra` mirrors `app/ports`: it holds only `clients/<name>`,
-  `peers/<name>` and `repos/<name>`, one level deep (`GO_INFRA_SHAPE`). The
-  checker names the exceptions left one by one, and the list may only shrink.
+  `peers/<name>` and `repos/<name>` (`GO_INFRA_SHAPE`). What only helps a client
+  or a repository, such as its codec, lies in `internal/<word>` below it, so the
+  folder itself shows what the adapter can do. A peer has no helpers.
 - No logic: no `switch`, `for`, `select` or `go` statement; `if` only as
   `if err != nil` (including `if v, err := pkg.Open(a, b); err != nil`: one
   call of a plain selector chain declared with `:=` into a list ending in
