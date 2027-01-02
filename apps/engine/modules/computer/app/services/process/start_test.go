@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -57,6 +58,22 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	}
 	if _, err := c.Start(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 1 {
 		t.Fatal("a consumed operation ID was admitted again")
+	}
+}
+
+// The slot names the client of a command, whatever its input says.
+func TestStartTakesTheClientOfTheSlot(t *testing.T) {
+	h := newConnectorHarness(t)
+	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
+	var asked identity.Client
+	selected := func(_ context.Context, _ capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		asked = in.Client
+		return nil, nil, errors.New("enough")
+	}
+	cmd := named(h, "operation")
+	cmd.Input.Client = identity.ClaudeLocal
+	if _, err := For(New(h.d), h.slot, selected).ForStart(confirmed).Start(t.Context(), cmd); err == nil || asked != identity.ChatGPT {
+		t.Fatal(asked, err)
 	}
 }
 

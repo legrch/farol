@@ -4,7 +4,13 @@ import { mappedOperationCodes } from "./outcomes.ts";
 import { operationKinds } from "./kinds.ts";
 import { NativeRefusalReasonSchema } from "./refusal.ts";
 
-export const operationSources = ["ChatGPT", "Setup", "You", "Codex"] as const;
+export const operationSources = [
+  "ChatGPT",
+  "Claude",
+  "Setup",
+  "You",
+  "Codex",
+] as const;
 export const operationOutcomes = [
   "done",
   "refused",

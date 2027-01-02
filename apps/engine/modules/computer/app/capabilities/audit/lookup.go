@@ -12,7 +12,7 @@ func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, author
 	if err := c.open(); err != nil {
 		return "", "", "", err
 	}
-	if ready(ctx) != nil || authorize == nil || !audit.RequestID(query.RequestID) {
+	if ready(ctx) != nil || authorize == nil || !query.Client.Valid() || !audit.RequestID(query.RequestID) {
 		return only(audit.Unavailable)
 	}
 	binding := authorize(ctx)
@@ -26,11 +26,11 @@ func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, author
 	c.Gate.Lock()
 	labels := c.current()
 	c.Gate.Unlock()
-	identity, ok := audit.Workspace(labels, query.WorkspaceID, query.RelativePath)
+	workspace, ok := audit.Workspace(labels, query.WorkspaceID, query.RelativePath)
 	if !ok {
 		return only(audit.Unavailable)
 	}
-	matches := audit.Diagnosed(entries, query.RequestID, identity, query.RelativePath)
+	matches := audit.Diagnosed(entries, audit.SourceOf(query.Client), query.RequestID, workspace, query.RelativePath)
 	switch {
 	// No authorization is begun for a caller that has left.
 	case ctx.Err() != nil || authorize(ctx) != binding:

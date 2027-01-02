@@ -8,11 +8,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
+func TestTerminalKeepsTheClientOfTheStoredStart(t *testing.T) {
+	s, store, _ := composed(t)
+	s.Ends = &ends{fact: ended(), found: true}
+	appended(t, s, startedEntry(t, 1, audit.Claude))
+	appended(t, s, entry(t, 2, map[string]any{"source": "ChatGPT"}))
+	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "Claude" {
+		t.Fatal(got, store.entries)
+	}
+}
+
 func TestTheEndOfAStartedProcessIsAppended(t *testing.T) {
 	s, store, now := composed(t)
 	source := &ends{}
 	s.Ends = source
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	ctx := context.Background()
 	if observe(t, s, ctx) != "" || source.reads != 1 || observe(t, s, ctx) != "" || source.reads != 1 {
 		t.Fatal("no backoff", source.reads)
@@ -39,7 +49,7 @@ func TestACrossedReadOrAnEndingRunWritesNothingAndIsNotRepeated(t *testing.T) {
 			source.then = cancel
 		}
 		s.Ends = source
-		appended(t, s, startedEntry(t, 1))
+		appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 		if observe(t, s, ctx) != "" || len(store.entries) != 1 {
 			t.Fatal(name)
 		}
@@ -81,7 +91,7 @@ func TestTheTurnsOfAQuietLogReadItOnce(t *testing.T) {
 		t.Fatal("an unused log was read", first, next)
 	}
 	// A running command's end is still looked for, from what was read of its start.
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	if got := hour(); got != 1 || source.reads == 0 {
 		t.Fatal("a running command", got, source.reads)
 	}
@@ -102,7 +112,7 @@ func TestALogThatDidNotReadWholeIsReadAgain(t *testing.T) {
 	s, store, _ := composed(t)
 	source := &ends{fact: ended(), found: true}
 	s.Ends = source
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	ctx := context.Background()
 	store.incomplete = true
 	before := store.reads
@@ -129,7 +139,7 @@ func TestAnUncertainEndIsReadAfreshAndNotWrittenAgain(t *testing.T) {
 		s, store, now := composed(t)
 		source := &ends{fact: ended(), found: true}
 		s.Ends = source
-		appended(t, s, startedEntry(t, 1))
+		appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 		store.fail, store.lose = name == "refused", name == "lost"
 		if got := observe(t, s, context.Background()); got != "unknown" {
 			t.Fatal(name, got)
@@ -152,7 +162,7 @@ func TestADamagedLineStopsTheObservationOfEarlierStarts(t *testing.T) {
 	s, store, _ := composed(t)
 	source := &ends{fact: ended(), found: true}
 	s.Ends = source
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	store.corrupt = 1
 	store.undamaged = map[string]bool{}
 	if got := observe(t, s, context.Background()); got != "" || len(store.entries) != 1 || source.reads != 0 {
@@ -188,7 +198,7 @@ func observe(t *testing.T, s *Capability, ctx context.Context) string {
 func TestADamagedLineDoesNotStopTheEndsOfLaterStarts(t *testing.T) {
 	s, store, _ := composed(t)
 	s.Ends = &ends{fact: ended(), found: true}
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	store.corrupt = 1
 	store.undamaged = map[string]bool{store.entries[0].ID: true}
 	if got := observe(t, s, context.Background()); got != "recorded" || len(store.entries) != 2 {
@@ -204,12 +214,12 @@ func ended() audit.Fact {
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}
 }
 
-func startedEntry(t *testing.T, id int) []byte {
+func startedEntry(t *testing.T, id int, source audit.Source) []byte {
 	t.Helper()
 	ref := process
 	generation := "generation"
 	ref.BackendGeneration = &generation
-	return entry(t, id, map[string]any{"kind": "computer_shell_start", "outcome": "unknown", "code": "PROCESS_OUTCOME_UNKNOWN",
+	return entry(t, id, map[string]any{"source": source, "kind": "computer_shell_start", "outcome": "unknown", "code": "PROCESS_OUTCOME_UNKNOWN",
 		"operationRef": ref, "subjectRef": nil})
 }
 
@@ -218,7 +228,7 @@ func TestAnEndIsRecordedOnceForAStartTheLogHolds(t *testing.T) {
 	if got := s.record(process, ended()); got != audit.Unavailable {
 		t.Fatal("without a start", got)
 	}
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	for _, damage := range []func(){func() { store.corrupt = 1 }, func() { store.corrupt, store.incomplete = 0, true }} {
 		damage()
 		if got := s.record(process, ended()); got != audit.Unavailable {
@@ -251,7 +261,7 @@ func TestAnUncertainObservationIsNeverWrittenAgain(t *testing.T) {
 		"not retained": func(m *memory) { m.hide = true },
 	} {
 		s, store, _ := composed(t)
-		appended(t, s, startedEntry(t, 1))
+		appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 		damage(store)
 		if got := s.record(process, ended()); got != audit.AppendUnknown {
 			t.Fatal(name, got)
@@ -266,7 +276,7 @@ func TestAnUncertainObservationIsNeverWrittenAgain(t *testing.T) {
 
 func TestPastTheUncertainBoundNothingMoreIsRecorded(t *testing.T) {
 	s, store, _ := composed(t)
-	appended(t, s, startedEntry(t, 1))
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
 	for n := range unknownLimit {
 		s.unknown[audit.Process{OperationID: string(rune(n + 1000))}] = true
 	}

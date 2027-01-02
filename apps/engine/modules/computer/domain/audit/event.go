@@ -3,6 +3,8 @@ package audit
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 const (
@@ -51,8 +53,19 @@ const (
 // Item is one event a writer recorded and the workspace identifier its caller
 // used, nil where the operation named none.
 type Item struct {
+	// Client is fixed by the engine for an attached writer. Only the desktop has none.
+	Client    *identity.Client
 	Event     []byte
 	Workspace *string
+}
+
+// Admits checks a parsed row against the trusted side of the pipe.
+func (i Item) Admits(entry Entry) bool {
+	if i.Client == nil {
+		return true
+	}
+	source := SourceOf(*i.Client)
+	return source != "" && entry.Source == string(source)
 }
 
 // Own is what a row of the engine's own says. Code is empty where there is none.

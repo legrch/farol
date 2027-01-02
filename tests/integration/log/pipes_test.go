@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -49,7 +50,7 @@ func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	desktop, attached := pipes.Host(), pipes.Socket(nil)
+	desktop, attached := pipes.Host(), pipes.SocketFor(identity.ChatGPT, nil)
 	names := func(methods map[string]envelope.Method) string {
 		return strings.Join(slices.Sorted(maps.Keys(methods)), " ")
 	}

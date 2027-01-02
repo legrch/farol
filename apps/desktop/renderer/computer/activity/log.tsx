@@ -48,7 +48,13 @@ export function OperationsActivity({
   snapshot: WindowSnapshot;
   facade: RendererFacade;
 }) {
-  const [source, setSource] = useState("all");
+  const [selectedSource, setSource] = useState("all");
+  const hasClaude = useMemo(
+    () => snapshot.activity.some((row) => row.source === "Claude"),
+    [snapshot.activity],
+  );
+  const source =
+    selectedSource === "Claude" && !hasClaude ? "all" : selectedSource;
   const [category, setCategory] = useState("requests");
   const [outcome, setOutcome] = useState("all");
   const [query, setQuery] = useState("");
@@ -261,9 +267,11 @@ export function OperationsActivity({
           Source
           <select value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="all">All sources</option>
-            {operationSources.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
+            {operationSources
+              .filter((s) => s !== "Claude" || hasClaude)
+              .map((s) => (
+                <option key={s}>{s}</option>
+              ))}
           </select>
         </label>
         <label>

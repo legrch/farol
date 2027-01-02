@@ -201,8 +201,8 @@ func (settled) Lookup(context.Context, audit.LookupQuery, func(context.Context) 
 }
 
 func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {
-	methods := Methods(bound(t, New(settled{}, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), nil)
+	methods := methods(bound(t, New(settled{}, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
+		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), peer{})
 	stage, reason := "stage", "reason"
 	for _, tc := range []struct {
 		method, body string

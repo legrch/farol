@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	evidencecli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/child"
@@ -55,7 +56,7 @@ func ComputerHost(buildID string) *run.Service {
 func ComputerServer() (*dispatch.Capability, error) {
 	clock, ids := systemclock.System{}, connector.IDs{}
 	logs := log.New(log.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
-	tools := registry.New(registry.Deps{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Logs: logs})
+	tools := registry.New(registry.Deps{Client: identity.ChatGPT, Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Logs: logs})
 	return dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
 }
 

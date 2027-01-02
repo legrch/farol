@@ -13,6 +13,7 @@ import (
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -29,7 +30,7 @@ func TestOnlyTheHostsClosingFlushBeginsTheCoresStop(t *testing.T) {
 		}
 		return phases
 	}
-	call(t, log.Socket(nil), "operation.log.flush", request+`,"closing":true}`)
+	call(t, log.SocketFor(identity.ChatGPT, nil), "operation.log.flush", request+`,"closing":true}`)
 	call(t, log.Host(), "operation.log.flush", request+`}`)
 	log.Stopped(true)
 	if got := entries(); got != nil {
@@ -77,7 +78,7 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	ended := over{asked: make(chan struct{}, 8)}
 	served := auditcap.New(auditcap.Deps{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 	log := openedWith(t, served)
-	host, socket := log.Host(), log.Socket(nil)
+	host, socket := log.Host(), log.SocketFor(identity.ChatGPT, nil)
 	request := `{"writer":"` + writer + `"`
 	ok := func(methods map[string]envelope.Method, method, body string) {
 		t.Helper()

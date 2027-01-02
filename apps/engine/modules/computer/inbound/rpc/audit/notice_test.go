@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
@@ -17,7 +18,7 @@ func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
 	if len(store.entries) != 1 || !audit.Noticed(store.entries) {
 		t.Fatal(store.entries)
 	}
-	if _, told := log.Socket(nil)["operation.log.interrupted"]; told {
+	if _, told := log.SocketFor(identity.ChatGPT, nil)["operation.log.interrupted"]; told {
 		t.Fatal("an attached process may write the notice")
 	}
 }

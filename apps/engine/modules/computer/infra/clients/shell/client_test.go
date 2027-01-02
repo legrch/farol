@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -264,7 +265,7 @@ func (s *selecting) selectShell(ctx context.Context, request process.ShellInput)
 }
 
 func shellFactoryRequest() process.ShellInput {
-	return process.ShellInput{WorkspaceID: "work", RelativeCwd: "src", Command: "printf '%s' test", Stdin: "synthetic input\x00\n"}
+	return process.ShellInput{Client: identity.ChatGPT, WorkspaceID: "work", RelativeCwd: "src", Command: "printf '%s' test", Stdin: "synthetic input\x00\n"}
 }
 
 func TestConnectorShellGitSettingsFollowExactWorkspaceApproval(t *testing.T) {
@@ -278,6 +279,18 @@ func TestConnectorShellGitSettingsFollowExactWorkspaceApproval(t *testing.T) {
 		}
 		if f.policy.UserGitSettings != approved {
 			t.Fatal("workspace Git settings approval was lost")
+		}
+	}
+}
+
+func TestTheClientNamesTheInvocationModel(t *testing.T) {
+	for caller, model := range map[identity.Client]string{identity.ChatGPT: "chatgpt", identity.ClaudeLocal: "claude", "other": "", "": ""} {
+		f := newSelecting(t)
+		request := shellFactoryRequest()
+		request.Client = caller
+		_, _, err := f.factory.Select(t.Context(), f.lease, request)
+		if f.invocation.ModelID != model || (err == nil) != (model != "") {
+			t.Fatal(caller, f.invocation.ModelID, err)
 		}
 	}
 }

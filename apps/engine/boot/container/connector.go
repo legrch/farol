@@ -245,7 +245,7 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 				return SlotProcessCalls(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
 			}
 		},
-		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
+		Log: func() (map[string]envelope.Method, error) { return c.Log.SocketFor(slot.Host().Client, authorize), nil },
 	}.Merge()
 	if err != nil {
 		return err

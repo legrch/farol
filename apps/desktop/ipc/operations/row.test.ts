@@ -15,6 +15,27 @@ it("cleans and bounds untrusted owner text", () => {
   ).toEqual({ relativePath: "[unrepresentable]", command: "other" });
 });
 
+it("reads both connector sources with the same operation schema", () => {
+  const row = {
+    id: "00000000-0000-4000-8000-000000000001",
+    at: 1,
+    durationMs: 1,
+    kind: "computer_workspace_list",
+    target: {},
+    outcome: "done",
+    code: null,
+  };
+  for (const source of ["ChatGPT", "Claude"]) {
+    expect(OperationEntrySchema.parse({ ...row, source })).toEqual({
+      ...row,
+      source,
+    });
+  }
+  expect(
+    OperationEntrySchema.safeParse({ ...row, source: "claude-local" }).success,
+  ).toBe(false);
+});
+
 it("reads historical updater rows without admitting them as new operations", () => {
   const metadata = { source: "Updater", kind: "update.apply", target: {} };
   const row = {

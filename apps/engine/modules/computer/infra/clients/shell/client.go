@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -145,7 +146,8 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		}
 		return nil, nil, err
 	}
-	if f == nil || f.clock == nil || f.lifetime == nil || f.valid == nil || f.scratch == nil || f.rootIdentity == nil || f.prepare == nil || f.protectedState == nil || ctx == nil || lease == nil {
+	model := audit.SourceOf(request.Client).ModelID()
+	if model == "" || f == nil || f.clock == nil || f.lifetime == nil || f.valid == nil || f.scratch == nil || f.rootIdentity == nil || f.prepare == nil || f.protectedState == nil || ctx == nil || lease == nil {
 		return refuse(nil)
 	}
 	// These are pre-dispatch facts, not guesses about an attempted child effect.
@@ -254,7 +256,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		ProtectedImages:     []processclient.ExecutablePin{f.config.Support.Backend},
 		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: processclient.RootScopedGit,
 		UserGitSettings: folder.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
-	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
+	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: model,
 		AdmissionID: snapshot.Participant.Grant.AuthorityID, Arguments: []string{"--noprofile", "--norc", "-c", request.Command}, Input: []byte(request.Stdin)}
 	selected, err := f.prepare(preparation, command, policy, invocation)
 	if err != nil {

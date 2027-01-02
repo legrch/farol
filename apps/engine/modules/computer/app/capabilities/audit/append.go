@@ -36,7 +36,7 @@ func (c *Capability) Append(ctx context.Context, writer string, items []audit.It
 		if event.Unmapped {
 			counted.UnmappedCodes++
 		}
-		if !ok {
+		if !ok || !item.Admits(event.Row) {
 			answers[n] = audit.AppendRefused
 			counted.Add(audit.Unfit(event))
 			continue

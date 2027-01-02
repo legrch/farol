@@ -27,7 +27,7 @@ func (a *answering) Snapshot(_ context.Context, writer, known, cursor string) (*
 }
 
 func (a *answering) methods(t *testing.T) map[string]envelope.Method {
-	return Methods(bound(t, New(a, true), computerv1connect.AuditServiceSnapshotProcedure), nil)
+	return methods(bound(t, New(a, true), computerv1connect.AuditServiceSnapshotProcedure), peer{})
 }
 
 // The bytes of an answer are those the desktop has always read.

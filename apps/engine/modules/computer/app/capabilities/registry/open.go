@@ -2,12 +2,16 @@ package registry
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
+
+var errClient = errors.New("unknown connector client")
 
 // Open opens the log of a connection that has joined, then its tools. It refuses
 // an engine that serves an unusable part of a set of methods.
@@ -16,17 +20,21 @@ func (e *Capability) Open(ctx context.Context, session capability.ToolSession) (
 	if err != nil {
 		return nil, nil, err
 	}
+	source := audit.SourceOf(e.dependencies.Client)
+	if source == "" {
+		return nil, nil, errClient
+	}
 	log, err := e.dependencies.Logs.Open(ctx, session.Member, session.Launch.Opened.Endpoint.Binding)
 	if err != nil {
 		return nil, nil, err
 	}
-	return newRegistry(e.dependencies, session, log, offer), log.Close, nil
+	return newRegistry(e.dependencies, session, log, offer, source), log.Close, nil
 }
 
-func newRegistry(deps Deps, session capability.ToolSession, log client.MemberLog, offer catalogue.Offer) *connection {
+func newRegistry(deps Deps, session capability.ToolSession, log client.MemberLog, offer catalogue.Offer, source audit.Source) *connection {
 	b, e := session.Launch.Opened.Endpoint.Binding, session.Launch.Opened.Execution
 	r := &connection{
-		deps: deps, session: session, log: log, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *ledger[start], 1),
+		source: source, deps: deps, session: session, log: log, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *ledger[start], 1),
 		context: document.New(pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration)),
 		binding: document.New(pair("buildId", b.BuildID), pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration),
 			pair("runtimeId", b.RuntimeID), pair("connectorGeneration", b.ConnectorGeneration)),

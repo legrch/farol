@@ -357,7 +357,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	}}
 	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
-	registry, settle, err := New(Deps{Shapes: connectorclient.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
+	registry, settle, err := New(Deps{Client: identity.ChatGPT, Shapes: connectorclient.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
 		Logs: recorder{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})
 	if err != nil {
 		t.Fatal(err)

@@ -103,10 +103,13 @@ func Repeat(prior Entry, fact Fact) string {
 
 // Terminal is the entry of one settled process, its excerpts withheld when the
 // record would pass the cap. It reports false when it cannot fit even then.
-func Terminal(id string, at int64, reference Reference, fact Fact) (Entry, bool) {
+func Terminal(id string, at int64, source Source, reference Reference, fact Fact) (Entry, bool) {
+	if source != ChatGPT && source != Claude {
+		return Entry{}, false
+	}
 	reference.Binding = "accepted"
 	exit, facts := Ended(fact), fact.Facts
-	entry := Entry{ID: id, At: at, Source: "ChatGPT", Kind: "computer.process.terminal", Outcome: "done",
+	entry := Entry{ID: id, At: at, Source: string(source), Kind: "computer.process.terminal", Outcome: "done",
 		Execution: &Execution{Schema: "farol.operation/2", OperationRef: &reference, Exit: &exit, ExecutionFacts: &facts, AuditDetails: fact.Details}}
 	if len(Line(entry)) > entryBytes && fact.Details != nil {
 		reason := "entry_limit"

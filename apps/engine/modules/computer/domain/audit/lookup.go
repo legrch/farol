@@ -4,6 +4,7 @@ import (
 	"regexp"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // What a lookup answers. Only found proves anything.
@@ -16,6 +17,7 @@ const (
 
 // LookupQuery names one retained read diagnostic.
 type LookupQuery struct {
+	Client                               identity.Client
 	Writer                               string
 	Counters                             []byte
 	RequestID, WorkspaceID, RelativePath string
@@ -36,7 +38,7 @@ func Binding(value string) bool {
 
 // Workspace is the identity and the path a lookup searches for, when the
 // owner's index names the workspace once and the path is stored as asked.
-func Workspace(labels []Label, workspaceID, relativePath string) (identity string, ok bool) {
+func Workspace(labels []Label, workspaceID, relativePath string) (workspace string, ok bool) {
 	label, found := match(labels, func(l Label) bool { return l.WorkspaceID == workspaceID })
 	if !found || clean(relativePath, pathLimit, true) != relativePath {
 		return "", false
@@ -45,11 +47,11 @@ func Workspace(labels []Label, workspaceID, relativePath string) (identity strin
 }
 
 // Diagnosed are the retained refusals of one read at one path.
-func Diagnosed(entries []Entry, requestID, identity, relativePath string) []Entry {
+func Diagnosed(entries []Entry, source Source, requestID, workspace, relativePath string) []Entry {
 	var found []Entry
 	for _, entry := range entries {
-		if entry.RequestID != nil && *entry.RequestID == requestID && entry.Kind == "computer_workspace_read" &&
-			entry.Target.WorkspaceIdentity != nil && *entry.Target.WorkspaceIdentity == identity &&
+		if entry.Source == string(source) && entry.RequestID != nil && *entry.RequestID == requestID && entry.Kind == "computer_workspace_read" &&
+			entry.Target.WorkspaceIdentity != nil && *entry.Target.WorkspaceIdentity == workspace &&
 			entry.Target.RelativePath != nil && *entry.Target.RelativePath == relativePath && entry.ReadDiagnostic != nil {
 			found = append(found, entry)
 		}
