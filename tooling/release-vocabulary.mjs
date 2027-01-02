@@ -175,6 +175,7 @@ const comments = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
 // writes them under their Go names. The repositories of Computer map every
 // domain struct to a row of their own. So a field of its domain is no new word,
 // but still keeps a word of the release from being called gone: it ends in "?".
+// A field of a function type is no word: encoding/json cannot write it.
 const domain = /^apps\/engine\/modules\/computer\/domain\//u;
 function goFields(code) {
   const names = [];
@@ -193,7 +194,7 @@ function goFields(code) {
     }
     for (const line of body.split(/[\n;]/u)) {
       const field =
-        /^\s*((?:[A-Z]\w*\s*,\s*)*[A-Z]\w*)[ \t]+[^\s=:(][^`]*?(`[^`]*`)?\s*(\/\/.*)?$/u.exec(
+        /^\s*((?:[A-Z]\w*\s*,\s*)*[A-Z]\w*)[ \t]+(?!func\()[^\s=:(][^`]*?(`[^`]*`)?\s*(\/\/.*)?$/u.exec(
           line,
         );
       if (!field || /json:"([A-Za-z0-9_]+|-")/u.test(field[2] ?? "")) continue;

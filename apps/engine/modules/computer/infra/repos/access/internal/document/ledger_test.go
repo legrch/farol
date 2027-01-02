@@ -1,82 +1,19 @@
-package access
+package document
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"golang.org/x/sys/unix"
+	"github.com/legrch/farol/tests/support/stopfixture"
 )
 
-func TestStopRestoreRequiresExactCurrentFileAndDirectorySync(t *testing.T) {
-	for _, kind := range []string{"stop-file-sync", "stop-directory-sync"} {
-		t.Run(kind, func(t *testing.T) {
-			f := fixtureState(t)
-			admittedStop(t, f, 1)
-			if err := f.store.Close(); err != nil {
-				t.Fatal(err)
-			}
-			fileSyncs, directorySyncs := 0, 0
-			factory := func(root string) (*disk, error) {
-				d, err := openDisk(root)
-				if err != nil {
-					return nil, err
-				}
-				d.syncSnapshot = func(fd int) error {
-					fileSyncs++
-					if kind == "stop-file-sync" && fileSyncs == 2 {
-						return unix.EIO
-					}
-					return unix.Fsync(fd)
-				}
-				d.syncDirectory = func(fd int) error {
-					directorySyncs++
-					if kind == "stop-directory-sync" && directorySyncs == 2 {
-						return unix.EIO
-					}
-					return unix.Fsync(fd)
-				}
-				return d, nil
-			}
-			reopened, err := openWithDisk(f.root, testBinding, f.clock, false, factory)
-			if reopened != nil {
-				reopened.Close()
-				t.Fatal("failed stop qualification returned usable authority")
-			}
-			if err == nil || fileSyncs < 1 || directorySyncs < 1 {
-				t.Fatal("restore did not reject original stop durability fault", err)
-			}
-		})
-	}
-}
-
-func TestStopWitnessAndLedgerHardlinksNeverQualify(t *testing.T) {
-	for _, target := range []string{stopWitnessName, stopLedgerName} {
-		t.Run(target, func(t *testing.T) {
-			f := fixtureState(t)
-			admittedStop(t, f, 1)
-			if err := f.store.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Link(filepath.Join(f.root, target), filepath.Join(f.home, "alias")); err != nil {
-				t.Fatal(err)
-			}
-			if restored, err := Open(f.root, testBinding, f.clock); err == nil {
-				restored.Close()
-				t.Fatal("a hardlinked protected custody record was accepted")
-			}
-		})
-	}
-}
-
 func completeStopEntry(n int) journal.StopEntry {
-	fixture := stateFixture{workspace: "/Users/a<b>&c\u2028ж"}
-	r := stopStoreRequest(fixture, n)
+	r := stopfixture.Request(testBinding.ProfileID, testBinding.OwnerID, testBinding.ComputerID, "/Users/a<b>&c\u2028ж", n)
 	digest := strings.Repeat("f", 64)
 	return journal.StopEntry{
 		Request: r,
@@ -125,15 +62,15 @@ func TestStopLedgerDocumentGoldenBytes(t *testing.T) {
 	unresolved := completeStopEntry(2)
 	unresolved.Phase, unresolved.UnresolvedAt, unresolved.Uncertainty, unresolved.CleanupAck = journal.StopUnresolved, journal.StoppedSettingsAcknowledged, "cleanup_unconfirmed", nil
 	value := journal.StopLedger{Entries: []journal.StopEntry{completeStopEntry(1), unresolved}}
-	got, err := encodeStopLedger(testBinding, value)
+	got, err := EncodeStopLedger(testBinding, value)
 	if err != nil || string(got) != want {
 		t.Errorf("changed bytes: DocStop %q %v", got, err)
 	}
-	read, err := decodeStopLedger(testBinding, []byte(want))
+	read, err := DecodeStopLedger(testBinding, []byte(want))
 	if err != nil || !reflect.DeepEqual(read, value) {
 		t.Fatal("stored document no longer decodes", err)
 	}
-	if again, err := encodeStopLedger(testBinding, read); err != nil || string(again) != want {
+	if again, err := EncodeStopLedger(testBinding, read); err != nil || string(again) != want {
 		t.Fatal("changed bytes on rewrite", err)
 	}
 }
@@ -226,18 +163,18 @@ func TestStopPhaseBytes(t *testing.T) {
 			}
 			value := journal.StopLedger{Entries: []journal.StopEntry{e}}
 			want := prefix + tc.fields + "}]}\n"
-			raw, err := encodeStopLedger(testBinding, value)
-			if err != nil || string(raw) != want || fmt.Sprintf("%x", digest(raw)) != tc.sum {
-				t.Fatalf("changed ledger %q %x %v", raw, digest(raw), err)
+			raw, err := EncodeStopLedger(testBinding, value)
+			if err != nil || string(raw) != want || fmt.Sprintf("%x", sha256.Sum256(raw)) != tc.sum {
+				t.Fatalf("changed ledger %q %x %v", raw, sha256.Sum256(raw), err)
 			}
 			if tc.phase == journal.StopAdmissionIntent {
 				value.Released = e.Request.OperationID
-				if released, err := encodeStopLedger(testBinding, value); err != nil || string(released) != want {
+				if released, err := EncodeStopLedger(testBinding, value); err != nil || string(released) != want {
 					t.Fatal("release changed the stored entry", err)
 				}
 				value.Released = ""
 			}
-			read, err := decodeStopLedger(testBinding, []byte(want))
+			read, err := DecodeStopLedger(testBinding, []byte(want))
 			if err != nil || !reflect.DeepEqual(read, value) {
 				t.Fatal("changed entry", err)
 			}
@@ -248,10 +185,10 @@ func TestStopPhaseBytes(t *testing.T) {
 func TestJournalAndStopLedgerRefusalBytes(t *testing.T) {
 	const tail = `"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[]}` + "\n"
 	const empty = `{"schema":1,` + tail
-	if got, err := decodeJournal(testBinding, []byte(empty)); err != nil || got.Entries == nil || len(got.Entries) != 0 {
+	if got, err := DecodeJournal(testBinding, []byte(empty)); err != nil || got.Entries == nil || len(got.Entries) != 0 {
 		t.Fatal("empty transition", got, err)
 	}
-	if got, err := decodeStopLedger(testBinding, []byte(empty)); err != nil || got.Entries == nil || len(got.Entries) != 0 {
+	if got, err := DecodeStopLedger(testBinding, []byte(empty)); err != nil || got.Entries == nil || len(got.Entries) != 0 {
 		t.Fatal("empty stop", got, err)
 	}
 	for _, tc := range []struct {
@@ -274,10 +211,10 @@ func TestJournalAndStopLedgerRefusalBytes(t *testing.T) {
 func checkJournalRefusal(t *testing.T, raw []byte) {
 	t.Helper()
 	const want = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)"
-	if got, err := decodeJournal(testBinding, raw); err == nil || err.Error() != want || got.Entries != nil {
+	if got, err := DecodeJournal(testBinding, raw); err == nil || err.Error() != want || got.Entries != nil {
 		t.Fatal("transition", got, err)
 	}
-	if got, err := decodeStopLedger(testBinding, raw); err == nil || err.Error() != want || got.Entries != nil || got.Released != "" {
+	if got, err := DecodeStopLedger(testBinding, raw); err == nil || err.Error() != want || got.Entries != nil || got.Released != "" {
 		t.Fatal("stop", got, err)
 	}
 }
@@ -294,11 +231,11 @@ func TestStopChildBytes(t *testing.T) {
 		Request: r,
 		Phase:   journal.StopAdmissionIntent,
 	}}}
-	raw, err := encodeStopLedger(testBinding, value)
-	if err != nil || string(raw) != want || fmt.Sprintf("%x", digest(raw)) != sum {
-		t.Fatalf("changed child %q %x %v", raw, digest(raw), err)
+	raw, err := EncodeStopLedger(testBinding, value)
+	if err != nil || string(raw) != want || fmt.Sprintf("%x", sha256.Sum256(raw)) != sum {
+		t.Fatalf("changed child %q %x %v", raw, sha256.Sum256(raw), err)
 	}
-	if read, err := decodeStopLedger(testBinding, []byte(want)); err != nil || !reflect.DeepEqual(read, value) {
+	if read, err := DecodeStopLedger(testBinding, []byte(want)); err != nil || !reflect.DeepEqual(read, value) {
 		t.Fatal("changed child request", err)
 	}
 }

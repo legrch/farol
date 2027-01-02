@@ -5,6 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
 )
 
 // AdvanceStop is the protected Go-side original-phase publication. A future
@@ -30,16 +32,16 @@ func (s *Repo) AdvanceStop(ctx context.Context, id string, next journal.StopEntr
 	if err != nil {
 		return err
 	}
-	raw, err := encodeStopLedger(s.binding, updated)
+	raw, err := document.EncodeStopLedger(s.binding, updated)
 	if err != nil {
 		return err
 	}
-	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
+	if err = s.disk.UpdateStopLedger(raw, s.stopLedgerDigest); err != nil {
 		s.activeStopID = ""
 		s.poisoned = true
 		return err
 	}
-	s.stops, s.stopLedgerDigest = updated, digest(raw)
+	s.stops, s.stopLedgerDigest = updated, disk.Digest(raw)
 	if ctx.Err() != nil {
 		s.activeStopID = ""
 		s.poisoned = true

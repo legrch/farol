@@ -9,6 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/disk"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // StopState exposes protected historical custody only, never a Stop dispatch
@@ -26,44 +29,44 @@ type StopState struct {
 // one exception is no replacement: a first write killed between its witness and
 // its name left its own whole bytes, which are named then.
 func (s *Repo) restoreStopLedger() error {
-	marked, err := s.disk.stopWitness()
+	marked, err := s.disk.StopWitness()
 	if err != nil {
 		return err
 	}
-	raw, err := s.disk.readStopLedger()
+	raw, err := s.disk.ReadStopLedger()
 	if marked && errors.Is(err, os.ErrNotExist) {
-		if s.disk.finish(stopJournal, stopLedgerMaxBytes, func(raw []byte) bool {
+		if err = s.disk.Finish(disk.StopJournal, document.StopLedgerMaxBytes, func(raw []byte) bool {
 			// A first ledger has one admission and nothing after it.
-			first, e := decodeStopLedger(s.binding, raw)
+			first, e := document.DecodeStopLedger(s.binding, raw)
 			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == journal.StopAdmissionIntent
-		}) != nil {
-			return unavailable()
+		}); err != nil {
+			return err
 		}
-		raw, err = s.disk.readStopLedger()
+		raw, err = s.disk.ReadStopLedger()
 	}
 	if !marked && errors.Is(err, os.ErrNotExist) {
 		s.stops = journal.StopLedger{Entries: []journal.StopEntry{}}
 		return nil
 	}
 	if !marked || errors.Is(err, os.ErrNotExist) {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	if err != nil {
 		return err
 	}
-	parsed, err := decodeStopLedger(s.binding, raw)
+	parsed, err := document.DecodeStopLedger(s.binding, raw)
 	if err != nil {
 		return err
 	}
-	if err = s.disk.qualifyStopLedger(raw); err != nil {
+	if err = s.disk.QualifyStopLedger(raw); err != nil {
 		return err
 	}
-	marked, err = s.disk.stopWitness()
+	marked, err = s.disk.StopWitness()
 	if err != nil || !marked {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	s.stops = parsed
-	s.stopLedgerDigest = digest(raw)
+	s.stopLedgerDigest = disk.Digest(raw)
 	s.stopPresent = true
 	if parsed.Pending() {
 		// Its writer held this store, which is held here: that lifetime is over.
@@ -76,22 +79,22 @@ func (s *Repo) restoreStopLedger() error {
 // as the access snapshot and C4 WAL. No earlier visible bytes can justify a
 // fresh admission after a changed, corrupt, missing or foreign first witness.
 func (s *Repo) checkStopStorage() error {
-	marked, err := s.disk.stopWitness()
+	marked, err := s.disk.StopWitness()
 	if err != nil {
 		s.poisoned = true
 		return err
 	}
-	raw, err := s.disk.readStopLedger()
+	raw, err := s.disk.ReadStopLedger()
 	if !s.stopPresent {
 		if marked || !errors.Is(err, os.ErrNotExist) {
 			s.poisoned = true
-			return unavailable()
+			return fault.Unavailable()
 		}
 		return nil
 	}
-	if !marked || err != nil || digest(raw) != s.stopLedgerDigest {
+	if !marked || err != nil || disk.Digest(raw) != s.stopLedgerDigest {
 		s.poisoned = true
-		return refuse(err)
+		return fault.Refuse(err)
 	}
 	return nil
 }
@@ -125,8 +128,8 @@ func (s *Repo) admission(request journal.StopRequest) (journal.StopLedger, []byt
 	for {
 		next, _, err := history.Begin(request)
 		if err == nil {
-			raw, encoded := encodeStopLedger(s.binding, next)
-			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
+			raw, encoded := document.EncodeStopLedger(s.binding, next)
+			if encoded == nil && document.StopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
 				return next, raw, nil
 			}
 			err = domain.ErrStopCapacity

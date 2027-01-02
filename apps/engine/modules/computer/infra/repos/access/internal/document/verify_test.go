@@ -1,4 +1,4 @@
-package access
+package document
 
 import (
 	"bytes"
@@ -23,11 +23,11 @@ func TestFilePolicyPureUnknownAndMalformedStateRefuses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := decodeState(b, raw); err == nil {
+		if _, err := DecodeState(b, raw); err == nil {
 			t.Fatalf("accepted unknown %s mode", where)
 		}
 	}
-	raw, _ := encodeState(b, s)
+	raw, _ := EncodeState(b, s)
 	for _, malformed := range [][]byte{
 		bytes.Replace(raw, []byte(`"filePolicy":"approved-roots-v1"`), []byte(`"filePolicy":null`), 1),
 		bytes.Replace(raw, []byte(`"filePolicy":"approved-roots-v1"`), []byte(`"filePolicy":7`), 1),
@@ -36,17 +36,17 @@ func TestFilePolicyPureUnknownAndMalformedStateRefuses(t *testing.T) {
 		bytes.Replace(raw, []byte(`"network":"none",`), nil, 1),
 		append(bytes.Clone(raw), []byte("{}")...),
 	} {
-		if _, err := decodeState(b, malformed); err == nil {
+		if _, err := DecodeState(b, malformed); err == nil {
 			t.Fatal("malformed stored policy became trusted")
 		}
 	}
 	s.Approval.FilePolicy = "unknown"
-	if validApproval(*s.Approval, b) {
+	if ValidApproval(*s.Approval, b) {
 		t.Fatal("unknown owner ingress")
 	}
 	p := s.Participants["main"].Value.Grant.Policy
 	p.FilePolicy = "unknown"
-	if validPolicy(p) {
+	if ValidPolicy(p) {
 		t.Fatal("unknown participant ingress")
 	}
 }

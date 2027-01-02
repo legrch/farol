@@ -1,39 +1,28 @@
-package access
+package document
 
 import (
 	"bytes"
-	"context"
+	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
-	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/tests/support/journalfixture"
 )
 
-func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) {
-	f := fixtureState(t)
-	s := openLaid(t, f, "intent")
-	if e := s.Close(); e != nil {
-		t.Fatal(e)
-	}
-	if e := os.Remove(filepath.Join(f.root, transitionName)); e != nil {
-		t.Fatal(e)
-	}
-	if s, e := Open(f.root, testBinding, f.clock); e == nil {
-		s.Close()
-		t.Fatal("missing WAL erased fence")
-	}
+var testBinding = Binding{
+	ProfileID:  "disposable-profile",
+	OwnerID:    "owner",
+	ComputerID: "computer",
+}
+
+// storedJournal is one testdata file, the bytes stored for testBinding.
+func storedJournal(t *testing.T, name string) []byte {
+	t.Helper()
+	return journalfixture.Read(t, "testdata", name)
 }
 
 // The complete stored WAL, schema 1 and the linked schema 2: binding, entries
@@ -109,225 +98,13 @@ func TestJournalDocumentGoldenBytes(t *testing.T) {
 		if err != nil || string(got) != tc.want {
 			t.Errorf("changed bytes: %s %q %v", name, got, err)
 		}
-		read, err := decodeJournal(testBinding, []byte(tc.want))
+		read, err := DecodeJournal(testBinding, []byte(tc.want))
 		if err != nil || !reflect.DeepEqual(read, tc.value) {
 			t.Fatal(name, "stored document no longer decodes", err)
 		}
 		if again, err := encodeJournal(testBinding, read); err != nil || string(again) != tc.want {
 			t.Fatal(name, "changed bytes on rewrite", err)
 		}
-	}
-}
-
-// storedJournal is one testdata file: the bytes an earlier version's writer
-// stored for testBinding.
-func storedJournal(t *testing.T, name string) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name+".json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
-// layJournal closes f's store and lays raw beside it, with the marker or, as a
-// crash after the first write left it, without.
-func layJournal(t *testing.T, f stateFixture, raw []byte, marked bool) {
-	t.Helper()
-	if err := f.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(f.root, transitionName), raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if marked {
-		if err := os.WriteFile(filepath.Join(f.root, lockName), []byte(journalMarker), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func openLaid(t *testing.T, f stateFixture, name string) *Repo {
-	t.Helper()
-	layJournal(t, f, storedJournal(t, name), true)
-	s, err := Open(f.root, testBinding, f.clock)
-	if err != nil {
-		t.Fatal(name, err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
-}
-
-var storedJournals = []struct {
-	name       string
-	restricted bool
-	phases     []journal.Phase
-}{
-	{"intent", true, []journal.Phase{journal.Intent}},
-	{"prepared", true, []journal.Phase{journal.Prepared}},
-	{"withdraw-intent", true, []journal.Phase{journal.WithdrawIntent}},
-	{"withdraw-ack", true, []journal.Phase{journal.WithdrawAcknowledged}},
-	{"settings-intent", true, []journal.Phase{journal.SettingsIntent}},
-	{"settings-ack", true, []journal.Phase{journal.SettingsAcknowledged}},
-	{"publish-intent", true, []journal.Phase{journal.PublishIntent}},
-	{"publish-ack", true, []journal.Phase{journal.PublishAcknowledged}},
-	{"close-intent", true, []journal.Phase{journal.CloseIntent}},
-	{"close-ack", true, []journal.Phase{journal.CloseAcknowledged}},
-	{"committed", true, []journal.Phase{journal.Committed}},
-	{"refused-intent", false, []journal.Phase{journal.Refused}},
-	{"refused-prepared", false, []journal.Phase{journal.Refused}},
-	{"recovery-pending", true, []journal.Phase{journal.Intent, journal.Intent}},
-	{"discharged", true, []journal.Phase{journal.Intent, journal.Committed}},
-	{"linked", true, []journal.Phase{journal.Intent}},
-	{"linked-refused", false, []journal.Phase{journal.Refused}},
-	{"linked-committed", true, []journal.Phase{journal.Committed, journal.Committed}},
-}
-
-// A start reads a stored journal, restricts as it says, leaves its bytes and
-// completes the marker a crash did not leave.
-func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
-	ctx := context.Background()
-	for _, row := range storedJournals {
-		for _, marked := range []bool{true, false} {
-			t.Run(fmt.Sprint(row.name, " marked ", marked), func(t *testing.T) {
-				f := fixtureState(t)
-				approve(t, f)
-				raw := storedJournal(t, row.name)
-				layJournal(t, f, raw, marked)
-				s, err := Open(f.root, testBinding, f.clock)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer s.Close()
-				state, err := s.TransitionStatus(ctx)
-				if err != nil || !state.Present || state.Restricted != row.restricted || state.Delivery != "not_recorded" {
-					t.Fatal(state, err)
-				}
-				phases := []journal.Phase{}
-				for _, entry := range state.Journal.Entries {
-					phases = append(phases, entry.Phase)
-				}
-				if want, err := decodeJournal(testBinding, raw); err != nil || !reflect.DeepEqual(state.Journal, want) || !slices.Equal(phases, row.phases) {
-					t.Fatal("changed entries", phases, err)
-				}
-				if held, err := s.HasApproval(ctx); err != nil || !held {
-					t.Fatal("approval history", held, err)
-				}
-				current, err := s.Status(ctx)
-				if (err != nil) != row.restricted || !row.restricted && !current.ApprovalPresent {
-					t.Fatal("restriction", current, err)
-				}
-				if row.restricted {
-					revision := s.current.Revision
-					if err := s.UpdateApproval(ctx, repoport.ApprovalParams{
-						Revision: revision,
-						Approval: f.approval.Clone(),
-					}); err == nil || OutcomeUnknown(err) {
-						t.Fatal("publication under a restriction", err)
-					}
-					if _, err := s.Admit(ctx, repoport.AdmitParticipantParams{
-						Revision:    revision,
-						Admission:   f.admission,
-						Participant: f.participant,
-					}); err == nil {
-						t.Fatal("admission under a restriction")
-					}
-					if err := s.RevokeApproval(ctx, revision); err == nil {
-						t.Fatal("revocation under a restriction")
-					}
-					if err := s.WithOwnerApproval(ctx, func(Status, *authority.Approval) error { t.Fatal("exposed"); return nil }); err == nil {
-						t.Fatal("protected read under a restriction")
-					}
-					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, domain.ErrStopPending) || first {
-						t.Fatal("Stop admitted under a restriction", err)
-					}
-				}
-				stored, err := os.ReadFile(filepath.Join(f.root, transitionName))
-				if err != nil || !bytes.Equal(stored, raw) {
-					t.Fatal("a start changed the journal", err)
-				}
-				if mark, err := os.ReadFile(filepath.Join(f.root, lockName)); err != nil || string(mark) != journalMarker {
-					t.Fatal("marker", mark, err)
-				}
-			})
-		}
-	}
-}
-
-func TestStoredJournalRefusals(t *testing.T) {
-	replaced := func(name, old, new string) func(*testing.T) []byte {
-		return func(t *testing.T) []byte {
-			raw := storedJournal(t, name)
-			changed := bytes.Replace(raw, []byte(old), []byte(new), 1)
-			if bytes.Equal(raw, changed) {
-				t.Fatal("nothing replaced", old)
-			}
-			return changed
-		}
-	}
-	for name, damaged := range map[string]func(*testing.T) []byte{
-		"truncated":        func(t *testing.T) []byte { return storedJournal(t, "intent")[:40] },
-		"empty":            func(*testing.T) []byte { return []byte{} },
-		"trailing data":    func(t *testing.T) []byte { return append(storedJournal(t, "intent"), '\n') },
-		"unknown field":    replaced("intent", `"schema":1,`, `"schema":1,"extra":1,`),
-		"unknown schema":   replaced("intent", `"schema":1,`, `"schema":3,`),
-		"downgraded link":  replaced("linked", `"schema":2,`, `"schema":1,`),
-		"wrong profile":    replaced("intent", `"profileId":"disposable-profile"`, `"profileId":"other-profile"`),
-		"wrong owner":      replaced("intent", `"ownerId":"owner"`, `"ownerId":"other-owner"`),
-		"wrong computer":   replaced("intent", `"computerId":"computer"`, `"computerId":"other-computer"`),
-		"unknown phase":    replaced("intent", `"phase":"intent"`, `"phase":"invented"`),
-		"lost certificate": replaced("committed", `"certificate":{"kind":"committed"`, `"certificate":{"kind":"refused"`),
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := fixtureState(t)
-			layJournal(t, f, damaged(t), true)
-			if s, err := Open(f.root, testBinding, f.clock); err == nil {
-				s.Close()
-				t.Fatal("damaged journal opened")
-			}
-		})
-	}
-}
-
-func TestStoredJournalRestoreRequiresExactSync(t *testing.T) {
-	for _, kind := range []string{"file", "directory"} {
-		t.Run(kind, func(t *testing.T) {
-			f := fixtureState(t)
-			layJournal(t, f, storedJournal(t, "refused-intent"), false)
-			fileSyncs, directorySyncs := 0, 0
-			// The access snapshot is confirmed first; the journal second.
-			s, err := openWithDisk(f.root, testBinding, f.clock, false, func(root string) (*disk, error) {
-				d, err := openDisk(root)
-				if err != nil {
-					return nil, err
-				}
-				d.syncSnapshot = func(fd int) error {
-					fileSyncs++
-					if kind == "file" && fileSyncs == 2 {
-						return unix.EIO
-					}
-					return unix.Fsync(fd)
-				}
-				d.syncDirectory = func(fd int) error {
-					directorySyncs++
-					if kind == "directory" && directorySyncs == 2 {
-						return unix.EIO
-					}
-					return unix.Fsync(fd)
-				}
-				return d, nil
-			})
-			if err == nil {
-				s.Close()
-				t.Fatal("unsynced journal accepted")
-			}
-			if !OutcomeUnknown(err) {
-				t.Fatal("classification", err)
-			}
-			if mark, err := os.ReadFile(filepath.Join(f.root, lockName)); err != nil || len(mark) != 0 {
-				t.Fatal("marked before the journal was confirmed", mark, err)
-			}
-		})
 	}
 }
 
@@ -352,16 +129,16 @@ func TestTransitionPhaseBytes(t *testing.T) {
 		"withdraw-ack":     "b18c5c3e4e6fc6b314e33432ac9bd23e06b04d8c44c705d822267c9f3547674d",
 		"withdraw-intent":  "4c9fb940883580fa37d73e5ab75ba67ed8b198f24a04a45c76186a66aa521653",
 	}
-	for _, row := range storedJournals {
-		t.Run(row.name, func(t *testing.T) {
-			want := storedJournal(t, row.name)
-			value, err := decodeJournal(testBinding, want)
+	for _, row := range journalfixture.Rows {
+		t.Run(row.Name, func(t *testing.T) {
+			want := storedJournal(t, row.Name)
+			value, err := DecodeJournal(testBinding, want)
 			if err != nil {
 				t.Fatal(err)
 			}
 			raw, err := encodeJournal(testBinding, value)
-			if err != nil || !bytes.Equal(raw, want) || fmt.Sprintf("%x", digest(raw)) != sums[row.name] {
-				t.Fatalf("changed journal %q %x %v", raw, digest(raw), err)
+			if err != nil || !bytes.Equal(raw, want) || fmt.Sprintf("%x", sha256.Sum256(raw)) != sums[row.Name] {
+				t.Fatalf("changed journal %q %x %v", raw, sha256.Sum256(raw), err)
 			}
 		})
 	}
@@ -452,5 +229,54 @@ func TestJournalGoldenBytes(t *testing.T) {
 		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(journalEntries(read.Entries), tc.value.Entries) {
 			t.Error(tc.name, "no longer reads", err)
 		}
+	}
+}
+
+func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
+	check := func(value journal.Journal) {
+		t.Helper()
+		for _, field := range []string{"withdraw", "settings", "publication", "cleanup"} {
+			bad := value.Clone()
+			e := &bad.Entries[0]
+			switch field {
+			case "withdraw":
+				e.WithdrawAck.EffectID = "foreign"
+			case "settings":
+				e.SettingsAck.EffectID = "foreign"
+				if e.Certificate != nil {
+					e.Certificate.Settings = e.SettingsAck
+				}
+			case "publication":
+				e.PublicationAck.EffectID = "foreign"
+				if e.Certificate != nil {
+					e.Certificate.Publication = e.PublicationAck
+				}
+			case "cleanup":
+				e.CleanupAck.EffectID = "foreign"
+				if e.Certificate != nil {
+					e.Certificate.Cleanup = e.CleanupAck
+				}
+			}
+			raw, err := json.Marshal(journalRow{
+				Schema:     1,
+				ProfileID:  testBinding.ProfileID,
+				OwnerID:    testBinding.OwnerID,
+				ComputerID: testBinding.ComputerID,
+				Entries:    entryRows(bad.Entries),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := DecodeJournal(testBinding, append(raw, '\n')); err == nil {
+				t.Errorf("accepted canonical foreign %s ACK at %s", field, e.Phase)
+			}
+		}
+	}
+	for _, name := range []string{"prepared", "withdraw-intent", "withdraw-ack", "settings-intent", "settings-ack", "publish-intent", "publish-ack", "close-intent", "close-ack", "committed"} {
+		value, err := DecodeJournal(testBinding, storedJournal(t, name))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		check(value)
 	}
 }

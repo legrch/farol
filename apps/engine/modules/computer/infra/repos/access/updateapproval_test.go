@@ -3,7 +3,6 @@ package access
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +16,8 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *testing.T) {
@@ -143,14 +144,14 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
+	f.faults.SyncDirectory = func(int) error { return unix.EIO }
 	a := f.approval.Clone()
 	a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
 	err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 		Revision: status(t, f.store).Revision,
 		Approval: a,
 	})
-	if !OutcomeUnknown(err) {
+	if !fault.OutcomeUnknown(err) {
 		t.Fatalf("missing original unknown: %v", err)
 	}
 	original := err
@@ -162,7 +163,7 @@ func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testin
 	s := restored(t, f)
 	issuer = issuerLeases(t, s, f, ceiling, tasks)
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
-	if !OutcomeUnknown(original) {
+	if !fault.OutcomeUnknown(original) {
 		t.Fatal("renewal erased original unknown")
 	}
 	// The one authority publication is observed, never retried by reissue.
@@ -346,7 +347,7 @@ func TestNativeStoreSavesALargerApprovalOverEarlierMembers(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < maxParticipants && admitAs(f, t, admission, i) == nil; i++ {
+	for i := 0; i < document.MaxParticipants && admitAs(f, t, admission, i) == nil; i++ {
 	}
 	reopen(t, &f)
 	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
@@ -394,7 +395,7 @@ func TestApprovalPublicationRefusalLeavesOriginalStateKnown(t *testing.T) {
 				},
 				Publish: guard,
 			})
-			if err == nil || OutcomeUnknown(err) || f.store.poisoned || status(t, f.store) != before {
+			if err == nil || fault.OutcomeUnknown(err) || f.store.poisoned || status(t, f.store) != before {
 				t.Fatal("known refusal changed state or fenced observation", err)
 			}
 			after, err := os.ReadFile(path)
@@ -416,7 +417,7 @@ func TestApprovalPublicationDoesNotHoldGuardDuringDurability(t *testing.T) {
 	renewed := f.approval.Clone()
 	renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Hour)
 	inGuard, calls, syncs := false, 0, 0
-	f.store.disk.syncDirectory = func(fd int) error {
+	f.faults.SyncDirectory = func(fd int) error {
 		if inGuard {
 			t.Fatal("durability held current authority guard")
 		}
@@ -449,7 +450,7 @@ func TestApprovalPublicationLostOrRepeatedReplyRemainsUnknown(t *testing.T) {
 			renewed := f.approval.Clone()
 			renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Hour)
 			if mode == "durability" {
-				f.store.disk.syncDirectory = func(int) error { return unix.EIO }
+				f.faults.SyncDirectory = func(int) error { return unix.EIO }
 			}
 			err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.UpdateApprovalWithPublicationParams{
 				Approval: repoport.ApprovalParams{
@@ -469,7 +470,7 @@ func TestApprovalPublicationLostOrRepeatedReplyRemainsUnknown(t *testing.T) {
 					return nil
 				},
 			})
-			if !OutcomeUnknown(err) || !f.store.poisoned {
+			if !fault.OutcomeUnknown(err) || !f.store.poisoned {
 				t.Fatal("publication uncertainty became known", err)
 			}
 			if _, err = f.store.Status(context.Background()); err == nil {
@@ -483,19 +484,19 @@ func TestApprovalGenerationAndRevocationDefeatCachedReissueAcrossRestart(t *test
 	f := fixtureState(t)
 	approve(t, f)
 	admit(t, f)
-	stale := approval(f.approval)
+	stale := document.CopyApproval(f.approval)
 	stale.Generation--
 	failCode(t, f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 		Revision: 2,
 		Approval: stale,
 	}), "AUTHORITY_COMPUTER_MISMATCH")
-	widened := approval(f.approval)
+	widened := document.CopyApproval(f.approval)
 	widened.Capabilities = append(widened.Capabilities, authority.Shell)
 	failCode(t, f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 		Revision: 2,
 		Approval: widened,
 	}), "AUTHORITY_COMPUTER_MISMATCH")
-	renewed := approval(f.approval)
+	renewed := document.CopyApproval(f.approval)
 	renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Hour)
 	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 		Revision: 2,
@@ -547,11 +548,11 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 			}
 			revision := status(t, f.store).Revision
 			published := 0
-			f.store.disk.syncDirectory = func(int) error { published++; return unix.EIO }
+			f.faults.SyncDirectory = func(int) error { published++; return unix.EIO }
 			var err error
 			switch kind {
 			case "approval":
-				a := approval(f.approval)
+				a := document.CopyApproval(f.approval)
 				a.Generation++
 				err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
 					Revision: revision,
@@ -570,7 +571,7 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 			case "revocation":
 				err = f.store.RevokeApproval(context.Background(), revision)
 			}
-			if !OutcomeUnknown(err) || published != 1 {
+			if !fault.OutcomeUnknown(err) || published != 1 {
 				t.Fatalf("lost possible publication: %v", err)
 			}
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
@@ -643,7 +644,7 @@ func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	canonical, err := marshalDocument(stateDocument(testBinding, store.current))
+	canonical, err := document.EncodeNextState(testBinding, store.current, store.current)
 	if err != nil || !bytes.Equal(canonical, written) || len(store.current.Participants) != participants || !store.current.Participants["participant-299"].Revoked || store.current.Approval != nil || status(t, store).Revision != 12 {
 		t.Fatal("non-growing rewrite not durable or not canonical", err)
 	}
@@ -704,16 +705,17 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.Participants[p.ParticipantID] = retainedParticipant{Value: *p}
+		s.Participants[p.ParticipantID] = document.RetainedParticipant{Value: *p}
 	}
-	raw, err := json.Marshal(stateDocument(testBinding, s))
+	raw, err := document.EncodeNextState(testBinding, s, s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) <= maxStateBytes {
+	// Above the write bound of 1 MiB, without the newline that ends a snapshot.
+	if len(raw)-1 <= 1024*1024 {
 		t.Fatal("not above the byte bound", len(raw))
 	}
-	if err = os.WriteFile(filepath.Join(f.root, stateName), append(raw, '\n'), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(f.root, stateName), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := Open(f.root, testBinding, f.clock)

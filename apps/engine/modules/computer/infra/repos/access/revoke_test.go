@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
 )
 
 func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
@@ -109,7 +110,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	}); err != nil {
 		t.Fatal("refused while a revoked member holds the place", err)
 	}
-	if _, saved := store.current.Participants["participant-1"]; saved || len(store.current.Participants) != maxParticipants {
+	if _, saved := store.current.Participants["participant-1"]; saved || len(store.current.Participants) != document.MaxParticipants {
 		t.Fatal("the revoked member stayed", len(store.current.Participants))
 	}
 	if snapshot(t, store, "participant-1").Participant != nil {

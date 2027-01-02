@@ -1,18 +1,26 @@
-package access
+package disk
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/tests/support/closeprobe"
 )
 
-// Opening a store removes the unpublished files of its own writes, and nothing
+// A sweep removes the unpublished files of the store's own writes, and nothing
 // that only looks like one.
-func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
-	f := fixtureState(t)
-	if err := f.store.Close(); err != nil {
+func TestSweepRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
+	root := closeprobe.PrivateRoot(t)
+	made, err := Open(context.Background(), root, Native())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(made.Create([]byte("first snapshot")), made.Close()); err != nil {
 		t.Fatal(err)
 	}
 	nonce := strings.Repeat("a", 32)
@@ -31,7 +39,7 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 	}
 	write := func(name string, mode os.FileMode) {
 		t.Helper()
-		path := filepath.Join(f.root, name)
+		path := filepath.Join(root, name)
 		if err := os.WriteFile(path, []byte("{"), mode); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +51,7 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 	link := ".computer-access-" + strings.Repeat("c", 32) + ".tmp"
 	twice := ".computer-access-" + strings.Repeat("d", 32) + ".tmp"
 	folded := map[string]bool{}
-	for _, name := range slices.Concat(left, kept, []string{public, link, twice, stateName, lockName}) {
+	for _, name := range slices.Concat(left, kept, []string{public, link, twice, stateName, LockName}) {
 		if folded[strings.ToLower(name)] {
 			t.Fatal("two names are one without regard to case:", name)
 		}
@@ -54,13 +62,13 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 	}
 	// Of such a name, yet not a private file of the store's own making.
 	write(public, 0640)
-	if err := os.Symlink(filepath.Join(f.root, stateName), filepath.Join(f.root, link)); err != nil {
+	if err := os.Symlink(filepath.Join(root, stateName), filepath.Join(root, link)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Link(filepath.Join(f.root, "unknown.tmp"), filepath.Join(f.root, twice)); err != nil {
+	if err := os.Link(filepath.Join(root, "unknown.tmp"), filepath.Join(root, twice)); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(f.root, testBinding, f.clock)
+	s, err := Open(context.Background(), root, Native())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,13 +77,14 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	s.Sweep()
 	for _, name := range left {
-		if _, err := os.Lstat(filepath.Join(f.root, name)); !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 			t.Error("left", name, err)
 		}
 	}
 	for _, name := range append(kept, public, link, twice) {
-		if _, err := os.Lstat(filepath.Join(f.root, name)); err != nil {
+		if _, err := os.Lstat(filepath.Join(root, name)); err != nil {
 			t.Error("removed", name, err)
 		}
 	}

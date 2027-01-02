@@ -1,4 +1,4 @@
-package access
+package document
 
 import (
 	"testing"
@@ -25,7 +25,7 @@ func TestFilePolicyPureLegacyMissingAndEmptyCompatible(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			restored, err := decodeState(b, raw)
+			restored, err := DecodeState(b, raw)
 			if err != nil || restored.Approval.FilePolicy != authority.LegacyProtectedFiles || restored.Participants["main"].Value.Grant.FilePolicy != authority.LegacyProtectedFiles {
 				t.Fatalf("legacy compatibility: %v", err)
 			}

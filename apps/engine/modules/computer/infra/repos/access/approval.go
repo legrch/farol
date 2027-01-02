@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access/internal/fault"
 )
 
 // WithOwnerApproval exposes the same sole owner's protected approval to trusted
@@ -18,14 +20,14 @@ func (s *Repo) WithOwnerApproval(ctx context.Context, inspect func(Status, *auth
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if inspect == nil {
-		return unavailable()
+		return fault.Unavailable()
 	}
 	if err := s.check(ctx); err != nil {
 		return err
 	}
 	var current *authority.Approval
 	if s.current.Approval != nil {
-		copy := approval(*s.current.Approval)
+		copy := document.CopyApproval(*s.current.Approval)
 		current = &copy
 	}
 	return inspect(Status{s.current.Revision, s.current.Generation, current != nil}, current)

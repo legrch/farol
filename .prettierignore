@@ -38,4 +38,4 @@ apps/engine/modules/release/infra/native/install/testdata/installer-custody-reco
 # Recorded from the JavaScript Computer MCP server, byte for byte; Go replays it.
 tests/integration/computer/testdata/mcp/sessions.json
 # Transition journals as an earlier version stored them, byte for byte.
-apps/engine/modules/computer/infra/repos/access/testdata/
+apps/engine/modules/computer/infra/repos/access/internal/document/testdata/
