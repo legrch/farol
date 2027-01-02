@@ -16,6 +16,7 @@ import (
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	versionsjob "github.com/legrch/farol/apps/engine/modules/release/inbound/jobs/versions"
@@ -148,6 +149,12 @@ func (e computerEnd) SealGuide(ctx context.Context) error {
 func (e computerEnd) CloseGuide(ctx context.Context) error {
 	return desktoplifetime.Owned(e.computers.folderGuide, func(s *guidesvc.Service) error {
 		return s.CloseGuide(ctx, guidesvc.CloseGuideCommand{})
+	})()
+}
+
+func (e computerEnd) WithdrawLocalCommands(ctx context.Context) error {
+	return desktoplifetime.Owned(e.computers.shared, func(c *ConnectorParts) error {
+		return c.Commands().Withdraw(ctx, identity.ClaudeLocal)
 	})()
 }
 

@@ -22,9 +22,11 @@ func (c *Capability) Close() error {
 
 func (c *Capability) release() error {
 	d, ctx := c.deps, context.Background()
+	revoked := d.Chat.RevokeHistory(ctx)
+	c.withdrawLocalCommands()
 	// The arguments are run from the first to the last.
 	return errors.Join(
-		d.Chat.RevokeHistory(ctx),
+		revoked,
 		d.Run.CancelLifetime(ctx),
 		// Nothing is started or checked by itself any more.
 		d.Computer.SealGuide(ctx),
@@ -42,6 +44,16 @@ func (c *Capability) release() error {
 		c.handOver(),
 		d.Run.CloseProfile(ctx),
 	)
+}
+
+// withdrawLocalCommands stops the commands of local Claude while the lifetime of
+// the run, which collects their ends, is still live. It is bounded, for a command
+// may not stop. Its error is dropped: the stop of the connector after the cancel
+// reads the same evidence and reports it.
+func (c *Capability) withdrawLocalCommands() {
+	ctx, cancel := c.deps.Deadlines.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = c.deps.Computer.WithdrawLocalCommands(ctx)
 }
 
 // withdrawAndCloseHandoff ends the access of a closing run before it waits for

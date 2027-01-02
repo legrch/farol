@@ -10,8 +10,9 @@ import (
 
 // closeOrder is the order of a close: how the stop ended is told last.
 var closeOrder = []string{
-	// History reads are revoked while the lifetime is still live.
-	"history.revoke", "lifetime.cancel",
+	// History reads are revoked, and the commands of local Claude are stopped,
+	// while the lifetime is still live.
+	"history.revoke", "local.commands", "lifetime.cancel",
 	"guide.seal", "local.stop", "connection.close", "guide.close", "settings.retire",
 	// The handoff takes no more calls before the publication is withdrawn, and
 	// the publication is withdrawn before the end of the handoff is waited for.
@@ -29,6 +30,8 @@ func TestCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) {
 	// A failed tunnel would keep the store, which the next test covers.
 	want := slices.DeleteFunc(slices.Clone(steps), func(name string) bool { return name == "tunnel.close" })
 	o := failing(want...)
+	// The stop of the connector, later in the order, tells how the commands ended.
+	want = slices.DeleteFunc(want, func(name string) bool { return name == "local.commands" })
 	c := o.capability()
 	closed := c.Close()
 	if closed == nil || closed.Error() != strings.Join(want, "\n") {
@@ -52,17 +55,18 @@ func TestCloseKeepsTheStoreWhereTheTunnelsEndIsNotConfirmed(t *testing.T) {
 	o.requireRan(t, slices.DeleteFunc(slices.Clone(closeOrder), func(name string) bool { return name == "store.close" })...)
 }
 
-// A close has no caller to bound it: only the seal of the contexts is bounded.
-func TestCloseBoundsTheSealOfTheContexts(t *testing.T) {
+// A close has no caller to bound it: only the stop of the commands of
+// local Claude and the seal of the contexts are bounded.
+func TestCloseBoundsTheCommandsAndTheSealOfTheContexts(t *testing.T) {
 	o := failing()
 	if err := o.capability().Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(o.bounds, []time.Duration{30 * time.Second}) {
+	if !slices.Equal(o.bounds, []time.Duration{5 * time.Second, 30 * time.Second}) {
 		t.Fatal("bounds", o.bounds)
 	}
 	for name, ctx := range o.contexts {
-		if _, bounded := ctx.Deadline(); bounded != (name == "contexts.seal") {
+		if _, bounded := ctx.Deadline(); bounded != (name == "contexts.seal" || name == "local.commands") {
 			t.Error(name, "bounded:", bounded)
 		}
 	}

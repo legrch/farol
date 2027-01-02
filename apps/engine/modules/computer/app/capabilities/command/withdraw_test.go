@@ -282,3 +282,48 @@ func TestWithdrawDeadlineRequiresFreshConfirmation(t *testing.T) {
 		}
 	})
 }
+
+// heldChild neither stops nor ends until its callers give up.
+type heldChild struct {
+	stopChild
+}
+
+func (c *heldChild) Stop(ctx context.Context, _ string) (process.CancelStatus, error) {
+	c.calls++
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func (c *heldChild) Wait(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A close withdraws under a bound, ends the lifetime and withdraws again without
+// one. A command that does not stop holds neither of them.
+func TestWithdrawAfterTheLifetimeDoesNotWaitForACommandThatDoesNotStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		lifetime, end := context.WithCancel(t.Context())
+		defer end()
+		h.d.Lifetime = lifetime
+		child := &heldChild{}
+		p := staged{
+			Owner:          claudeAttempt(h, "claude").Owner,
+			Service:        child,
+			CollectionDone: make(chan struct{}),
+		}.Attempt()
+		h.stage("claude", p, false)
+		go h.call().collect(p, child, "claude")
+
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		c := h.capability()
+		commandfixture.Unknown(t, c.Withdraw(ctx, identity.ClaudeLocal))
+		end()
+		commandfixture.Unknown(t, c.Withdraw(context.Background(), identity.ClaudeLocal))
+		if child.calls != 1 || h.l.Records["claude"].Settled {
+			t.Fatal("the stop was repeated or its unknown end was settled")
+		}
+	})
+}

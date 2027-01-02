@@ -107,6 +107,10 @@ func (o *owners) CloseGuide(ctx context.Context) error {
 	return o.step(ctx, "guide.close")
 }
 
+func (o *owners) WithdrawLocalCommands(ctx context.Context) error {
+	return o.step(ctx, "local.commands")
+}
+
 func (o *owners) StopLocalConnector(ctx context.Context) error {
 	return o.step(ctx, "local.stop")
 }
@@ -285,7 +289,7 @@ func TestLocalStopJoinsBeforeConnection(t *testing.T) {
 				time.Sleep(time.Minute)
 				synctest.Wait()
 				if action == "close" {
-					o.requireRan(t, "history.revoke", "lifetime.cancel", "guide.seal", "local.stop")
+					o.requireRan(t, "history.revoke", "local.commands", "lifetime.cancel", "guide.seal", "local.stop")
 				} else {
 					o.requireRan(t, "handoff.retire", "guide.seal", "local.stop")
 				}
