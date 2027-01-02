@@ -1,4 +1,4 @@
-package session
+package disk
 
 import (
 	"path/filepath"
@@ -57,11 +57,11 @@ func (l Layout) Summaries(b session.Binding) string {
 }
 
 func (l Layout) Attempts(b session.Binding) string {
-	return attemptsIn(l.Task(b))
+	return AttemptsIn(l.Task(b))
 }
 
-// attemptsIn is where a task directory keeps its summary requests.
-func attemptsIn(task string) string {
+// AttemptsIn is where a task directory keeps its summary requests.
+func AttemptsIn(task string) string {
 	return filepath.Join(task, "summary-attempts")
 }
 

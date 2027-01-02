@@ -13,6 +13,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -137,7 +138,7 @@ func make32(b byte) []byte {
 func TestACreateOnlyRecordIsNotSeenBeforeItIsDurable(t *testing.T) {
 	s := opened(t, root(t))
 	seen := 0
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == "write" || step == "sync" {
 			if _, err := os.Lstat(leaseFile(t, s)); seen == 0 && err == nil {
 				t.Error("named before durable")
@@ -147,7 +148,7 @@ func TestACreateOnlyRecordIsNotSeenBeforeItIsDurable(t *testing.T) {
 			seen++
 		}
 		return do()
-	}
+	})
 	check(t, s.ReleaseGrant(ctx, granted(t, s)))
 }
 

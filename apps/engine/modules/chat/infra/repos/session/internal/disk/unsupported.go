@@ -1,6 +1,6 @@
 //go:build !darwin && !linux
 
-package session
+package disk
 
 import (
 	"context"
@@ -21,8 +21,21 @@ type Stored struct {
 	Data  []byte
 }
 
+// Runner runs one step of a write.
+type Runner func(step string, do func() error) error
+
+// Direct runs the step.
+func Direct(_ string, do func() error) error {
+	return do()
+}
+
 // Disk has no adapter here: nothing is read or written.
 type Disk struct{}
+
+// Over is a Disk that runs no step.
+func Over(Runner) Disk {
+	return Disk{}
+}
 
 func (Disk) Read(string, Class) (Stored, bool, error) {
 	return Stored{}, false, errUnsupported
@@ -52,7 +65,7 @@ func (Disk) Durable(string) error {
 	return errUnsupported
 }
 
-func (Disk) sync(string) error {
+func (Disk) Sync(string) error {
 	return errUnsupported
 }
 
@@ -60,7 +73,7 @@ func (Disk) Private(string, document.Code) (bool, error) {
 	return false, errUnsupported
 }
 
-// alive cannot prove a process dead here.
-func alive(int64) bool {
+// Alive cannot prove a process dead here.
+func Alive(int64) bool {
 	return true
 }

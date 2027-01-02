@@ -1,6 +1,6 @@
 //go:build !darwin && !linux
 
-package session
+package disk
 
 import (
 	"testing"

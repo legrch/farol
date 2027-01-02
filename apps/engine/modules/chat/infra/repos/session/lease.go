@@ -173,11 +173,11 @@ func (s *Repo) repair(path string, seen []byte) error {
 	} else if err != nil {
 		return refused(err)
 	}
-	if err := s.disk.sync(directory); err != nil {
+	if err := s.disk.Sync(directory); err != nil {
 		return unproven(err)
 	}
 	if err := os.Remove(stale); err != nil {
 		return unproven(err)
 	}
-	return unproven(s.disk.sync(directory))
+	return unproven(s.disk.Sync(directory))
 }

@@ -1,4 +1,4 @@
-package session
+package disk
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
@@ -7,8 +7,8 @@ import (
 const (
 	maximumCompletion = 8 * 1024
 	maximumRetirement = 8 * 1024
-	// largest is Number.MAX_SAFE_INTEGER.
-	largest = 1<<53 - 1
+	// Largest is Number.MAX_SAFE_INTEGER.
+	Largest = 1<<53 - 1
 )
 
 // Limits are the budgets a store is opened with, in bytes of a record except
@@ -49,7 +49,7 @@ func (l Limits) Check() error {
 		{l.Attempt, "CONTEXT_SUMMARY_ATTEMPT_BUDGET_INVALID"},
 		{l.Retention, "CHECKPOINT_RETENTION_INVALID"},
 	} {
-		if budget.value < 1 || int64(budget.value) > largest {
+		if budget.value < 1 || int64(budget.value) > Largest {
 			return budget.code
 		}
 	}

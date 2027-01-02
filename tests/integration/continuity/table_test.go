@@ -146,11 +146,12 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		}
 	}
 	request := requested(number)
-	lay := func(directory string, data []byte) {
+	lay := func(path string, data []byte) {
 		t.Helper()
-		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
+		check(retained.Write(path, data))
 	}
-	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding()), retained.Original(original(current.Binding(), request)))
+	store := filepath.Join(root, "context")
+	lay(retained.OriginalPath(store, current.Binding(), request.OperationID), retained.Original(original(current.Binding(), request)))
 	admitted, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     current.Binding(),
 		SourceEpoch: current.SourceEpoch(),
@@ -187,7 +188,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding()), retained.Attempt(session.Attempt{
+		lay(retained.AttemptPath(store, current.Binding(), request.OperationID), retained.Attempt(session.Attempt{
 			OperationID:    request.OperationID,
 			Binding:        current.Binding(),
 			Source:         request.Source,
@@ -196,7 +197,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		}))
 	}
 	if row.summary {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding()), retained.Summary(session.Summary{
+		lay(retained.SummaryPath(store, current.Binding(), request.OperationID), retained.Summary(session.Summary{
 			OperationID:         request.OperationID,
 			Binding:             current.Binding(),
 			ProviderOperationID: provider,
@@ -392,7 +393,7 @@ func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
 func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	root := private(t)
 	s, request := kept(t, root), requested(1)
-	path := sessionrepo.Keyed(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(binding), request.OperationID)
+	path := retained.OriginalPath(filepath.Join(root, "context"), binding, request.OperationID)
 	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}

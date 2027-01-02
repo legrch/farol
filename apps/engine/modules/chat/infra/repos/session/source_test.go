@@ -8,6 +8,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -15,7 +16,7 @@ func TestReadsTheExactSource(t *testing.T) {
 	dir := root(t)
 	s := opened(t, dir)
 	kept := original(asked)
-	laid(t, Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(kept))
+	laid(t, disk.Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(kept))
 	got, err := s.FindOriginal(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: asked.OperationID,
@@ -42,7 +43,7 @@ func TestReadsAndDeletesAKeptSummary(t *testing.T) {
 		SourceCursor:        "cursor-1",
 		Content:             content("  trimmed  "),
 	}
-	laid(t, Keyed(s.layout.Summaries(binding), "operation-1"), retained.Summary(summary))
+	laid(t, disk.Keyed(s.layout.Summaries(binding), "operation-1"), retained.Summary(summary))
 	got, err := opened(t, dir).FindSummary(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "operation-1",

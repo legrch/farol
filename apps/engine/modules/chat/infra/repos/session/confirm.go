@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -157,7 +158,7 @@ func (s *Repo) completed(binding session.Binding, ids map[string]bool) error {
 		return err
 	}
 	for _, name := range entries {
-		if !prefixed(name, "completion-") {
+		if !disk.Prefixed(name, "completion-") {
 			continue
 		}
 		operation, found, err := record(s, s.layout.Task(binding)+"/"+name, s.limits.CompletionClass(),
@@ -188,7 +189,7 @@ func (s *Repo) recorded(binding session.Binding, ids map[string]bool, abandoned 
 			return err
 		}
 		for _, name := range entries {
-			if !operationRecord(name) {
+			if !disk.OperationRecord(name) {
 				continue
 			}
 			path := directory + "/" + name
