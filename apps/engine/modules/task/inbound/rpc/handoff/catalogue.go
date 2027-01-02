@@ -18,14 +18,14 @@ var cataloguing = invocation.Call[wire.Empty, *taskv1.HandoffCatalogue]{
 
 // Catalogue answers the projects an agent may be started in.
 func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueRequest) (*taskv1.HandoffCatalogue, error) {
-	found, err := s.tasks.Catalogue(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CatalogueQuery{})
+	found, err := s.tasks.ReadCatalogue(budgetcap.Ending(ctx, invocation.Ending(ctx)))
 	if err != nil {
 		return nil, err
 	}
 	return catalogue(found), nil
 }
 
-func catalogue(r *handoffsvc.CatalogueResult) *taskv1.HandoffCatalogue {
+func catalogue(r *handoffsvc.ReadCatalogueResult) *taskv1.HandoffCatalogue {
 	out := &taskv1.HandoffCatalogue{}
 	// A reason says why there is no project, so it goes with none.
 	if len(r.Projects) == 0 {

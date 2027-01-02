@@ -282,7 +282,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			read := make(chan result, 1)
 			go func() {
 				on := processsvc.For(s.Runs(), selected, nil)
-				out, err := on.Read(waiting, processsvc.ReadQuery{
+				out, err := on.ReadProcess(waiting, processsvc.ReadProcessQuery{
 					OperationID: start.OperationID,
 					Handle:      start.Handle,
 				})

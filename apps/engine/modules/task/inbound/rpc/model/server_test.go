@@ -23,9 +23,9 @@ type owner struct {
 	calls int
 }
 
-func (o *owner) Rollback(context.Context, modelsvc.RollbackCommand) (*modelsvc.RollbackResult, error) {
+func (o *owner) RollbackModel(context.Context) (*modelsvc.RollbackModelResult, error) {
 	o.calls++
-	return &modelsvc.RollbackResult{
+	return &modelsvc.RollbackModelResult{
 		Status:    "done",
 		Selection: true,
 	}, nil

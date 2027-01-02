@@ -131,8 +131,8 @@ func newOwnerObserver(selected mutation.SettingsSelection, records ownerRecords)
 	}, nil
 }
 
-// Observe implements repo.SettingsObserver.
-func (s *ownerObserver) Observe(ctx context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
+// ObserveEdit implements repo.SettingsObserver.
+func (s *ownerObserver) ObserveEdit(ctx context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
 	return settingsOutcome(s.observe(ctx, q))
 }
 
@@ -148,7 +148,7 @@ func (s *ownerObserver) observe(ctx context.Context, q repoport.SettingsObservat
 		return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 	}
 	if record == nil {
-		loaded, err := s.records.Load(ctx, s.selected.Identity())
+		loaded, err := s.records.LoadMutation(ctx, s.selected.Identity())
 		if ctx.Err() != nil {
 			return nil, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 		}

@@ -8,19 +8,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-// AcknowledgeCommand names the publication as the host received it: the digest
+// AcknowledgeRetirementCommand names the publication as the host received it: the digest
 // is its lowercase hex.
-type AcknowledgeCommand struct {
+type AcknowledgeRetirementCommand struct {
 	HandoffID     string
 	ReceiptDigest string
 }
 
-type AcknowledgeResult struct {
+type AcknowledgeRetirementResult struct {
 	Digest [32]byte
 }
 
-// Acknowledge records the host's ACK of this lifetime's own publication only.
-func (r *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
+// AcknowledgeRetirement records the host's ACK of this lifetime's own publication only.
+func (r *Service) AcknowledgeRetirement(ctx context.Context, cmd AcknowledgeRetirementCommand) (*AcknowledgeRetirementResult, error) {
 	d := r.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
@@ -38,5 +38,5 @@ func (r *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	if err != nil {
 		return nil, err
 	}
-	return &AcknowledgeResult{Digest: ack}, nil
+	return &AcknowledgeRetirementResult{Digest: ack}, nil
 }

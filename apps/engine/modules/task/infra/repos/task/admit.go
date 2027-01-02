@@ -27,7 +27,7 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 	}
 	return false
 }
-func (j *Filesystem) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *Filesystem) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	return j.admit(ctx, p.Intent, p.Revision, p.Prepared, "")
 }
 func (j *Filesystem) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (*repoport.Admission, error) {

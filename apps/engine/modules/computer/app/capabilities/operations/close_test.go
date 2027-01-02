@@ -43,12 +43,12 @@ func TestACloseWithoutAFlushStoresWhatABatchLost(t *testing.T) {
 	if out, _, err := l.Append(t.Context(), writer, []audit.Item{{Event: []byte(`{}`)}}, nil); err != nil || out[0] != audit.AppendRefused {
 		t.Fatal(out, err)
 	}
-	if store.counters[store.Writer()].DroppedEntries != 0 {
+	if store.counters[store.WriterName()].DroppedEntries != 0 {
 		t.Fatal("stored while the writer may still be given up")
 	}
 	l.Close()
 	l.Stopped(true)
-	if got := store.counters[store.Writer()].DroppedEntries; got != 1 {
+	if got := store.counters[store.WriterName()].DroppedEntries; got != 1 {
 		t.Fatal(got)
 	}
 }

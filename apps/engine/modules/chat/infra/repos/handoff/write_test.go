@@ -24,14 +24,14 @@ func TestNativeHandoffExclusiveCompareAndPublication(t *testing.T) {
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	head, err := repository.Publish(context.Background(), repoport.HandoffParams{
+	head, err := repository.PublishHandoff(context.Background(), repoport.HandoffParams{
 		PriorDigest: [32]byte{},
 		Record:      r,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repository.Publish(context.Background(), repoport.HandoffParams{
+	if _, err = repository.PublishHandoff(context.Background(), repoport.HandoffParams{
 		PriorDigest: [32]byte{},
 		Record:      r,
 	}); !errors.Is(err, Refused) {
@@ -41,7 +41,7 @@ func TestNativeHandoffExclusiveCompareAndPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened := openRepo(t, roots)
-	visible, err := reopened.Load(context.Background())
+	visible, err := reopened.LoadHandoff(context.Background())
 	if err != nil || visible.Digest != head.Digest {
 		t.Fatal("durable readback differs", err)
 	}
@@ -91,18 +91,18 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 	}
 	requireNames(t, roots, 3)
 	requireWriterRefusal(t, roots, Refused)
-	if loaded, err := recorder.Load(ctx); err != nil || loaded.Digest != head.Digest {
+	if loaded, err := recorder.LoadHandoff(ctx); err != nil || loaded.Digest != head.Digest {
 		t.Fatal("the recorder lost its finalized head", err)
 	}
 	if err := recorder.Close(); err != nil {
 		t.Fatal(err)
 	}
 	next := openRepo(t, roots)
-	loaded, err := next.Load(ctx)
+	loaded, err := next.LoadHandoff(ctx)
 	if err != nil || loaded.Digest != head.Digest {
 		t.Fatal("finalized terminal not reopened", err)
 	}
-	if _, err := next.Publish(ctx, repoport.HandoffParams{
+	if _, err := next.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: head.Digest,
 		Record:      nextRecord(t, terminated),
 	}); err != nil {

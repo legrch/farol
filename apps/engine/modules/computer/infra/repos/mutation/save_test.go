@@ -15,9 +15,9 @@ func TestSaveUncertaintyDoesNotReclassifyOrRetry(t *testing.T) {
 		m.replaceErr = errors.New("lost terminal ack")
 		m.visibleBeforeError = visible
 		final := completed(t, s)
-		code(t, r.Save(context.Background(), final), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-		code(t, r.Save(context.Background(), final), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-		_, err := r.Load(context.Background(), s.Binding().Identity)
+		code(t, r.SaveMutation(context.Background(), final), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+		code(t, r.SaveMutation(context.Background(), final), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+		_, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 		code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 		if m.replaces != 1 {
 			t.Fatal("Save retried")
@@ -49,9 +49,9 @@ func TestCancellationPublicationAndCrossedAck(t *testing.T) {
 			}
 			var err error
 			if phase == "cancel-save" {
-				err = r.Save(ctx, completed(t, s))
+				err = r.SaveMutation(ctx, completed(t, s))
 			} else {
-				_, err = r.Admit(ctx, s)
+				_, err = r.AdmitMutation(ctx, s)
 			}
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if !r.fenced {
@@ -62,7 +62,7 @@ func TestCancellationPublicationAndCrossedAck(t *testing.T) {
 	r, m, s := fixture()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := r.Admit(ctx, s)
+	_, err := r.AdmitMutation(ctx, s)
 	code(t, err, "WORKSPACE_MUTATION_CANCELLED")
 	if m.creates != 0 || m.reads != 0 {
 		t.Fatal("cancel before intent wrote")
@@ -72,30 +72,30 @@ func TestCancellationPublicationAndCrossedAck(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	m.afterRead = cancel
-	_, err = r.Admit(ctx, s)
+	_, err = r.AdmitMutation(ctx, s)
 	code(t, err, "WORKSPACE_MUTATION_CANCELLED")
 }
 
 func TestTerminalImmutabilityBindingAndInvalidStorage(t *testing.T) {
 	r, m, s := fixture()
-	code(t, r.Save(context.Background(), completed(t, s)), "WORKSPACE_MUTATION_STATE_MISSING")
+	code(t, r.SaveMutation(context.Background(), completed(t, s)), "WORKSPACE_MUTATION_STATE_MISSING")
 	admitted(t, r, s)
 	b := s.Binding()
 	b.WorkspaceID = "changed"
 	changed, _ := mutation.NewPrepared(b)
-	code(t, r.Save(context.Background(), completed(t, changed)), "WORKSPACE_MUTATION_BINDING_MISMATCH")
-	if err := r.Save(context.Background(), completed(t, s)); err != nil {
+	code(t, r.SaveMutation(context.Background(), completed(t, changed)), "WORKSPACE_MUTATION_BINDING_MISMATCH")
+	if err := r.SaveMutation(context.Background(), completed(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	denied, _ := s.Refuse(mutation.Failure{
 		Code:   "AUTHORITY_PATH_DENIED",
 		Source: "task-grant",
 	})
-	code(t, r.Save(context.Background(), denied), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
-	code(t, r.Save(context.Background(), s), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
+	code(t, r.SaveMutation(context.Background(), denied), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
+	code(t, r.SaveMutation(context.Background(), s), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	key, _ := recordKey(s.Binding().Identity)
 	m.files[key] = []byte("bad bytes")
-	_, err := r.Load(context.Background(), s.Binding().Identity)
+	_, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if m.replaces != 1 {
 		t.Fatal("invalid observation performed repair")
@@ -112,7 +112,7 @@ func TestV1UnsupportedTerminalDoesNotRewriteKnownRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code(t, r.Save(context.Background(), f), "WORKSPACE_MUTATION_STATE_INVALID")
+	code(t, r.SaveMutation(context.Background(), f), "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.replaces != 0 || r.fenced {
 		t.Fatal("format limit changed storage or publication state")
 	}

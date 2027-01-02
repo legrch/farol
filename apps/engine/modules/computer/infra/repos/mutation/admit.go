@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Admit serializes comparison and publication under this one storage owner.
+// AdmitMutation serializes comparison and publication under this one storage owner.
 // Existing (including Prepared) is observation only. Changed payload/workspace
 // is returned as Existing, letting the owning app classify its exact conflict.
-func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repoport.MutationAdmission, error) {
+func (r *Repo) AdmitMutation(ctx context.Context, state *mutation.State) (repoport.MutationAdmission, error) {
 	var out repoport.MutationAdmission
 	raw, err := encode(state)
 	if err != nil {

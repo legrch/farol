@@ -13,10 +13,10 @@ var RootGone = errors.New("folder root is gone")
 
 // FolderRoots measures the directory at a saved root.
 type FolderRoots interface {
-	// Identity is the device and inode of the directory at root; a link is not
+	// IdentifyRoot is the device and inode of the directory at root; a link is not
 	// followed.
-	Identity(root string) (authority.RootIdentity, error)
-	// Reachable answers nil while root is still the canonical path of what
+	IdentifyRoot(root string) (authority.RootIdentity, error)
+	// CheckRoot answers nil while root is still the canonical path of what
 	// stands there: nothing on the way to it became a link or another spelling.
-	Reachable(root string) error
+	CheckRoot(root string) error
 }

@@ -36,9 +36,9 @@ var _ repoport.Deliveries = deliveries{}
 
 var errRecord = errors.New("settings_delivery_unavailable")
 
-// Load reads the record. Anything but a record read from what is current is an
+// LoadDelivery reads the record. Anything but a record read from what is current is an
 // error, never an empty record.
-func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s deliveries) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	if s.Settings == nil {
 		return delivery.Snapshot{}, errRecord
 	}
@@ -56,9 +56,9 @@ func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 	return snapshot, nil
 }
 
-// CompareAndSet replaces the record over exactly the expected one. Only the
+// SaveDelivery replaces the record over exactly the expected one. Only the
 // owner's own word that nothing was written is NotWritten.
-func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
+func (s deliveries) SaveDelivery(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
 	refused := delivery.Saved{Written: document.NotWritten}
 	unknown := delivery.Saved{Written: document.Unknown}
 	if s.Settings == nil || anothers(change.Next) || anothers(change.Expected.Pending) {

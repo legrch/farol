@@ -149,10 +149,10 @@ func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = log.Admit(context.Background(), prepared); err != nil {
+	if _, err = log.AdmitMutation(context.Background(), prepared); err != nil {
 		t.Fatal(err)
 	}
-	if err = log.Save(context.Background(), record); err != nil {
+	if err = log.SaveMutation(context.Background(), record); err != nil {
 		t.Fatal(err)
 	}
 	log.Close()
@@ -273,7 +273,7 @@ func saveWritable(t *testing.T, launch role.Launch, root, device, inode string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repoport.SaveParams{
+	if _, err := files.SaveDocument(repoport.SaveDocumentParams{
 		Document: saved,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {

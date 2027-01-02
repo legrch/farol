@@ -96,7 +96,7 @@ type Reservation struct {
 	Err     error
 }
 
-func (r *Reservation) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
+func (r *Reservation) ReserveProcess(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.E.InCallback {
 		panic("journal under authority gate")
 	}
@@ -574,9 +574,9 @@ func NewLedger[A Attempt]() *Ledger[A] {
 	return &Ledger[A]{Records: map[string]*Record[A]{}}
 }
 
-func (l *Ledger[A]) Admit(_ context.Context, a repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
+func (l *Ledger[A]) AdmitOperation(_ context.Context, a repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repoport.LedgerHeld[A]) {
+	l.WithGate(func(held repoport.LedgerHeld[A]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.Records[a.OperationID] = &Record[A]{
 				Attempt: a.Attempt,
@@ -591,7 +591,7 @@ func (l *Ledger[A]) Admit(_ context.Context, a repoport.LedgerAdmission[A]) (led
 	return ledger.Admitted, l.Claim
 }
 
-func (l *Ledger[A]) With(fn func(repoport.LedgerHeld[A])) {
+func (l *Ledger[A]) WithGate(fn func(repoport.LedgerHeld[A])) {
 	l.Gate.Lock()
 	l.Held.Store(true)
 	defer func() { l.Held.Store(false); l.Gate.Unlock() }()

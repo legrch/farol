@@ -16,7 +16,7 @@ import (
 
 // listings reads an approved folder under the publication its caller holds.
 type listings interface {
-	List(context.Context, browsesvc.ListCommand) (*browsesvc.ListResult, error)
+	ListFolder(context.Context, browsesvc.ListFolderCommand) (*browsesvc.ListFolderResult, error)
 }
 
 // Server holds the one owner of the listing.

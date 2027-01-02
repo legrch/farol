@@ -15,10 +15,10 @@ func (s *Capability) BeginStop(context.Context) (connector.StartRevision, error)
 		state.Stop()
 		revision.Stop = state.Stops()
 	})
-	if err := s.files.Ensure(); err != nil {
+	if err := s.files.EnsureDirectory(); err != nil {
 		return connector.StartRevision{}, lifecycle.Refused(err)
 	}
-	if _, err := s.files.Mark(lifecycle.Stopping); err != nil {
+	if _, err := s.files.CreateMarker(lifecycle.Stopping); err != nil {
 		return connector.StartRevision{}, lifecycle.Refused(err)
 	}
 	s.turn <- struct{}{}

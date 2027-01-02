@@ -76,7 +76,7 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	other, _, _ := at(t, root)
 	admit := func(inner error) error {
 		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
-			if _, err := files.Repo.Lock(ctx2, repoport.LockParams{
+			if _, err := files.Repo.LockLifetime(ctx2, repoport.LockLifetimeParams{
 				Exclusive: false,
 				Wait:      0,
 			}); !errors.Is(err, domain.ErrLifecycleMember) {
@@ -129,7 +129,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	marked := func(t *testing.T) bool {
 		t.Helper()
 		_, files, _ := at(t, root)
-		fenced, err := files.Fenced()
+		fenced, err := files.ListFences()
 		if err != nil {
 			t.Fatal(err)
 		}

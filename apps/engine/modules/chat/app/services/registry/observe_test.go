@@ -11,23 +11,23 @@ import (
 func TestObserveTakesOneFactAtATime(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
-	observe := func(cmd ObserveCommand) Task {
+	observe := func(cmd ObserveTaskCommand) Task {
 		t.Helper()
 		cmd.ID, cmd.TurnID = id, w.turnOf(id)
-		return *must[*ObserveResult](t)(w.s.Observe(background, cmd)).Task
+		return *must[*ObserveTaskResult](t)(w.s.ObserveTask(background, cmd)).Task
 	}
 	failed, loaded := false, true
 	idle, running := conversation.ActivityIdle, conversation.ActivityRunning
-	if got := observe(ObserveCommand{Opened: &failed}).Lifecycle; got != conversation.Failed {
+	if got := observe(ObserveTaskCommand{Opened: &failed}).Lifecycle; got != conversation.Failed {
 		t.Fatal(got)
 	}
-	if got := observe(ObserveCommand{Opened: &loaded}).Lifecycle; got != conversation.Idle {
+	if got := observe(ObserveTaskCommand{Opened: &loaded}).Lifecycle; got != conversation.Idle {
 		t.Fatal(got)
 	}
-	if got := observe(ObserveCommand{Activity: &running}).Lifecycle; got != conversation.Running {
+	if got := observe(ObserveTaskCommand{Activity: &running}).Lifecycle; got != conversation.Running {
 		t.Fatal(got)
 	}
-	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != conversation.TabCompleted {
+	if got := observe(ObserveTaskCommand{Activity: &idle}).Lifecycle; got != conversation.TabCompleted {
 		t.Fatal(got)
 	}
 	summary := conversation.ContextSummary{
@@ -35,20 +35,20 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 		Epoch:    1,
 		Phase:    session.Active,
 	}
-	if got := observe(ObserveCommand{Context: &summary}).Context; got != summary {
+	if got := observe(ObserveTaskCommand{Context: &summary}).Context; got != summary {
 		t.Fatal(got)
 	}
 	url := "https://chatgpt.com/c/1"
-	if got := observe(ObserveCommand{Conversation: &url}).ConversationURL; got != url {
+	if got := observe(ObserveTaskCommand{Conversation: &url}).ConversationURL; got != url {
 		t.Fatal(got)
 	}
 	none := ""
-	if got := observe(ObserveCommand{Conversation: &none}).ConversationURL; got != "" {
+	if got := observe(ObserveTaskCommand{Conversation: &none}).ConversationURL; got != "" {
 		t.Fatal(got)
 	}
 	relative := "chatgpt.com/c/1"
 	turn := w.turnOf(id)
-	for _, cmd := range []ObserveCommand{{
+	for _, cmd := range []ObserveTaskCommand{{
 		ID:     id,
 		TurnID: turn,
 	}, {
@@ -61,7 +61,7 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 		TurnID:       turn,
 		Conversation: &relative,
 	}} {
-		_, err := w.s.Observe(background, cmd)
+		_, err := w.s.ObserveTask(background, cmd)
 		refused(t, err, domain.ErrConversationValue)
 	}
 }
@@ -76,7 +76,7 @@ func TestAFactTakesNoLease(t *testing.T) {
 		Epoch:    1,
 		Phase:    session.Active,
 	}
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{
+	must[*ObserveTaskResult](t)(w.s.ObserveTask(background, ObserveTaskCommand{
 		ID:      id,
 		TurnID:  w.turnOf(id),
 		Context: &summary,

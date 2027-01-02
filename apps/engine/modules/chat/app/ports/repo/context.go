@@ -13,15 +13,15 @@ import (
 // error.
 type ContextStore interface {
 	FindSession(ctx context.Context, binding session.Binding) (*session.Session, error)
-	// Save replaces the durable session. It needs the grant while a lease of
+	// SaveSession replaces the durable session. It needs the grant while a lease of
 	// the session stands.
-	Save(context.Context, ContextSaveParams) error
-	// Admit takes the task's lease and records the request of one epoch and
+	SaveSession(context.Context, SaveSessionParams) error
+	// AdmitAttempt takes the task's lease and records the request of one epoch and
 	// source boundary. An answer with neither a grant nor a conflict means
 	// that the lease is busy: this process holds it already, or another stayed
 	// at work on a lease too long.
-	Admit(context.Context, session.Admission) (session.Admitted, error)
-	Release(ctx context.Context, grant session.Grant) error
+	AdmitAttempt(context.Context, session.Admission) (session.Admitted, error)
+	ReleaseGrant(ctx context.Context, grant session.Grant) error
 	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
 	// one already there proves that again.
 	PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error
@@ -31,7 +31,7 @@ type ContextStore interface {
 	FindOriginal(context.Context, TraceParams) (*session.Original, error)
 }
 
-type ContextSaveParams struct {
+type SaveSessionParams struct {
 	Next  session.Session
 	Grant *session.Grant
 }
@@ -75,15 +75,15 @@ type ContextTraces interface {
 // context. One that cannot be read is an error or an unreadable entry, never a
 // missing one.
 type ContextTasks interface {
-	Tasks(ctx context.Context) ([]session.TaskBinding, error)
-	Attempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error)
+	ListTasks(ctx context.Context) ([]session.TaskBinding, error)
+	ListAttempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error)
 	// DeleteTask is refused while a publication of the task is open.
 	DeleteTask(ctx context.Context, binding session.Binding) error
-	// Sweep deletes what closed tasks left, only of a loaded inventory.
-	Sweep(context.Context, SweepParams) (session.Swept, error)
+	// SweepTasks deletes what closed tasks left, only of a loaded inventory.
+	SweepTasks(context.Context, SweepTasksParams) (session.Swept, error)
 }
 
-type SweepParams struct {
+type SweepTasksParams struct {
 	Live       session.Inventory
 	BindingFor func(string) session.Binding
 }

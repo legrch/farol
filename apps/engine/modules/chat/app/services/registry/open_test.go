@@ -44,7 +44,7 @@ func record(name string, lifecycle conversation.Lifecycle) conversation.Tab {
 func TestOpenTurnsStoredRunningIntoUnknownAndSavesItFirst(t *testing.T) {
 	w := fresh(t)
 	w.disk.put(stored(record("a", conversation.Running), record("b", conversation.TabCompleted)))
-	result := must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+	result := must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{}))
 	if result.Revision != 8 || result.Tasks[0].Lifecycle != conversation.Unknown || result.Tasks[1].Lifecycle != conversation.TabCompleted {
 		t.Fatalf("%+v", result.State)
 	}
@@ -54,7 +54,7 @@ func TestOpenTurnsStoredRunningIntoUnknownAndSavesItFirst(t *testing.T) {
 	// A second open answers the current state and reads nothing.
 	w.admit()
 	loads := w.disk.loads
-	again := must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+	again := must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{}))
 	if again.Revision != 9 || len(again.Tasks) != 3 || w.disk.loads != loads {
 		t.Fatalf("%+v", again.State)
 	}
@@ -80,19 +80,19 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		}
 		first, parts := composed(t, directory)
 		// The file an earlier run left, written by the repository itself.
-		ownResult, err := parts.Repository.Own(background)
+		ownResult, err := parts.Repository.OwnRegistry(background)
 		if err != nil {
 			t.Fatal(err)
 		}
 		left := ownResult.Owned
-		if left.Save(background, repoport.RegistrySaveParams{
+		if left.SaveRegistry(background, repoport.SaveRegistryParams{
 			State: stored(tasks...),
 			At:    time.Now(),
 			Hold:  nil,
 		}) != nil || left.Close() != nil {
 			t.Fatal(err)
 		}
-		result := must[*OpenResult](t)(first.Open(background, OpenCommand{}))
+		result := must[*OpenRegistryResult](t)(first.OpenRegistry(background, OpenRegistryCommand{}))
 		changed := false
 		for i, each := range part {
 			want := each
@@ -115,15 +115,15 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := first.Close(background, CloseCommand{}); err != nil {
+		if err := first.CloseRegistry(background); err != nil {
 			t.Fatal(err)
 		}
 		second := New(parts)
-		again := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+		again := must[*OpenRegistryResult](t)(second.OpenRegistry(background, OpenRegistryCommand{}))
 		if now, err := os.ReadFile(file); err != nil || !slices.Equal(now, written) || again.Revision != revision {
 			t.Fatal(err, again.Revision, string(now))
 		}
-		if err := second.Close(background, CloseCommand{}); err != nil {
+		if err := second.CloseRegistry(background); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -135,7 +135,7 @@ func TestOpenWritesNothingWhenThereIsNothingToReconcile(t *testing.T) {
 		if held {
 			w.disk.put(stored(record("a", conversation.Idle)))
 		}
-		must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+		must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{}))
 		if w.disk.saves != 0 {
 			t.Fatal(w.disk.saves)
 		}
@@ -147,11 +147,11 @@ func TestOpenIsRefusedWithoutAStateDirectory(t *testing.T) {
 	parts := w.parts()
 	parts.Repository, parts.Lease = nil, nil
 	s := New(parts)
-	_, err := s.Open(background, OpenCommand{})
+	_, err := s.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, errUnready)
-	_, err = s.Read(background, ReadQuery{})
+	_, err = s.ReadRegistry(background)
 	refused(t, err, ErrUnavailable)
-	_, err = s.Admit(background, AdmitCommand{})
+	_, err = s.AdmitTask(background)
 	refused(t, err, ErrUnavailable)
 }
 
@@ -164,14 +164,14 @@ func TestOpenIsRefusedWhileAnotherOwnsTheTasks(t *testing.T) {
 		func() (bool, error) { return false, repoport.ErrRegistryUnsafe },
 	} {
 		w.disk.owning = answer
-		_, err := w.s.Open(background, OpenCommand{})
+		_, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 		refused(t, err, errUnready)
 	}
 	if w.disk.loads != 0 {
 		t.Fatal("read without the ownership")
 	}
 	w.disk.owning = nil
-	if result := must[*OpenResult](t)(w.s.Open(background, OpenCommand{})); len(result.Tasks) != 1 || !w.disk.owned {
+	if result := must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{})); len(result.Tasks) != 1 || !w.disk.owned {
 		t.Fatalf("%+v", result.State)
 	}
 }
@@ -182,15 +182,15 @@ func TestOpenConfirmsWhatItReads(t *testing.T) {
 	w.disk.put(stored(record("a", conversation.Idle)))
 	w.disk.unsynced = true
 	w.disk.released = errors.New("disk")
-	_, err := w.s.Open(background, OpenCommand{})
+	_, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, errUnready)
 	if w.disk.confirms != 1 || w.disk.owned || w.disk.saves != 0 || !slices.Equal(w.log.all, []string{"live task ownership release failed"}) {
 		t.Fatal(w.disk.confirms, w.disk.owned, w.log.all)
 	}
-	_, err = w.s.Read(background, ReadQuery{})
+	_, err = w.s.ReadRegistry(background)
 	refused(t, err, ErrUnavailable)
 	w.disk.unsynced, w.disk.released = false, nil
-	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+	must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{}))
 }
 
 func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
@@ -198,12 +198,12 @@ func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	w.disk.after = func() (conversation.Stored, bool, error) {
 		return conversation.Stored{}, false, repoport.ErrRegistryUnsafe
 	}
-	_, err := w.s.Open(background, OpenCommand{})
+	_, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, errUnready)
 	// Two tasks of one identity: the file is readable and cannot be restored.
 	w.disk.after = nil
 	w.disk.put(stored(record("a", conversation.Idle), record("a", conversation.Idle)))
-	_, err = w.s.Open(background, OpenCommand{})
+	_, err = w.s.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, errUnready)
 	if w.disk.saves != 0 || w.disk.owned {
 		t.Fatal(w.disk.saves, w.disk.owned)
@@ -241,7 +241,7 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 					return say.save
 				}
 			}
-			result, err := w.s.Open(background, OpenCommand{})
+			result, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 			if say.want == nil {
 				if err != nil || !settled(result.Tasks[0]) {
 					t.Fatal(result, err)
@@ -249,10 +249,10 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 				return
 			}
 			refused(t, err, say.want)
-			_, err = w.s.Read(background, ReadQuery{})
+			_, err = w.s.ReadRegistry(background)
 			refused(t, err, ErrUnavailable)
 			w.disk.after = nil
-			result, err = w.s.Open(background, OpenCommand{})
+			result, err = w.s.OpenRegistry(background, OpenRegistryCommand{})
 			if say.fenced {
 				refused(t, err, ErrUnavailable)
 			} else if err != nil || !settled(result.Tasks[0]) {
@@ -289,16 +289,16 @@ func composed(t *testing.T, directory string) (*Service, Deps) {
 func TestNothingIsOnDiskBeforeOpen(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "state")
 	s, _ := composed(t, directory)
-	_, err := s.Admit(background, AdmitCommand{})
+	_, err := s.AdmitTask(background)
 	refused(t, err, ErrUnavailable)
 	if _, err := os.Lstat(directory); !os.IsNotExist(err) {
 		t.Fatal("created before open", err)
 	}
-	must[*OpenResult](t)(s.Open(background, OpenCommand{}))
+	must[*OpenRegistryResult](t)(s.OpenRegistry(background, OpenRegistryCommand{}))
 	if _, err := os.Lstat(filepath.Join(directory, "promotion.lease")); !os.IsNotExist(err) {
 		t.Fatal("open took the lease", err)
 	}
-	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{}))
+	must[*AdmitTaskResult](t)(s.AdmitTask(background))
 	for _, name := range []string{"promotion.lease", filepath.Join("live-tasks", "live-tasks.json")} {
 		if _, err := os.Lstat(filepath.Join(directory, name)); err != nil {
 			t.Fatal(err)
@@ -312,26 +312,26 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, _ := composed(t, directory)
-	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
-	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
+	must[*OpenRegistryResult](t)(first.OpenRegistry(background, OpenRegistryCommand{}))
+	admitted := must[*AdmitTaskResult](t)(first.AdmitTask(background))
 	url := "https://chatgpt.com/c/1"
 	taskID, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{
+	must[*ObserveTaskResult](t)(first.ObserveTask(background, ObserveTaskCommand{
 		ID:           taskID,
 		TurnID:       turn,
 		Conversation: &url,
 	}))
-	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{
+	last := must[*ObserveTaskResult](t)(first.ObserveTask(background, ObserveTaskCommand{
 		ID:       taskID,
 		TurnID:   turn,
 		Activity: &running,
 	}))
-	if err := first.Close(background, CloseCommand{}); err != nil {
+	if err := first.CloseRegistry(background); err != nil {
 		t.Fatal(err)
 	}
 
 	second, _ := composed(t, directory)
-	restored := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+	restored := must[*OpenRegistryResult](t)(second.OpenRegistry(background, OpenRegistryCommand{}))
 	if restored.Revision != last.Revision+1 || restored.Tasks[0].Lifecycle != conversation.Unknown ||
 		restored.Tasks[0].ConversationURL != url {
 		t.Fatalf("%+v", restored.State)
@@ -347,20 +347,20 @@ func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	}
 	first, _ := composed(t, directory)
 	second, _ := composed(t, directory)
-	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
-	_, err := second.Open(background, OpenCommand{})
+	must[*OpenRegistryResult](t)(first.OpenRegistry(background, OpenRegistryCommand{}))
+	_, err := second.OpenRegistry(background, OpenRegistryCommand{})
 	refused(t, err, errUnready)
-	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
-	_, err = second.Admit(background, AdmitCommand{})
+	must[*AdmitTaskResult](t)(first.AdmitTask(background))
+	_, err = second.AdmitTask(background)
 	refused(t, err, ErrUnavailable)
-	if err := first.Close(background, CloseCommand{}); err != nil {
+	if err := first.CloseRegistry(background); err != nil {
 		t.Fatal(err)
 	}
-	opened := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+	opened := must[*OpenRegistryResult](t)(second.OpenRegistry(background, OpenRegistryCommand{}))
 	if len(opened.Tasks) != 1 || opened.Tasks[0].Label != "ChatGPT task 1" {
 		t.Fatalf("%+v", opened.State)
 	}
-	added := must[*AdmitResult](t)(second.Admit(background, AdmitCommand{}))
+	added := must[*AdmitTaskResult](t)(second.AdmitTask(background))
 	if added.Task.Label != "ChatGPT task 2" || added.Revision != 2 {
 		t.Fatalf("%+v", added.Change)
 	}
@@ -373,7 +373,7 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, _ := composed(t, directory)
-	must[*OpenResult](t)(s.Open(background, OpenCommand{}))
+	must[*OpenRegistryResult](t)(s.OpenRegistry(background, OpenRegistryCommand{}))
 	promotion, err := promotions.New(directory, "next-build", "promotion")
 	if err != nil {
 		t.Fatal(err)
@@ -382,24 +382,24 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 	if err != nil || busy {
 		t.Fatal(busy, err)
 	}
-	_, err = s.Admit(background, AdmitCommand{})
+	_, err = s.AdmitTask(background)
 	refused(t, err, errExcluded)
 	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
-	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{}))
+	must[*AdmitTaskResult](t)(s.AdmitTask(background))
 }
 
 // read is what the file holds, as its owner loads it, zero for a refused one.
 func read(t *testing.T, repository repoport.Registry) conversation.Stored {
 	t.Helper()
-	ownResult, err := repository.Own(background)
+	ownResult, err := repository.OwnRegistry(background)
 	if err != nil || ownResult.Busy {
 		return conversation.Stored{}
 	}
 	held := ownResult.Owned
 	defer held.Close()
-	statePtr, err := held.FindStored(background)
+	statePtr, err := held.FindRegistry(background)
 	var state conversation.Stored
 	if statePtr != nil {
 		state = *statePtr
@@ -457,7 +457,7 @@ func TestOpenOverTheSharedCorpus(t *testing.T) {
 		}
 		s, parts := composed(t, directory)
 		file := read(t, parts.Repository)
-		result, err := s.Open(background, OpenCommand{})
+		result, err := s.OpenRegistry(background, OpenRegistryCommand{})
 		left, readErr := os.ReadFile(target)
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -525,7 +525,7 @@ func TestOpenRefusesIdentitiesItCannotCarry(t *testing.T) {
 			other.ID, other.SessionID = second, second
 		}
 		w.disk.put(stored(one, other))
-		_, err := w.s.Open(background, OpenCommand{})
+		_, err := w.s.OpenRegistry(background, OpenRegistryCommand{})
 		refused(t, err, errUnready)
 		if w.disk.saves != 0 || w.disk.owned {
 			t.Fatal(name, "wrote or kept the file")

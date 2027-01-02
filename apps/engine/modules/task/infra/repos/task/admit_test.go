@@ -23,7 +23,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			a, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: next,
@@ -43,7 +43,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	if claims != 1 || m.writes != 1 {
 		t.Fatalf("claims=%d writes=%d", claims, m.writes)
 	}
-	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	a, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -53,7 +53,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	}
 	other := i
 	other.Digest = strings.Repeat("b", 64)
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   other,
 		Revision: 0,
 		Prepared: next,
@@ -62,7 +62,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	}
 	other = i
 	other.OperationID = "different-key"
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   other,
 		Revision: 1,
 		Prepared: next,
@@ -74,7 +74,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	j, m := filesystemFixture(t)
 	i, next := filesystemCreate(t, task.Codex)
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -86,7 +86,7 @@ func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	other.Admission.TaskID = "other-task"
 	otherNext := next
 	otherNext = revised(t, otherNext, func(v *task.Stored) { v.ID, v.Admission.Binding = other.TaskID, other.Admission })
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   other,
 		Revision: 0,
 		Prepared: otherNext,
@@ -96,7 +96,7 @@ func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	other.OperationID = "other-create"
 	other.Binding.ProfileID = "other-profile"
 	otherNext = revised(t, otherNext, func(v *task.Stored) { v.Binding = other.Binding })
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   other,
 		Revision: 0,
 		Prepared: otherNext,
@@ -124,7 +124,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 			running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 		}
 		before, _ := j.FindTask(filesystemCtx, "task")
-		admitted, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		admitted, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   first,
 			Revision: before.Revision,
 			Prepared: running,
@@ -139,7 +139,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	for _, action := range []task.Action{task.Message, task.Cancel} {
 		j, m, before, stop, prepared := pending(t, action)
-		if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   stop,
 			Revision: before.Snapshot.Revision,
 			Prepared: prepared,
@@ -222,7 +222,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	// Codex acknowledged it: that is known, and not to be given up.
 	j, m, before, stop, prepared := pending(t, task.Message)
-	if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := j.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: "first",
 		Lineage:     stop.Expected,
 	}); err != nil {
@@ -240,7 +240,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	// No turn is known yet, so there is nothing to stop.
 	j, _ = filesystemFixture(t)
 	create, unknown := filesystemCreate(t, task.Codex)
-	admitted, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	admitted, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   create,
 		Revision: 0,
 		Prepared: unknown,
@@ -294,7 +294,7 @@ func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	last, prepared := add("last")
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   last,
 		Revision: 0,
 		Prepared: prepared,
@@ -302,11 +302,11 @@ func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
 		t.Fatal(err, m.writes)
 	}
 	more, prepared := add("one-more")
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   more,
 		Revision: 0,
 		Prepared: prepared,
-	}); !errors.Is(err, domain.ErrFull) || m.writes != 1 || j.Fenced() {
+	}); !errors.Is(err, domain.ErrFull) || m.writes != 1 || j.IsFenced() {
 		t.Fatal(err, m.writes)
 	}
 }
@@ -368,17 +368,17 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			message.OperationID = "one-more"
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   message,
 				Revision: 1,
 				Prepared: running,
-			}); !errors.Is(err, domain.ErrFull) || m.writes != 0 || j.Fenced() {
+			}); !errors.Is(err, domain.ErrFull) || m.writes != 0 || j.IsFenced() {
 				t.Fatal("a message took the room of a stop", err)
 			}
 			stop := message
 			stop.OperationID, stop.Action = "stop", task.Cancel
 			running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-			admitted, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			admitted, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   stop,
 				Revision: 1,
 				Prepared: running,
@@ -388,7 +388,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 			}
 			stopped := running
 			stopped = revised(t, stopped, func(v *task.Stored) { v.Run.CancelRequested = true })
-			if err := j.Finish(filesystemCtx, repoport.FinishParams{
+			if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 				OperationID: "stop",
 				Receipt: task.Receipt{
 					State:           task.Known,
@@ -406,7 +406,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 			}
 			ended := before.Task
 			ended = revised(t, ended, func(v *task.Stored) { v.Run.Lifecycle, v.Run.Result = task.Interrupted, strings.Repeat("r", 65536) })
-			if err := j.Observe(filesystemCtx, repoport.ObserveParams{
+			if err := j.RecordObservation(filesystemCtx, repoport.RecordObservationParams{
 				Snapshot: *before,
 				Task:     ended,
 			}); err != nil {

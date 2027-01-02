@@ -172,7 +172,7 @@ func (f connectorJournalStub) ConnectorJournal() capabilityport.ConnectorJournal
 
 type writerStub func() writecap.Writer
 
-func (f writerStub) Writer() writecap.Writer {
+func (f writerStub) WriterName() writecap.Writer {
 	return f()
 }
 

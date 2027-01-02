@@ -83,7 +83,7 @@ type reservation struct {
 	err     error
 }
 
-func (r *reservation) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
+func (r *reservation) ReserveProcess(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.e.inCallback {
 		panic("journal under authority gate")
 	}

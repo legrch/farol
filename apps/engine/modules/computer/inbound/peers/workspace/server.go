@@ -10,7 +10,7 @@ import (
 
 // workspaces is what this contract asks of the workspace service.
 type workspaces interface {
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
 }
 
 type Server struct {

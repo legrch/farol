@@ -15,7 +15,7 @@ func (s *Server) Edit(ctx context.Context, in *chatv1.RegistryEdit) (*chatv1.Reg
 	if (in.Label == nil) == (in.Pinned == nil) {
 		return nil, errRequest
 	}
-	result, err := s.tasks.Edit(ctx, registrysvc.EditCommand{
+	result, err := s.tasks.EditTask(ctx, registrysvc.EditTaskCommand{
 		ID:     in.GetTaskId(),
 		TurnID: in.GetTurnId(),
 		Label:  in.Label,

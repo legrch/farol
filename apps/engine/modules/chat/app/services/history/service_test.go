@@ -30,7 +30,7 @@ type memoryStore struct {
 }
 
 // Only historyStore answers history.
-func (*memoryStore) HistoryPage(context.Context, repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
+func (*memoryStore) ReadHistoryPage(context.Context, repoport.ReadHistoryPageParams) (*repoport.HistoryPage, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -38,21 +38,21 @@ func (*memoryStore) FindHistory(context.Context, repoport.FindHistoryParams) (*r
 	return nil, domain.ErrHandoffRefused
 }
 
-func (m *memoryStore) Guard() owner.Gate {
+func (m *memoryStore) HandoffGuard() owner.Gate {
 	if m.gate != nil {
 		return m.gate
 	}
 	return &m.guard
 }
 
-func (*memoryStore) Digest(r handoff.Record) ([32]byte, error) {
+func (*memoryStore) DigestHandoff(r handoff.Record) ([32]byte, error) {
 	raw, err := json.Marshal(r)
 	return sha256.Sum256(raw), err
 }
 
-func (*memoryStore) Fence(context.Context) error { panic("unexpected uncertainty") }
+func (*memoryStore) FenceHandoffs(context.Context) error { panic("unexpected uncertainty") }
 
-func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
+func (m *memoryStore) LoadHandoff(context.Context) (*handoff.Head, error) {
 	if m.head.Record == nil {
 		return &handoff.Head{}, nil
 	}
@@ -64,9 +64,9 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	}, nil
 }
 
-func (m *memoryStore) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
+func (m *memoryStore) PublishHandoff(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
 	m.calls++
-	digest, _ := m.Digest(p.Record)
+	digest, _ := m.DigestHandoff(p.Record)
 	p.Record = handoff.CopyRecord(p.Record)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(p.Record.Receipt.Write.Turns) == 0
 	m.head = handoff.Head{
@@ -74,10 +74,10 @@ func (m *memoryStore) Publish(ctx context.Context, p repoport.HandoffParams) (*h
 		Digest:               digest,
 		EmptyRetirementChain: emptyChain,
 	}
-	return m.Load(ctx)
+	return m.LoadHandoff(ctx)
 }
 
-func (m *memoryStore) Prepare(_ context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
+func (m *memoryStore) PrepareHandoff(_ context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
 	return &memoryStep{
 		store:    m,
 		expected: p.PriorDigest,
@@ -92,7 +92,7 @@ type memoryStep struct {
 }
 
 func (p *memoryStep) Finalize(ctx context.Context) (*handoff.Head, error) {
-	return p.store.Publish(ctx, repoport.HandoffParams{
+	return p.store.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: p.expected,
 		Record:      p.record,
 	})
@@ -115,9 +115,9 @@ type journalOpening struct {
 	proof repoport.CleanRetirement
 }
 
-func (*journalOpening) Create(context.Context) error { panic("a successor creates no journal") }
+func (*journalOpening) CreateJournal(context.Context) error { panic("a successor creates no journal") }
 
-func (j *journalOpening) Succeed(_ context.Context, p repoport.SucceedParams) error {
+func (j *journalOpening) SucceedJournal(_ context.Context, p repoport.SucceedJournalParams) error {
 	j.proof = p.Origin
 	return nil
 }
@@ -333,7 +333,7 @@ type historyStore struct {
 	pageFault string
 }
 
-func (s *historyStore) HistoryPage(_ context.Context, in repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
+func (s *historyStore) ReadHistoryPage(_ context.Context, in repoport.ReadHistoryPageParams) (*repoport.HistoryPage, error) {
 	s.pages++
 	if s.hook != nil {
 		s.hook()
@@ -411,8 +411,8 @@ func (l *historyLease) WithCurrent(ctx context.Context, f func(capabilityport.Hi
 }
 
 type historyResults struct {
-	want  repoport.ResultRead
-	value repoport.RetainParams
+	want  repoport.ReadResultParams
+	value repoport.RetainResultParams
 	reads int
 	hook  func()
 	fault string
@@ -438,25 +438,25 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := r.List(ctx, ListQuery{})
+	p, err := r.ListAnswers(ctx, ListAnswersQuery{})
 	if err != nil || p == nil || p.Total != 0 || p.Offset != 0 || p.Entries == nil || len(p.Entries) != 0 {
 		t.Fatal("missing exact empty catalogue", err)
 	}
-	if p, err := r.List(ctx, ListQuery{Offset: 1}); err == nil || p != nil {
+	if p, err := r.ListAnswers(ctx, ListAnswersQuery{Offset: 1}); err == nil || p != nil {
 		t.Fatal("invalid offset accepted")
 	}
-	if p, err := r.Read(ctx, ReadQuery{
+	if p, err := r.ReadAnswer(ctx, ReadAnswerQuery{
 		BackendGeneration: "old",
 		OperationID:       "operation",
 	}); err == nil || p != nil {
 		t.Fatal("fresh reader fabricated history")
 	}
 	a.active = false
-	if p, err := r.List(ctx, ListQuery{}); err == nil || p != nil {
+	if p, err := r.ListAnswers(ctx, ListAnswersQuery{}); err == nil || p != nil {
 		t.Fatal("revoked empty catalogue exposed")
 	}
 	a.active, a.scope.BackendGeneration = true, "replacement"
-	if p, err := r.List(ctx, ListQuery{}); err == nil || p != nil {
+	if p, err := r.ListAnswers(ctx, ListAnswersQuery{}); err == nil || p != nil {
 		t.Fatal("replacement backend admitted")
 	}
 	if r, err := NewEmpty(Deps{Authority: a}); err == nil || r != nil {
@@ -464,13 +464,15 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	}
 }
 
-func (*historyResults) Retain(context.Context, repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (*historyResults) RetainResult(context.Context, repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	panic("history cannot retain")
 }
 
-func (*historyResults) Fence(context.Context) error { panic("history cannot publish a result fence") }
+func (*historyResults) FenceResults(context.Context) error {
+	panic("history cannot publish a result fence")
+}
 
-func (s *historyResults) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
+func (s *historyResults) ReadResult(_ context.Context, q repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	s.reads++
 	if q != s.want {
 		return nil, domain.ErrHandoffRefused
@@ -545,12 +547,12 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	}
 	v := store.match.Turn
 	results := &historyResults{
-		want: repoport.ResultRead{
+		want: repoport.ReadResultParams{
 			Binding:     v.Binding,
 			Result:      v.Snapshot.Result,
 			Publication: v.ResultPublication,
 		},
-		value: repoport.RetainParams{
+		value: repoport.RetainResultParams{
 			Binding:      v.Binding,
 			Result:       v.Snapshot.Result,
 			Conversation: metadata,
@@ -569,8 +571,8 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	return r, store, a, results, next
 }
 
-func historyKey() ReadQuery {
-	return ReadQuery{
+func historyKey() ReadAnswerQuery {
+	return ReadAnswerQuery{
 		BackendGeneration: "generation-1",
 		OperationID:       "operation",
 	}
@@ -595,14 +597,14 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	}); err == nil || got != nil {
 		t.Fatal("missing byte limit")
 	}
-	for _, key := range []ReadQuery{{}, {
+	for _, key := range []ReadAnswerQuery{{}, {
 		BackendGeneration: "generation-2",
 		OperationID:       "operation",
 	}, {
 		BackendGeneration: "bad id",
 		OperationID:       "operation",
 	}} {
-		if got, err := r.Read(context.Background(), key); err == nil || got != nil {
+		if got, err := r.ReadAnswer(context.Background(), key); err == nil || got != nil {
 			t.Fatal("invalid selection accepted")
 		}
 	}
@@ -620,7 +622,7 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 		} else {
 			a.scope.BackendGeneration = "other"
 		}
-		if got, err := r.List(context.Background(), ListQuery{}); err == nil || got != nil {
+		if got, err := r.ListAnswers(context.Background(), ListAnswersQuery{}); err == nil || got != nil {
 			t.Fatal("crossed current scope")
 		}
 	}
@@ -653,7 +655,7 @@ func TestHistoryReadRechecksSameAuthorityAroundEveryIO(t *testing.T) {
 			if at == "cancel-history" {
 				store.hook = cancel
 			}
-			got, err := r.Read(ctx, historyKey())
+			got, err := r.ReadAnswer(ctx, historyKey())
 			if err == nil || got != nil {
 				t.Fatal("withdrawn authority exposed content")
 			}
@@ -679,12 +681,12 @@ func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := r.Read(context.Background(), historyKey())
+	got, err := r.ReadAnswer(context.Background(), historyKey())
 	if err == nil || got != nil {
 		t.Fatal("old history origin survived next retirement")
 	}
 	prior := s.pages
-	if got, err := r.List(context.Background(), ListQuery{}); err == nil || got != nil || s.pages != prior {
+	if got, err := r.ListAnswers(context.Background(), ListAnswersQuery{}); err == nil || got != nil || s.pages != prior {
 		t.Fatal("retired origin performed more IO")
 	}
 }
@@ -725,12 +727,12 @@ func TestHistoryReadRechecksAuthorityAfterServiceGateWait(t *testing.T) {
 				}
 				wait.calls, wait.at, wait.revoke = 0, at, func() { a.revision++; a.active = true }
 				if method == "list" {
-					v, err := r.List(context.Background(), ListQuery{})
+					v, err := r.ListAnswers(context.Background(), ListAnswersQuery{})
 					if err == nil || v != nil {
 						t.Fatal("gate wait revived revoked read lease")
 					}
 				} else {
-					v, err := r.Read(context.Background(), historyKey())
+					v, err := r.ReadAnswer(context.Background(), historyKey())
 					if err == nil || v != nil {
 						t.Fatal("gate wait revived revoked read lease")
 					}

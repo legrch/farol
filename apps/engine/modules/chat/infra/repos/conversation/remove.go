@@ -12,10 +12,10 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-// Clear removes a private record file; anything else at the name is left.
+// DeleteConversation removes a private record file; anything else at the name is left.
 // Finding none is written too, once the directory is synced: an earlier removal
 // may not have been made durable.
-func (r *Repo) Clear(ctx context.Context) repoport.SavedConversationWrite {
+func (r *Repo) DeleteConversation(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repoport.SavedConversationRefused
 	}

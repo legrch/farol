@@ -21,8 +21,8 @@ import (
 
 // tunnels is the owner of the tunnel as the desktop reaches it.
 type tunnels interface {
-	Probe(context.Context, tunnelsvc.ProbeCommand) (*tunnelsvc.ProbeResult, error)
-	Observe(context.Context, tunnelsvc.ObserveCommand) (*tunnelsvc.ObserveResult, error)
+	ProbeTunnel(context.Context, tunnelsvc.ProbeTunnelCommand) (*tunnelsvc.ProbeTunnelResult, error)
+	ObserveTunnel(context.Context, tunnelsvc.ObserveTunnelCommand) (*tunnelsvc.ObserveTunnelResult, error)
 }
 
 // Checker is the judged health check of the tunnel's owner.

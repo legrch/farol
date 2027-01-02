@@ -12,7 +12,7 @@ func TestFilePolicyListDescriptorPreservesRestrictions(t *testing.T) {
 	s, p, a, n, _, r := fixture(t)
 	p.p.Grant.FilePolicy, a.a.FilePolicy = authority.RootScopedFiles, authority.RootScopedFiles
 	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
-	if _, err := s.List(context.Background(), listRequest(r)); err != nil {
+	if _, err := s.ListEntries(context.Background(), listRequest(r)); err != nil {
 		t.Fatal(err)
 	}
 	d := n.listRequest.Workspace
@@ -36,7 +36,7 @@ func TestListRevokedDescendantIsNotDisclosed(t *testing.T) {
 					a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 				}
 			}
-			result, err := s.List(context.Background(), listRequest(r))
+			result, err := s.ListEntries(context.Background(), listRequest(r))
 			if result != nil || n.lists != 1 {
 				t.Fatal("disclosed/retried")
 			}
@@ -52,7 +52,7 @@ func TestListRevokedDescendantIsNotDisclosed(t *testing.T) {
 func TestListReturnsIndependentCorrelatedOutput(t *testing.T) {
 	s, _, _, n, _, r := fixture(t)
 	n.list.Truncated = true
-	result, err := s.List(context.Background(), listRequest(r))
+	result, err := s.ListEntries(context.Background(), listRequest(r))
 	if err != nil {
 		t.Fatal(err)
 	}

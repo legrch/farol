@@ -88,7 +88,7 @@ func (c *Capability) lock(ctx context.Context) (unlock func(), err error) {
 // gone. A removal that fails ends the taking in of files. The gate is held.
 func (c *Capability) removed(ctx context.Context, id string) bool {
 	// What was started to be deleted is deleted also for a caller that left.
-	if err := c.parts.Files.Remove(context.WithoutCancel(ctx), id); err != nil {
+	if err := c.parts.Files.RemoveFiles(context.WithoutCancel(ctx), id); err != nil {
 		c.stayed()
 		return false
 	}
@@ -201,7 +201,7 @@ func (c *Capability) verdict(ctx context.Context, kind operation.Kind, id string
 	if verdict.Code != "" || kind != operation.Attachment {
 		return verdict
 	}
-	if err := c.parts.Files.Verify(ctx, c.held.Files()); err != nil {
+	if err := c.parts.Files.VerifyFiles(ctx, c.held.Files()); err != nil {
 		why := domain.ErrAttachmentStaging
 		var own *failure.Error
 		if errors.As(err, &own) {

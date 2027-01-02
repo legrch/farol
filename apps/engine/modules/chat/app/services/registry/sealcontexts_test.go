@@ -22,14 +22,14 @@ func TestARecoverySealedAtTheGateWritesNothing(t *testing.T) {
 	kept.during = func(ctx context.Context) {
 		w.s.parts.Gate = passing{held, func() {
 			go func() {
-				err := w.s.SealContexts(background, SealContextsCommand{})
+				err := w.s.SealContexts(background)
 				sealed <- err
 			}()
 			<-ctx.Done()
 		}}
 	}
 	saves := w.disk.saves
-	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
+	if _, err := w.s.RecoverContexts(background); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
 		t.Fatal(err, w.disk.saves-saves)
 	}
 	if err := <-sealed; err != nil {
@@ -60,32 +60,32 @@ func TestTheSealEndsAndJoinsWhatIsUnderWay(t *testing.T) {
 	saves := w.disk.saves
 	answered := make(chan error, 1)
 	go func() {
-		_, err := w.s.RecoverContexts(background, RecoverContextsCommand{})
+		_, err := w.s.RecoverContexts(background)
 		answered <- err
 	}()
 	<-entered
 	bound, stop := context.WithCancel(background)
 	stop()
 	// A call that has not returned is not closed.
-	if err := w.s.SealContexts(bound, SealContextsCommand{}); err == nil {
+	if err := w.s.SealContexts(bound); err == nil {
 		t.Fatal("sealed over a call under way")
 	}
 	close(release)
 	for range 2 {
-		if err := w.s.SealContexts(background, SealContextsCommand{}); err != nil {
+		if err := w.s.SealContexts(background); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := <-answered; !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
 		t.Fatal(err, w.disk.saves-saves)
 	}
-	_, recovered := w.s.RecoverContexts(background, RecoverContextsCommand{})
+	_, recovered := w.s.RecoverContexts(background)
 	_, deleted := w.s.DeleteContext(background, DeleteContextCommand{ID: "gone"})
 	if !errors.Is(recovered, ErrUnavailable) || !errors.Is(deleted, ErrUnavailable) || len(kept.asked) != 1 || len(kept.deleted) != 0 {
 		t.Fatal(recovered, deleted, kept.asked, kept.deleted)
 	}
 	var absent *Service
-	if err := absent.SealContexts(background, SealContextsCommand{}); err != nil {
+	if err := absent.SealContexts(background); err != nil {
 		t.Fatal("no service, nothing to close")
 	}
 }

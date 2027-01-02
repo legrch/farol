@@ -297,14 +297,14 @@ func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testin
 				Client:   identity.ChatGPT,
 			})
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = processAdapter(t, r, v.Scope).Reserve(context.Background(), v.Intent)
+			_, err = processAdapter(t, r, v.Scope).ReserveProcess(context.Background(), v.Intent)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			_, _, ordinary := fixture()
-			_, err = r.Admit(context.Background(), ordinary)
+			_, err = r.AdmitMutation(context.Background(), ordinary)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			err = r.Save(context.Background(), ordinary)
+			err = r.SaveMutation(context.Background(), ordinary)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = r.Load(context.Background(), ordinary.Binding().Identity)
+			_, err = r.LoadMutation(context.Background(), ordinary.Binding().Identity)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if m.reads != reads || m.creates != creates || m.replaces != replaces || m.checks != checks || !reflect.DeepEqual(files, m.files) {
 				t.Fatal("fenced writer retried or repaired")

@@ -41,18 +41,18 @@ func (l read) Release() error {
 
 // admit judges the directory. A directory that cannot be listed fences.
 func (s *Capability) admit() error {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListEntries()
 	if err != nil {
 		return domain.ErrFenceUnread
 	}
 	return fence.Admit(entries.Names, func(name string) fence.Entry {
-		inspection := s.files.Inspect(name)
+		inspection := s.files.InspectEntry(name)
 		return inspection.Entry
 	})
 }
 
 func (s *Capability) acquire(ctx context.Context) (repoport.FenceLock, error) {
-	admission, err := s.files.Admission(ctx, false)
+	admission, err := s.files.LockAdmission(ctx, false)
 	switch {
 	case err != nil:
 		return nil, domain.ErrFenceUnread

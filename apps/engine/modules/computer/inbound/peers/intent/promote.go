@@ -41,7 +41,7 @@ func (c *Server) Promote(ctx context.Context, request PromoteRequest) (*PromoteR
 		return nil, errAbsent
 	}
 	in := captured(request.Capture)
-	out, err := c.owner.Promote(ctx, intentsvc.PromoteCommand{
+	out, err := c.owner.PromoteIntent(ctx, intentsvc.PromoteIntentCommand{
 		OperationID: request.OperationID,
 		Receipt:     intent.Receipt(request.Receipt),
 		Promotion: intent.Promotion{

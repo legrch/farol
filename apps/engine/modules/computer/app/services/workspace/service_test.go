@@ -110,7 +110,7 @@ func (n *native) List(ctx context.Context, r clientport.ListParams) (*clientport
 	return n.list, n.err
 }
 
-func fixture(t *testing.T) (fixtureService, *authorities, *approvals, *native, *testClock, ReadQuery) {
+func fixture(t *testing.T) (fixtureService, *authorities, *approvals, *native, *testClock, ReadFileQuery) {
 	t.Helper()
 	c := &testClock{now: time.Unix(1000, 0)}
 	a := &approvals{a: &authority.Approval{
@@ -186,7 +186,7 @@ func fixture(t *testing.T) (fixtureService, *authorities, *approvals, *native, *
 		},
 		binding: binding,
 	})
-	return s, repo, a, n, c, ReadQuery{
+	return s, repo, a, n, c, ReadFileQuery{
 		WorkspaceID:  "work",
 		RelativePath: "readme",
 	}
@@ -210,7 +210,7 @@ func (unbound) BindReadDiagnostic(clientport.BindReadDiagnosticParams) (string, 
 
 // diagnostic is the binding AuthorizeReadDiagnostic disclosed, empty when it
 // disclosed nothing.
-func diagnostic(s fixtureService, r ReadQuery) (string, error) {
+func diagnostic(s fixtureService, r ReadFileQuery) (string, error) {
 	out, err := s.AuthorizeReadDiagnostic(context.Background(), AuthorizeReadDiagnosticQuery(r))
 	if out == nil {
 		return "", err
@@ -218,8 +218,8 @@ func diagnostic(s fixtureService, r ReadQuery) (string, error) {
 	return out.Binding, err
 }
 
-func listRequest(r ReadQuery) ListQuery {
-	return ListQuery{
+func listRequest(r ReadFileQuery) ListEntriesQuery {
+	return ListEntriesQuery{
 		WorkspaceID:  r.WorkspaceID,
 		RelativePath: ".",
 	}
@@ -271,7 +271,7 @@ func TestChangedGrantExclusionKeepsItsOwnProvenance(t *testing.T) {
 			RestrictionSource: authority.OwnerRestrictionSource,
 		})
 	}
-	result, err := s.List(context.Background(), listRequest(request))
+	result, err := s.ListEntries(context.Background(), listRequest(request))
 	if result != nil || n.lists != 1 {
 		t.Fatal("disclosed or repeated listing")
 	}
@@ -282,13 +282,13 @@ func TestExactReadNeverGrantsDirectoryListing(t *testing.T) {
 	s, p, _, n, _, r := fixture(t)
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/readme"}
-	if _, err := s.Read(context.Background(), r); err != nil {
+	if _, err := s.ReadFile(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	if n.readRequest.Workspace.ExactFilePaths == nil || len(n.readRequest.Workspace.ExactFilePaths) != 1 || n.readRequest.Workspace.ExactFilePaths[0] != "readme" {
 		t.Fatal("lost exact allowlist")
 	}
-	result, err := s.List(context.Background(), listRequest(r))
+	result, err := s.ListEntries(context.Background(), listRequest(r))
 	if result != nil {
 		t.Fatal("disclosed list")
 	}
@@ -297,7 +297,7 @@ func TestExactReadNeverGrantsDirectoryListing(t *testing.T) {
 		t.Fatal("reached native list")
 	}
 	r.RelativePath = "other"
-	res, err := s.Read(context.Background(), r)
+	res, err := s.ReadFile(context.Background(), r)
 	if res != nil {
 		t.Fatal("disclosed related file")
 	}
@@ -309,23 +309,23 @@ func TestReadRefusesBeforeNative(t *testing.T) {
 		name   string
 		code   string
 		source string
-		change func(*authorities, *approvals, *ReadQuery, *authority.Binding)
+		change func(*authorities, *approvals, *ReadFileQuery, *authority.Binding)
 	}{
-		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { b.OwnerID = "other" }},
-		{"session", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { b.SessionID = "other" }},
-		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { b.TaskEpoch++ }},
-		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { p.p = nil }},
-		{"authority store", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) {
+		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { b.OwnerID = "other" }},
+		{"session", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { b.SessionID = "other" }},
+		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { b.TaskEpoch++ }},
+		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { p.p = nil }},
+		{"authority store", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) {
 			p.err = errors.New("private store detail")
 		}},
-		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { a.a = nil }},
-		{"approval store", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) {
+		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { a.a = nil }},
+		{"approval store", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) {
 			a.err = errors.New("private store detail")
 		}},
-		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { r.WorkspaceID = "missing" }},
-		{"revoked capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { a.a.Capabilities = nil }},
-		{"stale generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) { a.a.Generation++ }},
-		{"denied alias", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, a *approvals, r *ReadQuery, b *authority.Binding) {
+		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { r.WorkspaceID = "missing" }},
+		{"revoked capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { a.a.Capabilities = nil }},
+		{"stale generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) { a.a.Generation++ }},
+		{"denied alias", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, a *approvals, r *ReadFileQuery, b *authority.Binding) {
 			p.p.Grant.ExcludedPaths = []authority.Exclusion{{
 				WorkspaceID:       "work",
 				Path:              "/work/Café",
@@ -338,7 +338,7 @@ func TestReadRefusesBeforeNative(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, _, r := fixture(t)
 			test.change(p, a, &r, &s.Access.(*selectedAccess).binding)
-			result, err := s.Read(context.Background(), r)
+			result, err := s.ReadFile(context.Background(), r)
 			if result != nil || n.reads != 0 {
 				t.Fatal("disclosed/reached native")
 			}
@@ -349,7 +349,7 @@ func TestReadRefusesBeforeNative(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			s, _, _, n, _, r := fixture(t)
 			r.RelativePath = path
-			result, err := s.Read(context.Background(), r)
+			result, err := s.ReadFile(context.Background(), r)
 			if result != nil || n.reads != 0 {
 				t.Fatal("disclosed/reached native")
 			}
@@ -408,7 +408,7 @@ func TestNoDisclosureAfterNativeYield(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			n.hook = func() { test.change(p, a, c, cancel) }
-			result, err := s.Read(ctx, r)
+			result, err := s.ReadFile(ctx, r)
 			if result != nil || n.reads != 1 {
 				t.Fatal("disclosed/retried")
 			}
@@ -428,7 +428,7 @@ func TestCancellationDuringFinalLookup(t *testing.T) {
 			cancel()
 		}
 	}
-	result, err := s.Read(ctx, r)
+	result, err := s.ReadFile(ctx, r)
 	if result != nil || n.reads != 1 {
 		t.Fatal("disclosed/retried")
 	}
@@ -447,13 +447,13 @@ func TestRevocationAtFinalSnapshotAdmissionCannotDisclose(t *testing.T) {
 		}
 		var err error
 		if list {
-			out, e := s.List(context.Background(), listRequest(request))
+			out, e := s.ListEntries(context.Background(), listRequest(request))
 			err = e
 			if out != nil {
 				t.Fatal("revoked listing disclosed")
 			}
 		} else {
-			out, e := s.Read(context.Background(), request)
+			out, e := s.ReadFile(context.Background(), request)
 			err = e
 			if out != nil {
 				t.Fatal("revoked bytes disclosed")
@@ -548,15 +548,27 @@ func TestEachCallSelectsOnceAndStopsAtARefusal(t *testing.T) {
 		kind authority.Capability
 		run  func(*Service) error
 	}{
-		{"read", authority.Read, func(s *Service) error { _, err := s.Read(ctx, q); return err }},
+		{"read", authority.Read, func(s *Service) error { _, err := s.ReadFile(ctx, q); return err }},
 		{"diagnostic", authority.Read, func(s *Service) error {
 			_, err := s.AuthorizeReadDiagnostic(ctx, AuthorizeReadDiagnosticQuery(q))
 			return err
 		}},
-		{"list", authority.List, func(s *Service) error { _, err := s.List(ctx, ListQuery{Expected: q.Expected}); return err }},
-		{"search", authority.Search, func(s *Service) error { _, err := s.Search(ctx, SearchQuery{Expected: q.Expected}); return err }},
-		{"bootstrap", authority.Read, func(s *Service) error { _, err := s.Bootstrap(ctx, BootstrapQuery{Expected: q.Expected}); return err }},
-		{"catalogue", "", func(s *Service) error { _, err := s.Catalogue(ctx, CatalogueQuery{Expected: q.Expected}); return err }},
+		{"list", authority.List, func(s *Service) error {
+			_, err := s.ListEntries(ctx, ListEntriesQuery{Expected: q.Expected})
+			return err
+		}},
+		{"search", authority.Search, func(s *Service) error {
+			_, err := s.SearchFiles(ctx, SearchFilesQuery{Expected: q.Expected})
+			return err
+		}},
+		{"bootstrap", authority.Read, func(s *Service) error {
+			_, err := s.BootstrapWorkspace(ctx, BootstrapWorkspaceQuery{Expected: q.Expected})
+			return err
+		}},
+		{"catalogue", "", func(s *Service) error {
+			_, err := s.ListWorkspaces(ctx, ListWorkspacesQuery{Expected: q.Expected})
+			return err
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			route := &observed{
@@ -598,7 +610,7 @@ func TestReadUsesTheReplacementRouteAndItsFileClient(t *testing.T) {
 	})
 	for _, next := range []*workspacefixture.Route{first.Route, second.Route} {
 		active = next
-		if out, err := service.Read(context.Background(), q); err != nil || out == nil {
+		if out, err := service.ReadFile(context.Background(), q); err != nil || out == nil {
 			t.Fatal(out, err)
 		}
 	}
@@ -621,9 +633,9 @@ func TestDiscoveryChecksTheCallerAfterSelection(t *testing.T) {
 		})
 		var err error
 		if bootstrap {
-			_, err = service.Bootstrap(ctx, bootstrapRequest("."))
+			_, err = service.BootstrapWorkspace(ctx, bootstrapRequest("."))
 		} else {
-			_, err = service.Catalogue(ctx, CatalogueQuery{})
+			_, err = service.ListWorkspaces(ctx, ListWorkspacesQuery{})
 		}
 		cancel()
 		expectAdmission(t, err, "WORKSPACE_REQUEST_CANCELLED", "transport")
@@ -640,7 +652,7 @@ func TestCancellationBeforeSelectionDoesNotAskForARoute(t *testing.T) {
 		t.Fatal("called after cancellation")
 		return nil, nil
 	})})
-	_, err := service.Read(ctx, ReadQuery{})
+	_, err := service.ReadFile(ctx, ReadFileQuery{})
 	expectFailure(t, err, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 }
 
@@ -656,13 +668,13 @@ func TestRefusalDoesNotRetainTheRoute(t *testing.T) {
 		Clock: c,
 		Route: selectedStub(func() (capabilityport.ReadRoute, error) { return current, nil }),
 	})
-	_, err := service.Read(context.Background(), q)
+	_, err := service.ReadFile(context.Background(), q)
 	expectAdmission(t, err, "AUTHORITY_EXPIRED", "task-grant")
 	if n.reads != 0 || len(refused.kinds) != 1 {
 		t.Fatal("retried or disclosed the refusal")
 	}
 	current = base.Route
-	if out, err := service.Read(context.Background(), q); err != nil || out == nil || n.reads != 1 || len(refused.kinds) != 1 {
+	if out, err := service.ReadFile(context.Background(), q); err != nil || out == nil || n.reads != 1 || len(refused.kinds) != 1 {
 		t.Fatal(out, err, n.reads)
 	}
 }
@@ -680,7 +692,7 @@ func TestReadDiagnosticRechecksAuthorityBeforeDisclosure(t *testing.T) {
 		if revoked {
 			n.hook = func() { approval.a.Capabilities = nil }
 		}
-		out, err := s.Read(context.Background(), r)
+		out, err := s.ReadFile(context.Background(), r)
 		if out != nil || n.reads != 1 {
 			t.Fatal("unexpected disclosure or repeated read")
 		}
@@ -709,7 +721,7 @@ func TestReadDiagnosticBindingFailurePreservesOriginalRefusal(t *testing.T) {
 		Reason: "link_not_supported",
 	}
 	n.bindErr = errors.New("private binding failure")
-	result, err := s.Read(context.Background(), request)
+	result, err := s.ReadFile(context.Background(), request)
 	var failure *domain.AuthorityFailure
 	if result != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != "" || failure.Reason != "" || failure.DiagnosticBinding != "" {
 		t.Fatalf("original refusal changed or unbound detail leaked: %+v", failure)
@@ -741,7 +753,7 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 		},
 	}
 	ctx := context.Background()
-	result, err := s.Read(ctx, r)
+	result, err := s.ReadFile(ctx, r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -761,7 +773,7 @@ func TestNativeRefusalsRemainOneShot(t *testing.T) {
 	for _, nativeErr := range []error{authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace"), errors.New("private path/helper diagnostics")} {
 		s, _, _, n, _, r := fixture(t)
 		n.err = nativeErr
-		result, err := s.Read(context.Background(), r)
+		result, err := s.ReadFile(context.Background(), r)
 		if result != nil || n.reads != 1 {
 			t.Fatal("disclosed/retried")
 		}
@@ -773,7 +785,7 @@ func TestNativeRefusalsRemainOneShot(t *testing.T) {
 	}
 	s, _, _, n, _, r := fixture(t)
 	n.read = nil
-	result, err := s.Read(context.Background(), r)
+	result, err := s.ReadFile(context.Background(), r)
 	if result != nil {
 		t.Fatal("nil success")
 	}

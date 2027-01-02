@@ -121,7 +121,7 @@ func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 		t.Fatal(record, err)
 	}
 	want := made(t, "https://chatgpt.com/c/12345678")
-	if answer := r.Save(ctx, want); answer != "written" {
+	if answer := r.SaveConversation(ctx, want); answer != "written" {
 		t.Fatal(answer)
 	}
 	restarted, err := New(r.state)
@@ -140,13 +140,13 @@ func TestRepositoryKeepsOneRecordAcrossStarts(t *testing.T) {
 			t.Error(path, info.Mode(), err)
 		}
 	}
-	if answer := restarted.Clear(ctx); answer != "written" {
+	if answer := restarted.DeleteConversation(ctx); answer != "written" {
 		t.Fatal(answer)
 	}
 	if record, err := r.FindSavedConversation(ctx); record != nil || err != nil || len(names(t, records(r))) != 0 {
 		t.Fatal(record, err, names(t, records(r)))
 	}
-	if answer := r.Clear(ctx); answer != "written" {
+	if answer := r.DeleteConversation(ctx); answer != "written" {
 		t.Fatal("clearing nothing:", answer)
 	}
 }

@@ -5,19 +5,20 @@ import (
 	"os"
 	"path/filepath"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
-func (r *Repo) Marker(name string) (bool, error) {
+func (r *Repo) HasMarker(name string) (bool, error) {
 	return r.present(name, standing(name))
 }
 
-func (r *Repo) Revocable(name string) (bool, error) {
+func (r *Repo) HasRevocableMarker(name string) (bool, error) {
 	return r.present(name, lifecycle.Revocable)
 }
 
@@ -77,13 +78,13 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 	return err == nil, err
 }
 
-// Mark makes a marker that is not there yet. It is written under a name of its
+// CreateMarker makes a marker that is not there yet. It is written under a name of its
 // own, which no rule of the directory reads, and takes the marker's name only
 // then, so that a reader beside the writer never finds half of it. What a failed
 // write left takes the name only where it closes admission: a Stop or a
 // revocation cut short stands as a whole one does. Any other is taken back.
-func (r *Repo) Mark(name string) (created bool, err error) {
-	id, err := r.Identity()
+func (r *Repo) CreateMarker(name string) (created bool, err error) {
+	id, err := r.NewIdentity()
 	if err != nil {
 		return false, err
 	}
@@ -123,14 +124,14 @@ func (r *Repo) write(fd int, name string) error {
 	return durable.Write(file, []byte(lifecycle.Content), func() error { return r.sync(fd) })
 }
 
-func (r *Repo) Unmark(name string) error {
+func (r *Repo) DeleteMarker(name string) error {
 	return r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
 		err := unix.Unlinkat(dir, name, 0)
 		return err == nil, err
 	})
 }
 
-func (r *Repo) Resume() error {
+func (r *Repo) DeleteStoppingMarker() error {
 	return r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
 		var info unix.Stat_t
 		if err := unix.Fstatat(dir, lifecycle.Stopping, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {

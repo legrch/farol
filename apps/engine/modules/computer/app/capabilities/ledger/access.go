@@ -47,14 +47,14 @@ func newView[P recorded[P], A comparable](l *book[P], a accessors[P, A]) (*view[
 	}, nil
 }
 
-// Admit decides, inserts and releases the Gate in one critical section,
+// AdmitOperation decides, inserts and releases the Gate in one critical section,
 // then claims. A record already present for the ID is never replaced: it
 // refuses as ledger.Exists whatever Decide returned.
 //
 // An admission without an attempt or a Decide is a programming error: Admit
 // panics before it takes the Gate, so it never reports ledger.Admitted for a
 // record it did not insert, which a caller would then finish.
-func (v *view[P, A]) Admit(_ context.Context, cmd repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
+func (v *view[P, A]) AdmitOperation(_ context.Context, cmd repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
 	var none A
 	if cmd.Attempt == none || cmd.Decide == nil {
 		panic(errNoRecord)
@@ -86,8 +86,8 @@ func (v *view[P, A]) decide(cmd repoport.LedgerAdmission[A]) ledger.Refusal {
 	return refusal
 }
 
-// With runs fn once with the Gate held.
-func (v *view[P, A]) With(fn func(repoport.LedgerHeld[A])) {
+// WithGate runs fn once with the Gate held.
+func (v *view[P, A]) WithGate(fn func(repoport.LedgerHeld[A])) {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
 	defer func() {

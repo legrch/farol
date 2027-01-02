@@ -17,7 +17,7 @@ var siblings = regexp.MustCompile(`^\.(?:config\.json|` + heldName + `)\.[0-9a-f
 // be the only copy of the owner's settings. What cannot be removed stays too,
 // and nothing reads it.
 func (f *Repo) Sweep() {
-	if saved, err := f.Load(); err != nil || saved == nil {
+	if saved, err := f.LoadDocument(); err != nil || saved == nil {
 		return
 	}
 	entries, err := os.ReadDir(f.root)

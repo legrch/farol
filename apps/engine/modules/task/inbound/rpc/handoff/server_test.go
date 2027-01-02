@@ -67,11 +67,11 @@ type scripted struct {
 	// receipt is that of a change; zero is one Codex took.
 	receipt task.Receipt
 	// What a read answers; nil is one that is empty.
-	catalogued *handoffsvc.CatalogueResult
-	listed     *handoffsvc.ListResult
-	looked     *handoffsvc.StatusResult
-	ended      *handoffsvc.ResultResult
-	recalled   *handoffsvc.OperationResult
+	catalogued *handoffsvc.ReadCatalogueResult
+	listed     *handoffsvc.ListHandoffsResult
+	looked     *handoffsvc.ReadHandoffStatusResult
+	ended      *handoffsvc.ReadHandoffResultResult
+	recalled   *handoffsvc.ReadOperationResult
 	asked      any
 }
 
@@ -82,26 +82,26 @@ func (s *scripted) ask(ctx context.Context) error {
 	}
 	return s.err
 }
-func (s *scripted) Catalogue(ctx context.Context, q handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error) {
-	s.asked = q
-	return cmp.Or(s.catalogued, &handoffsvc.CatalogueResult{}), s.ask(ctx)
+func (s *scripted) ReadCatalogue(ctx context.Context) (*handoffsvc.ReadCatalogueResult, error) {
+	s.asked = nil
+	return cmp.Or(s.catalogued, &handoffsvc.ReadCatalogueResult{}), s.ask(ctx)
 }
-func (s *scripted) List(ctx context.Context, q handoffsvc.ListQuery) (*handoffsvc.ListResult, error) {
+func (s *scripted) ListHandoffs(ctx context.Context, q handoffsvc.ListHandoffsQuery) (*handoffsvc.ListHandoffsResult, error) {
 	s.asked = q
-	return cmp.Or(s.listed, &handoffsvc.ListResult{}), s.ask(ctx)
+	return cmp.Or(s.listed, &handoffsvc.ListHandoffsResult{}), s.ask(ctx)
 }
-func (s *scripted) Status(ctx context.Context, q handoffsvc.StatusCommand) (*handoffsvc.StatusResult, error) {
+func (s *scripted) ReadHandoffStatus(ctx context.Context, q handoffsvc.ReadHandoffStatusCommand) (*handoffsvc.ReadHandoffStatusResult, error) {
 	s.asked = q
 	s.evidence = q.IncludeEvidence
-	return cmp.Or(s.looked, &handoffsvc.StatusResult{}), s.ask(ctx)
+	return cmp.Or(s.looked, &handoffsvc.ReadHandoffStatusResult{}), s.ask(ctx)
 }
-func (s *scripted) Result(ctx context.Context, q handoffsvc.ResultCommand) (*handoffsvc.ResultResult, error) {
+func (s *scripted) ReadHandoffResult(ctx context.Context, q handoffsvc.ReadHandoffResultCommand) (*handoffsvc.ReadHandoffResultResult, error) {
 	s.asked = q
-	return cmp.Or(s.ended, &handoffsvc.ResultResult{}), s.ask(ctx)
+	return cmp.Or(s.ended, &handoffsvc.ReadHandoffResultResult{}), s.ask(ctx)
 }
-func (s *scripted) Operation(ctx context.Context, q handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error) {
+func (s *scripted) ReadOperation(ctx context.Context, q handoffsvc.ReadOperationQuery) (*handoffsvc.ReadOperationResult, error) {
 	s.asked = q
-	return cmp.Or(s.recalled, &handoffsvc.OperationResult{}), s.ask(ctx)
+	return cmp.Or(s.recalled, &handoffsvc.ReadOperationResult{}), s.ask(ctx)
 }
 func (s *scripted) told() task.Receipt {
 	receipt := s.receipt
@@ -110,39 +110,39 @@ func (s *scripted) told() task.Receipt {
 	}
 	return receipt
 }
-func (s *scripted) Create(ctx context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
+func (s *scripted) CreateHandoff(ctx context.Context, c handoffsvc.CreateHandoffCommand) (*handoffsvc.CreateHandoffResult, error) {
 	s.asked = c
 	s.message = c.Message
-	return &handoffsvc.CreateResult{
+	return &handoffsvc.CreateHandoffResult{
 		TaskID:   "t-0123456789abcdef01234567",
 		Accepted: true,
 		Receipt:  s.told(),
 	}, s.ask(ctx)
 }
-func (s *scripted) Message(ctx context.Context, c handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error) {
+func (s *scripted) SendMessage(ctx context.Context, c handoffsvc.SendMessageCommand) (*handoffsvc.SendMessageResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"message", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoffsvc.MessageResult{
+	return &handoffsvc.SendMessageResult{
 		TaskID:     c.TaskID,
 		DispatchID: c.DispatchID,
 		Accepted:   true,
 		Receipt:    s.told(),
 	}, s.ask(ctx)
 }
-func (s *scripted) Continue(ctx context.Context, c handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error) {
+func (s *scripted) ContinueHandoff(ctx context.Context, c handoffsvc.ContinueHandoffCommand) (*handoffsvc.ContinueHandoffResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"continue", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoffsvc.ContinueResult{
+	return &handoffsvc.ContinueHandoffResult{
 		TaskID:     c.TaskID,
 		DispatchID: c.OperationID,
 		Accepted:   true,
 		Receipt:    s.told(),
 	}, s.ask(ctx)
 }
-func (s *scripted) Stop(ctx context.Context, c handoffsvc.StopCommand) (*handoffsvc.StopResult, error) {
+func (s *scripted) StopHandoff(ctx context.Context, c handoffsvc.StopHandoffCommand) (*handoffsvc.StopHandoffResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
-	return &handoffsvc.StopResult{
+	return &handoffsvc.StopHandoffResult{
 		TaskID:    c.TaskID,
 		Requested: true,
 		Receipt:   s.told(),

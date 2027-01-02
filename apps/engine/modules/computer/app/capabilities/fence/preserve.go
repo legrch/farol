@@ -16,11 +16,11 @@ import (
 // The same start reclaims an empty mutation directory: with the lifetime and
 // the admission both held alone, every process that could have made it is gone.
 func (s *Capability) Preserve(ctx context.Context) (bool, error) {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListEntries()
 	if err != nil {
 		return false, fence.Refused(err)
 	}
-	held, err := s.files.Held()
+	held, err := s.files.HasMutationLock()
 	if err != nil {
 		return false, fence.Refused(err)
 	}
@@ -31,7 +31,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	interrupted, err := false, fence.Refused(s.files.Reclaim())
+	interrupted, err := false, fence.Refused(s.files.ReclaimMutationLock())
 	if err == nil && entries.Present {
 		interrupted, err = s.archive()
 	}
@@ -43,7 +43,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 
 // archive runs with the admission held alone.
 func (s *Capability) archive() (bool, error) {
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListEntries()
 	if err != nil {
 		return false, fence.Refused(err)
 	}
@@ -64,26 +64,26 @@ func (s *Capability) preserve(name string) (interrupted, moved bool, err error) 
 	if err != nil || !interrupted {
 		return false, false, err
 	}
-	if err := s.files.Private(name); err != nil {
+	if err := s.files.CheckEntry(name); err != nil {
 		return false, false, err
 	}
 	if !move {
 		return true, false, nil
 	}
-	taken, err := s.files.Exists(fence.History(name))
+	taken, err := s.files.HasEntry(fence.History(name))
 	if err != nil {
 		return false, false, err
 	}
 	if taken {
 		return false, false, domain.ErrFenceShell
 	}
-	if err := s.files.Rename(repoport.RenameParams{
+	if err := s.files.RenameEntry(repoport.RenameEntryParams{
 		From: name,
 		To:   fence.History(name),
 	}); err != nil {
 		return false, false, err
 	}
-	if err := s.files.Sync(); err != nil {
+	if err := s.files.SyncEntries(); err != nil {
 		return false, true, fence.Doubtful(err)
 	}
 	return true, true, nil

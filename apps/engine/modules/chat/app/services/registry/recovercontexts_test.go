@@ -13,7 +13,7 @@ import (
 
 func (w *world) recovered() State {
 	w.t.Helper()
-	return must[*RecoverContextsResult](w.t)(w.s.RecoverContexts(background, RecoverContextsCommand{})).State
+	return must[*RecoverContextsResult](w.t)(w.s.RecoverContexts(background)).State
 }
 
 func summaries(state State) []conversation.ContextSummary {
@@ -98,7 +98,7 @@ func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 	parts := unopened.parts()
 	other := &contexts{}
 	parts.Contexts = other
-	if _, err := New(parts).RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnavailable) {
+	if _, err := New(parts).RecoverContexts(background); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 	for _, asked := range []*contexts{kept, other} {
@@ -120,7 +120,7 @@ func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
 		}}
 	saves := w.disk.saves
 	w.disk.unsynced = true
-	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, errUnconfirmed) || w.disk.saves != saves+1 {
+	if _, err := w.s.RecoverContexts(background); !errors.Is(err, errUnconfirmed) || w.disk.saves != saves+1 {
 		t.Fatal(err, w.disk.saves-saves)
 	}
 }
@@ -129,7 +129,7 @@ func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
 func TestARegistryWhoseSaveIsInDoubtSweepsNothing(t *testing.T) {
 	w, kept := keeping(t, 1)
 	w.s.fenced = true
-	_, _ = w.s.RecoverContexts(background, RecoverContextsCommand{})
+	_, _ = w.s.RecoverContexts(background)
 	if len(kept.loaded) != 1 || kept.loaded[0] || len(kept.asked[0]) != 1 {
 		t.Fatal(kept.asked, kept.loaded)
 	}
@@ -139,10 +139,10 @@ func TestARecoveryThatCannotBeAskedIsRefused(t *testing.T) {
 	w, kept := keeping(t, 1)
 	kept.err = errors.New("no store")
 	saves := w.disk.saves
-	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
+	if _, err := w.s.RecoverContexts(background); !errors.Is(err, ErrUnavailable) || w.disk.saves != saves {
 		t.Fatal(err)
 	}
-	if _, err := opened(t).s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, errUnready) {
+	if _, err := opened(t).s.RecoverContexts(background); !errors.Is(err, errUnready) {
 		t.Fatal(err)
 	}
 }

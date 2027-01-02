@@ -247,12 +247,12 @@ func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
 			Timers:  clock.System{},
 		}), nil)
 	}
-	if code := host(service(&engine{gone: true}), runsvc.StartCommand{}, context.Background(), out, fail); code != 1 {
+	if code := host(service(&engine{gone: true}), runsvc.StartEngineCommand{}, context.Background(), out, fail); code != 1 {
 		t.Fatal("an engine that left:", code)
 	}
 	signalled, ask := context.WithCancel(context.Background())
 	e := &engine{greeted: func() { time.AfterFunc(50*time.Millisecond, ask) }}
-	if code := host(service(e), runsvc.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
+	if code := host(service(e), runsvc.StartEngineCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
 		t.Fatal("a signal:", code, e.closed)
 	}
 }

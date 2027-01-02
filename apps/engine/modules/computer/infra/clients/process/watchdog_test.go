@@ -1034,7 +1034,7 @@ type watchdogReservation struct {
 	intent process.Intent
 }
 
-func (r *watchdogReservation) Reserve(_ context.Context, i process.Intent) (*repoport.ProcessReceipt, error) {
+func (r *watchdogReservation) ReserveProcess(_ context.Context, i process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.lease.inspecting.Load() {
 		panic("reservation under owner gate")
 	}

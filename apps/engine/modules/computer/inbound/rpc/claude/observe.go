@@ -22,9 +22,9 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ClaudeObserveReques
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
-	result, err := s.service.Observe(waiting, claudesvc.ObserveQuery{Generation: in.GetAfter()})
+	result, err := s.service.ObserveClaude(waiting, claudesvc.ObserveClaudeQuery{Generation: in.GetAfter()})
 	if errors.Is(err, context.DeadlineExceeded) {
-		result, err = s.service.Observe(ctx, claudesvc.ObserveQuery{})
+		result, err = s.service.ObserveClaude(ctx, claudesvc.ObserveClaudeQuery{})
 	}
 	if err != nil {
 		return nil, err

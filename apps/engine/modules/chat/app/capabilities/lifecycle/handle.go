@@ -131,7 +131,7 @@ func (h *handle) responses(frames *stream.Buffer) stream.Responses {
 }
 
 func (h *handle) frame(event stream.ResponseEvent) ([]byte, error) {
-	bytes, err := h.owner.deps.Codec.Frame(event)
+	bytes, err := h.owner.deps.Codec.EncodeFrame(event)
 	if err != nil {
 		return nil, domain.ErrLifecycleInvalid
 	}

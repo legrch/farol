@@ -332,11 +332,11 @@ type unread struct {
 	lost *bool
 }
 
-func (u unread) Marker(name string) (bool, error) {
+func (u unread) HasMarker(name string) (bool, error) {
 	if *u.lost {
 		return false, errDisk
 	}
-	return u.Repo.Marker(name)
+	return u.Repo.HasMarker(name)
 }
 
 func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {

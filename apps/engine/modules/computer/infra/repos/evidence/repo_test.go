@@ -85,7 +85,7 @@ func TestReplaceWritesAPrivateFile(t *testing.T) {
 			}
 			mask := unix.Umask(0o277)
 			defer unix.Umask(mask)
-			written, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+			written, err := Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: yes,
@@ -112,7 +112,7 @@ func TestReplaceResolvesTheFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ".." after a link is the parent of what the link names.
-	if _, err := (Repo{}).Replace(context.Background(), repoport.ReplaceParams{
+	if _, err := (Repo{}).ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 		Target:  root + "/alias/../support.json",
 		Content: []byte(report),
 		Publish: yes,
@@ -158,7 +158,7 @@ func TestReplaceRefusesAnUnsafeTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+			_, err = Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: yes,
@@ -176,7 +176,7 @@ func TestReplaceRefusesABadTargetOrFolder(t *testing.T) {
 	root := folder(t)
 	put(t, filepath.Join(root, "file"), old)
 	for _, target := range []string{"support.json", "", root + "/", root + "/.", root + "/..", root + "/a\x00b"} {
-		_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+		_, err := Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 			Target:  target,
 			Content: []byte(report),
 			Publish: yes,
@@ -184,7 +184,7 @@ func TestReplaceRefusesABadTargetOrFolder(t *testing.T) {
 		refused(t, err, failure.Refused, codeUnsafe, root)
 	}
 	for _, target := range []string{filepath.Join(root, "missing", "support.json"), filepath.Join(root, "file", "support.json")} {
-		_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+		_, err := Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 			Target:  target,
 			Content: []byte(report),
 			Publish: yes,
@@ -203,7 +203,7 @@ func TestReplaceRefusesAnotherUsersFolder(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Skip("no folder of another user")
 	}
-	_, err = Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+	_, err = Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 		Target:  "/usr/farol-support-test.json",
 		Content: []byte(report),
 		Publish: yes,
@@ -226,7 +226,7 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 				}
 				return nil
 			}}
-			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
+			_, err := file.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: yes,
@@ -256,7 +256,7 @@ func TestReplaceStopsForACallerThatLeft(t *testing.T) {
 	target := filepath.Join(root, "support.json")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := Repo{}.Replace(ended, repoport.ReplaceParams{
+	_, err := Repo{}.ReplaceFile(ended, repoport.ReplaceFileParams{
 		Target:  target,
 		Content: []byte(report),
 		Publish: yes,
@@ -302,7 +302,7 @@ func TestReplaceRefusesAChangeUnderIt(t *testing.T) {
 				}
 				return nil
 			}}
-			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
+			_, err := file.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: yes,
@@ -338,7 +338,7 @@ func TestReplaceAsksBeforeItPutsTheFileInPlace(t *testing.T) {
 			target := filepath.Join(root, "support.json")
 			put(t, target, old)
 			asked := 0
-			_, err := Repo{}.Replace(context.Background(), repoport.ReplaceParams{
+			_, err := Repo{}.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: func() bool {
@@ -383,7 +383,7 @@ func TestReplaceRemovesTheStagedFileWhenAStalledStepReturns(t *testing.T) {
 				}
 				return nil
 			}}
-			_, err := file.Replace(left, repoport.ReplaceParams{
+			_, err := file.ReplaceFile(left, repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: func() bool {
@@ -439,7 +439,7 @@ func TestReplaceFallsBackToAnOrdinarySync(t *testing.T) {
 					return nil
 				},
 			}
-			_, err := file.Replace(context.Background(), repoport.ReplaceParams{
+			_, err := file.ReplaceFile(context.Background(), repoport.ReplaceFileParams{
 				Target:  target,
 				Content: []byte(report),
 				Publish: yes,

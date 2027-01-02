@@ -17,37 +17,37 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 	id := e.created("op")
 	e.status(id) // An observation in between must not cost the steering.
 	for range 2 {
-		out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer"))
+		out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer"))
 		if err != nil || out.Receipt.State != task.Known || out.DispatchID != "op" || e.Codex.Sent() != 2 {
 			t.Fatal(out, err)
 		}
 	}
-	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {
+	for _, wrong := range []SendMessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {
 		OperationID: "other",
 		TaskID:      id,
 		DispatchID:  "op",
 		Message:     " ",
 	}} {
-		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), wrong); !errors.Is(err, domain.ErrInvalid) || e.Codex.Sent() != 2 {
+		if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), wrong); !errors.Is(err, domain.ErrInvalid) || e.Codex.Sent() != 2 {
 			t.Fatal(wrong, err)
 		}
 	}
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "stale", "other")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "stale", "other")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 		t.Fatal("stale dispatch", err)
 	}
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "op")); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "op")); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("the create's operation taken for a message", err)
 	}
 	for operation, want := range map[string]error{
 		"other": domain.ErrNotFound,
 		"steer": domain.ErrConflict,
 	} {
-		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
+		if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
 			t.Fatal(operation, err)
 		}
 	}
 	e = e.restart()
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "later")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 2 || e.status(id).Capabilities.Message {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "later")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 2 || e.status(id).Capabilities.Message {
 		t.Fatal("steered after a restart", err)
 	}
 }
@@ -75,10 +75,10 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			var err error
 			if action == task.Message {
 				command := following(id, "op", "gone")
-				_, err = e.sending(caller).Message(context.Background(), command)
+				_, err = e.sending(caller).SendMessage(context.Background(), command)
 			} else {
 				command := stopping(id, "op", "gone")
-				_, err = e.sending(caller).Stop(context.Background(), command)
+				_, err = e.sending(caller).StopHandoff(context.Background(), command)
 			}
 			op, lookup := e.Store.FindOperation(context.Background(), "gone")
 			if lookup != nil {
@@ -93,7 +93,7 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			if s := e.status(id); !s.Capabilities.Message || !s.Capabilities.Cancel {
 				t.Fatal(action, at, "the turn lost its control", s)
 			}
-			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+			if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal(action, at, "the next message is refused", out, err)
 			}
 		}
@@ -128,14 +128,14 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				ask := func(caller func(context.Context) error, operation string) (task.Receipt, error) {
 					if action == task.Cancel {
 						command := stopping(id, "op", operation)
-						out, err := e.call(caller).Stop(context.Background(), command)
+						out, err := e.call(caller).StopHandoff(context.Background(), command)
 						if err != nil {
 							return task.Receipt{}, err
 						}
 						return out.Receipt, nil
 					}
 					command := following(id, "op", operation)
-					out, err := e.call(caller).Message(context.Background(), command)
+					out, err := e.call(caller).SendMessage(context.Background(), command)
 					if err != nil {
 						return task.Receipt{}, err
 					}
@@ -188,7 +188,7 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 	}
 	service := e.call(handofffixture.Allowed)
 	message := func(dispatch, operation string) error {
-		_, err := service.Message(ctx, MessageCommand{
+		_, err := service.SendMessage(ctx, SendMessageCommand{
 			OperationID:    operation,
 			TaskID:         id,
 			DispatchID:     dispatch,
@@ -198,7 +198,7 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 		return err
 	}
 	next := func(operation string) error {
-		_, err := service.Continue(ctx, ContinueCommand{
+		_, err := service.ContinueHandoff(ctx, ContinueHandoffCommand{
 			OperationID:    operation,
 			TaskID:         id,
 			DispatchID:     "op",
@@ -208,7 +208,7 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 		return err
 	}
 	stop := func(dispatch, operation string) error {
-		_, err := service.Stop(ctx, StopCommand{
+		_, err := service.StopHandoff(ctx, StopHandoffCommand{
 			OperationID:    operation,
 			TaskID:         id,
 			DispatchID:     dispatch,

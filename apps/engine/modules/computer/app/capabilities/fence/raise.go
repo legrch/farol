@@ -12,7 +12,7 @@ import (
 // nothing is written yet; from then on the work is finished whatever the caller
 // does.
 func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err error) {
-	mutation, err := s.files.Mutation(ctx, s.patience)
+	mutation, err := s.files.LockMutation(ctx, s.patience)
 	if err != nil {
 		return fence.Refused(err)
 	}
@@ -30,7 +30,7 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 		return err
 	}
 	defer func() { err = released(err, lock) }()
-	entries, err := s.files.Entries()
+	entries, err := s.files.ListEntries()
 	if err != nil {
 		return fence.Refused(err)
 	}
@@ -39,5 +39,5 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 			return domain.ErrFenceShell
 		}
 	}
-	return fence.Refused(s.files.Write(record))
+	return fence.Refused(s.files.WriteRecord(record))
 }

@@ -13,13 +13,13 @@ type Repo struct{}
 
 var _ repoport.Profiles = Repo{}
 
-// RefuseNewer refuses a profile that a newer build wrote.
-func (Repo) RefuseNewer(directory string) error {
+// RefuseNewerProfile refuses a profile that a newer build wrote.
+func (Repo) RefuseNewerProfile(directory string) error {
 	return nativeprofile.RefuseNewer(directory)
 }
 
-// Recorded is the Computer the profile already names, or none.
-func (Repo) Recorded(directory string) string {
+// ReadComputer is the Computer the profile already names, or none.
+func (Repo) ReadComputer(directory string) string {
 	return nativeprofile.Recorded(directory)
 }
 
@@ -28,8 +28,8 @@ func (Repo) AdmitHome(home string) error {
 	return nativeprofile.AdmitHome(home)
 }
 
-// Open opens the profile of the state directory for the Computer.
-func (Repo) Open(p repoport.OpenParams) (repoport.OpenedProfile, error) {
+// OpenProfile opens the profile of the state directory for the Computer.
+func (Repo) OpenProfile(p repoport.OpenProfileParams) (repoport.OpenedProfile, error) {
 	opened, err := nativeprofile.Open(p.Directory, p.ComputerID)
 	if err != nil {
 		return repoport.OpenedProfile{}, err

@@ -10,7 +10,7 @@ import (
 
 func TestACreationReachesTheOwnerWhole(t *testing.T) {
 	previous := "previous"
-	cmd := CreateCommand{
+	cmd := CreateTurnCommand{
 		OperationID: "operation",
 		SessionID:   "session",
 		Previous:    &previous,
@@ -28,8 +28,8 @@ func TestACreationReachesTheOwnerWhole(t *testing.T) {
 		Selection:   cmd.Selection,
 		Resolution:  cmd.Resolution,
 	}
-	passes(t, func(s *Service, ctx context.Context) (*CreateResult, error) { return s.Create(ctx, cmd) },
-		[]any{"create", asked}, &CreateResult{
+	passes(t, func(s *Service, ctx context.Context) (*CreateTurnResult, error) { return s.CreateTurn(ctx, cmd) },
+		[]any{"create", asked}, &CreateTurnResult{
 			Handle:  "handle",
 			Binding: binding,
 		})

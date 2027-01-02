@@ -121,7 +121,7 @@ func syncDirectory(directory string) error {
 }
 
 // Reading creates the directory, but never repairs a damaged journal.
-func (r *Repo) FindRecord(ctx context.Context) (*operation.Record, error) {
+func (r *Repo) FindOperation(ctx context.Context) (*operation.Record, error) {
 	held, err := r.hold(ctx)
 	if err != nil {
 		return nil, unreadable(err)
@@ -141,9 +141,9 @@ func (r *Repo) FindRecord(ctx context.Context) (*operation.Record, error) {
 	return &record, nil
 }
 
-// Persist syncs the file, the directories that lead to it and its own, which its
+// PersistOperation syncs the file, the directories that lead to it and its own, which its
 // path must still name afterwards. Anything else leaves its durability unknown.
-func (r *Repo) Persist(ctx context.Context) error {
+func (r *Repo) PersistOperation(ctx context.Context) error {
 	held, err := r.hold(ctx)
 	if err != nil {
 		return unknown(err)

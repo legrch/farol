@@ -196,8 +196,8 @@ func (a substituted) Stop(ctx context.Context, input capabilityport.StopParams) 
 	})
 }
 
-func creating(operation string) CreateCommand {
-	return CreateCommand{
+func creating(operation string) CreateHandoffCommand {
+	return CreateHandoffCommand{
 		OperationID:      operation,
 		DeadlineMillis:   deadline(),
 		ProjectID:        handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()),
@@ -219,7 +219,7 @@ func (e *engine) created(operation string) string {
 func (e *engine) started(client task.Client, operation string) string {
 	e.T.Helper()
 	before := e.Codex.Sent()
-	out, err := e.connector(client).Create(context.Background(), creating(operation))
+	out, err := e.connector(client).CreateHandoff(context.Background(), creating(operation))
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.T.Fatal("create", out, err)
 	}
@@ -235,9 +235,9 @@ func (e *engine) started(client task.Client, operation string) string {
 	}
 	return out.TaskID
 }
-func (e *engine) status(taskID string) *StatusResult {
+func (e *engine) status(taskID string) *ReadHandoffStatusResult {
 	e.T.Helper()
-	out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: taskID})
+	out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}
@@ -245,15 +245,15 @@ func (e *engine) status(taskID string) *StatusResult {
 }
 func (e *engine) rows() []Row {
 	e.T.Helper()
-	out, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{})
+	out, err := e.call(handofffixture.Allowed).ListHandoffs(context.Background(), ListHandoffsQuery{})
 	if err != nil {
 		e.T.Fatal("list", err)
 	}
 	return out.Rows
 }
 
-func following(taskID, dispatchID, operation string) MessageCommand {
-	return MessageCommand{
+func following(taskID, dispatchID, operation string) SendMessageCommand {
+	return SendMessageCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -272,8 +272,8 @@ func (e *engine) owner(ways capabilityport.HandoffOwners) *ownersvc.Service {
 	})
 }
 
-func pressing(taskID, operation string) ownersvc.StopCommand {
-	return ownersvc.StopCommand{
+func pressing(taskID, operation string) ownersvc.StopHandoffCommand {
+	return ownersvc.StopHandoffCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -525,7 +525,7 @@ func (s *serving) over(slot capabilityport.HandoffSlot) *Service {
 func (s *serving) connector() *Service { return s.over(s.slotted.slot()) }
 
 func (s *serving) create() error {
-	_, err := s.connector().Create(context.Background(), CreateCommand{
+	_, err := s.connector().CreateHandoff(context.Background(), CreateHandoffCommand{
 		OperationID:      "operation",
 		DeadlineMillis:   deadline(),
 		ProjectID:        handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()),
@@ -536,14 +536,14 @@ func (s *serving) create() error {
 }
 
 func (s *serving) catalogue() error {
-	_, err := s.connector().Catalogue(context.Background(), CatalogueQuery{})
+	_, err := s.connector().ReadCatalogue(context.Background())
 	return err
 }
 
 // changes make each change of a task with what names it.
 var changes = map[string]func(context.Context, *Service) (any, error){
 	"create": func(ctx context.Context, c *Service) (any, error) {
-		return c.Create(ctx, CreateCommand{
+		return c.CreateHandoff(ctx, CreateHandoffCommand{
 			OperationID:      "operation",
 			DeadlineMillis:   deadline(),
 			ProjectID:        handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()),
@@ -552,7 +552,7 @@ var changes = map[string]func(context.Context, *Service) (any, error){
 		})
 	},
 	"message": func(ctx context.Context, c *Service) (any, error) {
-		return c.Message(ctx, MessageCommand{
+		return c.SendMessage(ctx, SendMessageCommand{
 			OperationID:    "operation",
 			DeadlineMillis: deadline(),
 			TaskID:         named,
@@ -561,7 +561,7 @@ var changes = map[string]func(context.Context, *Service) (any, error){
 		})
 	},
 	"continue": func(ctx context.Context, c *Service) (any, error) {
-		return c.Continue(ctx, ContinueCommand{
+		return c.ContinueHandoff(ctx, ContinueHandoffCommand{
 			OperationID:    "operation",
 			DeadlineMillis: deadline(),
 			TaskID:         named,
@@ -570,7 +570,7 @@ var changes = map[string]func(context.Context, *Service) (any, error){
 		})
 	},
 	"stop": func(ctx context.Context, c *Service) (any, error) {
-		return c.Stop(ctx, StopCommand{
+		return c.StopHandoff(ctx, StopHandoffCommand{
 			OperationID:    "operation",
 			DeadlineMillis: deadline(),
 			TaskID:         named,
@@ -734,10 +734,10 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 	})
 	id := s.e.Created("op")
 	c, ctx := s.connector(), context.Background()
-	if out, err := c.Catalogue(ctx, CatalogueQuery{}); err != nil || len(out.Projects) != 1 || s.ops.called != 1 {
+	if out, err := c.ReadCatalogue(ctx); err != nil || len(out.Projects) != 1 || s.ops.called != 1 {
 		t.Fatal(out, err)
 	}
-	if out, err := c.List(ctx, ListQuery{
+	if out, err := c.ListHandoffs(ctx, ListHandoffsQuery{
 		Limit:  5,
 		Cursor: "after",
 	}); err != nil || len(out.Rows) != 1 || out.Rows[0].TaskID != id {
@@ -745,20 +745,20 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 	}
 	s.ops.HandoffAccess = s.e.Access
 	for _, asked := range []bool{true, false} {
-		if out, err := c.Status(ctx, StatusCommand{
+		if out, err := c.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 			TaskID:          id,
 			IncludeEvidence: asked,
 		}); err != nil || out.Row.TaskID != id || (out.EvidenceState != "") != asked {
 			t.Fatal(out, err)
 		}
 	}
-	if out, err := c.Result(ctx, ResultCommand{
+	if out, err := c.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || out.TaskID != id || out.DispatchID != "op" {
 		t.Fatal(out, err)
 	}
-	if out, err := c.Operation(ctx, OperationQuery{OperationID: "op"}); err != nil || out.OperationID != "op" {
+	if out, err := c.ReadOperation(ctx, ReadOperationQuery{OperationID: "op"}); err != nil || out.OperationID != "op" {
 		t.Fatal(out, err)
 	}
 	if s.ran.Opens != 1 || s.ran.Asked != 6 {
@@ -793,7 +793,7 @@ func TestAChangeOutOfTimeReachesNothing(t *testing.T) {
 		"too far": "99999999999999",
 		"nothing": "",
 	} {
-		if out, err := s.connector().Create(context.Background(), CreateCommand{
+		if out, err := s.connector().CreateHandoff(context.Background(), CreateHandoffCommand{
 			OperationID:    "operation",
 			DeadlineMillis: millis,
 		}); out != nil || !errors.Is(err, domain.ErrInvalid) {
@@ -884,13 +884,13 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 			var out any
 			var err error
 			if c.effect {
-				made, failed := s.connector().Create(context.Background(), CreateCommand{
+				made, failed := s.connector().CreateHandoff(context.Background(), CreateHandoffCommand{
 					OperationID:    "operation",
 					DeadlineMillis: deadline(),
 				})
 				out, err = made == nil, failed
 			} else {
-				found, failed := s.connector().Catalogue(context.Background(), CatalogueQuery{})
+				found, failed := s.connector().ReadCatalogue(context.Background())
 				out, err = found == nil, failed
 			}
 			if err != c.want || out != true {
@@ -933,7 +933,7 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 			return changes["message"](ctx, c)
 		}, domain.ErrUnavailable},
 		"status": {func(ctx context.Context, c *Service, id string) (any, error) {
-			return c.Status(ctx, StatusCommand{TaskID: id})
+			return c.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})
 		}, domain.ErrUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -947,7 +947,7 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 			over, answered := make(chan struct{}), make(chan error, 1)
 			go func() {
 				out, err := c.call(budgetcap.Ending(context.Background(), over), s.connector(), id)
-				if made, ok := out.(*CreateResult); err == nil && (!ok || made.Receipt.State != task.Uncertain) {
+				if made, ok := out.(*CreateHandoffResult); err == nil && (!ok || made.Receipt.State != task.Uncertain) {
 					err = errors.New("another answer")
 				}
 				answered <- err
@@ -1002,15 +1002,15 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 		want int
 		ask  func() error
 	}{
-		{"create", 12, func() error { _, err := call.Create(ctx, creating("op")); return err }},
-		{"status", 5, func() error { _, err := call.Status(ctx, StatusCommand{TaskID: id}); return err }},
-		{"message", 11, func() error { _, err := call.Message(ctx, following(id, "op", "steer")); return err }},
+		{"create", 12, func() error { _, err := call.CreateHandoff(ctx, creating("op")); return err }},
+		{"status", 5, func() error { _, err := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id}); return err }},
+		{"message", 11, func() error { _, err := call.SendMessage(ctx, following(id, "op", "steer")); return err }},
 		{"continue", 11, func() error {
 			e.Codex.End("op", task.Completed, "")
-			_, err := call.Continue(ctx, ContinueCommand(following(id, "op", "next")))
+			_, err := call.ContinueHandoff(ctx, ContinueHandoffCommand(following(id, "op", "next")))
 			return err
 		}},
-		{"stop", 13, func() error { _, err := call.Stop(ctx, stopping(id, "next", "stop")); return err }},
+		{"stop", 13, func() error { _, err := call.StopHandoff(ctx, stopping(id, "next", "stop")); return err }},
 	} {
 		asked = 0
 		if err := step.ask(); err != nil || asked != step.want {
@@ -1026,18 +1026,18 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	call, ctx, stored := e.call(nil), context.Background(), e.Bytes()
 	failed := func(_ any, err error) error { return err }
 	for name, err := range map[string]error{
-		"catalogue": failed(call.Catalogue(ctx, CatalogueQuery{})),
-		"list":      failed(call.List(ctx, ListQuery{})),
-		"status":    failed(call.Status(ctx, StatusCommand{TaskID: id})),
-		"result": failed(call.Result(ctx, ResultCommand{
+		"catalogue": failed(call.ReadCatalogue(ctx)),
+		"list":      failed(call.ListHandoffs(ctx, ListHandoffsQuery{})),
+		"status":    failed(call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: id})),
+		"result": failed(call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     id,
 			DispatchID: "op",
 		})),
-		"operation": failed(call.Operation(ctx, OperationQuery{OperationID: "op"})),
-		"create":    failed(call.Create(ctx, creating("next"))),
-		"message":   failed(call.Message(ctx, following(id, "op", "steer"))),
-		"continue":  failed(call.Continue(ctx, ContinueCommand(following(id, "op", "next")))),
-		"stop":      failed(call.Stop(ctx, stopping(id, "op", "stop"))),
+		"operation": failed(call.ReadOperation(ctx, ReadOperationQuery{OperationID: "op"})),
+		"create":    failed(call.CreateHandoff(ctx, creating("next"))),
+		"message":   failed(call.SendMessage(ctx, following(id, "op", "steer"))),
+		"continue":  failed(call.ContinueHandoff(ctx, ContinueHandoffCommand(following(id, "op", "next")))),
+		"stop":      failed(call.StopHandoff(ctx, stopping(id, "op", "stop"))),
 	} {
 		if err != domain.ErrUnavailable {
 			t.Error(name, err)
@@ -1069,28 +1069,28 @@ func TestSlotsConcealForeignIDsLikeMissingIDs(t *testing.T) {
 			before := e.Bytes()
 			for name, ask := range map[string]func(string, string) (any, error){
 				"status": func(key, _ string) (any, error) {
-					return other.Status(ctx, StatusCommand{
+					return other.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 						TaskID:          key,
 						IncludeEvidence: true,
 					})
 				},
 				"result": func(key, op string) (any, error) {
-					return other.Result(ctx, ResultCommand{
+					return other.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 						TaskID:     key,
 						DispatchID: op,
 					})
 				},
 				"operation": func(_, op string) (any, error) {
-					return other.Operation(ctx, OperationQuery{OperationID: op})
+					return other.ReadOperation(ctx, ReadOperationQuery{OperationID: op})
 				},
 				"message": func(key, op string) (any, error) {
-					return other.Message(ctx, following(key, op, "message"))
+					return other.SendMessage(ctx, following(key, op, "message"))
 				},
 				"continue": func(key, op string) (any, error) {
-					return other.Continue(ctx, ContinueCommand(following(key, op, "next")))
+					return other.ContinueHandoff(ctx, ContinueHandoffCommand(following(key, op, "next")))
 				},
 				"stop": func(key, op string) (any, error) {
-					return other.Stop(ctx, stopping(key, op, "stop"))
+					return other.StopHandoff(ctx, stopping(key, op, "stop"))
 				},
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -1101,16 +1101,16 @@ func TestSlotsConcealForeignIDsLikeMissingIDs(t *testing.T) {
 					}
 				})
 			}
-			if page, err := other.List(ctx, ListQuery{}); err != nil || len(page.Rows) != 0 || page.Next != "" {
+			if page, err := other.ListHandoffs(ctx, ListHandoffsQuery{}); err != nil || len(page.Rows) != 0 || page.Next != "" {
 				t.Fatal("foreign list", page, err)
 			}
-			if got, err := other.Create(ctx, creating("op")); err != domain.ErrUnknown || got != nil {
+			if got, err := other.CreateHandoff(ctx, creating("op")); err != domain.ErrUnknown || got != nil {
 				t.Fatal("foreign replay", got, err)
 			}
-			if got, err := other.Create(ctx, creating("another")); err != domain.ErrBusy || got != nil {
+			if got, err := other.CreateHandoff(ctx, creating("another")); err != domain.ErrBusy || got != nil {
 				t.Fatal("shared folder", got, err)
 			}
-			if got, err := other.Stop(ctx, stopping(id, "op", "op")); err != domain.ErrUnknown || got != nil {
+			if got, err := other.StopHandoff(ctx, stopping(id, "op", "op")); err != domain.ErrUnknown || got != nil {
 				t.Fatal("foreign operation reused for a stop", got, err)
 			}
 			if !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
@@ -1146,23 +1146,23 @@ func TestEachSlotKeepsItsOwnTasksAndOperationsAfterRestart(t *testing.T) {
 		foreign   string
 	}{{task.ChatGPT, first, "first", "one", "second"}, {task.ClaudeLocal, second, "second", "two", "first"}} {
 		call := e.connector(example.client)
-		page, err := call.List(ctx, ListQuery{})
+		page, err := call.ListHandoffs(ctx, ListHandoffsQuery{})
 		if err != nil || len(page.Rows) != 1 || page.Rows[0].TaskID != example.id || page.Next != "" {
 			t.Fatal(example.client, page, err)
 		}
-		if got, err := call.Status(ctx, StatusCommand{TaskID: example.id}); err != nil || got.Row.Lifecycle != task.Completed {
+		if got, err := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: example.id}); err != nil || got.Row.Lifecycle != task.Completed {
 			t.Fatal(example.client, got, err)
 		}
-		if got, err := call.Result(ctx, ResultCommand{
+		if got, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     example.id,
 			DispatchID: example.operation,
 		}); err != nil || got.Text != example.answer {
 			t.Fatal(example.client, got, err)
 		}
-		if got, err := call.Operation(ctx, OperationQuery{OperationID: example.operation}); err != nil || got.TaskID != example.id {
+		if got, err := call.ReadOperation(ctx, ReadOperationQuery{OperationID: example.operation}); err != nil || got.TaskID != example.id {
 			t.Fatal(example.client, got, err)
 		}
-		if got, err := call.Result(ctx, ResultCommand{
+		if got, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     example.id,
 			DispatchID: example.foreign,
 		}); err != domain.ErrNotFound || got != nil {
@@ -1170,16 +1170,16 @@ func TestEachSlotKeepsItsOwnTasksAndOperationsAfterRestart(t *testing.T) {
 		}
 	}
 	claude := e.connector(task.ClaudeLocal)
-	if _, err := claude.Continue(ctx, ContinueCommand(following(second, "second", "another"))); err != nil {
+	if _, err := claude.ContinueHandoff(ctx, ContinueHandoffCommand(following(second, "second", "another"))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claude.Message(ctx, following(second, "another", "message")); err != nil {
+	if _, err := claude.SendMessage(ctx, following(second, "another", "message")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claude.Stop(ctx, stopping(second, "another", "interrupt")); err != nil {
+	if _, err := claude.StopHandoff(ctx, stopping(second, "another", "interrupt")); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := e.connector(task.ChatGPT).Operation(ctx, OperationQuery{OperationID: "interrupt"}); err != domain.ErrNotFound || got != nil {
+	if got, err := e.connector(task.ChatGPT).ReadOperation(ctx, ReadOperationQuery{OperationID: "interrupt"}); err != domain.ErrNotFound || got != nil {
 		t.Fatal("foreign stop", got, err)
 	}
 }

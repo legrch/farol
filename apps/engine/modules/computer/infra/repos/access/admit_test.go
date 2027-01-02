@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -29,7 +31,6 @@ import (
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
@@ -81,10 +82,10 @@ func (s *Repo) RevokeApproval(ctx context.Context, revision uint64) error {
 
 // leasedReads is what these tests ask of the service under one lease.
 type leasedReads interface {
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
-	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
-	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+	ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
+	ListEntries(context.Context, workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error)
+	BootstrapWorkspace(context.Context, workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error)
+	ListWorkspaces(context.Context, workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error)
 }
 
 func leasedWorkspace(t *testing.T, f stateFixture, lease capabilityport.ExecutionAccessRepository, n clientport.Workspace) leasedReads {
@@ -99,8 +100,8 @@ func leasedWorkspace(t *testing.T, f stateFixture, lease capabilityport.Executio
 	})
 	return s
 }
-func bootstrapRequest(directory string) workspacesvc.BootstrapQuery {
-	return workspacesvc.BootstrapQuery{
+func bootstrapRequest(directory string) workspacesvc.BootstrapWorkspaceQuery {
+	return workspacesvc.BootstrapWorkspaceQuery{
 		WorkspaceID:       "work",
 		RelativeDirectory: directory,
 	}
@@ -136,7 +137,7 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 		Approval:    f.approval,
 	}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
-	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("nested/leaf"))
+	out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("nested/leaf"))
 	if err != nil || out == nil || !out.Complete || out.Root != filepath.Join(f.workspace, "src") || out.ApprovedRoot.Path != f.workspace {
 		t.Fatalf("native bootstrap: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testin
 				Participant: *p,
 				Approval:    f.approval,
 			}, tasks), authority.List)
-			out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if err != nil || out == nil || out.Complete {
 				t.Fatalf("unavailability: %v", err)
 			}
@@ -218,7 +219,7 @@ func TestNativeBootstrapConcurrentInstructionEditDiscardsAllText(t *testing.T) {
 			writeInstruction(t, f, "AGENTS.md", "later rules")
 		}
 	}
-	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("."))
+	out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 	if out != nil || len(n.reads) != 2 || len(n.inspections) != 1 {
 		t.Fatal("changed native chain disclosed/retried")
 	}
@@ -266,7 +267,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 					test.change(t, f, tasks)
 				}
 			}
-			out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("nested"))
+			out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("nested"))
 			if out != nil || len(n.reads) != 3 || len(n.inspections) != 1 {
 				t.Fatal("later phase disclosed/reminted/retried")
 			}
@@ -315,7 +316,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 		Approval:    f.approval,
 	}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
-	out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err := leasedWorkspace(t, f, l, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 	if err != nil || out == nil || len(out.Workspaces) != 2 || out.Workspaces[0].WorkspaceID != "second" || out.Workspaces[1].WorkspaceID != "work" || out.Workspaces[1].Root != f.workspace || out.Workspaces[1].ApprovedRoot.Device != f.approval.Workspaces[0].RootIdentity.Device || !slices.Equal(n.inspections, []string{"second:.", "work:.", "second:.", "work:."}) || len(n.reads) != 0 {
 		t.Fatalf("native catalogue: %v", err)
 	}
@@ -326,7 +327,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 			}
 		}
 	}
-	out, err = leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err = leasedWorkspace(t, f, l, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 	if out != nil || len(n.inspections) != 8 {
 		t.Fatal("revoked catalogue disclosed/retried")
 	}
@@ -366,7 +367,7 @@ func TestNativeBootstrapAbsenceDoesNotHideOverallRevocation(t *testing.T) {
 			}
 		}
 	}
-	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("."))
+	out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 	if out != nil || len(n.reads) != 2 || len(n.inspections) != 1 {
 		t.Fatal("not_found bypassed final authority")
 	}
@@ -427,15 +428,15 @@ func admittedLease(t *testing.T, s *executioncap.Capability, kind authority.Capa
 	}
 	return l
 }
-func leaseRequest() workspacesvc.ReadQuery {
-	return workspacesvc.ReadQuery{
+func leaseRequest() workspacesvc.ReadFileQuery {
+	return workspacesvc.ReadFileQuery{
 		WorkspaceID:  "work",
 		RelativePath: "README.md",
 	}
 }
 func nativeLeaseRead(t *testing.T, f stateFixture, l capabilityport.Execution) {
 	t.Helper()
-	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Read(context.Background(), leaseRequest())
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).ReadFile(context.Background(), leaseRequest())
 	if err != nil || out == nil || out.Text != "disposable Brain/code read\n" {
 		t.Fatalf("native renewed read: %v", err)
 	}
@@ -458,7 +459,7 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	third := admittedLease(t, issuer, authority.Read)
 	nativeLeaseRead(t, f, third)
 	listLease := admittedLease(t, issuer, authority.List)
-	listing, err := leasedWorkspace(t, f, listLease, filesystemclient.New(f.home)).List(context.Background(), workspacesvc.ListQuery{
+	listing, err := leasedWorkspace(t, f, listLease, filesystemclient.New(f.home)).ListEntries(context.Background(), workspacesvc.ListEntriesQuery{
 		WorkspaceID:  "work",
 		RelativePath: ".",
 	})
@@ -576,7 +577,7 @@ func expectContextFailure(t *testing.T, err error, code string) {
 }
 func nativeContext(t *testing.T, f stateFixture, l capabilityport.Execution) {
 	t.Helper()
-	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 	if err != nil || out == nil || len(out.Workspaces) != 1 {
 		t.Fatalf("renewed native context: %v", err)
 	}
@@ -594,7 +595,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	nativeContext(t, f, first)
 	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
 	n := &contextNative{Workspace: filesystemclient.New(f.home)}
-	out, err := leasedWorkspace(t, f, first, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err := leasedWorkspace(t, f, first, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 	if out != nil || n.inspections != 0 {
 		t.Fatal("old turn context reached native IO")
 	}
@@ -603,7 +604,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	second := admittedLease(t, issuer, authority.List)
 	nativeContext(t, f, second)
 	store := restored(t, f)
-	out, err = leasedWorkspace(t, f, second, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err = leasedWorkspace(t, f, second, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 	if out != nil || n.inspections != 0 {
 		t.Fatal("closed owner served cached context")
 	}
@@ -650,7 +651,7 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 	}
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
 	n := &contextNative{Workspace: filesystemclient.New(f.home)}
-	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("nested"))
+	out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("nested"))
 	if err != nil || out == nil || out.Root != filepath.Join(f.workspace, "src") || out.ApprovedRoot.Path != f.workspace || n.request.Workspace.Root != out.Root || n.request.RelativePath != "nested" {
 		t.Fatalf("narrowed context: %v", err)
 	}
@@ -659,7 +660,7 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 func TestNativeContextKeepsObservedBindingOutOfPublishedList(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).List(context.Background(), workspacesvc.ListQuery{
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).ListEntries(context.Background(), workspacesvc.ListEntriesQuery{
 		WorkspaceID:  "work",
 		RelativePath: ".",
 	})
@@ -820,7 +821,7 @@ func fill(t *testing.T, f stateFixture) {
 	for i := range maxParticipants {
 		admission, member := f.admission, f.participant
 		admission.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-		if _, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		if _, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 			Revision:    status(t, f.store).Revision,
 			Admission:   admission,
 			Participant: member,
@@ -878,7 +879,7 @@ func admitAs(f stateFixture, t *testing.T, admission authority.Admission, i int)
 	t.Helper()
 	input, member := admission, f.participant
 	input.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-	_, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+	_, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    status(t, f.store).Revision,
 		Admission:   input,
 		Participant: member,
@@ -1006,7 +1007,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 		t.Helper()
 		admission, identity := f.admission, f.participant
 		admission.AuthorityID, identity.ParticipantID = "authority-"+id, id
-		_, err := f.store.Admit(ctx, repoport.ParticipantParams{
+		_, err := f.store.Admit(ctx, repoport.AdmitParticipantParams{
 			Revision:    status(t, f.store).Revision,
 			Admission:   admission,
 			Participant: identity,
@@ -1066,7 +1067,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 			f.store.clock = lapsing{now, cancel}
 			admission, identity := f.admission, f.participant
 			identity.ParticipantID = "next"
-			_, err = f.store.Admit(cancelled, repoport.ParticipantParams{
+			_, err = f.store.Admit(cancelled, repoport.AdmitParticipantParams{
 				Revision:    revision,
 				Admission:   admission,
 				Participant: identity,
@@ -1153,7 +1154,7 @@ func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
 	ctx, store := context.Background(), f.store
 	admission, member := f.admission, f.participant
 	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
-	if _, err := store.Admit(ctx, repoport.ParticipantParams{
+	if _, err := store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   admission,
 		Participant: member,

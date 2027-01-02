@@ -21,7 +21,7 @@ func TestTheLaunchCarriesTheBoundDiagnostics(t *testing.T) {
 		Engines: engine,
 		Timers:  &fake.Timers{},
 	})
-	if _, err := For(service, diagnostics).Start(context.Background(), StartCommand{
+	if _, err := For(service, diagnostics).StartEngine(context.Background(), StartEngineCommand{
 		StateDirectory: "/state",
 		Home:           "/home",
 	}); err != nil {

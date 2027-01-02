@@ -11,7 +11,7 @@ func TestDurableResultExactPublicationHistoricalReadAndLiveDuplicates(t *testing
 	n, s, _ := durableFixture(t, TextLimits())
 	q := conversationResultFixture()
 	expected := append([]byte(nil), q.Payload...)
-	r, err := n.Retain(context.Background(), q)
+	r, err := n.RetainResult(context.Background(), q)
 	if err != nil || !r.Publication.Valid() || r.Binding != q.Binding || r.Conversation != q.Conversation || r.Bytes != len(expected) {
 		t.Fatal("bad publication", err)
 	}
@@ -21,19 +21,19 @@ func TestDurableResultExactPublicationHistoricalReadAndLiveDuplicates(t *testing
 		t.Fatal("publication does not cover exact bytes", err)
 	}
 	q.Payload[0] = 'X'
-	read, err := n.Read(context.Background(), resultReadFixture(r))
+	read, err := n.ReadResult(context.Background(), resultReadFixture(r))
 	if err != nil || !bytes.Equal(read.Payload, expected) || read.Conversation != q.Conversation {
 		t.Fatal("copy/metadata lost", err)
 	}
 	read.Payload[0] = 'Y'
 	read.Conversation.ProviderReplyID = "changed"
 	q.Payload = expected
-	duplicate, err := n.Retain(context.Background(), q)
+	duplicate, err := n.RetainResult(context.Background(), q)
 	if err != nil || *duplicate != *r || s.appendCalls != 1 {
 		t.Fatal("live duplicate wrote", err)
 	}
 	r.Bytes = 0
-	again, err := n.Retain(context.Background(), q)
+	again, err := n.RetainResult(context.Background(), q)
 	if err != nil || again.Bytes != len(expected) {
 		t.Fatal("receipt alias", err)
 	}
@@ -43,15 +43,15 @@ func TestDurableResultExactPublicationHistoricalReadAndLiveDuplicates(t *testing
 	nextScope := scopeFixture()
 	nextScope.BackendGeneration = "successor"
 	next := reopenFixture(t, n, s, nextScope)
-	old, err := next.Read(context.Background(), resultReadFixture(again))
+	old, err := next.ReadResult(context.Background(), resultReadFixture(again))
 	if err != nil || old.Binding != q.Binding || old.Conversation != q.Conversation || !bytes.Equal(old.Payload, expected) {
 		t.Fatal("original backend historical read lost", err)
 	}
-	if _, err := next.Retain(context.Background(), q); !errors.Is(err, Mismatch) {
+	if _, err := next.RetainResult(context.Background(), q); !errors.Is(err, Mismatch) {
 		t.Fatal("old scope retained", err)
 	}
 	sameScope := reopenFixture(t, n, s, scopeFixture())
-	if _, err := sameScope.Retain(context.Background(), q); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
+	if _, err := sameScope.RetainResult(context.Background(), q); !errors.Is(err, Unknown) || s.poisonCalls != 1 {
 		t.Fatal("loaded bytes became successful retry", err)
 	}
 }
@@ -78,7 +78,7 @@ func TestDurableResultFinalReadbackMustStillContainExactPublication(t *testing.T
 					}
 				}
 			}
-			if r, err := n.Retain(context.Background(), requestFixture()); r != nil || !errors.Is(err, Unknown) || s.poisonCalls != 1 {
+			if r, err := n.RetainResult(context.Background(), requestFixture()); r != nil || !errors.Is(err, Unknown) || s.poisonCalls != 1 {
 				t.Fatal("final scan promoted absent/different publication", err)
 			}
 		})

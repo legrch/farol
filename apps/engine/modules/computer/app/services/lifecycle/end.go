@@ -2,12 +2,10 @@ package lifecycle
 
 import "context"
 
-type EndCommand struct{}
-
-// End is a connection that is gone, with every call of it returned. One that
+// EndMember is a connection that is gone, with every call of it returned. One that
 // did not leave, or whose departure was not recorded, is a member that crashed:
 // its marker stays as history and its hold on the lifetime goes.
-func (c *Service) End(context.Context, EndCommand) error {
+func (c *Service) EndMember(context.Context) error {
 	c.deps.Gate.Lock()
 	defer c.deps.Gate.Unlock()
 	if c.member == nil {

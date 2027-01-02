@@ -44,7 +44,7 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 			// The claim and three pairs are the remaining names.
 			fillUnrelated(t, roots.Chat.Path, total-7)
 			recorder := openRepo(t, roots)
-			step, err := recorder.Prepare(ctx, repoport.HandoffParams{
+			step, err := recorder.PrepareHandoff(ctx, repoport.HandoffParams{
 				PriorDigest: acknowledged.Digest,
 				Record:      terminated,
 			})
@@ -58,7 +58,7 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 			if err := recorder.Close(); err != nil {
 				t.Fatal(err)
 			}
-			loaded, err := openRepo(t, roots).Load(ctx)
+			loaded, err := openRepo(t, roots).LoadHandoff(ctx)
 			if err != nil || loaded.Digest != head.Digest {
 				t.Fatal("finalized terminal not reopened", err)
 			}
@@ -129,11 +129,11 @@ func TestNativeHandoffScanReadsEveryBatch(t *testing.T) {
 			repository := openRepo(t, roots)
 			fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
 			repository.owner.disk.(*disk).batch = lastBatch(name)
-			if _, err := repository.Load(context.Background()); err != nil {
+			if _, err := repository.LoadHandoff(context.Background()); err != nil {
 				t.Fatal("a healthy root was refused", err)
 			}
 			writeNamed(t, roots.Chat.Path, name, "x", 0600)
-			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repository.LoadHandoff(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("a name of a later batch was missed", err)
 			}
 		})
@@ -175,7 +175,7 @@ func TestNativeHandoffScanFailureIsUnknown(t *testing.T) {
 			repository := openRepo(t, roots)
 			fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
 			repository.owner.disk.(*disk).batch = scan()
-			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repository.LoadHandoff(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("a partial scan was trusted", err)
 			}
 			if _, err := os.Lstat(filepath.Join(roots.Chat.Path, unknownName)); err != nil {

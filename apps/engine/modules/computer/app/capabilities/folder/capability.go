@@ -103,7 +103,7 @@ func (s *Capability) running(facts folder.Facts) bool {
 
 // identity measures the directory at root within the bound.
 func (s *Capability) identity(ctx, bound context.Context, root string) (authority.RootIdentity, error) {
-	return within(ctx, bound, s, root, func(context.Context) (authority.RootIdentity, error) { return s.deps.Roots.Identity(root) })
+	return within(ctx, bound, s, root, func(context.Context) (authority.RootIdentity, error) { return s.deps.Roots.IdentifyRoot(root) })
 }
 
 // A read of a folder that found nothing out: it did not end within the bound, or

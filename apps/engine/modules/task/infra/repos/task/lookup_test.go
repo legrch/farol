@@ -11,12 +11,12 @@ func TestFilesystemLogicReplayAfterLostACKIsOnlyRetainedRead(t *testing.T) {
 	j, m := filesystemFixture(t)
 	i, next := filesystemCreate(t, task.Codex)
 	m.failAfter = true
-	_, _ = j.Admit(filesystemCtx, repoport.AdmitParams{
+	_, _ = j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
 	})
-	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	a, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,

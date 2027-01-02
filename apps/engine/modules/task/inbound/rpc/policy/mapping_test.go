@@ -28,7 +28,7 @@ func described(owner Owner, config, catalogue, harness string) (*view, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := owner.Describe(context.Background(), policysvc.DescribeQuery{
+	result, err := owner.DescribePolicy(context.Background(), policysvc.DescribePolicyQuery{
 		Config:    []byte(config),
 		Catalogue: []byte(catalogue),
 		Harness:   harness,
@@ -198,29 +198,29 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 }
 
 func TestACatalogueOfNoStateIsNotSpelled(t *testing.T) {
-	if raw, err := json.Marshal(viewed(&policysvc.DescribeResult{})); err == nil || !errors.Is(err, errStatus) {
+	if raw, err := json.Marshal(viewed(&policysvc.DescribePolicyResult{})); err == nil || !errors.Is(err, errStatus) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
 
 func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	service := newOwner()
-	query := policysvc.ResolveQuery{
+	query := policysvc.ResolvePolicyQuery{
 		Config:    []byte(catalogueConfig),
 		Selection: []byte(`{}`),
 	}
-	before, err := service.Resolve(context.Background(), query)
+	before, err := service.ResolvePolicy(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Describe(context.Background(), policysvc.DescribeQuery{
+	if _, err := service.DescribePolicy(context.Background(), policysvc.DescribePolicyQuery{
 		Config:    []byte(catalogueConfig),
 		Harness:   "codex",
 		Catalogue: []byte(catalogueReady),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	after, err := service.Resolve(context.Background(), query)
+	after, err := service.ResolvePolicy(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
 	}

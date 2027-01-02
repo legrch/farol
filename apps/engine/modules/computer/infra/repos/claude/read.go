@@ -5,15 +5,16 @@ import (
 	"errors"
 	"os"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
-func (r *Repo) Read(ctx context.Context) (*claude.Launch, error) {
+func (r *Repo) ReadLaunch(ctx context.Context) (*claude.Launch, error) {
 	if ctx.Err() != nil {
 		return nil, domain.ErrLifecycleMarker
 	}

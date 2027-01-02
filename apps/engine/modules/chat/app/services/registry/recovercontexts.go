@@ -8,8 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-type RecoverContextsCommand struct{}
-
 type RecoverContextsResult struct {
 	State
 }
@@ -17,7 +15,7 @@ type RecoverContextsResult struct {
 // RecoverContexts has the contexts of the tasks recovered and shows each task
 // what was found, then answers the state. It may wait long: the registry is not
 // held meanwhile.
-func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand) (*RecoverContextsResult, error) {
+func (s *Service) RecoverContexts(ctx context.Context) (*RecoverContextsResult, error) {
 	ctx, done, err := s.contexts.enter(ctx)
 	if err != nil {
 		return nil, err
@@ -49,7 +47,7 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 			return nil, ErrUnavailable
 		}
 	}
-	read, err := s.Read(ctx, ReadQuery{})
+	read, err := s.ReadRegistry(ctx)
 	if err != nil {
 		return nil, err
 	}

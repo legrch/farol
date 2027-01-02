@@ -21,12 +21,12 @@ func (c *Capability) Reference(context.Context) (*string, error) {
 	if c == nil {
 		return nil, errKeys
 	}
-	_ = c.deps.Keys.Sweep()
-	stored, err := c.deps.Keys.Stored()
+	_ = c.deps.Keys.SweepCredentials()
+	stored, err := c.deps.Keys.HasCredential()
 	if err != nil || !stored {
 		return nil, err
 	}
-	reference, err := c.deps.Keys.Reference()
+	reference, err := c.deps.Keys.ReferenceCredential()
 	if err != nil {
 		return nil, err
 	}

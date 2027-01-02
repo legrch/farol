@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// StopCommand names the turn to stop. OperationID is a new one for every press.
-type StopCommand struct {
+// StopHandoffCommand names the turn to stop. OperationID is a new one for every press.
+type StopHandoffCommand struct {
 	OperationID string
 	TaskID      string
 	DispatchID  string
@@ -19,17 +19,17 @@ type StopCommand struct {
 	DeadlineMillis string
 }
 
-// StopResult is three facts. Requested: the stop is in the journal, and ends the
+// StopHandoffResult is three facts. Requested: the stop is in the journal, and ends the
 // control of the turn for good. The receipt is known: Codex took it. Ended: the
 // turn was seen to have ended, which a turn may also do by itself.
-type StopResult struct {
+type StopHandoffResult struct {
 	TaskID    string
 	Requested bool
 	Ended     bool
 	Receipt   task.Receipt
 }
 
-// Stop is always admitted: it needs no grant, lease or switch. It is the stop of
+// StopHandoff is always admitted: it needs no grant, lease or switch. It is the stop of
 // the connector over the owner's way, so Codex is asked once per OperationID.
 // Where that way does not pass, the one that proves only Codex and the turn is taken. An error says
 // that nothing of this stop is stored or sent only when it is neither
@@ -37,7 +37,7 @@ type StopResult struct {
 // cannot be stopped.
 //
 // It is bounded by its deadline; nothing else of it can end.
-func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
+func (s *Service) StopHandoff(ctx context.Context, cmd StopHandoffCommand) (*StopHandoffResult, error) {
 	budgeted, err := s.d.Budget.Effect(ctx, cmd.DeadlineMillis)
 	if err != nil {
 		return nil, err
@@ -75,7 +75,7 @@ func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error
 	return out, err
 }
 
-func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand, over way) (*StopResult, error) {
+func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopHandoffCommand, over way) (*StopHandoffResult, error) {
 	by := capabilityport.HandoffParty{
 		Caller:  owner,
 		Project: over,
@@ -94,7 +94,7 @@ func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopComma
 	if err != nil {
 		return nil, err
 	}
-	return &StopResult{
+	return &StopHandoffResult{
 		TaskID:    cmd.TaskID,
 		Requested: true,
 		Ended:     stopped.Ended,
@@ -118,7 +118,7 @@ func unproven(err error) bool {
 }
 
 // stored says that the journal has this stop, or cannot say that it has not.
-func stored(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand) bool {
+func stored(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopHandoffCommand) bool {
 	op, err := parts.Journal.FindOperation(context.WithoutCancel(ctx), cmd.OperationID)
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == cmd.TaskID
 }

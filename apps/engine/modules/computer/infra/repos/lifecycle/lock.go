@@ -36,11 +36,11 @@ func (l *lease) Release() error {
 	return l.err
 }
 
-// Lock is the proof about other processes: a member holds it shared for as long
+// LockLifetime is the proof about other processes: a member holds it shared for as long
 // as it lives, and the kernel drops it when the member dies, however it dies.
 // Every failure to take it answers that the lifetime is not verified.
-func (r *Repo) Lock(ctx context.Context, p repoport.LockParams) (repoport.LifetimeLock, error) {
-	if err := r.Ensure(); err != nil {
+func (r *Repo) LockLifetime(ctx context.Context, p repoport.LockLifetimeParams) (repoport.LifetimeLock, error) {
+	if err := r.EnsureDirectory(); err != nil {
 		return nil, err
 	}
 	if p.Wait <= 0 {

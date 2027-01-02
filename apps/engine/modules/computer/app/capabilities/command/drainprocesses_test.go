@@ -108,7 +108,7 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 	close(release)
 	for id, r := range h.l.Records {
 		<-r.Attempt.cancelDone
-		h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+		h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			held.Settle(repoport.SettleParams{
 				ID:      id,
 				Settled: true,
@@ -136,7 +136,7 @@ func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 	h.stage("operation", p, false)
 	h.c.stopForDrain(t.Context(), p)
 	close(p.collectionDone)
-	h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+	h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		batch := collectDrain(held, p.Client())
 		if len(batch.live) != 1 || verifyDrain(held, p.Client()) || held.State().Retired != nil {
 			t.Fatal("an unknown stop escaped its client or retired the ledger")
@@ -287,7 +287,7 @@ func TestDrainChecksOnlyItsClientUntilGlobalRetirement(t *testing.T) {
 	}.Attempt()
 	close(p.collectionDone)
 	h.stage("operation", p, true)
-	h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+	h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		batch := collectDrain(held, identity.ClaudeLocal)
 		if len(batch.pending) != 0 || !verifyDrain(held, identity.ClaudeLocal) || verifyDrain(held, identity.ChatGPT) {
 			t.Fatal("a lost stop answer crossed clients")
@@ -329,7 +329,7 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		if _, err := c.Write(cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("another write entered during retirement", err)
 		}
-		h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+		h.l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			held.Settle(repoport.SettleParams{
 				ID:      "operation",
 				Settled: true,

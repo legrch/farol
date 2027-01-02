@@ -28,10 +28,10 @@ import (
 )
 
 // catalogues answers with what fill adds to a plain answer.
-func catalogues(fill func(*workspacesvc.CatalogueResult)) answers {
+func catalogues(fill func(*workspacesvc.ListWorkspacesResult)) answers {
 	return func(u *useCases) {
-		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
-			out := &workspacesvc.CatalogueResult{
+		u.catalogue = func(workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) {
+			out := &workspacesvc.ListWorkspacesResult{
 				Consistency: "twice-checked",
 				Next:        "bootstrap",
 			}
@@ -63,7 +63,7 @@ func catalogueExchanges() map[string]exchange {
 		Inode:  "0",
 	}
 	entries := func(found ...workspacesvc.CatalogueEntry) answers {
-		return catalogues(func(out *workspacesvc.CatalogueResult) { out.Workspaces = found })
+		return catalogues(func(out *workspacesvc.ListWorkspacesResult) { out.Workspaces = found })
 	}
 	usable := workspacesvc.CatalogueEntry{
 		WorkspaceID:  "workspace",
@@ -123,9 +123,9 @@ func catalogueExchanges() map[string]exchange {
 		"workspace without a name":             entries(unnamed),
 		"workspace without a root":             entries(rootless),
 		"broken after a workspace":             entries(usable, rootless),
-		"no consistency":                       catalogues(func(out *workspacesvc.CatalogueResult) { out.Consistency = "" }),
-		"next step outside UTF-8":              catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = "\xff" }),
-		"next step over its bound":             catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = strings.Repeat("x", 4097) }),
+		"no consistency":                       catalogues(func(out *workspacesvc.ListWorkspacesResult) { out.Consistency = "" }),
+		"next step outside UTF-8":              catalogues(func(out *workspacesvc.ListWorkspacesResult) { out.Next = "\xff" }),
+		"next step over its bound":             catalogues(func(out *workspacesvc.ListWorkspacesResult) { out.Next = strings.Repeat("x", 4097) }),
 	}
 	for name, root := range brokenRoots() {
 		entry := usable
@@ -166,8 +166,8 @@ func TestCatalogueGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.CatalogueQuery
-	use := &useCases{catalogue: func(query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+	var asked workspacesvc.ListWorkspacesQuery
+	use := &useCases{catalogue: func(query workspacesvc.ListWorkspacesQuery) (*workspacesvc.ListWorkspacesResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
@@ -176,7 +176,7 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 			RequestID: "request",
 			Body:      json.RawMessage(identityBody),
 		})
-	if want := (workspacesvc.CatalogueQuery{Expected: testBinding}); asked != want {
+	if want := (workspacesvc.ListWorkspacesQuery{Expected: testBinding}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -449,7 +449,7 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 	paths := make([]string, 64)
 	method := over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) {
 		use := &useCases{}
-		catalogues(func(out *workspacesvc.CatalogueResult) {
+		catalogues(func(out *workspacesvc.ListWorkspacesResult) {
 			for i := range len(paths) / 2 {
 				out.Workspaces = append(out.Workspaces, workspacesvc.CatalogueEntry{
 					WorkspaceID: fmt.Sprintf("work%d", i),

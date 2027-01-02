@@ -9,15 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// StatusCommand asks for one task. What it sees of a running turn it also stores.
-type StatusCommand struct {
+// ReadHandoffStatusCommand asks for one task. What it sees of a running turn it also stores.
+type ReadHandoffStatusCommand struct {
 	TaskID string
 	// IncludeEvidence asks for what an ended turn reported too, which is a slow
 	// read of Codex of its own.
 	IncludeEvidence bool
 }
 
-// StatusResult has the actions the task takes now. Without Observed the row is
+// ReadHandoffStatusResult has the actions the task takes now. Without Observed the row is
 // what was stored last, and the turn may have ended since. A turn that
 // MayNeedApproval can wait for the owner in Codex, which nothing here can see.
 //
@@ -25,7 +25,7 @@ type StatusCommand struct {
 // has checked none of it. EvidenceState says what became of an asked read and is
 // empty without one. Evidence is there only when it is evidenceRead: none never
 // means that the turn did nothing.
-type StatusResult struct {
+type ReadHandoffStatusResult struct {
 	Row             Row
 	Reference       task.Reference
 	Capabilities    task.Capabilities
@@ -35,9 +35,9 @@ type StatusResult struct {
 	EvidenceState   EvidenceState
 }
 
-// Status observes a running turn, or says that it did not.
-func (s *Service) Status(ctx context.Context, cmd StatusCommand) (*StatusResult, error) {
-	return seen(ctx, s, func(ctx context.Context, one call) (*StatusResult, error) {
+// ReadHandoffStatus observes a running turn, or says that it did not.
+func (s *Service) ReadHandoffStatus(ctx context.Context, cmd ReadHandoffStatusCommand) (*ReadHandoffStatusResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ReadHandoffStatusResult, error) {
 		found, reader, err := one.told(ctx, cmd.TaskID)
 		if err != nil {
 			return nil, err
@@ -52,7 +52,7 @@ func (s *Service) Status(ctx context.Context, cmd StatusCommand) (*StatusResult,
 
 // stated is the status of a row that may be told under reader. What it looks at
 // and reads is over the observing grant, what it offers is not.
-func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, evidence bool) (*StatusResult, error) {
+func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, evidence bool) (*ReadHandoffStatusResult, error) {
 	looking, end := s.looking(ctx)
 	defer end()
 	var observing *capabilityport.HandoffGrant
@@ -74,7 +74,7 @@ func (s *Service) stated(ctx context.Context, one call, reader *capabilityport.H
 		}
 		stored.Pending = op.Intent.Action
 	}
-	out := &StatusResult{
+	out := &ReadHandoffStatusResult{
 		Row:       row(stored),
 		Observed:  observed,
 		Reference: found.Task.Reference(),

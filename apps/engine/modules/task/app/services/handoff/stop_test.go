@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
-func stopping(taskID, dispatchID, operation string) StopCommand {
-	return StopCommand{
+func stopping(taskID, dispatchID, operation string) StopHandoffCommand {
+	return StopHandoffCommand{
 		OperationID:    operation,
 		DeadlineMillis: deadline(),
 		TaskID:         taskID,
@@ -27,11 +27,11 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if restarted {
 			e = e.restart()
 		}
-		if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 1 {
 			t.Fatal("stale dispatch", err)
 		}
 		for range 2 {
-			out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+			out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop"))
 			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
 				t.Fatal(restarted, out, err)
 			}
@@ -39,7 +39,7 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if s := e.status(id); !s.Row.CancelRequested || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal(s)
 		}
-		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.Codex.Sent() != 2 {
+		if _, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err == nil || e.Codex.Sent() != 2 {
 			t.Fatal("steered a stopped turn", err)
 		}
 		// It finished first: the end is stored, the control stays withdrawn.
@@ -51,14 +51,14 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if err != nil || snapshot.Task.Admission().State != task.AdmissionRevoked || snapshot.Task.Result() != "done" {
 			t.Fatal("a late completion gave control back", snapshot, err)
 		}
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {
+		if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {
 			t.Fatal(out, err)
 		}
 		// The next turn is another one: what is told of the stopped one stays.
-		if next, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+		if next, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 			t.Fatal("a task without control takes no next turn", next, err)
 		}
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 3 {
+		if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 3 {
 			t.Fatal(out, err)
 		}
 	}
@@ -68,12 +68,12 @@ func TestStopNeedsOnlyTheStopCapability(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Grant.Capabilities = task.Capabilities{Create: true}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != 1 {
 		t.Fatal(err)
 	}
 	e.Grant.Capabilities = task.Capabilities{Cancel: true}
 	e.Codex.Down = true // A turn that cannot be observed can still be stopped.
-	if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
+	if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
 		t.Fatal(out, err)
 	}
 }
@@ -93,13 +93,13 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			id := e.created("op")
 			first := func() (task.Receipt, error) {
 				if before == task.Cancel {
-					out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "first"))
+					out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "first"))
 					if err != nil {
 						return task.Receipt{}, err
 					}
 					return out.Receipt, nil
 				}
-				out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "first"))
+				out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "first"))
 				if err != nil {
 					return task.Receipt{}, err
 				}
@@ -120,7 +120,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			// be needed.
 			stored := e.Bytes()
 			e.Codex.Down = true
-			if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnavailable) || !bytes.Equal(stored, e.Bytes()) {
+			if _, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnavailable) || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(err)
 			}
 			// The next try succeeds although the reading client lost its connection.
@@ -129,7 +129,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			for _, client := range e.Clients {
 				client.Severed.Store(true)
 			}
-			out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+			out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop"))
 			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.Codex.Sent() != 3 || e.Codex.Dispatched[2].OperationID != "stop" {
 				t.Fatal(before, restarted, out, err)
 			}
@@ -137,7 +137,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 				t.Fatal("the unknown effect was told as known, or sent again", receipt, err)
 			}
 			e.Codex.End("op", task.Interrupted, "")
-			if next, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+			if next, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 				t.Fatal("the stopped task takes no next turn", next, err)
 			}
 		}
@@ -152,7 +152,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost, e.Codex.Unread = "turn", true // Codex has it, and does not show it yet.
-		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.Codex.Lost = ""
@@ -164,7 +164,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := e.sending(caller).Stop(context.Background(), command)
+		_, err := e.sending(caller).StopHandoff(context.Background(), command)
 		op, lookup := e.Store.FindOperation(context.Background(), "stop")
 		if lookup != nil {
 			t.Fatal(lookup)
@@ -191,11 +191,11 @@ func TestAStopOfATurnThatHasEndedSaysSo(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.End("op", task.Completed, "done")
-	out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+	out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop"))
 	if err != nil || !out.Requested || !out.Ended || out.Receipt.State != task.Rejected || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, domain.ErrState) {
+	if _, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "again")); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 }
@@ -223,10 +223,10 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 			t.Fatal("a stop is offered", s)
 		}
 		stored := e.Bytes()
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		if out, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
-		if out, err := e.owner(&handofffixture.OwnerWay{E: e.Engine}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		if out, err := e.owner(&handofffixture.OwnerWay{E: e.Engine}).StopHandoff(context.Background(), pressing(id, "press")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
 	}

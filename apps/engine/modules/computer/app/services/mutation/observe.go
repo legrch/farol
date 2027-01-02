@@ -14,24 +14,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// ObserveQuery reads one connector mutation's result.
-type ObserveQuery struct {
+// ObserveMutationQuery reads one connector mutation's result.
+type ObserveMutationQuery struct {
 	OperationID string
 	Request     ConnectorObservation
 }
 
-// ObserveResult is the attempt's retained or stored result.
-type ObserveResult struct {
+// ObserveMutationResult is the attempt's retained or stored result.
+type ObserveMutationResult struct {
 	Response *mutation.ConnectorOutcome
 }
 
-// Observe discloses the original attempt's retained result, or the stored
+// ObserveMutation discloses the original attempt's retained result, or the stored
 // result when this root holds no record of it, only under current read
 // authority. The append-only ledger can gain an attempt while a cold load is
 // outside all gates, so it is reconciled under that authority before
 // disclosure. At most one cold read and one retained observation occur; no
 // lease is renewed.
-func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+func (on Slotted) ObserveMutation(ctx context.Context, q ObserveMutationQuery) (*ObserveMutationResult, error) {
 	c := on.c
 	request, operation := q.Request, q.OperationID
 	engines, ready := c.ready()
@@ -125,7 +125,7 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 		if err != nil {
 			return nil, err
 		}
-		return &ObserveResult{Response: out}, nil
+		return &ObserveMutationResult{Response: out}, nil
 	}
 	return nil, mutation.UnknownOutcome()
 }

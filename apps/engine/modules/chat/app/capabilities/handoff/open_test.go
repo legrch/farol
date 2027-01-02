@@ -22,12 +22,12 @@ type journalOpenings struct {
 	fail     error
 }
 
-func (j *journalOpenings) Create(context.Context) error {
+func (j *journalOpenings) CreateJournal(context.Context) error {
 	j.creates++
 	return j.fail
 }
 
-func (j *journalOpenings) Succeed(_ context.Context, p repoport.SucceedParams) error {
+func (j *journalOpenings) SucceedJournal(_ context.Context, p repoport.SucceedJournalParams) error {
 	j.succeeds++
 	j.scope, j.proof = p.Next, p.Origin
 	return j.fail
@@ -47,7 +47,7 @@ type loadStore struct {
 	err    error
 }
 
-func (s loadStore) Load(context.Context) (*handoff.Head, error) { return s.answer, s.err }
+func (s loadStore) LoadHandoff(context.Context) (*handoff.Head, error) { return s.answer, s.err }
 
 func openStart(mode handoff.StoreMode) handoff.Start {
 	return handoff.Start{

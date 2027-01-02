@@ -314,14 +314,14 @@ type memory struct {
 	lose  bool
 }
 
-func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
+func (m *memory) LoadDocument() (*document.Object, error) { return m.saved, nil }
 
-func (m *memory) Save(p repoport.SaveParams) (bool, error) {
+func (m *memory) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	m.saved = p.Document
 	return true, nil
 }
 
-func (m *memory) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (m *memory) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil && ask() != nil {
 			return repoport.DocumentWrite{Written: document.NotWritten}
@@ -337,8 +337,8 @@ func (m *memory) SaveConditional(p repoport.SaveConditionalParams) repoport.Docu
 	}
 }
 
-func (m *memory) Fence()      {}
-func (m *memory) Room() error { return nil }
+func (m *memory) FenceDocument()   {}
+func (m *memory) CheckRoom() error { return nil }
 
 // ready is the saved document of a running connector, as the recorded rows
 // hold it.

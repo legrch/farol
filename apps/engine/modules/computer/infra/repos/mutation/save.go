@@ -7,9 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Save preserves the TS store's exact no-op and prepared-to-terminal rule.
+// SaveMutation preserves the TS store's exact no-op and prepared-to-terminal rule.
 // One failed publication attempt fences the whole writer; no Save is retried.
-func (r *Repo) Save(ctx context.Context, state *mutation.State) error {
+func (r *Repo) SaveMutation(ctx context.Context, state *mutation.State) error {
 	state, err := durable(state)
 	if err != nil {
 		return err

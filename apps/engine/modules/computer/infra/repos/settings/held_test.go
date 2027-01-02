@@ -14,25 +14,25 @@ import (
 func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
 	root, file, first := folder(t)
 	mark := file.Held()
-	if held := mark.Read(); !held.None() {
+	if held := mark.ReadHeld(); !held.None() {
 		t.Fatal("held without a mark", held)
 	}
 	taken := settings.Reduction{
 		Before:  first,
 		Lowered: first.With("computer.name", "Desk"),
 	}
-	if err := mark.Write(settings.HeldAccess{
+	if err := mark.SaveHeld(settings.HeldAccess{
 		Reductions: []settings.Reduction{taken},
 		Unknown:    true,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// The writer that is lost still says what it could not save.
-	file.Fence()
-	if err := mark.Write(settings.HeldAccess{Reductions: []settings.Reduction{taken}}); err != nil {
+	file.FenceDocument()
+	if err := mark.SaveHeld(settings.HeldAccess{Reductions: []settings.Reduction{taken}}); err != nil {
 		t.Fatal(err)
 	}
-	held := mark.Read()
+	held := mark.ReadHeld()
 	if held.Unknown || len(held.Reductions) != 1 || !document.Same(held.Reductions[0].Before, first) || !document.Same(held.Reductions[0].Lowered, taken.Lowered) {
 		t.Fatal(held)
 	}
@@ -48,18 +48,18 @@ func TestTheMarkIsOnePrivateFileBesideTheSettings(t *testing.T) {
 		t.Fatal("a sibling was left behind")
 	}
 	// One that could not be removed says that nothing is held.
-	if err := mark.Write(settings.HeldAccess{}); err != nil {
+	if err := mark.SaveHeld(settings.HeldAccess{}); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err = os.ReadFile(filepath.Join(root, "resume-held")); err != nil || string(raw) != `{"version":1,"unknown":false,"reductions":[]}`+"\n" || !mark.Read().None() {
+	if raw, err = os.ReadFile(filepath.Join(root, "resume-held")); err != nil || string(raw) != `{"version":1,"unknown":false,"reductions":[]}`+"\n" || !mark.ReadHeld().None() {
 		t.Fatal(string(raw), err)
 	}
 	for range 2 {
-		if err := mark.Remove(); err != nil {
+		if err := mark.DeleteHeld(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if held := mark.Read(); !held.None() {
+	if held := mark.ReadHeld(); !held.None() {
 		t.Fatal(held)
 	}
 }
@@ -88,7 +88,7 @@ func TestAMarkThatIsNotReadIsUnknown(t *testing.T) {
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if held := mark.Read(); !held.Unknown || len(held.Reductions) != 0 {
+		if held := mark.ReadHeld(); !held.Unknown || len(held.Reductions) != 0 {
 			t.Error(name, held)
 		}
 	}
@@ -109,7 +109,7 @@ func TestAMarkThatIsNotReadIsUnknown(t *testing.T) {
 		if err := place(); err != nil {
 			t.Fatal(err)
 		}
-		if held := mark.Read(); !held.Unknown || len(held.Reductions) != 0 {
+		if held := mark.ReadHeld(); !held.Unknown || len(held.Reductions) != 0 {
 			t.Error(name, held)
 		}
 	}
@@ -125,10 +125,10 @@ func TestAMarkThatDoesNotFitIsWrittenAsUnknown(t *testing.T) {
 			Lowered: first,
 		})
 	}
-	if err := file.Held().Write(many); err != nil {
+	if err := file.Held().SaveHeld(many); err != nil {
 		t.Fatal(err)
 	}
-	if held := file.Held().Read(); !held.Unknown || len(held.Reductions) != 0 {
+	if held := file.Held().ReadHeld(); !held.Unknown || len(held.Reductions) != 0 {
 		t.Fatal(held)
 	}
 }
@@ -137,27 +137,27 @@ func TestAMarkThatDoesNotFitIsWrittenAsUnknown(t *testing.T) {
 // settings of every state.
 func TestTheSettingsAreReadBesideAMark(t *testing.T) {
 	_, file, first := folder(t)
-	if err := file.Held().Write(settings.HeldAccess{Unknown: true}); err != nil {
+	if err := file.Held().SaveHeld(settings.HeldAccess{Unknown: true}); err != nil {
 		t.Fatal(err)
 	}
-	if loaded, err := file.Load(); err != nil || loaded != nil {
+	if loaded, err := file.LoadDocument(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	for name, read := range map[string]func() (*document.Object, error){
-		"load":     file.Load,
+		"load":     file.LoadDocument,
 		"existing": file.Existing,
 	} {
 		if loaded, err := read(); err != nil || !document.Same(loaded, first) {
 			t.Fatal(name, err)
 		}
 	}
-	if held := file.Held().Read(); !held.Unknown {
+	if held := file.Held().ReadHeld(); !held.Unknown {
 		t.Fatal(held)
 	}
 }

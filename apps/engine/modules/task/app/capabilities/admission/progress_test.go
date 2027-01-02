@@ -29,14 +29,14 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 		Admission:   before.Task.Admission().Binding,
 	}
 	prepared := revised(t, before.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-	if admitted, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+	if admitted, err := route.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   pending,
 		Revision: before.Revision,
 		Prepared: prepared,
 	}); err != nil || !admitted.Claimed {
 		t.Fatal(admitted, err)
 	}
-	if err := route.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := route.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: "pending",
 		Lineage:     before.Task.Reference(),
 	}); err != nil {

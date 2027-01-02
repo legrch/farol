@@ -65,7 +65,7 @@ func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListParams) 
 	return out.Binding, nil
 }
 
-func discoveryFixture(t *testing.T) (fixtureService, *authorities, *approvals, *discoveryNative, *testClock, CatalogueQuery) {
+func discoveryFixture(t *testing.T) (fixtureService, *authorities, *approvals, *discoveryNative, *testClock, ListWorkspacesQuery) {
 	t.Helper()
 	_, p, a, _, c, _ := fixture(t)
 	n := &discoveryNative{}
@@ -81,7 +81,7 @@ func discoveryFixture(t *testing.T) (fixtureService, *authorities, *approvals, *
 		},
 		binding: binding,
 	})
-	return s, p, a, n, c, CatalogueQuery{}
+	return s, p, a, n, c, ListWorkspacesQuery{}
 }
 func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	s, p, a, n, _, r := discoveryFixture(t)
@@ -113,7 +113,7 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	route, asked := &observed{Route: s.Route}, 0
 	s.Service.route = selectedStub(func() (capabilityport.ReadRoute, error) { asked++; return route, nil })
 	r.Expected = s.selected
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if err != nil || out == nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 		t.Fatal("lost labels")
 	}
 }
-func twoWorkspaceCatalogue(t *testing.T) (fixtureService, *discoveryNative, CatalogueQuery) {
+func twoWorkspaceCatalogue(t *testing.T) (fixtureService, *discoveryNative, ListWorkspacesQuery) {
 	t.Helper()
 	s, p, a, n, _, r := discoveryFixture(t)
 	p.p.Grant.Workspaces = []authority.Scope{{
@@ -170,7 +170,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 			WritableByOthers: true,
 		}}, nil
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if err != nil || out == nil || len(out.Workspaces) != 2 {
 		t.Fatalf("refused workspace hid the catalogue: %+v %v", out, err)
 	}
@@ -209,7 +209,7 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 			ApprovedRoot: q.Workspace.ApprovedRoot,
 		}}, nil
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if err != nil || out == nil || out.Workspaces[0].Refusal != (CatalogueRefusal{
 		Code:   "WORKSPACE_PATH_REFUSED",
 		Source: "native-workspace",
@@ -235,7 +235,7 @@ func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 			ApprovedRoot: q.Workspace.ApprovedRoot,
 		}}, nil
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if out != nil {
 		t.Fatal("unstable refusal published")
 	}
@@ -257,7 +257,7 @@ func TestCatalogueOtherFailuresStillFailTheWholeCall(t *testing.T) {
 				ApprovedRoot: q.Workspace.ApprovedRoot,
 			}}, nil
 		}
-		out, err := s.Catalogue(context.Background(), r)
+		out, err := s.ListWorkspaces(context.Background(), r)
 		if out != nil {
 			t.Fatalf("%s: partial catalogue", code)
 		}
@@ -282,7 +282,7 @@ func TestCatalogueBoundsBeforeAnyNativeIO(t *testing.T) {
 					Access:      authority.ReadAccess,
 				})
 			}
-			out, err := s.Catalogue(context.Background(), r)
+			out, err := s.ListWorkspaces(context.Background(), r)
 			if out != nil || len(n.lists) != 0 {
 				t.Fatal("invalid catalogue reached IO")
 			}
@@ -297,14 +297,14 @@ func TestCatalogueBoundsBeforeAnyNativeIO(t *testing.T) {
 			Mode:        authority.Subtree,
 		})
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if out != nil || len(n.lists) != 0 {
 		t.Fatal("33 candidates reached IO")
 	}
 	expectFailure(t, err, "COMPUTER_WORKSPACE_CATALOGUE_INVALID", "contract")
 	s, p, _, _, _, r = discoveryFixture(t)
 	p.p.Grant.Workspaces = nil
-	out, err = s.Catalogue(context.Background(), r)
+	out, err = s.ListWorkspaces(context.Background(), r)
 	if err != nil || out == nil || out.Workspaces == nil || len(out.Workspaces) != 0 {
 		t.Fatalf("empty catalogue: %v", err)
 	}
@@ -330,7 +330,7 @@ func TestEmptyCatalogueStillRequiresCurrentFinalAuthority(t *testing.T) {
 					test.change(p, a, c)
 				}
 			}
-			out, err := s.Catalogue(context.Background(), r)
+			out, err := s.ListWorkspaces(context.Background(), r)
 			if out != nil || len(n.lists) != 0 {
 				t.Fatal("stale empty catalogue disclosed")
 			}
@@ -350,7 +350,7 @@ func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 			ApprovedRoot: q.Workspace.ApprovedRoot,
 		}}, nil
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if out != nil || len(n.lists) != 2 {
 		t.Fatal("partial catalogue or retry")
 	}
@@ -370,7 +370,7 @@ func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
 	} {
 		s, _, _, n, _, r := discoveryFixture(t)
 		test.change(&s.Access.(*selectedAccess).binding)
-		out, err := s.Catalogue(context.Background(), r)
+		out, err := s.ListWorkspaces(context.Background(), r)
 		if out != nil || len(n.lists) != 0 {
 			t.Fatal("a foreign lease was admitted")
 		}
@@ -406,7 +406,7 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		binding: s.selected,
 	}
 	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Route: selectedStub(s.Current)})} {
-		_, err := missing.Catalogue(context.Background(), CatalogueQuery{})
+		_, err := missing.ListWorkspaces(context.Background(), ListWorkspacesQuery{})
 		expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
 	_, err := s.bind(s.Route, nil, nil)
@@ -446,7 +446,7 @@ func TestCatalogueAccepts32CandidatesAndUTF16Boundary(t *testing.T) {
 			},
 		})
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if err != nil || out == nil || len(out.Workspaces) != 32 || len(n.lists) != 64 {
 		t.Fatalf("boundary refused: %v", err)
 	}
@@ -460,7 +460,7 @@ func TestCatalogueChangesBetweenCompletePassesDiscardCollection(t *testing.T) {
 			p.p.Grant.Workspaces[0].Root = "/work/sub"
 		}
 	}
-	out, err := s.Catalogue(context.Background(), r)
+	out, err := s.ListWorkspaces(context.Background(), r)
 	if out != nil || len(n.lists) != 2 {
 		t.Fatal("changed context collected")
 	}
@@ -470,7 +470,7 @@ func TestCatalogueChangesBetweenCompletePassesDiscardCollection(t *testing.T) {
 func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 	s, _, _, n, _, _ := fixture(t)
 	n.list.Entries = []string{"unused"}
-	out, err := s.Catalogue(context.Background(), CatalogueQuery{})
+	out, err := s.ListWorkspaces(context.Background(), ListWorkspacesQuery{})
 	if out != nil || n.lists != 0 {
 		t.Fatal("missing inspector fell back to enumeration")
 	}

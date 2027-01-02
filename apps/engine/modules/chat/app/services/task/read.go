@@ -8,10 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-// CurrentQuery is the desktop's one question: may a preview of this kind be
+// ReadTaskQuery is the desktop's one question: may a preview of this kind be
 // made, and what is the held one worth. ID is that of the preview of this kind
 // on screen and Shown that of the one of either kind, empty when there is none.
-type CurrentQuery struct {
+type ReadTaskQuery struct {
 	Kind      operation.Kind
 	Workspace string
 	ID        string
@@ -19,15 +19,15 @@ type CurrentQuery struct {
 	Facts     task.Facts
 }
 
-// CurrentResult has both answers. Refusal is empty when a preview may be made;
+// ReadTaskResult has both answers. Refusal is empty when a preview may be made;
 // Verdict is that of the preview named.
-type CurrentResult struct {
+type ReadTaskResult struct {
 	Refusal string
 	Verdict task.Verdict
 }
 
-// Current writes nothing.
-func (s *Service) Current(ctx context.Context, q CurrentQuery) (*CurrentResult, error) {
+// ReadTask writes nothing.
+func (s *Service) ReadTask(ctx context.Context, q ReadTaskQuery) (*ReadTaskResult, error) {
 	currentResult, err := s.parts.Prepared.Current(ctx, capabilityport.CurrentParams{
 		Kind:      q.Kind,
 		Workspace: q.Workspace,
@@ -39,7 +39,7 @@ func (s *Service) Current(ctx context.Context, q CurrentQuery) (*CurrentResult, 
 		return nil, err
 	}
 	refusal, verdict := currentResult.Refusal, currentResult.Verdict
-	return &CurrentResult{
+	return &ReadTaskResult{
 		Refusal: refusal,
 		Verdict: verdict,
 	}, nil

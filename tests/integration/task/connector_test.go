@@ -47,7 +47,7 @@ func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(
 }
 
 func (j readConnectorJournal) PublishConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
-	p, err := j.Admit(ctx, repoport.ParticipantParams{
+	p, err := j.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    j.revision,
 		Admission:   in.Admission,
 		Participant: in.Participant,

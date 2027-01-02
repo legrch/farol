@@ -23,7 +23,7 @@ func (c *Capability) Find(params capabilityport.WriteFindParams) (capabilityport
 		operation: operation,
 	}
 	var refused error
-	view.With(func(held repoport.LedgerHeld[*Attempt]) {
+	view.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		record := held.Attempt(operation)
 		out.missing = record == nil
 		if record == nil {
@@ -73,7 +73,7 @@ func (f *found) Failure() error                         { return f.failure }
 // Appeared reports that the ledger holds an attempt of the operation now.
 func (f *found) Appeared() bool {
 	appeared := false
-	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) { appeared = held.Attempt(f.operation) != nil })
+	f.ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) { appeared = held.Attempt(f.operation) != nil })
 	return appeared
 }
 
@@ -82,7 +82,7 @@ func (f *found) Settle() {
 	if f.original == nil {
 		return
 	}
-	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	f.ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		if record := held.Attempt(f.operation); record != nil && record.Value == f.original {
 			held.Settle(repoport.SettleParams{
 				ID:      f.operation,

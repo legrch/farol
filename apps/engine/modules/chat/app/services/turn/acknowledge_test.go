@@ -7,7 +7,7 @@ import (
 
 func TestAnAcknowledgementReachesItsTurn(t *testing.T) {
 	passesError(t, func(s *Service, ctx context.Context) error {
-		return s.Acknowledge(ctx, AcknowledgeCommand{
+		return s.AcknowledgeTurn(ctx, AcknowledgeTurnCommand{
 			Handle:   "handle",
 			ResultID: "result",
 		})

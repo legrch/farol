@@ -6,9 +6,9 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// Read matches one exact original publication. It grants no historical terminal
+// ReadResult matches one exact original publication. It grants no historical terminal
 // qualification or current read authority; both belong to the caller service.
-func (n *Repo) Read(ctx context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
+func (n *Repo) ReadResult(ctx context.Context, q repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -27,7 +27,7 @@ func (n *Repo) Read(ctx context.Context, q repoport.ResultRead) (*repoport.Retai
 	if err != nil {
 		return nil, err
 	}
-	r, found := records[resultKey(repoport.RetainParams{Binding: q.Binding})]
+	r, found := records[resultKey(repoport.RetainResultParams{Binding: q.Binding})]
 	if !found {
 		return nil, n.uncertain()
 	}

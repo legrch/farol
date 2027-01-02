@@ -15,12 +15,12 @@ func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *t
 	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	page, err := r.List(ctx, ListQuery{})
+	page, err := r.ListAnswers(ctx, ListAnswersQuery{})
 	if err != nil || page == nil || page.Total != 1 || len(page.Entries) != 1 || queryOf(page.Entries[0]) != historyKey() || results.reads != 0 {
 		t.Fatal("listing did not preserve bounded original reference", err)
 	}
 	for n := 0; n < 2; n++ {
-		got, err := r.Read(ctx, queryOf(page.Entries[0]))
+		got, err := r.ReadAnswer(ctx, queryOf(page.Entries[0]))
 		if err != nil || got == nil || got.Result.Binding != results.want.Binding || got.Result.Text != string(results.value.Payload) || got.Result.Requested != results.value.Conversation.Requested || got.Result.Observed != results.value.Conversation.Observed || got.Result.Evidence != results.value.Conversation.Evidence || got.Result.ProviderUserTurnID != "provider-user" || got.Result.ProviderReplyID != "provider-reply" || got.Result.Phase != "delivered" || !got.Result.Complete || !got.Result.Acknowledged {
 			t.Fatal("exact historical result missing", err)
 		}
@@ -32,7 +32,7 @@ func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *t
 	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err == nil {
 		t.Fatal("history reset execution proof")
 	}
-	page, err = r.List(ctx, ListQuery{Offset: 1})
+	page, err = r.ListAnswers(ctx, ListAnswersQuery{Offset: 1})
 	if err != nil || page.Entries == nil || len(page.Entries) != 0 {
 		t.Fatal("end page", err)
 	}
@@ -57,7 +57,7 @@ func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, s, _, results, _ := historyFixture(t)
 			mutate(&s.match)
-			got, err := r.Read(context.Background(), historyKey())
+			got, err := r.ReadAnswer(context.Background(), historyKey())
 			if err == nil || got != nil || results.reads != 0 {
 				t.Fatal("crossed original history accepted", err)
 			}
@@ -97,7 +97,7 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 			case "cancel":
 				results.hook = cancel
 			}
-			got, err := r.Read(ctx, historyKey())
+			got, err := r.ReadAnswer(ctx, historyKey())
 			if err == nil || got != nil {
 				t.Fatal("invalid retained result disclosed")
 			}
@@ -105,8 +105,8 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 	}
 }
 
-func queryOf(entry Entry) ReadQuery {
-	return ReadQuery{
+func queryOf(entry Entry) ReadAnswerQuery {
+	return ReadAnswerQuery{
 		BackendGeneration: entry.Binding.BackendGeneration,
 		OperationID:       entry.Binding.OperationID,
 	}

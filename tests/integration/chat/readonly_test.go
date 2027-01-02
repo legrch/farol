@@ -174,7 +174,7 @@ func saveReadable(t *testing.T, launch role.Launch, root, device, inode string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repoport.SaveParams{
+	if _, err := files.SaveDocument(repoport.SaveDocumentParams{
 		Document: saved,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {

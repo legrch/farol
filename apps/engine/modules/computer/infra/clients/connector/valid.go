@@ -2,9 +2,9 @@ package connector
 
 import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-)
 
-import wire "github.com/legrch/farol/gen/desktop/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+)
 
 // Shapes is the desktop wire's own list of forms.
 type Shapes struct{}

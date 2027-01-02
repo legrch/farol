@@ -16,12 +16,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-type ReconcileCommand struct{}
-
-// Reconcile takes a ticket before reading Settings. A slow read cannot place
+// reconcile takes a ticket before reading Settings. A slow read cannot place
 // an old choice ahead of a newer one that already returned. Only the seal
 // cancels this read. A departing caller cannot withdraw the saved choice.
-func (s *Service) Reconcile(ctx context.Context, _ ReconcileCommand) error {
+func (s *Service) reconcile(ctx context.Context) error {
 	s.mu.Lock()
 	if s.sealed {
 		s.mu.Unlock()
@@ -193,7 +191,7 @@ func (s *Service) start(ctx context.Context, r *slot) string {
 	s.mu.Unlock()
 	// Even a failed rename can leave this exact launch visible.
 	r.published = true
-	if err = d.Pointer.Publish(ctx, r.launch); err != nil {
+	if err = d.Pointer.PublishLaunch(ctx, r.launch); err != nil {
 		return startCode(err)
 	}
 	s.verify(r)

@@ -24,7 +24,7 @@ func (s *Server) Probe(ctx context.Context, in *computerv1.TunnelProbe) (*comput
 			SHA256: in.GetExpectedSha256(),
 		}
 	}
-	probed, err := s.tunnels.Probe(ctx, tunnelsvc.ProbeCommand{
+	probed, err := s.tunnels.ProbeTunnel(ctx, tunnelsvc.ProbeTunnelCommand{
 		Host: tunnel.Host{
 			Root: at.GetRoot(),
 			Home: at.GetHome(),

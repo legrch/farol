@@ -91,7 +91,7 @@ func (k keeper) Retain(_ context.Context, params capabilityport.RetainConversati
 	}, k.step("keep " + params.ID)
 }
 
-func (e *effects) Stage(_ context.Context, p repoport.StageParams) ([]task.File, error) {
+func (e *effects) StageFiles(_ context.Context, p repoport.StageFilesParams) ([]task.File, error) {
 	return []task.File{{
 		Name:   "a.txt",
 		MIME:   "text/plain",
@@ -100,9 +100,9 @@ func (e *effects) Stage(_ context.Context, p repoport.StageParams) ([]task.File,
 		Path:   "/staging/" + p.ID + "/a.txt",
 	}}, e.step("stage")
 }
-func (e *effects) Verify(context.Context, []task.File) error { return e.step("verify") }
-func (e *effects) Remove(context.Context, string) error      { return e.step("remove") }
-func (e *effects) Sweep(context.Context) error               { return e.step("sweep") }
+func (e *effects) VerifyFiles(context.Context, []task.File) error { return e.step("verify") }
+func (e *effects) RemoveFiles(context.Context, string) error      { return e.step("remove") }
+func (e *effects) SweepFiles(context.Context) error               { return e.step("sweep") }
 
 func (e *effects) Now() time.Time { return e.now }
 func (e *effects) After(clientport.AfterParams) clientport.Alarm {

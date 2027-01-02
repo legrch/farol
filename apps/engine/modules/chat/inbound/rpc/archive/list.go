@@ -15,7 +15,7 @@ var listing = invocation.Call[wire.ChatArchiveListRequest, *chatv1.ArchivePage]{
 }
 
 func (s *Server) List(ctx context.Context, in *chatv1.ArchiveListRequest) (*chatv1.ArchivePage, error) {
-	page, err := s.archives.List(ctx, archivesvc.ListQuery{After: in.GetAfter()})
+	page, err := s.archives.ListArchivedResults(ctx, archivesvc.ListArchivedResultsQuery{After: in.GetAfter()})
 	if err != nil {
 		return nil, err
 	}

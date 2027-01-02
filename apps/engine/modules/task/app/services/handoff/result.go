@@ -9,17 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ResultCommand asks for the text of one dispatch. What it sees of a running turn
+// ReadHandoffResultCommand asks for the text of one dispatch. What it sees of a running turn
 // it also stores.
-type ResultCommand struct {
+type ReadHandoffResultCommand struct {
 	TaskID     string
 	DispatchID string
 }
 
-// ResultResult is of one dispatch, also after a later one. Text is final only
+// ReadHandoffResultResult is of one dispatch, also after a later one. Text is final only
 // when Retained, which a completed turn whose text could not be read is not.
 // Observed is that of StatusResult.
-type ResultResult struct {
+type ReadHandoffResultResult struct {
 	TaskID     string
 	DispatchID string
 	Lifecycle  task.Lifecycle
@@ -28,8 +28,8 @@ type ResultResult struct {
 	Text       string
 }
 
-func (s *Service) Result(ctx context.Context, cmd ResultCommand) (*ResultResult, error) {
-	return seen(ctx, s, func(ctx context.Context, one call) (*ResultResult, error) {
+func (s *Service) ReadHandoffResult(ctx context.Context, cmd ReadHandoffResultCommand) (*ReadHandoffResultResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ReadHandoffResultResult, error) {
 		found, reader, err := one.told(ctx, cmd.TaskID)
 		if err != nil {
 			return nil, err
@@ -43,7 +43,7 @@ func (s *Service) Result(ctx context.Context, cmd ResultCommand) (*ResultResult,
 }
 
 // answered is the answer of the dispatch of a row that may be told under reader.
-func (s *Service) answered(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, cmd ResultCommand) (*ResultResult, error) {
+func (s *Service) answered(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, cmd ReadHandoffResultCommand) (*ReadHandoffResultResult, error) {
 	// An ended row asks no Codex.
 	looking, end := s.looking(ctx)
 	defer end()
@@ -68,7 +68,7 @@ func (s *Service) answered(ctx context.Context, one call, reader *capabilityport
 	if !op.Settled {
 		return nil, domain.ErrUnknown
 	}
-	out := &ResultResult{
+	out := &ReadHandoffResultResult{
 		TaskID:     cmd.TaskID,
 		DispatchID: cmd.DispatchID,
 	}

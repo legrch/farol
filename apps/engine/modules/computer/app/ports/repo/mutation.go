@@ -35,11 +35,11 @@ type MutationAdmission struct {
 // report admitted before durable publication; unavailable/uncertain publication
 // is an error, never absence. Recovery may observe the SAME key, never retry it.
 type MutationRepository interface {
-	Admit(context.Context, *mutation.State) (MutationAdmission, error)
-	Load(context.Context, mutation.Identity) (*mutation.State, error)
+	AdmitMutation(context.Context, *mutation.State) (MutationAdmission, error)
+	LoadMutation(context.Context, mutation.Identity) (*mutation.State, error)
 	// Nil confirms exact durable terminal publication; an error is uncertain.
 	// Result retention and client acknowledgement belong to the root journal.
-	Save(context.Context, *mutation.State) error
+	SaveMutation(context.Context, *mutation.State) error
 }
 
 // MutationJournal is the one journal of a root's writes and of its processes.

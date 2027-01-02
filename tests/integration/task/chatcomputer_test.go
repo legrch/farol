@@ -61,14 +61,14 @@ type chatComputerJournal struct {
 	hook func()
 }
 
-func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatrepoport.JournalHead, error) {
+func (j *chatComputerJournal) OpenJournal(_ context.Context, s journal.Scope) (*chatrepoport.JournalHead, error) {
 	return &chatrepoport.JournalHead{
 		Scope: s,
 		Root:  chatRoot,
 	}, nil
 }
 
-func (j *chatComputerJournal) Commit(_ context.Context, w chatrepoport.JournalWrite) (*chatrepoport.JournalReceipt, error) {
+func (j *chatComputerJournal) CommitJournal(_ context.Context, w chatrepoport.JournalWrite) (*chatrepoport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -85,7 +85,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w chatrepoport.JournalWr
 }
 
 // No case here retires through the scripted journal.
-func (*chatComputerJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*chatComputerJournal) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -294,7 +294,7 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
-	command := turnsvc.CreateCommand{
+	command := turnsvc.CreateTurnCommand{
 		OperationID: operation,
 		SessionID:   input.SessionId,
 		Previous:    input.PreviousHandle,
@@ -314,7 +314,7 @@ func createTurn(ctx context.Context, chat *container.ChatIngress, operation stri
 			return nil, err
 		}
 	}
-	out, err := chat.Service.Create(ctx, command)
+	out, err := chat.Service.CreateTurn(ctx, command)
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +348,7 @@ func (h heldTurn) Send(ctx context.Context) error {
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	return h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{
+	return h.turns.Service.ObserveTurn(ctx, turnsvc.ObserveTurnCommand{
 		Handle:         h.id,
 		DeadlineMillis: deadline,
 	})
@@ -363,7 +363,7 @@ func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
 }
 
 func (h heldTurn) Result(ctx context.Context) (*conversation.Result, error) {
-	out, err := h.turns.Service.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
+	out, err := h.turns.Service.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +371,7 @@ func (h heldTurn) Result(ctx context.Context) (*conversation.Result, error) {
 }
 
 func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
-	out, err := h.turns.Service.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	out, err := h.turns.Service.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: h.id})
 	if err != nil {
 		return conversation.State{}, err
 	}
@@ -379,7 +379,7 @@ func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	return h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	return h.turns.Service.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   h.id,
 		ResultID: resultID,
 	})
@@ -545,7 +545,7 @@ func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, compute
 	return errors.New("unexpected renewal")
 }
 
-func (s *chatComputerStore) Admit(ctx context.Context, p computerrepoport.ParticipantParams) (*authority.Participant, error) {
+func (s *chatComputerStore) Admit(ctx context.Context, p computerrepoport.AdmitParticipantParams) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || p.Revision != s.revision {
 		return nil, errors.New("controlled stale revision")

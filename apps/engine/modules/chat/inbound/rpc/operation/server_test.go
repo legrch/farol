@@ -217,7 +217,7 @@ type journals struct {
 	busy    bool // the lease is taken
 }
 
-func (j *journals) FindRecord(context.Context) (*operation.Record, error) {
+func (j *journals) FindOperation(context.Context) (*operation.Record, error) {
 	if !(j.found) {
 		return nil, j.load
 	}
@@ -225,7 +225,7 @@ func (j *journals) FindRecord(context.Context) (*operation.Record, error) {
 	return &value, j.load
 }
 
-func (j *journals) Save(_ context.Context, p repoport.OperationSaveParams) error {
+func (j *journals) SaveOperation(_ context.Context, p repoport.SaveOperationParams) error {
 	j.writes++
 	if j.save != nil {
 		return j.save
@@ -234,7 +234,7 @@ func (j *journals) Save(_ context.Context, p repoport.OperationSaveParams) error
 	return nil
 }
 
-func (j *journals) Persist(context.Context) error { return j.persist }
+func (j *journals) PersistOperation(context.Context) error { return j.persist }
 
 func (j *journals) Acquire(context.Context) (*clientport.AcquireResult, error) {
 	if j.busy {
@@ -297,7 +297,7 @@ func (a ask) run(t *testing.T) recorded {
 		// An empty ledger is recovered, and the held one put in its place.
 		given := held
 		held = journals{}
-		if _, err := service.Recover(context.Background(), operationsvc.RecoverCommand{}); err != nil {
+		if _, err := service.RecoverOperations(context.Background(), operationsvc.RecoverOperationsCommand{}); err != nil {
 			t.Fatal(err)
 		}
 		held = given
@@ -535,7 +535,7 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.recovered {
-				if _, err := service.Recover(context.Background(), operationsvc.RecoverCommand{}); err != nil {
+				if _, err := service.RecoverOperations(context.Background(), operationsvc.RecoverOperationsCommand{}); err != nil {
 					t.Fatal(err)
 				}
 			}

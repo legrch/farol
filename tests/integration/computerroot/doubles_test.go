@@ -101,7 +101,7 @@ func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, repopor
 	return errors.New("unexpected renewal")
 }
 
-func (s *chatComputerStore) Admit(ctx context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
+func (s *chatComputerStore) Admit(ctx context.Context, p repoport.AdmitParticipantParams) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || p.Revision != s.revision {
 		return nil, errors.New("controlled stale revision")
@@ -180,7 +180,7 @@ type chatMutationJournal struct {
 	afterLoad   func()
 }
 
-func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (repoport.MutationAdmission, error) {
+func (j *chatMutationJournal) AdmitMutation(_ context.Context, input *mutation.State) (repoport.MutationAdmission, error) {
 	j.admits++
 	if j.beforeAdmit != nil {
 		j.beforeAdmit()
@@ -211,7 +211,7 @@ func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (r
 	}, nil
 }
 
-func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) error {
+func (j *chatMutationJournal) SaveMutation(_ context.Context, input *mutation.State) error {
 	j.saves++
 	if j.saveFault == "before" {
 		return errors.New("controlled uncertain Save")
@@ -232,7 +232,7 @@ func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) err
 	return nil
 }
 
-func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*mutation.State, error) {
+func (j *chatMutationJournal) LoadMutation(_ context.Context, key mutation.Identity) (*mutation.State, error) {
 	j.loads++
 	if j.afterLoad != nil {
 		defer j.afterLoad()
@@ -366,7 +366,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{
+	out, err := s.intents.AdmitIntent(ctx, intentsvc.AdmitIntentCommand{
 		OperationID:  operation,
 		Publication:  mapping.PublicationFromWire(in.Publication),
 		SessionID:    in.SessionId,

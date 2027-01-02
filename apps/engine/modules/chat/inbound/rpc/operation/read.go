@@ -3,7 +3,6 @@ package operation
 import (
 	"context"
 
-	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +15,7 @@ var reading = invocation.Call[wire.ChatOperationRead, *chatv1.OperationFound]{
 
 // Read answers what the journal holds. It permits nothing.
 func (s *Server) Read(ctx context.Context, _ *chatv1.OperationRead) (*chatv1.OperationFound, error) {
-	answer, err := s.operations.Read(ctx, operationsvc.ReadQuery{})
+	answer, err := s.operations.ReadOperation(ctx)
 	if err != nil || !answer.Found {
 		return &chatv1.OperationFound{}, err
 	}

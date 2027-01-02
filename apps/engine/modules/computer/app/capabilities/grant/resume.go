@@ -52,7 +52,7 @@ func (r *Capability) ResumeConnector(ctx context.Context, input capabilityport.C
 		return capabilityport.ConnectorPublication{}, err
 	}
 	// Bind the readback to one unchanged revision; a concurrent write refuses.
-	after, err := r.store.Status(ctx)
+	after, err := r.store.ReadApprovalStatus(ctx)
 	if err != nil || after.Revision != before.Revision {
 		return capabilityport.ConnectorPublication{}, unavailable()
 	}

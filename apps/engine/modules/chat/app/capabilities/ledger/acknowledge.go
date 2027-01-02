@@ -49,7 +49,7 @@ func (c *Capability) delivery(ctx context.Context, id string) (held operation.Re
 	if !c.shared.writable {
 		return operation.Record{}, false, ErrUnavailable
 	}
-	stored, err := c.parts.Records.FindRecord(ctx)
+	stored, err := c.parts.Records.FindOperation(ctx)
 	if err != nil {
 		return operation.Record{}, false, unread(err)
 	}

@@ -112,10 +112,10 @@ func private(info fs.FileInfo) bool {
 	})
 }
 
-// Stored reports whether a key is saved: a private file which this process can
+// HasCredential reports whether a key is saved: a private file which this process can
 // open. One it cannot open is an error and not an absent key. No byte of the key
 // is read, and the error names neither the path nor the key.
-func (f *Repo) Stored() (bool, error) {
+func (f *Repo) HasCredential() (bool, error) {
 	stored, err := f.opens()
 	var at *fs.PathError
 	if errors.As(err, &at) {
@@ -151,9 +151,9 @@ func (f *Repo) opens() (bool, error) {
 	return true, nil
 }
 
-// Reference names the saved key to the tunnel client, which reads it itself.
-func (f *Repo) Reference() (string, error) {
-	stored, err := f.Stored()
+// ReferenceCredential names the saved key to the tunnel client, which reads it itself.
+func (f *Repo) ReferenceCredential() (string, error) {
+	stored, err := f.HasCredential()
 	switch {
 	case err != nil:
 		return "", err
@@ -204,11 +204,11 @@ func owned(info fs.FileInfo) bool {
 	return ok && int(held.Uid) == os.Geteuid()
 }
 
-// Store replaces the key through a synced sibling. A failure before the rename
+// SaveCredential replaces the key through a synced sibling. A failure before the rename
 // is repo.CredentialKept. After one from the rename on the file is read back
 // once: the key it held before is a kept one, and the new one is saved once the
 // folder is synced. Over anything else it is unknown which key is saved.
-func (f *Repo) Store(value connector.Secret) (err error) {
+func (f *Repo) SaveCredential(value connector.Secret) (err error) {
 	unsure := false
 	var temporary string
 	defer func() {
@@ -230,8 +230,8 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 	}
 	// A copy that stays is tried again by the next look. It does not keep the
 	// owner from replacing a key.
-	_ = f.Sweep()
-	before, unread := f.Digest()
+	_ = f.SweepCredentials()
+	before, unread := f.DigestCredential()
 	made, err := id.Random{}.New()
 	if err != nil {
 		return err
@@ -253,7 +253,7 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 		return nil
 	}
 	unsure = true
-	switch now, failed := f.Digest(); {
+	switch now, failed := f.DigestCredential(); {
 	case failed != nil:
 	case now != nil && *now == value.Digest():
 		// Whoever put these bytes there is taken to have synced them: Store syncs

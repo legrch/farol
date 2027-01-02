@@ -28,8 +28,8 @@ type Flag[F any] interface {
 
 // Profiles inspects and opens the profile selected at launch.
 type Profiles interface {
-	Inspect(context.Context, profilesvc.InspectQuery) (*profilesvc.InspectResult, error)
-	Open(context.Context, profilesvc.OpenCommand) (*profilesvc.OpenResult, error)
+	InspectProfile(context.Context, profilesvc.InspectProfileQuery) (*profilesvc.InspectProfileResult, error)
+	OpenProfile(context.Context, profilesvc.OpenProfileCommand) (*profilesvc.OpenProfileResult, error)
 }
 
 // Deps are what the command needs from its caller.
@@ -157,7 +157,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 		if check.count != 1 || native || *id != "settings-check" || !nativeprofile.ValidPath(check.value) {
 			return invalid()
 		}
-		if _, err := dependencies.Profiles().Inspect(context.Background(), profilesvc.InspectQuery{StateDirectory: check.value}); err != nil {
+		if _, err := dependencies.Profiles().InspectProfile(context.Background(), profilesvc.InspectProfileQuery{StateDirectory: check.value}); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 	}
@@ -214,7 +214,7 @@ func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io
 
 // open maps the launch onto the opening of its profile and the answer back.
 func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles Profiles) error {
-	opened, err := profiles.Open(context.Background(), profilesvc.OpenCommand{
+	opened, err := profiles.OpenProfile(context.Background(), profilesvc.OpenProfileCommand{
 		StateDirectory: launch.StateDirectory,
 		ComputerID:     launch.ComputerID,
 		Home:           launch.Home,

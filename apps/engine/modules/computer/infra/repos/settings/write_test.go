@@ -17,11 +17,11 @@ func TestSaveReplacesOnePrivateFile(t *testing.T) {
 	if _, err := Open("relative"); err == nil {
 		t.Fatal("a relative state folder")
 	}
-	if loaded, err := file.Load(); err != nil || loaded != nil {
+	if loaded, err := file.LoadDocument(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
 	asked := []string{}
-	attempted, err := file.Save(repoport.SaveParams{
+	attempted, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence: repoport.DocumentFence{
 			BeforeWrite:       func() error { asked = append(asked, "write"); return nil },
@@ -42,14 +42,14 @@ func TestSaveReplacesOnePrivateFile(t *testing.T) {
 	if entries, _ := os.ReadDir(root); len(entries) != 1 {
 		t.Fatal("a sibling was left behind")
 	}
-	if loaded, err := file.Load(); err != nil || !document.Same(loaded, first) {
+	if loaded, err := file.LoadDocument(); err != nil || !document.Same(loaded, first) {
 		t.Fatal(err)
 	}
 }
 
 func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
@@ -58,17 +58,17 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	next := first.With("revision", uint64(2))
 	stop := func() error { return errors.New("STOP") }
 	for label, write := range map[string]repoport.DocumentWrite{
-		"two revisions": file.SaveConditional(repoport.SaveConditionalParams{
+		"two revisions": file.ReplaceDocument(repoport.ReplaceDocumentParams{
 			Expected: first,
 			Next:     first.With("revision", uint64(3)),
 			Fence:    repoport.DocumentFence{},
 		}),
-		"another source": file.SaveConditional(repoport.SaveConditionalParams{
+		"another source": file.ReplaceDocument(repoport.ReplaceDocumentParams{
 			Expected: first.With("general.openAtLaunch", "computer"),
 			Next:     next,
 			Fence:    repoport.DocumentFence{},
 		}),
-		"fence": file.SaveConditional(repoport.SaveConditionalParams{
+		"fence": file.ReplaceDocument(repoport.ReplaceDocumentParams{
 			Expected: first,
 			Next:     next,
 			Fence:    repoport.DocumentFence{BeforeWrite: stop},
@@ -80,7 +80,7 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	}
 	// The source changes between the check and the replacement.
 	moved := first.With("general.openAtLaunch", "computer")
-	write := file.SaveConditional(repoport.SaveConditionalParams{
+	write := file.ReplaceDocument(repoport.ReplaceDocumentParams{
 		Expected: first,
 		Next:     next,
 		Fence: repoport.DocumentFence{BeforeWrite: func() error {
@@ -91,7 +91,7 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 		t.Fatal("the last word before the replacement is the caller's fence", write.Written)
 	}
 	after := next.With("revision", uint64(3))
-	write = file.SaveConditional(repoport.SaveConditionalParams{
+	write = file.ReplaceDocument(repoport.ReplaceDocumentParams{
 		Expected: next,
 		Next:     after,
 		Fence:    repoport.DocumentFence{},
@@ -105,14 +105,14 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 // after it: bytes that can be seen do not settle it.
 func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	next := first.With("revision", uint64(2))
-	write := file.SaveConditional(repoport.SaveConditionalParams{
+	write := file.ReplaceDocument(repoport.ReplaceDocumentParams{
 		Expected: first,
 		Next:     next,
 		Fence: repoport.DocumentFence{BeforePublication: func() error {
@@ -124,7 +124,7 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 	if write.Written != document.Unknown {
 		t.Fatal(write.Written)
 	}
-	if again := file.SaveConditional(repoport.SaveConditionalParams{
+	if again := file.ReplaceDocument(repoport.ReplaceDocumentParams{
 		Expected: first,
 		Next:     next,
 		Fence:    repoport.DocumentFence{},
@@ -136,13 +136,13 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 // Room is a write that leaves nothing behind and does not touch the document.
 func TestRoomWritesBesideTheDocumentAndLeavesNothing(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Room(); err != nil {
+	if err := file.CheckRoom(); err != nil {
 		t.Fatal(err)
 	}
 	if entries, _ := os.ReadDir(root); len(entries) != 1 || saved(t, root) != string(document.File(first)) {
@@ -155,7 +155,7 @@ func TestRoomWritesBesideTheDocumentAndLeavesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(root, 0o700) }()
-	if file.Room() == nil {
+	if file.CheckRoom() == nil {
 		t.Fatal("a folder that takes no write has room")
 	}
 }

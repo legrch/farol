@@ -7,22 +7,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-// RecoverCommand reads the journal back at the start of the app. Fresh is
+// RecoverOperationsCommand reads the journal back at the start of the app. Fresh is
 // a start that keeps the history of an earlier one as it is.
-type RecoverCommand struct {
+type RecoverOperationsCommand struct {
 	Fresh     bool
 	Partition string
 }
 
-// RecoverResult has the result that still waits for delivery, if Outstanding.
-type RecoverResult struct {
+// RecoverOperationsResult has the result that still waits for delivery, if Outstanding.
+type RecoverOperationsResult struct {
 	ObservationUnknown bool
 	Record             operation.Record
 	Outstanding        bool
 }
 
-// Recover opens the shared journal for changes, once, at the start of the app.
-func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResult, error) {
+// RecoverOperations opens the shared journal for changes, once, at the start of the app.
+func (s *Service) RecoverOperations(ctx context.Context, cmd RecoverOperationsCommand) (*RecoverOperationsResult, error) {
 	recovered, err := s.parts.Ledger.Recover(ctx, capabilityport.RecoverLedgerParams{
 		Fresh:     cmd.Fresh,
 		Partition: cmd.Partition,
@@ -30,7 +30,7 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 	if err != nil {
 		return nil, err
 	}
-	return &RecoverResult{
+	return &RecoverOperationsResult{
 		ObservationUnknown: recovered.ObservationUnknown,
 		Record:             recovered.Record,
 		Outstanding:        recovered.Outstanding,

@@ -8,23 +8,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// CancelCommand cancels the original attempt OperationID through its handle
+// CancelProcessCommand cancels the original attempt OperationID through its handle
 // as the new operation CancelOperationID.
-type CancelCommand struct {
+type CancelProcessCommand struct {
 	CancelOperationID string
 	OperationID       string
 	Handle            string
 }
 
-// CancelResult is the cancellation acknowledgement.
-type CancelResult struct {
+// CancelProcessResult is the cancellation acknowledgement.
+type CancelProcessResult struct {
 	Status process.CancelStatus
 }
 
-// Cancel is cleanup of the SAME live owner, not a fresh execution admission.
+// CancelProcess is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
 // handle from stored bytes. The engine keeps its one-shot cancellation ACK.
-func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
+func (on Slotted) CancelProcess(ctx context.Context, cmd CancelProcessCommand) (*CancelProcessResult, error) {
 	c, slot, operation, handle := on.c, on.slot, cmd.OperationID, cmd.Handle
 	if ctx == nil || ctx.Err() != nil || !c.slot(slot) || !c.valid(cmd.CancelOperationID) || !c.valid(operation) || !c.valid(handle) || cmd.CancelOperationID == operation {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -89,5 +89,5 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if unknown {
 		return nil, uncertain()
 	}
-	return &CancelResult{Status: out}, nil
+	return &CancelProcessResult{Status: out}, nil
 }

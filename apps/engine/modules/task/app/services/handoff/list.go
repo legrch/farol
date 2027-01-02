@@ -9,21 +9,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// ListQuery asks for up to Limit rows after Cursor. Zero is the maximum.
-type ListQuery struct {
+// ListHandoffsQuery asks for up to Limit rows after Cursor. Zero is the maximum.
+type ListHandoffsQuery struct {
 	Limit  int
 	Cursor string
 }
 
-// ListResult has the Cursor of the next page in Next, empty on the last one.
-type ListResult struct {
+// ListHandoffsResult has the Cursor of the next page in Next, empty on the last one.
+type ListHandoffsResult struct {
 	Rows []Row
 	Next string
 }
 
-// List reads the journal and asks no provider.
-func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
-	return seen(ctx, s, func(ctx context.Context, one call) (*ListResult, error) {
+// ListHandoffs reads the journal and asks no provider.
+func (s *Service) ListHandoffs(ctx context.Context, q ListHandoffsQuery) (*ListHandoffsResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ListHandoffsResult, error) {
 		if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
 			return nil, domain.ErrInvalid
 		}
@@ -43,7 +43,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		if err != nil {
 			return nil, domain.ErrUnknown
 		}
-		out := &ListResult{Rows: []Row{}}
+		out := &ListHandoffsResult{Rows: []Row{}}
 		// readers has the grant of each binding asked, nil where its rows are left
 		// out, and told those whose rows the answer speaks of.
 		readers := map[task.Binding]*capabilityport.HandoffGrant{}

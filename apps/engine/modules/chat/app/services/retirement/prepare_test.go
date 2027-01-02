@@ -29,13 +29,13 @@ func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 				want = c.freeze
 			}
 			r := cells.retirement(t, m)
-			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != want {
+			if out, err := r.PrepareRetirement(context.Background(), PrepareRetirementCommand{HandoffID: "handoff-1"}); out != nil || err != want {
 				t.Fatal("first failure", out, err)
 			}
-			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != domain.ErrHandoffRefused {
+			if out, err := r.PrepareRetirement(context.Background(), PrepareRetirementCommand{HandoffID: "handoff-1"}); out != nil || err != domain.ErrHandoffRefused {
 				t.Fatal("claim released", out, err)
 			}
-			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{
+			if ack, err := r.AcknowledgeRetirement(context.Background(), AcknowledgeRetirementCommand{
 				HandoffID:     "handoff-1",
 				ReceiptDigest: strings.Repeat("ab", 32),
 			}); ack != nil || err != domain.ErrHandoffRefused || cells.releases != 0 {
@@ -52,10 +52,10 @@ func TestRetirementRefusesAnUnpublishableHandoffBeforeTheClaim(t *testing.T) {
 	m := &recordingPublisher{}
 	cells := &retirementCells{}
 	r := cells.retirement(t, m)
-	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 121)}); out != nil || err != domain.ErrHandoffInvalid || r.attempted || cells.freezes != 0 || m.calls != 0 {
+	if out, err := r.PrepareRetirement(context.Background(), PrepareRetirementCommand{HandoffID: strings.Repeat("h", 121)}); out != nil || err != domain.ErrHandoffInvalid || r.attempted || cells.freezes != 0 || m.calls != 0 {
 		t.Fatal("an oversized handoff cost the attempt", out, err, r.attempted, cells.freezes)
 	}
-	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: strings.Repeat("h", 120)}); err != nil || out == nil || cells.freezes != 1 {
+	if out, err := r.PrepareRetirement(context.Background(), PrepareRetirementCommand{HandoffID: strings.Repeat("h", 120)}); err != nil || out == nil || cells.freezes != 1 {
 		t.Fatal("longest handoff", out, err)
 	}
 }

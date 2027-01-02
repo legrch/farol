@@ -10,38 +10,38 @@ import (
 )
 
 func TestDurableResultChangedRecordAndSuppliedPublicationRefuse(t *testing.T) {
-	mutations := map[string]func(*repoport.RetainParams){
-		"owner":        func(q *repoport.RetainParams) { q.Binding.OwnerID = "other" },
-		"session":      func(q *repoport.RetainParams) { q.Binding.SessionID = "other" },
-		"task":         func(q *repoport.RetainParams) { q.Binding.TaskID = "other" },
-		"epoch":        func(q *repoport.RetainParams) { q.Binding.TaskEpoch++ },
-		"participant":  func(q *repoport.RetainParams) { q.Binding.ParticipantID = "other" },
-		"turn":         func(q *repoport.RetainParams) { q.Binding.TurnID = "other" },
-		"generation":   func(q *repoport.RetainParams) { q.Binding.TurnGeneration++ },
-		"result":       func(q *repoport.RetainParams) { q.Result.ID = "other" },
-		"code":         func(q *repoport.RetainParams) { q.Result.Code = "OTHER" },
-		"payload":      func(q *repoport.RetainParams) { q.Payload = []byte("other") },
-		"conversation": func(q *repoport.RetainParams) { q.Conversation.ProviderReplyID = "other" },
-		"evidence":     func(q *repoport.RetainParams) { q.Conversation.Evidence.EvidenceID = "other" },
+	mutations := map[string]func(*repoport.RetainResultParams){
+		"owner":        func(q *repoport.RetainResultParams) { q.Binding.OwnerID = "other" },
+		"session":      func(q *repoport.RetainResultParams) { q.Binding.SessionID = "other" },
+		"task":         func(q *repoport.RetainResultParams) { q.Binding.TaskID = "other" },
+		"epoch":        func(q *repoport.RetainResultParams) { q.Binding.TaskEpoch++ },
+		"participant":  func(q *repoport.RetainResultParams) { q.Binding.ParticipantID = "other" },
+		"turn":         func(q *repoport.RetainResultParams) { q.Binding.TurnID = "other" },
+		"generation":   func(q *repoport.RetainResultParams) { q.Binding.TurnGeneration++ },
+		"result":       func(q *repoport.RetainResultParams) { q.Result.ID = "other" },
+		"code":         func(q *repoport.RetainResultParams) { q.Result.Code = "OTHER" },
+		"payload":      func(q *repoport.RetainResultParams) { q.Payload = []byte("other") },
+		"conversation": func(q *repoport.RetainResultParams) { q.Conversation.ProviderReplyID = "other" },
+		"evidence":     func(q *repoport.RetainResultParams) { q.Conversation.Evidence.EvidenceID = "other" },
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
 			n, s, _ := durableFixture(t, TextLimits())
 			q := conversationResultFixture()
-			r, err := n.Retain(context.Background(), q)
+			r, err := n.RetainResult(context.Background(), q)
 			if err != nil {
 				t.Fatal(err)
 			}
 			changed := q
 			mutate(&changed)
-			if _, err := n.Retain(context.Background(), changed); !errors.Is(err, Conflict) {
+			if _, err := n.RetainResult(context.Background(), changed); !errors.Is(err, Conflict) {
 				t.Fatal("changed record accepted", err)
 			}
 			read := resultReadFixture(r)
 			read.Binding = changed.Binding
 			read.Result = changed.Result
 			if read.Binding != q.Binding || read.Result != q.Result {
-				if _, err := n.Read(context.Background(), read); !errors.Is(err, Mismatch) {
+				if _, err := n.ReadResult(context.Background(), read); !errors.Is(err, Mismatch) {
 					t.Fatal("inexact read accepted", err)
 				}
 			}
@@ -51,20 +51,20 @@ func TestDurableResultChangedRecordAndSuppliedPublicationRefuse(t *testing.T) {
 		})
 	}
 	n, _, _ := durableFixture(t, TextLimits())
-	r, err := n.Retain(context.Background(), requestFixture())
+	r, err := n.RetainResult(context.Background(), requestFixture())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mutate := range []func(*repoport.ResultRead){
-		func(q *repoport.ResultRead) { q.Publication.Digest[0] ^= 1 },
-		func(q *repoport.ResultRead) { q.Publication.EncodedBytes++ },
-		func(q *repoport.ResultRead) { q.Publication.Root.Inode++ },
-		func(q *repoport.ResultRead) { q.Publication.StorageRoot.Inode++ },
-		func(q *repoport.ResultRead) { q.Binding.ProfileID = "other" },
+	for _, mutate := range []func(*repoport.ReadResultParams){
+		func(q *repoport.ReadResultParams) { q.Publication.Digest[0] ^= 1 },
+		func(q *repoport.ReadResultParams) { q.Publication.EncodedBytes++ },
+		func(q *repoport.ReadResultParams) { q.Publication.Root.Inode++ },
+		func(q *repoport.ReadResultParams) { q.Publication.StorageRoot.Inode++ },
+		func(q *repoport.ReadResultParams) { q.Binding.ProfileID = "other" },
 	} {
 		q := resultReadFixture(r)
 		mutate(&q)
-		if _, err := n.Read(context.Background(), q); !errors.Is(err, Mismatch) {
+		if _, err := n.ReadResult(context.Background(), q); !errors.Is(err, Mismatch) {
 			t.Fatal("publication mismatch accepted", err)
 		}
 	}
@@ -78,7 +78,7 @@ func TestDurableResultCapacityCountsOldRecordsAndEmptyPayloads(t *testing.T) {
 	})
 	q := requestFixture()
 	q.Payload = []byte{0, 255, 1, 2}
-	r, err := n.Retain(context.Background(), q)
+	r, err := n.RetainResult(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,18 +88,18 @@ func TestDurableResultCapacityCountsOldRecordsAndEmptyPayloads(t *testing.T) {
 	newQ := q
 	newQ.Binding.BackendGeneration = "next"
 	newQ.Payload = []byte{1, 2}
-	if _, err := next.Retain(context.Background(), newQ); !errors.Is(err, Capacity) {
+	if _, err := next.RetainResult(context.Background(), newQ); !errors.Is(err, Capacity) {
 		t.Fatal("old payload did not count", err)
 	}
 	newQ.Payload = nil
-	if _, err := next.Retain(context.Background(), newQ); err != nil {
+	if _, err := next.RetainResult(context.Background(), newQ); err != nil {
 		t.Fatal(err)
 	}
 	newQ.Binding.OperationID = "third"
-	if _, err := next.Retain(context.Background(), newQ); !errors.Is(err, Capacity) {
+	if _, err := next.RetainResult(context.Background(), newQ); !errors.Is(err, Capacity) {
 		t.Fatal("empty payload evaded record count", err)
 	}
-	if _, err := next.Read(context.Background(), resultReadFixture(r)); err != nil {
+	if _, err := next.ReadResult(context.Background(), resultReadFixture(r)); err != nil {
 		t.Fatal("capacity evicted old bytes", err)
 	}
 	if len(s.files) != 2 || s.poisonCalls != 0 {
@@ -154,33 +154,33 @@ func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testi
 		t.Fatal("cancelled create accepted")
 	}
 	n, s, _ := durableFixture(t, TextLimits())
-	for _, mutate := range []func(*repoport.RetainParams){
-		func(q *repoport.RetainParams) { q.Binding.TaskEpoch = 0 }, func(q *repoport.RetainParams) { q.Result.Code = "raw private error" }, func(q *repoport.RetainParams) { q.Payload = make([]byte, 8193) }, func(q *repoport.RetainParams) {
+	for _, mutate := range []func(*repoport.RetainResultParams){
+		func(q *repoport.RetainResultParams) { q.Binding.TaskEpoch = 0 }, func(q *repoport.RetainResultParams) { q.Result.Code = "raw private error" }, func(q *repoport.RetainResultParams) { q.Payload = make([]byte, 8193) }, func(q *repoport.RetainResultParams) {
 			q.Conversation = conversationResultFixture().Conversation
 			q.Conversation.Complete = false
 		},
 	} {
 		q := requestFixture()
 		mutate(&q)
-		if r, err := n.Retain(ctx, q); r != nil || !errors.Is(err, Invalid) {
+		if r, err := n.RetainResult(ctx, q); r != nil || !errors.Is(err, Invalid) {
 			t.Fatal("invalid request accepted", err)
 		}
 	}
 	q := requestFixture()
 	q.Binding.BackendGeneration = "other"
-	if _, err := n.Retain(ctx, q); !errors.Is(err, Mismatch) {
+	if _, err := n.RetainResult(ctx, q); !errors.Is(err, Mismatch) {
 		t.Fatal("foreign scope accepted", err)
 	}
-	if _, err := n.Retain(cancelled, requestFixture()); !errors.Is(err, Unavailable) {
+	if _, err := n.RetainResult(cancelled, requestFixture()); !errors.Is(err, Unavailable) {
 		t.Fatal("cancelled retention accepted", err)
 	}
-	if _, err := n.Retain(typedNil, requestFixture()); !errors.Is(err, Invalid) {
+	if _, err := n.RetainResult(typedNil, requestFixture()); !errors.Is(err, Invalid) {
 		t.Fatal("nil retention context accepted", err)
 	}
 	if s.appendCalls != 0 || s.poisonCalls != 0 {
 		t.Fatal("validation mutated storage")
 	}
-	if _, err := new(Repo).Read(ctx, repoport.ResultRead{}); !errors.Is(err, Unavailable) {
+	if _, err := new(Repo).ReadResult(ctx, repoport.ReadResultParams{}); !errors.Is(err, Unavailable) {
 		t.Fatal("zero native owner accepted", err)
 	}
 	var absent *Repo

@@ -27,7 +27,7 @@ func (i inventory) Owned() ([]process.OwnedCommand, error) {
 }
 
 func TestListBoundsTheAnswer(t *testing.T) {
-	result, err := New(Deps{Commands: inventory{}}).List(t.Context(), ListQuery{})
+	result, err := New(Deps{Commands: inventory{}}).ListProcesses(t.Context())
 	if err != nil || !result.More || len(result.Commands) != 50 || result.Commands[0].OperationID != "live" || result.Commands[0].Client != identity.ClaudeLocal {
 		t.Fatal(result, err)
 	}

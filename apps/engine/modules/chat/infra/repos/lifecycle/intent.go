@@ -17,6 +17,6 @@ type turnRecord struct {
 	Prompt  string
 }
 
-func (Codec) TurnIntent(p repoport.TurnIntentParams) ([]byte, error) {
+func (Codec) EncodeTurnIntent(p repoport.EncodeTurnIntentParams) ([]byte, error) {
 	return json.Marshal(turnRecord{1, p.Binding, p.Target, p.Prompt})
 }

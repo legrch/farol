@@ -104,11 +104,11 @@ func pendEdit(t *testing.T, launch role.Launch) {
 		ProfileID: launch.Profile.ProfileID,
 		OwnerID:   launch.OwnerID,
 	})
-	before, err := held.Load(context.Background())
+	before, err := held.LoadDelivery(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := held.CompareAndSet(context.Background(), delivery.Change{
+	out, err := held.SaveDelivery(context.Background(), delivery.Change{
 		Expected: before,
 		Next: &delivery.Pending{
 			Backend:            "go-owner-v2",

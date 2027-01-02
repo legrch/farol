@@ -29,15 +29,15 @@ type Approved interface {
 
 // folders are the folder owner as the desktop reaches it.
 type folders interface {
-	Observe(context.Context, foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error)
-	Acknowledge(context.Context, foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error)
+	ObserveFolder(context.Context, foldersvc.ObserveFolderCommand) (*foldersvc.ObserveFolderResult, error)
+	AcknowledgeFolder(context.Context, foldersvc.AcknowledgeFolderCommand) (*foldersvc.AcknowledgeFolderResult, error)
 }
 
 var _ Approved = (*foldercap.Capability)(nil)
 
 type guide interface {
-	Guide(context.Context, guidesvc.GuideCommand) (*guidesvc.GuideResult, error)
-	Observe(context.Context, guidesvc.ObserveCommand) (*guidesvc.ObserveResult, error)
+	GuideFolder(context.Context, guidesvc.GuideFolderCommand) (*guidesvc.GuideFolderResult, error)
+	ObserveGuide(context.Context, guidesvc.ObserveGuideCommand) (*guidesvc.ObserveGuideResult, error)
 }
 
 // Server holds the owners of the folders.

@@ -17,10 +17,10 @@ import (
 var bootstrapBody = naming(`"workspaceId":"workspace","relativeDirectory":"a <b>/🌊"`)
 
 // bootstraps answers with what fill adds to a plain answer.
-func bootstraps(fill func(*workspacesvc.BootstrapResult)) answers {
+func bootstraps(fill func(*workspacesvc.BootstrapWorkspaceResult)) answers {
 	return func(u *useCases) {
-		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
-			out := &workspacesvc.BootstrapResult{
+		u.bootstrap = func(workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
+			out := &workspacesvc.BootstrapWorkspaceResult{
 				Root: "/disposable/<a>",
 				ApprovedRoot: workspace.Root{
 					Path:   "/disposable/<a>",
@@ -41,7 +41,7 @@ func bootstraps(fill func(*workspacesvc.BootstrapResult)) answers {
 
 func bootstrapExchanges() map[string]exchange {
 	instructions := func(found ...workspacesvc.Instruction) answers {
-		return bootstraps(func(out *workspacesvc.BootstrapResult) { out.Instructions = found })
+		return bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Instructions = found })
 	}
 	many := func(count int, path string) []workspacesvc.Instruction {
 		found := make([]workspacesvc.Instruction, count)
@@ -59,7 +59,7 @@ func bootstrapExchanges() map[string]exchange {
 	}
 	plain := instructions(read("text"))
 	given := map[string]answers{
-		"read, missing and unavailable": bootstraps(func(out *workspacesvc.BootstrapResult) {
+		"read, missing and unavailable": bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) {
 			out.Complete, out.Instructions = false, []workspacesvc.Instruction{
 				workspacesvc.ReadInstruction{RelativePath: "AGENTS.md", Text: "🌊 <a> & \u2028\t\n\x01", Bytes: math.MaxUint64},
 				workspacesvc.MissingInstruction{RelativePath: "a <b>/AGENTS.md"},
@@ -69,7 +69,7 @@ func bootstrapExchanges() map[string]exchange {
 		"empty instruction":       instructions(workspacesvc.ReadInstruction{RelativePath: "AGENTS.md"}),
 		"no instructions":         instructions(),
 		"an empty list":           instructions([]workspacesvc.Instruction{}...),
-		"none and not complete":   bootstraps(func(out *workspacesvc.BootstrapResult) { out.Complete = false }),
+		"none and not complete":   bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Complete = false }),
 		"the most instructions":   instructions(many(33, "AGENTS.md")...),
 		"an instruction too many": instructions(many(34, "AGENTS.md")...),
 		"longest text":            instructions(read(strings.Repeat("x", 65536))),
@@ -95,14 +95,14 @@ func bootstrapExchanges() map[string]exchange {
 		"nothing for an instruction": instructions(workspacesvc.Instruction(nil)),
 		"broken after one":           instructions(read("text"), workspacesvc.MissingInstruction{}),
 
-		"another scope":              bootstraps(func(out *workspacesvc.BootstrapResult) { out.Scope = "exact" }),
-		"no root":                    bootstraps(func(out *workspacesvc.BootstrapResult) { out.Root = "" }),
-		"no coverage":                bootstraps(func(out *workspacesvc.BootstrapResult) { out.Coverage = "" }),
-		"consistency over its bound": bootstraps(func(out *workspacesvc.BootstrapResult) { out.Consistency = strings.Repeat("x", 4097) }),
-		"precedence outside UTF-8":   bootstraps(func(out *workspacesvc.BootstrapResult) { out.Precedence = "\xff" }),
+		"another scope":              bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Scope = "exact" }),
+		"no root":                    bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Root = "" }),
+		"no coverage":                bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Coverage = "" }),
+		"consistency over its bound": bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Consistency = strings.Repeat("x", 4097) }),
+		"precedence outside UTF-8":   bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.Precedence = "\xff" }),
 	}
 	for name, root := range brokenRoots() {
-		given[name] = bootstraps(func(out *workspacesvc.BootstrapResult) { out.ApprovedRoot = root })
+		given[name] = bootstraps(func(out *workspacesvc.BootstrapWorkspaceResult) { out.ApprovedRoot = root })
 	}
 	return leavingAtAdmission(joined(exchanges(bootstrapBody, plain), answered(bootstrapBody, given), refusedBodies(plain, map[string]string{
 		"no folder":       naming(`"workspaceId":"workspace","relativeDirectory":""`),
@@ -121,8 +121,8 @@ func TestBootstrapGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.BootstrapQuery
-	use := &useCases{bootstrap: func(query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+	var asked workspacesvc.BootstrapWorkspaceQuery
+	use := &useCases{bootstrap: func(query workspacesvc.BootstrapWorkspaceQuery) (*workspacesvc.BootstrapWorkspaceResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
@@ -131,7 +131,7 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 			RequestID: "request",
 			Body:      json.RawMessage(bootstrapBody),
 		})
-	if want := (workspacesvc.BootstrapQuery{
+	if want := (workspacesvc.BootstrapWorkspaceQuery{
 		Expected:          testBinding,
 		WorkspaceID:       "workspace",
 		RelativeDirectory: "a <b>/🌊",

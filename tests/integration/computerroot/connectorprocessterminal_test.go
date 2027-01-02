@@ -450,10 +450,10 @@ type connectorProcessRealReservation struct {
 	journal *connectorProcessJournalDouble
 }
 
-func (r connectorProcessRealReservation) Reserve(ctx context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
+func (r connectorProcessRealReservation) ReserveProcess(ctx context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	r.journal.reserves++
 	r.journal.intent = intent
-	return r.inner.Reserve(ctx, intent)
+	return r.inner.ReserveProcess(ctx, intent)
 }
 
 // cancelledAfter is a request that is cancelled once it has been asked so many
@@ -645,7 +645,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := real.Admit(&cancelledAfter{
+	if _, err := real.AdmitMutation(&cancelledAfter{
 		Context: ctx,
 		limit:   2,
 	}, unrelated); err == nil {
@@ -753,7 +753,7 @@ func TestStoredCommandSurvivesARepeatedEdit(t *testing.T) {
 		if foreign {
 			writer = otherConnectorSlot{writer}
 		}
-		out, err := mutationsvc.For(s.Writes(), writer).Mutate(ctx, mutationsvc.MutateCommand{
+		out, err := mutationsvc.For(s.Writes(), writer).MutateWorkspace(ctx, mutationsvc.MutateWorkspaceCommand{
 			OperationID: start.OperationID,
 			CallID:      "repeat",
 			Request:     connectorWriteFixture(),
@@ -792,7 +792,7 @@ func TestStoredCommandSurvivesARepeatedEdit(t *testing.T) {
 		{otherConnectorSlot{reader}, start.OperationID, "PROCESS_RESULT_UNAVAILABLE"},
 		{reader, start.OperationID, "PROCESS_OUTCOME_UNKNOWN"},
 	} {
-		result, err := processsvc.For(cold.Runs(), check.slot, nil).Read(ctx, processWindow{Handle: start.Handle}.query(check.operation))
+		result, err := processsvc.For(cold.Runs(), check.slot, nil).ReadProcess(ctx, processWindow{Handle: start.Handle}.query(check.operation))
 		var failure *domain.ProcessFailure
 		if result != nil || !errors.As(err, &failure) || failure.Code != check.code {
 			t.Error("wrong cold read", check.operation, check.code, result, err)
@@ -824,7 +824,7 @@ func TestStoredEditSurvivesARepeatedCommand(t *testing.T) {
 		start := processsvc.For(s.Runs(), caller, shellDouble(func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 			return child.selectLaunch(ctx, lease)
 		})).ForStart(func(context.Context) error { return nil })
-		if got, err := start.Start(ctx, processsvc.StartCommand{
+		if got, err := start.StartProcess(ctx, processsvc.StartProcessCommand{
 			OperationID: "process-operation",
 			CallID:      "repeat",
 			Input: process.ShellInput{

@@ -12,22 +12,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// StartCommand starts one connector shell command. It is the owner-bound path
+// StartProcessCommand starts one connector shell command. It is the owner-bound path
 // for connector commands: requests cannot inject a slot, lease, scope, journal
 // or replacement producer.
-type StartCommand struct {
+type StartProcessCommand struct {
 	OperationID string
 	CallID      string
 	Input       process.ShellInput
 	Full        bool
 }
 
-// StartResult is the started original child.
-type StartResult struct {
+// StartProcessResult is the started original child.
+type StartProcessResult struct {
 	Handle string
 }
 
-// Start checks the shell input, confirms the slot, projects the audit command
+// StartProcess checks the shell input, confirms the slot, projects the audit command
 // and starts the selected launch whose seal matches the input.
 //
 // It joins the current connector, its execution route, the shared
@@ -36,7 +36,7 @@ type StartResult struct {
 // later error keeps that attempt consumed, and an error after Dispatch was
 // entered is never settled here: only the original child's collection and
 // publication can settle it.
-func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+func (s starter) StartProcess(ctx context.Context, cmd StartProcessCommand) (*StartProcessResult, error) {
 	on := s.on
 	c := on.c
 	if on.slot != nil && cmd.Full != (on.slot.Commands() == authority.FullCommands) {
@@ -181,7 +181,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if !c.valid(handle) {
 		return nil, uncertain()
 	}
-	return &StartResult{Handle: handle}, nil
+	return &StartProcessResult{Handle: handle}, nil
 }
 
 // starter binds the confirmation of one execution to the live slot and its

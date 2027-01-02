@@ -229,7 +229,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			requireActive(t, r)
 			next := before.Task
 			next = revised(t, next, func(v *task.Stored) { v.Run.Lifecycle, v.Admission.State = task.Running, task.AdmissionActive })
-			if err := old.Observe(ctx, repoport.ObserveParams{
+			if err := old.RecordObservation(ctx, repoport.RecordObservationParams{
 				Snapshot: *before,
 				Task:     next,
 			}); err == nil {
@@ -488,8 +488,8 @@ type corruptAdmissionJournal struct {
 	change func(*repoport.Admission)
 }
 
-func (j *corruptAdmissionJournal) Admit(c context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
-	out, err := j.fakeJournal.Admit(c, p)
+func (j *corruptAdmissionJournal) AdmitTask(c context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
+	out, err := j.fakeJournal.AdmitTask(c, p)
 	if err == nil {
 		j.change(out)
 	}
@@ -552,7 +552,7 @@ type refusingJournal struct {
 	err error
 }
 
-func (j refusingJournal) Admit(context.Context, repoport.AdmitParams) (*repoport.Admission, error) {
+func (j refusingJournal) AdmitTask(context.Context, repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	return nil, j.err
 }
 

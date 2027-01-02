@@ -66,9 +66,9 @@ func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connecto
 	return s, access, journal
 }
 
-func connectorObserve(t *testing.T, ctx context.Context, s *computerConnector, workspace, path string) (*mutationsvc.ObserveResult, error) {
+func connectorObserve(t *testing.T, ctx context.Context, s *computerConnector, workspace, path string) (*mutationsvc.ObserveMutationResult, error) {
 	t.Helper()
-	return mutationsvc.For(s.Writes(), s.SlotPort(connectorSlotHandle(t, s))).Observe(ctx, mutationsvc.ObserveQuery{OperationID: "original",
+	return mutationsvc.For(s.Writes(), s.SlotPort(connectorSlotHandle(t, s))).ObserveMutation(ctx, mutationsvc.ObserveMutationQuery{OperationID: "original",
 		Request: mutationsvc.ConnectorObservation{
 			WorkspaceID:  workspace,
 			RelativePath: path,

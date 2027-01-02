@@ -35,7 +35,7 @@ func (op filesystemOperation) target(revision uint64) task.Release {
 	}
 }
 
-func (j *Filesystem) Release(ctx context.Context, p repoport.ReleaseParams) (uint64, error) {
+func (j *Filesystem) ReleaseTask(ctx context.Context, p repoport.ReleaseTaskParams) (uint64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var recorded uint64

@@ -364,7 +364,7 @@ type launchPointer struct {
 	repoport.ClaudeLaunch
 }
 
-func (launchPointer) Publish(context.Context, claude.Launch) error {
+func (launchPointer) PublishLaunch(context.Context, claude.Launch) error {
 	return nil
 }
 
@@ -427,12 +427,9 @@ func TestClaudeStoreCallback(t *testing.T) {
 		BuildID:     "build",
 		IDs:         freshIDs(func() string { return "id" }),
 	})
-	started := make(chan error, 1)
-	go func() { started <- service.Reconcile(t.Context(), claudesvc.ReconcileCommand{}) }()
+	followClaude(t, service)
 	select {
 	case <-bridge.ready:
-	case err := <-started:
-		t.Fatal("no attempt to open", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("the start missed the lifecycle")
 	}
@@ -500,8 +497,8 @@ func TestClaudeStoreCallback(t *testing.T) {
 		t.Fatal(got.Written)
 	}
 	close(bridge.resume)
-	if err := <-started; err != nil || bridge.opens != 0 {
-		t.Fatal("the delayed start opened after invalidation", err, bridge.opens)
+	if state := settledClaude(t, service); state.Phase != claude.Off || bridge.opens != 0 {
+		t.Fatal("the delayed start opened after invalidation", state, bridge.opens)
 	}
 	expectClaude(t, s, "")
 	err = view.WithOwnerApproval(t.Context(), func(_ repoport.ApprovalStatus, a *authority.Approval) error {
@@ -542,12 +539,9 @@ func TestClaudeConditionalWrite(t *testing.T) {
 		}
 		expectClaude(t, s, authority.WorkspaceCommands)
 		ready := bridge.ready
-		done := make(chan error, 1)
-		go func() { done <- service.Reconcile(t.Context(), claudesvc.ReconcileCommand{}) }()
+		followClaude(t, service)
 		select {
 		case <-ready:
-		case err := <-done:
-			t.Fatal("no start", err)
 		case <-time.After(5 * time.Second):
 			t.Fatal("no lifecycle read")
 		}
@@ -571,12 +565,9 @@ func TestClaudeConditionalWrite(t *testing.T) {
 			Invalidate: true,
 		})
 		close(bridge.resume)
-		if err := <-done; err != nil || bridge.opens != 1 || bridge.commands != want {
-			t.Fatal("delayed Open", err, bridge.opens, bridge.commands)
-		}
-		observed, err := service.Observe(t.Context(), claudesvc.ObserveQuery{})
-		if err != nil || observed.State.Phase != claude.Ready || observed.State.Commands != refused {
-			t.Fatal("delayed launch", err, observed)
+		state := settledClaude(t, service)
+		if state.Phase != claude.Ready || state.Commands != refused || bridge.opens != 1 || bridge.commands != want {
+			t.Fatal("delayed launch", state, bridge.opens, bridge.commands)
 		}
 		after := s.Current(t.Context())
 		same, err := settings.SameApproval(before, after)
@@ -626,6 +617,29 @@ func TestClaudeAfterHostFloor(t *testing.T) {
 	expectClaude(t, s, authority.WorkspaceCommands)
 	if !s.choices(s.Current(t.Context())).same(s.deps.Claude.value.Load()) {
 		t.Fatal("the projection differs from the floored document")
+	}
+}
+
+func followClaude(t *testing.T, service *claudesvc.Service) {
+	t.Helper()
+	if err := service.FollowClaude(t.Context(), claudesvc.FollowClaudeCommand{Background: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// settledClaude waits for the end of the start or stop that is under way.
+func settledClaude(t *testing.T, service *claudesvc.Service) claude.State {
+	t.Helper()
+	var query claudesvc.ObserveClaudeQuery
+	for {
+		got, err := service.ObserveClaude(t.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State.Phase != claude.Starting && got.State.Phase != claude.Stopping {
+			return got.State
+		}
+		query.Generation = got.State.Generation
 	}
 }
 
@@ -719,7 +733,7 @@ func TestClaudeRestorePausesBeforeServing(t *testing.T) {
 		s.authority = pub
 		s.unserved()
 		ready := bridge.ready
-		go service.Reconcile(t.Context(), claudesvc.ReconcileCommand{})
+		followClaude(t, service)
 		<-ready
 		var err error
 		w.file, err = claudeChange(authority.NoCommands)(before)
@@ -763,12 +777,12 @@ func TestClaudeSavedOffAfterFailedStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w, service, bridge, _ := claudeWriter(t, withClaude(t, authority.WorkspaceCommands))
 		close(bridge.resume)
-		if err := service.Follow(t.Context(), claudesvc.FollowCommand{Background: true}); err != nil {
+		if err := service.FollowClaude(t.Context(), claudesvc.FollowClaudeCommand{Background: true}); err != nil {
 			t.Fatal(err)
 		}
-		defer service.Stop(t.Context(), claudesvc.StopCommand{})
+		defer service.StopClaude(t.Context())
 		state := func() claude.State {
-			got, err := service.Observe(t.Context(), claudesvc.ObserveQuery{})
+			got, err := service.ObserveClaude(t.Context(), claudesvc.ObserveClaudeQuery{})
 			if err != nil {
 				t.Fatal(err)
 			}

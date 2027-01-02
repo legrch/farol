@@ -18,8 +18,8 @@ import (
 func (c *Capability) Settle(ctx context.Context) (answer capabilityport.KeyAnswer, stored *bool) {
 	c.turn.Lock()
 	defer c.turn.Unlock()
-	_ = c.deps.Keys.Sweep()
-	saved, err := c.deps.Keys.Stored()
+	_ = c.deps.Keys.SweepCredentials()
+	saved, err := c.deps.Keys.HasCredential()
 	if err != nil {
 		return c.refused(ctx, codeStore), nil
 	}

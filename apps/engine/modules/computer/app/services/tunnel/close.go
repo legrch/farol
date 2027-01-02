@@ -2,12 +2,9 @@ package tunnel
 
 import "context"
 
-// CloseCommand ends the tunnel.
-type CloseCommand struct{}
-
-// Close ends the tunnel and joins the jobs. A second one asks the owner again and
+// CloseTunnel ends the tunnel and joins the jobs. A second one asks the owner again and
 // answers what the owner says. No context ends it: an end once begun is finished.
-func (s *Service) Close(context.Context, CloseCommand) error {
+func (s *Service) CloseTunnel(context.Context) error {
 	err := s.deps.Tunnel.Shutdown(s.cancel)
 	s.join()
 	return err

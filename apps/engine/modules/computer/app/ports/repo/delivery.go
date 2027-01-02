@@ -16,6 +16,6 @@ import (
 // preserves the existing invalidation. Ports run under the delivery owner's gate
 // and must not reenter it.
 type Deliveries interface {
-	Load(context.Context) (delivery.Snapshot, error)
-	CompareAndSet(context.Context, delivery.Change) (delivery.Saved, error)
+	LoadDelivery(context.Context) (delivery.Snapshot, error)
+	SaveDelivery(context.Context, delivery.Change) (delivery.Saved, error)
 }

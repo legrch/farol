@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -45,22 +46,22 @@ func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(Calls, w
 type readUse struct {
 	unused
 	calls  int
-	asked  workspacesvc.ReadQuery
-	answer func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	asked  workspacesvc.ReadFileQuery
+	answer func(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
 }
 
-func (u *readUse) Read(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (u *readUse) ReadFile(ctx context.Context, query workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 	u.calls++
 	u.asked = query
 	return u.answer(ctx, query)
 }
 
-type readAnswer = func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+type readAnswer = func(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
 
 // gives answers with what fill adds to a plain answer.
-func gives(fill func(*workspacesvc.ReadResult)) readAnswer {
-	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
-		out := &workspacesvc.ReadResult{
+func gives(fill func(*workspacesvc.ReadFileResult)) readAnswer {
+	return func(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
+		out := &workspacesvc.ReadFileResult{
 			Text:  "text",
 			Bytes: 4,
 		}
@@ -70,7 +71,9 @@ func gives(fill func(*workspacesvc.ReadResult)) readAnswer {
 }
 
 func fails(err error) readAnswer {
-	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) { return nil, err }
+	return func(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
+		return nil, err
+	}
 }
 
 const wholeBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"9007199254740993","participantId":"participant","turnId":"turn",` +
@@ -95,9 +98,9 @@ type readCase struct {
 
 func readCases() map[string]readCase {
 	digestA, digestB := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	plain := gives(func(*workspacesvc.ReadResult) {})
+	plain := gives(func(*workspacesvc.ReadFileResult) {})
 	pages := func(offset, size uint64, next *uint64) readAnswer {
-		return gives(func(out *workspacesvc.ReadResult) {
+		return gives(func(out *workspacesvc.ReadFileResult) {
 			out.Page = &workspace.Page{
 				Offset:     offset,
 				Size:       size,
@@ -121,7 +124,7 @@ func readCases() map[string]readCase {
 			body:       wholeBody,
 			admissions: 1,
 			calls:      1,
-			answer: gives(func(out *workspacesvc.ReadResult) {
+			answer: gives(func(out *workspacesvc.ReadFileResult) {
 				out.Text, out.Bytes, out.SHA256 = "🌊 <a href=\"x\"> & \u2028\t\n", 25, digestA
 			}),
 		},
@@ -129,14 +132,14 @@ func readCases() map[string]readCase {
 			body:       wholeBody,
 			admissions: 1,
 			calls:      1,
-			answer:     gives(func(out *workspacesvc.ReadResult) { out.SHA256, out.FileSHA256 = digestA, digestB }),
+			answer:     gives(func(out *workspacesvc.ReadFileResult) { out.SHA256, out.FileSHA256 = digestA, digestB }),
 		},
 		"first part": {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: pages(0, 9, &four)},
 		"last part": {
 			body:       partBody(`"4"`, "4"),
 			admissions: 1,
 			calls:      1,
-			answer: gives(func(out *workspacesvc.ReadResult) {
+			answer: gives(func(out *workspacesvc.ReadFileResult) {
 				out.FileSHA256, out.Page = digestB, &workspace.Page{
 					Offset: 4,
 					Size:   8,
@@ -147,7 +150,7 @@ func readCases() map[string]readCase {
 			body:       partBody(`"0"`, "4"),
 			admissions: 1,
 			calls:      1,
-			answer: gives(func(out *workspacesvc.ReadResult) {
+			answer: gives(func(out *workspacesvc.ReadFileResult) {
 				out.Text, out.Bytes, out.Page = "", 0, &workspace.Page{}
 			}),
 		},
@@ -155,7 +158,7 @@ func readCases() map[string]readCase {
 			body:       partBody(`"18446744073709551615"`, "262144"),
 			admissions: 1,
 			calls:      1,
-			answer: gives(func(out *workspacesvc.ReadResult) {
+			answer: gives(func(out *workspacesvc.ReadFileResult) {
 				out.Bytes, out.Page = most, &workspace.Page{
 					Offset:     most,
 					Size:       most,
@@ -208,7 +211,7 @@ func readCases() map[string]readCase {
 			body:       wholeBody,
 			admissions: 1,
 			calls:      1,
-			answer: gives(func(out *workspacesvc.ReadResult) {
+			answer: gives(func(out *workspacesvc.ReadFileResult) {
 				out.Text, out.Bytes = strings.Repeat("<", 262144), 262144
 			}),
 		},
@@ -216,7 +219,7 @@ func readCases() map[string]readCase {
 			body:       wholeBody,
 			admissions: 1,
 			calls:      1,
-			answer:     gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" }),
+			answer:     gives(func(out *workspacesvc.ReadFileResult) { out.SHA256 = "no digest" }),
 		},
 
 		"no factory": {body: wholeBody, answer: plain, factory: func(dispatch) dispatch { return nil }},
@@ -284,7 +287,7 @@ func (c readCase) run(t *testing.T, serve func(Calls, wire.Context) envelope.Met
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	use := &readUse{answer: func(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+	use := &readUse{answer: func(ctx context.Context, query workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error) {
 		if c.interrupted {
 			cancel()
 		}
@@ -323,7 +326,7 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	use := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
+	use := &readUse{answer: gives(func(*workspacesvc.ReadFileResult) {})}
 	var resolve dispatch = func(context.Context, authority.Binding) (workspaces, error) {
 		return use, nil
 	}
@@ -341,7 +344,7 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		t.Fatalf("range %+v", use.asked.Range)
 	}
 	use.asked.Range = nil
-	if want := (workspacesvc.ReadQuery{
+	if want := (workspacesvc.ReadFileQuery{
 		Expected:     testBinding,
 		WorkspaceID:  "workspace",
 		RelativePath: "note.md",

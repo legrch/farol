@@ -35,7 +35,7 @@ func (a *acknowledging) UpdateApproval(_ context.Context, in repoport.ApprovalPa
 	return nil
 }
 
-func (a *acknowledging) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (a *acknowledging) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	return repoport.ApprovalStatus{
 		Revision:        a.written,
 		ApprovalPresent: true,
@@ -345,7 +345,7 @@ func (r *renewed) UpdateApproval(_ context.Context, p repoport.ApprovalParams) e
 	return nil
 }
 
-func (r *renewed) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (r *renewed) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	return repoport.ApprovalStatus{
 		Revision:        r.revision,
 		Generation:      r.approval.Generation,

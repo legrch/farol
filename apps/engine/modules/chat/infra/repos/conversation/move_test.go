@@ -20,7 +20,7 @@ import (
 func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
-	if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
+	if got := r.SetAsideConversation(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal("nothing there", got)
 	}
 	at := filepath.Join(records(r), name)
@@ -42,7 +42,7 @@ func TestSetAsideMovesTheEntryAndReplacesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
+		if got := r.SetAsideConversation(ctx); got != repoport.SavedConversationWritten {
 			t.Fatal(number, got)
 		}
 		after, err := os.Lstat(filepath.Join(records(r), untoldName(number)))
@@ -70,7 +70,7 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 	r := opened(t)
 	said := func(want bool) {
 		t.Helper()
-		if got, err := r.Untold(ctx); got != want || err != nil {
+		if got, err := r.HasUntoldConversation(ctx); got != want || err != nil {
 			t.Fatal("untold", got, err)
 		}
 	}
@@ -82,20 +82,20 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(records(r), name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := r.SetAside(ctx); got != repoport.SavedConversationWritten {
+		if got := r.SetAsideConversation(ctx); got != repoport.SavedConversationWritten {
 			t.Fatal(got)
 		}
 	}
 	said(false)
 	set("first")
 	said(true)
-	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
+	if got := r.MarkConversationTold(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal(got)
 	}
 	said(false)
 	set("second")
 	said(true)
-	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
+	if got := r.MarkConversationTold(ctx); got != repoport.SavedConversationWritten {
 		t.Fatal(got)
 	}
 	for aside, want := range map[string]string{
@@ -107,7 +107,7 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 		}
 	}
 	// Nothing to tell of is told of.
-	if got := r.Told(ctx); got != repoport.SavedConversationWritten {
+	if got := r.MarkConversationTold(ctx); got != repoport.SavedConversationWritten {
 		t.Error(got)
 	}
 }
@@ -185,13 +185,13 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 			}
 			return unix.EIO
 		}
-		if got := r.SetAside(ctx); got != row.want {
+		if got := r.SetAsideConversation(ctx); got != row.want {
 			t.Error(label, got)
 		}
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if got := opened(t).SetAside(cancelled); got != repoport.SavedConversationRefused {
+	if got := opened(t).SetAsideConversation(cancelled); got != repoport.SavedConversationRefused {
 		t.Error("cancelled", got)
 	}
 }
@@ -206,7 +206,7 @@ func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.system.moveAside = func(int, string, string) error { return unix.EIO }
-	if got := r.Told(ctx); got != repoport.SavedConversationRefused {
+	if got := r.MarkConversationTold(ctx); got != repoport.SavedConversationRefused {
 		t.Fatal("nothing moved", got)
 	}
 	r.system.moveAside = func(directory int, from, to string) error {
@@ -215,7 +215,7 @@ func TestToldSaysWhatAFailedFirstRenameProves(t *testing.T) {
 		}
 		return unix.EIO
 	}
-	if got := r.Told(ctx); got != repoport.SavedConversationUnproven {
+	if got := r.MarkConversationTold(ctx); got != repoport.SavedConversationUnproven {
 		t.Fatal("moved", got)
 	}
 }

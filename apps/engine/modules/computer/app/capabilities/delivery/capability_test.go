@@ -43,7 +43,7 @@ type deliveryLost struct {
 	err error
 }
 
-func (s deliveryLost) Load(context.Context) (delivery.Snapshot, error) {
+func (s deliveryLost) LoadDelivery(context.Context) (delivery.Snapshot, error) {
 	s.loads++
 	return delivery.Snapshot{}, s.err
 }
@@ -234,12 +234,12 @@ type deliveryDown struct {
 	err *error
 }
 
-func (s deliveryDown) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s deliveryDown) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	if *s.err != nil {
 		s.loads++
 		return delivery.Snapshot{}, *s.err
 	}
-	return s.memoryStore.Load(ctx)
+	return s.memoryStore.LoadDelivery(ctx)
 }
 
 // A failed load affects only the current observation.
@@ -276,12 +276,12 @@ type deliveryCut struct {
 	cancel context.CancelFunc
 }
 
-func (s deliveryCut) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s deliveryCut) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	s.cancel()
 	if err := ctx.Err(); err != nil {
 		return delivery.Snapshot{}, err
 	}
-	return s.memoryStore.Load(ctx)
+	return s.memoryStore.LoadDelivery(ctx)
 }
 
 // One request that ends while the store is first read must not switch the
@@ -330,12 +330,12 @@ type secondDown struct {
 	lost error
 }
 
-func (s secondDown) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s secondDown) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	if s.loads == 1 {
 		s.loads++
 		return delivery.Snapshot{}, s.lost
 	}
-	return s.memoryStore.Load(ctx)
+	return s.memoryStore.LoadDelivery(ctx)
 }
 
 // cutObservation ends the request while the pending edit is observed, once.
@@ -435,9 +435,9 @@ type memory struct {
 	writes int
 }
 
-func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
+func (m *memory) LoadDocument() (*document.Object, error) { return m.saved, nil }
 
-func (m *memory) Save(p repoport.SaveParams) (bool, error) {
+func (m *memory) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	for _, check := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
@@ -449,13 +449,13 @@ func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (m *memory) ReplaceDocument(repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
-func (m *memory) Fence() {}
+func (m *memory) FenceDocument() {}
 
-func (m *memory) Room() error { return nil }
+func (m *memory) CheckRoom() error { return nil }
 
 // records is the folders' record over the owner of one document of the recorded rows.
 func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
@@ -520,7 +520,7 @@ func (*pended) Execute(context.Context, capabilityport.SettingsEditsExecuteParam
 	panic("observing a saved edit must never execute it")
 }
 
-func (p *pended) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (p *pended) LoadDelivery(ctx context.Context) (delivery.Snapshot, error) {
 	during(ctx, p.loading)
 	if p.unread != nil {
 		return delivery.Snapshot{}, p.unread
@@ -528,7 +528,7 @@ func (p *pended) Load(ctx context.Context) (delivery.Snapshot, error) {
 	return p.snapshot, ctx.Err()
 }
 
-func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery.Saved, error) {
+func (p *pended) SaveDelivery(ctx context.Context, c delivery.Change) (delivery.Saved, error) {
 	defer during(ctx, p.saving)
 	p.snapshot.Revision++
 	p.snapshot.Pending = c.Next

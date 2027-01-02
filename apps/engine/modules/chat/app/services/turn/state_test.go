@@ -8,9 +8,9 @@ import (
 )
 
 func TestTheStateIsReadOfItsTurn(t *testing.T) {
-	passes(t, func(s *Service, ctx context.Context) (*StateResult, error) {
-		return s.State(ctx, StateQuery{Handle: "handle"})
-	}, []any{"state", "handle"}, &StateResult{
+	passes(t, func(s *Service, ctx context.Context) (*ReadTurnStateResult, error) {
+		return s.ReadTurnState(ctx, ReadTurnStateQuery{Handle: "handle"})
+	}, []any{"state", "handle"}, &ReadTurnStateResult{
 		Binding: binding,
 		State:   conversation.State{Phase: "queued"},
 	})

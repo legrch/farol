@@ -24,7 +24,7 @@ type started struct {
 // child: it is settled and its collection is over.
 func (s *started) finish(err error, beforeStart bool) {
 	c, attempt, operation := s.c, s.attempt, s.operation
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt.endStart = nil
 		if !beforeStart && attempt.service != nil {
 			attempt.handle = attempt.service.Handle()
@@ -51,7 +51,7 @@ func (s *started) Originate(selected process.ConnectorScope) (repoport.ProcessRe
 		s.finish(err, true)
 		return nil, err
 	}
-	s.c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) { s.attempt.execution.Origin = selected })
+	s.c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) { s.attempt.execution.Origin = selected })
 	reservation, err := s.c.d.Journal.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = refuse("PROCESS_UNAVAILABLE")
@@ -73,7 +73,7 @@ func (s *started) Run(ctx context.Context, run capabilityport.RunParams) (string
 	service := run.Process
 	var err error
 	blocked := false
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, run.Workspace
 		attempt.inputOpen = attempt.full && run.KeepOpen
 		attempt.folder = run.Folder
@@ -96,14 +96,14 @@ func (s *started) Run(ctx context.Context, run capabilityport.RunParams) (string
 	// has no child to collect or settle, and later reads are of the stored
 	// result. The caller is still told that the outcome is not known.
 	if service.Recorded() {
-		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
 		})
 		s.finish(err, true)
 		return "", err
 	}
 	if !service.Started() && neverSpawned(err) {
-		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) { attempt.unstarted = true })
+		c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) { attempt.unstarted = true })
 	}
 	// Once Dispatch was entered, errors can follow durable reservation or
 	// dispatch. Even terminal memory observation is not a durable result

@@ -92,7 +92,7 @@ func (h *connectorHarness) compose() {
 
 // stage inserts a finished record of operation with attempt p.
 func (h *connectorHarness) stage(operation string, p *commandcap.Attempt, settled bool) {
-	h.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) {
+	h.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) {
 		h.l.Records[operation] = &commandfixture.Record[*commandcap.Attempt]{
 			Attempt: p,
 			Settled: settled,
@@ -176,7 +176,7 @@ func (h *connectorHarness) run(t *testing.T, operation string, full bool, child 
 // facts is p as the ledger's rules read it, under the ledger gate.
 func (h *connectorHarness) facts(p *commandcap.Attempt) ledger.Process {
 	var out ledger.Process
-	h.l.With(func(repoport.LedgerHeld[*commandcap.Attempt]) { out = p.Process() })
+	h.l.WithGate(func(repoport.LedgerHeld[*commandcap.Attempt]) { out = p.Process() })
 	return out
 }
 
@@ -235,7 +235,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 		Live:   true,
 		Served: commandfixture.Scope().Host,
 	}
-	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{
+	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).StartProcess(ctx, StartProcessCommand{
 		OperationID: "op",
 		CallID:      "call",
 		Input: process.ShellInput{
@@ -245,10 +245,10 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("start without ports")
 	}
-	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+	if _, err := For(c, slot, nil).ReadProcess(ctx, ReadProcessQuery{OperationID: "op"}); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("read without ports")
 	}
-	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{
+	if _, err := For(c, slot, nil).CancelProcess(ctx, CancelProcessCommand{
 		CancelOperationID: "c",
 		OperationID:       "op",
 		Handle:            "h",
@@ -284,25 +284,25 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 		code string
 	}{
 		"start": {func() error {
-			_, err := For(c, h.slot, selected).ForStart(confirmed).Start(ctx, named(h, "op"))
+			_, err := For(c, h.slot, selected).ForStart(confirmed).StartProcess(ctx, named(h, "op"))
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"read": {func() error {
-			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{
+			_, err := For(c, h.slot, nil).ReadProcess(ctx, ReadProcessQuery{
 				OperationID: "op",
 				Handle:      handle,
 			})
 			return err
 		}, "PROCESS_UNAVAILABLE"},
 		"cold": {func() error {
-			_, err := c.cold(ctx, lease, ReadQuery{
+			_, err := c.cold(ctx, lease, ReadProcessQuery{
 				OperationID: "op",
 				Handle:      handle,
 			}, nil)
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"cancel": {func() error {
-			_, err := For(c, h.slot, nil).Cancel(ctx, CancelCommand{
+			_, err := For(c, h.slot, nil).CancelProcess(ctx, CancelProcessCommand{
 				CancelOperationID: "c",
 				OperationID:       "op",
 				Handle:            "h",

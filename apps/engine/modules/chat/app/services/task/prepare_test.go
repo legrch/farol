@@ -11,7 +11,7 @@ import (
 func TestPrepareHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Prepare(ctx, PrepareCommand{
+	got, err := s.PrepareTask(ctx, PrepareTaskCommand{
 		ID:        "id",
 		Shown:     "shown",
 		Kind:      operation.Readonly,
@@ -23,7 +23,7 @@ func TestPrepareHandsTheValuesOn(t *testing.T) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Prepare(ctx, PrepareCommand{
+	if got, err := s.PrepareTask(ctx, PrepareTaskCommand{
 		ID:        "id",
 		Shown:     "shown",
 		Kind:      operation.Readonly,

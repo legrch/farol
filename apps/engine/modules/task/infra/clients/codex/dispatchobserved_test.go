@@ -211,7 +211,7 @@ func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 				t.Fatal("private body entered pending queue")
 			}
 			published++
-			return fresh.Progress(ctx, repoport.ProgressParams{
+			return fresh.RecordProgress(ctx, repoport.RecordProgressParams{
 				OperationID: d.Intent.OperationID,
 				Lineage:     ref,
 			})
@@ -265,7 +265,7 @@ func TestObservedFollowupRetiresOldRouteBeforeQualification(t *testing.T) {
 	r, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
 		Dispatch: d,
 		Progress: func(ref task.Reference) error {
-			return fresh.Progress(context.Background(), repoport.ProgressParams{
+			return fresh.RecordProgress(context.Background(), repoport.RecordProgressParams{
 				OperationID: d.Intent.OperationID,
 				Lineage:     ref,
 			})
@@ -333,7 +333,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 					if mode == "lineage" {
 						return domain.ErrUnknown
 					}
-					if err := fresh.Progress(context.Background(), repoport.ProgressParams{
+					if err := fresh.RecordProgress(context.Background(), repoport.RecordProgressParams{
 						OperationID: d.Intent.OperationID,
 						Lineage:     ref,
 					}); err != nil {
@@ -450,7 +450,7 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 	}
 	d := followupDispatch(c.selection, "observed-followup")
 	fresh := &eventJournal{}
-	if _, err := fresh.Admit(context.Background(), repoport.AdmitParams{
+	if _, err := fresh.AdmitTask(context.Background(), repoport.AdmitTaskParams{
 		Intent:   d.Intent,
 		Revision: 0,
 		Prepared: task.Task{},

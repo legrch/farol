@@ -26,7 +26,7 @@ func (r *Capability) Write(cmd capabilityport.CommandWrite) (capabilityport.Comm
 	var attempt *Attempt
 	var service capabilityport.Process
 	var err error
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		p, _ := original(held, cmd.OperationID)
 		switch {
 		case p == nil || ledger.StartBlocked(*held.State(), p.Client()) || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(cmd.ConnectionID) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
@@ -63,7 +63,7 @@ func (x *input) End(params capabilityport.CommandEndParams) {
 	closed := params.Closed
 
 	attempt := x.attempt
-	x.c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
+	x.c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 		if sent {
 			attempt.sequence++
 			attempt.inputUnknown = !known

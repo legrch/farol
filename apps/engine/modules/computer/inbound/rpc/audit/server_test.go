@@ -32,7 +32,7 @@ type memory struct {
 	counted audit.Counters
 }
 
-func (m *memory) Append(entries []audit.Entry) error {
+func (m *memory) AppendEntries(entries []audit.Entry) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fail {
@@ -41,14 +41,14 @@ func (m *memory) Append(entries []audit.Entry) error {
 	m.entries = append(m.entries, entries...)
 	return nil
 }
-func (m *memory) Prune() error { return nil }
-func (m *memory) Read(repoport.ReadParams) audit.Read {
+func (m *memory) PruneSegments() error { return nil }
+func (m *memory) ReadEntries(repoport.ReadEntriesParams) audit.Read {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return audit.Read{Entries: append([]audit.Entry(nil), m.entries...)}
 }
-func (m *memory) Mark([]string) *string                 { return nil }
-func (m *memory) Labels() []audit.Label                 { return m.labels }
+func (m *memory) FindMark([]string) *string             { return nil }
+func (m *memory) ListLabels() []audit.Label             { return m.labels }
 func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
 func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	m.mu.Lock()
@@ -56,8 +56,8 @@ func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	m.counted = p.Counters
 	return nil
 }
-func (m *memory) Writer() string { return "owner" }
-func (m *memory) NewID() string  { return "99999999-0000-4000-8000-000000000001" }
+func (m *memory) WriterName() string { return "owner" }
+func (m *memory) NewID() string      { return "99999999-0000-4000-8000-000000000001" }
 
 type clock struct{}
 

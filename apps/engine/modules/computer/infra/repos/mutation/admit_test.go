@@ -16,7 +16,7 @@ func TestConcurrentExactKeyHasOneFreshPermit(t *testing.T) {
 	errs := make(chan error, 24)
 	var wg sync.WaitGroup
 	for range 24 {
-		wg.Go(func() { a, err := r.Admit(context.Background(), s); statuses <- a.Status; errs <- err })
+		wg.Go(func() { a, err := r.AdmitMutation(context.Background(), s); statuses <- a.Status; errs <- err })
 	}
 	wg.Wait()
 	close(statuses)
@@ -48,16 +48,16 @@ func TestUncertainAdmitFencesBeforeAndAfterVisibility(t *testing.T) {
 			r, m, s := fixture()
 			m.createErr = errors.New("lost ack")
 			m.visibleBeforeError = visible
-			a, err := r.Admit(context.Background(), s)
+			a, err := r.AdmitMutation(context.Background(), s)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if a.Record != nil || a.Status != "" {
 				t.Fatal("unknown returned permit")
 			}
-			_, err = r.Admit(context.Background(), s)
+			_, err = r.AdmitMutation(context.Background(), s)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = r.Load(context.Background(), s.Binding().Identity)
+			_, err = r.LoadMutation(context.Background(), s.Binding().Identity)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			err = r.Save(context.Background(), completed(t, s))
+			err = r.SaveMutation(context.Background(), completed(t, s))
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			if m.creates != 1 || m.replaces != 0 {
 				t.Fatal("unknown retried")
@@ -71,7 +71,7 @@ func TestRacingCreateAlwaysReturnsExistingOrUnknown(t *testing.T) {
 		r, m, s := fixture()
 		m.createErr = errExists
 		m.visibleBeforeError = visible
-		a, err := r.Admit(context.Background(), s)
+		a, err := r.AdmitMutation(context.Background(), s)
 		if visible {
 			if err != nil || a.Status != repoport.MutationExisting || a.Record == nil {
 				t.Fatal("race became fresh permit")
@@ -106,7 +106,7 @@ func TestEEXISTMissingObservationCannotBecomeFreshPermit(t *testing.T) {
 			m.files[key] = bytes.Clone(raw)
 		}
 	}
-	a, err := r.Admit(context.Background(), s)
+	a, err := r.AdmitMutation(context.Background(), s)
 	if err == nil || a.Status != "" || a.Record != nil {
 		t.Fatalf("EEXIST with missing observation returned status=%q record=%v err=%v reads=%d", a.Status, a.Record != nil, err, m.reads)
 	}
@@ -115,11 +115,11 @@ func TestEEXISTMissingObservationCannotBecomeFreshPermit(t *testing.T) {
 		t.Fatalf("unsettled EEXIST fell through: fenced=%v reads=%d creates=%d replaces=%d", r.fenced, m.reads, m.creates, m.replaces)
 	}
 	reads, checks := m.reads, m.checks
-	_, err = r.Admit(context.Background(), s)
+	_, err = r.AdmitMutation(context.Background(), s)
 	code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-	_, err = r.Load(context.Background(), s.Binding().Identity)
+	_, err = r.LoadMutation(context.Background(), s.Binding().Identity)
 	code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-	code(t, r.Save(context.Background(), completed(t, s)), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+	code(t, r.SaveMutation(context.Background(), completed(t, s)), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if m.reads != reads || m.checks != checks || m.creates != 1 || m.replaces != 0 {
 		t.Fatal("fenced EEXIST performed another observation or publication")
 	}

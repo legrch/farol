@@ -51,7 +51,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		if err != nil {
 			return unknown, nil
 		}
-		if t.route.Finish(ctx, repoport.FinishParams{
+		if t.route.FinishTask(ctx, repoport.FinishTaskParams{
 			OperationID: intent.OperationID,
 			Receipt:     receipt,
 			Task:        next,
@@ -66,7 +66,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 			t.fence()
 			return domain.ErrIdentity
 		}
-		if err := t.route.Progress(ctx, repoport.ProgressParams{
+		if err := t.route.RecordProgress(ctx, repoport.RecordProgressParams{
 			OperationID: intent.OperationID,
 			Lineage:     ref,
 		}); err != nil {
@@ -111,7 +111,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		return unknown, nil
 	}
 
-	if t.route.Finish(ctx, repoport.FinishParams{
+	if t.route.FinishTask(ctx, repoport.FinishTaskParams{
 		OperationID: intent.OperationID,
 		Receipt:     receipt,
 		Task:        next,
@@ -131,7 +131,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 // place.
 func (t *turn) admit(ctx context.Context, intent task.Intent, before repoport.Snapshot, prepared task.Task) (*repoport.Admission, error) {
 	if before.Pending == "" {
-		return t.route.Admit(ctx, repoport.AdmitParams{
+		return t.route.AdmitTask(ctx, repoport.AdmitTaskParams{
 			Intent:   intent,
 			Revision: before.Revision,
 			Prepared: prepared,
@@ -175,7 +175,7 @@ func (t *turn) unsent(ctx context.Context, intent task.Intent, turn task.Operati
 	}
 	next, err := turn.Apply(receipt)
 	if err == nil {
-		err = t.route.Finish(context.WithoutCancel(ctx), repoport.FinishParams{
+		err = t.route.FinishTask(context.WithoutCancel(ctx), repoport.FinishTaskParams{
 			OperationID: intent.OperationID,
 			Receipt:     receipt,
 			Task:        next,

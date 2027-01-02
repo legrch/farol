@@ -20,7 +20,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.FolderResultRequest
 		return nil, err
 	}
 	defer done()
-	result, err := s.folders.Observe(call, foldersvc.ObserveCommand{OperationID: in.GetOperationId()})
+	result, err := s.folders.ObserveFolder(call, foldersvc.ObserveFolderCommand{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

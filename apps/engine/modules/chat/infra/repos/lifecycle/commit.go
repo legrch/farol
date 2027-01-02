@@ -7,9 +7,9 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// Commit never replays a known or uncertain write. Scope, revision, canonical
+// CommitJournal never replays a known or uncertain write. Scope, revision, canonical
 // metadata and exact queue semantics are checked before native publication.
-func (r *Repo) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (r *Repo) CommitJournal(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}

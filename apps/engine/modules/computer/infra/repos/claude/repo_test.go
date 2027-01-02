@@ -44,7 +44,7 @@ func must(t *testing.T, err error) {
 
 func expect(t *testing.T, r *Repo, want *claude.Launch) {
 	t.Helper()
-	got, err := r.Read(t.Context())
+	got, err := r.ReadLaunch(t.Context())
 	must(t, err)
 	if (got == nil) != (want == nil) || got != nil && *got != *want {
 		t.Fatalf("read %+v, want %+v", got, want)
@@ -61,7 +61,7 @@ func refused(t *testing.T, err error) {
 func TestFreshState(t *testing.T) {
 	r := fixture(t)
 	expect(t, r, nil)
-	must(t, r.Withdraw(t.Context(), launch()))
+	must(t, r.WithdrawLaunch(t.Context(), launch()))
 	entries, err := os.ReadDir(filepath.Dir(r.directory))
 	must(t, err)
 	if len(entries) != 0 {
@@ -71,7 +71,7 @@ func TestFreshState(t *testing.T) {
 
 func TestPrivateDirectoryAndLock(t *testing.T) {
 	r := fixture(t)
-	must(t, r.Publish(t.Context(), launch()))
+	must(t, r.PublishLaunch(t.Context(), launch()))
 	for name, mode := range map[string]os.FileMode{
 		"":            0o700,
 		"launch.json": 0o600,
@@ -86,22 +86,22 @@ func TestPrivateDirectoryAndLock(t *testing.T) {
 	}
 	lock := filepath.Join(r.directory, "launch.lock")
 	must(t, os.Chmod(lock, 0o640))
-	refused(t, r.Withdraw(t.Context(), launch()))
+	refused(t, r.WithdrawLaunch(t.Context(), launch()))
 	expect(t, r, new(launch()))
 	must(t, os.Chmod(r.directory, 0o750))
-	_, err := r.Read(t.Context())
+	_, err := r.ReadLaunch(t.Context())
 	refused(t, err)
-	refused(t, r.Publish(t.Context(), launch()))
+	refused(t, r.PublishLaunch(t.Context(), launch()))
 }
 
 func TestDirectoryLink(t *testing.T) {
 	r := fixture(t)
 	other := fixture(t)
-	must(t, other.Publish(t.Context(), launch()))
+	must(t, other.PublishLaunch(t.Context(), launch()))
 	must(t, os.Symlink(other.directory, r.directory))
-	_, err := r.Read(t.Context())
+	_, err := r.ReadLaunch(t.Context())
 	refused(t, err)
-	refused(t, r.Withdraw(t.Context(), launch()))
-	refused(t, r.Publish(t.Context(), launch()))
+	refused(t, r.WithdrawLaunch(t.Context(), launch()))
+	refused(t, r.PublishLaunch(t.Context(), launch()))
 	expect(t, other, new(launch()))
 }

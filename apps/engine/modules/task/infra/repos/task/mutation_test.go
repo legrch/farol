@@ -18,7 +18,7 @@ func TestAdmitRefusesForgedPreparation(t *testing.T) {
 	i, _ := filesystemCreate(t, task.Codex)
 	i.OperationID, i.Action, i.Expected = "message", task.Message, running.Reference()
 	forged := revised(t, running, func(s *task.Stored) { s.Run.Result = "forged" })
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: before.Revision,
 		Prepared: forged,
@@ -30,7 +30,7 @@ func TestAdmitRefusesForgedPreparation(t *testing.T) {
 func TestFinishRefusesForgedTask(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	i, prepared := filesystemCreate(t, task.Codex)
-	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Prepared: prepared,
 	}); err != nil {
@@ -49,7 +49,7 @@ func TestFinishRefusesForgedTask(t *testing.T) {
 			Result:     "forged",
 		}
 	})
-	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+	if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt:     r,
 		Task:        forged,

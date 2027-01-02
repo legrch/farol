@@ -18,7 +18,7 @@ func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
 	if calls := s.owner.said(); calls[len(calls)-1] != "shutdown" {
 		t.Fatal(calls)
 	}
-	if got := s.probe(ProbeCommand{Host: host}); got.Refused != tunnel.CodeWithdrawn {
+	if got := s.probe(ProbeTunnelCommand{Host: host}); got.Refused != tunnel.CodeWithdrawn {
 		t.Fatal(got)
 	}
 }

@@ -85,13 +85,13 @@ var chatRoot = journal.Root{
 	OwnerUID: 501,
 }
 
-func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
+func (s *state) OpenJournal(_ context.Context, scope journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: scope,
 		Root:  chatRoot,
 	}, nil
 }
-func (s *state) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (s *state) CommitJournal(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -106,7 +106,7 @@ func (s *state) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.
 }
 
 // The scenarios end with the process, so none retires.
-func (s *state) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (s *state) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("fixture_retirement_unsupported")
 }
 

@@ -55,8 +55,8 @@ func bindingFixture() turn.TurnBinding {
 	}
 }
 
-func requestFixture() repoport.RetainParams {
-	return repoport.RetainParams{
+func requestFixture() repoport.RetainResultParams {
+	return repoport.RetainResultParams{
 		Binding: bindingFixture(),
 		Result: turn.Result{
 			ID:      "result",
@@ -85,7 +85,7 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 		TotalBytes:  64,
 	})
 	request := requestFixture()
-	receipt, err := m.Retain(context.Background(), request)
+	receipt, err := m.RetainResult(context.Background(), request)
 	if err != nil || receipt.Binding != request.Binding || receipt.Result != request.Result || receipt.Bytes != len(request.Payload) {
 		t.Fatalf("receipt=%+v err=%v", receipt, err)
 	}
@@ -98,13 +98,13 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 		t.Fatal("caller bytes/receipt aliased retained storage")
 	}
 	request.Payload = original
-	duplicate, err := m.Retain(context.Background(), request)
+	duplicate, err := m.RetainResult(context.Background(), request)
 	if err != nil || *duplicate != stored.receipt || len(m.entries) != 1 || m.usedBytes != len(original) {
 		t.Fatal("known duplicate consumed capacity or changed receipt", err)
 	}
 	next := request
 	next.Binding.OperationID = "next-operation"
-	if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
+	if receipt, err := m.RetainResult(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
 		t.Fatal("capacity evicted retained result", err)
 	}
 	if !bytes.Equal(m.entries[request.Binding.OperationID].payload, original) {
@@ -113,29 +113,29 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 }
 
 func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
-	cases := map[string]func(*repoport.RetainParams){
-		"owner":       func(r *repoport.RetainParams) { r.Binding.OwnerID = "other" },
-		"session":     func(r *repoport.RetainParams) { r.Binding.SessionID = "other" },
-		"task":        func(r *repoport.RetainParams) { r.Binding.TaskID = "other" },
-		"epoch":       func(r *repoport.RetainParams) { r.Binding.TaskEpoch++ },
-		"participant": func(r *repoport.RetainParams) { r.Binding.ParticipantID = "other" },
-		"turn":        func(r *repoport.RetainParams) { r.Binding.TurnID = "other" },
-		"generation":  func(r *repoport.RetainParams) { r.Binding.TurnGeneration++ },
-		"result-id":   func(r *repoport.RetainParams) { r.Result.ID = "other" },
-		"outcome":     func(r *repoport.RetainParams) { r.Result.Outcome = turn.UnknownOutcome },
-		"code":        func(r *repoport.RetainParams) { r.Result.Code = "UNKNOWN" },
-		"bytes":       func(r *repoport.RetainParams) { r.Payload = []byte("REAL retained bytes") },
+	cases := map[string]func(*repoport.RetainResultParams){
+		"owner":       func(r *repoport.RetainResultParams) { r.Binding.OwnerID = "other" },
+		"session":     func(r *repoport.RetainResultParams) { r.Binding.SessionID = "other" },
+		"task":        func(r *repoport.RetainResultParams) { r.Binding.TaskID = "other" },
+		"epoch":       func(r *repoport.RetainResultParams) { r.Binding.TaskEpoch++ },
+		"participant": func(r *repoport.RetainResultParams) { r.Binding.ParticipantID = "other" },
+		"turn":        func(r *repoport.RetainResultParams) { r.Binding.TurnID = "other" },
+		"generation":  func(r *repoport.RetainResultParams) { r.Binding.TurnGeneration++ },
+		"result-id":   func(r *repoport.RetainResultParams) { r.Result.ID = "other" },
+		"outcome":     func(r *repoport.RetainResultParams) { r.Result.Outcome = turn.UnknownOutcome },
+		"code":        func(r *repoport.RetainResultParams) { r.Result.Code = "UNKNOWN" },
+		"bytes":       func(r *repoport.RetainResultParams) { r.Payload = []byte("REAL retained bytes") },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			m, _ := memoryFixture(t, resultrepo.TextLimits())
 			original := requestFixture()
-			if _, err := m.Retain(context.Background(), original); err != nil {
+			if _, err := m.RetainResult(context.Background(), original); err != nil {
 				t.Fatal(err)
 			}
 			changed := requestFixture()
 			change(&changed)
-			if receipt, err := m.Retain(context.Background(), changed); receipt != nil || !errors.Is(err, resultrepo.Conflict) {
+			if receipt, err := m.RetainResult(context.Background(), changed); receipt != nil || !errors.Is(err, resultrepo.Conflict) {
 				t.Fatal("changed operation returned proof", err)
 			}
 			stored := m.entries[original.Binding.OperationID]
@@ -148,30 +148,30 @@ func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
 
 func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 	cases := map[string]struct {
-		change func(*repoport.RetainParams)
+		change func(*repoport.RetainResultParams)
 		want   error
 	}{
-		"profile":       {func(r *repoport.RetainParams) { r.Binding.ProfileID = "other" }, resultrepo.Mismatch},
-		"backend":       {func(r *repoport.RetainParams) { r.Binding.BackendGeneration = "other" }, resultrepo.Mismatch},
-		"empty-owner":   {func(r *repoport.RetainParams) { r.Binding.OwnerID = "" }, resultrepo.Invalid},
-		"space-id":      {func(r *repoport.RetainParams) { r.Binding.ParticipantID = "raw prompt" }, resultrepo.Invalid},
-		"long-id":       {func(r *repoport.RetainParams) { r.Binding.TurnID = strings.Repeat("x", 121) }, resultrepo.Invalid},
-		"bad-utf8-id":   {func(r *repoport.RetainParams) { r.Binding.OperationID = string([]byte{255}) }, resultrepo.Invalid},
-		"epoch":         {func(r *repoport.RetainParams) { r.Binding.TaskEpoch = 0 }, resultrepo.Invalid},
-		"generation":    {func(r *repoport.RetainParams) { r.Binding.TurnGeneration = 0 }, resultrepo.Invalid},
-		"result-id":     {func(r *repoport.RetainParams) { r.Result.ID = "" }, resultrepo.Invalid},
-		"outcome":       {func(r *repoport.RetainParams) { r.Result.Outcome = "raw" }, resultrepo.Invalid},
-		"empty-code":    {func(r *repoport.RetainParams) { r.Result.Code = "" }, resultrepo.Invalid},
-		"raw-code":      {func(r *repoport.RetainParams) { r.Result.Code = "private error message" }, resultrepo.Invalid},
-		"prefix-code":   {func(r *repoport.RetainParams) { r.Result.Code = "_UNKNOWN" }, resultrepo.Invalid},
-		"large-payload": {func(r *repoport.RetainParams) { r.Payload = make([]byte, resultrepo.MaxResultBytes+1) }, resultrepo.Invalid},
+		"profile":       {func(r *repoport.RetainResultParams) { r.Binding.ProfileID = "other" }, resultrepo.Mismatch},
+		"backend":       {func(r *repoport.RetainResultParams) { r.Binding.BackendGeneration = "other" }, resultrepo.Mismatch},
+		"empty-owner":   {func(r *repoport.RetainResultParams) { r.Binding.OwnerID = "" }, resultrepo.Invalid},
+		"space-id":      {func(r *repoport.RetainResultParams) { r.Binding.ParticipantID = "raw prompt" }, resultrepo.Invalid},
+		"long-id":       {func(r *repoport.RetainResultParams) { r.Binding.TurnID = strings.Repeat("x", 121) }, resultrepo.Invalid},
+		"bad-utf8-id":   {func(r *repoport.RetainResultParams) { r.Binding.OperationID = string([]byte{255}) }, resultrepo.Invalid},
+		"epoch":         {func(r *repoport.RetainResultParams) { r.Binding.TaskEpoch = 0 }, resultrepo.Invalid},
+		"generation":    {func(r *repoport.RetainResultParams) { r.Binding.TurnGeneration = 0 }, resultrepo.Invalid},
+		"result-id":     {func(r *repoport.RetainResultParams) { r.Result.ID = "" }, resultrepo.Invalid},
+		"outcome":       {func(r *repoport.RetainResultParams) { r.Result.Outcome = "raw" }, resultrepo.Invalid},
+		"empty-code":    {func(r *repoport.RetainResultParams) { r.Result.Code = "" }, resultrepo.Invalid},
+		"raw-code":      {func(r *repoport.RetainResultParams) { r.Result.Code = "private error message" }, resultrepo.Invalid},
+		"prefix-code":   {func(r *repoport.RetainResultParams) { r.Result.Code = "_UNKNOWN" }, resultrepo.Invalid},
+		"large-payload": {func(r *repoport.RetainResultParams) { r.Payload = make([]byte, resultrepo.MaxResultBytes+1) }, resultrepo.Invalid},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			m, _ := memoryFixture(t, resultrepo.TextLimits())
 			request := requestFixture()
 			c.change(&request)
-			if receipt, err := m.Retain(context.Background(), request); receipt != nil || !errors.Is(err, c.want) {
+			if receipt, err := m.RetainResult(context.Background(), request); receipt != nil || !errors.Is(err, c.want) {
 				t.Fatalf("receipt=%+v err=%v", receipt, err)
 			}
 			if len(m.entries) != 0 || m.usedBytes != 0 {
@@ -190,13 +190,13 @@ func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing
 		})
 		r := requestFixture()
 		r.Payload = []byte{0, 255, 1, 2}
-		if _, err := m.Retain(context.Background(), r); err != nil {
+		if _, err := m.RetainResult(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
 		next := r
 		next.Binding.OperationID = "next"
 		next.Payload = []byte{3, 4}
-		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
+		if receipt, err := m.RetainResult(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
 			t.Fatal("byte bound exceeded", err)
 		}
 		if m.usedBytes != 4 || !bytes.Equal(m.entries[r.Binding.OperationID].payload, r.Payload) {
@@ -213,13 +213,13 @@ func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing
 		r.Payload = nil
 		r.Result.Outcome = turn.Refused
 		r.Result.Code = "REFUSED"
-		receipt, err := m.Retain(context.Background(), r)
+		receipt, err := m.RetainResult(context.Background(), r)
 		if err != nil || receipt.Bytes != 0 || len(m.entries) != 1 {
 			t.Fatal("zero-byte result absent", err)
 		}
 		next := r
 		next.Binding.OperationID = "next"
-		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
+		if receipt, err := m.RetainResult(context.Background(), next); receipt != nil || !errors.Is(err, resultrepo.Capacity) {
 			t.Fatal("zero bytes bypassed entry bound", err)
 		}
 	})
@@ -243,7 +243,7 @@ func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
 			r.Binding.OperationID = fmt.Sprintf("operation-%d", n)
 			r.Binding.TurnID = fmt.Sprintf("turn-%d", n)
 			r.Payload = []byte{byte(n)}
-			receipt, err := m.Retain(context.Background(), r)
+			receipt, err := m.RetainResult(context.Background(), r)
 			if err == nil && (receipt == nil || receipt.Binding != r.Binding || receipt.Bytes != 1) {
 				err = errors.New("incorrect concurrent receipt")
 			}
@@ -271,7 +271,7 @@ func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
 func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	m, cancelLifetime := memoryFixture(t, resultrepo.TextLimits())
 	r := requestFixture()
-	if _, err := m.Retain(context.Background(), r); err != nil {
+	if _, err := m.RetainResult(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Close(); !errors.Is(err, Active) || len(m.entries) != 1 {
@@ -279,14 +279,14 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if receipt, err := m.Retain(ctx, r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
+	if receipt, err := m.RetainResult(ctx, r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
 		t.Fatal("cancelled request returned proof", err)
 	}
-	if receipt, err := m.Retain(nil, r); receipt != nil || !errors.Is(err, resultrepo.Invalid) {
+	if receipt, err := m.RetainResult(nil, r); receipt != nil || !errors.Is(err, resultrepo.Invalid) {
 		t.Fatal("nil context accepted", err)
 	}
 	cancelLifetime()
-	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
+	if receipt, err := m.RetainResult(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
 		t.Fatal("ended lifetime returned proof", err)
 	}
 	if len(m.entries) != 1 {
@@ -298,7 +298,7 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	if err := m.Close(); err != nil {
 		t.Fatal("close not idempotent", err)
 	}
-	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
+	if receipt, err := m.RetainResult(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
 		t.Fatal("closed store admitted result", err)
 	}
 	fresh, err := New(context.Background(), rootFixture(), journal.Scope{
@@ -308,7 +308,7 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	if err != nil || len(fresh.entries) != 0 {
 		t.Fatal("fresh memory restored old bytes", err)
 	}
-	if receipt, err := fresh.Retain(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Mismatch) {
+	if receipt, err := fresh.RetainResult(context.Background(), r); receipt != nil || !errors.Is(err, resultrepo.Mismatch) {
 		t.Fatal("old binding entered fresh backend", err)
 	}
 }
@@ -316,35 +316,35 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 func TestMemoryReadsItsExactPublicationUntilItIsFenced(t *testing.T) {
 	m, _ := memoryFixture(t, resultrepo.TextLimits())
 	ctx, request := context.Background(), requestFixture()
-	receipt, err := m.Retain(ctx, request)
+	receipt, err := m.RetainResult(ctx, request)
 	if err != nil || !receipt.Publication.Valid() || receipt.Publication.Root != rootFixture() {
 		t.Fatal("receipt without a publication", receipt, err)
 	}
-	exact := repoport.ResultRead{
+	exact := repoport.ReadResultParams{
 		Binding:     request.Binding,
 		Result:      request.Result,
 		Publication: receipt.Publication,
 	}
-	read, err := m.Read(ctx, exact)
+	read, err := m.ReadResult(ctx, exact)
 	if err != nil || read.Binding != request.Binding || read.Result != request.Result || !bytes.Equal(read.Payload, request.Payload) {
 		t.Fatal("retained result differs", read, err)
 	}
 	read.Payload[0] = 'X'
-	if again, err := m.Read(ctx, exact); err != nil || !bytes.Equal(again.Payload, request.Payload) {
+	if again, err := m.ReadResult(ctx, exact); err != nil || !bytes.Equal(again.Payload, request.Payload) {
 		t.Fatal("read aliased retained storage", err)
 	}
 	crossed := exact
 	crossed.Publication.Digest[0]++
-	if got, err := m.Read(ctx, crossed); got != nil || !errors.Is(err, resultrepo.Mismatch) {
+	if got, err := m.ReadResult(ctx, crossed); got != nil || !errors.Is(err, resultrepo.Mismatch) {
 		t.Fatal("crossed publication read", err)
 	}
-	if err := m.Fence(ctx); err != nil {
+	if err := m.FenceResults(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := m.Read(ctx, exact); got != nil || !errors.Is(err, resultrepo.Unknown) {
+	if got, err := m.ReadResult(ctx, exact); got != nil || !errors.Is(err, resultrepo.Unknown) {
 		t.Fatal("fenced store read", err)
 	}
-	if got, err := m.Retain(ctx, request); got != nil || !errors.Is(err, resultrepo.Unknown) {
+	if got, err := m.RetainResult(ctx, request); got != nil || !errors.Is(err, resultrepo.Unknown) {
 		t.Fatal("fenced store retained", err)
 	}
 }
@@ -394,10 +394,10 @@ func TestConstructorAndZeroValueRefuseInvalidComposition(t *testing.T) {
 		})
 	}
 	var m *Store
-	if receipt, err := m.Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, resultrepo.Invalid) {
+	if receipt, err := m.RetainResult(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, resultrepo.Invalid) {
 		t.Fatal("nil store accepted", err)
 	}
-	if receipt, err := new(Store).Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
+	if receipt, err := new(Store).RetainResult(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, resultrepo.Unavailable) {
 		t.Fatal("zero store accepted", err)
 	}
 }
@@ -494,14 +494,14 @@ type journalFixture struct {
 	writes   []repoport.JournalWrite
 }
 
-func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (*journalFixture) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: s,
 		Root:  rootFixture(),
 	}, nil
 }
 
-func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *journalFixture) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
@@ -511,7 +511,7 @@ func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*re
 }
 
 // No case here retires through the scripted journal.
-func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*journalFixture) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -682,7 +682,7 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	old := requestFixture()
 	old.Binding.OperationID = "occupied-operation"
 	old.Binding.TurnID = "occupied-turn"
-	if _, err := memory.Retain(context.Background(), old); err != nil {
+	if _, err := memory.RetainResult(context.Background(), old); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -780,30 +780,30 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := m.Retain(ctx, r)
+	first, err := m.RetainResult(ctx, r)
 	if err != nil || first.Conversation != r.Conversation {
 		t.Fatal("metadata not retained", err)
 	}
 	first.Conversation.ProviderReplyID = "mutated-return"
-	again, err := m.Retain(ctx, r)
+	again, err := m.RetainResult(ctx, r)
 	if err != nil || again.Conversation != r.Conversation {
 		t.Fatal("returned receipt aliases store", err)
 	}
-	for _, mutate := range []func(*repoport.RetainParams){
-		func(x *repoport.RetainParams) { x.Conversation.ProviderReplyID = "changed-reply" },
-		func(x *repoport.RetainParams) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
-		func(x *repoport.RetainParams) { x.Conversation = conversation.Retained{} },
+	for _, mutate := range []func(*repoport.RetainResultParams){
+		func(x *repoport.RetainResultParams) { x.Conversation.ProviderReplyID = "changed-reply" },
+		func(x *repoport.RetainResultParams) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
+		func(x *repoport.RetainResultParams) { x.Conversation = conversation.Retained{} },
 	} {
 		changed := r
 		mutate(&changed)
-		if _, err := m.Retain(ctx, changed); !errors.Is(err, resultrepo.Conflict) {
+		if _, err := m.RetainResult(ctx, changed); !errors.Is(err, resultrepo.Conflict) {
 			t.Fatal("changed metadata reused exact receipt", err)
 		}
 	}
 	changed := r
 	changed.Binding.OperationID = "new-result"
 	changed.Conversation.Complete = false
-	if _, err := m.Retain(ctx, changed); !errors.Is(err, resultrepo.Invalid) {
+	if _, err := m.RetainResult(ctx, changed); !errors.Is(err, resultrepo.Invalid) {
 		t.Fatal("invalid metadata retained", err)
 	}
 	if len(m.entries) != 1 {

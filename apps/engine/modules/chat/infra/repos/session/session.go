@@ -31,10 +31,10 @@ func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {
 	})
 }
 
-// Save replaces the session of a context. It needs the grant while a lease
+// SaveSession replaces the session of a context. It needs the grant while a lease
 // stands, and one that completes an epoch under it also writes the proof of the
 // completed operation.
-func (s *Repo) Save(ctx context.Context, p repoport.ContextSaveParams) error {
+func (s *Repo) SaveSession(ctx context.Context, p repoport.SaveSessionParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}

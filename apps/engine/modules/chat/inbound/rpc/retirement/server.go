@@ -18,8 +18,8 @@ import (
 
 // Retirement is the consumer-owned view of the one retirement of a backend.
 type Retirement interface {
-	Prepare(context.Context, retirementsvc.PrepareCommand) (*retirementsvc.PrepareResult, error)
-	Acknowledge(context.Context, retirementsvc.AcknowledgeCommand) (*retirementsvc.AcknowledgeResult, error)
+	PrepareRetirement(context.Context, retirementsvc.PrepareRetirementCommand) (*retirementsvc.PrepareRetirementResult, error)
+	AcknowledgeRetirement(context.Context, retirementsvc.AcknowledgeRetirementCommand) (*retirementsvc.AcknowledgeRetirementResult, error)
 }
 
 // Server holds the one retirement of a backend.

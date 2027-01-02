@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type OperationQuery struct {
+type ReadOperationQuery struct {
 	OperationID string
 }
 
-// OperationResult is always Accepted: an operation that is not in the journal
+// ReadOperationResult is always Accepted: an operation that is not in the journal
 // answers domain.ErrNotFound.
-type OperationResult struct {
+type ReadOperationResult struct {
 	OperationID string
 	TaskID      string
 	Action      task.Action
@@ -22,10 +22,10 @@ type OperationResult struct {
 	Receipt     task.Receipt
 }
 
-// Operation is how a caller learns what became of an answer it never got. It asks
+// ReadOperation is how a caller learns what became of an answer it never got. It asks
 // no provider. Collection or a foreground observation may settle the outcome.
-func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	return seen(ctx, s, func(ctx context.Context, one call) (*OperationResult, error) {
+func (s *Service) ReadOperation(ctx context.Context, q ReadOperationQuery) (*ReadOperationResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ReadOperationResult, error) {
 		if err := asked(ctx, one.by.Caller); err != nil {
 			return nil, err
 		}
@@ -49,7 +49,7 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 		// Result is the only connector operation that can disclose retained text.
 		receipt := op.Receipt
 		receipt.Result = ""
-		out := &OperationResult{
+		out := &ReadOperationResult{
 			OperationID: op.Intent.OperationID,
 			TaskID:      op.Intent.TaskID,
 			Action:      op.Intent.Action,

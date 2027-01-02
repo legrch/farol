@@ -8,10 +8,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Digest identifies the saved key; it is nil where none is saved. A file
+// DigestCredential identifies the saved key; it is nil where none is saved. A file
 // longer than any key is unsafe and is not read to its end.
-func (f *Repo) Digest() (*string, error) {
-	stored, err := f.Stored()
+func (f *Repo) DigestCredential() (*string, error) {
+	stored, err := f.HasCredential()
 	if err != nil || !stored {
 		return nil, err
 	}

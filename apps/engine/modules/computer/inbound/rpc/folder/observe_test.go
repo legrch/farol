@@ -39,7 +39,7 @@ func TestObserveAsksUnderItsDeadline(t *testing.T) {
 	owner.mutation = nil
 	owner.offered = ""
 	answers(t, call(t, methods, "computer.folder.observe", "two", bodies()["computer.folder.observe"]), `{"status":"done",`+shownState+`}`)
-	want := foldersvc.ObserveCommand{OperationID: "operation"}
+	want := foldersvc.ObserveFolderCommand{OperationID: "operation"}
 	if !owner.bounded || !reflect.DeepEqual(owner.calls, []any{want, want}) {
 		t.Fatalf("%#v", owner.calls)
 	}

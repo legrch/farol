@@ -16,7 +16,7 @@ func TestStatusReportsTheInterruptedCommandWhenItIsAsked(t *testing.T) {
 	s := New(Deps{History: &interrupted})
 	for _, want := range []bool{false, true} {
 		interrupted = history(want)
-		out, err := s.Status(context.Background(), StatusQuery{})
+		out, err := s.ReadSessionStatus(context.Background())
 		if err != nil || out.Interrupted != want {
 			t.Fatal(out, err)
 		}

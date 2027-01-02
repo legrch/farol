@@ -20,7 +20,7 @@ func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chat
 	if !ok {
 		return nil, archivesvc.Invalid
 	}
-	reply, err := s.archives.Read(ctx, archivesvc.ReadQuery{
+	reply, err := s.archives.ReadArchivedResult(ctx, archivesvc.ReadArchivedResultQuery{
 		Key:    in.GetKey(),
 		Digest: digest,
 	})

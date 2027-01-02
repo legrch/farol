@@ -17,7 +17,7 @@ var reading = invocation.Call[wire.ChatHistoryKey, *chatv1.HistoryResult]{
 // Result is the read of one retained result by its original key. The reply
 // echoes that key; the reader qualifies it against the current authority.
 func (s *Server) Result(ctx context.Context, in *chatv1.HistoryKey) (*chatv1.HistoryResult, error) {
-	out, err := s.history.Read(ctx, historysvc.ReadQuery{
+	out, err := s.history.ReadAnswer(ctx, historysvc.ReadAnswerQuery{
 		BackendGeneration: in.GetBackendGeneration(),
 		OperationID:       in.GetOperationId(),
 	})

@@ -18,7 +18,7 @@ func (s *Server) Discard(ctx context.Context, in *chatv1.ReadDiscard) (*chatv1.R
 	if _, err := named(ctx); err != nil {
 		return nil, err
 	}
-	out, err := s.reads.Discard(ctx, readsvc.DiscardCommand{ID: in.GetOperationId()})
+	out, err := s.reads.DiscardPreview(ctx, readsvc.DiscardPreviewCommand{ID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

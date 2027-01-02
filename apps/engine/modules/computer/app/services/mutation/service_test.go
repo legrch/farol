@@ -90,7 +90,7 @@ type testStore struct {
 	lease      *testLease
 }
 
-func (j *testStore) Admit(_ context.Context, record *mutation.State) (repoport.MutationAdmission, error) {
+func (j *testStore) AdmitMutation(_ context.Context, record *mutation.State) (repoport.MutationAdmission, error) {
 	if j.lease.inside {
 		panic("journal inside owner gate")
 	}
@@ -117,7 +117,7 @@ func (j *testStore) Admit(_ context.Context, record *mutation.State) (repoport.M
 	}, nil
 }
 
-func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
+func (j *testStore) LoadMutation(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.lease.inside {
 		panic("load inside gate")
 	}
@@ -129,7 +129,7 @@ func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.Stat
 	return &copy, nil
 }
 
-func (j *testStore) Save(_ context.Context, r *mutation.State) error {
+func (j *testStore) SaveMutation(_ context.Context, r *mutation.State) error {
 	if j.lease.inside {
 		panic("save inside gate")
 	}
@@ -325,7 +325,7 @@ func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	} {
 		h := newMutationHarness(t)
 		remove(&h.d)
-		_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
+		_, err := For(New(h.d), h.slot).MutateWorkspace(context.Background(), h.command("op"))
 		boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 		if len(h.l.records) != 0 {
 			t.Fatal(name, "admitted an attempt")
@@ -372,6 +372,6 @@ func (f lockStub) NewGate() gate.Gate {
 
 type writerStub func() writecap.Writer
 
-func (f writerStub) Writer() writecap.Writer {
+func (f writerStub) WriterName() writecap.Writer {
 	return f()
 }

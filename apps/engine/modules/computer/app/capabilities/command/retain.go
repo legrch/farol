@@ -22,7 +22,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 		var done <-chan struct{}
 		waiting := false
 		// One transition waits for input and cancellation and claims capture.
-		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			record := held.Attempt(operation)
 			switch {
 			case original != nil && record != nil && record.Value == original && original.inputDone != nil:
@@ -55,7 +55,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 		}
 	}
 	result, err := service.Capture(ctx)
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		record := held.Attempt(operation)
 		switch {
 		case err != nil:
@@ -75,7 +75,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
 	digest, err := c.d.Journal.PublishProcessTerminal(ctx, result.Clone())
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
 		original.capturing = false
 		record := held.Attempt(operation)
@@ -109,7 +109,7 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 // cancellation occurs.
 func (c *call) collect(p *Attempt, service capabilityport.Process, operation string) {
 	var err error
-	defer c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	defer c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		record := held.Attempt(operation)
 		if err != nil && (record == nil || record.Value != p || held.Entry(operation).Phase != ledger.Settled) {
 			p.collectionErr = uncertain()

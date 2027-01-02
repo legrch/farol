@@ -26,7 +26,7 @@ func TestAVisibleStateIsNotStoredUntilItsDirectorySyncs(t *testing.T) {
 		return nil
 	}}, nil)
 	held := own(t, r)
-	check(t, held.Save(background, repoport.RegistrySaveParams{
+	check(t, held.SaveRegistry(background, repoport.SaveRegistryParams{
 		State: state(2),
 		At:    stored,
 		Hold:  nil,
@@ -36,13 +36,13 @@ func TestAVisibleStateIsNotStoredUntilItsDirectorySyncs(t *testing.T) {
 	}
 	previous := state(1)
 	for range 3 {
-		check(t, held.Confirm(background, repoport.ConfirmParams{
+		check(t, held.ConfirmRegistry(background, repoport.ConfirmRegistryParams{
 			Next:     state(2),
 			Previous: &previous,
 		}), unsure)
 	}
 	broken = false
-	check(t, held.Confirm(background, repoport.ConfirmParams{
+	check(t, held.ConfirmRegistry(background, repoport.ConfirmRegistryParams{
 		Next:     state(2),
 		Previous: &previous,
 	}), saved)
@@ -78,7 +78,7 @@ func TestConfirmAnswersByWhatIsStored(t *testing.T) {
 			}
 			var log []string
 			inject(r, &log, nil, nil)
-			check(t, own(t, r).Confirm(background, repoport.ConfirmParams{
+			check(t, own(t, r).ConfirmRegistry(background, repoport.ConfirmRegistryParams{
 				Next:     next,
 				Previous: c.previous,
 			}), c.want)

@@ -30,7 +30,7 @@ type live struct {
 	members []clientport.Member
 }
 
-func (l *live) Read(context.Context) (*claude.Launch, error) {
+func (l *live) ReadLaunch(context.Context) (*claude.Launch, error) {
 	l.reads++
 	return l.pointer, l.readErr
 }

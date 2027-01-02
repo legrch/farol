@@ -14,7 +14,7 @@ import (
 )
 
 type Owner interface {
-	Rollback(context.Context, modelsvc.RollbackCommand) (*modelsvc.RollbackResult, error)
+	RollbackModel(context.Context) (*modelsvc.RollbackModelResult, error)
 }
 
 type Server struct {

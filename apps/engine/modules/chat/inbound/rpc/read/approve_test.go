@@ -28,7 +28,7 @@ func confirmation() wire.ChatReadonlyApprove {
 func TestAnApprovalIsTakenWhole(t *testing.T) {
 	owner := &owned{}
 	out := call(t, owner, "approve", "envelope", confirmation())
-	want := readsvc.ApproveCommand{
+	want := readsvc.ApprovePreviewCommand{
 		OperationID:  "envelope",
 		ID:           id,
 		PrincipalKey: key,

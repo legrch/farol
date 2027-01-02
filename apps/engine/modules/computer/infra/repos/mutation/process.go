@@ -49,7 +49,7 @@ func processIdentity(scope process.ConnectorScope, operationID string) mutation.
 	}
 }
 
-func (a *connectorProcessReservation) Reserve(ctx context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
+func (a *connectorProcessReservation) ReserveProcess(ctx context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	if a == nil {
 		return nil, unavailable()
 	}

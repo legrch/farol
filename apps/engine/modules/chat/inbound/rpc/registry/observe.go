@@ -18,7 +18,7 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chat
 	if !ok {
 		return nil, errRequest
 	}
-	result, err := s.tasks.Observe(ctx, cmd)
+	result, err := s.tasks.ObserveTask(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -27,8 +27,8 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chat
 
 // fact reads the one fact of a request; a request with none or with two has no
 // meaning.
-func fact(in *chatv1.RegistryObserve) (registrysvc.ObserveCommand, bool) {
-	cmd := registrysvc.ObserveCommand{
+func fact(in *chatv1.RegistryObserve) (registrysvc.ObserveTaskCommand, bool) {
+	cmd := registrysvc.ObserveTaskCommand{
 		ID:     in.GetTaskId(),
 		TurnID: in.GetTurnId(),
 	}

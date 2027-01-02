@@ -7,9 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-// ObserveCommand is one fact about a task, reported by whoever saw it: exactly
+// ObserveTaskCommand is one fact about a task, reported by whoever saw it: exactly
 // one of the fields after TurnID is set.
-type ObserveCommand struct {
+type ObserveTaskCommand struct {
 	ID     string
 	TurnID string
 	// Opened: the task's window loaded, or failed to.
@@ -21,13 +21,13 @@ type ObserveCommand struct {
 	Context      *conversation.ContextSummary
 }
 
-type ObserveResult struct {
+type ObserveTaskResult struct {
 	Change
 }
 
-// Observe records a fact. None is new work: it takes no lease, and a drained
+// ObserveTask records a fact. None is new work: it takes no lease, and a drained
 // service still records it.
-func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
+func (s *Service) ObserveTask(ctx context.Context, cmd ObserveTaskCommand) (*ObserveTaskResult, error) {
 	next, err := s.apply(ctx, change{
 		drained:    true,
 		transition: of(cmd.ID, cmd.TurnID, cmd.transition),
@@ -35,10 +35,10 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	if err != nil {
 		return nil, err
 	}
-	return &ObserveResult{changed(next, cmd.ID)}, nil
+	return &ObserveTaskResult{changed(next, cmd.ID)}, nil
 }
 
-func (cmd ObserveCommand) transition(r conversation.Registry) (conversation.Registry, error) {
+func (cmd ObserveTaskCommand) transition(r conversation.Registry) (conversation.Registry, error) {
 	facts := 0
 	for _, set := range []bool{
 		cmd.Opened != nil, cmd.Activity != nil, cmd.Conversation != nil,

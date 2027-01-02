@@ -35,7 +35,7 @@ func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	if _, err := s.Join(ctx, b); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
-	entries, err := repo.Entries()
+	entries, err := repo.ListMarkers()
 	if err != nil || strings.Contains(strings.Join(entries, " "), "active-") {
 		t.Fatal(entries, err)
 	}
@@ -86,7 +86,7 @@ func full(t *testing.T, step func()) {
 // markersOf are the names under the lifetime, the lock's apart.
 func markersOf(t *testing.T, repo *faults) []string {
 	t.Helper()
-	entries, err := repo.Entries()
+	entries, err := repo.ListMarkers()
 	if err != nil {
 		t.Fatal(err)
 	}

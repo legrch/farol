@@ -17,7 +17,7 @@ var describing = invocation.Call[wire.TaskModelCatalogueRequest, *taskv1.ModelCa
 // Describe holds the configured models of one harness against the observed
 // catalogue. The Task owner validates both; the caller supplies no decision.
 func (s *Server) Describe(ctx context.Context, in *taskv1.ModelCatalogueRequest) (*taskv1.ModelCatalogueResponse, error) {
-	result, err := s.owner.Describe(ctx, policysvc.DescribeQuery{
+	result, err := s.owner.DescribePolicy(ctx, policysvc.DescribePolicyQuery{
 		Config:    in.GetConfig(),
 		Harness:   in.GetHarness(),
 		Catalogue: in.GetCatalogue(),

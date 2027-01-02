@@ -23,6 +23,6 @@ type ScratchJoins struct {
 // ScratchDirectory holds the scratch of one lifetime. Open allocates at most
 // once; Close releases the original pins once.
 type ScratchDirectory interface {
-	Open(context.Context) (Scratch, error)
-	Close(context.Context, ScratchJoins) error
+	OpenScratch(context.Context) (Scratch, error)
+	CloseScratch(context.Context, ScratchJoins) error
 }

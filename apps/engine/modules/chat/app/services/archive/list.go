@@ -7,18 +7,18 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-type ListQuery struct {
+type ListArchivedResultsQuery struct {
 	After string
 }
 
-type ListResult struct {
+type ListArchivedResultsResult struct {
 	Observation string
 	Entries     []Summary
 	Next        string
 	Unresolved  bool
 }
 
-func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (s *Service) ListArchivedResults(ctx context.Context, q ListArchivedResultsQuery) (*ListArchivedResultsResult, error) {
 	if q.After != "" && !digest.Valid(q.After) {
 		return nil, Invalid
 	}
@@ -40,7 +40,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	if page == nil || page.Entries == nil || len(page.Entries) > repoport.ArchivePageSize || page.Next != "" && (len(page.Entries) != repoport.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
 		return nil, Refused
 	}
-	out := &ListResult{
+	out := &ListArchivedResultsResult{
 		Observation: Observation,
 		Entries:     make([]Summary, 0, len(page.Entries)),
 		Next:        page.Next,

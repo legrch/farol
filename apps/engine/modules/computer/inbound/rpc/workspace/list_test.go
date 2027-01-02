@@ -24,10 +24,10 @@ import (
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
 
 // lists answers with what fill adds to a plain answer.
-func lists(fill func(*workspacesvc.ListResult)) answers {
+func lists(fill func(*workspacesvc.ListEntriesResult)) answers {
 	return func(u *useCases) {
-		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
-			out := &workspacesvc.ListResult{}
+		u.list = func(workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) {
+			out := &workspacesvc.ListEntriesResult{}
 			fill(out)
 			return out, nil
 		}
@@ -36,10 +36,10 @@ func lists(fill func(*workspacesvc.ListResult)) answers {
 
 func listExchanges() map[string]exchange {
 	entries := func(names ...string) answers {
-		return lists(func(out *workspacesvc.ListResult) { out.Entries = names })
+		return lists(func(out *workspacesvc.ListEntriesResult) { out.Entries = names })
 	}
 	unshown := func(counts folder.Unshown) answers {
-		return lists(func(out *workspacesvc.ListResult) { out.Entries, out.Unshown = []string{"one"}, counts })
+		return lists(func(out *workspacesvc.ListEntriesResult) { out.Entries, out.Unshown = []string{"one"}, counts })
 	}
 	many := make([]string, 501)
 	for i := range many {
@@ -48,14 +48,14 @@ func listExchanges() map[string]exchange {
 	plain := entries("one", "two/")
 	given := map[string]answers{
 		"names and folders": entries("AGENTS.md", "one space.md", "日本語.md", "folder/", "<a> & \"b\"", "\u2028", "...", strings.Repeat("n", 255)+"/"),
-		"cut short": lists(func(out *workspacesvc.ListResult) {
+		"cut short": lists(func(out *workspacesvc.ListEntriesResult) {
 			out.Entries, out.Truncated = []string{"one"}, true
 		}),
 		"no entries":      entries(),
 		"an empty list":   entries([]string{}...),
 		"the most names":  entries(many[:500]...),
 		"a name too many": entries(many...),
-		"nothing but counts": lists(func(out *workspacesvc.ListResult) {
+		"nothing but counts": lists(func(out *workspacesvc.ListEntriesResult) {
 			out.Unshown = folder.Unshown{
 				Links:        1,
 				HardLinks:    2,
@@ -114,8 +114,8 @@ func TestListGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.ListQuery
-	use := &useCases{list: func(query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+	var asked workspacesvc.ListEntriesQuery
+	use := &useCases{list: func(query workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
@@ -124,7 +124,7 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 			RequestID: "request",
 			Body:      json.RawMessage(listBody),
 		})
-	if want := (workspacesvc.ListQuery{
+	if want := (workspacesvc.ListEntriesQuery{
 		Expected:     testBinding,
 		WorkspaceID:  "workspace",
 		RelativePath: "a <b>/🌊",

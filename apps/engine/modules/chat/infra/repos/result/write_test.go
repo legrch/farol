@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 func TestNativeResultBoundsAcrossLifetimesNoEviction(t *testing.T) {
@@ -33,16 +34,16 @@ func TestNativeResultBoundsAcrossLifetimesNoEviction(t *testing.T) {
 	newQ := q
 	newQ.Binding.BackendGeneration = "next"
 	newQ.Payload = []byte{1, 2}
-	if _, err := next.Retain(context.Background(), newQ); !errors.Is(err, Capacity) {
+	if _, err := next.RetainResult(context.Background(), newQ); !errors.Is(err, Capacity) {
 		t.Fatal("old bytes escaped capacity", err)
 	}
 	newQ.Payload = nil
 	nativeResultRetain(t, next, newQ)
 	newQ.Binding.OperationID = "third"
-	if _, err := next.Retain(context.Background(), newQ); !errors.Is(err, Capacity) {
+	if _, err := next.RetainResult(context.Background(), newQ); !errors.Is(err, Capacity) {
 		t.Fatal("empty record escaped count", err)
 	}
-	if _, err := next.Read(context.Background(), resultReadFixture(r)); err != nil {
+	if _, err := next.ReadResult(context.Background(), resultReadFixture(r)); err != nil {
 		t.Fatal("capacity evicted result", err)
 	}
 }
@@ -54,7 +55,7 @@ func TestNativeResultLateFenceAfterKnownCommitPersistsAndClosePreserves(t *testi
 	r := nativeResultRetain(t, n, q)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := n.Fence(cancelled); err != nil {
+	if err := n.FenceResults(cancelled); err != nil {
 		t.Fatal("late fence", err)
 	}
 	marker := filepath.Join(root.Path, resultChild, resultUnknown)
@@ -66,14 +67,14 @@ func TestNativeResultLateFenceAfterKnownCommitPersistsAndClosePreserves(t *testi
 	if err := unix.Lstat(marker, &before); err != nil {
 		t.Fatal(err)
 	}
-	if err := n.Fence(context.Background()); err != nil {
+	if err := n.FenceResults(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var after unix.Stat_t
 	if err := unix.Lstat(marker, &after); err != nil || !descriptor.Stable(before, after) {
 		t.Fatal("fence rewrote marker", err)
 	}
-	if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
+	if _, err := n.ReadResult(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
 		t.Fatal("late outcome returned bytes", err)
 	}
 	if err := n.Close(); err != nil {

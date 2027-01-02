@@ -48,7 +48,7 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 			if details, available := h.c.details(context.Background(), query); !available {
 				t.Fatal("acknowledged original had no details", details)
 			}
-			h.l.With(func(repoport.LedgerHeld[*Attempt]) { change(h, p, &query) })
+			h.l.WithGate(func(repoport.LedgerHeld[*Attempt]) { change(h, p, &query) })
 			if end, observed := h.c.audit(query); observed {
 				t.Fatal("audit disclosed", end)
 			}

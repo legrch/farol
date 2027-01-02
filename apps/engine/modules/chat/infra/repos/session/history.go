@@ -40,9 +40,9 @@ func (s *Repo) attempt(path string, binding session.Binding) (Attempt, bool, err
 	})
 }
 
-// Attempts lists every summary request a context still holds. One that cannot
+// ListAttempts lists every summary request a context still holds. One that cannot
 // be read is an error, not a missing one.
-func (s *Repo) Attempts(ctx context.Context, binding session.Binding) ([]Attempt, error) {
+func (s *Repo) ListAttempts(ctx context.Context, binding session.Binding) ([]Attempt, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}

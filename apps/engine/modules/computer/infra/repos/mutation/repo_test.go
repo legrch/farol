@@ -134,7 +134,7 @@ func code(t *testing.T, err error, want string) {
 }
 func admitted(t *testing.T, r *Repo, s *mutation.State) {
 	t.Helper()
-	a, err := r.Admit(context.Background(), s)
+	a, err := r.AdmitMutation(context.Background(), s)
 	if err != nil || a.Status != repoport.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
 		t.Fatalf("admit: %#v %v", a, err)
 	}
@@ -143,12 +143,12 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	r, m, s := fixture()
 	ctx := context.Background()
 	before := m.creates + m.replaces
-	got, err := r.Load(ctx, s.Binding().Identity)
+	got, err := r.LoadMutation(ctx, s.Binding().Identity)
 	if err != nil || got != nil || m.creates+m.replaces != before {
 		t.Fatal("missing Load performed effects")
 	}
 	admitted(t, r, s)
-	a, err := r.Admit(ctx, s)
+	a, err := r.AdmitMutation(ctx, s)
 	if err != nil || a.Status != repoport.MutationExisting || m.creates != 1 {
 		t.Fatal("duplicate permits execution")
 	}
@@ -156,29 +156,29 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	changed.RequestDigest = strings.Repeat("c", 64)
 	changed.WorkspaceID = "other"
 	other, _ := mutation.NewPrepared(changed)
-	a, err = r.Admit(ctx, other)
+	a, err = r.AdmitMutation(ctx, other)
 	if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
 		t.Fatal("same key overwritten")
 	}
 	final := completed(t, s)
-	if err = r.Save(ctx, final); err != nil {
+	if err = r.SaveMutation(ctx, final); err != nil {
 		t.Fatal(err)
 	}
-	if err = r.Save(ctx, final); err != nil || m.replaces != 1 {
+	if err = r.SaveMutation(ctx, final); err != nil || m.replaces != 1 {
 		t.Fatal("same terminal Save wrote again")
 	}
-	got, err = r.Load(ctx, s.Binding().Identity)
+	got, err = r.LoadMutation(ctx, s.Binding().Identity)
 	if err != nil || got.Phase() != mutation.Completed || got.Receipt().AfterSHA256 != final.Receipt().AfterSHA256 {
 		t.Fatal("terminal lost")
 	}
 	h := "changed"
 	clone := got.Receipt()
 	clone.BeforeSHA256 = &h
-	got, err = r.Load(ctx, s.Binding().Identity)
+	got, err = r.LoadMutation(ctx, s.Binding().Identity)
 	if err != nil || got.Receipt().BeforeSHA256 != nil {
 		t.Fatal("Load aliased storage")
 	}
-	a, err = r.Admit(ctx, s)
+	a, err = r.AdmitMutation(ctx, s)
 	if err != nil || a.Status != repoport.MutationExisting || a.Record.Phase() != mutation.Completed || m.creates != 1 {
 		t.Fatal("completed was reopened")
 	}
@@ -187,7 +187,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 func TestReadErrorIsNotAbsenceAndCloseRetainsFailure(t *testing.T) {
 	r, m, s := fixture()
 	m.readErr = errors.New("permission")
-	got, err := r.Load(context.Background(), s.Binding().Identity)
+	got, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	if got != nil || m.creates != 0 {
 		t.Fatal("failed read became absence")
@@ -198,7 +198,7 @@ func TestReadErrorIsNotAbsenceAndCloseRetainsFailure(t *testing.T) {
 	if m.closes != 1 {
 		t.Fatal("Close repeated")
 	}
-	_, err = r.Load(context.Background(), s.Binding().Identity)
+	_, err = r.LoadMutation(context.Background(), s.Binding().Identity)
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 }
 

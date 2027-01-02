@@ -97,7 +97,7 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 	if err != nil {
 		return finish(nil, "", invalid())
 	}
-	admitted, err := s.repository.Admit(ctx, prepared)
+	admitted, err := s.repository.AdmitMutation(ctx, prepared)
 	if err != nil {
 		return finish(nil, "", unknown("operation-store"))
 	}
@@ -162,7 +162,7 @@ func (s *engine) terminalNative(ctx context.Context, op mutation.Operation, reco
 	// One terminal publication attempt. Memory retains the known result even
 	// when persistence acknowledgement is lost; restart never executes Prepared.
 	copy := terminal.Clone()
-	if err := s.repository.Save(ctx, &copy); err != nil {
+	if err := s.repository.SaveMutation(ctx, &copy); err != nil {
 		publication = "memory_only"
 	}
 	return terminal, publication, nil

@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 )
 
 func openDisk(root string) (*disk, error) {
@@ -253,7 +254,7 @@ func TestOpenDiskConstructorFailureClosesOnlyAcquiredDescriptions(t *testing.T) 
 
 func TestAwaitAnswersAContextAlsoWhereNoStoreStands(t *testing.T) {
 	before := context.Background()
-	ctx, err := (Predecessor{Root: t.TempDir()}).Await(before, time.Second)
+	ctx, err := (Predecessor{Root: t.TempDir()}).AwaitStore(before, time.Second)
 	if err != nil || ctx == before {
 		t.Fatal(ctx, err)
 	}
@@ -261,7 +262,7 @@ func TestAwaitAnswersAContextAlsoWhereNoStoreStands(t *testing.T) {
 
 func TestOnlyAContendedLockNamesAPredecessor(t *testing.T) {
 	before := Predecessor{}
-	if before.Held(nil) || before.Held(errors.New("other")) || !before.Held(fmt.Errorf("lock: %w", unix.EWOULDBLOCK)) {
+	if before.IsStoreHeld(nil) || before.IsStoreHeld(errors.New("other")) || !before.IsStoreHeld(fmt.Errorf("lock: %w", unix.EWOULDBLOCK)) {
 		t.Fatal("wrong predecessor")
 	}
 }

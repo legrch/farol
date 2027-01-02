@@ -17,7 +17,7 @@ func TestAdmittedNeedsAnOpenLifetimeAndAVerifiedClaim(t *testing.T) {
 	held := &verified{}
 	s := New(Deps{Claim: held})
 	admitted := func(closed bool) bool {
-		out, err := s.Admitted(context.Background(), AdmittedQuery{Closed: closed})
+		out, err := s.CheckSession(context.Background(), CheckSessionQuery{Closed: closed})
 		if err != nil {
 			t.Fatal(err)
 		}

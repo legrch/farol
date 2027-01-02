@@ -8,11 +8,11 @@ import (
 func TestRecoverHandsTheValuesOn(t *testing.T) {
 	held := &journal{}
 	s := over(t, held)
-	got, err := s.Recover(background, RecoverCommand{
+	got, err := s.RecoverOperations(background, RecoverOperationsCommand{
 		Fresh:     true,
 		Partition: "partition",
 	})
-	if err != nil || *got != (RecoverResult{
+	if err != nil || *got != (RecoverOperationsResult{
 		ObservationUnknown: true,
 		Record:             stored,
 		Outstanding:        true,
@@ -20,7 +20,7 @@ func TestRecoverHandsTheValuesOn(t *testing.T) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Recover(background, RecoverCommand{
+	if got, err := s.RecoverOperations(background, RecoverOperationsCommand{
 		Fresh:     true,
 		Partition: "partition",
 	}); got != nil || err != refused {

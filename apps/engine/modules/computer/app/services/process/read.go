@@ -13,21 +13,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// ReadQuery reads one connector process's output window.
-type ReadQuery struct {
+// ReadProcessQuery reads one connector process's output window.
+type ReadProcessQuery struct {
 	OperationID string
 	Handle      string
 	Window      process.Window
 }
 
-// ReadResult is one output window.
-type ReadResult struct {
+// ReadProcessResult is one output window.
+type ReadProcessResult struct {
 	Reading *process.Reading
 }
 
-// Read observes the original attempt through a fresh READ lease, or the
+// ReadProcess observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
-func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (on Slotted) ReadProcess(ctx context.Context, q ReadProcessQuery) (*ReadProcessResult, error) {
 	c := on.c
 	if !c.valid(q.OperationID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -62,7 +62,7 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 // can clear a retained owner, claim a new operation, renew its execution,
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
-func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capabilityport.FindCommandResult) (*ReadResult, error) {
+func (c *Service) cold(ctx context.Context, lease *readLease, q ReadProcessQuery, found *capabilityport.FindCommandResult) (*ReadProcessResult, error) {
 	if !c.d.Commands.Ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
 		!c.valid(q.OperationID) || !c.valid(q.Handle) || !q.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -130,7 +130,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Service) stored(ctx context.Context, found *capabilityport.FindCommandResult, q ReadQuery) (*ReadResult, error) {
+func (c *Service) stored(ctx context.Context, found *capabilityport.FindCommandResult, q ReadProcessQuery) (*ReadProcessResult, error) {
 	operation, kept, workspace, current := q.OperationID, found.Stored, found.Workspace, found.Reader
 	facts := kept.Facts
 	if workspace == nil && !facts.Intent.Seal.Full {
@@ -191,7 +191,7 @@ func (c *Service) stored(ctx context.Context, found *capabilityport.FindCommandR
 
 // observed maps one engine read to its answer. Facts that do not
 // allow the state they are answered with are an unknown outcome.
-func observed(out *process.Reading, err error) (*ReadResult, error) {
+func observed(out *process.Reading, err error) (*ReadProcessResult, error) {
 	if err != nil {
 		return nil, process.Refused(err)
 	}
@@ -204,5 +204,5 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 	if !out.Observation.Consistent(out.State) {
 		return nil, uncertain()
 	}
-	return &ReadResult{Reading: out}, nil
+	return &ReadProcessResult{Reading: out}, nil
 }

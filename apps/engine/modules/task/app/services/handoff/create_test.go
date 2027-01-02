@@ -21,7 +21,7 @@ func TestCreateRepeatedConcurrentlyStartsOneWorker(t *testing.T) {
 	var wait sync.WaitGroup
 	for range 16 {
 		wait.Go(func() {
-			out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+			out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op"))
 			if err == nil && out.Receipt.State != task.Known || err != nil && !errors.Is(err, capabilityport.ErrHandoffHeld) {
 				t.Error("neither the receipt nor in progress", out, err)
 			}
@@ -37,14 +37,14 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	e := start(t)
 	e.Codex.Lost = "thread"
 	for range 3 {
-		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+		out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op"))
 		if err != nil || !out.Accepted || out.Receipt.State != task.Uncertain || out.DispatchID != "" || e.Codex.Sent() != 1 {
 			t.Fatal(out, err, e.Codex.Sent())
 		}
 		if s := e.status(out.TaskID); s.Row.Pending != task.Create || s.Row.Lifecycle != task.Unknown || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal("an unknown outcome was settled", s)
 		}
-		if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
 			t.Fatal("a second worker beside an unknown one", err)
 		}
 		e = e.restart()
@@ -80,14 +80,14 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			var err error
 			if action == task.Create {
 				command := creating("op")
-				var out *CreateResult
-				if out, err = e.call(caller).Create(context.Background(), command); err == nil {
+				var out *CreateHandoffResult
+				if out, err = e.call(caller).CreateHandoff(context.Background(), command); err == nil {
 					receipt = out.Receipt
 				}
 			} else {
-				command := ContinueCommand(following(id, "before", "op"))
-				var out *ContinueResult
-				if out, err = e.call(caller).Continue(context.Background(), command); err == nil {
+				command := ContinueHandoffCommand(following(id, "before", "op"))
+				var out *ContinueHandoffResult
+				if out, err = e.call(caller).ContinueHandoff(context.Background(), command); err == nil {
 					receipt = out.Receipt
 				}
 			}
@@ -99,7 +99,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			}
 			codes[receipt.Code]++
 			if action == task.Continue {
-				if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
+				if out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
 					t.Fatal(at, "the task takes no turn", out, err)
 				}
 				continue
@@ -110,7 +110,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			e.created("next")
 			e.Codex.End("next", task.Completed, "")
 			e = e.restart()
-			if again, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
+			if again, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
 				t.Fatal(at, "another answer after a restart", again, err)
 			}
 		}
@@ -124,13 +124,13 @@ func TestCreateRequiresAKnownRevision(t *testing.T) {
 	e := start(t)
 	e.Revision = ""
 	call := e.call(handofffixture.Allowed)
-	out, err := call.Catalogue(context.Background(), CatalogueQuery{})
+	out, err := call.ReadCatalogue(context.Background())
 	if err != nil || len(out.Projects) != 1 || out.Projects[0].Capabilities.Create {
 		t.Fatal(out, err)
 	}
 	command := creating("op")
 	command.ExpectedRevision = ""
-	if result, err := call.Create(context.Background(), command); !errors.Is(err, domain.ErrUnavailable) || result != nil || e.Codex.Sent() != 0 {
+	if result, err := call.CreateHandoff(context.Background(), command); !errors.Is(err, domain.ErrUnavailable) || result != nil || e.Codex.Sent() != 0 {
 		t.Fatal(result, err)
 	}
 }
@@ -157,12 +157,12 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 				}
 				call := e.call(handofffixture.Allowed)
 				want := commands == "full" && writable
-				list, err := call.Catalogue(context.Background(), CatalogueQuery{})
+				list, err := call.ReadCatalogue(context.Background())
 				listed := err == nil && len(list.Projects) == 1 && list.Projects[0].See && list.Projects[0].Capabilities.Create
 				if err != nil || listed != want || len(list.Projects) != 0 != want {
 					t.Fatal(commands, writable, sandbox, list, err)
 				}
-				out, err := call.Create(context.Background(), creating("op"))
+				out, err := call.CreateHandoff(context.Background(), creating("op"))
 				if want {
 					if err != nil || out == nil || out.Receipt.State != task.Known || len(e.Codex.Order) != 1 {
 						t.Fatal(commands, writable, sandbox, out, err)
@@ -181,7 +181,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			ctx := t.Context()
 			e := start(t)
 			e.Codex.Lost = "start"
-			out, err := e.call(handofffixture.Allowed).Create(ctx, creating("lost"))
+			out, err := e.call(handofffixture.Allowed).CreateHandoff(ctx, creating("lost"))
 			if err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
@@ -203,7 +203,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			}
 			busy := creating("busy")
 			busy.ProjectID = handofffixture.ProjectID(e.Grant.Selection.Binding())
-			if _, err := e.call(handofffixture.Allowed).Create(ctx, busy); !errors.Is(err, domain.ErrBusy) {
+			if _, err := e.call(handofffixture.Allowed).CreateHandoff(ctx, busy); !errors.Is(err, domain.ErrBusy) {
 				t.Fatal("settled a claimed operation", err)
 			}
 			release()
@@ -226,7 +226,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			}
 			other := creating("other")
 			other.ProjectID = busy.ProjectID
-			if out, err := e.call(handofffixture.Allowed).Create(ctx, other); err != nil || out.Receipt.State != task.Known {
+			if out, err := e.call(handofffixture.Allowed).CreateHandoff(ctx, other); err != nil || out.Receipt.State != task.Known {
 				t.Fatal(out, err)
 			}
 			op, err := e.Store.FindOperation(ctx, "lost")
@@ -249,7 +249,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	e.Grant.Selection = chosen
 	second := creating("second")
 	second.ProjectID = handofffixture.ProjectID(chosen.Bound)
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), second); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
+	if _, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), second); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -325,12 +325,12 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			}
 			cmd := creating("op")
 			cmd.DeadlineMillis = deadline()
-			if out, err := c.Create(ctx, cmd); out != nil || !errors.Is(err, domain.ErrUnknown) {
+			if out, err := c.CreateHandoff(ctx, cmd); out != nil || !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(out, err)
 			}
 			e.Codex.End("op", task.Completed, "saved")
 			e.Answered("saved")
-			if out, err := c.Result(ctx, ResultCommand{
+			if out, err := c.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 				TaskID:     e.TaskID("op"),
 				DispatchID: "op",
 			}); err == nil || out != nil {

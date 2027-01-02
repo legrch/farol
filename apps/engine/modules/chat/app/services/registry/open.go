@@ -8,32 +8,32 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type OpenCommand struct {
+type OpenRegistryCommand struct {
 	Cancellations []turn.Cancellation
 }
 
-type OpenResult struct {
+type OpenRegistryResult struct {
 	State
 }
 
-// Open takes the ownership of the stored tasks and takes them into this run, the
+// OpenRegistry takes the ownership of the stored tasks and takes them into this run, the
 // first and only step that may create anything. A running turn without a page
 // result is unknown, and so is an Agent that owes a result. That is saved
 // before it is answered, and when it cannot be, the service does not open, and
 // gives the ownership up. A refused Open may be tried again. A second Open
 // answers the current state.
-func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
+func (s *Service) OpenRegistry(ctx context.Context, cmd OpenRegistryCommand) (*OpenRegistryResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	switch {
 	case s.opened:
-		return &OpenResult{view(s.state)}, nil
+		return &OpenRegistryResult{view(s.state)}, nil
 	case s.fenced, s.closed:
 		return nil, ErrUnavailable
 	case s.parts.Repository == nil:
 		return nil, errUnready
 	}
-	ownResult, err := s.parts.Repository.Own(ctx)
+	ownResult, err := s.parts.Repository.OwnRegistry(ctx)
 	if err != nil || ownResult.Busy {
 		return nil, errUnready
 	}
@@ -47,13 +47,13 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 	}
 	s.state, s.opened = state, true
 	s.whole = state.Revision() > 0 || len(state.Stored().Tasks) > 0
-	return &OpenResult{view(state)}, nil
+	return &OpenRegistryResult{view(state)}, nil
 }
 
 // load restores the owned file. What it returns is durably stored.
 func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conversation.Registry, error) {
 	var state conversation.Registry
-	stored, err := s.held.FindStored(ctx)
+	stored, err := s.held.FindRegistry(ctx)
 	var loaded conversation.Stored
 	if stored != nil {
 		loaded = *stored
@@ -74,7 +74,7 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 		return state, s.write(ctx, restored, nil)
 	}
 	// What can be read may be what a failed directory sync left.
-	if stored != nil && s.held.Confirm(ctx, repoport.ConfirmParams{
+	if stored != nil && s.held.ConfirmRegistry(ctx, repoport.ConfirmRegistryParams{
 		Next:     loaded,
 		Previous: nil,
 	}) != nil {

@@ -6,18 +6,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-type RemoveCommand struct {
+type RemoveTaskCommand struct {
 	ID     string
 	TurnID string
 }
 
-// RemoveResult has no task: it is gone.
-type RemoveResult struct {
+// RemoveTaskResult has no task: it is gone.
+type RemoveTaskResult struct {
 	Change
 }
 
-// Remove closes a task's tab and frees its place.
-func (s *Service) Remove(ctx context.Context, cmd RemoveCommand) (*RemoveResult, error) {
+// RemoveTask closes a task's tab and frees its place.
+func (s *Service) RemoveTask(ctx context.Context, cmd RemoveTaskCommand) (*RemoveTaskResult, error) {
 	next, err := s.apply(ctx, change{
 		transition: of(cmd.ID, cmd.TurnID, func(r conversation.Registry) (conversation.Registry, error) {
 			return r.Close(cmd.ID)
@@ -27,5 +27,5 @@ func (s *Service) Remove(ctx context.Context, cmd RemoveCommand) (*RemoveResult,
 	if err != nil {
 		return nil, err
 	}
-	return &RemoveResult{changed(next, cmd.ID)}, nil
+	return &RemoveTaskResult{changed(next, cmd.ID)}, nil
 }

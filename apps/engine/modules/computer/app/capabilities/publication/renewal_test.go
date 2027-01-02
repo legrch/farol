@@ -298,7 +298,7 @@ func sharedRenewals(t *testing.T) (*harness, *Renewal, *Renewal, *localChoices) 
 	for _, scope := range []*Renewal{chat, &local} {
 		id := string(scope.Host.Client)
 		a := scope.Seal.Approval
-		p, err := store.Admit(t.Context(), repoport.ParticipantParams{
+		p, err := store.Admit(t.Context(), repoport.AdmitParticipantParams{
 			Revision: storeRevision(t, h),
 			Admission: authority.Admission{
 				Identity: authority.Identity{
@@ -340,7 +340,7 @@ func sharedRenewals(t *testing.T) (*harness, *Renewal, *Renewal, *localChoices) 
 
 func storeRevision(t *testing.T, h *harness) uint64 {
 	t.Helper()
-	status, err := h.svc.store.Status(t.Context())
+	status, err := h.svc.store.ReadApprovalStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

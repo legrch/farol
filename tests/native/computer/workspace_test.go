@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -21,7 +23,6 @@ import (
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 type clock struct {
@@ -64,8 +65,8 @@ func (admittedLease) Binding() authority.Binding {
 }
 
 type leasedReads interface {
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
-	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+	ReadFile(context.Context, workspacesvc.ReadFileQuery) (*workspacesvc.ReadFileResult, error)
+	ListEntries(context.Context, workspacesvc.ListEntriesQuery) (*workspacesvc.ListEntriesResult, error)
 }
 
 func leased(t *testing.T, grants *memorygrants.Grants, native clientport.Workspace, at clock) leasedReads {
@@ -81,7 +82,7 @@ func leased(t *testing.T, grants *memorygrants.Grants, native clientport.Workspa
 	return service
 }
 
-func admittedFixture(t *testing.T) (string, *memorygrants.Grants, clock, workspacesvc.ReadQuery) {
+func admittedFixture(t *testing.T) (string, *memorygrants.Grants, clock, workspacesvc.ReadFileQuery) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -147,7 +148,7 @@ func admittedFixture(t *testing.T) (string, *memorygrants.Grants, clock, workspa
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := workspacesvc.ReadQuery{
+	request := workspacesvc.ReadFileQuery{
 		WorkspaceID:  "workspace",
 		RelativePath: "note.md",
 	}
@@ -163,7 +164,7 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 		t.Fatal(err)
 	}
 	reads := leased(t, grants, filesystemclient.New(root+"-home"), clock)
-	out, err := reads.Read(context.Background(), request)
+	out, err := reads.ReadFile(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,14 +175,14 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 		Offset: 0,
 		Length: 4,
 	}
-	ranged, err := reads.Read(context.Background(), request)
+	ranged, err := reads.ReadFile(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ranged.SHA256 != "" || ranged.Page == nil || ranged.Page.NextOffset == nil || *ranged.Page.NextOffset != 4 {
 		t.Fatalf("wrong window %+v", ranged)
 	}
-	listed, err := reads.List(context.Background(), workspacesvc.ListQuery{
+	listed, err := reads.ListEntries(context.Background(), workspacesvc.ListEntriesQuery{
 		WorkspaceID:  request.WorkspaceID,
 		RelativePath: ".",
 	})
@@ -201,7 +202,7 @@ func TestNativeOutputCannotDiscloseAfterGrantRevocation(t *testing.T) {
 		native: filesystemclient.New(root + "-home"),
 		revoke: func() { grants.RevokeParticipant("participant") },
 	}
-	out, err := leased(t, grants, native, clock).Read(context.Background(), request)
+	out, err := leased(t, grants, native, clock).ReadFile(context.Background(), request)
 	if out != nil {
 		t.Fatal("revoked native result disclosed")
 	}

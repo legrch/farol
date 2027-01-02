@@ -13,14 +13,14 @@ import (
 func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
-	if err := r.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := r.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: "missing",
 		Lineage:     task.Reference{},
 	}); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 	ref := filesystemReference(task.Claude, i.OperationID)
-	if err := r.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := r.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     ref,
 	}); err != nil {
@@ -29,7 +29,7 @@ func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := r.Finish(filesystemCtx, repoport.FinishParams{
+	if err := r.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt:     task.Receipt{State: task.Uncertain},
 		Task:        next,
@@ -47,7 +47,7 @@ func TestFinishTerminalClosesAdmission(t *testing.T) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Completed, i.OperationID
 		v.Admission.State = task.AdmissionClosed
 	})
-	if err := r.Finish(filesystemCtx, repoport.FinishParams{
+	if err := r.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt: task.Receipt{
 			State:     task.Known,
@@ -81,7 +81,7 @@ func TestFinishKeepsTheAdmissionThatAStopRevoked(t *testing.T) {
 		Admission:   before.Task.Admission().Binding,
 	}
 	prepared := revised(t, before.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-	if admitted, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+	if admitted, err := route.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   stop,
 		Revision: before.Revision,
 		Prepared: prepared,
@@ -95,7 +95,7 @@ func TestFinishKeepsTheAdmissionThatAStopRevoked(t *testing.T) {
 		Lifecycle:       task.Running,
 		CancelRequested: true,
 	}
-	if err := route.Finish(filesystemCtx, repoport.FinishParams{
+	if err := route.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: "stop",
 		Receipt:     receipt,
 		Task:        active,

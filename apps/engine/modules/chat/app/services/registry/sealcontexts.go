@@ -4,11 +4,9 @@ import (
 	"context"
 )
 
-type SealContextsCommand struct{}
-
 // SealContexts takes no further recovery or removal, ends the waits of those
 // under way and joins them. It is safe to repeat.
-func (s *Service) SealContexts(ctx context.Context, _ SealContextsCommand) error {
+func (s *Service) SealContexts(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}

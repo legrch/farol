@@ -143,14 +143,14 @@ func connected(t *testing.T) membership {
 func joined(t *testing.T) membership {
 	t.Helper()
 	m := connected(t)
-	if err := m.Admit(ctx, AdmitCommand{Digest: a}); err != nil {
+	if err := m.AdmitMember(ctx, AdmitMemberCommand{Digest: a}); err != nil {
 		t.Fatal(err)
 	}
 	return m
 }
 
 func depart(c *Service) error {
-	err := c.Depart(ctx, DepartCommand{})
+	err := c.DepartMember(ctx, DepartMemberCommand{})
 	return err
 }
 
@@ -230,14 +230,14 @@ func (o *open) Admit(_ context.Context, giveWay func(error)) (repoport.FenceLock
 
 func end(t *testing.T, c *Service) {
 	t.Helper()
-	if err := c.End(ctx, EndCommand{}); err != nil {
+	if err := c.EndMember(ctx); err != nil {
 		t.Error(err)
 	}
 }
 
 // Serve runs one call of the member.
 func (m membership) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
-	err := For(m.Service, run).Serve(ctx, ServeCommand{
+	err := For(m.Service, run).ServeCall(ctx, ServeCallCommand{
 		Class:       class,
 		SaysOutcome: saysOutcome,
 	})

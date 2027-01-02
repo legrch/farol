@@ -18,8 +18,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
-	lock, err := f.Repo.Mutation(ctx, wait)
+func (f *faults) LockMutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
+	lock, err := f.Repo.LockMutation(ctx, wait)
 	if err == nil && f.release != nil {
 		lock = broken{lock, f.release}
 	}
@@ -68,8 +68,8 @@ type cancelled struct {
 	cancel func()
 }
 
-func (c cancelled) Mutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
-	lock, err := c.faults.Mutation(ctx, wait)
+func (c cancelled) LockMutation(ctx context.Context, wait time.Duration) (repoport.FenceLock, error) {
+	lock, err := c.faults.LockMutation(ctx, wait)
 	c.cancel()
 	return lock, err
 }
@@ -94,7 +94,7 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)
 	}
-	if entries, err := store.Entries(); err != nil || len(entries.Names) != 0 {
+	if entries, err := store.ListEntries(); err != nil || len(entries.Names) != 0 {
 		t.Fatal(entries, err)
 	}
 	if err := os.Remove(left); err != nil {

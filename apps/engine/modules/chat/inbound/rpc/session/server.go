@@ -17,9 +17,9 @@ import (
 
 // Owner is the consumer-owned view of the one fresh session.
 type Owner interface {
-	Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.StatusResult, error)
-	Close(context.Context, sessionsvc.CloseCommand) error
-	Admitted(context.Context, sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error)
+	ReadSessionStatus(context.Context) (*sessionsvc.ReadSessionStatusResult, error)
+	CloseSession(context.Context, sessionsvc.CloseSessionCommand) error
+	CheckSession(context.Context, sessionsvc.CheckSessionQuery) (*sessionsvc.CheckSessionResult, error)
 }
 
 // Server holds the one fresh session.
@@ -51,7 +51,7 @@ func Methods(opened map[string]rpc.Method, owner Owner) map[string]envelope.Meth
 // before and after its handler. closed reports the lifetime of the backend.
 func Admitted(owner Owner, closed func() bool) func() bool {
 	return func() bool {
-		out, err := owner.Admitted(context.Background(), sessionsvc.AdmittedQuery{Closed: closed()})
+		out, err := owner.CheckSession(context.Background(), sessionsvc.CheckSessionQuery{Closed: closed()})
 		return err == nil && out.Admitted
 	}
 }

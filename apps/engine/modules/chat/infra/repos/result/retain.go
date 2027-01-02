@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-func (n *Repo) Retain(ctx context.Context, q repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (n *Repo) RetainResult(ctx context.Context, q repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	if n == nil {
 		return nil, Invalid
 	}

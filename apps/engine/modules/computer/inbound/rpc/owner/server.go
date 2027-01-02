@@ -16,8 +16,8 @@ import (
 )
 
 type processes interface {
-	List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error)
-	Stop(context.Context, ownersvc.StopCommand) (*ownersvc.StopResult, error)
+	ListProcesses(context.Context) (*ownersvc.ListProcessesResult, error)
+	StopProcess(context.Context, ownersvc.StopProcessCommand) (*ownersvc.StopProcessResult, error)
 }
 
 type Server struct {

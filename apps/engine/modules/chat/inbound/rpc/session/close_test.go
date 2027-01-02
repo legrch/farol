@@ -37,8 +37,8 @@ func TestCloseReportsMalformedRequestsToTheSession(t *testing.T) {
 			t.Fatal("malformed", string(request.Body), out)
 		}
 	}
-	malformed := sessionsvc.CloseCommand{Malformed: true}
-	if !slices.Equal(o.commands, []sessionsvc.CloseCommand{{}, malformed, malformed, malformed, malformed}) {
+	malformed := sessionsvc.CloseSessionCommand{Malformed: true}
+	if !slices.Equal(o.commands, []sessionsvc.CloseSessionCommand{{}, malformed, malformed, malformed, malformed}) {
 		t.Fatal("admission", o.commands)
 	}
 }

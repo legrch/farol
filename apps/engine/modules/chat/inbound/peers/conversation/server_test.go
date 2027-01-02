@@ -45,13 +45,13 @@ type trail struct {
 	revision uint64
 }
 
-func (*trail) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (*trail) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: s,
 		Root:  chatRoot,
 	}, nil
 }
-func (j *trail) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *trail) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
@@ -60,7 +60,7 @@ func (j *trail) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.Jo
 }
 
 // No case here retires through the scripted journal.
-func (*trail) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*trail) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -68,7 +68,7 @@ type results struct {
 	text string
 }
 
-func (r *results) Retain(_ context.Context, w repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (r *results) RetainResult(_ context.Context, w repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	r.text = string(w.Payload)
 	return &repoport.RetainReceipt{
 		Binding:      w.Binding,
@@ -80,10 +80,10 @@ func (r *results) Retain(_ context.Context, w repoport.RetainParams) (*repoport.
 }
 
 // No case here reads a result back or fences the store.
-func (*results) Read(context.Context, repoport.ResultRead) (*repoport.RetainParams, error) {
+func (*results) ReadResult(context.Context, repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	panic("unused fixture capability")
 }
-func (*results) Fence(context.Context) error { panic("unused fixture capability") }
+func (*results) FenceResults(context.Context) error { panic("unused fixture capability") }
 
 type tab struct {
 	sends    int

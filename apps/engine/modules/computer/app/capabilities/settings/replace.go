@@ -111,7 +111,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			return nil, err
 		}
 		called = true
-		written := s.deps.Documents.SaveConditional(repoport.SaveConditionalParams{
+		written := s.deps.Documents.ReplaceDocument(repoport.ReplaceDocumentParams{
 			Expected: original,
 			Next:     candidate,
 			Fence: repoport.DocumentFence{

@@ -202,7 +202,7 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repoport.SaveParams) (attempted bool, err error) {
+func (s documents) SaveDocument(p repoport.SaveDocumentParams) (attempted bool, err error) {
 	// The process dies with the write made and nothing done after it.
 	defer func() {
 		if s.d.row.Crash == "saved" && attempted && err == nil {
@@ -213,19 +213,19 @@ func (s documents) Save(p repoport.SaveParams) (attempted bool, err error) {
 		s.d.save = false
 		return false, errors.New("SYNTHETIC_SAVE_FAILURE")
 	}
-	attempted, err = s.Repo.Save(p)
+	attempted, err = s.Repo.SaveDocument(p)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
 	return attempted, err
 }
 
-func (s documents) Load() (*document.Object, error) {
+func (s documents) LoadDocument() (*document.Object, error) {
 	if s.d.unreadable {
 		s.d.unreadable = false
 		return nil, errors.New("SYNTHETIC_READBACK_FAILURE")
 	}
-	return s.Repo.Load()
+	return s.Repo.LoadDocument()
 }
 
 // records notes each change of the connector record and arms its fault.

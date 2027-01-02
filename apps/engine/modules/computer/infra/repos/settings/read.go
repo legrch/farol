@@ -9,14 +9,15 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
-// Load reads the document, answering nil where none is saved.
-func (f *Repo) Load() (*document.Object, error) {
+// LoadDocument reads the document, answering nil where none is saved.
+func (f *Repo) LoadDocument() (*document.Object, error) {
 	if err := f.prepare(); err != nil {
 		return nil, err
 	}

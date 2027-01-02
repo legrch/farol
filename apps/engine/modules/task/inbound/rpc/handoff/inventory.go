@@ -17,7 +17,7 @@ var inventorying = invocation.Call[wire.Empty, *taskv1.HandoffOwnedList]{
 
 // List answers the tasks to their owner.
 func (o *Owner) List(ctx context.Context, _ *taskv1.HandoffOwnedListRequest) (*taskv1.HandoffOwnedList, error) {
-	found, err := o.owned.List(ctx, ownersvc.ListQuery{})
+	found, err := o.owned.ListHandoffs(ctx)
 	if err != nil {
 		return nil, err
 	}

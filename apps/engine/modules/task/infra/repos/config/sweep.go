@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-func (f *Repo) Sweep() error {
+func (f *Repo) SweepConfig() error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}

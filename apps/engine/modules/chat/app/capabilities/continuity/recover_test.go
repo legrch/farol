@@ -281,7 +281,7 @@ type disk struct {
 	after       func(step string)
 }
 
-func (d *disk) Attempts(_ context.Context, b session.Binding) ([]session.Attempt, error) {
+func (d *disk) ListAttempts(_ context.Context, b session.Binding) ([]session.Attempt, error) {
 	var kept []session.Attempt
 	for _, attempt := range d.traces.attempts {
 		if attempt.Binding == b {
@@ -300,7 +300,7 @@ func (d *disk) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error 
 	return nil
 }
 
-func (d *disk) Sweep(_ context.Context, params repoport.SweepParams) (session.Swept, error) {
+func (d *disk) SweepTasks(_ context.Context, params repoport.SweepTasksParams) (session.Swept, error) {
 	if d.sweepErr != nil {
 		return session.Swept{}, d.sweepErr
 	}

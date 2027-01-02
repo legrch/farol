@@ -131,12 +131,12 @@ func snapshotOf(t *testing.T, store repoport.Participants, id string) authority.
 
 func TestViewAdmissionUnderFullMatchesTheNarrowParticipant(t *testing.T) {
 	raw, v, _, in := fullStore(t)
-	status, err := v.Status(t.Context())
+	status, err := v.ReadApprovalStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := participantOf(in.Approval, in.Admission, in.Participant)
-	got, err := v.Admit(t.Context(), repoport.ParticipantParams{
+	got, err := v.AdmitParticipant(t.Context(), repoport.AdmitParticipantParams{
 		Revision:    status.Revision,
 		Admission:   in.Admission,
 		Participant: in.Participant,
@@ -155,12 +155,12 @@ func TestViewAdmissionUnderFullMatchesTheNarrowParticipant(t *testing.T) {
 
 func TestViewAdmissionCannotExceedTheStoreApproval(t *testing.T) {
 	raw, v, _, in := fullStore(t)
-	before, err := raw.Status(t.Context())
+	before, err := raw.ReadApprovalStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	in.Admission.Workspaces[0].Root = "/outside"
-	p, err := v.Admit(t.Context(), repoport.ParticipantParams{
+	p, err := v.AdmitParticipant(t.Context(), repoport.AdmitParticipantParams{
 		Revision:    before.Revision,
 		Admission:   in.Admission,
 		Participant: in.Participant,
@@ -168,7 +168,7 @@ func TestViewAdmissionCannotExceedTheStoreApproval(t *testing.T) {
 	if p != nil || failureCode(err) != "AUTHORITY_INFLATION_DENIED" {
 		t.Fatal("expected the Store to refuse the wider scope", p, err)
 	}
-	if after, err := raw.Status(t.Context()); err != nil || after != before {
+	if after, err := raw.ReadApprovalStatus(t.Context()); err != nil || after != before {
 		t.Fatal("refusal changed the Store", after, err)
 	}
 }
@@ -190,7 +190,7 @@ func TestViewPublicationKeepsTheParticipantWhenParentExclusionsComeFirst(t *test
 	for _, order := range []string{"parent first", "child first"} {
 		t.Run(order, func(t *testing.T) {
 			store, view, choice, in := fullStore(t)
-			status, err := store.Status(t.Context())
+			status, err := store.ReadApprovalStatus(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -284,7 +284,7 @@ func TestViewWithdrawalWhileProjectionRefuses(t *testing.T) {
 	if snapshotOf(t, v, id).Participant != nil || snapshotOf(t, raw, id).Participant != nil {
 		t.Fatal("withdrawal left a live participant")
 	}
-	status, err := v.Status(t.Context())
+	status, err := v.ReadApprovalStatus(t.Context())
 	if err != nil || !status.ApprovalPresent || status.Revision != p.Revision+1 {
 		t.Fatal("withdrawal status", status, err)
 	}
@@ -297,7 +297,7 @@ func TestViewAbsentApprovalSkipsProjection(t *testing.T) {
 		t.Fatal("projected a missing approval")
 		return &a
 	}))
-	want, err := s.Status(t.Context())
+	want, err := s.ReadApprovalStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func TestViewAbsentApprovalSkipsProjection(t *testing.T) {
 func TestViewProjectsOncePerReadAndIsolatesCallbackCopies(t *testing.T) {
 	s := publishedStore()
 	original, participant := s.approval.Clone(), s.live.Clone()
-	status, err := s.Status(t.Context())
+	status, err := s.ReadApprovalStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

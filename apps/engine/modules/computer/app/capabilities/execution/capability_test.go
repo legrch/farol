@@ -479,8 +479,8 @@ func (n *native) List(context.Context, clientport.ListParams) (*clientport.ListR
 	return &clientport.ListResult{Entries: []string{"README.md"}}, nil
 }
 
-func request() workspacesvc.ReadQuery {
-	return workspacesvc.ReadQuery{
+func request() workspacesvc.ReadFileQuery {
+	return workspacesvc.ReadFileQuery{
 		WorkspaceID:  "work",
 		RelativePath: "README.md",
 	}
@@ -510,7 +510,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 				Clock: f.clock,
 				Route: computerfixture.Route(route.Current),
 			})
-			out, err := s.Read(context.Background(), request())
+			out, err := s.ReadFile(context.Background(), request())
 			if n.reads != 1 {
 				t.Fatal("read replayed")
 			}
@@ -563,7 +563,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 		Clock: f.clock,
 		Route: computerfixture.Route(route.Current),
 	})
-	out, err := s.Read(context.Background(), request())
+	out, err := s.ReadFile(context.Background(), request())
 	if out != nil || n.reads != 0 {
 		t.Fatal("expired lease dispatched/reminted")
 	}

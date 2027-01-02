@@ -47,7 +47,7 @@ func TestLoadRefusesAFileItMayNotTrust(t *testing.T) {
 		if err := row.make(root, filepath.Join(root, name)); err != nil {
 			t.Fatal(label, err)
 		}
-		if loaded, err := file.Load(); loaded != nil || !errors.Is(err, row.want) {
+		if loaded, err := file.LoadDocument(); loaded != nil || !errors.Is(err, row.want) {
 			t.Error(label, err)
 		}
 		if _, err := file.Existing(); !errors.Is(err, row.want) {
@@ -67,7 +67,7 @@ func TestExistingRepairsNothing(t *testing.T) {
 	if loaded, err := file.Existing(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
-	if _, err := file.Save(repoport.SaveParams{
+	if _, err := file.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    repoport.DocumentFence{},
 	}); err != nil {
@@ -83,7 +83,7 @@ func TestExistingRepairsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Load makes the folder private instead.
-	if _, err := file.Load(); err != nil {
+	if _, err := file.LoadDocument(); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(root); err != nil || info.Mode().Perm() != 0o700 {

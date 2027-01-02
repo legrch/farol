@@ -42,8 +42,8 @@ func (m Mark) path() string {
 	return filepath.Join(m.beside.root, heldName)
 }
 
-// Read answers nothing held only where there is no mark, or one that says so.
-func (m Mark) Read() settings.HeldAccess {
+// ReadHeld answers nothing held only where there is no mark, or one that says so.
+func (m Mark) ReadHeld() settings.HeldAccess {
 	unknown := settings.HeldAccess{Unknown: true}
 	file, err := os.OpenFile(m.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
@@ -125,9 +125,9 @@ func heldText(held settings.HeldAccess) []byte {
 		})), '\n')
 }
 
-// Write replaces the mark through a synced sibling. What does not fit, or would
+// SaveHeld replaces the mark through a synced sibling. What does not fit, or would
 // not be read back, is written as unknown.
-func (m Mark) Write(held settings.HeldAccess) error {
+func (m Mark) SaveHeld(held settings.HeldAccess) error {
 	raw := heldText(held)
 	if _, err := heldFrom(raw); err != nil || len(raw) > heldMaximum {
 		raw = heldText(settings.HeldAccess{Unknown: true})
@@ -145,9 +145,9 @@ func (m Mark) Write(held settings.HeldAccess) error {
 	return durable.Directory(m.beside.root)
 }
 
-// Remove is durable once it answers no error: a removal that was not synced is
+// DeleteHeld is durable once it answers no error: a removal that was not synced is
 // synced by the next one.
-func (m Mark) Remove() error {
+func (m Mark) DeleteHeld() error {
 	if err := os.Remove(m.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

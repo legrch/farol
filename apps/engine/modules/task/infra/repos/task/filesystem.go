@@ -43,11 +43,11 @@ type Filesystem struct {
 	unreadable atomic.Bool
 }
 
-func (j *Filesystem) Fenced() bool {
+func (j *Filesystem) IsFenced() bool {
 	return j.fenced.Load()
 }
 
-func (j *Filesystem) Unreadable() bool {
+func (j *Filesystem) IsUnreadable() bool {
 	return j.unreadable.Load()
 }
 

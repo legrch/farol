@@ -71,7 +71,7 @@ type root struct {
 	afterClaim func()
 }
 
-func (r *root) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (r *root) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	r.statuses++
 	return r.status, r.statusErr
 }

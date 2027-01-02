@@ -61,7 +61,7 @@ func (s *Capability) retain(ctx context.Context, taken settings.Reduction) {
 // miss keeps a change of the owner that a lost writer refused, for the next
 // start: compared with the file, which may still be read.
 func (s *Capability) miss(ctx context.Context, change settings.Change) {
-	saved, err := s.deps.Documents.Load()
+	saved, err := s.deps.Documents.LoadDocument()
 	if err != nil || saved == nil {
 		s.asked = s.asked.With(settings.Reduction{}, true)
 		s.holdBack()

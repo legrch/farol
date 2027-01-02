@@ -56,7 +56,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 				},
 			}
 			n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
-			out, err := leasedWorkspace(t, f, observed, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+			out, err := leasedWorkspace(t, f, observed, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 			if len(n.reads) != 0 || len(n.inspections) != 0 || observed.calls != 2 {
 				t.Fatal("empty catalogue used IO or skipped final gate")
 			}
@@ -89,7 +89,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.Admit(ctx, repoport.ParticipantParams{
+	_, err = store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -102,7 +102,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	if err = store.RevokeParticipant(ctx, "participant-1"); err != nil {
 		t.Fatal("write at the bound", err)
 	}
-	if _, err = store.Admit(ctx, repoport.ParticipantParams{
+	if _, err = store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -117,7 +117,7 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	}
 	admission, member := f.admission, f.participant
 	admission.AuthorityID, member.ParticipantID = "authority-1", "participant-1"
-	_, err = store.Admit(ctx, repoport.ParticipantParams{
+	_, err = store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   admission,
 		Participant: member,
@@ -168,7 +168,7 @@ func TestLineageRevocationPersistsWithoutResurrection(t *testing.T) {
 			t.Fatal("revoked lineage restored as active")
 		}
 	}
-	_, err = s.Admit(context.Background(), repoport.ParticipantParams{
+	_, err = s.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    4,
 		Admission:   f.admission,
 		Participant: f.participant,

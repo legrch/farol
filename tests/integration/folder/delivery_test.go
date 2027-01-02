@@ -98,7 +98,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		ProfileID: liveProfile,
 		OwnerID:   "owner-desktop",
 	})
-	before, err := slots.Load(ctx)
+	before, err := slots.LoadDelivery(ctx)
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation
 
@@ -222,7 +222,7 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		BeforeSHA256:       strings.Repeat("a", 64),
 		SubmittedAt:        "2026-10-04T00:00:00.123456789Z",
 	}
-	_, err = slots.CompareAndSet(ctx, delivery.Change{
+	_, err = slots.SaveDelivery(ctx, delivery.Change{
 		Expected: before,
 		Next:     &pending,
 	})
@@ -235,13 +235,13 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	if text, err := os.ReadFile(note); err != nil || string(text) != "an old line\n" {
 		t.Fatal(string(text), err)
 	}
-	pended, err := slots.Load(ctx)
+	pended, err := slots.LoadDelivery(ctx)
 	must(t, err)
 	if pended.Pending == nil || pended.Pending.OperationID != liveEdit {
 		t.Fatal("the edit is not recorded as undelivered", pended.Pending)
 	}
 	must(t, edits.Acknowledge(ctx, offered.Receipt))
-	cleared, err := slots.Load(ctx)
+	cleared, err := slots.LoadDelivery(ctx)
 	must(t, err)
 	if cleared.Pending != nil {
 		t.Fatal("still pending", cleared.Pending)

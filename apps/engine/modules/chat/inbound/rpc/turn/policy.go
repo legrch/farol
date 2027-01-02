@@ -11,7 +11,7 @@ import (
 var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
 
 // ConfigureRead admits the model question before the read adapter hashes it.
-func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitCommand) error {
+func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
 	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return err

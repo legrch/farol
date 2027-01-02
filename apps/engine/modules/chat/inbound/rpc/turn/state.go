@@ -16,7 +16,7 @@ var stating = invocation.Call[wire.ChatHandleRequest, *chatv1.TurnState]{
 // State reads the exact live owner. This is a projection, never a Send grant,
 // delivery ACK, physical cleanup claim or reconstruction from a provider URL.
 func (s *Server) State(ctx context.Context, in *chatv1.TurnKey) (*chatv1.TurnState, error) {
-	out, err := s.turns.State(ctx, turnsvc.StateQuery{Handle: in.GetHandleId()})
+	out, err := s.turns.ReadTurnState(ctx, turnsvc.ReadTurnStateQuery{Handle: in.GetHandleId()})
 	if err != nil {
 		return nil, err
 	}

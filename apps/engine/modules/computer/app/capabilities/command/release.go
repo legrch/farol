@@ -53,7 +53,7 @@ func (c *call) release(p *Attempt, operation, publication string, result process
 	kept.audit, kept.observed = process.ProjectTerminalAudit(result)
 	facts := result
 	facts.Observation.Stdout, facts.Observation.Stderr = nil, nil
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		if record := held.Attempt(operation); record != nil && record.Value == p {
 			if facts.Observation.GroupCleanup == process.CleanupConfirmed {
 				p.shown, p.folder = "", ""

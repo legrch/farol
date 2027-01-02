@@ -24,24 +24,24 @@ func attemptAt(operation string, phase Progress) Attempt {
 
 func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	s := opened(t, root(t))
-	if got, err := s.Attempts(ctx, binding); len(got) != 0 || err != nil {
+	if got, err := s.ListAttempts(ctx, binding); len(got) != 0 || err != nil {
 		t.Fatal(got, err)
 	}
 	for _, operation := range []string{"operation-1", "operation-2"} {
 		laid(t, Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, Prepared)))
 	}
-	if got, err := s.Attempts(ctx, binding); len(got) != 2 || err != nil {
+	if got, err := s.ListAttempts(ctx, binding); len(got) != 2 || err != nil {
 		t.Fatal(got, err)
 	}
 	check(t, s.DeleteAttempt(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "operation-1",
 	}))
-	if got, err := s.Attempts(ctx, binding); len(got) != 1 || err != nil {
+	if got, err := s.ListAttempts(ctx, binding); len(got) != 1 || err != nil {
 		t.Fatal(got, err)
 	}
 	put(t, Keyed(s.layout.Attempts(binding), "operation-3"), "{", 0o600)
-	_, err := s.Attempts(ctx, binding)
+	_, err := s.ListAttempts(ctx, binding)
 	refusal(t, err, "CONTEXT_SUMMARY_ATTEMPT_CORRUPT")
 	_, err = s.FindAttempt(ctx, repoport.TraceParams{
 		Binding:     binding,
@@ -88,12 +88,12 @@ func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, er
 func TestSaveAndReleaseWaitForTheOwnerOfTheContext(t *testing.T) {
 	for name, call := range map[string]func(*Repo, *flight) error{
 		"save": func(s *Repo, f *flight) error {
-			return s.Save(ctx, repoport.ContextSaveParams{
+			return s.SaveSession(ctx, repoport.SaveSessionParams{
 				Next:  retained.Unknown(f.current, "LATE"),
 				Grant: &f.grant,
 			})
 		},
-		"release": func(s *Repo, f *flight) error { return s.Release(ctx, f.grant) },
+		"release": func(s *Repo, f *flight) error { return s.ReleaseGrant(ctx, f.grant) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := opened(t, root(t))
@@ -119,7 +119,7 @@ func TestASecondCallerCannotRollEvidenceBack(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted
 		one, two := raced(t, dir, func(s *Repo) (err error) {
-			admitted, err = s.Admit(ctx, session.Admission{
+			admitted, err = s.AdmitAttempt(ctx, session.Admission{
 				Binding:     binding,
 				SourceEpoch: 1,
 				Request:     asked,

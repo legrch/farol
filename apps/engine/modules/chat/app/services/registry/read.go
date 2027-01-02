@@ -2,18 +2,16 @@ package registry
 
 import "context"
 
-type ReadQuery struct{}
-
-type ReadResult struct {
+type ReadRegistryResult struct {
 	State
 }
 
-// Read answers the whole committed state, also after a fence or a drain.
-func (s *Service) Read(context.Context, ReadQuery) (*ReadResult, error) {
+// ReadRegistry answers the whole committed state, also after a fence or a drain.
+func (s *Service) ReadRegistry(context.Context) (*ReadRegistryResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if !s.opened {
 		return nil, ErrUnavailable
 	}
-	return &ReadResult{view(s.state)}, nil
+	return &ReadRegistryResult{view(s.state)}, nil
 }

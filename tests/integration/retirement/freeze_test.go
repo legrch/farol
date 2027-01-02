@@ -446,7 +446,7 @@ func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	if pushed := live.Call(t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1"}); pushed.Status != "ok" {
 		t.Fatal(pushed)
 	}
-	identity, err := folderrepo.Roots{}.Identity(f)
+	identity, err := folderrepo.Roots{}.IdentifyRoot(f)
 	if err != nil {
 		t.Fatal(err)
 	}

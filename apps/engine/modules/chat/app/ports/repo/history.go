@@ -46,11 +46,11 @@ type HistoryPage struct {
 // into the new live registry. A missing match returns nil without error; malformed, incomplete,
 // ambiguous, crossed, late or unknown reads return an error and no data.
 type HandoffHistoryStore interface {
-	HistoryPage(context.Context, HistoryPageParams) (*HistoryPage, error)
+	ReadHistoryPage(context.Context, ReadHistoryPageParams) (*HistoryPage, error)
 	FindHistory(context.Context, FindHistoryParams) (*HistoryMatch, error)
 }
 
-type HistoryPageParams struct {
+type ReadHistoryPageParams struct {
 	Anchor  HistoryAnchor
 	OwnerID string
 	Offset  uint32

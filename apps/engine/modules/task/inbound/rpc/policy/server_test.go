@@ -67,17 +67,17 @@ func TestModelMethodSetIsClosedAndConcurrent(t *testing.T) {
 // recorder counts the asks of an owner and answers each with what it holds.
 type recorder struct {
 	asked     int
-	resolved  *policysvc.ResolveResult
-	described *policysvc.DescribeResult
+	resolved  *policysvc.ResolvePolicyResult
+	described *policysvc.DescribePolicyResult
 	fails     error
 }
 
-func (r *recorder) Resolve(context.Context, policysvc.ResolveQuery) (*policysvc.ResolveResult, error) {
+func (r *recorder) ResolvePolicy(context.Context, policysvc.ResolvePolicyQuery) (*policysvc.ResolvePolicyResult, error) {
 	r.asked++
 	return r.resolved, r.fails
 }
 
-func (r *recorder) Describe(context.Context, policysvc.DescribeQuery) (*policysvc.DescribeResult, error) {
+func (r *recorder) DescribePolicy(context.Context, policysvc.DescribePolicyQuery) (*policysvc.DescribePolicyResult, error) {
 	r.asked++
 	return r.described, r.fails
 }
@@ -115,7 +115,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 // A failure of the owner, or an answer that lacks what it promises, is the
 // method's own unavailability.
 func TestAFailureOfTheOwnerIsUnavailable(t *testing.T) {
-	ready := &policysvc.ResolveResult{Status: policy.Ready}
+	ready := &policysvc.ResolvePolicyResult{Status: policy.Ready}
 	for _, owner := range []*recorder{{fails: errors.New("lost")}, {resolved: ready}, {}} {
 		methods := served(t, owner)
 		for name := range bodies {

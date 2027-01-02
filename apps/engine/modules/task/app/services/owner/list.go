@@ -10,18 +10,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type ListQuery struct{}
-
-type ListResult struct {
+type ListHandoffsResult struct {
 	Rows []Row
 }
 
-// List reads the journal and asks no provider. It has at most maxRows rows:
+// ListHandoffs reads the journal and asks no provider. It has at most maxRows rows:
 // those that may be at work first, so that the limit never hides one of them
 // while fewer work, then the last heard of. A running turn Codex reported as
 // ended is not at work, and no stop of it is offered. Rows the journal has no time for
 // come last, in the order of their IDs.
-func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
+func (s *Service) ListHandoffs(ctx context.Context) (*ListHandoffsResult, error) {
 	parts, leave, err := s.entered(false)
 	if err != nil {
 		return nil, err
@@ -74,7 +72,7 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 		}
 		rows = append(rows, out)
 	}
-	return &ListResult{Rows: rows}, nil
+	return &ListHandoffsResult{Rows: rows}, nil
 }
 
 // Row is a task as its owner is told it. DispatchID is empty until its first turn

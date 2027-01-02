@@ -37,11 +37,11 @@ func TestClearAnswers(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
-			if r.Save(ctx, record) != "written" {
+			if r.SaveConversation(ctx, record) != "written" {
 				t.Fatal("no record")
 			}
 			tc.inject(r)
-			if answer := r.Clear(tc.ctx); string(answer) != tc.answer {
+			if answer := r.DeleteConversation(tc.ctx); string(answer) != tc.answer {
 				t.Fatal(answer)
 			}
 			if (content(t, r) != "") != tc.kept {
@@ -56,7 +56,7 @@ func TestClearAnswers(t *testing.T) {
 func TestClearOfNothingStillSyncs(t *testing.T) {
 	r := opened(t)
 	r.system.sync = func(*os.File) error { return errInjected }
-	if answer := r.Clear(context.Background()); answer != "unproven" {
+	if answer := r.DeleteConversation(context.Background()); answer != "unproven" {
 		t.Fatal(answer)
 	}
 }
@@ -66,14 +66,14 @@ func TestClearOfNothingStillSyncs(t *testing.T) {
 func TestClearLeavesAForeignEntry(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
-	if r.Save(ctx, made(t, "https://chatgpt.com/c/12345678")) != "written" {
+	if r.SaveConversation(ctx, made(t, "https://chatgpt.com/c/12345678")) != "written" {
 		t.Fatal("no record")
 	}
 	r.system.unlinkat = func(_ int, entry string, _ int) error {
 		foreign(t, r, entry)
 		return errInjected
 	}
-	if answer := r.Clear(ctx); answer != "unproven" {
+	if answer := r.DeleteConversation(ctx); answer != "unproven" {
 		t.Fatal(answer)
 	}
 	if content(t, r) != "not ours" {

@@ -28,10 +28,10 @@ import (
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
 
 // finds answers with what fill adds to a plain answer.
-func finds(fill func(*workspacesvc.SearchResult)) answers {
+func finds(fill func(*workspacesvc.SearchFilesResult)) answers {
 	return func(u *useCases) {
-		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
-			out := &workspacesvc.SearchResult{}
+		u.search = func(workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) {
+			out := &workspacesvc.SearchFilesResult{}
 			fill(out)
 			return out, nil
 		}
@@ -40,7 +40,7 @@ func finds(fill func(*workspacesvc.SearchResult)) answers {
 
 func searchExchanges() map[string]exchange {
 	matches := func(found ...workspace.Match) answers {
-		return finds(func(out *workspacesvc.SearchResult) { out.Matches = found })
+		return finds(func(out *workspacesvc.SearchFilesResult) { out.Matches = found })
 	}
 	at := func(path string) answers {
 		return matches(workspace.Match{
@@ -87,10 +87,10 @@ func searchExchanges() map[string]exchange {
 		),
 		"no matches":    matches(),
 		"an empty list": matches([]workspace.Match{}...),
-		"limited": finds(func(out *workspacesvc.SearchResult) {
+		"limited": finds(func(out *workspacesvc.SearchFilesResult) {
 			out.Matches, out.ResultLimited = []workspace.Match{{Path: "folder/file", Line: 2, Text: "text"}}, true
 		}),
-		"scan limited": finds(func(out *workspacesvc.SearchResult) {
+		"scan limited": finds(func(out *workspacesvc.SearchFilesResult) {
 			out.ScanLimited, out.Unshown = true, folder.Unshown{
 				TooLarge:     2,
 				NotText:      1,
@@ -149,8 +149,8 @@ func TestSearchGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.SearchQuery
-	use := &useCases{search: func(query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+	var asked workspacesvc.SearchFilesQuery
+	use := &useCases{search: func(query workspacesvc.SearchFilesQuery) (*workspacesvc.SearchFilesResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
@@ -159,7 +159,7 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 			RequestID: "request",
 			Body:      json.RawMessage(searchBody),
 		})
-	if want := (workspacesvc.SearchQuery{
+	if want := (workspacesvc.SearchFilesQuery{
 		Expected:     testBinding,
 		WorkspaceID:  "workspace",
 		RelativePath: "folder",

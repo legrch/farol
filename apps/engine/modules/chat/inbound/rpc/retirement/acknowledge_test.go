@@ -32,7 +32,7 @@ func TestAcknowledgeEchoesTheAcknowledgedPublication(t *testing.T) {
 	}
 	out := call(t, o, "core.retirement.ack", request)
 	want := `{"ackDigest":"02` + strings.Repeat("0", 62) + `","handoffId":"handoff-1","receiptDigest":"` + exactDigest + `"}`
-	if out.Status != "ok" || !sameObject(t, out.Data, want) || !slices.Equal(o.acknowledged, []retirementsvc.AcknowledgeCommand{{
+	if out.Status != "ok" || !sameObject(t, out.Data, want) || !slices.Equal(o.acknowledged, []retirementsvc.AcknowledgeRetirementCommand{{
 		HandoffID:     "handoff-1",
 		ReceiptDigest: exactDigest,
 	}}) {

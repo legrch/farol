@@ -65,7 +65,7 @@ func (g *guard) WithSnapshot(ctx context.Context, params repoport.WithSnapshotPa
 			ParticipantID: participant,
 			Inspect: func(snapshot authority.Snapshot) error {
 				var err error
-				g.c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+				g.c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 					pending, fence = g.current(held)
 					switch {
 					case fence != nil:

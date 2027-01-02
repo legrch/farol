@@ -27,10 +27,10 @@ type blocked struct {
 	release chan struct{}
 }
 
-func (b blocked) Append(entries []audit.Entry) error {
+func (b blocked) AppendEntries(entries []audit.Entry) error {
 	b.entered <- struct{}{}
 	<-b.release
-	return b.memory.Append(entries)
+	return b.memory.AppendEntries(entries)
 }
 
 // pipe is one served client, as the host and a connector socket both are.
@@ -263,10 +263,10 @@ type reading struct {
 	release chan struct{}
 }
 
-func (r reading) Read(p repoport.ReadParams) audit.Read {
+func (r reading) ReadEntries(p repoport.ReadEntriesParams) audit.Read {
 	r.entered <- struct{}{}
 	<-r.release
-	return r.memory.Read(p)
+	return r.memory.ReadEntries(p)
 }
 
 func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {

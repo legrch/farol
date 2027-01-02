@@ -30,7 +30,7 @@ func TestPrepareAdmitsOneWellFormedRequest(t *testing.T) {
 		Body:        []byte(`{"handoffId":"handoff-1"}`),
 	}
 	out := call(t, o, "core.retirement.prepare", request)
-	if out.Status != "ok" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` || !slices.Equal(o.prepared, []retirementsvc.PrepareCommand{{HandoffID: "handoff-1"}}) {
+	if out.Status != "ok" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` || !slices.Equal(o.prepared, []retirementsvc.PrepareRetirementCommand{{HandoffID: "handoff-1"}}) {
 		t.Fatal("prepare", out, o.prepared)
 	}
 	o.err = domain.ErrHandoffRefused

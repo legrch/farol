@@ -46,17 +46,17 @@ type unmounted struct {
 	returned chan struct{}
 }
 
-func (u unmounted) Identity(root string) (authority.RootIdentity, error) {
+func (u unmounted) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	u.entered <- struct{}{}
 	<-u.mounted
 	defer close(u.returned)
-	return u.Roots.Identity(root)
+	return u.Roots.IdentifyRoot(root)
 }
 
 // first is a state directory that never held an approval.
 type first struct{}
 
-func (first) Approved(context.Context) (bool, error) { return false, nil }
+func (first) HasApproval(context.Context) (bool, error) { return false, nil }
 
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
@@ -101,7 +101,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	records := saved
-	measured, err := folderrepo.Roots{}.Identity(root)
+	measured, err := folderrepo.Roots{}.IdentifyRoot(root)
 	must(t, err)
 	added := records.Record(ctx, request.Added(settings.AddCommand{
 		WorkspaceID:  hungFolder,

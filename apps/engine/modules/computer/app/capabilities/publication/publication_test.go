@@ -405,7 +405,7 @@ func TestRepublishAfterClaudeWithdrawal(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	member, err := p.access.Admit(ctx, repoport.ParticipantParams{
+	member, err := p.access.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision: p.revision(t),
 		Admission: authority.Admission{
 			Identity: authority.Identity{

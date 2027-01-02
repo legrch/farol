@@ -319,14 +319,14 @@ type chatJournal struct {
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (j *chatJournal) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	return &repoport.JournalHead{
 		Scope: s,
 		Root:  chatRoot,
 	}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *chatJournal) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	// The cancel of a preparation that was not handed out takes its place.
 	undoes := w.Entry.Kind == "cancel" && w.Revision == j.revision && j.entries[len(j.entries)-1].Effect == "prepare"
 	if w.PreviousRevision != j.revision && !undoes {
@@ -344,7 +344,7 @@ func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repop
 }
 
 // No case here retires through the scripted journal.
-func (*chatJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (*chatJournal) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 

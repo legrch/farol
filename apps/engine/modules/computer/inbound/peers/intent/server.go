@@ -27,11 +27,11 @@ var errAbsent = failure.New(failure.Refused, "COMPUTER_ADMISSION_REFUSED")
 // owner is what this contract asks of the read intent service.
 type owner interface {
 	Available() bool
-	Admit(context.Context, intentsvc.AdmitCommand) (*intentsvc.AdmitResult, error)
-	Approve(context.Context, intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error)
+	AdmitIntent(context.Context, intentsvc.AdmitIntentCommand) (*intentsvc.AdmitIntentResult, error)
+	ApproveIntent(context.Context, intentsvc.ApproveIntentCommand) (*intentsvc.ApproveIntentResult, error)
 	For(func() (peerport.IntentCatalogue, error), func(intent.Capture) bool) intentsvc.Resolver
-	Promote(context.Context, intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error)
-	Withdraw(context.Context, intentsvc.WithdrawCommand) error
+	PromoteIntent(context.Context, intentsvc.PromoteIntentCommand) (*intentsvc.PromoteIntentResult, error)
+	WithdrawIntent(context.Context, intentsvc.WithdrawIntentCommand) error
 }
 
 // Server is the read intents of one launch root.
@@ -91,7 +91,7 @@ func (c *Server) Admit(ctx context.Context, request AdmitRequest) (*AdmitRespons
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{
+	out, err := c.owner.AdmitIntent(ctx, intentsvc.AdmitIntentCommand{
 		OperationID:  request.OperationID,
 		Publication:  identity.Publication(request.Publication),
 		SessionID:    request.SessionID,
@@ -125,7 +125,7 @@ func (c *Server) Approve(ctx context.Context, request ApproveRequest) (*ApproveR
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	_, err := c.owner.Approve(ctx, intentsvc.ApproveCommand{
+	_, err := c.owner.ApproveIntent(ctx, intentsvc.ApproveIntentCommand{
 		OperationID: request.OperationID,
 		Receipt:     intent.Receipt(request.Receipt),
 		Confirmation: intentsvc.Confirmation{
@@ -157,7 +157,7 @@ func (c *Server) Withdraw(ctx context.Context, request WithdrawRequest) (*Withdr
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	if err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{
+	if err := c.owner.WithdrawIntent(ctx, intentsvc.WithdrawIntentCommand{
 		OperationID: request.OperationID,
 		Receipt:     intent.Receipt(request.Receipt),
 	}); err != nil {

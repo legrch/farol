@@ -54,7 +54,7 @@ func (s *memberStore) read(name string, failures map[int]error) error {
 	return failures[s.count(name)]
 }
 
-func (s *memberStore) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (s *memberStore) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	if err := s.read("status", s.statusErr); err != nil {
 		return repoport.ApprovalStatus{}, err
 	}
@@ -88,7 +88,7 @@ func (s *memberStore) WithSnapshot(_ context.Context, params repoport.WithSnapsh
 	return inspect(v)
 }
 
-func (s *memberStore) Admit(_ context.Context, params repoport.ParticipantParams) (*authority.Participant, error) {
+func (s *memberStore) AdmitParticipant(_ context.Context, params repoport.AdmitParticipantParams) (*authority.Participant, error) {
 	s.calls = append(s.calls, "admit")
 	if s.admitErr != nil {
 		return nil, s.admitErr

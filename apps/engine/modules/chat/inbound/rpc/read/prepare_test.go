@@ -37,7 +37,7 @@ func preparation() wire.ChatReadonlyPrepare {
 func TestAPreparationIsTakenWhole(t *testing.T) {
 	body := preparation()
 	shown := *body.ShownId
-	owner := &owned{prepared: readsvc.PrepareResult{
+	owner := &owned{prepared: readsvc.PreparePreviewResult{
 		Until:      time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC),
 		Bytes:      7,
 		Characters: 5,
@@ -54,13 +54,13 @@ func TestAPreparationIsTakenWhole(t *testing.T) {
 	if string(out.Data) != `{"expiresAt":"2026-12-23T10:00:00.000Z","bytes":"7","contextCharacters":5}` {
 		t.Fatal(string(out.Data))
 	}
-	got := owner.said.(readsvc.PrepareCommand)
+	got := owner.said.(readsvc.PreparePreviewCommand)
 	if len(got.Digest) != 64 {
 		t.Fatal(got.Digest)
 	}
 	digest := got.Digest
 	got.Digest = ""
-	if got != (readsvc.PrepareCommand{
+	if got != (readsvc.PreparePreviewCommand{
 		OperationID: "envelope",
 		ID:          id,
 		Shown:       shown,
@@ -83,13 +83,13 @@ func TestAPreparationIsTakenWhole(t *testing.T) {
 	}
 	// The same request has the same digest.
 	call(t, owner, "prepare", "envelope", body)
-	if got := owner.said.(readsvc.PrepareCommand); got.Digest != digest {
+	if got := owner.said.(readsvc.PreparePreviewCommand); got.Digest != digest {
 		t.Fatal("digest of the same request")
 	}
 	// Another request has another digest.
 	body.RelativePath, body.ShownId = "other.md", nil
 	call(t, owner, "prepare", "envelope", body)
-	if got := owner.said.(readsvc.PrepareCommand); got.Digest == digest || got.Shown != "" {
+	if got := owner.said.(readsvc.PreparePreviewCommand); got.Digest == digest || got.Shown != "" {
 		t.Fatal(got)
 	}
 }

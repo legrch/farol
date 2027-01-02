@@ -17,7 +17,7 @@ func TestAResultCarriesItsWholeText(t *testing.T) {
 		"cut \xff": `cut �`,
 	} {
 		for _, observed := range []bool{false, true} {
-			tasks := &scripted{ended: &handoffsvc.ResultResult{
+			tasks := &scripted{ended: &handoffsvc.ReadHandoffResultResult{
 				TaskID:     id24,
 				DispatchID: "dispatch",
 				Lifecycle:  task.Completed,
@@ -33,7 +33,7 @@ func TestAResultCarriesItsWholeText(t *testing.T) {
 					true:  "true",
 					false: "false",
 				}[observed]+`,"text":"`+told+`"}`)
-			if !reflect.DeepEqual(tasks.asked, handoffsvc.ResultCommand{
+			if !reflect.DeepEqual(tasks.asked, handoffsvc.ReadHandoffResultCommand{
 				TaskID:     id24,
 				DispatchID: "dispatch",
 			}) {

@@ -9,19 +9,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-// StopCommand names the command by the operation it was started under.
-type StopCommand struct {
+// StopProcessCommand names the command by the operation it was started under.
+type StopProcessCommand struct {
 	OperationID string
 	Client      identity.Client
 }
 
-// StopResult says whether the command had already ended.
-type StopResult struct {
+// StopProcessResult says whether the command had already ended.
+type StopProcessResult struct {
 	Ended bool
 }
 
-// Stop asks the command to end, at most once in its life.
-func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
+// StopProcess asks the command to end, at most once in its life.
+func (s *Service) StopProcess(ctx context.Context, cmd StopProcessCommand) (*StopProcessResult, error) {
 	if !identity.OperationID(cmd.OperationID) {
 		return nil, &domain.ProcessFailure{Code: "PROCESS_INPUT_INVALID"}
 	}
@@ -34,5 +34,5 @@ func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error
 	if err != nil {
 		return nil, err
 	}
-	return &StopResult{Ended: ended}, nil
+	return &StopProcessResult{Ended: ended}, nil
 }

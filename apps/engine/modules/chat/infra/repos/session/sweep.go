@@ -13,15 +13,15 @@ type (
 	Swept     = session.Swept
 )
 
-// Sweep deletes the context a closed task left behind: only one whose session
+// SweepTasks deletes the context a closed task left behind: only one whose session
 // names exactly the binding this product gives a task that is not live, and
 // only when the registry was really read.
-func (s *Repo) Sweep(ctx context.Context, params repoport.SweepParams) (Swept, error) {
+func (s *Repo) SweepTasks(ctx context.Context, params repoport.SweepTasksParams) (Swept, error) {
 	var swept Swept
 	if !params.Live.Loaded {
 		return swept, nil
 	}
-	listed, err := s.Tasks(ctx)
+	listed, err := s.ListTasks(ctx)
 	if err != nil {
 		return swept, err
 	}

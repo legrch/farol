@@ -279,7 +279,7 @@ func (c *ConnectorParts) Close(slots ...*Connector) error {
 		Log:       c.Log,
 	})
 	return c.backend.Close(func() error {
-		return sessions.Shutdown(context.Background(), connectorsvc.ShutdownCommand{})
+		return sessions.ShutdownConnectors(context.Background())
 	}, c.backend.Cancel)
 }
 
@@ -328,7 +328,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		Reads: func() (map[string]envelope.Method, error) {
 			return invocation.Open(slotHandoff(c.handoff, parts, taskClient(slot.Host().Client)))
 		},
-		Editing: func() bool { return c.edits.Writer().Editing() },
+		Editing: func() bool { return c.edits.WriterName().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
 			return SlotMutationCalls(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
@@ -360,10 +360,10 @@ func (c *ConnectorParts) Shell() computercapabilityport.ShellResult {
 	}
 }
 func (c *ConnectorParts) Engine() computercapabilityport.MutationEngine {
-	return c.edits.Writer().Engine
+	return c.edits.WriterName().Engine
 }
 func (c *ConnectorParts) Digester() clientport.MutationDigester {
-	return c.edits.Writer().Digester
+	return c.edits.WriterName().Digester
 }
 func (c *ConnectorParts) CurrentClock() clock.Clock {
 	return c.Clock
@@ -378,7 +378,7 @@ func (c *Connector) Sessions() *sessioncap.Capability[*rootcap.Parts[map[string]
 func (s *ComputerIngress) CommandWriter() commandcap.Writer {
 	return s.mutations.CommandWriter()
 }
-func (s *ComputerIngress) Writer() writecap.Writer {
+func (s *ComputerIngress) WriterName() writecap.Writer {
 	return s.mutations.EditWriter(mutationcap.RootOf(s.root))
 }
 func (c *Connector) CancelLifetime() {

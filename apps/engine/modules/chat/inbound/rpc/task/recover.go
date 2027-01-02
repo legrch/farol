@@ -3,7 +3,6 @@ package task
 import (
 	"context"
 
-	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +15,7 @@ var recovery = invocation.Call[wire.ChatTaskRecover, *chatv1.TaskRecovered]{
 
 // Recover is asked once at the start of the app.
 func (s *Server) Recover(ctx context.Context, _ *chatv1.TaskRecover) (*chatv1.TaskRecovered, error) {
-	if err := s.tasks.Recover(ctx, tasksvc.RecoverCommand{}); err != nil {
+	if err := s.tasks.RecoverTask(ctx); err != nil {
 		return nil, err
 	}
 	return &chatv1.TaskRecovered{}, nil

@@ -15,7 +15,7 @@ var cancelling = invocation.Call[wire.TaskRegistryRef, *chatv1.RegistryTicket]{
 
 // Cancel issues the ticket a Cancel needs before it touches the page.
 func (s *Server) Cancel(ctx context.Context, in *chatv1.RegistryRef) (*chatv1.RegistryTicket, error) {
-	result, err := s.tasks.Cancel(ctx, registrysvc.CancelCommand{
+	result, err := s.tasks.CancelTask(ctx, registrysvc.CancelTaskCommand{
 		ID:     in.GetTaskId(),
 		TurnID: in.GetTurnId(),
 	})

@@ -15,7 +15,7 @@ var acknowledging = invocation.Call[wire.ChatResultAck, *chatv1.TurnResultAcknow
 
 // AcknowledgeResult says that the result of a turn was delivered.
 func (s *Server) AcknowledgeResult(ctx context.Context, in *chatv1.TurnResultAck) (*chatv1.TurnResultAcknowledged, error) {
-	if err := s.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := s.turns.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   in.GetHandleId(),
 		ResultID: in.GetResultId(),
 	}); err != nil {

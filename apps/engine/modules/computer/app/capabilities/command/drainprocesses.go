@@ -28,7 +28,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 	}
 	fence := func() error {
 		var err error
-		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			held.State().Frozen = true
 			if held.State().Retired == nil {
 				held.State().Retired = mutation.ProcessRetirement()
@@ -40,7 +40,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 	var retired error
 	clients := [...]identity.Client{identity.ChatGPT, identity.ClaudeLocal}
 	var batches [len(clients)]drainBatch
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		if retired = held.State().Retired; retired != nil {
 			return
 		}
@@ -56,7 +56,7 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		return fence()
 	}
 	fenced := false
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		for _, owner := range clients {
 			if !verifyDrain(held, owner) {
 				fenced = true
@@ -175,7 +175,7 @@ func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 	for {
 		var wait <-chan struct{}
 		var service capabilityport.Process
-		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 			switch {
 			case p.cancelling:
 				wait = p.cancelDone
@@ -197,7 +197,7 @@ func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 			return
 		}
 		out, err := service.Stop(ctx, service.Handle())
-		c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(repoport.LedgerHeld[*Attempt]) {
 			p.cancelUnknown = err != nil || !acknowledged(out)
 			p.stopRequested = p.stopRequested || !p.cancelUnknown
 			p.cancelling = false

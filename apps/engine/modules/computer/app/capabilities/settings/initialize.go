@@ -24,13 +24,13 @@ func (s *Capability) Initialize(ctx context.Context, fresh bool) Outcome {
 // load reads the document, saving the default where none is and none was lost.
 // submitted says the default was on its way to the file when a failure happened.
 func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitted bool, err error) {
-	loaded, err = s.deps.Documents.Load()
+	loaded, err = s.deps.Documents.LoadDocument()
 	if err != nil || loaded != nil {
 		return loaded, false, err
 	}
 	// A profile that was ever approved had a document: a default over its loss
 	// would name other settings under the same authority.
-	approved, err := s.deps.History.Approved(ctx)
+	approved, err := s.deps.History.HasApproval(ctx)
 	if err == nil && approved {
 		err = errMissing
 	}
@@ -41,13 +41,13 @@ func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitt
 	if err != nil {
 		return nil, false, err
 	}
-	if submitted, err = s.deps.Documents.Save(repoport.SaveParams{
+	if submitted, err = s.deps.Documents.SaveDocument(repoport.SaveDocumentParams{
 		Document: first,
 		Fence:    noFence,
 	}); err != nil {
 		return nil, submitted, err
 	}
-	loaded, err = s.deps.Documents.Load()
+	loaded, err = s.deps.Documents.LoadDocument()
 	if err == nil && (loaded == nil || !document.Same(loaded, first)) {
 		err = errReadBack
 	}

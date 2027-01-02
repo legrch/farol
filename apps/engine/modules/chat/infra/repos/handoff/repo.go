@@ -193,9 +193,9 @@ func (r *Repo) Close() error {
 	return s.closeErr
 }
 
-// Guard is dedicated policy serialization; it is distinct from the repository
+// HandoffGuard is dedicated policy serialization; it is distinct from the repository
 // IO mutex and from the actual retiring lifecycle owner's gate.
-func (r *Repo) Guard() owner.Gate {
+func (r *Repo) HandoffGuard() owner.Gate {
 	if r == nil || r.owner == nil {
 		return nil
 	}

@@ -88,7 +88,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 
 func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.Refusal) (ledger.Refusal, error) {
 	t.Helper()
-	return h.view.Admit(context.Background(), repoport.LedgerAdmission[*attempt]{
+	return h.view.AdmitOperation(context.Background(), repoport.LedgerAdmission[*attempt]{
 		OperationID: id,
 		Attempt:     a,
 		Decide: func(held repoport.LedgerHeld[*attempt]) ledger.Refusal {
@@ -170,7 +170,7 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 			}
 			h.gate.attempt.Store(nil)
 		}()
-		refusal, err := h.view.Admit(context.Background(), cmd)
+		refusal, err := h.view.AdmitOperation(context.Background(), cmd)
 		t.Fatalf("%s: returned %v %v instead of panicking", name, refusal, err)
 	}
 	admit("no attempt", repoport.LedgerAdmission[*attempt]{
@@ -190,7 +190,7 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 		t.Fatal("a malformed admission changed the ledger or claimed", records, len(h.claimed))
 	}
 	// The Gate is free: a panicking admission released nothing it held.
-	h.view.With(func(repoport.LedgerHeld[*attempt]) {})
+	h.view.WithGate(func(repoport.LedgerHeld[*attempt]) {})
 }
 
 func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
@@ -202,7 +202,7 @@ func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
 				t.Fatalf("recovered %v, want the Decide sentinel", r)
 			}
 		}()
-		_, _ = h.view.Admit(context.Background(), repoport.LedgerAdmission[*attempt]{
+		_, _ = h.view.AdmitOperation(context.Background(), repoport.LedgerAdmission[*attempt]{
 			OperationID: "op",
 			Attempt:     &attempt{},
 			Decide:      func(repoport.LedgerHeld[*attempt]) ledger.Refusal { panic(decidePanic) },
@@ -214,7 +214,7 @@ func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
 		t.Fatal("a panicking Decide inserted or claimed")
 	}
 	done := make(chan struct{})
-	go func() { h.view.With(func(repoport.LedgerHeld[*attempt]) {}); close(done) }()
+	go func() { h.view.WithGate(func(repoport.LedgerHeld[*attempt]) {}); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -253,7 +253,7 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 	})
 	failure := errors.New("lost")
 	calls := 0
-	h.view.With(func(held repoport.LedgerHeld[*attempt]) {
+	h.view.WithGate(func(held repoport.LedgerHeld[*attempt]) {
 		calls++
 		if !h.gate.held.Load() {
 			t.Error("With ran without the ledger gate")
@@ -323,7 +323,7 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 func TestViewHeldPanicsAfterItsCallback(t *testing.T) {
 	h := newViewHarness(t)
 	var kept repoport.LedgerHeld[*attempt]
-	h.view.With(func(held repoport.LedgerHeld[*attempt]) { kept = held })
+	h.view.WithGate(func(held repoport.LedgerHeld[*attempt]) { kept = held })
 	defer func() {
 		if recover() == nil {
 			t.Fatal("a held ledger was used after its callback")

@@ -86,8 +86,8 @@ func (r *Repo) NewID() string {
 	return made
 }
 
-// Writer is the name of this writer's own diagnostics.
-func (r *Repo) Writer() string { return r.writer }
+// WriterName is the name of this writer's own diagnostics.
+func (r *Repo) WriterName() string { return r.writer }
 
 // entries names the files of the directory in order.
 func (r *Repo) entries() ([]string, error) {

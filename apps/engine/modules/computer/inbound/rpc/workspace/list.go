@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 
+	"github.com/legrch/netgex/rpc"
+
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -10,7 +12,6 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
@@ -40,7 +41,7 @@ func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.List(ctx, workspacesvc.ListQuery{
+	out, err := call.service.ListEntries(ctx, workspacesvc.ListEntriesQuery{
 		Expected:     bindingOf(in),
 		WorkspaceID:  in.GetWorkspaceId(),
 		RelativePath: in.GetRelativePath(),

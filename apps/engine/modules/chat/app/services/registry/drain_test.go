@@ -11,16 +11,16 @@ import (
 func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	w, id := running(t)
 	quiet := w.admit()
-	drained := must[*DrainResult](t)(w.s.Drain(background, DrainCommand{}))
+	drained := must[*DrainRegistryResult](t)(w.s.DrainRegistry(background))
 	if drained.Revision != w.read().Revision {
 		t.Fatalf("%+v", drained)
 	}
 	saves, holds := w.disk.saves, w.lease.count
 	label, on := "label", true
 	for name, call := range map[string]func() error{
-		"admit": func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err },
+		"admit": func() error { _, err := w.s.AdmitTask(background); return err },
 		"rename": func() error {
-			_, err := w.s.Edit(background, EditCommand{
+			_, err := w.s.EditTask(background, EditTaskCommand{
 				ID:     id,
 				TurnID: w.turnOf(id),
 				Label:  &label,
@@ -28,7 +28,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 			return err
 		},
 		"pin": func() error {
-			_, err := w.s.Edit(background, EditCommand{
+			_, err := w.s.EditTask(background, EditTaskCommand{
 				ID:     id,
 				TurnID: w.turnOf(id),
 				Pinned: &on,
@@ -36,7 +36,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 			return err
 		},
 		"close": func() error {
-			_, err := w.s.Remove(background, RemoveCommand{
+			_, err := w.s.RemoveTask(background, RemoveTaskCommand{
 				ID:     quiet,
 				TurnID: w.turnOf(quiet),
 			})
@@ -54,14 +54,14 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	}
 	w.lifecycle(id, conversation.Unknown)
 	seen := conversation.ActivityUnknown
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{
+	must[*ObserveTaskResult](t)(w.s.ObserveTask(background, ObserveTaskCommand{
 		ID:       quiet,
 		TurnID:   w.turnOf(quiet),
 		Activity: &seen,
 	}))
 	// It is not reversible: opening again only answers the state.
-	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
-	_, err := w.s.Admit(background, AdmitCommand{})
+	must[*OpenRegistryResult](t)(w.s.OpenRegistry(background, OpenRegistryCommand{}))
+	_, err := w.s.AdmitTask(background)
 	refused(t, err, errDraining)
 }
 
@@ -74,13 +74,13 @@ func TestDrainAnswersOnlyWhenTheRunningSaveHasEnded(t *testing.T) {
 	}
 	admitted := make(chan error, 1)
 	go func() {
-		_, err := w.s.Admit(background, AdmitCommand{})
+		_, err := w.s.AdmitTask(background)
 		admitted <- err
 	}()
 	<-saving
-	drained := make(chan *DrainResult, 1)
+	drained := make(chan *DrainRegistryResult, 1)
 	go func() {
-		result, _ := w.s.Drain(background, DrainCommand{})
+		result, _ := w.s.DrainRegistry(background)
 		drained <- result
 	}()
 	select {

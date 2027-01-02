@@ -16,7 +16,7 @@ func TestSettingsAskTheRenewalOfAnEndedCall(t *testing.T) {
 	}
 	ended, end := context.WithCancel(context.Background())
 	end()
-	if out, err := p.settings().List(ended, ListCommand{
+	if out, err := p.settings().ListFolder(ended, ListFolderCommand{
 		WorkspaceID:  "work",
 		RelativePath: ".",
 	}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {

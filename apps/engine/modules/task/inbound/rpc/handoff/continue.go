@@ -13,7 +13,7 @@ var continuing = following()
 
 // Continue starts the next turn of a task.
 func (s *Server) Continue(ctx context.Context, in *taskv1.HandoffFollow) (*taskv1.HandoffMutation, error) {
-	next, err := s.tasks.Continue(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ContinueCommand(follow(ctx, in)))
+	next, err := s.tasks.ContinueHandoff(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ContinueHandoffCommand(follow(ctx, in)))
 	if err != nil {
 		return nil, err
 	}

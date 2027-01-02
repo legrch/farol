@@ -29,7 +29,7 @@ type UpdateApprovalWithPublicationParams struct {
 // effect may have happened.
 type Publications interface {
 	AccessRepository
-	Status(context.Context) (ApprovalStatus, error)
+	ReadApprovalStatus(context.Context) (ApprovalStatus, error)
 	UpdateApproval(context.Context, ApprovalParams) error
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
 	UpdateApprovalWithPublication(context.Context, UpdateApprovalWithPublicationParams) error

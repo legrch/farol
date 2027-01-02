@@ -13,7 +13,7 @@ import (
 
 // cancelFixture is a settled command of the harness's slot whose collector has
 // ended.
-func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, CancelCommand) {
+func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, CancelProcessCommand) {
 	t.Helper()
 	h := newConnectorHarness(t)
 	f := commandfixture.NewOwned(t, nil, nil, true)
@@ -22,7 +22,7 @@ func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, Cancel
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.l.With(func(held repoport.LedgerHeld[*commandcap.Attempt]) {
+	h.l.WithGate(func(held repoport.LedgerHeld[*commandcap.Attempt]) {
 		held.Settle(repoport.SettleParams{
 			ID:      "operation",
 			Settled: true,
@@ -30,7 +30,7 @@ func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, Cancel
 	})
 	child.verdict <- errors.New("collected")
 	<-p.CollectionDone()
-	return h, p, CancelCommand{
+	return h, p, CancelProcessCommand{
 		CancelOperationID: "cancel",
 		OperationID:       "operation",
 		Handle:            "owned-child",
@@ -45,10 +45,10 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 	if other.Host() != h.slot.Host() {
 		t.Fatal("the replacement is not of the same host")
 	}
-	if _, err := For(h.c, &other, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_CONTROL_LIFETIME_MISMATCH" || len(h.l.Claims) != 0 {
+	if _, err := For(h.c, &other, nil).CancelProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_CONTROL_LIFETIME_MISMATCH" || len(h.l.Claims) != 0 {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
-	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
+	out, err := For(h.c, h.slot, nil).CancelProcess(context.Background(), cmd)
 	if err != nil || out.Status != process.CancelStatusRequested || len(h.l.Claims) != 1 || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
 		t.Fatal("current cancel", out, err)
 	}
@@ -57,16 +57,16 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
 	h.l.Claim = errors.New("claimed")
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); err == nil || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
+	if _, err := For(h.c, h.slot, nil).CancelProcess(context.Background(), cmd); err == nil || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
 		t.Fatal("refused claim consumed control", err)
 	}
 	stale := true
 	h.slot.Stale = &stale
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.Process().Busy {
+	if _, err := For(h.c, h.slot, nil).CancelProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.Process().Busy {
 		t.Fatal("withdrawn slot reached the child")
 	}
 	cmd.CancelOperationID = cmd.OperationID
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(h.c, h.slot, nil).CancelProcess(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel reused the original ID")
 	}
 }
@@ -77,7 +77,7 @@ func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	h.slot.Stale = &stale
 	h.d.Claim = consumeStub(func(string) error { stale = withdraw; return nil })
 	on := For(New(h.d), h.slot, nil)
-	_, err := on.Cancel(t.Context(), CancelCommand{
+	_, err := on.CancelProcess(t.Context(), CancelProcessCommand{
 		OperationID:       "operation",
 		CancelOperationID: "stop",
 		Handle:            pipe.Handle(),
@@ -88,7 +88,7 @@ func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	// The claim was released: the next cancel of the current slot reaches the
 	// child.
 	stale, withdraw = false, false
-	if _, err := on.Cancel(t.Context(), CancelCommand{
+	if _, err := on.CancelProcess(t.Context(), CancelProcessCommand{
 		OperationID:       "operation",
 		CancelOperationID: "stop-again",
 		Handle:            pipe.Handle(),

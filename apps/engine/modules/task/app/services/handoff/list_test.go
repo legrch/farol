@@ -26,7 +26,7 @@ func TestListPagesInOrder(t *testing.T) {
 	var seen []Row
 	cursor := ""
 	for {
-		page, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{
+		page, err := e.call(handofffixture.Allowed).ListHandoffs(context.Background(), ListHandoffsQuery{
 			Limit:  2,
 			Cursor: cursor,
 		})
@@ -42,7 +42,7 @@ func TestListPagesInOrder(t *testing.T) {
 		t.Fatal(seen)
 	}
 	for _, limit := range []int{-1, 51} {
-		if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := e.call(handofffixture.Allowed).ListHandoffs(context.Background(), ListHandoffsQuery{Limit: limit}); !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(limit, err)
 		}
 	}
@@ -75,14 +75,14 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				t.Fatal("rows", rows)
 			}
 			for _, asked := range []string{id, "t-000000000000000000000000"} {
-				_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: asked})
-				_, result := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+				_, status := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: asked})
+				_, result := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 					TaskID:     asked,
 					DispatchID: "op",
 				})
-				_, message := e.call(handofffixture.Allowed).Message(context.Background(), following(asked, "op", "steer"))
-				_, next := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
-				_, stop := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
+				_, message := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(asked, "op", "steer"))
+				_, next := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(asked, "op", "next")))
+				_, stop := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(asked, "op", "stop"))
 				for _, err := range []error{status, result, message, next, stop} {
 					if err != domain.ErrNotFound {
 						t.Fatal(asked, "told apart", err)
@@ -90,11 +90,11 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				}
 			}
 			for _, asked := range []string{"op", "never"} {
-				if _, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != domain.ErrNotFound {
+				if _, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: asked}); err != domain.ErrNotFound {
 					t.Fatal(asked, err)
 				}
 			}
-			if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err == nil || e.Codex.Sent() != 1 {
+			if _, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("op")); err == nil || e.Codex.Sent() != 1 {
 				t.Fatal("the same operation ran twice", err)
 			}
 		})
@@ -103,7 +103,7 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	e := start(t)
 	e.created("op")
 	e.Grant.Origin.ProfileID = "other"
-	if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{}); err != domain.ErrUnavailable {
+	if _, err := e.call(handofffixture.Allowed).ListHandoffs(context.Background(), ListHandoffsQuery{}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -121,20 +121,20 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	if again := e.created("op"); again != id || e.Codex.Sent() != 1 {
 		t.Fatal("a repeat did not answer")
 	}
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); err != domain.ErrBusy || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), creating("second")); err != domain.ErrBusy || e.Codex.Sent() != 1 {
 		t.Fatal("the reboot freed the folder of a running task", err)
 	}
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != domain.ErrState || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).StopHandoff(context.Background(), stopping(id, "op", "stop")); err != domain.ErrState || e.Codex.Sent() != 1 {
 		t.Fatal("changed under another binding than it was started with", err)
 	}
 	e.Codex.End("op", task.Completed, "done")
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || out.Text != "done" {
@@ -158,7 +158,7 @@ func TestReadOnlyListChecksEveryPageAndNeverDispatches(t *testing.T) {
 	var ids []string
 	var cursor string
 	for {
-		out, err := call.List(ctx, ListQuery{
+		out, err := call.ListHandoffs(ctx, ListHandoffsQuery{
 			Cursor: cursor,
 			Limit:  2,
 		})
@@ -211,7 +211,7 @@ func elsewhere(t *testing.T, ended bool) (e *engine, first, second string) {
 	e = e.run(other)
 	effect := creating("second")
 	effect.ProjectID = handofffixture.ProjectID(chosen.Bound)
-	out, err := e.call(handofffixture.Allowed).Create(context.Background(), effect)
+	out, err := e.call(handofffixture.Allowed).CreateHandoff(context.Background(), effect)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,16 +245,16 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 		if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != second {
 			t.Fatal(ids)
 		}
-		_, status := call.Status(ctx, StatusCommand{TaskID: first})
-		_, result := call.Result(ctx, ResultCommand{
+		_, status := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: first})
+		_, result := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     first,
 			DispatchID: "op",
 		})
-		_, operation := call.Operation(ctx, OperationQuery{OperationID: "op"})
+		_, operation := call.ReadOperation(ctx, ReadOperationQuery{OperationID: "op"})
 		if status != domain.ErrNotFound || result != domain.ErrNotFound || operation != domain.ErrNotFound {
 			t.Fatal(status, result, operation)
 		}
-		if out, err := call.Result(ctx, ResultCommand{
+		if out, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     second,
 			DispatchID: "second",
 		}); err != nil || out.Text != "done" {
@@ -263,10 +263,10 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 	}
 	// A publication that cannot be asked is no refusal of one row.
 	w.Refused["/fixture/project"] = domain.ErrFullAccess
-	if _, err := call.List(ctx, ListQuery{}); err != domain.ErrUnavailable {
+	if _, err := call.ListHandoffs(ctx, ListHandoffsQuery{}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
-	if _, err := call.Status(ctx, StatusCommand{TaskID: first}); err != domain.ErrUnavailable {
+	if _, err := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: first}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -329,7 +329,7 @@ func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 		w := e.Ways()
 		row.Task = revised(t, row.Task, change)
 		e.Records.ProfileJournal = stubbed{e.Records.ProfileJournal, *row}
-		_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id})
+		_, status := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: id})
 		if rows := e.rows(); len(rows) != 0 || status != domain.ErrNotFound || w.Journals != 0 || w.Looks() != 0 {
 			t.Fatal(name, rows, status, w.Journals)
 		}
@@ -342,7 +342,7 @@ func TestAFolderWithdrawnDuringAReadWithholdsTheAnswer(t *testing.T) {
 	id := e.created("op")
 	w := e.Ways()
 	e.Codex.Seen = func() { w.Gone["/fixture/project"] = domain.ErrIdentity }
-	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id}); out != nil || err == nil {
+	if out, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: id}); out != nil || err == nil {
 		t.Fatal(out, err)
 	}
 }
@@ -372,16 +372,16 @@ func (j fencedJournal) FindOperation(ctx context.Context, id string) (*repoport.
 // reads are the reads of one row, each of the given task and operation.
 func reads(e *engine, taskID, operationID string) map[string]error {
 	ctx, call := context.Background(), e.call(handofffixture.Allowed)
-	_, status := call.Status(ctx, StatusCommand{TaskID: taskID})
-	_, evidence := call.Status(ctx, StatusCommand{
+	_, status := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{TaskID: taskID})
+	_, evidence := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 		TaskID:          taskID,
 		IncludeEvidence: true,
 	})
-	_, result := call.Result(ctx, ResultCommand{
+	_, result := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     taskID,
 		DispatchID: operationID,
 	})
-	_, operation := call.Operation(ctx, OperationQuery{OperationID: operationID})
+	_, operation := call.ReadOperation(ctx, ReadOperationQuery{OperationID: operationID})
 	return map[string]error{
 		"status":    status,
 		"evidence":  evidence,
@@ -403,7 +403,7 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 		if !ended {
 			e.Codex.Lost = "thread"
 		}
-		out, err := e.call(handofffixture.Allowed).Create(t.Context(), creating("op"))
+		out, err := e.call(handofffixture.Allowed).CreateHandoff(t.Context(), creating("op"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -439,18 +439,18 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 				// Withdrawn once the read has its grant.
 				for read, ask := range map[string]func() error{
 					"status": func() error {
-						_, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID})
+						_, err := e.call(handofffixture.Allowed).ReadHandoffStatus(t.Context(), ReadHandoffStatusCommand{TaskID: out.TaskID})
 						return err
 					},
 					"result": func() error {
-						_, err := e.call(handofffixture.Allowed).Result(t.Context(), ResultCommand{
+						_, err := e.call(handofffixture.Allowed).ReadHandoffResult(t.Context(), ReadHandoffResultCommand{
 							TaskID:     out.TaskID,
 							DispatchID: "op",
 						})
 						return err
 					},
 					"operation": func() error {
-						_, err := e.call(handofffixture.Allowed).Operation(t.Context(), OperationQuery{OperationID: "op"})
+						_, err := e.call(handofffixture.Allowed).ReadOperation(t.Context(), ReadOperationQuery{OperationID: "op"})
 						return err
 					},
 				} {
@@ -468,12 +468,12 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 				e.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 			}
 			// What an authorised row answers is not changed by the fence.
-			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID}); err != nil {
+			if _, err := e.call(handofffixture.Allowed).ReadHandoffStatus(t.Context(), ReadHandoffStatusCommand{TaskID: out.TaskID}); err != nil {
 				t.Error(state, fenced, "authorised", err)
 			}
 			// A publication that cannot be asked is not an ID that never was.
 			w.Refused["/fixture/project"] = domain.ErrUnavailable
-			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID}); err != domain.ErrUnavailable {
+			if _, err := e.call(handofffixture.Allowed).ReadHandoffStatus(t.Context(), ReadHandoffStatusCommand{TaskID: out.TaskID}); err != domain.ErrUnavailable {
 				t.Error(state, fenced, "unavailable", err)
 			}
 			delete(w.Refused, "/fixture/project")
@@ -500,7 +500,7 @@ func TestAListAsksAgainForTheRowThatSetsNext(t *testing.T) {
 			}
 			return true, nil
 		}
-		if out, err := e.call(handofffixture.Allowed).List(t.Context(), ListQuery{Limit: 1}); out != nil || err != domain.ErrUnavailable {
+		if out, err := e.call(handofffixture.Allowed).ListHandoffs(t.Context(), ListHandoffsQuery{Limit: 1}); out != nil || err != domain.ErrUnavailable {
 			t.Fatal(refusal, out, err)
 		}
 	}
@@ -516,7 +516,7 @@ func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 		BackendGeneration: "generation",
 		OwnerID:           "owner",
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id}); err != domain.ErrUnavailable {
+	if _, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: id}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -535,7 +535,7 @@ func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
 	if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != first {
 		t.Fatal(ids)
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: second}); err != domain.ErrNotFound {
+	if _, err := e.call(handofffixture.Allowed).ReadHandoffStatus(context.Background(), ReadHandoffStatusCommand{TaskID: second}); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
 }

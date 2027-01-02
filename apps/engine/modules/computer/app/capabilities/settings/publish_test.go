@@ -143,14 +143,14 @@ func TestALostServingAnswerFencesEveryLaterWrite(t *testing.T) {
 	}
 }
 
-func (l *late) Load() (*document.Object, error) {
+func (l *late) LoadDocument() (*document.Object, error) {
 	if l.after > 0 {
 		l.after--
 	} else if !l.done {
 		l.done = true
 		return nil, errPort
 	}
-	return l.world.Load()
+	return l.world.LoadDocument()
 }
 
 func TestASettlementOverAMovedFileWritesNothing(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 
 // Publisher writes one report.
 type Publisher interface {
-	Publish(context.Context, evidencesvc.PublishCommand) (*evidencesvc.PublishResult, error)
+	PublishReport(context.Context, evidencesvc.PublishReportCommand) (*evidencesvc.PublishReportResult, error)
 }
 
 // Where is the server of a launch that composed one: it needs the settings owner

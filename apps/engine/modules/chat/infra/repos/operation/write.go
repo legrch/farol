@@ -10,13 +10,13 @@ import (
 	"github.com/legrch/farol/pkg/durable"
 )
 
-// Save writes a temporary file beside the target, makes it durable, renames it
+// SaveOperation writes a temporary file beside the target, makes it durable, renames it
 // over the target, syncs the directory and checks that its path still names it.
 // The hold is verified between the
 // write and the rename, after everything that takes time. A temporary file that
 // a killed process left stays: no reader looks at it. It is nil only when the
 // record is durable.
-func (r *Repo) Save(ctx context.Context, p repoport.OperationSaveParams) error {
+func (r *Repo) SaveOperation(ctx context.Context, p repoport.SaveOperationParams) error {
 	data, err := encode(p.Next)
 	if err != nil {
 		return unsaved(err)

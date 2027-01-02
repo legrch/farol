@@ -60,7 +60,7 @@ func (d *Capability) initialize(ctx context.Context) error {
 	if d.initialAttempted {
 		return d.initialErr
 	}
-	snapshot, err := d.dependencies.Store.Load(ctx)
+	snapshot, err := d.dependencies.Store.LoadDelivery(ctx)
 	if err != nil {
 		// A load is a pure read, so its failure says nothing lasting.
 		return err

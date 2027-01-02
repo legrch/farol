@@ -114,7 +114,7 @@ func (f Digester) Digester() clientport.MutationDigester {
 
 type Writer func() writecap.Writer
 
-func (f Writer) Writer() writecap.Writer {
+func (f Writer) WriterName() writecap.Writer {
 	return f()
 }
 

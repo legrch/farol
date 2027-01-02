@@ -11,14 +11,14 @@ import (
 // WithdrawOriginalStopParticipant is bound to its original Stop.
 type Participants interface {
 	AccessRepository
-	Status(context.Context) (ApprovalStatus, error)
-	Admit(context.Context, ParticipantParams) (*authority.Participant, error)
+	ReadApprovalStatus(context.Context) (ApprovalStatus, error)
+	AdmitParticipant(context.Context, AdmitParticipantParams) (*authority.Participant, error)
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
 	RevokeParticipant(context.Context, string) error
 	WithdrawOriginalStopParticipant(context.Context, WithdrawOriginalStopParticipantParams) error
 }
 
-type ParticipantParams struct {
+type AdmitParticipantParams struct {
 	Revision    uint64
 	Admission   authority.Admission
 	Participant authority.ParticipantAdmission

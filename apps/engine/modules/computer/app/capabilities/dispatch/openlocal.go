@@ -15,7 +15,7 @@ func (c *Capability) OpenLocal(ctx context.Context) (*Session, error) {
 	if current == nil || root == "" {
 		return nil, clientport.ErrNoLaunch
 	}
-	pointer, err := current.Read(ctx)
+	pointer, err := current.ReadLaunch(ctx)
 	if err != nil || pointer == nil || !pointer.Valid() {
 		return nil, clientport.ErrNoLaunch
 	}
@@ -29,7 +29,7 @@ func (c *Capability) OpenLocal(ctx context.Context) (*Session, error) {
 	}
 	launch.Client = identity.ClaudeLocal
 	return c.open(ctx, launch, func() error {
-		now, err := current.Read(ctx)
+		now, err := current.ReadLaunch(ctx)
 		if err != nil || now == nil || *now != first {
 			return clientport.ErrNoLaunch
 		}

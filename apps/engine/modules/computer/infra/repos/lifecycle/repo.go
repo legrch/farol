@@ -68,7 +68,7 @@ func canonical(path string) bool {
 	return err == nil && resolved == path
 }
 
-func (r *Repo) Ensure() error {
+func (r *Repo) EnsureDirectory() error {
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
 		return err
 	}
@@ -123,11 +123,11 @@ func list(path string) ([]string, error) {
 	return names, nil
 }
 
-func (r *Repo) Entries() ([]string, error) {
+func (r *Repo) ListMarkers() ([]string, error) {
 	return list(r.directory)
 }
 
-func (r *Repo) Fenced() ([]string, error) {
+func (r *Repo) ListFences() ([]string, error) {
 	names, err := list(filepath.Join(r.root, fence.Directory))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -135,11 +135,11 @@ func (r *Repo) Fenced() ([]string, error) {
 	return names, err
 }
 
-func (r *Repo) Sync() error {
+func (r *Repo) SyncDirectory() error {
 	return lifecycle.Doubtful(r.in(unix.O_NOFOLLOW, func(dir int) error { return r.sync(dir) }))
 }
 
-// Identity is a random version 4 identity, as the member markers are named.
-func (r *Repo) Identity() (string, error) {
+// NewIdentity is a random version 4 identity, as the member markers are named.
+func (r *Repo) NewIdentity() (string, error) {
 	return id.Random{}.New()
 }

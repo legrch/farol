@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
-func (r *Route) Progress(ctx context.Context, p repoport.ProgressParams) error {
+func (r *Route) RecordProgress(ctx context.Context, p repoport.RecordProgressParams) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -30,7 +30,7 @@ func (r *Route) Progress(ctx context.Context, p repoport.ProgressParams) error {
 	if err != nil {
 		return err
 	}
-	if err := o.store.Progress(ctx, p); err != nil {
+	if err := o.store.RecordProgress(ctx, p); err != nil {
 		r.Fence()
 		return err
 	}

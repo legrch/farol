@@ -22,7 +22,7 @@ var (
 )
 
 type snapshots interface {
-	Compare(context.Context, settingssvc.CompareQuery) (*settingssvc.CompareResult, error)
+	CompareSettings(context.Context, settingssvc.CompareSettingsQuery) (*settingssvc.CompareSettingsResult, error)
 }
 
 type Server struct {
@@ -42,7 +42,7 @@ func (c *Server) Compare(ctx context.Context, in Request) (*Response, error) {
 	}
 	before := append([]byte(nil), in.Before...)
 	candidate := append([]byte(nil), in.Candidate...)
-	result, err := c.snapshots.Compare(ctx, settingssvc.CompareQuery{
+	result, err := c.snapshots.CompareSettings(ctx, settingssvc.CompareSettingsQuery{
 		Before:    before,
 		Candidate: candidate,
 	})

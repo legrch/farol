@@ -41,18 +41,18 @@ type kept struct {
 	sync   bool
 }
 
-func (k kept) Unmark(name string) error {
+func (k kept) DeleteMarker(name string) error {
 	if k.unmark {
 		return errDisk
 	}
-	return k.Repo.Unmark(name)
+	return k.Repo.DeleteMarker(name)
 }
 
-func (k kept) Sync() error {
+func (k kept) SyncDirectory() error {
 	if k.sync {
 		return errDisk
 	}
-	return k.Repo.Sync()
+	return k.Repo.SyncDirectory()
 }
 
 func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {

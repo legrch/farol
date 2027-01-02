@@ -133,7 +133,7 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 			Name:  "lastCompletedRequest",
 			Value: value,
 		})
-		check(t, s.Save(ctx, repoport.ContextSaveParams{
+		check(t, s.SaveSession(ctx, repoport.SaveSessionParams{
 			Next:  changed,
 			Grant: nil,
 		}))

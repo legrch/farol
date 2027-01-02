@@ -44,7 +44,7 @@ func (c *Server) Read(ctx context.Context, request ReadRequest) (*ReadResponse, 
 		ParticipantID: request.ParticipantID,
 		TurnID:        request.TurnID,
 	}
-	out, err := c.service.Read(ctx, workspacesvc.ReadQuery{
+	out, err := c.service.ReadFile(ctx, workspacesvc.ReadFileQuery{
 		Expected:     expected,
 		WorkspaceID:  request.WorkspaceID,
 		RelativePath: request.RelativePath,

@@ -33,7 +33,7 @@ func after(head *handoff.Head, r handoff.Record, raw []byte) *handoff.Head {
 		EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0,
 	}
 }
-func (r *Repo) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
+func (r *Repo) PublishHandoff(ctx context.Context, p repoport.HandoffParams) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -69,10 +69,10 @@ func (r *Repo) Publish(ctx context.Context, p repoport.HandoffParams) (*handoff.
 	return after(h, p.Record, raw), nil
 }
 
-// Prepare writes a Terminated step's attempt and keeps it open; its commit is
+// PrepareHandoff writes a Terminated step's attempt and keeps it open; its commit is
 // written only by Finalize. Until then the repository's own reads, like every
 // other reader, refuse the step as UNKNOWN.
-func (r *Repo) Prepare(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
+func (r *Repo) PrepareHandoff(ctx context.Context, p repoport.HandoffParams) (repoport.HandoffPreparation, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}

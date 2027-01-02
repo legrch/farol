@@ -23,7 +23,7 @@ func Export(publisher Publisher) func(context.Context, []byte) (wire.SupportExpo
 		if !ok {
 			return wire.SupportExportResponse{}, false, nil
 		}
-		result, err := publisher.Publish(ctx, cmd)
+		result, err := publisher.PublishReport(ctx, cmd)
 		if err != nil {
 			return wire.SupportExportResponse{}, true, err
 		}
@@ -41,7 +41,7 @@ func (s *Server) Export(ctx context.Context, in *computerv1.SupportExport) (*com
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.publisher.Publish(ctx, cmd)
+	result, err := s.publisher.PublishReport(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

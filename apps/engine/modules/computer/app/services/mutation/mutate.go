@@ -13,24 +13,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// MutateCommand runs one connector mutation. Requests cannot inject a slot,
+// MutateWorkspaceCommand runs one connector mutation. Requests cannot inject a slot,
 // lease, owner, journal or native workspace.
-type MutateCommand struct {
+type MutateWorkspaceCommand struct {
 	OperationID string
 	CallID      string
 	Request     ConnectorCommand
 }
 
-// MutateResult is the attempt's retained result.
-type MutateResult struct {
+// MutateWorkspaceResult is the attempt's retained result.
+type MutateWorkspaceResult struct {
 	Response *mutation.ConnectorOutcome
 }
 
-// Mutate joins the current connector, its execution route, the shared
+// MutateWorkspace joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
 // admits it and the root's claim set claims its ID; any later error keeps
 // that attempt consumed.
-func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult, error) {
+func (on Slotted) MutateWorkspace(ctx context.Context, cmd MutateWorkspaceCommand) (*MutateWorkspaceResult, error) {
 	c := on.c
 	engines, ready := c.ready()
 	if !ready || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !identity.OperationID(cmd.OperationID) || !identity.OperationID(cmd.CallID) {
@@ -151,7 +151,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if err != nil {
 		return nil, &Unsettled{Cause: err}
 	}
-	return &MutateResult{Response: out}, nil
+	return &MutateWorkspaceResult{Response: out}, nil
 }
 
 // ConnectorCommand is one requested edit of a workspace.

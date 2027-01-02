@@ -35,23 +35,25 @@ type keyFile struct {
 	stored func()
 }
 
-func (k *keyFile) Stored() (bool, error) { return len(k.saved) > 0, nil }
-func (k *keyFile) Digest() (*string, error) {
+func (k *keyFile) HasCredential() (bool, error) { return len(k.saved) > 0, nil }
+func (k *keyFile) DigestCredential() (*string, error) {
 	if len(k.saved) == 0 {
 		return nil, nil
 	}
 	value := k.saved[len(k.saved)-1].Digest()
 	return &value, nil
 }
-func (k *keyFile) Store(value connector.Secret) error {
+func (k *keyFile) SaveCredential(value connector.Secret) error {
 	k.saved = append(k.saved, value)
 	if k.stored != nil {
 		k.stored()
 	}
 	return nil
 }
-func (k *keyFile) Sweep() error               { return nil }
-func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
+func (k *keyFile) SweepCredentials() error { return nil }
+func (k *keyFile) ReferenceCredential() (string, error) {
+	return "file:/private/control-plane-api-key", nil
+}
 
 // process is the connector process as the tunnel tells it.
 type process struct {
@@ -198,14 +200,14 @@ type memory struct {
 	refuses bool
 }
 
-func (m *memory) Load() (*document.Object, error) {
+func (m *memory) LoadDocument() (*document.Object, error) {
 	if m.moved != nil {
 		return m.moved, nil
 	}
 	return m.saved, nil
 }
 
-func (m *memory) Save(p repoport.SaveParams) (bool, error) {
+func (m *memory) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
@@ -220,15 +222,15 @@ func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (m *memory) ReplaceDocument(repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
-func (m *memory) Fence()      {}
-func (m *memory) Room() error { return nil }
+func (m *memory) FenceDocument()   {}
+func (m *memory) CheckRoom() error { return nil }
 
-// Approved says no approval was ever held: a first run.
-func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
+// HasApproval says no approval was ever held: a first run.
+func (m *memory) HasApproval(context.Context) (bool, error) { return false, nil }
 
 func records(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()

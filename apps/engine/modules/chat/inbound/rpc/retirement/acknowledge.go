@@ -17,7 +17,7 @@ var acknowledging = invocation.Call[wire.CoreRetirementACK, *chatv1.RetirementAc
 
 // Acknowledge acknowledges the publication the request names.
 func (s *Server) Acknowledge(ctx context.Context, in *chatv1.RetirementAcknowledge) (*chatv1.RetirementAcknowledged, error) {
-	out, err := s.owner.Acknowledge(ctx, retirementsvc.AcknowledgeCommand{
+	out, err := s.owner.AcknowledgeRetirement(ctx, retirementsvc.AcknowledgeRetirementCommand{
 		HandoffID:     in.GetHandoffId(),
 		ReceiptDigest: in.GetReceiptDigest(),
 	})

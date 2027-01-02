@@ -20,8 +20,8 @@ var confirmation = Confirmation{
 	ExpiresAtMillis:       "100",
 }
 
-func approveCommand(r intent.Receipt) ApproveCommand {
-	return ApproveCommand{
+func approveCommand(r intent.Receipt) ApproveIntentCommand {
+	return ApproveIntentCommand{
 		OperationID:  "approve",
 		Receipt:      r,
 		Confirmation: confirmation,
@@ -32,7 +32,7 @@ func approveCommand(r intent.Receipt) ApproveCommand {
 func approvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 	t.Helper()
 	w, receipt := admitted(t)
-	out, err := w.service.Approve(context.Background(), approveCommand(receipt))
+	out, err := w.service.ApproveIntent(context.Background(), approveCommand(receipt))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func approvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 	ctx := context.Background()
 	w, receipt := admitted(t)
-	out, err := w.service.Approve(ctx, approveCommand(receipt))
+	out, err := w.service.ApproveIntent(ctx, approveCommand(receipt))
 	if err != nil || out.Approved.PrincipalKey != "principal" || out.Approved.ApprovalID == "" {
 		t.Fatal(out, err)
 	}
@@ -60,13 +60,13 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 		t.Fatal(account.approved)
 	}
 	w.log = nil
-	again, err := w.service.Approve(ctx, approveCommand(receipt))
+	again, err := w.service.ApproveIntent(ctx, approveCommand(receipt))
 	if err != nil || again.Approved != out.Approved || len(w.log) != 0 {
 		t.Fatal("replay reached a port", again, err, w.log)
 	}
 	changed := approveCommand(receipt)
 	changed.Confirmation.ExpiresAtMillis = "101"
-	if _, err = w.service.Approve(ctx, changed); outcome(err) != "refused read_intent_account_conflict" || len(w.log) != 0 {
+	if _, err = w.service.ApproveIntent(ctx, changed); outcome(err) != "refused read_intent_account_conflict" || len(w.log) != 0 {
 		t.Fatal(err, w.log)
 	}
 }
@@ -77,43 +77,43 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	for name, c := range map[string]struct {
-		change   func(*world, *ApproveCommand, *context.Context, context.CancelFunc)
+		change   func(*world, *ApproveIntentCommand, *context.Context, context.CancelFunc)
 		want     string
 		claimed  bool
 		poisoned bool
 	}{
-		"cancelled": {func(_ *world, _ *ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
-		"principal": {func(_ *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"cancelled": {func(_ *world, _ *ApproveIntentCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
+		"principal": {func(_ *world, c *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			c.Confirmation.ConfirmedPrincipalKey = "other"
 		}, "refused read_intent_account_invalid", false, false},
-		"authority": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"authority": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.active = false
 		}, "refused read_intent_authority_withdrawn", false, false},
-		"receipt": {func(_ *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"receipt": {func(_ *world, c *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			c.Receipt.TaskID = "other"
 		}, "read_intent_not_owned", false, false},
-		"withdrawn": {func(w *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"withdrawn": {func(w *world, c *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.service.captured["admit"].withdrawn = true
 		}, "refused read_intent_account_retired", false, false},
-		"open": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"open": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["account-open"] = failure
 		}, "failure", false, false},
-		"id": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"id": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["id"] = failure
 		}, "failure", false, false},
-		"claim": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"claim": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["claim"] = failure
 		}, "failure", true, false},
-		"policy": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"policy": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.fail["approve-0"] = domain.IntentRefusal("POLICY")
 		}, "refused POLICY", true, false},
-		"late cancel": {func(w *world, _ *ApproveCommand, _ *context.Context, stop context.CancelFunc) {
+		"late cancel": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop
 		}, "read_intent_account_unconfirmed", true, true},
-		"cancel at the last fence": {func(w *world, _ *ApproveCommand, _ *context.Context, stop context.CancelFunc) {
+		"cancel at the last fence": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = func() { w.hooks["active"] = stop }
 		}, "read_intent_account_unconfirmed", true, true},
-		"late withdrawal": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
+		"late withdrawal": {func(w *world, _ *ApproveIntentCommand, _ *context.Context, _ context.CancelFunc) {
 			w.hooks["approve-0"] = func() { w.active = false }
 		}, "read_intent_account_unconfirmed", true, true},
 	} {
@@ -121,7 +121,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		call, stop := context.WithCancel(ctx)
 		cmd := approveCommand(receipt)
 		c.change(w, &cmd, &call, stop)
-		out, err := w.service.Approve(call, cmd)
+		out, err := w.service.ApproveIntent(call, cmd)
 		stop()
 		if out != nil || outcome(err) != c.want || (w.logged("claim") != 0) != c.claimed || (w.poisoned != 0) != c.poisoned {
 			t.Fatal(name, out, outcome(err), w.log)

@@ -147,7 +147,7 @@ func (s *killedStore) refusesUnmoved(t *testing.T) {
 // again, so nothing executes it a second time.
 func (s *killedStore) unrepeated(t *testing.T, r *Repo) {
 	t.Helper()
-	admission, err := r.Admit(context.Background(), s.prepared)
+	admission, err := r.AdmitMutation(context.Background(), s.prepared)
 	if err != nil || admission.Status != "existing" || admission.Record.Phase() != mutation.Prepared {
 		t.Fatalf("the operation was admitted again: %+v %v", admission, err)
 	}
@@ -254,7 +254,7 @@ func TestFreshStartMovesAStageOfNoRecordAside(t *testing.T) {
 			r := s.starts(t)
 			holds(t, s.aside(s.stage()), content)
 			gone(t, s.journal(s.key))
-			if record, err := r.Load(context.Background(), s.prepared.Binding().Identity); err != nil || record != nil {
+			if record, err := r.LoadMutation(context.Background(), s.prepared.Binding().Identity); err != nil || record != nil {
 				t.Fatal("an unpublished operation has a record", record, err)
 			}
 		})

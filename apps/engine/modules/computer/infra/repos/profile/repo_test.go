@@ -33,14 +33,14 @@ func TestRepoOpensTheProfileOfAStateDirectory(t *testing.T) {
 	}
 	r := Repo{}
 	computer := r.NewID()
-	if !r.ValidNewID(computer) || r.ValidNewID("computer") || r.Recorded(state) != "" || r.RefuseNewer(state) != nil || r.AdmitHome(state) != nil {
+	if !r.ValidNewID(computer) || r.ValidNewID("computer") || r.ReadComputer(state) != "" || r.RefuseNewerProfile(state) != nil || r.AdmitHome(state) != nil {
 		t.Fatal(computer)
 	}
-	opened, err := r.Open(repoport.OpenParams{
+	opened, err := r.OpenProfile(repoport.OpenProfileParams{
 		Directory:  state,
 		ComputerID: computer,
 	})
-	if err != nil || !opened.Create || !opened.Mutations || r.Recorded(state) != computer {
+	if err != nil || !opened.Create || !opened.Mutations || r.ReadComputer(state) != computer {
 		t.Fatal(opened, err)
 	}
 	want, err := nativeprofile.Open(state, computer)
@@ -48,7 +48,7 @@ func TestRepoOpensTheProfileOfAStateDirectory(t *testing.T) {
 		t.Fatal(opened.Binding, err)
 	}
 	var failure *nativeprofile.Failure
-	refused, err := r.Open(repoport.OpenParams{
+	refused, err := r.OpenProfile(repoport.OpenProfileParams{
 		Directory:  state,
 		ComputerID: r.NewID(),
 	})

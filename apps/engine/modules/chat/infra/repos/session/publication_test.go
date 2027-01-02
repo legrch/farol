@@ -72,7 +72,7 @@ func TestAStoredPublicationIsProvenByItsCheckpointAndOnlyObserved(t *testing.T) 
 func TestProvesAbsenceOnlyWithoutAnyTrace(t *testing.T) {
 	s := opened(t, root(t))
 	observed(t, s, Absent)
-	check(t, s.Release(ctx, granted(t, s)))
+	check(t, s.ReleaseGrant(ctx, granted(t, s)))
 	if got := observed(t, s, Unproven); got.Request != nil || got.SHA256 != "" {
 		t.Errorf("%+v", got)
 	}

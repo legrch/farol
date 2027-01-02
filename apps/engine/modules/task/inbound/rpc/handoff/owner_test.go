@@ -18,18 +18,18 @@ import (
 type ownerScript struct {
 	release task.Release
 	rows    []ownersvc.Row
-	stopped ownersvc.StopResult
+	stopped ownersvc.StopHandoffResult
 	err     error
-	stops   []ownersvc.StopCommand
+	stops   []ownersvc.StopHandoffCommand
 	called  int
 }
 
-func (o *ownerScript) List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error) {
+func (o *ownerScript) ListHandoffs(context.Context) (*ownersvc.ListHandoffsResult, error) {
 	o.called++
-	return &ownersvc.ListResult{Rows: o.rows}, o.err
+	return &ownersvc.ListHandoffsResult{Rows: o.rows}, o.err
 }
 
-func (o *ownerScript) Stop(_ context.Context, c ownersvc.StopCommand) (*ownersvc.StopResult, error) {
+func (o *ownerScript) StopHandoff(_ context.Context, c ownersvc.StopHandoffCommand) (*ownersvc.StopHandoffResult, error) {
 	o.called++
 	o.stops = append(o.stops, c)
 	if o.err != nil {

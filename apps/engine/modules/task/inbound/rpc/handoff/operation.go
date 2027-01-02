@@ -18,14 +18,14 @@ var recalling = invocation.Call[wire.TaskHandoffOperationRequest, *taskv1.Handof
 // Operation answers what became of an operation. It is a read, which ran whatever
 // the receipt says.
 func (s *Server) Operation(ctx context.Context, in *taskv1.HandoffOperationRequest) (*taskv1.HandoffOperation, error) {
-	found, err := s.tasks.Operation(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.OperationQuery{OperationID: in.GetOperationId()})
+	found, err := s.tasks.ReadOperation(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.ReadOperationQuery{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}
 	return stored(found), nil
 }
 
-func stored(r *handoffsvc.OperationResult) *taskv1.HandoffOperation {
+func stored(r *handoffsvc.ReadOperationResult) *taskv1.HandoffOperation {
 	return &taskv1.HandoffOperation{
 		OperationId: r.OperationID,
 		Action:      string(r.Action),

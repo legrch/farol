@@ -96,12 +96,12 @@ func TestTheNewWriterStoresTheBytesTheOldOneDid(t *testing.T) {
 	}
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(g.Now))
-	if err := errors.Join(r.SaveLabels(labels), r.Append(entries), r.Prune()); err != nil {
+	if err := errors.Join(r.SaveLabels(labels), r.AppendEntries(entries), r.PruneSegments()); err != nil {
 		t.Fatal(err)
 	}
 	counters, ok := audit.ParseCounters([]byte(suffixed(g.Files, ".diagnostics.json")))
 	if !ok || r.SaveCounters(repoport.SaveCountersParams{
-		Writer:   r.Writer(),
+		Writer:   r.WriterName(),
 		Counters: counters,
 	}) != nil {
 		t.Fatal("counters")
@@ -153,8 +153,8 @@ func TestOnlyAWritersNameNamesDiagnostics(t *testing.T) {
 	}) == nil {
 		t.Fatal("named outside the directory")
 	}
-	if !audit.Writer(r.Writer()) || len(r.NewID()) != 36 || r.Append(nil) != nil {
-		t.Fatal(r.Writer())
+	if !audit.Writer(r.WriterName()) || len(r.NewID()) != 36 || r.AppendEntries(nil) != nil {
+		t.Fatal(r.WriterName())
 	}
 }
 
@@ -166,22 +166,22 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 		if n%2 == 1 {
 			writer = two
 		}
-		if err := errors.Join(writer.Append([]audit.Entry{entryAt(n, start+int64(n))}), writer.Prune()); err != nil {
+		if err := errors.Join(writer.AppendEntries([]audit.Entry{entryAt(n, start+int64(n))}), writer.PruneSegments()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := errors.Join(one.SaveCounters(repoport.SaveCountersParams{
-		Writer:   one.Writer(),
+		Writer:   one.WriterName(),
 		Counters: audit.Counters{WriteFailures: 1},
 	}), two.SaveCounters(repoport.SaveCountersParams{
-		Writer:   two.Writer(),
+		Writer:   two.WriterName(),
 		Counters: audit.Counters{WriteFailures: 2},
 	})); err != nil {
 		t.Fatal(err)
 	}
-	read := one.Read(repoport.ReadParams{
+	read := one.ReadEntries(repoport.ReadEntriesParams{
 		Labels:  nil,
-		Exclude: []string{one.Writer()},
+		Exclude: []string{one.WriterName()},
 	})
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 4 || read.Counters.WriteFailures != 2 {
 		t.Fatalf("%+v", read)

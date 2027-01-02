@@ -84,7 +84,7 @@ func storePlan(t *testing.T, r *Repo, p *physicalFixture, operation string, outc
 func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {
 	r, p := initial(t)
 	storePlan(t, r, p, "operation", nil)
-	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Refused) || p.replaces != 0 {
+	if _, err := r.CommitJournal(context.Background(), admissionWrite(t)); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan operation ID reused", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestPlanLedgerRetirementCannotPruneConsumedOperations(t *testing.T) {
 		Revision: 1,
 		Turns:    []journal.RetirementTurn{},
 	}
-	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {
+	if receipt, err := r.RetireJournal(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan metadata discarded by browser retirement", receipt, err)
 	}
 }

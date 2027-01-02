@@ -187,7 +187,7 @@ func (s *connectorObserver) Observe(ctx context.Context, params capabilityport.M
 		return nil, err
 	}
 	if record == nil {
-		record, err = s.records.Load(ctx, s.owner.Identity())
+		record, err = s.records.LoadMutation(ctx, s.owner.Identity())
 		if err != nil {
 			var other repoport.OtherKind
 			if !errors.As(err, &other) || !other.ForeignTo(s.current.Client()) {

@@ -120,7 +120,7 @@ func runningTurn(t *testing.T) (*admissionpeer.Server, *served, *runningBrowser,
 }
 func observeTurn(t *testing.T, service *served) {
 	t.Helper()
-	if err := service.Observe(context.Background(), turnsvc.ObserveCommand{
+	if err := service.ObserveTurn(context.Background(), turnsvc.ObserveTurnCommand{
 		Handle:         "handle",
 		DeadlineMillis: 100,
 	}); err != nil {
@@ -157,7 +157,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	for n := 0; n < 2; n++ {
 		observeTurn(t, service)
 	}
-	read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
+	read, err := service.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: "handle"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !reply.Complete || reply.Text != "Inspecting fixture; read result explained." || reply.Binding != toRetainBinding(bound) || reply.ProviderConversationID != "conversation" || reply.ProviderUserTurnID != "user" || reply.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", reply, err)
 	}
-	request := repoport.RetainParams{
+	request := repoport.RetainResultParams{
 		Binding: toRetainBinding(bound),
 		Result: turn.Result{
 			ID:      reply.ResultID,
@@ -194,11 +194,11 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 			EvidenceID:        "witness",
 		},
 	}
-	if _, err := m.Retain(ctx, request); !errors.Is(err, resultrepo.Conflict) {
+	if _, err := m.RetainResult(ctx, request); !errors.Is(err, resultrepo.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
 	}
 	request.Payload = []byte(reply.Text)
-	receipt, err := m.Retain(ctx, request)
+	receipt, err := m.RetainResult(ctx, request)
 	if err != nil || receipt == nil || receipt.Bytes != len(reply.Text) {
 		t.Fatalf("retained receipt=%+v %v", receipt, err)
 	}
@@ -224,7 +224,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
-	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   "handle",
 		ResultID: reply.ResultID,
 	}); err != nil {

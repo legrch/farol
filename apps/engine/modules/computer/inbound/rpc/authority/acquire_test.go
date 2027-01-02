@@ -13,14 +13,14 @@ func TestAHoldAnswersWhatItsOwnerSaid(t *testing.T) {
 	methods := served(t, r)
 	for i, row := range []struct {
 		kind   string
-		result authoritysvc.AcquireResult
+		result authoritysvc.AcquireHoldResult
 		want   string
 	}{
-		{"check", authoritysvc.AcquireResult{
+		{"check", authoritysvc.AcquireHoldResult{
 			Status: authoritycap.Done,
 			ID:     "hold",
 		}, `{"status":"done","id":"hold",` + shownState + `}`},
-		{"check", authoritysvc.AcquireResult{
+		{"check", authoritysvc.AcquireHoldResult{
 			Status: authoritycap.Refused,
 			Code:   "CONNECTOR_ALREADY_RUNNING",
 		}, `{"status":"refused","code":"CONNECTOR_ALREADY_RUNNING",` + shownState + `}`},

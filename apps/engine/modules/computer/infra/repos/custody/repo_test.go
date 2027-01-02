@@ -72,7 +72,7 @@ const died, diedToo = "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40d
 // Whatever only looks like such a copy is somebody else's.
 func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(filepath.Dir(root), "outside")
@@ -116,7 +116,7 @@ func TestOnlyTheOwnTemporariesAreRemoved(t *testing.T) {
 		}
 	}
 	untouched()
-	if err := file.Sweep(); err != nil {
+	if err := file.SweepCredentials(); err != nil {
 		t.Fatal(err)
 	}
 	for _, other := range kept {
@@ -165,8 +165,8 @@ type heard struct {
 	err error
 }
 
-func (h *heard) Store(value connector.Secret) error {
-	h.err = h.Repo.Store(value)
+func (h *heard) SaveCredential(value connector.Secret) error {
+	h.err = h.Repo.SaveCredential(value)
 	return h.err
 }
 
@@ -315,7 +315,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 			saved, credential := filepath.Join(root, name), "missing"
 			if c.held != "" {
 				credential = "stored"
-				if err := file.Store(connector.NewSecret(c.held)); err != nil {
+				if err := file.SaveCredential(connector.NewSecret(c.held)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -438,19 +438,19 @@ func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
 		},
 	} {
 		file, root := open(t)
-		if err := file.Store(connector.NewSecret(first)); err != nil {
+		if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 			t.Fatal(err)
 		}
 		if err := spoil(filepath.Join(root, name)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := file.Stored(); !errors.Is(err, errUnsafe) {
+		if _, err := file.HasCredential(); !errors.Is(err, errUnsafe) {
 			t.Error(label, "stored", err)
 		}
-		if _, err := file.Digest(); !errors.Is(err, errUnsafe) {
+		if _, err := file.DigestCredential(); !errors.Is(err, errUnsafe) {
 			t.Error(label, "digest", err)
 		}
-		if err := file.Store(connector.NewSecret(second)); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errUnsafe) {
+		if err := file.SaveCredential(connector.NewSecret(second)); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errUnsafe) {
 			t.Error(label, "store", err)
 		}
 	}
@@ -461,14 +461,14 @@ func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
 	if err := os.Symlink(filepath.Dir(root), root); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.Stored(); !errors.Is(err, errUnsafe) {
+	if _, err := file.HasCredential(); !errors.Is(err, errUnsafe) {
 		t.Error("a linked folder", err)
 	}
 }
 
 func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	for length, want := range map[int]error{
@@ -478,7 +478,7 @@ func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(strings.Repeat("k", length)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		digest, err := file.Digest()
+		digest, err := file.DigestCredential()
 		if !errors.Is(err, want) || (digest != nil) != (want == nil) || (digest != nil && *digest == "") {
 			t.Error(length, "bytes", digest != nil, err)
 		}
@@ -499,7 +499,7 @@ func TestAKeyThatCannotBeOpenedIsAnError(t *testing.T) {
 		t.Skip("root opens a file of any mode")
 	}
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	saved := filepath.Join(root, "control-plane-api-key")
@@ -507,12 +507,12 @@ func TestAKeyThatCannotBeOpenedIsAnError(t *testing.T) {
 		if err := os.Chmod(saved, mode); err != nil {
 			t.Fatal(err)
 		}
-		stored, err := file.Stored()
+		stored, err := file.HasCredential()
 		if stored || !errors.Is(err, fs.ErrPermission) {
 			t.Fatal(mode, stored, err)
 		}
 		quiet(t, err, root)
-		reference, err := file.Reference()
+		reference, err := file.ReferenceCredential()
 		if reference != "" || errors.Is(err, errMissing) {
 			t.Fatal(mode, reference, err)
 		}
@@ -534,7 +534,7 @@ func TestTheOpenedKeyFileIsCheckedAgain(t *testing.T) {
 		"removed": {os.Remove, nil},
 	} {
 		file, root := open(t)
-		if err := file.Store(connector.NewSecret(first)); err != nil {
+		if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 			t.Fatal(err)
 		}
 		file.looked = func() {
@@ -542,7 +542,7 @@ func TestTheOpenedKeyFileIsCheckedAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if stored, err := file.Stored(); stored || !errors.Is(err, row.want) {
+		if stored, err := file.HasCredential(); stored || !errors.Is(err, row.want) {
 			t.Fatal(label, stored, err)
 		}
 	}
@@ -556,7 +556,7 @@ func TestFolderSitsBesideTheStateDirectory(t *testing.T) {
 
 func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	var temporary string
@@ -572,7 +572,7 @@ func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 		}
 		return errors.New("disk full")
 	}
-	err := file.Store(connector.NewSecret(second))
+	err := file.SaveCredential(connector.NewSecret(second))
 	if !errors.Is(err, repoport.CredentialKept) || strings.Contains(err.Error(), "fixture-runtime") {
 		t.Fatal(err)
 	}
@@ -580,7 +580,7 @@ func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 		t.Fatal("temporary name", temporary)
 	}
 	holds(t, root, first)
-	if err := file.Store(connector.NewSecret("short")); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errInvalid) {
+	if err := file.SaveCredential(connector.NewSecret("short")); !errors.Is(err, repoport.CredentialKept) || !errors.Is(err, errInvalid) {
 		t.Fatal(err)
 	}
 	holds(t, root, first)
@@ -588,17 +588,17 @@ func TestAFailureBeforeTheRenameKeepsTheKey(t *testing.T) {
 
 func TestTheCopiesOfAStoreThatDiedAreRemoved(t *testing.T) {
 	for label, look := range map[string]func(*Repo) error{
-		"by a look":    (*Repo).Sweep,
-		"by a new key": func(file *Repo) error { return file.Store(connector.NewSecret(first)) },
+		"by a look":    (*Repo).SweepCredentials,
+		"by a new key": func(file *Repo) error { return file.SaveCredential(connector.NewSecret(first)) },
 		"kept key": func(file *Repo) error {
 			file.commit = func() error { return errors.New("full") }
-			_ = file.Store(connector.NewSecret(second))
+			_ = file.SaveCredential(connector.NewSecret(second))
 			return nil
 		},
 	} {
 		t.Run(label, func(t *testing.T) {
 			file, root := open(t)
-			if err := file.Store(connector.NewSecret(first)); err != nil {
+			if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 				t.Fatal(err)
 			}
 			left(t, root, died)
@@ -612,18 +612,18 @@ func TestTheCopiesOfAStoreThatDiedAreRemoved(t *testing.T) {
 		})
 	}
 	file, _ := open(t)
-	if err := file.Sweep(); err != nil {
+	if err := file.SweepCredentials(); err != nil {
 		t.Fatal("a folder without a key", err)
 	}
 }
 
 func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	file.synced = func(string) error { return errors.New("the folder was not synced") }
-	err := file.Store(connector.NewSecret(second))
+	err := file.SaveCredential(connector.NewSecret(second))
 	if err == nil || errors.Is(err, repoport.CredentialKept) {
 		t.Fatal("a failed folder sync leaves the outcome unknown", err)
 	}

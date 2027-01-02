@@ -53,7 +53,7 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 					}
 				}
 			}
-			out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("."))
+			out, err := leasedWorkspace(t, f, l, n).BootstrapWorkspace(context.Background(), bootstrapRequest("."))
 			if out != nil {
 				t.Fatal("stale chain disclosed")
 			}
@@ -117,7 +117,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 				Workspace: filesystemclient.New(f.home),
 				hook:      func() { test.change(t, f, tasks) },
 			}
-			out, err := leasedWorkspace(t, f, l, n).Read(context.Background(), leaseRequest())
+			out, err := leasedWorkspace(t, f, l, n).ReadFile(context.Background(), leaseRequest())
 			if out != nil || n.reads != 1 {
 				t.Fatal("disclosed/replayed")
 			}
@@ -261,7 +261,7 @@ func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
 	f := emptyStateFixture(t)
 	approve(t, f)
 	f.admission.Capabilities = []authority.Capability{authority.List}
-	if _, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+	if _, err := f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    status(t, f.store).Revision,
 		Admission:   f.admission,
 		Participant: f.participant,
@@ -325,7 +325,7 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 				Workspace: filesystemclient.New(f.home),
 				hook:      func() { test.change(t, f, tasks) },
 			}
-			out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+			out, err := leasedWorkspace(t, f, l, n).ListWorkspaces(context.Background(), workspacesvc.ListWorkspacesQuery{})
 			if out != nil || n.inspections != 1 {
 				t.Fatal("stale context disclosed")
 			}
@@ -559,7 +559,7 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 				})
 			case "participant":
 				var p *authority.Participant
-				p, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+				p, err = f.store.Admit(context.Background(), repoport.AdmitParticipantParams{
 					Revision:    revision,
 					Admission:   f.admission,
 					Participant: f.participant,
@@ -658,7 +658,7 @@ func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) 
 	}
 	admission := f.admission
 	admission.ComputerGeneration = later.Generation
-	if _, err = store.Admit(context.Background(), repoport.ParticipantParams{
+	if _, err = store.Admit(context.Background(), repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   admission,
 		Participant: f.participant,
@@ -741,7 +741,7 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 	admission.AuthorityID = "authority-next"
 	member := f.participant
 	member.ParticipantID = "next"
-	if _, err = store.Admit(ctx, repoport.ParticipantParams{
+	if _, err = store.Admit(ctx, repoport.AdmitParticipantParams{
 		Revision:    status(t, store).Revision,
 		Admission:   admission,
 		Participant: member,

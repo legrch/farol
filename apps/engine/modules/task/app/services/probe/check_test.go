@@ -35,7 +35,7 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 		SHA256: "a",
 	}
 	proven := &pick{probed: codex.Probed{Path: "/real"}}
-	got, err := New(Deps{Probe: proven}).Check(context.Background(), CheckQuery{
+	got, err := New(Deps{Probe: proven}).CheckCodex(context.Background(), CheckCodexQuery{
 		Path:     "/link",
 		Expected: expected,
 	})
@@ -43,13 +43,13 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 		t.Error(got, err)
 	}
 	for _, code := range []string{codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale, codex.ProbeFailed, codex.Incompatible} {
-		got, err := New(Deps{Probe: &pick{err: &domain.CodexFailure{Code: code}}}).Check(context.Background(), CheckQuery{})
+		got, err := New(Deps{Probe: &pick{err: &domain.CodexFailure{Code: code}}}).CheckCodex(context.Background(), CheckCodexQuery{})
 		if err != nil || got.Refused == nil || got.Refused.Code != code {
 			t.Error(code, got, err)
 		}
 	}
 	for _, unknown := range []error{errors.New("private"), &domain.CodexFailure{Code: "UNRECOGNIZED_PROBE_FAILURE"}} {
-		if got, err := New(Deps{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
+		if got, err := New(Deps{Probe: &pick{err: unknown}}).CheckCodex(context.Background(), CheckCodexQuery{}); got != nil || err != unknown {
 			t.Error(got, err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestCheckOfACallerThatLeftAnswersNothing(t *testing.T) {
 		err:    &domain.CodexFailure{Code: codex.ProbeFailed},
 		during: cancel,
 	}
-	if got, err := New(Deps{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
+	if got, err := New(Deps{Probe: picked}).CheckCodex(ctx, CheckCodexQuery{}); got != nil || !errors.Is(err, context.Canceled) {
 		t.Error(got, err)
 	}
 }

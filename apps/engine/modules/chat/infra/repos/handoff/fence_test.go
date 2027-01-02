@@ -19,7 +19,7 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	if _, err := repository.Publish(ctx, repoport.HandoffParams{
+	if _, err := repository.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: [32]byte{},
 		Record:      r,
 	}); err != nil {
@@ -27,13 +27,13 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 	}
 	// Simulate caller learning a late/lost reply after the adapter returned known
 	// bytes. The distinct one-shot uncertainty fence must survive a new lifetime.
-	if err := repository.Fence(ctx); err != nil {
+	if err := repository.FenceHandoffs(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.Fence(ctx); err != nil {
+	if err := repository.FenceHandoffs(ctx); err != nil {
 		t.Fatal("cached fence outcome changed", err)
 	}
-	if _, err := repository.Load(ctx); !errors.Is(err, Unknown) {
+	if _, err := repository.LoadHandoff(ctx); !errors.Is(err, Unknown) {
 		t.Fatal("fenced repository usable", err)
 	}
 	if err := repository.Close(); err != nil {

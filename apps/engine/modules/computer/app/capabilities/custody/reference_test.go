@@ -12,7 +12,7 @@ import (
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 )
 
-func (f *fake) Reference() (string, error) {
+func (f *fake) ReferenceCredential() (string, error) {
 	if f.statusErr != nil {
 		return "", f.statusErr
 	}
@@ -54,7 +54,7 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 		t.Fatal(reference, err)
 	}
 	const key = "fixture-runtime-key-000000000000"
-	if err := file.Store(connector.NewSecret(key)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(key)); err != nil {
 		t.Fatal(err)
 	}
 	saved := filepath.Join(root, "control-plane-api-key")

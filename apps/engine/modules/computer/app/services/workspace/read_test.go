@@ -21,7 +21,7 @@ func TestFilePolicyReadDescriptorPreservesExactScopeAndRestrictions(t *testing.T
 			RestrictionSource: authority.OwnerRestrictionSource,
 		}}
 		a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
-		if _, err := s.Read(context.Background(), r); err != nil {
+		if _, err := s.ReadFile(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
 		d := n.readRequest.Workspace
@@ -29,7 +29,7 @@ func TestFilePolicyReadDescriptorPreservesExactScopeAndRestrictions(t *testing.T
 			t.Fatalf("lost policy/restrictions: %+v", d)
 		}
 		r.RelativePath = "other"
-		if _, err := s.Read(context.Background(), r); err == nil || n.reads != 1 {
+		if _, err := s.ReadFile(context.Background(), r); err == nil || n.reads != 1 {
 			t.Fatal("exact scope widened")
 		}
 	}
@@ -39,7 +39,7 @@ func TestFilePolicyReadRefusesIncoherentOrUnknownSelection(t *testing.T) {
 	for _, modes := range [][2]authority.FilePolicy{{authority.LegacyProtectedFiles, authority.RootScopedFiles}, {authority.RootScopedFiles, authority.LegacyProtectedFiles}, {"unknown", "unknown"}} {
 		s, p, a, n, _, r := fixture(t)
 		p.p.Grant.FilePolicy, a.a.FilePolicy = modes[0], modes[1]
-		if out, err := s.Read(context.Background(), r); err == nil || out != nil || n.reads != 0 {
+		if out, err := s.ReadFile(context.Background(), r); err == nil || out != nil || n.reads != 0 {
 			t.Fatal("incoherent selection reached native")
 		}
 	}
@@ -54,7 +54,7 @@ func TestFilePolicyReadModeChangeDuringIOCannotDisclose(t *testing.T) {
 				p.p.Grant.FilePolicy = authority.RootScopedFiles
 			}
 		}
-		out, err := s.Read(context.Background(), r)
+		out, err := s.ReadFile(context.Background(), r)
 		if out != nil || n.reads != 1 {
 			t.Fatal("disclosed or retried old read")
 		}

@@ -27,7 +27,7 @@ type retirementJournal struct {
 	retirement  journal.RetirementWrite
 }
 
-func (j *retirementJournal) Retire(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (j *retirementJournal) RetireJournal(_ context.Context, w journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	j.retireCalls++
 	j.retirement = journal.CopyRetirement(w)
 	if j.retireHook != nil {
@@ -224,7 +224,7 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 type durableResultFixture struct {
 	resultFixture
 	publication journal.ResultPublication
-	stored      repoport.RetainParams
+	stored      repoport.RetainResultParams
 	reads       int
 	fences      int
 	readFault   string
@@ -275,16 +275,16 @@ func publicationFixture() journal.ResultPublication {
 		EncodedBytes: 1024,
 	}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (d *durableResultFixture) RetainResult(ctx context.Context, r repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
-	receipt, err := d.resultFixture.Retain(ctx, r)
+	receipt, err := d.resultFixture.RetainResult(ctx, r)
 	if receipt != nil {
 		receipt.Publication = d.publication
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
+func (d *durableResultFixture) ReadResult(_ context.Context, r repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -312,7 +312,7 @@ func (d *durableResultFixture) Read(_ context.Context, r repoport.ResultRead) (*
 	}
 	return &out, nil
 }
-func (d *durableResultFixture) Fence(context.Context) error {
+func (d *durableResultFixture) FenceResults(context.Context) error {
 	d.fences++
 	return errors.New("fixture best-effort fence")
 }
@@ -391,7 +391,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(repoport.RetainParams) { cancel() }
+				store.hook = func(repoport.RetainResultParams) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {

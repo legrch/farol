@@ -74,7 +74,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	for n := 0; n < 3; n++ {
 		observeTurn(t, service)
 	}
-	read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
+	read, err := service.ReadTurn(ctx, turnsvc.ReadTurnQuery{Handle: "handle"})
 	if err != nil || !read.Result.Complete || read.Result.Binding != toRetainBinding(i.Binding) || read.Result.Text != "<answer>\nline two" {
 		t.Fatal(read, err)
 	}
@@ -86,7 +86,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.AcknowledgeTurn(ctx, turnsvc.AcknowledgeTurnCommand{
 		Handle:   "handle",
 		ResultID: read.Result.ResultID,
 	}); err != nil {
@@ -94,7 +94,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}
 	observeTurn(t, service)
 	previous := "handle"
-	follow, err := service.Create(ctx, turnsvc.CreateCommand{
+	follow, err := service.CreateTurn(ctx, turnsvc.CreateTurnCommand{
 		OperationID: "next-operation",
 		SessionID:   i.Binding.SessionID,
 		Previous:    &previous,

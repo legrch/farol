@@ -16,7 +16,7 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 		for _, restarted := range []bool{false, true} {
 			e := start(t)
 			id := e.created("op")
-			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "early"))); !errors.Is(err, domain.ErrState) {
+			if _, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "early"))); !errors.Is(err, domain.ErrState) {
 				t.Fatal("continued a running turn", err)
 			}
 			e.Codex.End("op", end, "first result")
@@ -24,18 +24,18 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 				e = e.restart()
 			}
 			for range 2 {
-				out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+				out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "next")))
 				if err != nil || out.Receipt.State != task.Known || out.DispatchID != "next" || e.Codex.Sent() != 2 {
 					t.Fatal(end, restarted, out, err)
 				}
 			}
-			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "again"))); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
+			if _, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "again"))); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 				t.Fatal("continued an old turn", err)
 			}
-			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
+			if out, err := e.call(handofffixture.Allowed).SendMessage(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal("the new turn takes no message", out, err)
 			}
-			first, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+			first, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 				TaskID:     id,
 				DispatchID: "op",
 			})
@@ -51,7 +51,7 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	e := start(t)
 	id := e.created("first")
 	e.Codex.End("first", task.Completed, "first answer")
-	if out, err := e.call(handofffixture.Allowed).Continue(ctx, ContinueCommand(following(id, "first", "second"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := e.call(handofffixture.Allowed).ContinueHandoff(ctx, ContinueHandoffCommand(following(id, "first", "second"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	e.Codex.End("second", task.Completed, "second answer")
@@ -59,15 +59,15 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	// The acknowledgement names the first turn and the post-launch history
 	// check fails. The new turn has no message ID to prove it on recovery.
 	e.Codex.Stale, e.Codex.Lost = "turn-first", "recorded"
-	third := ContinueCommand(following(id, "second", "third"))
-	if out, err := e.call(handofffixture.Allowed).Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
+	third := ContinueHandoffCommand(following(id, "second", "third"))
+	if out, err := e.call(handofffixture.Allowed).ContinueHandoff(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
 	e.Codex.Stale, e.Codex.Lost = "", ""
 	pending := e.Bytes()
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	if got, err := call.Result(ctx, ResultCommand{
+	if got, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "third",
 	}); !errors.Is(err, domain.ErrUnknown) || got != nil {
@@ -76,16 +76,16 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	if s := e.status(id); s.Row.Pending != task.Continue || s.Row.DispatchID != "second" || s.Row.Lifecycle != task.Completed || s.Reference != second.Reference {
 		t.Fatal(s)
 	}
-	if got, err := call.Result(ctx, ResultCommand{
+	if got, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "second",
 	}); err != nil || got.Text != "second answer" {
 		t.Fatal(got, err)
 	}
-	if out, err := call.Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
+	if out, err := call.ContinueHandoff(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
-	if _, err := call.Create(ctx, creating("other")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 3 || !bytes.Equal(pending, e.Bytes()) {
+	if _, err := call.CreateHandoff(ctx, creating("other")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 3 || !bytes.Equal(pending, e.Bytes()) {
 		t.Fatal("folder released, launch repeated or journal changed", err, e.Codex.Sent())
 	}
 }
@@ -103,18 +103,18 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 		}
 		stored := e.Bytes()
 		for range 2 {
-			command, asked := ContinueCommand(following(id, "op", "gone")), 0
+			command, asked := ContinueHandoffCommand(following(id, "op", "gone")), 0
 			caller := func(context.Context) error {
 				if asked++; asked > 2 {
 					return domain.ErrState
 				}
 				return nil
 			}
-			if out, err := e.sending(caller).Continue(context.Background(), command); err == nil || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+			if out, err := e.sending(caller).ContinueHandoff(context.Background(), command); err == nil || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(restarted, out, err)
 			}
 		}
-		if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+		if out, err := e.call(handofffixture.Allowed).ContinueHandoff(context.Background(), ContinueHandoffCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(restarted, "refused for good", out, err)
 		}
 	}

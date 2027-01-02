@@ -12,7 +12,7 @@ import (
 
 func TestOwnerStopCarriesItsNamesAndTellsItsReceipt(t *testing.T) {
 	owned := &ownerScript{}
-	owned.stopped = ownersvc.StopResult{
+	owned.stopped = ownersvc.StopHandoffResult{
 		TaskID:    "t-000000000000000000000001",
 		Requested: true,
 		Receipt:   task.Receipt{State: task.Uncertain},
@@ -20,7 +20,7 @@ func TestOwnerStopCarriesItsNamesAndTellsItsReceipt(t *testing.T) {
 	asked := press()
 	out := callOwner(t, owned, "task.owner.stop", "press", asked)
 	if out.Status != "unknown" || len(out.Data) == 0 ||
-		!slices.Equal(owned.stops, []ownersvc.StopCommand{{
+		!slices.Equal(owned.stops, []ownersvc.StopHandoffCommand{{
 			OperationID:    "press",
 			TaskID:         "t-000000000000000000000001",
 			DispatchID:     "dispatch-1",

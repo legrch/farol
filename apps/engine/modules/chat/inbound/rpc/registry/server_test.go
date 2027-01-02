@@ -52,7 +52,7 @@ func (silent) Println(...any) {}
 type host struct {
 	t             *testing.T
 	registryOwner interface {
-		Close(context.Context, registrysvc.CloseCommand) error
+		CloseRegistry(context.Context) error
 	}
 	methods map[string]envelope.Method
 }
@@ -78,7 +78,7 @@ func methods(t *testing.T, service tasks) map[string]envelope.Method {
 // stop ends the service, as the end of the run does.
 func (h host) stop() {
 	h.t.Helper()
-	if err := h.registryOwner.Close(context.Background(), registrysvc.CloseCommand{}); err != nil {
+	if err := h.registryOwner.CloseRegistry(context.Background()); err != nil {
 		h.t.Fatal(err)
 	}
 }

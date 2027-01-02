@@ -103,9 +103,9 @@ func newLedger() *editLedger {
 	return &editLedger{records: map[string]*editRecord{}}
 }
 
-func (l *editLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *editLedger) AdmitOperation(_ context.Context, a repoport.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repoport.LedgerHeld[*Attempt]) {
+	l.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &editRecord{
 				attempt: a.Attempt,
@@ -120,7 +120,7 @@ func (l *editLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*Attemp
 	return refusal, l.claim
 }
 
-func (l *editLedger) With(fn func(repoport.LedgerHeld[*Attempt])) {
+func (l *editLedger) WithGate(fn func(repoport.LedgerHeld[*Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(editHeld{ledger: l})
@@ -226,7 +226,7 @@ func (f identityStub) Identity() clientport.ConnectorIdentity {
 
 type writerStub func() Writer
 
-func (f writerStub) Writer() Writer {
+func (f writerStub) WriterName() Writer {
 	return f()
 }
 

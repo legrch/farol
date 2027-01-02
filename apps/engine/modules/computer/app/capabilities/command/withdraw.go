@@ -18,7 +18,7 @@ func (r *Capability) Withdraw(ctx context.Context, client identity.Client) error
 	var withdrawal *ledger.Withdrawal
 	var leader bool
 	var batch drainBatch
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		withdrawal, leader = held.State().BeginWithdrawal(client)
 		if leader {
 			batch = collectDrain(held, client)
@@ -26,7 +26,7 @@ func (r *Capability) Withdraw(ctx context.Context, client identity.Client) error
 	})
 	if leader {
 		collected := c.awaitDrain(ctx, []drainBatch{batch})
-		c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+		c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 			withdrawal.Confirmed = collected && ctx.Err() == nil && verifyDrain(held, client)
 			close(withdrawal.Done)
 		})

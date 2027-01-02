@@ -26,20 +26,20 @@ type recorded struct {
 
 func (r *recorded) Available() bool { return r != nil }
 
-func (r *recorded) Admit(_ context.Context, cmd intentsvc.AdmitCommand) (*intentsvc.AdmitResult, error) {
+func (r *recorded) AdmitIntent(_ context.Context, cmd intentsvc.AdmitIntentCommand) (*intentsvc.AdmitIntentResult, error) {
 	r.said = cmd
-	return &intentsvc.AdmitResult{Receipt: held}, r.err
+	return &intentsvc.AdmitIntentResult{Receipt: held}, r.err
 }
-func (r *recorded) Approve(_ context.Context, cmd intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error) {
+func (r *recorded) ApproveIntent(_ context.Context, cmd intentsvc.ApproveIntentCommand) (*intentsvc.ApproveIntentResult, error) {
 	r.said = cmd
-	return &intentsvc.ApproveResult{}, r.err
+	return &intentsvc.ApproveIntentResult{}, r.err
 }
 func (r *recorded) For(catalogue func() (peerport.IntentCatalogue, error), valid func(intent.Capture) bool) intentsvc.Resolver {
 	r.catalogue, r.valid = catalogue, valid
 	return r
 }
 
-func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*intentsvc.ResolveResult, error) {
+func (r *recorded) ResolveSelection(_ context.Context, cmd intentsvc.ResolveSelectionCommand) (*intentsvc.ResolveSelectionResult, error) {
 	catalogue, err := r.catalogue()
 	if err != nil {
 		return nil, err
@@ -55,11 +55,11 @@ func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*in
 		return nil, errors.New("invalid")
 	}
 	r.said = cmd
-	return &intentsvc.ResolveResult{Capture: *out}, r.err
+	return &intentsvc.ResolveSelectionResult{Capture: *out}, r.err
 }
-func (r *recorded) Promote(_ context.Context, cmd intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error) {
+func (r *recorded) PromoteIntent(_ context.Context, cmd intentsvc.PromoteIntentCommand) (*intentsvc.PromoteIntentResult, error) {
 	r.said = cmd
-	return &intentsvc.PromoteResult{Handle: intent.Handle{
+	return &intentsvc.PromoteIntentResult{Handle: intent.Handle{
 		ID: "handle",
 		Binding: intent.Binding{
 			TaskID:         "task",
@@ -68,7 +68,7 @@ func (r *recorded) Promote(_ context.Context, cmd intentsvc.PromoteCommand) (*in
 		},
 	}}, r.err
 }
-func (r *recorded) Withdraw(_ context.Context, cmd intentsvc.WithdrawCommand) error {
+func (r *recorded) WithdrawIntent(_ context.Context, cmd intentsvc.WithdrawIntentCommand) error {
 	r.said = cmd
 	return r.err
 }
@@ -189,7 +189,7 @@ func every(c *Server) map[string]func() error {
 func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 	owner := &recorded{}
 	want := map[string]any{
-		"admit": intentsvc.AdmitCommand{
+		"admit": intentsvc.AdmitIntentCommand{
 			OperationID:  "a",
 			Publication:  identity.Publication{Fence: "7"},
 			SessionID:    "s",
@@ -198,7 +198,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 			WorkspaceIDs: []string{"w"},
 			Digest:       "d",
 		},
-		"approve": intentsvc.ApproveCommand{
+		"approve": intentsvc.ApproveIntentCommand{
 			OperationID: "b",
 			Receipt:     held,
 			Confirmation: intentsvc.Confirmation{
@@ -210,8 +210,8 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 				ExpiresAtMillis:       "20",
 			},
 		},
-		"resolve": intentsvc.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
-		"promote": intentsvc.PromoteCommand{
+		"resolve": intentsvc.ResolveSelectionCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
+		"promote": intentsvc.PromoteIntentCommand{
 			OperationID: "d",
 			Receipt:     held,
 			Promotion: intent.Promotion{
@@ -221,7 +221,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 				Prompt:     "prompt",
 			},
 		},
-		"withdraw": intentsvc.WithdrawCommand{OperationID: "e", Receipt: held},
+		"withdraw": intentsvc.WithdrawIntentCommand{OperationID: "e", Receipt: held},
 	}
 	for name, call := range every(New(owner)) {
 		if err := call(); err != nil || !reflect.DeepEqual(owner.said, want[name]) {

@@ -32,10 +32,10 @@ func TestStopChecksTheOriginalOperationAndBoundsTheWait(t *testing.T) {
 			return context.WithTimeout(ctx, d)
 		}),
 	})
-	if _, err := service.Stop(t.Context(), StopCommand{Client: identity.ChatGPT}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || child.ctx != nil {
+	if _, err := service.StopProcess(t.Context(), StopProcessCommand{Client: identity.ChatGPT}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || child.ctx != nil {
 		t.Fatal(err)
 	}
-	out, err := service.Stop(t.Context(), StopCommand{
+	out, err := service.StopProcess(t.Context(), StopProcessCommand{
 		Client:      identity.ClaudeLocal,
 		OperationID: "original",
 	})

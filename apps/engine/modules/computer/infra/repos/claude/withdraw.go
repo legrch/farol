@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 )
 
-func (r *Repo) Withdraw(ctx context.Context, value claude.Launch) error {
+func (r *Repo) WithdrawLaunch(ctx context.Context, value claude.Launch) error {
 	return r.change(ctx, false, func(dir *durable.Dir) (bool, error) {
 		current, err := read(dir)
 		if err != nil || current == nil || *current != value {

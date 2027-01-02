@@ -112,7 +112,7 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	intent.OperationID = "independent-new-read"
-	out, err := reservation.Reserve(context.Background(), intent)
+	out, err := reservation.ReserveProcess(context.Background(), intent)
 	if err != nil || out == nil || out.Status != repoport.Reserved {
 		t.Fatalf("fresh reservation: %+v %v", out, err)
 	}
@@ -621,7 +621,7 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repoport.MutationAdmitted {
+	if admission, err := r.AdmitMutation(context.Background(), prepared); err != nil || admission.Status != repoport.MutationAdmitted {
 		t.Fatal("first admission", err)
 	}
 	unknown, err := prepared.Refuse(mutation.Failure{
@@ -631,7 +631,7 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Save(context.Background(), unknown); err != nil {
+	if err := r.SaveMutation(context.Background(), unknown); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Close(); err != nil {
@@ -651,11 +651,11 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	loaded, err := reopened.Load(context.Background(), b.Identity)
+	loaded, err := reopened.LoadMutation(context.Background(), b.Identity)
 	if err != nil || loaded == nil || loaded.Phase() != mutation.OutcomeUnknown || *loaded.Failure() != *unknown.Failure() {
 		t.Fatal("unknown facts lost after reopen", err)
 	}
-	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repoport.MutationExisting || admission.Record.Phase() != mutation.OutcomeUnknown {
+	if admission, err := reopened.AdmitMutation(context.Background(), prepared); err != nil || admission.Status != repoport.MutationExisting || admission.Record.Phase() != mutation.OutcomeUnknown {
 		t.Fatal("original operation was readmitted", err)
 	}
 	after, err := os.ReadFile(path)

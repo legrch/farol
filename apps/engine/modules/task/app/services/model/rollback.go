@@ -10,15 +10,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
-type RollbackCommand struct{}
-type RollbackResult struct {
+type RollbackModelResult struct {
 	Status    string
 	Code      string
 	Block     bool
 	Selection bool
 }
 
-func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackResult, error) {
+func (s *Service) RollbackModel(ctx context.Context) (*RollbackModelResult, error) {
 	select {
 	case s.busy <- struct{}{}:
 		defer func() { <-s.busy }()
@@ -28,7 +27,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	if ctx.Err() != nil {
 		return refusal(rollbackFailed), nil
 	}
-	current, err := s.file.Read()
+	current, err := s.file.ReadConfig()
 	defer s.file.Close()
 	if errors.Is(err, domain.ErrConfigLink) {
 		return refusal(domain.ErrConfigLink.Error()), nil
@@ -44,7 +43,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		return refusal(rollbackFailed), nil
 	}
 	if edit.Selection || edit.Block {
-		if err = s.file.Save(repoport.SaveParams{
+		if err = s.file.SaveConfig(repoport.SaveConfigParams{
 			Before: current,
 			Text:   edit.Text,
 		}); err != nil {
@@ -58,12 +57,12 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		}
 	}
 	// A failed sweep must never keep another copy from being cleaned.
-	swept := s.file.Sweep()
-	cleaned := s.file.Backups(config.Clean)
+	swept := s.file.SweepConfig()
+	cleaned := s.file.CleanBackups(config.Clean)
 	if swept != nil || cleaned != nil {
 		return uncertain(), nil
 	}
-	return &RollbackResult{
+	return &RollbackModelResult{
 		Status:    "done",
 		Block:     edit.Block,
 		Selection: edit.Selection,
@@ -73,15 +72,15 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 const rollbackFailed = "MODEL_CONFIG_ROLLBACK_FAILED"
 const rollbackUnknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
-func refusal(code string) *RollbackResult {
-	return &RollbackResult{
+func refusal(code string) *RollbackModelResult {
+	return &RollbackModelResult{
 		Status: "refused",
 		Code:   code,
 	}
 }
 
-func uncertain() *RollbackResult {
-	return &RollbackResult{
+func uncertain() *RollbackModelResult {
+	return &RollbackModelResult{
 		Status: "unknown",
 		Code:   rollbackUnknown,
 	}

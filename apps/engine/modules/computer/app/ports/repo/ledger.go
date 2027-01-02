@@ -14,7 +14,7 @@ import (
 // with it held: a callback must not claim, block or do IO, and must not call
 // the Ledger again. Admit claims only after it has released the Gate.
 type Ledger[A comparable] interface {
-	// Admit decides one admission and, when Decide admits, inserts the pending
+	// AdmitOperation decides one admission and, when Decide admits, inserts the pending
 	// record of the attempt in the same critical section. It then releases
 	// the Gate and claims the operation ID in the root's one claim set. A
 	// refusal inserts and claims nothing and returns a nil error. An admitted
@@ -22,9 +22,9 @@ type Ledger[A comparable] interface {
 	// claim's refusal with ledger.Admitted: its caller must finish it. An
 	// admission without an attempt or a Decide is a programming error and
 	// panics; it inserts and claims nothing.
-	Admit(context.Context, LedgerAdmission[A]) (ledger.Refusal, error)
-	// With runs fn once with the Gate held.
-	With(fn func(LedgerHeld[A]))
+	AdmitOperation(context.Context, LedgerAdmission[A]) (ledger.Refusal, error)
+	// WithGate runs fn once with the Gate held.
+	WithGate(fn func(LedgerHeld[A]))
 }
 
 // LedgerAdmission is one attempt to admit. Decide runs with the Gate held

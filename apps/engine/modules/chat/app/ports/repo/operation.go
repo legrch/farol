@@ -31,17 +31,17 @@ type OperationHold interface {
 // other writer: one owner orders the calls.
 type Operations interface {
 	// An empty journal has no record and no error.
-	FindRecord(ctx context.Context) (*operation.Record, error)
-	// Save replaces the record of the journal. Success means that it is stored
+	FindOperation(ctx context.Context) (*operation.Record, error)
+	// SaveOperation replaces the record of the journal. Success means that it is stored
 	// and durable. A nil hold is no hold. A save that was not made for a lost
 	// hold also matches the hold's own error.
-	Save(context.Context, OperationSaveParams) error
-	// Persist makes durable what the journal already holds, so that a record
+	SaveOperation(context.Context, SaveOperationParams) error
+	// PersistOperation makes durable what the journal already holds, so that a record
 	// that only could be read is not taken for one that survives a crash.
-	Persist(ctx context.Context) error
+	PersistOperation(ctx context.Context) error
 }
 
-type OperationSaveParams struct {
+type SaveOperationParams struct {
 	Next operation.Record
 	Hold OperationHold
 }

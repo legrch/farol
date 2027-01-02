@@ -744,10 +744,10 @@ type mutationAdmissionProbe struct {
 	loads int
 }
 
-func (p *mutationAdmissionProbe) Load(ctx context.Context, key mutation.Identity) (*mutation.State, error) {
+func (p *mutationAdmissionProbe) LoadMutation(ctx context.Context, key mutation.Identity) (*mutation.State, error) {
 	p.loads++
 	p.probe()
-	return p.chatMutationJournal.Load(ctx, key)
+	return p.chatMutationJournal.LoadMutation(ctx, key)
 }
 
 // Each mutation route waits for the admission. A waiter whose context ends
@@ -1187,7 +1187,7 @@ type refusingLedger struct {
 	attempt *writecap.Attempt
 }
 
-func (l *refusingLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
+func (l *refusingLedger) AdmitOperation(_ context.Context, a repoport.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
 	l.attempt = a.Attempt
 	return ledger.Frozen, nil
 }
@@ -1220,7 +1220,7 @@ func unranMutation(t *testing.T, s *computerConnector, path string) *writecap.At
 		Engine:   computerfixture.Engine(func() capabilityport.MutationEngine { return mutationcap.New(mutationcap.Deps{}) }),
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
-	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{
+	_, err := mutationsvc.For(c, slot).MutateWorkspace(context.Background(), mutationsvc.MutateWorkspaceCommand{
 		OperationID: "capture",
 		CallID:      "call",
 		Request: mutationsvc.ConnectorCommand{

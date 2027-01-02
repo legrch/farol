@@ -61,7 +61,7 @@ func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparat
 	if err != nil {
 		return nil, err
 	}
-	step, err := s.store.Prepare(ctx, repoport.HandoffParams{
+	step, err := s.store.PrepareHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: h.Digest,
 		Record:      handoff.CopyRecord(r),
 	})

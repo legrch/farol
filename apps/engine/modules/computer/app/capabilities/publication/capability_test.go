@@ -144,7 +144,7 @@ func (h *harness) WithSnapshot(_ context.Context, params repoport.WithSnapshotPa
 	return inspect(h.access)
 }
 
-func (h *harness) Status(context.Context) (repoport.ApprovalStatus, error) {
+func (h *harness) ReadApprovalStatus(context.Context) (repoport.ApprovalStatus, error) {
 	h.statuses++
 	if h.beforeWrite != nil && len(h.updates) == 0 {
 		return *h.beforeWrite, nil

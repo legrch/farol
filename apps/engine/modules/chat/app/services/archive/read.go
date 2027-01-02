@@ -8,17 +8,17 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-type ReadQuery struct {
+type ReadArchivedResultQuery struct {
 	Key    string
 	Digest [32]byte
 }
-type ReadResult struct {
+type ReadArchivedResultResult struct {
 	Observation string
 	Summary     Summary
 	Text        string
 }
 
-func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (s *Service) ReadArchivedResult(ctx context.Context, q ReadArchivedResultQuery) (*ReadArchivedResultResult, error) {
 	if !digest.Valid(q.Key) || q.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
@@ -41,7 +41,7 @@ func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if reply == nil || !validSummary(reply.Summary) || reply.Summary.ProfileID != scope.ProfileID || reply.Summary.OwnerID != scope.OwnerID || reply.Summary.Key != q.Key || reply.Summary.Digest != q.Digest || !utf8.ValidString(reply.Text) || len(reply.Text) != reply.Summary.Bytes {
 		return nil, Refused
 	}
-	out := &ReadResult{
+	out := &ReadArchivedResultResult{
 		Observation: Observation,
 		Summary:     summarize(reply.Summary),
 		Text:        reply.Text,

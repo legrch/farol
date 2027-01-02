@@ -641,7 +641,7 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 			Clock: f.clock,
 			Route: computerfixture.Route(route.Current),
 		})
-		out, err := w.Read(ctx, workspacesvc.ReadQuery{
+		out, err := w.ReadFile(ctx, workspacesvc.ReadFileQuery{
 			WorkspaceID:  "work",
 			RelativePath: "README.md",
 		})

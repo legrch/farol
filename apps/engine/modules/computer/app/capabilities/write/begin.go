@@ -23,7 +23,7 @@ func (c *Capability) Begin(ctx context.Context, in capabilityport.WriteAttempt) 
 		path:       in.Path,
 		generation: in.Generation,
 	}
-	decision, err := view.Admit(ctx, repoport.LedgerAdmission[*Attempt]{
+	decision, err := view.AdmitOperation(ctx, repoport.LedgerAdmission[*Attempt]{
 		OperationID: operation,
 		Attempt:     attempt,
 		Decide: func(held repoport.LedgerHeld[*Attempt]) ledger.Refusal {
@@ -65,7 +65,7 @@ func (s *started) Finish(params capabilityport.WriteFinishParams) {
 	settled := params.Settled
 
 	repeat := engine != nil && engine.RefusedAsHeld()
-	s.ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	s.ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		s.attempt.engine, s.attempt.repeat = engine, repeat
 		// A repeat ran nothing, so it has nothing of its own to settle.
 		held.Finish(repoport.LedgerFinishParams{

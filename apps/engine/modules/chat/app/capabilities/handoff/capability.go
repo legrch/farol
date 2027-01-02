@@ -26,7 +26,7 @@ func New(store repoport.HandoffStore) (*Capability, error) {
 	if store == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
-	guard := store.Guard()
+	guard := store.HandoffGuard()
 	if guard == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
@@ -50,7 +50,7 @@ func (s *Capability) check(ctx context.Context) error {
 }
 
 func (s *Capability) load(ctx context.Context) (*handoff.Head, error) {
-	h, err := s.store.Load(ctx)
+	h, err := s.store.LoadHandoff(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
 		s.markUnknown(ctx)
 		return nil, domain.ErrHandoffUnknown
@@ -62,7 +62,7 @@ func (s *Capability) load(ctx context.Context) (*handoff.Head, error) {
 		}
 		return &handoff.Head{}, nil
 	}
-	d, e := s.store.Digest(handoff.CopyRecord(*h.Record))
+	d, e := s.store.DigestHandoff(handoff.CopyRecord(*h.Record))
 	if h.Record.Validate() != nil || e != nil || h.Digest == ([32]byte{}) || d != h.Digest || (h.EmptyRetirementChain && len(h.Record.Receipt.Write.Turns) != 0) {
 		s.markUnknown(ctx)
 		return nil, domain.ErrHandoffUnknown
@@ -81,7 +81,7 @@ func (s *Capability) admit(h *handoff.Head, r handoff.Record) ([32]byte, error) 
 	if err := r.ValidateTransition(h.Record, h.Digest); err != nil {
 		return [32]byte{}, err
 	}
-	want, e := s.store.Digest(handoff.CopyRecord(r))
+	want, e := s.store.DigestHandoff(handoff.CopyRecord(r))
 	if e != nil || want == ([32]byte{}) {
 		return [32]byte{}, domain.ErrHandoffInvalid
 	}
@@ -114,7 +114,7 @@ func (s *Capability) publish(ctx context.Context, h *handoff.Head, r handoff.Rec
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.store.Publish(ctx, repoport.HandoffParams{
+	got, err := s.store.PublishHandoff(ctx, repoport.HandoffParams{
 		PriorDigest: h.Digest,
 		Record:      handoff.CopyRecord(r),
 	})
@@ -126,7 +126,7 @@ func (s *Capability) markUnknown(ctx context.Context) {
 		s.uncertain = true
 		// Cancellation after possible publication cannot suppress its uncertainty
 		// fence. This is a distinct one-shot fence, never a publication retry.
-		_ = s.store.Fence(context.WithoutCancel(ctx))
+		_ = s.store.FenceHandoffs(context.WithoutCancel(ctx))
 	}
 }
 

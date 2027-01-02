@@ -172,10 +172,10 @@ func TestFailureSurvivesWithheldApproval(t *testing.T) {
 		f := setup(t)
 		f.fail = "prepare"
 		f.signal = make(chan struct{})
-		if err := f.service.Follow(t.Context(), FollowCommand{Background: true}); err != nil {
+		if err := f.service.FollowClaude(t.Context(), FollowClaudeCommand{Background: true}); err != nil {
 			t.Fatal(err)
 		}
-		defer f.service.Stop(t.Context(), StopCommand{})
+		defer f.service.StopClaude(t.Context())
 		synctest.Wait()
 		wake := func() {
 			old := f.signal

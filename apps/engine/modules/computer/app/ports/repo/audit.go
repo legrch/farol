@@ -9,26 +9,26 @@ import (
 // Audit is the one writer of the operations directory. A failed write may have
 // stored any part of what it was given, so it is never written again.
 type Audit interface {
-	// Append stores the lines of entries in order and returns once they are on disk.
-	Append(entries []audit.Entry) error
-	// Prune applies retention and keeps the segment indexes.
-	Prune() error
-	// Read never prunes. The diagnostics files of the excluded writers, whose
+	// AppendEntries stores the lines of entries in order and returns once they are on disk.
+	AppendEntries(entries []audit.Entry) error
+	// PruneSegments applies retention and keeps the segment indexes.
+	PruneSegments() error
+	// ReadEntries never prunes. The diagnostics files of the excluded writers, whose
 	// counters the caller holds, are not counted.
-	Read(ReadParams) audit.Read
-	// Mark tells the files Read would read by what the filesystem says of them,
+	ReadEntries(ReadEntriesParams) audit.Read
+	// FindMark tells the files Read would read by what the filesystem says of them,
 	// without reading one: after any change to them it is another. It reports
 	// nil where it cannot tell.
-	Mark(exclude []string) *string
-	Labels() []audit.Label
+	FindMark(exclude []string) *string
+	ListLabels() []audit.Label
 	SaveLabels(labels []audit.Label) error
 	SaveCounters(SaveCountersParams) error
-	// Writer is the name of this writer's own diagnostics.
-	Writer() string
+	// WriterName is the name of this writer's own diagnostics.
+	WriterName() string
 	NewID() string
 }
 
-type ReadParams struct {
+type ReadEntriesParams struct {
 	Labels  []audit.Label
 	Exclude []string
 }

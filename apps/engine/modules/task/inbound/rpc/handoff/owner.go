@@ -14,9 +14,9 @@ import (
 
 // Owned are the operations of the owner.
 type Owned interface {
-	List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error)
-	Release(context.Context, ownersvc.ReleaseCommand) (*ownersvc.ReleaseResult, error)
-	Stop(context.Context, ownersvc.StopCommand) (*ownersvc.StopResult, error)
+	ListHandoffs(context.Context) (*ownersvc.ListHandoffsResult, error)
+	ReleaseHandoff(context.Context, ownersvc.ReleaseHandoffCommand) (*ownersvc.ReleaseHandoffResult, error)
+	StopHandoff(context.Context, ownersvc.StopHandoffCommand) (*ownersvc.StopHandoffResult, error)
 }
 
 // Owner holds the owner's operations.

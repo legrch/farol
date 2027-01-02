@@ -2,14 +2,14 @@ package authority
 
 import "context"
 
-// ReleaseCommand gives a hold of the asking connection back.
-type ReleaseCommand struct {
+// ReleaseHoldCommand gives a hold of the asking connection back.
+type ReleaseHoldCommand struct {
 	ID         string
 	Connection context.Context
 }
 
-// Release ends the hold of that name, once.
-func (s *Service) Release(_ context.Context, cmd ReleaseCommand) error {
+// ReleaseHold ends the hold of that name, once.
+func (s *Service) ReleaseHold(_ context.Context, cmd ReleaseHoldCommand) error {
 	s.end(cmd.ID, cmd.Connection.Done())
 	return nil
 }

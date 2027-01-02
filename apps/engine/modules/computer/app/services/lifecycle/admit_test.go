@@ -18,11 +18,11 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A refused join leaves it free to join.
-	if err := m.Admit(ctx, AdmitCommand{Digest: b}); !errors.Is(err, domain.ErrLifecyclePrepared) {
+	if err := m.AdmitMember(ctx, AdmitMemberCommand{Digest: b}); !errors.Is(err, domain.ErrLifecyclePrepared) {
 		t.Fatal(err)
 	}
 	for _, want := range []error{nil, domain.ErrLifecycleJoined} {
-		if err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, want) {
+		if err := m.AdmitMember(ctx, AdmitMemberCommand{Digest: a}); !errors.Is(err, want) {
 			t.Fatal(err, want)
 		}
 	}
@@ -31,7 +31,7 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 			t.Fatal(err, want)
 		}
 	}
-	if err := m.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleJoined) {
+	if err := m.AdmitMember(ctx, AdmitMemberCommand{Digest: a}); !errors.Is(err, domain.ErrLifecycleJoined) {
 		t.Fatal(err)
 	}
 }

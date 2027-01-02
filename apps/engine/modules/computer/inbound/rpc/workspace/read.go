@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 
+	"github.com/legrch/netgex/rpc"
+
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -10,7 +12,6 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
@@ -32,15 +33,15 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.Read(ctx, readQuery(in))
+	out, err := call.service.ReadFile(ctx, readQuery(in))
 	if err != nil {
 		return nil, call.answer(err, workspace.Disclosed)
 	}
 	return readResponse(in, out), nil
 }
 
-func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
-	query := workspacesvc.ReadQuery{
+func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadFileQuery {
+	query := workspacesvc.ReadFileQuery{
 		Expected:     bindingOf(in),
 		WorkspaceID:  in.GetWorkspaceId(),
 		RelativePath: in.GetRelativePath(),
@@ -55,7 +56,7 @@ func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
 }
 
 // readResponse is what was found under the names of the request it answers.
-func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadResult) *computerv1.ReadResponse {
+func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadFileResult) *computerv1.ReadResponse {
 	response := &computerv1.ReadResponse{
 		OwnerId:       in.GetOwnerId(),
 		SessionId:     in.GetSessionId(),

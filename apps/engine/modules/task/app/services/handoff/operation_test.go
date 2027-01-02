@@ -13,8 +13,8 @@ import (
 func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	result := func() (*ResultResult, error) {
-		return e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+	result := func() (*ReadHandoffResultResult, error) {
+		return e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 			TaskID:     id,
 			DispatchID: "op",
 		})
@@ -28,7 +28,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	if out, err := result(); err != nil || !out.Retained || out.Text != "done" {
 		t.Fatal(out, err)
 	}
-	if out, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
+	if out, err := e.call(handofffixture.Allowed).ReadOperation(context.Background(), ReadOperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	// The grant or the caller went while the answer was read.
@@ -44,7 +44,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Result(context.Background(), ResultCommand{
+	if out, err := e.call(caller).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err == nil {
@@ -72,27 +72,27 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 		return false, nil
 	}
 	call := e.call(handofffixture.Allowed)
-	q := ResultCommand{
+	q := ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}
-	if out, err := call.Result(ctx, q); out != nil || err != domain.ErrUnavailable || checks != 2 {
+	if out, err := call.ReadHandoffResult(ctx, q); out != nil || err != domain.ErrUnavailable || checks != 2 {
 		t.Fatal(out, err, checks)
 	}
-	page, err := call.List(ctx, ListQuery{Limit: 1})
+	page, err := call.ListHandoffs(ctx, ListHandoffsQuery{Limit: 1})
 	if err != nil || len(page.Rows) != 1 || page.Rows[0].TaskID != id {
 		t.Fatal(page, err)
 	}
-	if out, err := call.Status(ctx, StatusCommand{
+	if out, err := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 		TaskID:          id,
 		IncludeEvidence: true,
 	}); err != nil || out.EvidenceState != evidenceUnreadable || out.Row.Lifecycle != task.Completed || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
 	}
-	if out, err := call.Result(ctx, q); err != nil || !out.Retained || out.Text != "retained text" {
+	if out, err := call.ReadHandoffResult(ctx, q); err != nil || !out.Retained || out.Text != "retained text" {
 		t.Fatal(out, err)
 	}
-	if out, err := call.Operation(ctx, OperationQuery{OperationID: "op"}); err != nil || out.TaskID != id || out.Receipt.Result != "" {
+	if out, err := call.ReadOperation(ctx, ReadOperationQuery{OperationID: "op"}); err != nil || out.TaskID != id || out.Receipt.Result != "" {
 		t.Fatal(out, err)
 	}
 	if e.Codex.Sent() != 1 || len(e.Clients) != 0 {
@@ -107,14 +107,14 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	e = e.restart()
 	ctx := context.Background()
 	call := e.call(handofffixture.Allowed)
-	out, err := call.Status(ctx, StatusCommand{
+	out, err := call.ReadHandoffStatus(ctx, ReadHandoffStatusCommand{
 		TaskID:          id,
 		IncludeEvidence: true,
 	})
 	if err != nil || out.Observed || out.Row.Lifecycle != task.Running || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
 	}
-	if out, err := call.Result(ctx, ResultCommand{
+	if out, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	}); err != nil || out.Retained || out.Observed {
@@ -130,7 +130,7 @@ func TestCollectDistinguishesNeverKnownFromAnUnreadableAnswer(t *testing.T) {
 	id := e.created("op")
 	e.Codex.Lost = "start"
 	ctx := context.Background()
-	if _, err := e.call(handofffixture.Allowed).Message(ctx, following(id, "op", "steer")); err != nil {
+	if _, err := e.call(handofffixture.Allowed).SendMessage(ctx, following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
 	e.Codex.End("op", task.Completed, "")
@@ -139,11 +139,11 @@ func TestCollectDistinguishesNeverKnownFromAnUnreadableAnswer(t *testing.T) {
 	}
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	op, err := call.Operation(ctx, OperationQuery{OperationID: "steer"})
+	op, err := call.ReadOperation(ctx, ReadOperationQuery{OperationID: "steer"})
 	if err != nil || op.Receipt != neverKnown {
 		t.Fatal(op, err)
 	}
-	out, err := call.Result(ctx, ResultCommand{
+	out, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	})

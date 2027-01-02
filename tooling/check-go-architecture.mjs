@@ -641,7 +641,22 @@ function nameReports(file, zone, tokens, report) {
     !domainErrors.test(file) &&
     !(inEngine(directory) === "boot" && bootFiles.has(stem)) &&
     !(inEngine(directory) === "boot/container" && containerFiles.has(stem)) &&
-    !namesOwnFunction(tokens, stem)
+    !namesOwnFunction(tokens, stem) &&
+    !(
+      /^modules\/[^/]+\/infra\/repos\//u.test(inEngine(directory)) &&
+      !refusedStems.has(stem) &&
+      declarations(tokens).functions.some(
+        (fn) =>
+          fn.receiver && exported(fn.name) && namesOperation(fn.name, stem),
+      )
+    ) &&
+    !(
+      zone.service &&
+      !refusedStems.has(stem) &&
+      declarations(tokens).functions.some(
+        (fn) => namesOperation(fn.name, stem) && operationOf(tokens, fn),
+      )
+    )
   )
     report(
       "GO_FILE_WORD",
@@ -2743,33 +2758,66 @@ function oneLineReports(file, tokens, functions, dependencies, report) {
   }
 }
 
-// ADR-0002 operation shape: application services take Command or Query and
-// return Result, or only an error; contracts and the wire keep Request and
-// Response.
-function operationReports(file, zone, tokens, parsed, report) {
+// Keep an initialism together, including before another word as in ReadURLState.
+function operationWords(name) {
+  return name.split(/(?<=\p{Ll}|\p{N})(?=\p{Lu})|(?=\p{Lu}\p{Ll})/u);
+}
+
+function namesOperation(name, stem) {
+  return (
+    name.toLowerCase() === stem ||
+    operationWords(name).some((word) => word.toLowerCase() === stem)
+  );
+}
+
+function takesContext(params) {
+  return (
+    params[0]?.length <= 4 && params[0].slice(-3).join("") === "context.Context"
+  );
+}
+
+function operationResult(tokens, fn) {
+  const results = tokens
+    .slice(...fn.results)
+    .map(({ value }) => value)
+    .join(" ");
+  return results === "error" || results === `( * ${fn.name}Result , error )`;
+}
+
+// ADR-0002 allows context alone when an operation needs no input.
+function operationReports(file, zone, tokens, parsed, report, add) {
   const directory = path.posix.dirname(file);
-  if (zone.service && !sessionPackages.has(directory))
+  if (zone.service)
     for (const fn of parsed.functions) {
-      if (!fn.receiver || !/^\p{Lu}/u.test(fn.name)) continue;
-      if (receiverType(tokens, fn.receiver) !== "Service") continue;
+      const operation = operationOf(tokens, fn);
+      if (!operation) continue;
+      const words = operationWords(fn.name);
+      if (
+        words.length < 2 ||
+        !/^\p{Lu}\p{Ll}+$/u.test(words[0]) ||
+        fn.name.includes("_")
+      )
+        add(
+          "GO_OPERATION_NAME",
+          file,
+          `${operation.name} must name a verb and its entity in camel case`,
+        );
+      if (!operation.method) continue;
+      if (sessionPackages.has(directory)) continue;
       const params = splitList(tokens, fn.params);
       const input = params[1] ?? [];
-      const results = tokens
-        .slice(...fn.results)
-        .map(({ value }) => value)
-        .join(" ");
       const valid =
-        params.length === 2 &&
-        params[0].length <= 4 &&
-        params[0].slice(-3).join("") === "context.Context" &&
-        input.length <= 2 &&
-        [`${fn.name}Command`, `${fn.name}Query`].includes(input.at(-1)) &&
-        (results === "error" || results === `( * ${fn.name}Result , error )`);
+        takesContext(params) &&
+        (params.length === 1 ||
+          (params.length === 2 &&
+            input.length <= 2 &&
+            [`${fn.name}Command`, `${fn.name}Query`].includes(input.at(-1)))) &&
+        operationResult(tokens, fn);
       if (!valid)
         report(
           "GO_OPERATION_SHAPE",
           file,
-          `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error), or error when nothing is worth returning`,
+          `Service.${fn.name} must take context.Context alone or (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error), or error when nothing is worth returning`,
         );
       // One name for the input everywhere; a method that ignores it writes _.
       const wanted = input.at(-1)?.endsWith("Query") ? "q" : "cmd";
@@ -2781,15 +2829,22 @@ function operationReports(file, zone, tokens, parsed, report) {
         );
     }
   for (const { name, at } of typeSpecs(tokens)) {
-    if (!/^\p{Lu}/u.test(name)) continue;
-    // A result that says nothing is the error alone. An alias says no more.
     let open = afterTypeParameters(tokens, at + 1);
     if (tokens[open]?.value === "=") open++;
+    const empty =
+      tokens[open]?.value === "struct" && tokens[open + 2]?.value === "}";
+    if (zone.service && /(?:Command|Query)$/u.test(name) && empty)
+      report(
+        "GO_OPERATION_SHAPE",
+        file,
+        `${name} has no field: take only context.Context`,
+      );
+    if (!exported(name)) continue;
+    // A result that says nothing is the error alone. An alias says no more.
     if (
       (zone.layer === "app" || inPorts(file)) &&
       name.endsWith("Result") &&
-      tokens[open]?.value === "struct" &&
-      tokens[open + 2]?.value === "}"
+      empty
     )
       report(
         "GO_OPERATION_SHAPE",
@@ -3159,9 +3214,12 @@ const clientSource = (file) =>
     inEngine(file),
   );
 
-// Record is the verb of a route change. Its operation file and paired test
-// may carry that name even though a catch-all record is otherwise refused.
+// Record is a verb when it names the operation in the file.
 function recordsOperation(file, tokens) {
+  if (classify(path.posix.dirname(file)).service)
+    return declarations(tokens).functions.some(
+      (fn) => namesOperation(fn.name, "record") && operationOf(tokens, fn),
+    );
   return (
     clientSource(file) &&
     declarations(tokens).functions.some(
@@ -3326,7 +3384,15 @@ function operationOf(tokens, fn) {
   });
   const inputs = takes.flatMap(({ names }) => names);
   const method = fn.receiver && receiverType(tokens, fn.receiver) === "Service";
-  if (!method && !inputs.length) return null;
+  const params = splitList(tokens, fn.params);
+  // A context-only method on a service handle returns the operation's own
+  // result or error. Port implementations can return other packages' types.
+  const noInput =
+    fn.receiver &&
+    params.length === 1 &&
+    takesContext(params) &&
+    operationResult(tokens, fn);
+  if (!method && !inputs.length && !noInput) return null;
   const name = fn.receiver
     ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
     : fn.name;
@@ -3458,13 +3524,23 @@ function useCaseFileReports(files, report) {
     }
 }
 
-// Every other file of a service is a use case and is named after one. The door of
-// ADR-0004 for live objects takes no Command, so it counts too: a function For
-// and the method, on a type of the file, that the file is named after.
+// A service file names an operation or a private step. The door of ADR-0004
+// for live objects also counts when For and the named method share a file.
 function namedReports(file, tokens, functions, operations, report) {
   const stem = goFileName(path.posix.basename(file))?.stem;
-  const named = (fn) => fn.name.toLowerCase() === stem;
-  if (operations.some(({ fn }) => named(fn))) return;
+  if (operations.some(({ fn }) => namesOperation(fn.name, stem))) return;
+  // A private step of Service can have its own file under its exact name.
+  if (
+    !operations.length &&
+    functions.some(
+      (fn) =>
+        fn.receiver &&
+        receiverType(tokens, fn.receiver) === "Service" &&
+        fn.name === stem &&
+        takesContext(splitList(tokens, fn.params)),
+    )
+  )
+    return;
   const types = new Set(typeSpecs(tokens).map(({ name }) => name));
   const door =
     functions.some((fn) => !fn.receiver && fn.name === "For") &&
@@ -3472,7 +3548,7 @@ function namedReports(file, tokens, functions, operations, report) {
       (fn) =>
         fn.receiver &&
         exported(fn.name) &&
-        named(fn) &&
+        fn.name.toLowerCase() === stem &&
         types.has(receiverType(tokens, fn.receiver)),
     );
   if (door) return;
@@ -3485,8 +3561,7 @@ function namedReports(file, tokens, functions, operations, report) {
   );
 }
 
-// A service folder has service.go with Service and New and no use case in it;
-// every other file is a use case, named after it and read in one order.
+// service.go holds Service and New. Each operation has its own file.
 function serviceFileReports(directory, files, report) {
   useCaseFileReports(
     files.filter(({ name }) => name !== `${directory}/service.go`),
@@ -3692,6 +3767,111 @@ function exportReports(directory, home, files, used, report) {
       directory,
       `No other production package uses ${name}`,
     );
+}
+
+// ADR-0002: a method of a repository port names a verb and what the store keeps.
+// A value that a port method takes or hands out, a transaction or an open file,
+// is named by its type already, so its methods may keep one word. So may Close.
+function storeNameReports(files, report) {
+  const types = new Map();
+  for (const file of files) {
+    const [module, rest] = file.name.split("/app/ports/");
+    if (!rest) continue;
+    const { tokens } = file;
+    const home = path.posix.dirname(file.name);
+    const near = new Map();
+    for (const { alias, specifier } of file.dependencies)
+      if (specifier.startsWith(`${modulePath}/${module}/app/ports/`))
+        near.set(alias, specifier.slice(modulePath.length + 1));
+    for (const [start, end] of specs(tokens, "type")) {
+      const name = tokens[start].value;
+      let from = afterTypeParameters(tokens, start + 1);
+      if (tokens[from]?.value === "=") from++;
+      types.set(`${home}.${name}`, {
+        file: file.name,
+        name,
+        tokens,
+        home,
+        near,
+        from,
+        end,
+        store: rest.startsWith("repo/"),
+      });
+    }
+  }
+  const methodsOf = ({ tokens, from, end }) =>
+    tokens[from]?.value !== "interface"
+      ? []
+      : statements(tokens, from + 2, end - 1)
+          .filter(([at]) => tokens[at + 1]?.value === "(")
+          .map(([at, to]) => {
+            const last = closing(tokens, at + 1);
+            return {
+              name: tokens[at].value,
+              takes: [at + 2, last],
+              gives: [last + 1, to],
+            };
+          });
+  // The port types that a method of some port takes or gives: values that pass
+  // between a store and its caller, not stores.
+  const passed = new Set();
+  const follow = ({ tokens, home, near }, [start, end]) => {
+    for (let k = start; k < end; k++) {
+      const { value, kind } = tokens[k];
+      if (value === "func" && tokens[k + 1]?.value === "(") {
+        const last = closing(tokens, k + 1);
+        for (const each of listed(tokens, k + 2, last))
+          follow({ tokens, home, near }, each);
+        const to =
+          tokens[last + 1]?.value === "(" ? closing(tokens, last + 1) + 1 : end;
+        for (const each of answered(tokens, last + 1, to))
+          follow({ tokens, home, near }, each);
+        k = to - 1;
+      } else if (value === "struct" && tokens[k + 1]?.value === "{") {
+        const last = closing(tokens, k + 1);
+        for (const [at, to] of statements(tokens, k + 2, last)) {
+          // `A, B T` holds its type behind its names, an embedded type is all.
+          let held = at;
+          while (tokens[held + 1]?.value === ",") held += 2;
+          const next = tokens[held + 1];
+          const embedded =
+            held + 1 >= to ||
+            tokens[at].value === "*" ||
+            next.value === "." ||
+            next.kind === "string";
+          follow({ tokens, home, near }, [embedded ? at : held + 1, to]);
+        }
+        k = last;
+      } else if (value === "interface" && tokens[k + 1]?.value === "{")
+        k = closing(tokens, k + 1);
+      else if (kind === "identifier") {
+        const other = tokens[k + 1]?.value === ".";
+        const folder = other ? near.get(value) : home;
+        if (other) k += 2;
+        const key = `${folder}.${tokens[k].value}`;
+        const named = types.get(key);
+        if (!named || passed.has(key)) continue;
+        passed.add(key);
+        follow(named, [named.from, named.end]);
+      }
+    }
+  };
+  for (const port of types.values())
+    for (const { takes, gives } of methodsOf(port))
+      for (const each of [
+        ...listed(port.tokens, ...takes),
+        ...answered(port.tokens, ...gives),
+      ])
+        follow(port, each);
+  for (const [key, port] of types)
+    if (port.store && !passed.has(key))
+      for (const { name } of methodsOf(port))
+        if (name !== "Close" && operationWords(name).length < 2)
+          report(
+            "GO_PORT_METHOD",
+            port.file,
+            `${port.name}.${name} must name a verb and what the store keeps`,
+          );
 }
 
 // The services and capabilities of the modules. A capability is consumed through
@@ -4177,7 +4357,11 @@ export function checkGoArchitecture(root, options = {}) {
       ["utils", "helpers", "manager", "info", "record"].includes(name?.stem) &&
       !(
         name.stem === "record" &&
-        (name.test ? clientSource(file) : recordsOperation(file, tokens))
+        (name.test
+          ? clientSource(file) ||
+            (zone.service &&
+              production.includes(file.replace(/_test\.go$/u, ".go")))
+          : recordsOperation(file, tokens))
       )
     )
       add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
@@ -4307,7 +4491,7 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
         );
       }
-      operationReports(file, zone, parsed.tokens, shape, report);
+      operationReports(file, zone, parsed.tokens, shape, report, add);
       if (zone.kind === "module") {
         clientFileReports(file, source, parsed.tokens, shape.functions, report);
         sources.push({ name: file, tokens: parsed.tokens, dependencies });
@@ -4501,6 +4685,7 @@ export function checkGoArchitecture(root, options = {}) {
   for (const file of parsedFiles)
     if (/^apps\/engine\/modules\/[^/]+\/app\//u.test(file.name))
       functionDependencyReports(named, file, add);
+  storeNameReports(parsedFiles, report);
   serviceReports(parsedFiles, report, (code, file, detail) =>
     notes.push({ code, file, detail, scope: scopeOf(file) }),
   );

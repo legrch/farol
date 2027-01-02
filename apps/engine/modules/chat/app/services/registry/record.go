@@ -8,18 +8,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type CancelledCommand struct {
+type RecordCancellationCommand struct {
 	Ticket string
 	Result turn.CancelResult
 }
 
-type CancelledResult struct {
+type RecordCancellationResult struct {
 	Change
 }
 
-// Cancelled writes what the page answered. A ticket is used up by the result it
+// RecordCancellation writes what the page answered. A ticket is used up by the result it
 // wrote; a result that was not saved may be reported again.
-func (s *Service) Cancelled(ctx context.Context, cmd CancelledCommand) (*CancelledResult, error) {
+func (s *Service) RecordCancellation(ctx context.Context, cmd RecordCancellationCommand) (*RecordCancellationResult, error) {
 	var id string
 	next, err := s.apply(ctx, change{
 		drained: true,
@@ -37,5 +37,5 @@ func (s *Service) Cancelled(ctx context.Context, cmd CancelledCommand) (*Cancell
 	if err != nil {
 		return nil, err
 	}
-	return &CancelledResult{changed(next, id)}, nil
+	return &RecordCancellationResult{changed(next, id)}, nil
 }

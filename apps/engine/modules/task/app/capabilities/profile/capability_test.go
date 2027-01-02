@@ -186,7 +186,7 @@ func (f *fixture) RejectUnstarted(context.Context, repoport.Snapshot) error {
 	return domain.ErrUnavailable
 }
 
-func (f *fixture) Release(context.Context, repoport.ReleaseParams) (uint64, error) {
+func (f *fixture) Release(context.Context, repoport.ReleaseTaskParams) (uint64, error) {
 	return 0, domain.ErrUnavailable
 }
 

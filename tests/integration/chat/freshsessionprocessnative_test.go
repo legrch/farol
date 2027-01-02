@@ -115,7 +115,7 @@ func abandonedProfile(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = journal.Admit(ctx, prepared); err != nil {
+	if _, err = journal.AdmitMutation(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
 	uncertain, err := prepared.Refuse(mutation.Failure{
@@ -125,7 +125,7 @@ func abandonedProfile(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = journal.Save(ctx, uncertain); err != nil {
+	if err = journal.SaveMutation(ctx, uncertain); err != nil {
 		t.Fatal(err)
 	}
 	launch.StoreMode = "open"

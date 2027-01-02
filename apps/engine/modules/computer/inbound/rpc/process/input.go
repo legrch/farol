@@ -22,7 +22,7 @@ func (s *Server) Input(ctx context.Context, in *computerv1.ConnectorProcessInput
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().Input(ctx, processsvc.InputCommand{
+	out, err := s.commands().SendInput(ctx, processsvc.SendInputCommand{
 		OperationID:      in.GetOperationId(),
 		Handle:           in.GetHandle(),
 		InputOperationID: id,

@@ -12,7 +12,7 @@ import (
 
 func TestListReportsOnlyCurrentOwnerObservationsWithoutTerminalAuthority(t *testing.T) {
 	s, _, store := fixture(t)
-	page, err := s.List(context.Background(), ListQuery{})
+	page, err := s.ListArchivedResults(context.Background(), ListArchivedResultsQuery{})
 	if err != nil || page.Observation != Observation || !page.Unresolved || len(page.Entries) != 1 || page.Entries[0].RecordedOutcome != "completed" {
 		t.Fatal("lost observation", page, err)
 	}
@@ -65,7 +65,7 @@ func TestListWithholdsLateInvalidOrCrossedObservations(t *testing.T) {
 			case "error":
 				store.err = errors.New("storage unavailable")
 			}
-			if page, err := s.List(ctx, ListQuery{}); page != nil || err == nil {
+			if page, err := s.ListArchivedResults(ctx, ListArchivedResultsQuery{}); page != nil || err == nil {
 				t.Fatal("unsafe observation exposed", page, err)
 			}
 		})
@@ -73,7 +73,7 @@ func TestListWithholdsLateInvalidOrCrossedObservations(t *testing.T) {
 }
 func TestListValidatesInputBeforeIOAndAllowsPagingBeyondLiveQueue(t *testing.T) {
 	s, _, store := fixture(t)
-	if page, err := s.List(context.Background(), ListQuery{After: "invalid"}); page != nil || !errors.Is(err, Invalid) || store.listCalls != 0 {
+	if page, err := s.ListArchivedResults(context.Background(), ListArchivedResultsQuery{After: "invalid"}); page != nil || !errors.Is(err, Invalid) || store.listCalls != 0 {
 		t.Fatal("invalid cursor reached archive")
 	}
 	store.page.Entries = nil
@@ -83,11 +83,11 @@ func TestListValidatesInputBeforeIOAndAllowsPagingBeyondLiveQueue(t *testing.T) 
 		store.page.Entries = append(store.page.Entries, v)
 	}
 	store.page.Next = store.page.Entries[len(store.page.Entries)-1].Key
-	if page, err := s.List(context.Background(), ListQuery{After: fmt.Sprintf("%064x", 2048)}); err != nil || len(page.Entries) != repoport.ArchivePageSize || page.Next == "" {
+	if page, err := s.ListArchivedResults(context.Background(), ListArchivedResultsQuery{After: fmt.Sprintf("%064x", 2048)}); err != nil || len(page.Entries) != repoport.ArchivePageSize || page.Next == "" {
 		t.Fatal("bounded page depended on live queue cap", err)
 	}
 	store.page = &repoport.ArchivePage{Entries: []repoport.ArchiveSummary{}}
-	if page, err := s.List(context.Background(), ListQuery{After: strings.Repeat("f", 64)}); err != nil || page.Next != "" || page.Entries == nil {
+	if page, err := s.ListArchivedResults(context.Background(), ListArchivedResultsQuery{After: strings.Repeat("f", 64)}); err != nil || page.Next != "" || page.Entries == nil {
 		t.Fatal("empty observed tail refused", err)
 	}
 }

@@ -23,7 +23,7 @@ func TestAnOperationWithoutAnObservationStaysPendingAfterRestart(t *testing.T) {
 	appendedAt(t, directory, start, entry)
 	before := named(t, directory, ".jsonl")
 	reopened := New(directory, audit.Kept, clockAt(start+1))
-	read := reopened.Read(repoport.ReadParams{Labels: nil})
+	read := reopened.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	got := audit.Settle(read.Entries, audit.Kept.Entries)
 	if read.Incomplete || read.Corrupt != 0 || !reflect.DeepEqual(got, []audit.Entry{entry}) {
 		t.Fatalf("unfinished operation after restart %+v", got)
@@ -37,7 +37,7 @@ func TestAnOperationWithoutAnObservationStaysPendingAfterRestart(t *testing.T) {
 // of its own.
 func appendedAt(t *testing.T, directory string, ms int64, entries ...audit.Entry) {
 	t.Helper()
-	if err := New(directory, audit.Kept, clockAt(ms)).Append(entries); err != nil {
+	if err := New(directory, audit.Kept, clockAt(ms)).AppendEntries(entries); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -54,7 +54,7 @@ func TestDamageInsideASegmentCutsItThere(t *testing.T) {
 	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	read := New(directory, audit.Kept, clockAt(start+1000)).Read(repoport.ReadParams{Labels: nil})
+	read := New(directory, audit.Kept, clockAt(start+1000)).ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(2, 0).ID] {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
 	}
@@ -69,7 +69,7 @@ func TestASegmentThatCannotBeReadCutsWhatPrecedesIt(t *testing.T) {
 	if err := os.Chmod(segments(t, directory)[1], 0o644); err != nil {
 		t.Fatal(err)
 	}
-	read := New(directory, audit.Kept, clockAt(start+10_000)).Read(repoport.ReadParams{Labels: nil})
+	read := New(directory, audit.Kept, clockAt(start+10_000)).ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(3, 0).ID] {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
 	}

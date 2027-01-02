@@ -8,7 +8,7 @@ import (
 
 func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
 	w := previewed(t)
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 		ID:   id,
 		Next: "discarded",
 	}) {
@@ -16,7 +16,7 @@ func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
 	}
 	w.heard("withdraw", "forget")
 	// One that is no longer held withdraws nothing.
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 		ID:   id,
 		Next: "discarded",
 	}) {
@@ -29,7 +29,7 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
-		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 			ID:   id,
 			Next: "again",
 			Code: domain.ErrReadReview.Code(),
@@ -39,7 +39,7 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	}
 	w.heard("withdraw", "withdraw")
 	delete(w.fail, "withdraw")
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 		ID:   id,
 		Next: "discarded",
 	}) {
@@ -54,7 +54,7 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 func TestATaskThatWasNotForgottenIsStillDiscarded(t *testing.T) {
 	w := previewed(t)
 	w.fail["forget"] = errLost
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+	if out, err := w.service.DiscardPreview(ctx, DiscardPreviewCommand{ID: id}); err != nil || *out != (DiscardPreviewResult{
 		ID:   id,
 		Next: "discarded",
 	}) {

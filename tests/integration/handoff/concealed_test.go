@@ -558,7 +558,7 @@ func hosted(t *testing.T) *host {
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = h.bound(project)
-		made, err := current.Create(context.Background(), handoffsvc.CreateCommand{
+		made, err := current.CreateHandoff(context.Background(), handoffsvc.CreateHandoffCommand{
 			OperationID:      "create-" + project,
 			ProjectID:        handofffixture.ProjectID(h.binding),
 			ExpectedRevision: revision,

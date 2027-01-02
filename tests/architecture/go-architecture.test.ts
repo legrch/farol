@@ -3494,7 +3494,7 @@ func (s *session) End() {}
 
   const extra = "GO_SERVICE_EXTRA";
   const useCase = (name: string, rest = "") =>
-    `package turn\ntype ${name}Command struct{}\ntype ${name}Result struct{}\nfunc (s *Service) ${name}(ctx context.Context, command ${name}Command) (*${name}Result, error) { return nil, nil }\n${rest}`;
+    `package turn\ntype ${name}Command struct{ ID string }\ntype ${name}Result struct{ ID string }\nfunc (s *Service) ${name}(ctx context.Context, cmd ${name}Command) (*${name}Result, error) { return nil, nil }\n${rest}`;
   const helper = "package turn\nfunc digest(s string) string { return s }\n";
   const door = (method: string) =>
     `package turn\nfunc (r retaining) ${method}(handle string) error { return nil }\ntype retaining struct{ s *Service }\nfunc For(s *Service) retaining { return retaining{s: s} }\n`;
@@ -3518,21 +3518,69 @@ func (s *session) End() {}
     ]);
   });
 
-  it("GO_SERVICE_EXTRA names a file after its use case", () => {
+  const closeRegistry =
+    "package turn\nfunc (s *Service) CloseRegistry(ctx context.Context) error { return nil }\n";
+
+  it("GO_SERVICE_EXTRA accepts a word of the operation and refuses an unrelated stem", () => {
     expect(
-      reportsOf({ [`${service}/close.go`]: useCase("Open") }, extra),
+      reportsOf(
+        {
+          [`${service}/close.go`]: closeRegistry,
+          [`${service}/state.go`]: useCase("ReadTurnState"),
+          [`${service}/registry.go`]: closeRegistry,
+          [`${service}/open.go`]: closeRegistry,
+        },
+        extra,
+      ),
     ).toEqual([
       {
         code: extra,
-        file: `${service}/close.go`,
-        detail: "Use case Service.Open stands in close.go",
+        file: `${service}/open.go`,
+        detail: "Use case Service.CloseRegistry stands in open.go",
       },
     ]);
   });
 
+  it("GO_OPERATION_NAME blocks a verb without an entity", () => {
+    const file = `${service}/close.go`;
+    denied(
+      check({ [file]: closeRegistry.replace("CloseRegistry", "Close") }),
+      "GO_OPERATION_NAME",
+      file,
+    );
+    denied(
+      check({ [file]: closeRegistry.replace("CloseRegistry", "URL") }),
+      "GO_OPERATION_NAME",
+      file,
+    );
+    expect(check({ [file]: closeRegistry }).status).toBe(0);
+    expect(
+      check({ [file]: closeRegistry.replace("CloseRegistry", "CloseURL") })
+        .status,
+    ).toBe(0);
+    const handle = (head: string) =>
+      `package turn\nimport "context"\ntype ResolveCommand struct{ ID string }\ntype ResolveResult struct{ ID string }\nfunc ${head}(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) { return nil, nil }\n`;
+    for (const head of ["(resolution) Resolve", "Resolve"])
+      denied(
+        check({ [`${service}/resolve.go`]: handle(head) }),
+        "GO_OPERATION_NAME",
+        `${service}/resolve.go`,
+      );
+    expect(
+      reportsOf(
+        {
+          [`${service}/resolve.go`]: handle(
+            "(resolution) ResolveSelection",
+          ).replaceAll(/Resolve(?=Command|Result)/gu, "ResolveSelection"),
+        },
+        "GO_OPERATION_NAME",
+      ),
+    ).toEqual([]);
+  });
+
   it("GO_SERVICE_EXTRA admits use cases and judges service folders only", () => {
     const admitted = {
-      [`${service}/open.go`]: useCase("Open", helper.slice(13)),
+      [`${service}/open.go`]: useCase("OpenTurn", helper.slice(13)),
       [`${service}/closeall_darwin.go`]: useCase("CloseAll"),
       [`${service}/retain.go`]: door("Retain"),
       [`${service}/service.go`]: `package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n${helper.slice(13)}`,
@@ -4182,14 +4230,16 @@ func (m *taskModule) open(ok bool) error {
     const read = `${directory}/read.go`;
     const send = `${directory}/send.go`;
     const policy = `${directory}/policy.go`;
-    const query = "type (\nReadQuery struct{}\nReadResult struct{}\n)\n";
-    const command = "type SendCommand struct{}\ntype SendResult struct{}\n";
+    const query =
+      "type (\nReadTurnQuery struct{}\nReadTurnResult struct{}\n)\n";
+    const command =
+      "type SendTurnCommand struct{}\ntype SendTurnResult struct{}\n";
     const reader =
-      "func (Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) { return nil, nil }\n";
+      "func (Service) ReadTurn(ctx context.Context, q ReadTurnQuery) (*ReadTurnResult, error) { return nil, nil }\n";
     const sender =
-      "func (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n";
+      "func (s *Service) SendTurn(ctx context.Context, c SendTurnCommand) (*SendTurnResult, error) { return nil, nil }\n";
     const helpers =
-      "type Service struct{}\nfunc (*Service) check() {}\ntype Other struct{}\nfunc (Other) Read() {}\nfunc (Other) Send() {}\n";
+      "type Service struct{}\nfunc (*Service) check() {}\ntype Other struct{}\nfunc (Other) ReadTurn() {}\nfunc (Other) SendTurn() {}\n";
     const found = (a: string, b: string, other = "") =>
       reportsOf(
         {
@@ -4201,14 +4251,14 @@ func (m *taskModule) open(ok bool) error {
       ).map(({ file, detail }) => [file, detail]);
     expect(found(query + reader, command + sender)).toEqual([]);
     expect(found(query + reader + command + sender, "")).toEqual([
-      [read, "One file for each method: Read, Send"],
+      [read, "One file for each method: ReadTurn, SendTurn"],
     ]);
     expect(found(reader, sender, query + command)).toEqual(
       [
-        [policy, "ReadQuery belongs with Service.Read in read.go"],
-        [policy, "ReadResult belongs with Service.Read in read.go"],
-        [policy, "SendCommand belongs with Service.Send in send.go"],
-        [policy, "SendResult belongs with Service.Send in send.go"],
+        [policy, "ReadTurnQuery belongs with Service.ReadTurn in read.go"],
+        [policy, "ReadTurnResult belongs with Service.ReadTurn in read.go"],
+        [policy, "SendTurnCommand belongs with Service.SendTurn in send.go"],
+        [policy, "SendTurnResult belongs with Service.SendTurn in send.go"],
       ].sort(),
     );
   });
@@ -4284,21 +4334,21 @@ import (
 \t"time"
 )
 type Tasks[T any] interface {
-\tRename(ctx context.Context, from, to string) error
-\tRead(context.Context, string) (string, error)
-\tEach(ctx context.Context, id string, visit func(a, b int) error) error
-\tSave(
+\tRenameTask(ctx context.Context, from, to string) error
+\tReadTask(context.Context, string) (string, error)
+\tEachTask(ctx context.Context, id string, visit func(a, b int) error) error
+\tSaveTask(
 \t\tcontext.Context, map[string]int, []byte,
 \t) error
 \tClose() error
-\tOpen() (id string, ok bool, err error)
-\tTimer() (<-chan time.Time, func() bool)
-\tTicker() (<-chan time.Time, func())
+\tOpenTask() (id string, ok bool, err error)
+\tStartTimer() (<-chan time.Time, func() bool)
+\tStartTicker() (<-chan time.Time, func())
 \tWithTimeout(context.Context, time.Duration) (context.Context, context.CancelFunc)
-\tWatch() (<-chan time.Time, bool)
-\tLines() (<-chan string, func())
-\tWaits() (<-chan time.Duration, func() bool)
-\tUntil() (<-chan time.Time, func() error)
+\tWatchTask() (<-chan time.Time, bool)
+\tWatchLines() (<-chan string, func())
+\tWatchWaits() (<-chan time.Duration, func() bool)
+\tWatchLimit() (<-chan time.Time, func() error)
 \tReadPair() (first, last T, err error)
 }
 type Before struct{ Rename func(a, b string) }
@@ -4325,19 +4375,99 @@ type Before struct{ Rename func(a, b string) }
           .sort(),
       ).toEqual(
         [
-          "Tasks.Rename takes 2 values: give it one struct RenameParams",
-          "Tasks.Save takes 2 values: give it one struct SaveParams",
-          "Tasks.Open returns 2 values: give it one result besides error",
-          "Tasks.Watch returns 2 values: give it one result besides error",
-          "Tasks.Lines returns 2 values: give it one result besides error",
-          "Tasks.Waits returns 2 values: give it one result besides error",
-          "Tasks.Until returns 2 values: give it one result besides error",
+          "Tasks.RenameTask takes 2 values: give it one struct RenameTaskParams",
+          "Tasks.SaveTask takes 2 values: give it one struct SaveTaskParams",
+          "Tasks.OpenTask returns 2 values: give it one result besides error",
+          "Tasks.WatchTask returns 2 values: give it one result besides error",
+          "Tasks.WatchLines returns 2 values: give it one result besides error",
+          "Tasks.WatchWaits returns 2 values: give it one result besides error",
+          "Tasks.WatchLimit returns 2 values: give it one result besides error",
           "Tasks.ReadPair returns 2 values: give it one result besides error",
         ].sort(),
       );
     expect(check(files).report.report.counts.GO_PORT_METHOD).toEqual({
       task: 16,
     });
+  });
+
+  it("GO_PORT_METHOD wants what a repository keeps in the name of its methods", () => {
+    const at = "apps/engine/modules/task/app/ports";
+    const files = {
+      [`${at}/repo/task.go`]: `package repo
+import "context"
+type Tasks interface {
+\tSave(context.Context) error
+\tLoadTask(context.Context) error
+\tSaveURL(context.Context) error
+\tClose() error
+\tBegin(context.Context) (Work, error)
+\tWithFile(fn func(File) error) error
+}
+type Work interface{ Commit() error }
+type File interface{ Sync() error }
+type Lease interface{ Release() error }
+type Held struct{ Lease Lease }
+type Loose interface{ Release() error }
+type Config interface{ Save() error }
+type Guard interface{ Verify() error }
+type SaveWorkParams struct{ Guard Guard }
+type Works interface {
+\tLease(context.Context) (*Held, error)
+\tSaveWork(SaveWorkParams) error
+}
+`,
+      [`${at}/client/task.go`]: `package client
+type Runner interface{ Run() error }
+type Model struct{ Config []byte }
+type Models interface{ Find(Config int) (Loose int, err error) }
+`,
+      "apps/engine/modules/chat/app/ports/repo/task.go": `package repo
+type Work interface{ Commit() error }
+`,
+    };
+    const found = check({
+      ...files,
+      [enforcementFile]: enforcement({
+        migrated: migrate("GO_PORT_METHOD", "chat", "task"),
+      }),
+    });
+    expect(found.status).toBe(1);
+    expect(
+      found.report.violations
+        .filter(({ code }) => code === "GO_PORT_METHOD")
+        .map(({ file, detail }) => `${file.split("/")[3]} ${detail}`)
+        .sort(),
+    ).toEqual([
+      "chat Work.Commit must name a verb and what the store keeps",
+      "task Config.Save must name a verb and what the store keeps",
+      "task Loose.Release must name a verb and what the store keeps",
+      "task Tasks.Begin must name a verb and what the store keeps",
+      "task Tasks.Save must name a verb and what the store keeps",
+      "task Works.Lease must name a verb and what the store keeps",
+    ]);
+  });
+
+  it("GO_FILE_WORD admits one word of a repository method for its file", () => {
+    const at = "apps/engine/modules/task/infra/repos/task";
+    const found = check({
+      [`${at}/append.go`]:
+        "package task\nfunc (r *Repo) AppendEntries() error { return nil }\n",
+      [`${at}/prune.go`]:
+        "package task\nfunc (r *Repo) pruneEntries() error { return nil }\n",
+      [`${at}/trim.go`]:
+        "package task\nfunc TrimEntries() error { return nil }\n",
+      [`${at}/mixed.go`]:
+        "package task\nfunc (r *Repo) ReadEntries() error { return nil }\n",
+      [enforcementFile]: enforcement({
+        migrated: migrate("GO_FILE_WORD", "task"),
+      }),
+    });
+    expect(
+      found.report.violations
+        .filter(({ code }) => code === "GO_FILE_WORD")
+        .map(({ file }) => file)
+        .sort(),
+    ).toEqual([`${at}/mixed.go`, `${at}/prune.go`, `${at}/trim.go`]);
   });
 
   it("GO_DOMAIN_ENTITY keeps the fields of an entity private", () => {
@@ -4523,19 +4653,35 @@ func (f *Failure) Error() string { return f.Code }
     );
   });
 
+  it("GO_OPERATION_SHAPE refuses empty commands and queries in services", () => {
+    const inputs =
+      "package turn\ntype (\nCloseRegistryCommand struct{}\nReadTurnQuery = struct{}\n)\n";
+    expect(
+      reportsOf(
+        {
+          [`${service}/close.go`]: inputs,
+          "apps/engine/modules/chat/app/capabilities/turn/close.go": inputs,
+        },
+        "GO_OPERATION_SHAPE",
+      ).map(({ detail }) => detail),
+    ).toEqual([
+      "CloseRegistryCommand has no field: take only context.Context",
+      "ReadTurnQuery has no field: take only context.Context",
+    ]);
+  });
+
   it("GO_OPERATION_SHAPE: Command or Query in, Result or only an error out", () => {
     const valid = `package turn
 import "context"
-type CreateCommand struct{ Name string }
-type CreateResult struct{ ID string }
-func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
+type CreateTurnCommand struct{ Name string }
+type CreateTurnResult struct{ ID string }
+func (s *Service) CreateTurn(ctx context.Context, cmd CreateTurnCommand) (*CreateTurnResult, error) {
 \treturn nil, nil
 }
-type ListQuery struct{}
-type ListResult struct{ IDs []string }
-func (s *Service) List(_ context.Context, q ListQuery) (*ListResult, error) { return nil, nil }
-type CloseCommand struct{}
-func (s *Service) Close(ctx context.Context, cmd CloseCommand) error { return nil }
+type ListTurnQuery struct{ Limit int }
+type ListTurnResult struct{ IDs []string }
+func (s *Service) ListTurn(_ context.Context, q ListTurnQuery) (*ListTurnResult, error) { return nil, nil }
+func (s *Service) CloseRegistry(ctx context.Context) error { return nil }
 func (s *Service) close(id string) error { return nil }
 func (r *Runner) Run(id string) error { return nil }
 `;
@@ -4546,23 +4692,23 @@ func (r *Runner) Run(id string) error { return nil }
           "apps/engine/modules/chat/app/capabilities/guard/guard.go":
             "package guard\nfunc (g *Service) Admit(id string) error { return nil }\n",
           "apps/engine/modules/chat/inbound/peers/turn/create.go":
-            "package turn\ntype CreateRequest struct{}\ntype CreateResponse struct{}\n",
+            "package turn\ntype CreateTurnRequest struct{}\ntype CreateTurnResponse struct{}\n",
         },
         "GO_OPERATION_SHAPE",
       ),
     ).toEqual([]);
     const invalid = `package turn
 import "context"
-type ApproveRequest struct{}
-func (s *Service) Approve(ctx context.Context, id string, revision uint64) error {
+type ApproveTurnRequest struct{}
+func (s *Service) ApproveTurn(ctx context.Context, id string, revision uint64) error {
 \treturn nil
 }
-func (s Service) Read(ctx context.Context, q ReadQuery) (ReadResult, error) { return ReadResult{}, nil }
-func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, error) { return nil, nil }
-func (s *Service) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) { return nil, nil }
-func (s *Service) List(ctx context.Context, cmd ListQuery) (*ListResult, error) { return nil, nil }
-func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) { return nil, nil }
-func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { return nil, nil }
+func (s Service) ReadTurn(ctx context.Context, q ReadTurnQuery) (ReadTurnResult, error) { return ReadTurnResult{}, nil }
+func (s *Service) WriteTurn(ctx context.Context, cmd SaveCommand) (*SaveResult, error) { return nil, nil }
+func (s *Service) CloseTurn(ctx context.Context, command CloseTurnCommand) (*CloseTurnResult, error) { return nil, nil }
+func (s *Service) ListTurn(ctx context.Context, cmd ListTurnQuery) (*ListTurnResult, error) { return nil, nil }
+func (s *Service) StopTurn(context.Context, StopTurnCommand) (*StopTurnResult, error) { return nil, nil }
+func (s *Service) LookTurn(_ context.Context, _ LookTurnQuery) (*LookTurnResult, error) { return nil, nil }
 `;
     expect(
       reportsOf(
@@ -4574,12 +4720,12 @@ func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { re
         "GO_OPERATION_SHAPE",
       ).map(({ detail }) => detail),
     ).toEqual([
-      "Application type ApproveRequest uses a wire suffix; use Command, Query or Result",
-      "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error), or error when nothing is worth returning",
-      "Service.Close names its input command; write cmd",
-      "Service.List names its input cmd; write q",
-      "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error), or error when nothing is worth returning",
-      "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error), or error when nothing is worth returning",
+      "Application type ApproveTurnRequest uses a wire suffix; use Command, Query or Result",
+      "Service.ApproveTurn must take context.Context alone or (context.Context, ApproveTurnCommand or ApproveTurnQuery) and return (*ApproveTurnResult, error), or error when nothing is worth returning",
+      "Service.CloseTurn names its input command; write cmd",
+      "Service.ListTurn names its input cmd; write q",
+      "Service.ReadTurn must take context.Context alone or (context.Context, ReadTurnCommand or ReadTurnQuery) and return (*ReadTurnResult, error), or error when nothing is worth returning",
+      "Service.WriteTurn must take context.Context alone or (context.Context, WriteTurnCommand or WriteTurnQuery) and return (*WriteTurnResult, error), or error when nothing is worth returning",
       "Contract type CreateCommand uses an application suffix; use Request or Response",
     ]);
   });

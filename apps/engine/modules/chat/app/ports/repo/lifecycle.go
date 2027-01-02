@@ -9,13 +9,13 @@ import (
 // LifecycleCodec owns the bytes of one conversation: the Responses frames it
 // serves and the intents its digests bind.
 type LifecycleCodec interface {
-	// Frame writes one Responses frame.
-	Frame(stream.ResponseEvent) ([]byte, error)
-	// TurnIntent writes the intent of one new or followed turn.
-	TurnIntent(TurnIntentParams) ([]byte, error)
+	// EncodeFrame writes one Responses frame.
+	EncodeFrame(stream.ResponseEvent) ([]byte, error)
+	// EncodeTurnIntent writes the intent of one new or followed turn.
+	EncodeTurnIntent(EncodeTurnIntentParams) ([]byte, error)
 }
 
-type TurnIntentParams struct {
+type EncodeTurnIntentParams struct {
 	Binding turn.TurnBinding
 	Target  conversation.Target
 	Prompt  string

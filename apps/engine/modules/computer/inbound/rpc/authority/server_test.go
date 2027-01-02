@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
@@ -23,16 +25,15 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and notes what it was asked.
 type recorder struct {
 	applied  []authoritycap.ApplyCommand
-	acquired []authoritysvc.AcquireCommand
-	released []authoritysvc.ReleaseCommand
+	acquired []authoritysvc.AcquireHoldCommand
+	released []authoritysvc.ReleaseHoldCommand
 	change   authoritycap.ApplyResult
-	hold     authoritysvc.AcquireResult
+	hold     authoritysvc.AcquireHoldResult
 	fails    error
 	// during runs while the owner has a command.
 	during func()
@@ -53,12 +54,12 @@ func (r *recorder) Apply(_ context.Context, command authoritycap.ApplyCommand) (
 	return &r.change, r.answered()
 }
 
-func (r *recorder) Acquire(_ context.Context, command authoritysvc.AcquireCommand) (*authoritysvc.AcquireResult, error) {
+func (r *recorder) AcquireHold(_ context.Context, command authoritysvc.AcquireHoldCommand) (*authoritysvc.AcquireHoldResult, error) {
 	r.acquired = append(r.acquired, command)
 	return &r.hold, r.answered()
 }
 
-func (r *recorder) Release(_ context.Context, command authoritysvc.ReleaseCommand) error {
+func (r *recorder) ReleaseHold(_ context.Context, command authoritysvc.ReleaseHoldCommand) error {
 	r.released = append(r.released, command)
 	return r.answered()
 }
@@ -95,7 +96,7 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 func answering() *recorder {
 	return &recorder{
 		change: authoritycap.ApplyResult{Status: authoritycap.Done},
-		hold: authoritysvc.AcquireResult{
+		hold: authoritysvc.AcquireHoldResult{
 			Status: authoritycap.Refused,
 			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
 		},

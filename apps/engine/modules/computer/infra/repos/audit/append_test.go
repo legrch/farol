@@ -22,19 +22,19 @@ func TestASegmentEndsAtItsSizeAndAtTheDay(t *testing.T) {
 	limits := audit.Kept
 	limits.SegmentBytes = 200
 	r := New(directory, limits, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start), entryAt(2, start), entryAt(3, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start), entryAt(2, start), entryAt(3, start)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(segments(t, directory)); got != 2 {
 		t.Fatal("by size", got)
 	}
-	if err := r.Append([]audit.Entry{entryAt(4, start+audit.Day.Milliseconds())}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(4, start+audit.Day.Milliseconds())}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(segments(t, directory)); got != 3 {
 		t.Fatal("by day", got)
 	}
-	if read := r.Read(repoport.ReadParams{Labels: nil}); len(read.Entries) != 4 || read.Corrupt != 0 || read.Incomplete {
+	if read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}); len(read.Entries) != 4 || read.Corrupt != 0 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
 }
@@ -42,7 +42,7 @@ func TestASegmentEndsAtItsSizeAndAtTheDay(t *testing.T) {
 func TestAFullDiskLosesTheBatchAndTheNextRecordStandsOnItsOwn(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	write := r.write
@@ -50,17 +50,17 @@ func TestAFullDiskLosesTheBatchAndTheNextRecordStandsOnItsOwn(t *testing.T) {
 		_ = write(file, data[:len(data)/2])
 		return syscall.ENOSPC
 	}
-	if err := r.Append([]audit.Entry{entryAt(2, start)}); !errors.Is(err, syscall.ENOSPC) {
+	if err := r.AppendEntries([]audit.Entry{entryAt(2, start)}); !errors.Is(err, syscall.ENOSPC) {
 		t.Fatal(err)
 	}
 	r.write = write
-	if err := r.Append([]audit.Entry{entryAt(3, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(3, start)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(segments(t, directory)); got != 1 {
 		t.Fatal("segments", got)
 	}
-	read := r.Read(repoport.ReadParams{Labels: nil})
+	read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
@@ -69,7 +69,7 @@ func TestAFullDiskLosesTheBatchAndTheNextRecordStandsOnItsOwn(t *testing.T) {
 func TestARestartInTheMiddleOfASegmentKeepsItAndBeginsAnother(t *testing.T) {
 	directory := private(t)
 	first := New(directory, audit.Kept, clockAt(start))
-	if err := first.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := first.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	torn, err := os.OpenFile(segments(t, directory)[0], os.O_APPEND|os.O_WRONLY, 0)
@@ -80,10 +80,10 @@ func TestARestartInTheMiddleOfASegmentKeepsItAndBeginsAnother(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := New(directory, audit.Kept, clockAt(start+1))
-	if err := second.Append([]audit.Entry{entryAt(2, start+1)}); err != nil {
+	if err := second.AppendEntries([]audit.Entry{entryAt(2, start+1)}); err != nil {
 		t.Fatal(err)
 	}
-	read := second.Read(repoport.ReadParams{Labels: nil})
+	read := second.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 2 || !read.Incomplete || read.Counters.WriteFailures != 1 || read.Corrupt != 0 {
 		t.Fatalf("%+v", read)
 	}
@@ -95,13 +95,13 @@ func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
 	later := entryAt(2, start)
 	later.Kind = "kind.of.a.later.build"
 	r := New(private(t), audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start), later, entryAt(3, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start), later, entryAt(3, start)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
-	read := r.Read(repoport.ReadParams{Labels: nil})
+	read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
@@ -110,22 +110,22 @@ func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
 func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 0 || len(read.Entries) != 0 {
+	if read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}); read.Corrupt != 0 || len(read.Entries) != 0 {
 		t.Fatalf("an absent directory: %+v", read)
 	}
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if r.Append([]audit.Entry{entryAt(2, start)}) == nil || r.Read(repoport.ReadParams{Labels: nil}).Corrupt != 1 || r.Labels() != nil {
+	if r.AppendEntries([]audit.Entry{entryAt(2, start)}) == nil || r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}).Corrupt != 1 || r.ListLabels() != nil {
 		t.Fatal("used an opened directory")
 	}
 	if err := errors.Join(os.Chmod(directory, 0o700), os.Link(segments(t, directory)[0], filepath.Join(t.TempDir(), "other"))); err != nil {
 		t.Fatal(err)
 	}
-	if r.Append([]audit.Entry{entryAt(3, start)}) == nil || r.Read(repoport.ReadParams{Labels: nil}).Corrupt != 1 {
+	if r.AppendEntries([]audit.Entry{entryAt(3, start)}) == nil || r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}).Corrupt != 1 {
 		t.Fatal("used a linked file")
 	}
 }
@@ -133,10 +133,10 @@ func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
 func TestAMissingDamagedOrStaleIndexIsWrittenAgain(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start-audit.Day.Milliseconds()), entryAt(2, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start-audit.Day.Milliseconds()), entryAt(2, start)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
 	index := segments(t, directory)[0] + ".index.json"
@@ -154,7 +154,7 @@ func TestAMissingDamagedOrStaleIndexIsWrittenAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A new owner holds no earlier read of this segment.
-		if err := New(directory, audit.Kept, clockAt(start)).Prune(); err != nil {
+		if err := New(directory, audit.Kept, clockAt(start)).PruneSegments(); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := os.ReadFile(index); err != nil || string(got) != string(want) {
@@ -169,14 +169,14 @@ func TestASegmentTooLargeToReadNeverPushesOutReadableHistory(t *testing.T) {
 	for _, huge := range [][]int64{{start + 1000}, {start - 1000, start + 1000, start + 2000}} {
 		directory := private(t)
 		r := New(directory, audit.Kept, clockAt(start))
-		if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 			t.Fatal(err)
 		}
 		for _, at := range huge {
 			grown(t, directory, at)
 		}
 		for n := 2; n < 4; n++ {
-			if err := errors.Join(r.Prune(), r.Append([]audit.Entry{entryAt(n, start)}), r.Prune()); err != nil {
+			if err := errors.Join(r.PruneSegments(), r.AppendEntries([]audit.Entry{entryAt(n, start)}), r.PruneSegments()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -185,7 +185,7 @@ func TestASegmentTooLargeToReadNeverPushesOutReadableHistory(t *testing.T) {
 		}
 		// Past the byte budget the unreadable ones go, and only they.
 		r.limits.Bytes = 64 * 1024
-		if err := r.Prune(); err != nil {
+		if err := r.PruneSegments(); err != nil {
 			t.Fatal(err)
 		}
 		if ids, corrupt := kept(r); !slices.Equal(ids, []string{"1", "2", "3"}) || corrupt != 0 || len(segments(t, directory)) != 1 {
@@ -197,7 +197,7 @@ func TestASegmentTooLargeToReadNeverPushesOutReadableHistory(t *testing.T) {
 func TestASegmentAlreadyTooLargeIsLeftAndANewOneBegun(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	active := segments(t, directory)[0]
@@ -214,7 +214,7 @@ func TestASegmentAlreadyTooLargeIsLeftAndANewOneBegun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Append([]audit.Entry{entryAt(2, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(2, start)}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.ReadFile(active)
@@ -234,7 +234,7 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 	limits.SegmentBytes = 1
 	r := New(directory, limits, clockAt(start))
 	for n := 1; n < 3; n++ {
-		if err := errors.Join(r.Append([]audit.Entry{entryAt(n, start+int64(n))}), r.Prune()); err != nil {
+		if err := errors.Join(r.AppendEntries([]audit.Entry{entryAt(n, start+int64(n))}), r.PruneSegments()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -251,7 +251,7 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 		}
 		r.limits.Bytes += info.Size()
 	}
-	if err := r.Append([]audit.Entry{entryAt(3, start+3)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(3, start+3)}); err != nil {
 		t.Fatal(err)
 	}
 	broken := errors.New("input/output error")
@@ -260,10 +260,10 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 		r.load = load
 		return nil, broken
 	}
-	if err := r.Prune(); !errors.Is(err, broken) || len(segments(t, directory)) != 3 {
+	if err := r.PruneSegments(); !errors.Is(err, broken) || len(segments(t, directory)) != 3 {
 		t.Fatal(err, segments(t, directory))
 	}
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
 	if ids, corrupt := kept(r); !slices.Equal(ids, []string{"2", "3"}) || corrupt != 0 {
@@ -292,7 +292,7 @@ func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
 		directory := private(t)
 		r := New(directory, audit.Kept, clockAt(start))
 		for n, at := range []int64{start - 31*audit.Day.Milliseconds(), start} {
-			if err := r.Append([]audit.Entry{entryAt(n, at)}); err != nil {
+			if err := r.AppendEntries([]audit.Entry{entryAt(n, at)}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -303,7 +303,7 @@ func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
 		if err := damage(written[1]); err != nil {
 			t.Fatal(err)
 		}
-		_ = r.Prune()
+		_ = r.PruneSegments()
 		if left := segments(t, directory); !slices.Equal(left, written[1:]) {
 			t.Error(name, left)
 		}
@@ -314,7 +314,7 @@ func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
 func TestATemporaryFileACrashLeftIsRemovedAfterADay(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	left := func(name string, age time.Duration) string {
@@ -326,7 +326,7 @@ func TestATemporaryFileACrashLeftIsRemovedAfterADay(t *testing.T) {
 	}
 	old, fresh := left("old.tmp", 25*time.Hour), left("fresh.tmp", time.Hour)
 	other := left("other.txt", 25*time.Hour)
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
@@ -351,7 +351,7 @@ func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
 	r := New(directory, limits, clockAt(start))
 	record := func(n int) {
 		t.Helper()
-		if err := errors.Join(r.Append([]audit.Entry{entryAt(n, start+int64(n))}), r.Prune()); err != nil {
+		if err := errors.Join(r.AppendEntries([]audit.Entry{entryAt(n, start+int64(n))}), r.PruneSegments()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -392,7 +392,7 @@ func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := errors.Join(os.Remove(name+".index.json"), New(directory, limits, clockAt(start)).Prune()); err != nil {
+		if err := errors.Join(os.Remove(name+".index.json"), New(directory, limits, clockAt(start)).PruneSegments()); err != nil {
 			t.Fatal(err)
 		}
 		if again, err := os.ReadFile(name + ".index.json"); err != nil || !bytes.Equal(held, again) {
@@ -416,7 +416,7 @@ func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
 		}
 		return entry
 	}
-	if err := r.Append([]audit.Entry{of(1, ""), of(2, "started")}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{of(1, ""), of(2, "started")}); err != nil {
 		t.Fatal(err)
 	}
 	torn := segments(t, directory)[0]
@@ -431,10 +431,10 @@ func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
 	}
 	// The core that starts after the crash writes a segment of its own.
 	later := New(directory, audit.Kept, clockAt(start+1000))
-	if err := later.Append([]audit.Entry{of(3, ""), of(4, "observed")}); err != nil {
+	if err := later.AppendEntries([]audit.Entry{of(3, ""), of(4, "observed")}); err != nil {
 		t.Fatal(err)
 	}
-	read := later.Read(repoport.ReadParams{Labels: nil})
+	read := later.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	if read.Incomplete || read.Corrupt != 1 || read.Counters.WriteFailures != 0 {
 		t.Fatal(read.Incomplete, read.Corrupt, read.Counters.WriteFailures)
 	}
@@ -449,7 +449,7 @@ func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
 func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
 	large := filepath.Join(directory, r.name(start+1)+".jsonl")
@@ -459,13 +459,13 @@ func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
+	if read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Until)
 	}
 	if err := os.Chmod(large, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 2 || read.Until != 0 {
+	if read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil}); read.Corrupt != 2 || read.Until != 0 {
 		t.Fatal(read.Corrupt, read.Until)
 	}
 }
@@ -484,13 +484,13 @@ func TestANewSegmentSyncsTheDirectoryOnce(t *testing.T) {
 		return errors.Join(failure, sync(file))
 	}
 	failure = syscall.EIO
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
 		t.Fatal(synced, err)
 	}
 	// The name of the empty segment is still not known to be kept.
 	failure = nil
 	for n := 2; n < 4; n++ {
-		if err := r.Append([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
+		if err := r.AppendEntries([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
 			t.Fatal(synced, err)
 		}
 	}
@@ -512,12 +512,12 @@ func TestTheNameOfTheDirectoryIsSyncedOnceItSucceeds(t *testing.T) {
 		synced++
 		return errors.Join(failure, sync(file))
 	}
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
 		t.Fatal(synced, err)
 	}
 	failure = nil
 	for n := 2; n < 4; n++ {
-		if err := r.Append([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
+		if err := r.AppendEntries([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
 			t.Fatal(synced, err)
 		}
 	}

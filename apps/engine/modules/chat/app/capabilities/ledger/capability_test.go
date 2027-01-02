@@ -65,14 +65,14 @@ type store struct {
 	calls []string
 }
 
-func (s *store) FindRecord(ctx context.Context) (*operation.Record, error) {
+func (s *store) FindOperation(ctx context.Context) (*operation.Record, error) {
 	s.calls = append(s.calls, "load")
 	if s.loaded != nil {
 		if err := s.loaded(); err != nil {
 			return nil, err
 		}
 	}
-	record, err := s.Operations.FindRecord(ctx)
+	record, err := s.Operations.FindOperation(ctx)
 	if run := s.read; run != nil {
 		s.read = nil
 		run()
@@ -80,23 +80,23 @@ func (s *store) FindRecord(ctx context.Context) (*operation.Record, error) {
 	return record, err
 }
 
-func (s *store) Save(ctx context.Context, p repoport.OperationSaveParams) error {
+func (s *store) SaveOperation(ctx context.Context, p repoport.SaveOperationParams) error {
 	s.calls = append(s.calls, "save")
-	write := func() error { return s.Operations.Save(ctx, p) }
+	write := func() error { return s.Operations.SaveOperation(ctx, p) }
 	if s.saved != nil {
 		return s.saved(write, p.Hold)
 	}
 	return write()
 }
 
-func (s *store) Persist(ctx context.Context) error {
+func (s *store) PersistOperation(ctx context.Context) error {
 	s.calls = append(s.calls, "persist")
 	if s.persist != nil {
 		if err := s.persist(); err != nil {
 			return err
 		}
 	}
-	return s.Operations.Persist(ctx)
+	return s.Operations.PersistOperation(ctx)
 }
 
 // landsUnknown writes and then answers that it cannot prove it, as a failed sync
@@ -770,7 +770,7 @@ func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T)
 		HasResult: true,
 		Result:    operation.Result{State: operation.Completed},
 	}
-	must(t, kept.Save(background, repoport.OperationSaveParams{
+	must(t, kept.SaveOperation(background, repoport.SaveOperationParams{
 		Next: legacy,
 		Hold: nil,
 	}))

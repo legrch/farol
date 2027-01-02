@@ -26,12 +26,12 @@ func TestADiscardIsAnsweredByItsKind(t *testing.T) {
 	} {
 		owner := &owned{
 			err: row.err,
-			discarded: readsvc.DiscardResult{
+			discarded: readsvc.DiscardPreviewResult{
 				ID:   id,
 				Next: "discarded",
 			},
 		}
-		if out := call(t, owner, "discard", "op", body); out.Status != row.status || out.Code != row.code || string(out.Data) != row.data || owner.said != (readsvc.DiscardCommand{ID: id}) {
+		if out := call(t, owner, "discard", "op", body); out.Status != row.status || out.Code != row.code || string(out.Data) != row.data || owner.said != (readsvc.DiscardPreviewCommand{ID: id}) {
 			t.Error(row, out)
 		}
 	}
@@ -42,7 +42,7 @@ func TestDiscardNamesThePreviewAndItsRefusal(t *testing.T) {
 		"blocked": "CHATGPT_CONVERSATION_REFUSED",
 		"again":   "CHATGPT_TASK_IN_PROGRESS",
 	} {
-		owner := &owned{discarded: readsvc.DiscardResult{
+		owner := &owned{discarded: readsvc.DiscardPreviewResult{
 			ID:   id,
 			Next: next,
 			Code: code,

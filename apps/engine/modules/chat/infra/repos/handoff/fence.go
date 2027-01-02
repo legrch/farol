@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-func (r *Repo) Fence(ctx context.Context) error {
+func (r *Repo) FenceHandoffs(ctx context.Context) error {
 	if r == nil || r.owner == nil || ctx == nil {
 		return fail(Invalid, false)
 	}

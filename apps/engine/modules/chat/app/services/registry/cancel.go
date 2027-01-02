@@ -2,21 +2,21 @@ package registry
 
 import "context"
 
-type CancelCommand struct {
+type CancelTaskCommand struct {
 	ID     string
 	TurnID string
 }
 
-type CancelResult struct {
+type CancelTaskResult struct {
 	Revision uint64
 	// Ticket names this Cancel. It is bound to the task and its admission, and
 	// dies with the process.
 	Ticket string
 }
 
-// Cancel issues the ticket a Cancel needs before it touches the page. It writes
+// CancelTask issues the ticket a Cancel needs before it touches the page. It writes
 // nothing. A newer ticket of the same task replaces the older one.
-func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, error) {
+func (s *Service) CancelTask(_ context.Context, cmd CancelTaskCommand) (*CancelTaskResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if err := s.admitted(change{drained: true}); err != nil {
@@ -34,7 +34,7 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 		return nil, ErrUnavailable
 	}
 	s.tickets[cmd.ID] = issued{name, ticket}
-	return &CancelResult{
+	return &CancelTaskResult{
 		Revision: s.state.Revision(),
 		Ticket:   name,
 	}, nil

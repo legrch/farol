@@ -23,7 +23,7 @@ func (c *Capability) Dismiss(ctx context.Context) (*capabilityport.DismissResult
 		return next, write, nil
 	}})
 	// A record that was only read is not yet one that survives a crash.
-	if err == nil && !wrote && record.ID != "" && c.parts.Records.Persist(context.WithoutCancel(ctx)) != nil {
+	if err == nil && !wrote && record.ID != "" && c.parts.Records.PersistOperation(context.WithoutCancel(ctx)) != nil {
 		err = errUnconfirmed
 	}
 	if err != nil {

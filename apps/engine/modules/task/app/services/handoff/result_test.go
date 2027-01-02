@@ -23,7 +23,7 @@ func TestACompletedResultWithoutATextIsNotRetained(t *testing.T) {
 		id := e.created("op")
 		e.Codex.End("op", end, "")
 		e.status(id)
-		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+		out, err := e.call(handofffixture.Allowed).ReadHandoffResult(context.Background(), ReadHandoffResultCommand{
 			TaskID:     id,
 			DispatchID: "op",
 		})
@@ -48,12 +48,12 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 	}
 	for i, run := range runs {
 		if i > 0 {
-			cmd := ContinueCommand(following(id, runs[i-1].id, run.id))
-			out, err := e.call(handofffixture.Allowed).Continue(ctx, cmd)
+			cmd := ContinueHandoffCommand(following(id, runs[i-1].id, run.id))
+			out, err := e.call(handofffixture.Allowed).ContinueHandoff(ctx, cmd)
 			if err != nil || out.DispatchID != run.id {
 				t.Fatal(out, err)
 			}
-			current, err := e.call(handofffixture.Allowed).Result(ctx, ResultCommand{
+			current, err := e.call(handofffixture.Allowed).ReadHandoffResult(ctx, ReadHandoffResultCommand{
 				TaskID:     id,
 				DispatchID: run.id,
 			})
@@ -68,12 +68,12 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 	}
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	if _, err := call.Continue(ctx, ContinueCommand(following(id, "first", "stale"))); !errors.Is(err, domain.ErrDispatch) {
+	if _, err := call.ContinueHandoff(ctx, ContinueHandoffCommand(following(id, "first", "stale"))); !errors.Is(err, domain.ErrDispatch) {
 		t.Fatal("accepted a stale run", err)
 	}
 	e.Codex.Down = true
 	for _, run := range runs {
-		got, err := call.Result(ctx, ResultCommand{
+		got, err := call.ReadHandoffResult(ctx, ReadHandoffResultCommand{
 			TaskID:     id,
 			DispatchID: run.id,
 		})
@@ -123,7 +123,7 @@ func TestCollectWaitsForHistoryAndKeepsTheAnswer(t *testing.T) {
 	}
 	e = e.restart()
 	e.Codex.Down = true
-	out, err := e.call(handofffixture.Allowed).Result(ctx, ResultCommand{
+	out, err := e.call(handofffixture.Allowed).ReadHandoffResult(ctx, ReadHandoffResultCommand{
 		TaskID:     id,
 		DispatchID: "op",
 	})

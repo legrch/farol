@@ -282,16 +282,16 @@ func (a *asked) ask(command any) error {
 	return a.err
 }
 
-func (a *asked) Admit(_ context.Context, c lifecyclesvc.AdmitCommand) error {
+func (a *asked) AdmitMember(_ context.Context, c lifecyclesvc.AdmitMemberCommand) error {
 	return a.ask(c)
 }
 
-func (a *asked) Depart(_ context.Context, c lifecyclesvc.DepartCommand) error {
+func (a *asked) DepartMember(_ context.Context, c lifecyclesvc.DepartMemberCommand) error {
 	return a.ask(c)
 }
 
-func (a *asked) Watch(_ context.Context, q lifecyclesvc.WatchQuery) (*lifecyclesvc.WatchResult, error) {
-	return &lifecyclesvc.WatchResult{Stopping: a.stands}, a.ask(q)
+func (a *asked) WatchStop(_ context.Context) (*lifecyclesvc.WatchStopResult, error) {
+	return &lifecyclesvc.WatchStopResult{Stopping: a.stands}, a.ask(nil)
 }
 
 func served(t *testing.T, member membership) map[string]envelope.Method {
@@ -331,10 +331,10 @@ func TestTheAnswersKeepTheirJSON(t *testing.T) {
 		stands  bool
 		command any
 	}{
-		{"computer.member.join", `{}`, false, lifecyclesvc.AdmitCommand{Digest: a}},
-		{"computer.member.leave", `{}`, false, lifecyclesvc.DepartCommand{EffectsUnresolved: true}},
-		{"computer.member.observe", `{"stopping":false}`, false, lifecyclesvc.WatchQuery{}},
-		{"computer.member.observe", `{"stopping":true}`, true, lifecyclesvc.WatchQuery{}},
+		{"computer.member.join", `{}`, false, lifecyclesvc.AdmitMemberCommand{Digest: a}},
+		{"computer.member.leave", `{}`, false, lifecyclesvc.DepartMemberCommand{EffectsUnresolved: true}},
+		{"computer.member.observe", `{"stopping":false}`, false, nil},
+		{"computer.member.observe", `{"stopping":true}`, true, nil},
 	} {
 		member := &asked{stands: row.stands}
 		out, err := served(t, member)[row.name].Handle(ctx, envelope.Request{

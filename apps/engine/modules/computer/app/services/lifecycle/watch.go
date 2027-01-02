@@ -8,15 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-type WatchQuery struct{}
-
-type WatchResult struct {
+type WatchStopResult struct {
 	Stopping bool
 }
 
-// Watch is the waiting read by which a Stop reaches the member. It answers a
+// WatchStop is the waiting read by which a Stop reaches the member. It answers a
 // standing Stop at once, and that there is none when its patience is over.
-func (c *Service) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, error) {
+func (c *Service) WatchStop(ctx context.Context) (*WatchStopResult, error) {
 	if !c.joined() {
 		return nil, domain.ErrLifecycleUnjoined
 	}
@@ -34,13 +32,13 @@ func (c *Service) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, error)
 			return nil, err
 		}
 		if now.Stopping {
-			return &WatchResult{Stopping: true}, nil
+			return &WatchStopResult{Stopping: true}, nil
 		}
 		select {
 		case <-now.Raised:
 		case <-look:
 		case <-over:
-			return &WatchResult{}, nil
+			return &WatchStopResult{}, nil
 		case <-ctx.Done():
 			return nil, lifecycle.Refused(ctx.Err())
 		}

@@ -412,7 +412,7 @@ At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
 but does not select the closed GS1 views. `app/capabilities/write` still
 composes Shell only with both a process producer and a mutation owner;
-`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel over the attempts of
+`apps/engine/modules/computer/app/services/process` owns retained StartProcess/ReadProcess/CancelProcess over the attempts of
 `app/capabilities/command`. Catalogue refresh
 cannot select the separate GS1 producer.
 

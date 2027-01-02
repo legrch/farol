@@ -123,7 +123,7 @@ func (c *Capability) writer() Writer {
 	if c.d.Writer == nil {
 		return Writer{}
 	}
-	return c.d.Writer.Writer()
+	return c.d.Writer.WriterName()
 }
 
 // view is the one read of the writer's ledger for the edits: nil without this

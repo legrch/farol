@@ -55,12 +55,12 @@ func (m *mark) reached(call string) {
 	}
 }
 
-func (m *mark) Read() settings.HeldAccess {
+func (m *mark) ReadHeld() settings.HeldAccess {
 	m.reached("read")
 	return m.held
 }
 
-func (m *mark) Write(held settings.HeldAccess) error {
+func (m *mark) SaveHeld(held settings.HeldAccess) error {
 	m.asked = append(m.asked, "write")
 	m.reached("write")
 	if m.write == nil {
@@ -69,7 +69,7 @@ func (m *mark) Write(held settings.HeldAccess) error {
 	return m.write
 }
 
-func (m *mark) Remove() error {
+func (m *mark) DeleteHeld() error {
 	m.asked = append(m.asked, "remove")
 	m.reached("remove")
 	if m.remove == nil {
@@ -93,7 +93,7 @@ func (w *world) latches() <-chan struct{} {
 	return latched
 }
 
-func (w *world) Load() (*document.Object, error) {
+func (w *world) LoadDocument() (*document.Object, error) {
 	w.reached("load")
 	if w.loads > 0 {
 		w.loads--
@@ -102,11 +102,11 @@ func (w *world) Load() (*document.Object, error) {
 	return w.file, nil
 }
 
-func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.history }
+func (w *world) HasApproval(context.Context) (bool, error) { return w.approved, w.history }
 
 func (w *world) StopRestricted(context.Context) (bool, error) { return w.restricted, nil }
 
-func (w *world) Save(p repoport.SaveParams) (bool, error) {
+func (w *world) SaveDocument(p repoport.SaveDocumentParams) (bool, error) {
 	defer w.reached("saved")
 	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil {
@@ -125,11 +125,11 @@ func (w *world) Save(p repoport.SaveParams) (bool, error) {
 	return true, w.submit
 }
 
-func (w *world) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (w *world) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	if !document.Same(p.Expected, w.file) {
 		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
-	attempted, err := w.Save(repoport.SaveParams{
+	attempted, err := w.SaveDocument(repoport.SaveDocumentParams{
 		Document: p.Next,
 		Fence:    p.Fence,
 	})
@@ -145,7 +145,7 @@ func (w *world) SaveConditional(p repoport.SaveConditionalParams) repoport.Docum
 	return repoport.DocumentWrite{Written: document.Unknown}
 }
 
-func (w *world) Fence() {
+func (w *world) FenceDocument() {
 	w.fenced.Store(true)
 	if w.onFence != nil {
 		w.onFence()
@@ -161,7 +161,7 @@ func (w *world) Amend(_ context.Context, params peerport.AmendParams) (bool, err
 	return !w.gone, errors.Join(w.publish, w.amend)
 }
 
-func (w *world) Room() error {
+func (w *world) CheckRoom() error {
 	w.reached("room")
 	return w.full
 }

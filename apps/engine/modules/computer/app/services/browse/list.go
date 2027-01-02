@@ -9,15 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-// ListCommand asks to renew the approval and list a directory under the held publication.
-type ListCommand struct {
+// ListFolderCommand asks to renew the approval and list a directory under the held publication.
+type ListFolderCommand struct {
 	Publication  identity.Publication
 	WorkspaceID  string
 	RelativePath string
 }
 
-// ListResult is what the directory holds.
-type ListResult struct {
+// ListFolderResult is what the directory holds.
+type ListFolderResult struct {
 	WorkspaceID  string
 	RelativePath string
 	Root         string
@@ -28,11 +28,11 @@ type ListResult struct {
 	Truncated        bool
 }
 
-// List refreshes the approval, then takes the lease of the publication, then
+// ListFolder refreshes the approval, then takes the lease of the publication, then
 // reads under it. A root without a workspace renews nothing. An ended call is the
 // renewal's to refuse. A failure of the renewal or of the lease comes back as it
 // is, any other as Unread.
-func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error) {
+func (s *Service) ListFolder(ctx context.Context, cmd ListFolderCommand) (*ListFolderResult, error) {
 	if !s.d.Folders.Ready() {
 		return nil, &Unread{Cause: browse.Unavailable()}
 	}
@@ -51,7 +51,7 @@ func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error
 	if err != nil {
 		return nil, &Unread{Cause: err}
 	}
-	return &ListResult{
+	return &ListFolderResult{
 		WorkspaceID:      out.WorkspaceID,
 		RelativePath:     out.RelativePath,
 		Root:             out.Root,

@@ -11,11 +11,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// RetainParams keeps transient delivery bytes outside journal/Activity.
+// RetainResultParams keeps transient delivery bytes outside journal/Activity.
 // A successful receipt attests the exact unmodified payload, metadata and byte
 // count held for delivery until the initiating client's explicit ACK. Reading/rendering is not that ACK.
 // The adapter owns accepted storage/bounds; errors are never permission to retry.
-type RetainParams struct {
+type RetainResultParams struct {
 	Binding      turn.TurnBinding
 	Result       turn.Result
 	Payload      []byte
@@ -30,11 +30,11 @@ type RetainReceipt struct {
 	Publication  journal.ResultPublication
 }
 
-// ResultRead names one previously qualified terminal publication. The caller
+// ReadResultParams names one previously qualified terminal publication. The caller
 // must establish original terminal/cleanup evidence and CURRENT read authority
 // before storage IO, then recheck authority before exposing returned content.
 // A storage match alone cannot qualify an orphan Retain as a terminal result.
-type ResultRead struct {
+type ReadResultParams struct {
 	Binding     turn.TurnBinding
 	Result      turn.Result
 	Publication journal.ResultPublication
@@ -48,7 +48,7 @@ type ResultRead struct {
 // one-shot best effort; failure remains uncertainty, never permission to reload
 // apparently valid bytes or switch storage. Boot owns accepted reopen authority.
 type DurableResults interface {
-	Retain(context.Context, RetainParams) (*RetainReceipt, error)
-	Read(context.Context, ResultRead) (*RetainParams, error)
-	Fence(context.Context) error
+	RetainResult(context.Context, RetainResultParams) (*RetainReceipt, error)
+	ReadResult(context.Context, ReadResultParams) (*RetainResultParams, error)
+	FenceResults(context.Context) error
 }

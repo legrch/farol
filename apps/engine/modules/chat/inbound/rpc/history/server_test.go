@@ -27,13 +27,13 @@ import (
 type transcript struct {
 	calls  int
 	offset uint32
-	key    historysvc.ReadQuery
-	page   *historysvc.ListResult
+	key    historysvc.ReadAnswerQuery
+	page   *historysvc.ListAnswersResult
 	result *conversation.Result
 	err    error
 }
 
-func (s *transcript) List(_ context.Context, query historysvc.ListQuery) (*historysvc.ListResult, error) {
+func (s *transcript) ListAnswers(_ context.Context, query historysvc.ListAnswersQuery) (*historysvc.ListAnswersResult, error) {
 	s.calls++
 	s.offset = query.Offset
 	if s.err != nil {
@@ -42,17 +42,17 @@ func (s *transcript) List(_ context.Context, query historysvc.ListQuery) (*histo
 	if s.page != nil {
 		return s.page, nil
 	}
-	return &historysvc.ListResult{Entries: []historysvc.Entry{}}, nil
+	return &historysvc.ListAnswersResult{Entries: []historysvc.Entry{}}, nil
 }
 
-func (s *transcript) Read(_ context.Context, key historysvc.ReadQuery) (*historysvc.ReadResult, error) {
+func (s *transcript) ReadAnswer(_ context.Context, key historysvc.ReadAnswerQuery) (*historysvc.ReadAnswerResult, error) {
 	s.calls++
 	s.key = key
 	if s.err != nil {
 		return nil, s.err
 	}
 	if s.result != nil {
-		return &historysvc.ReadResult{Result: *s.result}, nil
+		return &historysvc.ReadAnswerResult{Result: *s.result}, nil
 	}
 	return nil, domain.ErrHandoffRefused
 }

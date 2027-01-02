@@ -38,12 +38,12 @@ func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
 	return v
 }
 
-func (s *deliveryStoreFixture) Load(context.Context) (delivery.Snapshot, error) {
+func (s *deliveryStoreFixture) LoadDelivery(context.Context) (delivery.Snapshot, error) {
 	s.reads++
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Change) (delivery.Saved, error) {
+func (s *deliveryStoreFixture) SaveDelivery(_ context.Context, c delivery.Change) (delivery.Saved, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)

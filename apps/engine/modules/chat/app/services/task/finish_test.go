@@ -13,7 +13,7 @@ func TestFinishHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
 	page := &conversation.Shown{Routed: true}
-	cmd := FinishCommand{
+	cmd := FinishTaskCommand{
 		ID:         "id",
 		State:      operation.Completed,
 		Code:       "code",
@@ -21,7 +21,7 @@ func TestFinishHandsTheValuesOn(t *testing.T) {
 		Characters: 2,
 		Page:       page,
 	}
-	got, err := s.Finish(ctx, cmd)
+	got, err := s.FinishTask(ctx, cmd)
 	want := capabilityport.PreparedEnd{
 		ID:         "id",
 		State:      operation.Completed,
@@ -30,7 +30,7 @@ func TestFinishHandsTheValuesOn(t *testing.T) {
 		Characters: 2,
 		Page:       page,
 	}
-	if err != nil || *got != (FinishResult{
+	if err != nil || *got != (FinishTaskResult{
 		Removed:   true,
 		SavedErr:  beside,
 		Record:    operation.Record{ID: "id"},
@@ -39,7 +39,7 @@ func TestFinishHandsTheValuesOn(t *testing.T) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Finish(ctx, cmd); got != nil || err != refused {
+	if got, err := s.FinishTask(ctx, cmd); got != nil || err != refused {
 		t.Fatal(got, err)
 	}
 }

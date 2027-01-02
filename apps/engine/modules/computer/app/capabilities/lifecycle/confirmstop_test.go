@@ -51,7 +51,7 @@ func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
 			t.Fatal(seen, err)
 		}
 	}
-	if there, err := repo.Marker(lifecycle.Prepared(b)); there || err != nil {
+	if there, err := repo.HasMarker(lifecycle.Prepared(b)); there || err != nil {
 		t.Fatal("something was written", err)
 	}
 	if now := observe(t, s); now.Proof == nil || now.Revision == before {
@@ -102,7 +102,7 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	if err != nil || proof.Proof == nil || proof.Proof.Lifetime == "" || proof.Proof.Stop != 1 || proof.Proof.Preparation != 1 {
 		t.Fatal(proof, err)
 	}
-	entries, err := repo.Entries()
+	entries, err := repo.ListMarkers()
 	if err != nil || !strings.Contains(strings.Join(entries, " "), "active-") {
 		t.Fatal("the dead member's history is gone", entries, err)
 	}

@@ -28,7 +28,7 @@ type ProfileJournal interface {
 	// in the same write that closes the pending admission.
 	RejectUnstarted(context.Context, repoport.Snapshot) error
 	// Release compares the owner's exact selection and records only its time.
-	Release(context.Context, repoport.ReleaseParams) (uint64, error)
+	Release(context.Context, repoport.ReleaseTaskParams) (uint64, error)
 	FindOperation(ctx context.Context, operationID string) (*repoport.OperationRecord, error)
 	FindTask(ctx context.Context, taskID string) (*repoport.Snapshot, error)
 	Close() error

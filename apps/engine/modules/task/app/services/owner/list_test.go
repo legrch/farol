@@ -34,7 +34,7 @@ func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	e.Grant.Capabilities.Cancel = true
-	if _, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil {
+	if _, err := o.StopHandoff(context.Background(), pressing(id, "stop")); err != nil {
 		t.Fatal(err)
 	}
 	if rows, err := rowsOf(context.Background(), o); err != nil || !rows[0].CancelRequested || rows[0].CanStop {

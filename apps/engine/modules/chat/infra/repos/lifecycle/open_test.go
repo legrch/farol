@@ -53,7 +53,7 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 		Root:   root,
 		Limits: limits,
 	}
-	if err := refused.Succeed(ctx, repoport.SucceedParams{
+	if err := refused.SucceedJournal(ctx, repoport.SucceedJournalParams{
 		Next: journal.Scope{
 			ProfileID:         "profile",
 			BackendGeneration: "two",
@@ -67,17 +67,17 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 		Root:   root,
 		Limits: limits,
 	}
-	if err := first.Create(ctx); err != nil || first.Journal == nil {
+	if err := first.CreateJournal(ctx); err != nil || first.Journal == nil {
 		t.Fatal("create", err)
 	}
 	scope := journal.Scope{
 		ProfileID:         "profile",
 		BackendGeneration: "one",
 	}
-	if _, err := first.Journal.OpenFresh(ctx, scope); err != nil {
+	if _, err := first.Journal.OpenJournal(ctx, scope); err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := first.Journal.Retire(ctx, journal.RetirementWrite{
+	receipt, err := first.Journal.RetireJournal(ctx, journal.RetirementWrite{
 		Scope:    scope,
 		Root:     root.identity(),
 		Revision: 1,
@@ -91,20 +91,20 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 		Root:   root,
 		Limits: limits,
 	}
-	if err := second.Create(ctx); err == nil || second.Journal != nil {
+	if err := second.CreateJournal(ctx); err == nil || second.Journal != nil {
 		t.Fatal("created over a claimed journal", err)
 	}
 	next := journal.Scope{
 		ProfileID:         "profile",
 		BackendGeneration: "two",
 	}
-	if err := second.Succeed(ctx, repoport.SucceedParams{
+	if err := second.SucceedJournal(ctx, repoport.SucceedJournalParams{
 		Next:   next,
 		Origin: knownRetirement{*receipt},
 	}); err != nil || second.Journal == nil {
 		t.Fatal("succeed", err)
 	}
-	head, err := second.Journal.OpenFresh(ctx, next)
+	head, err := second.Journal.OpenJournal(ctx, next)
 	if err != nil || head.Scope != next || head.Revision != 0 {
 		t.Fatal("successor scope", head, err)
 	}

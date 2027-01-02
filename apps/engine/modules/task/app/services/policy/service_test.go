@@ -17,7 +17,7 @@ func TestTheCatalogueNeedsBothPolicyAndDecoder(t *testing.T) {
 		}),
 		"no decoder": New(Deps{Policy: policycap.New(policycap.Deps{Decoder: cataloguePolicyStub{configured}})}),
 	} {
-		if _, err := service.Describe(t.Context(), DescribeQuery{Harness: "codex"}); err == nil || err.Error() != CatalogueUnavailable {
+		if _, err := service.DescribePolicy(t.Context(), DescribePolicyQuery{Harness: "codex"}); err == nil || err.Error() != CatalogueUnavailable {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

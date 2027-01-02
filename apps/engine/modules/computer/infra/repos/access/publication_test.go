@@ -25,7 +25,7 @@ func (s *wholeStore) Status(context.Context) (Status, error) {
 		ApprovalPresent: true,
 	}, s.failure
 }
-func (s *wholeStore) Admit(_ context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
+func (s *wholeStore) Admit(_ context.Context, p repoport.AdmitParticipantParams) (*authority.Participant, error) {
 	s.reached = append(s.reached, "admit")
 	if p.Revision != 7 || p.Admission.AuthorityID != "authority" {
 		return nil, errors.New("changed admission")
@@ -54,7 +54,7 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	held := NewPublication(func() Held { return current })
 	store := &wholeStore{failure: failure}
 	current = store
-	if got, err := held.Status(ctx); got != (repoport.ApprovalStatus{
+	if got, err := held.ReadApprovalStatus(ctx); got != (repoport.ApprovalStatus{
 		Revision:        7,
 		Generation:      3,
 		ApprovalPresent: true,
@@ -83,7 +83,7 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	}); err != failure {
 		t.Fatal(err)
 	}
-	if got, err := held.Admit(ctx, repoport.ParticipantParams{
+	if got, err := held.AdmitParticipant(ctx, repoport.AdmitParticipantParams{
 		Revision:    7,
 		Admission:   authority.Admission{AuthorityID: "authority"},
 		Participant: authority.ParticipantAdmission{ParticipantID: "participant"},

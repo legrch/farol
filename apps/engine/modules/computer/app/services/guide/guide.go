@@ -11,16 +11,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-type GuideCommand struct {
+type GuideFolderCommand struct {
 	Request access.Request
 }
-type GuideResult struct {
+type GuideFolderResult struct {
 	access.Answer
 }
 
-// Guide reserves the turn before reading consent. Close joins even an admission
+// GuideFolder reserves the turn before reading consent. Close joins even an admission
 // that is still reading the document.
-func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, error) {
+func (s *Service) GuideFolder(ctx context.Context, cmd GuideFolderCommand) (*GuideFolderResult, error) {
 	req := cmd.Request
 	stops := s.deps.Connection.OwnerStops()
 	answer := access.Answer{
@@ -39,7 +39,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	}
 	if answer.State != "running" {
 		s.mu.Unlock()
-		return &GuideResult{answer}, nil
+		return &GuideFolderResult{answer}, nil
 	}
 	r := &run{
 		answer: answer,
@@ -75,10 +75,10 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		answer.State = state
 		answer.Code = reason(state)
 		s.finish(r, answer)
-		return &GuideResult{answer}, nil
+		return &GuideFolderResult{answer}, nil
 	}
 	go s.follow(r, answer, plan, state, pendingSteps, owed)
-	return &GuideResult{answer}, nil
+	return &GuideFolderResult{answer}, nil
 }
 
 func reason(state string) string {

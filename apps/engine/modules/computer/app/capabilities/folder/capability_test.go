@@ -212,7 +212,7 @@ func (w *world) Clear(context.Context, string) connector.Recorded {
 
 func (w *world) Release(context.Context, string) { w.note("release") }
 
-func (w *world) Identity(root string) (authority.RootIdentity, error) {
+func (w *world) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	if mounted := w.hung[root]; mounted != nil {
 		w.looked.Add(1)
 		if w.entered != nil {
@@ -230,7 +230,7 @@ func (w *world) Identity(root string) (authority.RootIdentity, error) {
 	return identity, nil
 }
 
-func (w *world) Reachable(root string) error {
+func (w *world) CheckRoot(root string) error {
 	if w.linked[root] {
 		return repoport.RootGone
 	}
@@ -631,9 +631,9 @@ type marking struct {
 	mark func()
 }
 
-func (m marking) Identity(root string) (authority.RootIdentity, error) {
+func (m marking) IdentifyRoot(root string) (authority.RootIdentity, error) {
 	m.mark()
-	return m.world.Identity(root)
+	return m.world.IdentifyRoot(root)
 }
 
 // The launch check and the commands keep one account of what hangs.

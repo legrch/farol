@@ -197,12 +197,12 @@ type documents struct {
 	d *bench
 }
 
-func (s documents) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
+func (s documents) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.DocumentWrite {
 	if s.d.save {
 		s.d.save = false
 		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
-	written := s.Repo.SaveConditional(p)
+	written := s.Repo.ReplaceDocument(p)
 	if s.d.lost && written.Written == document.Committed {
 		s.d.lost = false
 		return repoport.DocumentWrite{Written: document.Unknown}

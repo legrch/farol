@@ -141,7 +141,7 @@ func filesystemReference(p task.Provider, id string) task.Reference {
 func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(t, p)
-	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+	a, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -150,7 +150,7 @@ func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+	if err := j.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 		OperationID: i.OperationID,
 		Lineage:     ref,
 	}); err != nil {
@@ -159,7 +159,7 @@ func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+	if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 		OperationID: i.OperationID,
 		Receipt: task.Receipt{
 			State:     task.Known,
@@ -183,7 +183,7 @@ func filesystemComplete(t *testing.T, j *Filesystem) task.Task {
 	if next.Admission().State != task.AdmissionRevoked {
 		next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionClosed })
 	}
-	if err := j.Observe(filesystemCtx, repoport.ObserveParams{
+	if err := j.RecordObservation(filesystemCtx, repoport.RecordObservationParams{
 		Snapshot: *before,
 		Task:     next,
 	}); err != nil {
@@ -202,7 +202,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			j, m := filesystemFixture(t)
 			i, next := filesystemCreate(t, task.Codex)
 			m.failBefore, m.failAfter = !after, after
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: next,
@@ -223,7 +223,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			m.failBefore, m.failAfter, m.uncertain = false, false, false
 			other := i
 			other.OperationID = "new-key"
-			if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   other,
 				Revision: 0,
 				Prepared: next,
@@ -392,7 +392,7 @@ func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			if j.Fenced() || j.Unreadable() {
+			if j.IsFenced() || j.IsUnreadable() {
 				t.Fatal("fresh journal damaged")
 			}
 			saved := *m
@@ -402,14 +402,14 @@ func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
 			if _, err := j.FindTask(filesystemCtx, "task"); err != nil && !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			if !j.Fenced() || j.Unreadable() != c.unreadable {
-				t.Fatal("damage", j.Fenced(), j.Unreadable())
+			if !j.IsFenced() || j.IsUnreadable() != c.unreadable {
+				t.Fatal("damage", j.IsFenced(), j.IsUnreadable())
 			}
 		})
 	}
 	j, _ := filesystemFixture(t)
-	if err := j.Close(); err != nil || !j.Fenced() || j.Unreadable() {
-		t.Fatal("closed journal", err, j.Fenced(), j.Unreadable())
+	if err := j.Close(); err != nil || !j.IsFenced() || j.IsUnreadable() {
+		t.Fatal("closed journal", err, j.IsFenced(), j.IsUnreadable())
 	}
 }
 

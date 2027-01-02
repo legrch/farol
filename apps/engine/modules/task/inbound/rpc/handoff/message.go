@@ -14,7 +14,7 @@ var steering = following()
 
 // Message steers the turn at work.
 func (s *Server) Message(ctx context.Context, in *taskv1.HandoffFollow) (*taskv1.HandoffMutation, error) {
-	sent, err := s.tasks.Message(budgetcap.Ending(ctx, invocation.Ending(ctx)), follow(ctx, in))
+	sent, err := s.tasks.SendMessage(budgetcap.Ending(ctx, invocation.Ending(ctx)), follow(ctx, in))
 	if err != nil {
 		return nil, err
 	}
@@ -30,8 +30,8 @@ func following() invocation.Call[wire.TaskHandoffFollow, *taskv1.HandoffMutation
 	}
 }
 
-func follow(ctx context.Context, in *taskv1.HandoffFollow) handoffsvc.MessageCommand {
-	return handoffsvc.MessageCommand{
+func follow(ctx context.Context, in *taskv1.HandoffFollow) handoffsvc.SendMessageCommand {
+	return handoffsvc.SendMessageCommand{
 		OperationID:    invocation.Operation(ctx),
 		DeadlineMillis: in.GetDeadlineMillis(),
 		TaskID:         in.GetTaskId(),

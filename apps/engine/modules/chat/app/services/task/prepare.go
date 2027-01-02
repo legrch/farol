@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-// PrepareCommand holds a preview under the facts it was begun with. A read-only
+// PrepareTaskCommand holds a preview under the facts it was begun with. A read-only
 // one names its workspace; an attachment one its selected files. Shown is the
 // preview the desktop still shows, empty when it shows none.
-type PrepareCommand struct {
+type PrepareTaskCommand struct {
 	ID        string
 	Shown     string
 	Kind      operation.Kind
@@ -21,15 +21,15 @@ type PrepareCommand struct {
 	Paths     []string
 }
 
-// PrepareResult has what the preview shows. Until is when it can no longer be
+// PrepareTaskResult has what the preview shows. Until is when it can no longer be
 // sent; Files are the private copies the page is given.
-type PrepareResult struct {
+type PrepareTaskResult struct {
 	Until time.Time
 	Files []task.File
 }
 
-// Prepare holds one task.
-func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+// PrepareTask holds one task.
+func (s *Service) PrepareTask(ctx context.Context, cmd PrepareTaskCommand) (*PrepareTaskResult, error) {
 	prepareResult, err := s.parts.Prepared.Prepare(ctx, capabilityport.PrepareTaskParams{
 		ID:        cmd.ID,
 		Shown:     cmd.Shown,
@@ -42,7 +42,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, err
 	}
 	until, files := prepareResult.Until, prepareResult.Files
-	return &PrepareResult{
+	return &PrepareTaskResult{
 		Until: until,
 		Files: files,
 	}, nil

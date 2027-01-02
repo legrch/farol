@@ -148,7 +148,7 @@ func initial(t *testing.T) (*Repo, *physicalFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := r.OpenFresh(context.Background(), scope)
+	h, err := r.OpenJournal(context.Background(), scope)
 	if err != nil || h.Scope != scope || h.Revision != 0 {
 		t.Fatal(h, err)
 	}
@@ -162,7 +162,7 @@ func TestExistingClaimBlocksAllNewIncarnationsIncludingEmptyAndUnknown(t *testin
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = r.OpenFresh(context.Background(), scope)
+		_, err = r.OpenJournal(context.Background(), scope)
 		if fault && !errors.Is(err, Unknown) {
 			t.Fatal(err)
 		}
@@ -181,13 +181,13 @@ func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
 	r, p := initial(t)
 	other := scope
 	other.BackendGeneration = "new-backend"
-	if _, err := r.OpenFresh(context.Background(), other); !errors.Is(err, Refused) || p.creates != 1 {
+	if _, err := r.OpenJournal(context.Background(), other); !errors.Is(err, Refused) || p.creates != 1 {
 		t.Fatal("rebound scope", err)
 	}
 	r, p = initial(t)
 	w := admissionWrite(t)
 	w.Scope = other
-	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
+	if _, err := r.CommitJournal(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("cross-scope append", err)
 	}
 }
@@ -300,12 +300,12 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 
 // exactResults holds exact values only; no native IO occurs.
 type exactResults struct {
-	held map[string]repoport.RetainParams
+	held map[string]repoport.RetainResultParams
 }
 
-func (e *exactResults) Retain(_ context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (e *exactResults) RetainResult(_ context.Context, r repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	if e.held == nil {
-		e.held = map[string]repoport.RetainParams{}
+		e.held = map[string]repoport.RetainResultParams{}
 	}
 	e.held[r.Binding.OperationID] = r
 	return &repoport.RetainReceipt{
@@ -316,11 +316,11 @@ func (e *exactResults) Retain(_ context.Context, r repoport.RetainParams) (*repo
 		Publication:  exactPublication(),
 	}, nil
 }
-func (e *exactResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
+func (e *exactResults) ReadResult(_ context.Context, r repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	held := e.held[r.Binding.OperationID]
 	return &held, nil
 }
-func (*exactResults) Fence(context.Context) error { panic("unused fixture") }
+func (*exactResults) FenceResults(context.Context) error { panic("unused fixture") }
 
 func exactPublication() journal.ResultPublication {
 	storage := fixtureRoot
@@ -363,7 +363,7 @@ func storedCall(t *testing.T, unresolved bool) (*Repo, *physicalFixture) {
 			Revision:         n + 1,
 			Entry:            entry,
 		}
-		if receipt, err := r.Commit(context.Background(), w); err != nil || receipt == nil || receipt.Write != w {
+		if receipt, err := r.CommitJournal(context.Background(), w); err != nil || receipt == nil || receipt.Write != w {
 			t.Fatal(entry.Kind, err)
 		}
 		before, n = after, n+1
@@ -447,7 +447,7 @@ func TestHistoricalCallReplaysThroughSlotReleaseWithoutReopening(t *testing.T) {
 	}
 	// Validation reads can NEVER make an old journal fresh, even when all known
 	// results have been acknowledged and slots released. Reopen requires qualified retirement.
-	if _, err = r.OpenFresh(context.Background(), journal.Scope{
+	if _, err = r.OpenJournal(context.Background(), journal.Scope{
 		ProfileID:         "profile",
 		BackendGeneration: "next",
 	}); !errors.Is(err, Refused) {
@@ -469,7 +469,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 		r, p := initial(t)
 		w := admissionWrite(t)
 		mutate(&w)
-		if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
+		if _, err := r.CommitJournal(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
 			t.Fatal("invalid transition published", err)
 		}
 	}

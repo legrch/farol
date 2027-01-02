@@ -7,28 +7,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-// SubmitCommand asks for the one Send of the held attachment task, under the
+// SubmitTaskCommand asks for the one Send of the held attachment task, under the
 // facts of now. Saved: the saved conversation is still the one the preview was
 // made beside.
-type SubmitCommand struct {
+type SubmitTaskCommand struct {
 	ID    string
 	Facts task.Facts
 	Saved bool
 }
 
-// SubmitResult permits the Send only where Granted, of the Message with the
+// SubmitTaskResult permits the Send only where Granted, of the Message with the
 // Files; otherwise Verdict says why not and no intent was written. Dropped is
 // what became of a preview whose verdict gives it up.
-type SubmitResult struct {
+type SubmitTaskResult struct {
 	Granted bool
 	Message string
 	Files   []task.File
 	Verdict task.Verdict
-	Dropped *CancelResult
+	Dropped *CancelTaskResult
 }
 
-// Submit asks for the one Send of the held attachment task.
-func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
+// SubmitTask asks for the one Send of the held attachment task.
+func (s *Service) SubmitTask(ctx context.Context, cmd SubmitTaskCommand) (*SubmitTaskResult, error) {
 	got, err := s.parts.Prepared.Submit(ctx, capabilityport.SubmitParams{
 		ID:    cmd.ID,
 		Facts: cmd.Facts,
@@ -37,14 +37,14 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if err != nil {
 		return nil, err
 	}
-	result := &SubmitResult{
+	result := &SubmitTaskResult{
 		Granted: got.Granted,
 		Message: got.Message,
 		Files:   got.Files,
 		Verdict: got.Verdict,
 	}
 	if got.Dropped != nil {
-		result.Dropped = &CancelResult{
+		result.Dropped = &CancelTaskResult{
 			Removed: got.Dropped.Removed,
 			Discard: got.Dropped.Discard,
 		}

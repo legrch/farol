@@ -33,7 +33,7 @@ type journalFixture struct {
 	openFault string
 }
 
-func (j *journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+func (j *journalFixture) OpenJournal(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.opened {
@@ -60,7 +60,7 @@ func (j *journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repopor
 	}
 	return head, nil
 }
-func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
+func (j *journalFixture) CommitJournal(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if j.hook != nil {
 		j.hook(w)
 	}
@@ -94,8 +94,8 @@ func (j *journalFixture) Commit(_ context.Context, w repoport.JournalWrite) (*re
 }
 func (j *journalFixture) count() int { j.mu.Lock(); defer j.mu.Unlock(); return len(j.writes) }
 
-// Retire is unreached here: retirementJournal scripts it.
-func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+// RetireJournal is unreached here: retirementJournal scripts it.
+func (*journalFixture) RetireJournal(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	panic("unused fixture capability")
 }
 
@@ -187,17 +187,17 @@ func (b *browserFixture) counts() (int, int) {
 
 type resultFixture struct {
 	calls   int
-	hook    func(repoport.RetainParams)
+	hook    func(repoport.RetainResultParams)
 	fault   string
 	payload []byte
-	stored  map[string]repoport.RetainParams
+	stored  map[string]repoport.RetainResultParams
 }
 
-func (r *resultFixture) Retain(_ context.Context, request repoport.RetainParams) (*repoport.RetainReceipt, error) {
+func (r *resultFixture) RetainResult(_ context.Context, request repoport.RetainResultParams) (*repoport.RetainReceipt, error) {
 	r.calls++
 	r.payload = append([]byte(nil), request.Payload...)
 	if r.stored == nil {
-		r.stored = map[string]repoport.RetainParams{}
+		r.stored = map[string]repoport.RetainResultParams{}
 	}
 	r.stored[request.Binding.OperationID] = request
 	if r.hook != nil {
@@ -229,15 +229,15 @@ func (r *resultFixture) Retain(_ context.Context, request repoport.RetainParams)
 	return reply, nil
 }
 
-// Read answers what was retained; durableResultFixture scripts its faults.
-func (r *resultFixture) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
+// ReadResult answers what was retained; durableResultFixture scripts its faults.
+func (r *resultFixture) ReadResult(_ context.Context, q repoport.ReadResultParams) (*repoport.RetainResultParams, error) {
 	held, found := r.stored[q.Binding.OperationID]
 	if !found || held.Binding != q.Binding || held.Result != q.Result || q.Publication != publicationFixture() {
 		return nil, errors.New("fixture crossed reference")
 	}
 	return &held, nil
 }
-func (*resultFixture) Fence(context.Context) error { return nil }
+func (*resultFixture) FenceResults(context.Context) error { return nil }
 
 const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 

@@ -11,7 +11,7 @@ import (
 
 func healthOf(t *testing.T, read *tunnel.Health, want string) {
 	t.Helper()
-	answers(t, call(t, &recorder{observed: tunnelsvc.ObserveResult{Health: read}}, observe, `{"health":true}`), `{`+still+want+`}`)
+	answers(t, call(t, &recorder{observed: tunnelsvc.ObserveTunnelResult{Health: read}}, observe, `{"health":true}`), `{`+still+want+`}`)
 }
 
 func TestHealthKeepsOnlyASnapshotTheWireAdmits(t *testing.T) {
@@ -115,7 +115,7 @@ func TestPollingIsSpelledWithWhatWasReported(t *testing.T) {
 			LastSuccessMillis: &count,
 		},
 	} {
-		answers(t, call(t, &recorder{observed: tunnelsvc.ObserveResult{Polling: read}}, observe, `{"polling":true}`), `{`+still+want+`}`)
+		answers(t, call(t, &recorder{observed: tunnelsvc.ObserveTunnelResult{Polling: read}}, observe, `{"polling":true}`), `{`+still+want+`}`)
 	}
 }
 
@@ -145,13 +145,13 @@ func TestAStateIsSpelledWithItsExit(t *testing.T) {
 				Signal: "SIGKILL",
 			}}},
 	} {
-		answers(t, call(t, &recorder{observed: tunnelsvc.ObserveResult{State: state}}, observe, `{}`), want)
+		answers(t, call(t, &recorder{observed: tunnelsvc.ObserveTunnelResult{State: state}}, observe, `{}`), want)
 	}
 }
 
 func TestTheNextItemIsSpelled(t *testing.T) {
 	code := 7
-	for want, seen := range map[string]tunnelsvc.ObserveResult{
+	for want, seen := range map[string]tunnelsvc.ObserveTunnelResult{
 		`"done":{"job":"1","status":"ok","canonicalPath":"/client","sha256":"digest","version":"1.0.0"}`: {Done: &tunnelsvc.Done{
 			Job: 1,
 			End: "ok",
@@ -205,7 +205,7 @@ func TestTheNextItemIsSpelled(t *testing.T) {
 // A message holds only valid text.
 func TestTextOfAProcessIsMadeValid(t *testing.T) {
 	bad := "a\xffb"
-	seen := tunnelsvc.ObserveResult{Done: &tunnelsvc.Done{
+	seen := tunnelsvc.ObserveTunnelResult{Done: &tunnelsvc.Done{
 		Job:    1,
 		End:    "ok",
 		Probed: tunnel.Probed{Version: bad},

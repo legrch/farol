@@ -95,7 +95,7 @@ func TestInputIsSequentialAndNeverReplaysUnknown(t *testing.T) {
 		}
 		h.d.Commands = commands
 		on := For(New(h.d), h.slot, nil)
-		cmd := InputCommand{
+		cmd := SendInputCommand{
 			OperationID:      "operation",
 			InputOperationID: "input",
 			Handle:           pipe.Handle(),
@@ -104,16 +104,16 @@ func TestInputIsSequentialAndNeverReplaysUnknown(t *testing.T) {
 		if lost {
 			pipe.err = errors.New("lost")
 		}
-		out, err := on.Input(t.Context(), cmd)
+		out, err := on.SendInput(t.Context(), cmd)
 		if lost != (err != nil) || !lost && out.NextSequence != 1 || pipe.writes != 1 {
 			t.Fatal(out, err, pipe.writes)
 		}
 		cmd.InputOperationID = "another"
-		if _, err := on.Input(t.Context(), cmd); err == nil || pipe.writes != 1 {
+		if _, err := on.SendInput(t.Context(), cmd); err == nil || pipe.writes != 1 {
 			t.Fatal("replayed input")
 		}
 		cmd.Sequence, cmd.Close, cmd.Text = 1, true, ""
-		_, err = on.Input(t.Context(), cmd)
+		_, err = on.SendInput(t.Context(), cmd)
 		if lost != (err != nil) || commands.pipe.open || pipe.writes != commands.pipe.sent {
 			t.Fatal("incorrect EOF or fence", err)
 		}
@@ -147,7 +147,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		defer cancel()
 		written, drained := make(chan error, 1), make(chan error, 1)
 		go func() {
-			_, err := For(h.c, h.slot, nil).Input(ctx, InputCommand{
+			_, err := For(h.c, h.slot, nil).SendInput(ctx, SendInputCommand{
 				OperationID:      "operation",
 				InputOperationID: "input",
 				Handle:           pipe.Handle(),
@@ -197,7 +197,7 @@ func TestInputLosesSlotBeforeWrite(t *testing.T) {
 	h.slot.Stale = &stale
 	h.d.Claim = consumeStub(func(string) error { stale = true; return nil })
 	on := For(New(h.d), h.slot, nil)
-	if _, err := on.Input(t.Context(), InputCommand{
+	if _, err := on.SendInput(t.Context(), SendInputCommand{
 		OperationID:      "operation",
 		InputOperationID: "write",
 		Handle:           pipe.Handle(),

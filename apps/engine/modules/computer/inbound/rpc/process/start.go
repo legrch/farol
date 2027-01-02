@@ -42,7 +42,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	start := s.commands().ForStart(func(ctx context.Context) error { return s.check(ctx, current) })
-	out, err := start.Start(ctx, processsvc.StartCommand{
+	out, err := start.StartProcess(ctx, processsvc.StartProcessCommand{
 		OperationID: operation,
 		CallID:      in.GetCallId(),
 		Input:       request,

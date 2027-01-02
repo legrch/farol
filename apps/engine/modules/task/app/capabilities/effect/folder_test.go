@@ -46,7 +46,7 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 				TurnID:        "turn",
 			},
 		}
-		if _, err := e.Store.Admit(context.Background(), repoport.AdmitParams{
+		if _, err := e.Store.AdmitTask(context.Background(), repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: restored(t, task.Stored{

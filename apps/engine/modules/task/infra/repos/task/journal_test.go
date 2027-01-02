@@ -112,7 +112,7 @@ func TestFilesystemNativePartialArtifactsFenceWritesKeepCanonicalResult(t *testi
 				t.Fatal(err)
 			}
 			before, _ := readonly.FindTask(filesystemCtx, "task")
-			if err := readonly.Observe(filesystemCtx, repoport.ObserveParams{
+			if err := readonly.RecordObservation(filesystemCtx, repoport.RecordObservationParams{
 				Snapshot: *before,
 				Task:     before.Task,
 			}); !errors.Is(err, domain.ErrUnknown) {
@@ -246,7 +246,7 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		i, prepared := filesystemCreate(t, task.Codex)
 		i.Parent = parent
 		prepared = revised(t, prepared, func(v *task.Stored) { v.Parent = parent })
-		if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		if _, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: 0,
 			Prepared: prepared,
@@ -255,7 +255,7 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		}
 		if change != nil {
 			ref := filesystemReference(task.Codex, i.OperationID)
-			if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+			if err := j.RecordProgress(filesystemCtx, repoport.RecordProgressParams{
 				OperationID: i.OperationID,
 				Lineage:     ref,
 			}); err != nil {
@@ -265,7 +265,7 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 				v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 			})
 			prepared = revised(t, prepared, change)
-			if err := j.Finish(filesystemCtx, repoport.FinishParams{
+			if err := j.FinishTask(filesystemCtx, repoport.FinishTaskParams{
 				OperationID: i.OperationID,
 				Receipt: task.Receipt{
 					State:     task.Known,

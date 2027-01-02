@@ -38,7 +38,7 @@ func (r *Capability) Control(params capabilityport.ControlParams) (capabilitypor
 	var claim *control
 	var err error
 
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		record := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
@@ -118,7 +118,7 @@ func acknowledged(status process.CancelStatus) bool {
 // End releases the claim. An unknown outcome stays on the attempt.
 func (x *control) End(unknown bool) {
 	c, p, operation, settled := x.c, x.p, x.operation, x.settled
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+	c.d.Ledger.WithGate(func(held repoport.LedgerHeld[*Attempt]) {
 		p.stopRequested = p.stopRequested || x.requested
 		p.cancelling = false
 		close(p.cancelDone)

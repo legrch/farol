@@ -43,27 +43,27 @@ type broken struct {
 
 func (b broken) Release() error { return errors.Join(b.FenceLock.Release(), b.err) }
 
-func (f *faults) Write(record fence.Record) error {
+func (f *faults) WriteRecord(record fence.Record) error {
 	if f.write != nil {
 		if f.writes--; f.writes < 0 {
 			return f.write
 		}
 	}
-	return f.Repo.Write(record)
+	return f.Repo.WriteRecord(record)
 }
 
-func (f *faults) Sync() error {
+func (f *faults) SyncEntries() error {
 	if f.sync != nil {
 		return f.sync
 	}
-	return f.Repo.Sync()
+	return f.Repo.SyncEntries()
 }
 
-func (f *faults) Remove(name string) (bool, error) {
+func (f *faults) RemoveEntry(name string) (bool, error) {
 	if f.removals--; f.removals == -1 {
 		return false, errDisk
 	}
-	removed, err := f.Repo.Remove(name)
+	removed, err := f.Repo.RemoveEntry(name)
 	return removed, errors.Join(err, f.closing)
 }
 
@@ -281,10 +281,10 @@ func TestMain(m *testing.M) {
 
 // hold takes what a raise under way holds, and lives until killed.
 func hold(fileRepo *fencerepo.Repo) int {
-	if _, err := fileRepo.Mutation(ctx, 0); err != nil {
+	if _, err := fileRepo.LockMutation(ctx, 0); err != nil {
 		return 3
 	}
-	if admission, err := fileRepo.Admission(ctx, true); err != nil || admission.Busy {
+	if admission, err := fileRepo.LockAdmission(ctx, true); err != nil || admission.Busy {
 		return 4
 	}
 	_, _ = os.Stdout.WriteString("held\n")

@@ -8,26 +8,26 @@ import (
 
 // Documents is the file of the owner's settings document.
 type Documents interface {
-	// Load answers nil with no error where no document is saved.
-	Load() (*document.Object, error)
-	// Save replaces the document. attempted says the replacement was submitted,
+	// LoadDocument answers nil with no error where no document is saved.
+	LoadDocument() (*document.Object, error)
+	// SaveDocument replaces the document. attempted says the replacement was submitted,
 	// so that a failure may have left either document.
-	Save(SaveParams) (attempted bool, err error)
-	// SaveConditional replaces exactly expected with next, one revision later.
-	SaveConditional(SaveConditionalParams) DocumentWrite
-	// Fence refuses every later write.
-	Fence()
-	// Room fails while the volume takes no write as large as a publication.
+	SaveDocument(SaveDocumentParams) (attempted bool, err error)
+	// ReplaceDocument replaces exactly expected with next, one revision later.
+	ReplaceDocument(ReplaceDocumentParams) DocumentWrite
+	// FenceDocument refuses every later write.
+	FenceDocument()
+	// CheckRoom fails while the volume takes no write as large as a publication.
 	// It changes neither the document nor anything published.
-	Room() error
+	CheckRoom() error
 }
 
-type SaveParams struct {
+type SaveDocumentParams struct {
 	Document *document.Object
 	Fence    DocumentFence
 }
 
-type SaveConditionalParams struct {
+type ReplaceDocumentParams struct {
 	Expected *document.Object
 	Next     *document.Object
 	Fence    DocumentFence
@@ -36,8 +36,8 @@ type SaveConditionalParams struct {
 // DocumentHistory is the durable sign, outside the document, that this profile
 // was set up: a document that is missing then was lost, not never written.
 type DocumentHistory interface {
-	// Approved is true once an approval was ever held, a withdrawn one too.
-	Approved(context.Context) (bool, error)
+	// HasApproval is true once an approval was ever held, a withdrawn one too.
+	HasApproval(context.Context) (bool, error)
 }
 
 // DocumentFence is the last checks of one write. Each may refuse it, and the

@@ -292,7 +292,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		}
 	}
 	// Decoding is validation only: no historical handle or restore admission.
-	if _, err := r.OpenFresh(ctx, scope); err == nil {
+	if _, err := r.OpenJournal(ctx, scope); err == nil {
 		t.Fatal("decoded history reopened a retired owner")
 	}
 }

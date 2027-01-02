@@ -246,8 +246,8 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	}
 	w, s := over("legacy")
 	w.journal = &capabilityport.FolderRecorded{Phase: "prepared"}
-	_, _ = s.Observe(context.Background(), ObserveCommand{OperationID: pendedA})
-	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
+	_, _ = s.ObserveFolder(context.Background(), ObserveFolderCommand{OperationID: pendedA})
+	_, _ = s.AcknowledgeFolder(context.Background(), AcknowledgeFolderCommand{OperationID: pendedA})
 	for _, kind := range []string{"uncertain", "clear"} {
 		if !writes[kind] {
 			t.Error(kind, "was not reached")
@@ -263,7 +263,7 @@ func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
 	} {
 		w, s := opened(t, "legacy")
 		w.journal = record
-		got := must[*AcknowledgeResult](t)(s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})).Outcome
+		got := must[*AcknowledgeFolderResult](t)(s.AcknowledgeFolder(context.Background(), AcknowledgeFolderCommand{OperationID: pendedA})).Outcome
 		if got.Status != connector.RecordDone || w.doc.Flag(marked) {
 			t.Error(name, got, w.calls)
 		}

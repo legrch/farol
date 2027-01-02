@@ -177,7 +177,7 @@ func TestConfigureReadOnlyAppliesAnAdmittedQuestion(t *testing.T) {
 	}, in); err != nil {
 		t.Fatal(err)
 	}
-	var cmd readsvc.SubmitCommand
+	var cmd readsvc.SubmitPreviewCommand
 	if err := ConfigureRead(in, &cmd); err != nil {
 		t.Fatal(err)
 	}

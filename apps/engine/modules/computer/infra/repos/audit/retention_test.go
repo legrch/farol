@@ -21,7 +21,7 @@ func TestOldAndOverBudgetSegmentsGoWithTheirIndexes(t *testing.T) {
 	limits.Entries = 2
 	r := New(directory, limits, clockAt(now))
 	for n, at := range []int64{now - 31*day, now - 3*day, now - 2*day, now - day} {
-		if err := r.Append([]audit.Entry{entryAt(n, at)}); err != nil {
+		if err := r.AppendEntries([]audit.Entry{entryAt(n, at)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -31,7 +31,7 @@ func TestOldAndOverBudgetSegmentsGoWithTheirIndexes(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
 	indexes, _ := filepath.Glob(filepath.Join(directory, "*.index.json"))
@@ -42,7 +42,7 @@ func TestOldAndOverBudgetSegmentsGoWithTheirIndexes(t *testing.T) {
 	// The segment being written may go; the next record begins another.
 	limits.Entries = 0
 	r.limits = limits
-	if err := r.Prune(); err != nil || r.segment != "" {
+	if err := r.PruneSegments(); err != nil || r.segment != "" {
 		t.Fatal(err, r.segment)
 	}
 }
@@ -57,7 +57,7 @@ func grown(t *testing.T, directory string, at int64) {
 }
 
 func kept(r *Repo) (ids []string, corrupt int64) {
-	read := r.Read(repoport.ReadParams{Labels: nil})
+	read := r.ReadEntries(repoport.ReadEntriesParams{Labels: nil})
 	for _, entry := range read.Entries {
 		ids = append(ids, entry.ID[len(entry.ID)-1:])
 	}
@@ -93,10 +93,10 @@ func TestSegmentIndexBytes(t *testing.T) {
 func TestRetentionCountsTheIndexOnEveryPass(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+	if err := r.AppendEntries([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Prune(); err != nil {
+	if err := r.PruneSegments(); err != nil {
 		t.Fatal(err)
 	}
 	name := segments(t, directory)[0]
@@ -109,11 +109,11 @@ func TestRetentionCountsTheIndexOnEveryPass(t *testing.T) {
 		total += info.Size()
 	}
 	r.limits.Bytes = total
-	if err := r.Prune(); err != nil || len(segments(t, directory)) != 1 {
+	if err := r.PruneSegments(); err != nil || len(segments(t, directory)) != 1 {
 		t.Fatal("exact fit", err)
 	}
 	r.limits.Bytes--
-	if err := r.Prune(); err != nil || len(segments(t, directory)) != 0 {
+	if err := r.PruneSegments(); err != nil || len(segments(t, directory)) != 0 {
 		t.Fatal("over budget", err)
 	}
 }

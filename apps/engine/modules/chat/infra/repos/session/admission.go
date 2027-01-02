@@ -26,11 +26,11 @@ func (s *Repo) admissionFiles(a session.Admission) (string, string) {
 		filepath.Join(s.layout.Epochs(a.Binding), epochName(a.SourceEpoch))
 }
 
-// Admit takes the lease of the session and admits one compaction for its source
+// AdmitAttempt takes the lease of the session and admits one compaction for its source
 // epoch and boundary, once for all processes and restarts. A busy lease answers
 // without a grant; a compaction other than the admitted one answers with the
 // difference and releases the lease.
-func (s *Repo) Admit(ctx context.Context, asked session.Admission) (session.Admitted, error) {
+func (s *Repo) AdmitAttempt(ctx context.Context, asked session.Admission) (session.Admitted, error) {
 	var none session.Admitted
 	if err := begin(ctx); err != nil {
 		return none, err
@@ -166,9 +166,9 @@ func (s *Repo) abandoned(binding session.Binding, current session.Session, store
 	return !summarized && err == nil, err
 }
 
-// Release gives back a lease this holder still has. A release that fails has
+// ReleaseGrant gives back a lease this holder still has. A release that fails has
 // given the lease up all the same: the next Admit of this process takes it back.
-func (s *Repo) Release(ctx context.Context, grant session.Grant) error {
+func (s *Repo) ReleaseGrant(ctx context.Context, grant session.Grant) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}

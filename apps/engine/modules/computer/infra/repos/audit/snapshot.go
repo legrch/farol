@@ -130,12 +130,12 @@ func (r *Repo) listed(name string, now int64, exclude []string) bool {
 		!slices.ContainsFunc(exclude, func(writer string) bool { return name == writer+".diagnostics.json" })
 }
 
-// Mark tells the directory, and the files Read would read there, by their names
+// FindMark tells the directory, and the files Read would read there, by their names
 // and by what the filesystem says of each, without opening one. Read serves a
 // segment of the same size and time of change from memory; a mark holds those
 // and the file's identity, owner, mode and links besides, so that nothing Read
 // would see anew leaves it as it was.
-func (r *Repo) Mark(exclude []string) *string {
+func (r *Repo) FindMark(exclude []string) *string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.validate(); err != nil {
@@ -165,8 +165,8 @@ func (r *Repo) Mark(exclude []string) *string {
 	return &value
 }
 
-// Read is the directory as it is now, without pruning it.
-func (r *Repo) Read(p repoport.ReadParams) audit.Read {
+// ReadEntries is the directory as it is now, without pruning it.
+func (r *Repo) ReadEntries(p repoport.ReadEntriesParams) audit.Read {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out audit.Read

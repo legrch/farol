@@ -20,7 +20,7 @@ var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
 // keeps has its own answer. A count too large for int64 becomes negative, which
 // no record holds.
 func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.TaskFinished, error) {
-	command := tasksvc.FinishCommand{
+	command := tasksvc.FinishTaskCommand{
 		ID:         in.GetOperationId(),
 		State:      operation.State(in.GetState()),
 		Code:       in.GetCode(),
@@ -33,7 +33,7 @@ func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.Tas
 			Address: page.Address,
 		}
 	}
-	answer, err := s.tasks.Finish(ctx, command)
+	answer, err := s.tasks.FinishTask(ctx, command)
 	if err != nil {
 		return nil, err
 	}

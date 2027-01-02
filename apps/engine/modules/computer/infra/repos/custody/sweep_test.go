@@ -12,12 +12,12 @@ import (
 
 func TestACopyThatStaysIsSaid(t *testing.T) {
 	file, root := open(t)
-	if err := file.Store(connector.NewSecret(first)); err != nil {
+	if err := file.SaveCredential(connector.NewSecret(first)); err != nil {
 		t.Fatal(err)
 	}
 	copied := left(t, root, died)
 	file.synced = func(string) error { return errors.New("the folder was not synced") }
-	if err := file.Sweep(); err == nil {
+	if err := file.SweepCredentials(); err == nil {
 		t.Fatal("a removal that may not last")
 	}
 	if os.Geteuid() == 0 {
@@ -28,7 +28,7 @@ func TestACopyThatStaysIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(root, 0o700)
-	err := file.Sweep()
+	err := file.SweepCredentials()
 	if !errors.Is(err, fs.ErrPermission) {
 		t.Fatal(err)
 	}

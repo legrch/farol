@@ -38,7 +38,7 @@ func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGr
 		Turn:  op.Intent.Admission.Current(),
 	}, func(ctx context.Context, turn capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
 		record := func(at task.Reference) error {
-			storeErr = route.Progress(context.WithoutCancel(ctx), repoport.ProgressParams{
+			storeErr = route.RecordProgress(context.WithoutCancel(ctx), repoport.RecordProgressParams{
 				OperationID: op.Intent.OperationID,
 				Lineage:     at,
 			})
@@ -59,7 +59,7 @@ func (c *Capability) settle(ctx context.Context, grant *capabilityport.HandoffGr
 		if err != nil {
 			return err
 		}
-		storeErr = route.Finish(context.WithoutCancel(ctx), repoport.FinishParams{
+		storeErr = route.FinishTask(context.WithoutCancel(ctx), repoport.FinishTaskParams{
 			OperationID: op.Intent.OperationID,
 			Receipt:     receipt,
 			Task:        next,

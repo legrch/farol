@@ -9,7 +9,7 @@ import (
 
 // AuthorizeReadDiagnosticQuery names the read whose grant is checked; a ranged
 // read is refused.
-type AuthorizeReadDiagnosticQuery ReadQuery
+type AuthorizeReadDiagnosticQuery ReadFileQuery
 
 // AuthorizeReadDiagnosticResult is the digest that binds a diagnostic to the
 // current grant and target.

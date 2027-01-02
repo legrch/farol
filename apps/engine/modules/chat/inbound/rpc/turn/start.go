@@ -42,7 +42,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 		return nil, refused("chat_start_selection_invalid")
 	}
 	requested, o := in.GetRequested(), in.GetObservation()
-	out, err := s.turns.Start(ctx, turnsvc.StartCommand{
+	out, err := s.turns.StartTurn(ctx, turnsvc.StartTurnCommand{
 		OperationID:           operation,
 		SessionID:             in.GetSessionId(),
 		Prompt:                in.GetPrompt(),

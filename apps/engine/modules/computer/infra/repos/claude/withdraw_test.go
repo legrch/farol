@@ -14,7 +14,7 @@ import (
 func TestWithdrawMatchesAllFields(t *testing.T) {
 	r := fixture(t)
 	old := launch()
-	must(t, r.Publish(t.Context(), old))
+	must(t, r.PublishLaunch(t.Context(), old))
 	for i := range 4 {
 		different := old
 		switch i {
@@ -27,12 +27,12 @@ func TestWithdrawMatchesAllFields(t *testing.T) {
 		case 3:
 			different.Generation++
 		}
-		must(t, r.Withdraw(t.Context(), different))
+		must(t, r.WithdrawLaunch(t.Context(), different))
 		expect(t, r, &old)
 	}
-	must(t, r.Withdraw(t.Context(), old))
+	must(t, r.WithdrawLaunch(t.Context(), old))
 	expect(t, r, nil)
-	must(t, r.Withdraw(t.Context(), old))
+	must(t, r.WithdrawLaunch(t.Context(), old))
 }
 
 func TestSuccessorKeepsItsLaunch(t *testing.T) {
@@ -45,15 +45,15 @@ func TestSuccessorKeepsItsLaunch(t *testing.T) {
 				old := launch()
 				next := old
 				next.Generation++
-				must(t, first.Publish(t.Context(), old))
+				must(t, first.PublishLaunch(t.Context(), old))
 
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				start := func() error { return first.Publish(ctx, next) }
-				compete := func() error { return second.Withdraw(ctx, old) }
+				start := func() error { return first.PublishLaunch(ctx, next) }
+				compete := func() error { return second.WithdrawLaunch(ctx, old) }
 				if order == "withdraw first" {
-					start = func() error { return first.Withdraw(ctx, old) }
-					compete = func() error { return second.Publish(ctx, next) }
+					start = func() error { return first.WithdrawLaunch(ctx, old) }
+					compete = func() error { return second.PublishLaunch(ctx, next) }
 				}
 
 				// Start the other writer at the first sync, before the rename
@@ -78,18 +78,18 @@ func TestSuccessorKeepsItsLaunch(t *testing.T) {
 
 func TestCancellationWhileLocked(t *testing.T) {
 	r := fixture(t)
-	must(t, r.Publish(t.Context(), launch()))
+	must(t, r.PublishLaunch(t.Context(), launch()))
 	r.sync = func(fd int) error {
 		other, err := New(filepath.Dir(r.directory))
 		must(t, err)
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 		defer cancel()
-		refused(t, other.Withdraw(ctx, launch()))
+		refused(t, other.WithdrawLaunch(ctx, launch()))
 		if ctx.Err() == nil {
 			t.Fatal("withdraw did not wait for the context")
 		}
 		return unix.EIO
 	}
-	refused(t, r.Publish(t.Context(), launch()))
+	refused(t, r.PublishLaunch(t.Context(), launch()))
 	expect(t, r, new(launch()))
 }

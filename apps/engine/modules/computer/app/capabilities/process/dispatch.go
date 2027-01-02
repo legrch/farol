@@ -49,7 +49,7 @@ func (s *live) Dispatch(ctx context.Context) (string, error) {
 	if err := s.current(ctx); err != nil {
 		return finish(err)
 	}
-	receipt, err := s.reservations.Reserve(ctx, s.intent)
+	receipt, err := s.reservations.ReserveProcess(ctx, s.intent)
 	if errors.Is(err, repoport.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == repoport.Existing {
 		s.gate.Lock()
 		s.recorded = true

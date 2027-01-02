@@ -56,8 +56,8 @@ func TestReadCommandsUseTheSameFacts(t *testing.T) {
 			ReviewRequired:     true,
 		},
 	})
-	prepare := readsvc.PrepareCommand{ID: "prepare"}
-	submit := readsvc.SubmitCommand{ID: "submit"}
+	prepare := readsvc.PreparePreviewCommand{ID: "prepare"}
+	submit := readsvc.SubmitPreviewCommand{ID: "submit"}
 	PrepareRead(in, &prepare)
 	SubmitRead(in, &submit)
 	if prepare.ID != "prepare" || submit.ID != "submit" || !reflect.DeepEqual(prepare.Facts, facts(in)) || !reflect.DeepEqual(submit.Facts, facts(in)) {

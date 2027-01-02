@@ -80,7 +80,7 @@ func (h *slotHome[M]) Composed() bool {
 }
 
 func (h *slotHome[M]) Writes() bool {
-	return h.root.d.Edits.Writer().Serves()
+	return h.root.d.Edits.WriterName().Serves()
 }
 
 func (*slotHome[M]) Guarded(p *Parts[M]) bool {

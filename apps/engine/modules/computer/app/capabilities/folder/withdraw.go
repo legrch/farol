@@ -124,9 +124,9 @@ func (s *Capability) measure(root string) *measurement {
 	}
 	s.measuring[root] = started
 	started.reading = s.begin(root, func() {
-		started.identity, started.unmeasured = s.deps.Roots.Identity(root)
+		started.identity, started.unmeasured = s.deps.Roots.IdentifyRoot(root)
 		if started.unmeasured == nil {
-			started.unreached = s.deps.Roots.Reachable(root)
+			started.unreached = s.deps.Roots.CheckRoot(root)
 		}
 	}, func() { delete(s.measuring, root) })
 	return started

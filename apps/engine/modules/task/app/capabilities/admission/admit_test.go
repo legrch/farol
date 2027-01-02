@@ -18,7 +18,7 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
 	writes := m.writes.Load()
-	out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -28,7 +28,7 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 	}
 	changed := i
 	changed.Digest = "b" + i.Digest[1:]
-	if _, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   changed,
 		Revision: 0,
 		Prepared: next,
@@ -37,7 +37,7 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 	}
 	foreign := i
 	foreign.TaskID = "other"
-	if _, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	if _, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   foreign,
 		Revision: 0,
 		Prepared: next,
@@ -54,7 +54,7 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	i, next := filesystemCreate(t, task.Codex)
 	m.publishing = r.Fence
-	if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: 0,
 		Prepared: next,
@@ -74,9 +74,9 @@ type busyJournal struct {
 	meanwhile func()
 }
 
-func (j *busyJournal) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *busyJournal) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	if !j.busy {
-		return j.AdmissionJournal.Admit(ctx, p)
+		return j.AdmissionJournal.AdmitTask(ctx, p)
 	}
 	if j.meanwhile != nil {
 		j.meanwhile()
@@ -103,7 +103,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				store.meanwhile = r.Fence
 			}
 			i, next := filesystemCreate(t, task.Codex)
-			if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+			if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: next,
@@ -115,7 +115,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				t.Fatal("a launch that was not stored may be sent")
 			}
 			store.busy = false
-			out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+			out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: next,
@@ -159,7 +159,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 		}
 	})
 	for range 2 {
-		if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+		if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 			Intent:   i,
 			Revision: before.Revision,
 			Prepared: prepared,
@@ -172,7 +172,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 		}
 	}
 	store.busy = false
-	if out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+	if out, err := r.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 		Intent:   i,
 		Revision: before.Revision,
 		Prepared: prepared,
@@ -189,9 +189,9 @@ type fullJournal struct {
 	refusal   error
 }
 
-func (j *fullJournal) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
+func (j *fullJournal) AdmitTask(ctx context.Context, p repoport.AdmitTaskParams) (*repoport.Admission, error) {
 	if p.Intent.Action != task.Message || j.refusal == nil {
-		return j.AdmissionJournal.Admit(ctx, p)
+		return j.AdmissionJournal.AdmitTask(ctx, p)
 	}
 	if j.meanwhile != nil {
 		j.meanwhile()
@@ -234,7 +234,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			if tc.fenced {
 				full.meanwhile = route.Fence
 			}
-			if out, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+			if out, err := route.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   message,
 				Revision: before.Revision,
 				Prepared: before.Task,
@@ -247,7 +247,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			}
 			// Once there is room again the running turn takes a message.
 			full.refusal = nil
-			out, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+			out, err := route.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   message,
 				Revision: before.Revision,
 				Prepared: before.Task,
@@ -416,7 +416,7 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			i, next := filesystemCreate(t, task.Codex)
 			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
 			next = revised(t, next, func(v *task.Stored) { v.ID, v.Admission.Binding, v.Parent = i.TaskID, i.Admission, i.Parent })
-			if admitted, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+			if admitted, err := j.AdmitTask(filesystemCtx, repoport.AdmitTaskParams{
 				Intent:   i,
 				Revision: 0,
 				Prepared: next,

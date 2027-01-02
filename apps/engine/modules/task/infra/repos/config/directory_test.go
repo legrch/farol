@@ -125,10 +125,10 @@ func TestAccountFIFO(t *testing.T) {
 	}
 	var s *modelsvc.Service
 	ctx := t.Context()
-	done := make(chan *modelsvc.RollbackResult, 1)
+	done := make(chan *modelsvc.RollbackModelResult, 1)
 	go func() {
 		s = modelsvc.New(Open(config.Path("preview", root, "/state")))
-		r, _ := s.Rollback(ctx, modelsvc.RollbackCommand{})
+		r, _ := s.RollbackModel(ctx)
 		done <- r
 	}()
 	select {
@@ -146,7 +146,7 @@ func TestAccountFIFO(t *testing.T) {
 	if err := os.Remove(home); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Rollback(ctx, modelsvc.RollbackCommand{}); err != nil || got.Status != "done" {
+	if got, err := s.RollbackModel(ctx); err != nil || got.Status != "done" {
 		t.Fatal("busy slot held", got, err)
 	}
 }

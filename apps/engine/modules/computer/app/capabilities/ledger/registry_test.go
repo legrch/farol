@@ -47,7 +47,7 @@ func (a *processAttempt) Earlier() bool           { return a.earlier }
 
 type retainedObserver struct{}
 
-func (*retainedObserver) Observe(context.Context, repoport.SettingsObservation) (*mutation.Outcome, error) {
+func (*retainedObserver) ObserveEdit(context.Context, repoport.SettingsObservation) (*mutation.Outcome, error) {
 	return &mutation.Outcome{}, nil
 }
 
@@ -117,7 +117,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		path:       "a",
 		generation: 3,
 	}
-	if refusal, err := mutations.Admit(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
+	if refusal, err := mutations.AdmitOperation(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
 		OperationID: "mutation",
 		Attempt:     attempt,
 		Decide:      decide,
@@ -125,7 +125,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		t.Fatal(refusal, err)
 	}
 	process := &processAttempt{generation: 4}
-	if refusal, err := processes.Admit(context.Background(), repoport.LedgerAdmission[*processAttempt]{
+	if refusal, err := processes.AdmitOperation(context.Background(), repoport.LedgerAdmission[*processAttempt]{
 		OperationID: "process",
 		Attempt:     process,
 		Decide:      func(repoport.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted },
@@ -133,7 +133,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		t.Fatal(refusal, err)
 	}
 	// One map: every view sees every ID, and none replaces another's record.
-	if refusal, err := processes.Admit(context.Background(), repoport.LedgerAdmission[*processAttempt]{
+	if refusal, err := processes.AdmitOperation(context.Background(), repoport.LedgerAdmission[*processAttempt]{
 		OperationID: "mutation",
 		Attempt:     process,
 		Decide:      func(repoport.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted },
@@ -276,7 +276,7 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 // mutate admits one connector mutation as its service does and ends it.
 func mutate(t *testing.T, view repoport.Ledger[*fileAttempt], id string, attempt *fileAttempt, outcome ledger.Outcome) ledger.Refusal {
 	t.Helper()
-	refusal, err := view.Admit(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
+	refusal, err := view.AdmitOperation(context.Background(), repoport.LedgerAdmission[*fileAttempt]{
 		OperationID: id,
 		Attempt:     attempt,
 		Decide: func(h repoport.LedgerHeld[*fileAttempt]) ledger.Refusal {
@@ -288,7 +288,7 @@ func mutate(t *testing.T, view repoport.Ledger[*fileAttempt], id string, attempt
 		t.Fatal(id, err)
 	}
 	if refusal == ledger.Admitted {
-		view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
+		view.WithGate(func(h repoport.LedgerHeld[*fileAttempt]) {
 			h.Finish(repoport.LedgerFinishParams{
 				ID:      id,
 				Outcome: outcome,
@@ -322,7 +322,7 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 			t.Fatal("record", n, got)
 		}
 	}
-	view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
+	view.WithGate(func(h repoport.LedgerHeld[*fileAttempt]) {
 		if h.Len() != ledger.Capacity {
 			t.Error("resident", h.Len())
 		}
@@ -354,7 +354,7 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 	if err != nil || !read.Found || read.Read != ledger.SettingsCrossed {
 		t.Fatal("rested record read as", read, err)
 	}
-	view.With(func(h repoport.LedgerHeld[*fileAttempt]) {
+	view.WithGate(func(h repoport.LedgerHeld[*fileAttempt]) {
 		h.Finish(repoport.LedgerFinishParams{
 			ID:      "unknown",
 			Outcome: done,

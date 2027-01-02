@@ -25,7 +25,7 @@ func leave(t *testing.T, path string) {
 func TestSweep(t *testing.T) {
 	f := fixture(t)
 	dir := filepath.Dir(f.path)
-	if err := Open(filepath.Join(dir, "missing", "config.toml")).Sweep(); err != nil {
+	if err := Open(filepath.Join(dir, "missing", "config.toml")).SweepConfig(); err != nil {
 		t.Fatal(err)
 	}
 	prefix := filepath.Join(dir, ".config.toml.")
@@ -38,7 +38,7 @@ func TestSweep(t *testing.T) {
 	for _, suffix := range []string{"", backups[0], backups[1]} {
 		leave(t, filepath.Join(dir, ".config.toml"+suffix+"."+dead+".tmp"))
 	}
-	if err := f.Sweep(); err != nil {
+	if err := f.SweepConfig(); err != nil {
 		t.Fatal(err)
 	}
 	files, err := os.ReadDir(dir)
@@ -115,7 +115,7 @@ func TestInterruptedStage(t *testing.T) {
 		atPublish(f, func(string) { calls++ })
 		service := modelsvc.New(f)
 		for range 2 {
-			got, err := service.Rollback(t.Context(), modelsvc.RollbackCommand{})
+			got, err := service.RollbackModel(t.Context())
 			if err != nil || got.Status != "unknown" || got.Code != "MODEL_CONFIG_ROLLBACK_UNKNOWN" || got.Block || got.Selection {
 				t.Fatal(suffix, got, err)
 			}

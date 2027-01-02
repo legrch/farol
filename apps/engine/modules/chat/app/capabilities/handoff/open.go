@@ -23,7 +23,7 @@ type OpenParams struct {
 // for a new generation. Each refusal precedes every write, and no failure is
 // retried or answered by the other mode.
 func (s *Capability) Open(ctx context.Context, params OpenParams) (*Origin, error) {
-	head, err := s.store.Load(ctx)
+	head, err := s.store.LoadHandoff(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (s *Capability) Open(ctx context.Context, params OpenParams) (*Origin, erro
 		if head == nil || head.Record != nil {
 			return nil, domain.ErrHandoffRefused
 		}
-		if err := params.Opening.Create(ctx); err != nil {
+		if err := params.Opening.CreateJournal(ctx); err != nil {
 			return nil, err
 		}
 		return nil, nil
@@ -65,7 +65,7 @@ func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening re
 	}
 	// consume fences this exact attempt before journal/open/handshake. Any later
 	// error retains that fence; no constructor fallback or replacement generation.
-	if err := proof.Succeed(ctx, opening); err != nil {
+	if err := proof.succeed(ctx, opening); err != nil {
 		return nil, err
 	}
 	return proof.origin, nil
@@ -79,10 +79,10 @@ type successor struct {
 	origin *Origin
 }
 
-// Succeed hands the journal the original proof and its paired scope.
+// succeed hands the journal the original proof and its paired scope.
 // The journal consumes the proof under the handoff guard after publication.
-func (s *successor) Succeed(ctx context.Context, opening repoport.JournalOpening) error {
-	return opening.Succeed(ctx, repoport.SucceedParams{
+func (s *successor) succeed(ctx context.Context, opening repoport.JournalOpening) error {
+	return opening.SucceedJournal(ctx, repoport.SucceedJournalParams{
 		Next:   s.scope,
 		Origin: s.retainedOrigin,
 	})

@@ -36,7 +36,7 @@ func (c *Capability) Recover(ctx context.Context, fixtureOrigin string) (*capabi
 			return nil, err
 		}
 	} else if c.said && !c.noticeClosed {
-		c.noticeClosed = c.parts.Records.Told(ctx) != repoport.SavedConversationRefused
+		c.noticeClosed = c.parts.Records.MarkConversationTold(ctx) != repoport.SavedConversationRefused
 	}
 	c.said = c.setAside
 	return &capabilityport.SavedRecovery{
@@ -57,7 +57,7 @@ func (c *Capability) start(ctx context.Context) error {
 	}
 	if !c.setAside {
 		// Not knowing is not worth the start: the file stays either way.
-		untold, err := c.parts.Records.Untold(ctx)
+		untold, err := c.parts.Records.HasUntoldConversation(ctx)
 		if err != nil {
 			c.parts.Log.Println("saved conversation: what was set aside was not listed:", err)
 		}
@@ -81,7 +81,7 @@ func (c *Capability) load(ctx context.Context) error {
 	if !errors.Is(err, repoport.ErrSavedConversationCorrupt) && !errors.Is(err, repoport.ErrSavedConversationUnsafe) {
 		return unread(err)
 	}
-	switch c.parts.Records.SetAside(ctx) {
+	switch c.parts.Records.SetAsideConversation(ctx) {
 	case repoport.SavedConversationWritten:
 		c.parts.Log.Println("saved conversation: the record was set aside")
 		c.setAside = true

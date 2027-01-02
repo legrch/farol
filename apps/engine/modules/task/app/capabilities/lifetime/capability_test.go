@@ -82,7 +82,7 @@ type holding struct {
 	release chan struct{}
 }
 
-func (h *holding) Open(context.Context) (repoport.Scratch, error) {
+func (h *holding) OpenScratch(context.Context) (repoport.Scratch, error) {
 	close(h.entered)
 	<-h.release
 	return repoport.Scratch{}, nil
@@ -94,7 +94,7 @@ type working struct {
 	closed []repoport.ScratchJoins
 }
 
-func (w *working) Open(ctx context.Context) (repoport.Scratch, error) {
+func (w *working) OpenScratch(ctx context.Context) (repoport.Scratch, error) {
 	w.opens++
 	if ctx.Err() != nil {
 		return repoport.Scratch{}, ctx.Err()
@@ -106,7 +106,7 @@ func (w *working) Open(ctx context.Context) (repoport.Scratch, error) {
 	}, w.err
 }
 
-func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
+func (w *working) CloseScratch(_ context.Context, joins repoport.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }

@@ -49,7 +49,7 @@ type memory struct {
 	failSave  bool
 }
 
-func (m *memory) Append(entries []audit.Entry) error {
+func (m *memory) AppendEntries(entries []audit.Entry) error {
 	m.appends++
 	switch {
 	case m.fail:
@@ -64,7 +64,7 @@ func (m *memory) Append(entries []audit.Entry) error {
 	return nil
 }
 
-func (m *memory) Prune() error {
+func (m *memory) PruneSegments() error {
 	m.pruned++
 	if m.failPrune {
 		return errors.New("prune")
@@ -72,7 +72,7 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(p repoport.ReadParams) audit.Read {
+func (m *memory) ReadEntries(p repoport.ReadEntriesParams) audit.Read {
 	m.named, m.excluded, m.reads = p.Labels, p.Exclude, m.reads+1
 	if m.during != nil {
 		m.during()
@@ -94,7 +94,7 @@ func (m *memory) Read(p repoport.ReadParams) audit.Read {
 	return read
 }
 
-func (m *memory) Mark([]string) *string {
+func (m *memory) FindMark([]string) *string {
 	if m.state == "" {
 		return nil
 	}
@@ -102,7 +102,7 @@ func (m *memory) Mark([]string) *string {
 	return &value
 }
 
-func (m *memory) Labels() []audit.Label { return m.labels }
+func (m *memory) ListLabels() []audit.Label { return m.labels }
 
 func (m *memory) SaveLabels(labels []audit.Label) error {
 	if m.failSave {
@@ -124,8 +124,8 @@ func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	return nil
 }
 
-// Writer is "owner" until a test starts a later process over the same files.
-func (m *memory) Writer() string {
+// WriterName is "owner" until a test starts a later process over the same files.
+func (m *memory) WriterName() string {
 	if m.writer != "" {
 		return m.writer
 	}

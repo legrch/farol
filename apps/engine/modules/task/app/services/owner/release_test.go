@@ -16,7 +16,7 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 		t.Run(string(client), func(t *testing.T) {
 			e := start(t)
 			e.Codex.Lost = "thread"
-			out, err := e.slotFor(client).Create(t.Context(), creating("op"))
+			out, err := e.slotFor(client).CreateHandoff(t.Context(), creating("op"))
 			if err != nil || out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err)
 			}
@@ -25,7 +25,7 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 			if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "op" {
 				t.Fatal(rows, err)
 			}
-			c := ReleaseCommand{Target: rows[0].Release}
+			c := ReleaseHandoffCommand{Target: rows[0].Release}
 			held, err := e.Served.Claim(capabilityport.ClaimParams{
 				OperationID: "op",
 				Caller:      owner,
@@ -37,16 +37,16 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 				t.Fatal("offered a release during dispatch", busy, err)
 			}
 			before := e.Bytes()
-			if _, err := o.Release(t.Context(), c); err != capabilityport.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
+			if _, err := o.ReleaseHandoff(t.Context(), c); err != capabilityport.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
 				t.Fatal(err)
 			}
 			held()
-			got, err := o.Release(t.Context(), c)
+			got, err := o.ReleaseHandoff(t.Context(), c)
 			if err != nil || got.ReleasedAt == 0 {
 				t.Fatal(got, err)
 			}
 			before = e.Bytes()
-			if again, err := o.Release(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
+			if again, err := o.ReleaseHandoff(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
 				t.Fatal(again, err)
 			}
 		})
@@ -68,12 +68,12 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					id = e.created("first")
 					e.Codex.End("first", task.Completed, "")
 					e.Codex.Lost = "turn"
-					if out, err := call.Continue(ctx, handoffsvc.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
+					if out, err := call.ContinueHandoff(ctx, handoffsvc.ContinueHandoffCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				} else {
 					e.Codex.Lost = "turn"
-					if out, err := call.Create(ctx, creating("late")); err != nil || out.Receipt.State != task.Uncertain {
+					if out, err := call.CreateHandoff(ctx, creating("late")); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				}
@@ -82,10 +82,10 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "late" {
 					t.Fatal(rows, err)
 				}
-				command := ReleaseCommand{Target: rows[0].Release}
-				var recorded *ReleaseResult
+				command := ReleaseHandoffCommand{Target: rows[0].Release}
+				var recorded *ReleaseHandoffResult
 				if release {
-					if recorded, err = o.Release(ctx, command); err != nil {
+					if recorded, err = o.ReleaseHandoff(ctx, command); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -105,12 +105,12 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				if rows, err := rowsOf(ctx, o); err != nil || len(rows) != 1 || rows[0].Release != (task.Release{}) || rows[0].ReleasedAt != 0 {
 					t.Fatal(rows, err)
 				}
-				again, err := o.Release(ctx, command)
+				again, err := o.ReleaseHandoff(ctx, command)
 				if release && (err != nil || *again != *recorded) || !release && err != domain.ErrConflict {
 					t.Fatal(again, err)
 				}
 				sent := e.Codex.Sent()
-				if _, err := e.connector().Create(ctx, creating("other")); err != domain.ErrBusy || e.Codex.Sent() != sent {
+				if _, err := e.connector().CreateHandoff(ctx, creating("other")); err != domain.ErrBusy || e.Codex.Sent() != sent {
 					t.Fatal(err, e.Codex.Sent())
 				}
 				e.Codex.ObserveFails = false

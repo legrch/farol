@@ -52,7 +52,7 @@ func (e *Capability) Observe(ctx context.Context, params capabilityport.Settings
 			return nil, err
 		}
 	}
-	out, err := observer.Observe(ctx, repoport.SettingsObservation{
+	out, err := observer.ObserveEdit(ctx, repoport.SettingsObservation{
 		OperationID: operation,
 		Workspace:   in.WorkspaceID,
 		Path:        in.RelativePath,

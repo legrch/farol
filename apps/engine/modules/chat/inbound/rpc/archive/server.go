@@ -18,8 +18,8 @@ import (
 )
 
 type archives interface {
-	List(context.Context, archivesvc.ListQuery) (*archivesvc.ListResult, error)
-	Read(context.Context, archivesvc.ReadQuery) (*archivesvc.ReadResult, error)
+	ListArchivedResults(context.Context, archivesvc.ListArchivedResultsQuery) (*archivesvc.ListArchivedResultsResult, error)
+	ReadArchivedResult(context.Context, archivesvc.ReadArchivedResultQuery) (*archivesvc.ReadArchivedResultResult, error)
 }
 
 // Server holds the service of the retired replies.

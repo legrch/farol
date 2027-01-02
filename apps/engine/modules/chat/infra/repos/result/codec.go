@@ -18,7 +18,7 @@ type resultRecord struct {
 	Version     uint32
 	Root        journal.Root
 	StorageRoot journal.Root
-	Request     repoport.RetainParams
+	Request     repoport.RetainResultParams
 }
 
 func encodeResult(r resultRecord) ([]byte, error) {
@@ -67,7 +67,7 @@ func resultPublication(r resultRecord, raw []byte) journal.ResultPublication {
 
 // Index names contain only a digest of non-content identity, never result text,
 // provider metadata, raw IDs or a prompt. JSON supplies unambiguous boundaries.
-func resultKey(q repoport.RetainParams) string {
+func resultKey(q repoport.RetainResultParams) string {
 	raw, _ := json.Marshal([4]string{"chat-results-v1", q.Binding.ProfileID, q.Binding.BackendGeneration, q.Binding.OperationID})
 	return digest.Of(raw)
 }

@@ -26,12 +26,12 @@ func (f *fake) asked(call string) {
 	f.calls = append(f.calls, call)
 }
 
-func (f *fake) RefuseNewer(string) error {
+func (f *fake) RefuseNewerProfile(string) error {
 	f.asked("newer")
 	return f.newer
 }
 
-func (f *fake) Recorded(string) string {
+func (f *fake) ReadComputer(string) string {
 	f.asked("recorded")
 	return f.recorded
 }
@@ -41,7 +41,7 @@ func (f *fake) AdmitHome(string) error {
 	return f.home
 }
 
-func (f *fake) Open(p repoport.OpenParams) (repoport.OpenedProfile, error) {
+func (f *fake) OpenProfile(p repoport.OpenProfileParams) (repoport.OpenedProfile, error) {
 	f.asked("open " + p.ComputerID)
 	return f.opened, f.unopenable
 }

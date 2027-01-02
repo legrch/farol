@@ -66,7 +66,7 @@ func TestAStateDirectoryMustBeClean(t *testing.T) {
 func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 	r, root, pick := scene(t)
 	image, note := "\x89PNG\r\n\x1a\nimage", "private note"
-	files, err := r.Stage(ctx, repoport.StageParams{
+	files, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("a.png", image), pick("b.txt", note)},
 	})
@@ -99,17 +99,17 @@ func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 			t.Fatal(file.Name, err)
 		}
 	}
-	if mode(t, root) != 0o700 || mode(t, own) != 0o700 || r.Verify(ctx, files) != nil {
+	if mode(t, root) != 0o700 || mode(t, own) != 0o700 || r.VerifyFiles(ctx, files) != nil {
 		t.Fatal("not private")
 	}
 	// An operation stages once.
-	if _, err := r.Stage(ctx, repoport.StageParams{
+	if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("c.txt", "x")},
 	}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if r.Verify(ctx, files) != nil {
+	if r.VerifyFiles(ctx, files) != nil {
 		t.Fatal("the first copies were touched")
 	}
 }
@@ -132,12 +132,12 @@ func (m *midway) Err() error {
 func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {
 	r, root, pick := scene(t)
 	// Nothing was ever staged: there is nothing to remove, and nothing is made.
-	if r.Remove(ctx, operationID) != nil || r.Sweep(ctx) != nil {
+	if r.RemoveFiles(ctx, operationID) != nil || r.SweepFiles(ctx) != nil {
 		t.Fatal("an absent root failed")
 	}
 	absent(t, root)
 	for _, id := range []string{operationID, otherID} {
-		if _, err := r.Stage(ctx, repoport.StageParams{
+		if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 			ID:    id,
 			Paths: []string{pick("a.txt", "x")},
 		}); err != nil {
@@ -148,14 +148,14 @@ func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {
 	if err := os.Mkdir(kept, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Remove(ctx, "kept"); err != domain.ErrAttachmentStaging {
+	if err := r.RemoveFiles(ctx, "kept"); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if err := r.Remove(ctx, operationID); err != nil {
+	if err := r.RemoveFiles(ctx, operationID); err != nil {
 		t.Fatal(err)
 	}
 	absent(t, filepath.Join(root, operationID))
-	if err := r.Sweep(ctx); err != nil {
+	if err := r.SweepFiles(ctx); err != nil {
 		t.Fatal(err)
 	}
 	absent(t, filepath.Join(root, otherID))
@@ -170,13 +170,13 @@ func TestARootThatIsALinkIsNotEntered(t *testing.T) {
 	if err := errors.Join(os.Mkdir(filepath.Join(elsewhere, operationID), 0o700), os.Symlink(elsewhere, root)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, repoport.StageParams{
+	if _, err := r.StageFiles(ctx, repoport.StageFilesParams{
 		ID:    operationID,
 		Paths: []string{pick("a.txt", "x")},
 	}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if r.Remove(ctx, operationID) != domain.ErrAttachmentStaging || r.Sweep(ctx) != domain.ErrAttachmentStaging {
+	if r.RemoveFiles(ctx, operationID) != domain.ErrAttachmentStaging || r.SweepFiles(ctx) != domain.ErrAttachmentStaging {
 		t.Fatal("a link was entered")
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, operationID)); err != nil {

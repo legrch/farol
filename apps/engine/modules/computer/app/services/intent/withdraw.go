@@ -8,20 +8,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-// WithdrawCommand discards a preview that was never promoted.
-type WithdrawCommand struct {
+// WithdrawIntentCommand discards a preview that was never promoted.
+type WithdrawIntentCommand struct {
 	OperationID string
 	Receipt     intent.Receipt
 }
 
-// Withdraw closes the preview's admission in Chat. A repeated withdrawal of a
+// WithdrawIntent closes the preview's admission in Chat. A repeated withdrawal of a
 // known one claims nothing, and one that Chat began and did not confirm is not
 // begun again: Chat answers the repeat from its record.
 //
 // The caller's context bounds only the wait before the claim. Chat's two writes
 // then end without it, because a caller that left would make a withdrawal that
 // was written unknown.
-func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) error {
+func (s *Service) WithdrawIntent(ctx context.Context, cmd WithdrawIntentCommand) error {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil {

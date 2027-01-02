@@ -57,7 +57,7 @@ func start(t *testing.T, engine *scripted) (*Session, *fake.Timers) {
 	started, err := For(New(Deps{
 		Engines: engine,
 		Timers:  timers,
-	}), nil).Start(context.Background(), StartCommand{})
+	}), nil).StartEngine(context.Background(), StartEngineCommand{})
 	if err != nil || started == nil || started.ProfileID != "p" || started.BuildID != "b" {
 		t.Fatal(started, err)
 	}
@@ -73,7 +73,7 @@ var whole = []string{"greet", "flush", "drain", "close"}
 func TestAnOrderlyEndAsksEachOnceInOrder(t *testing.T) {
 	engine := newScripted()
 	session, timers := start(t, engine)
-	if err := session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), whole) {
+	if err := session.EndEngine(context.Background()); err != nil || !slices.Equal(engine.said(), whole) {
 		t.Fatal(err, engine.said())
 	}
 	if want := []time.Duration{time.Second, 16 * time.Second, 5 * time.Second}; !slices.Equal(timers.Durations(), want) {
@@ -121,7 +121,7 @@ func TestAnEndThatIsNotConfirmed(t *testing.T) {
 			c.edit(engine)
 			session, timers := start(t, engine)
 			fire(t, timers, c.fired...)
-			err := session.End(context.Background(), EndCommand{})
+			err := session.EndEngine(context.Background())
 			if code(err) != c.err || (err == nil) != (c.err == "") || !slices.Equal(engine.said(), c.steps) {
 				t.Fatal(err, engine.said())
 			}
@@ -139,7 +139,7 @@ func TestAnEngineThatIsNeverReapedIsGivenUp(t *testing.T) {
 		timers: timers,
 	}
 	fire(t, timers, 2, 3)
-	if err := session.End(context.Background(), EndCommand{}); code(err) != CodeUnconfirmed {
+	if err := session.EndEngine(context.Background()); code(err) != CodeUnconfirmed {
 		t.Fatal(err)
 	}
 	if got := timers.Durations(); got[len(got)-1] != time.Second {
@@ -169,13 +169,13 @@ func TestAConnectorThatIsNotConfirmedStopped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			engine := newScripted()
 			service, timers := connecting(engine)
-			started, err := For(service, nil).Start(context.Background(), StartCommand{Connect: true})
+			started, err := For(service, nil).StartEngine(context.Background(), StartEngineCommand{Connect: true})
 			if err != nil {
 				t.Fatal(err)
 			}
 			c.edit(engine)
 			fire(t, timers, c.fired...)
-			err = started.Session.End(context.Background(), EndCommand{})
+			err = started.Session.EndEngine(context.Background())
 			if code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 				t.Fatal(err, engine.said())
 			}
@@ -191,7 +191,7 @@ func TestAnEngineThatLeftByItselfIsAskedNothing(t *testing.T) {
 	session, _ := start(t, engine)
 	engine.leave()
 	<-session.Over()
-	if err := session.End(context.Background(), EndCommand{}); code(err) != codeEnded || !slices.Equal(engine.said(), []string{"greet", "close"}) {
+	if err := session.EndEngine(context.Background()); code(err) != codeEnded || !slices.Equal(engine.said(), []string{"greet", "close"}) {
 		t.Fatal(err, engine.said())
 	}
 }

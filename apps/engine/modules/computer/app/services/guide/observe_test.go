@@ -9,7 +9,7 @@ func TestUnknownIDAndStoppedNotice(t *testing.T) {
 	for _, owner := range []bool{false, true} {
 		f := setup(t)
 		old := f.d.At(runtimePath)
-		got, _ := f.Observe(context.Background(), ObserveCommand{"forgotten"})
+		got, _ := f.ObserveGuide(context.Background(), ObserveGuideCommand{"forgotten"})
 		if got.State != "unknown" || len(f.calls) != 0 {
 			t.Fatal(got)
 		}

@@ -104,15 +104,15 @@ func (c *Capability) current() []audit.Label {
 	if c.told {
 		return c.labels
 	}
-	return c.Repository.Labels()
+	return c.Repository.ListLabels()
 }
 
 // read is the retained log under labels: the settled entries and what nobody
 // could record, the named writers' own counters excepted.
 func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
-	read := c.Repository.Read(repoport.ReadParams{
+	read := c.Repository.ReadEntries(repoport.ReadEntriesParams{
 		Labels:  labels,
-		Exclude: append(exclude, c.Repository.Writer()),
+		Exclude: append(exclude, c.Repository.WriterName()),
 	})
 	read.Entries = audit.Settle(read.Entries, c.Limits.Entries)
 	read.Counters.Add(c.own)
@@ -124,7 +124,7 @@ func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
 // disk would not take for a moment is still there after a restart.
 func (c *Capability) publish() bool {
 	if c.unsaved && c.Repository.SaveCounters(repoport.SaveCountersParams{
-		Writer:   c.Repository.Writer(),
+		Writer:   c.Repository.WriterName(),
 		Counters: c.own,
 	}) == nil {
 		c.unsaved = false
@@ -156,13 +156,13 @@ func (c *Capability) failed(dropped int64) {
 func (c *Capability) add(entries []audit.Entry) error {
 	c.known = false
 	c.forget()
-	return c.Repository.Append(entries)
+	return c.Repository.AppendEntries(entries)
 }
 
 func (c *Capability) prune() {
 	c.pruned, c.known = c.Clock.Now(), false
 	c.forget()
-	if c.Repository.Prune() != nil {
+	if c.Repository.PruneSegments() != nil {
 		c.failed(0)
 	}
 }

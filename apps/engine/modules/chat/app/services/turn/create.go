@@ -8,9 +8,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// CreateCommand is one new turn. Previous names the handle it follows; without one
+// CreateTurnCommand is one new turn. Previous names the handle it follows; without one
 // the turn begins a conversation. The caller has validated the operation ID.
-type CreateCommand struct {
+type CreateTurnCommand struct {
 	OperationID string
 	SessionID   string
 	Previous    *string
@@ -20,14 +20,14 @@ type CreateCommand struct {
 	Resolution  selection.ModelResolution
 }
 
-// CreateResult names the admitted turn.
-type CreateResult struct {
+// CreateTurnResult names the admitted turn.
+type CreateTurnResult struct {
 	Handle  string
 	Binding turn.TurnBinding
 }
 
-// Create admits one turn. After an error the turn may exist.
-func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
+// CreateTurn admits one turn. After an error the turn may exist.
+func (s *Service) CreateTurn(ctx context.Context, cmd CreateTurnCommand) (*CreateTurnResult, error) {
 	createResult, err := s.parts.Turns.Create(ctx, capabilityport.NewTurn{
 		OperationID: cmd.OperationID,
 		SessionID:   cmd.SessionID,
@@ -41,7 +41,7 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult,
 		return nil, err
 	}
 	handle, binding := createResult.Handle, createResult.Binding
-	return &CreateResult{
+	return &CreateTurnResult{
 		Handle:  handle,
 		Binding: binding,
 	}, nil

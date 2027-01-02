@@ -55,7 +55,7 @@ type nativePublicationRecords struct {
 	record *mutation.State
 }
 
-func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
+func (j *nativePublicationRecords) AdmitMutation(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
 	status := repoport.MutationAdmitted
 	if j.record != nil {
 		status = repoport.MutationExisting
@@ -69,14 +69,14 @@ func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (
 		Record: &c,
 	}, nil
 }
-func (j *nativePublicationRecords) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
+func (j *nativePublicationRecords) LoadMutation(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.record == nil {
 		return nil, nil
 	}
 	c := j.record.Clone()
 	return &c, nil
 }
-func (j *nativePublicationRecords) Save(_ context.Context, s *mutation.State) error {
+func (j *nativePublicationRecords) SaveMutation(_ context.Context, s *mutation.State) error {
 	c := s.Clone()
 	j.record = &c
 	return nil

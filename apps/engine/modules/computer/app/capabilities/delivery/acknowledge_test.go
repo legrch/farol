@@ -107,7 +107,7 @@ func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 		t.Fatal("fixture did not simulate effective clear")
 	}
 	// A later Load really looks cleared; no replay upgrades the unknown ACK.
-	if _, err := store.Load(context.Background()); err != nil {
+	if _, err := store.LoadDelivery(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	loads := store.loads
@@ -172,14 +172,14 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 		},
 	}
 	observe := func(c context.Context) connector.Outcome {
-		result, err := owner.Observe(c, foldersvc.ObserveCommand{OperationID: saved})
+		result, err := owner.ObserveFolder(c, foldersvc.ObserveFolderCommand{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result.Outcome
 	}
 	acknowledge := func(c context.Context) connector.Outcome {
-		result, err := owner.Acknowledge(c, foldersvc.AcknowledgeCommand{OperationID: saved})
+		result, err := owner.AcknowledgeFolder(c, foldersvc.AcknowledgeFolderCommand{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}

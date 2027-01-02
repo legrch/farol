@@ -7,16 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
-type ResolveQuery struct {
+type ResolvePolicyQuery struct {
 	Config    []byte
 	Selection []byte
 }
 
-type ResolveResult policy.Resolution
+type ResolvePolicyResult policy.Resolution
 
-func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, error) {
+func (s *Service) ResolvePolicy(ctx context.Context, q ResolvePolicyQuery) (*ResolvePolicyResult, error) {
 	if s == nil || s.policy == nil {
-		return &ResolveResult{Status: policy.Unavailable}, nil
+		return &ResolvePolicyResult{Status: policy.Unavailable}, nil
 	}
 	result, err := s.policy.Resolve(ctx, capabilityport.ResolveParams{
 		Config:    q.Config,
@@ -25,5 +25,5 @@ func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, 
 	if err != nil {
 		return nil, err
 	}
-	return (*ResolveResult)(&result), nil
+	return (*ResolvePolicyResult)(&result), nil
 }

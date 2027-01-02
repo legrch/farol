@@ -60,9 +60,9 @@ func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limi
 	return n
 }
 
-func nativeResultRetain(t *testing.T, n *Repo, q repoport.RetainParams) *repoport.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Repo, q repoport.RetainResultParams) *repoport.RetainReceipt {
 	t.Helper()
-	r, err := n.Retain(context.Background(), q)
+	r, err := n.RetainResult(context.Background(), q)
 	if err != nil {
 		t.Fatal("native retain", err)
 	}
@@ -172,10 +172,10 @@ func TestNativeResultPhysicalReplacementFencesLiveOwner(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
+			if _, err := n.ReadResult(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {
 				t.Fatal("physical replacement returned bytes", err)
 			}
-			if _, err := n.Retain(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
+			if _, err := n.RetainResult(context.Background(), requestFixture()); !errors.Is(err, Unknown) {
 				t.Fatal("replacement unfenced owner", err)
 			}
 			// The adapter must not redirect its UNKNOWN marker into a replacement root.

@@ -6,15 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/pkg/durable"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/pkg/durable"
 )
 
 func TestReadRejectsUnsafeEntries(t *testing.T) {
 	for _, kind := range []string{"oversized", "malformed", "duplicate", "mode", "symlink", "hard link", "directory"} {
 		t.Run(kind, func(t *testing.T) {
 			r := fixture(t)
-			must(t, r.Publish(t.Context(), launch()))
+			must(t, r.PublishLaunch(t.Context(), launch()))
 			path := filepath.Join(r.directory, "launch.json")
 			other := filepath.Join(r.directory, "other")
 			switch kind {
@@ -41,19 +42,19 @@ func TestReadRejectsUnsafeEntries(t *testing.T) {
 				must(t, os.Remove(path))
 				must(t, os.Mkdir(path, 0o700))
 			}
-			got, err := r.Read(t.Context())
+			got, err := r.ReadLaunch(t.Context())
 			if got != nil {
 				t.Fatal(got)
 			}
 			refused(t, err)
-			refused(t, r.Withdraw(t.Context(), launch()))
+			refused(t, r.WithdrawLaunch(t.Context(), launch()))
 		})
 	}
 }
 
 func TestReadRejectsReplacementAfterOpen(t *testing.T) {
 	r := fixture(t)
-	must(t, r.Publish(t.Context(), launch()))
+	must(t, r.PublishLaunch(t.Context(), launch()))
 	dir, err := durable.Hold(r.directory)
 	must(t, err)
 	defer dir.Close()
@@ -64,7 +65,7 @@ func TestReadRejectsReplacementAfterOpen(t *testing.T) {
 	if !ok {
 		t.Fatal("could not open the original pointer")
 	}
-	must(t, r.Publish(t.Context(), launch()))
+	must(t, r.PublishLaunch(t.Context(), launch()))
 	_, err = readHeld(dir, file, held)
 	refused(t, err)
 }

@@ -20,7 +20,7 @@ func (o *Owner) Release(ctx context.Context, in *taskv1.HandoffRelease) (*taskv1
 	if in.GetOperationId() != invocation.Operation(ctx) {
 		return nil, domain.ErrInvalid
 	}
-	done, err := o.owned.Release(ctx, ownersvc.ReleaseCommand{Target: task.Release{
+	done, err := o.owned.ReleaseHandoff(ctx, ownersvc.ReleaseHandoffCommand{Target: task.Release{
 		TaskID:      in.GetTaskId(),
 		OperationID: in.GetOperationId(),
 		Binding:     in.GetBinding(),

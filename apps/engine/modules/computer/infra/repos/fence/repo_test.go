@@ -61,14 +61,14 @@ func TestNewTakesAnAbsoluteRootAndTouchesNothing(t *testing.T) {
 
 func TestAnAbsentDirectoryHasNoEntries(t *testing.T) {
 	files := fixture(t)
-	entries, err := files.Entries()
+	entries, err := files.ListEntries()
 	if err != nil || entries.Present || len(entries.Names) != 0 {
 		t.Fatal(entries, err)
 	}
-	if removed, err := files.Remove("x"); removed || err != nil {
+	if removed, err := files.RemoveEntry("x"); removed || err != nil {
 		t.Fatal(removed, err)
 	}
-	if found, err := files.Exists("x"); found || err != nil {
+	if found, err := files.HasEntry("x"); found || err != nil {
 		t.Fatal(found, err)
 	}
 }
@@ -81,38 +81,38 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	}
 	put(t, filepath.Join(files.directory, "b"), "", 0o600)
 	put(t, filepath.Join(files.directory, "a"), "", 0o644)
-	entries, err := files.Entries()
+	entries, err := files.ListEntries()
 	if err != nil || !entries.Present || !slices.Equal(entries.Names, []string{"a", "b"}) {
 		t.Fatal(entries, err)
 	}
-	if err := files.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
+	if err := files.CheckEntry("a"); !errors.Is(err, domain.ErrFenceLock) {
 		t.Fatal(err)
 	}
-	if err := files.Private("b"); err != nil {
+	if err := files.CheckEntry("b"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(files.directory, elsewhere.directory); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := elsewhere.Entries(); err == nil {
+	if _, err := elsewhere.ListEntries(); err == nil {
 		t.Fatal("listed through a link")
 	}
-	if removed, err := elsewhere.Remove("b"); removed || err == nil {
+	if removed, err := elsewhere.RemoveEntry("b"); removed || err == nil {
 		t.Fatal("removed through a link")
 	}
-	if err := files.Rename(repoport.RenameParams{
+	if err := files.RenameEntry(repoport.RenameEntryParams{
 		From: "b",
 		To:   "c",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := files.Exists("c"); !found || err != nil {
+	if found, err := files.HasEntry("c"); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if err := files.Sync(); err != nil {
+	if err := files.SyncEntries(); err != nil {
 		t.Fatal(err)
 	}
-	if removed, err := files.Remove("c"); !removed || err != nil {
+	if removed, err := files.RemoveEntry("c"); !removed || err != nil {
 		t.Fatal(removed, err)
 	}
 }
@@ -140,10 +140,10 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 		left   func(*Repo) string
 		gone   bool
 	}{
-		"write": {change: func(r *Repo) error { return r.Write(record) },
+		"write": {change: func(r *Repo) error { return r.WriteRecord(record) },
 			left: func(r *Repo) string { return fence.Name("op") }},
 		"rename": {change: func(r *Repo) error {
-			return r.Rename(repoport.RenameParams{
+			return r.RenameEntry(repoport.RenameEntryParams{
 				From: "there",
 				To:   "moved",
 			})
@@ -151,7 +151,7 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 			left: func(*Repo) string { return "moved" }},
 		"remove": {
 			change: func(r *Repo) error {
-				removed, err := r.Remove("there")
+				removed, err := r.RemoveEntry("there")
 				if !removed {
 					t.Error("the removal was not reported")
 				}

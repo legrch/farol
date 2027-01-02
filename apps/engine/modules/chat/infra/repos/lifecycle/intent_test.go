@@ -14,7 +14,7 @@ import (
 func TestTurnIntentsCarryEveryValue(t *testing.T) {
 	binding := turn.TurnBinding{OperationID: "operation"}
 	target := conversation.Target{ConversationID: "target"}
-	plain, err := (Codec{}).TurnIntent(repoport.TurnIntentParams{
+	plain, err := (Codec{}).EncodeTurnIntent(repoport.EncodeTurnIntentParams{
 		Binding: binding,
 		Target:  target,
 		Prompt:  "prompt",
