@@ -3,6 +3,8 @@ package audit
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestTheSchemaIsClosed(t *testing.T) {
@@ -85,7 +87,7 @@ func TestNativeReasonStorage(t *testing.T) {
 		}
 		in["nativeRefusalReason"] = reason
 		entry, ok := stored(t, in)
-		if !ok || entry.NativeRefusalReason == nil || string(Marshal(*entry.NativeRefusalReason)) != `"`+want+`"` {
+		if !ok || entry.NativeRefusalReason == nil || string(fields.Marshal(*entry.NativeRefusalReason)) != `"`+want+`"` {
 			t.Errorf("stored reason for %q: %v", reason, entry.NativeRefusalReason)
 		}
 	}
@@ -119,7 +121,7 @@ func TestReadDiagnosticPairs(t *testing.T) {
 				Stage:  stage,
 				Reason: reason,
 			}
-			got, ok := parseDiagnostic(Marshal(pair))
+			got, ok := parseDiagnostic(fields.Marshal(pair))
 			if ok != allowed[pair] || ok && got != pair {
 				t.Errorf("%+v: %v, %+v", pair, ok, got)
 			}

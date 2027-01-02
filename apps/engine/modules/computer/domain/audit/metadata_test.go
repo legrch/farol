@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestOwnerTextMatchesTheFrozenRows(t *testing.T) {
@@ -21,7 +23,7 @@ func TestOwnerTextMatchesTheFrozenRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
-		target, ok := parseTarget(Marshal(map[string]json.RawMessage{
+		target, ok := parseTarget(fields.Marshal(map[string]json.RawMessage{
 			"workspace":    row.Value,
 			"relativePath": row.Value,
 			"command":      row.Value,

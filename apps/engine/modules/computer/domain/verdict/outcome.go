@@ -1,4 +1,6 @@
-package audit
+// Package verdict owns how an operation ended and the code that says so: the
+// closed vocabulary and the rules that read an answer into it.
+package verdict
 
 import (
 	"encoding/json"
@@ -7,20 +9,21 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 // How an operation ended.
 const (
-	done    = "done"
-	refused = "refused"
-	failed  = "failed"
-	unknown = "unknown"
-	pending = "pending"
+	Done    = "done"
+	Refused = "refused"
+	Failed  = "failed"
+	Unknown = "unknown"
+	Pending = "pending"
 )
 
 // Codes the rules give where an answer holds none that says enough.
 const (
-	unmapped          = "OPERATION_CODE_UNMAPPED"
+	Unmapped          = "OPERATION_CODE_UNMAPPED"
 	providerError     = "provider_error"
 	outcomeUnknown    = "OPERATION_OUTCOME_UNKNOWN"
 	resultUnconfirmed = "OPERATION_RESULT_UNCONFIRMED"
@@ -32,11 +35,11 @@ const (
 var outcomes = func() map[string]string {
 	all := map[string]string{}
 	for outcome, list := range map[string]string{
-		done:    doneList,
-		refused: refusedList,
-		failed:  failedList,
-		unknown: unknownList,
-		pending: pendingList,
+		Done:    doneList,
+		Refused: refusedList,
+		Failed:  failedList,
+		Unknown: unknownList,
+		Pending: pendingList,
 	} {
 		for _, code := range strings.Fields(list) {
 			all[code] = outcome
@@ -45,15 +48,22 @@ var outcomes = func() map[string]string {
 	return all
 }()
 
+var kinds = fields.Set(kindList)
+
+// Listed says that a kind is one of the closed vocabulary.
+func Listed(kind string) bool {
+	return kinds[kind]
+}
+
 // Known says that a word is one of the closed vocabulary.
 func Known(word string) bool {
 	return outcomes[word] != ""
 }
 
-// verdict is how one operation ended and the code that says so, "" for none.
-type verdict struct {
-	outcome string
-	code    string
+// Verdict is how one operation ended and the code that says so, "" for none.
+type Verdict struct {
+	Outcome string
+	Code    string
 }
 
 // systemCodes are the errno codes and the abort name of the desktop, as codes of
@@ -71,26 +81,10 @@ var systemCodes = map[string]string{
 	"ABORT_ERR":    "unconfirmed",
 }
 
-// child is a member that is an object; anything else holds nothing.
-func child(in object, key string) object {
-	value, _ := members(in[key])
-	return value
-}
-
-func present(raw json.RawMessage) bool {
-	return len(raw) > 0 && !null(raw)
-}
-
-// textIs reports that raw is the string value.
-func textIs(raw json.RawMessage, value string) bool {
-	got, ok := text(raw)
-	return ok && got == value
-}
-
 // said is the code or state a member holds: its string, or for a number the
 // number as written, which no code is.
 func said(raw json.RawMessage) string {
-	if value, ok := text(raw); ok {
+	if value, ok := fields.Text(raw); ok {
 		return value
 	}
 	return "\x00" + string(raw)
@@ -105,9 +99,9 @@ func httpStatus(raw json.RawMessage) (float64, bool) {
 // confirmedRead reports an exited read of a process that confirms an
 // observation, even for a failed exit: it establishes neither the success of the
 // command nor durable retention.
-func confirmedRead(data object) bool {
+func confirmedRead(data fields.Object) bool {
 	is := func(key string, values ...string) bool {
-		value, ok := text(data[key])
+		value, ok := fields.Text(data[key])
 		return ok && slices.Contains(values, value)
 	}
 	cleanup := false
@@ -124,9 +118,9 @@ func confirmedRead(data object) bool {
 	if !cleanup || !is("rootState", "exited") || string(data["rootWaited"]) != "true" || string(data["outputDrained"]) != "true" {
 		return false
 	}
-	signal, signalled := integer(data["exitSignal"], 0, 128)
+	signal, signalled := fields.Integer(data["exitSignal"], 0, 128)
 	if code, exited := data["exitCode"]; exited {
-		_, ok := integer(code, 0, 255)
+		_, ok := fields.Integer(code, 0, 255)
 		return ok && signalled && signal == 0
 	}
 	return signalled && signal >= 1
@@ -135,25 +129,25 @@ func confirmedRead(data object) bool {
 // result reads only closed code and state members of one answer. Unknown
 // evidence dominates every terminal assertion, "ok" included, and pending
 // evidence dominates them until settlement is confirmed.
-func result(v object) verdict {
-	failure, evidence, data := child(v, "error"), child(v, "evidence"), child(v, "data")
-	attempt, setup := child(v, "connectorAttempt"), child(v, "connectorSetup")
+func result(v fields.Object) Verdict {
+	failure, evidence, data := fields.Child(v, "error"), fields.Child(v, "evidence"), fields.Child(v, "data")
+	attempt, setup := fields.Child(v, "connectorAttempt"), fields.Child(v, "connectorSetup")
 	// The client's polling state says how its polls go, nothing of the action.
-	if textIs(evidence["kind"], "connector.polling") {
-		evidence = object{"code": evidence["code"]}
+	if fields.TextIs(evidence["kind"], "connector.polling") {
+		evidence = fields.Object{"code": evidence["code"]}
 	}
 	var errorText json.RawMessage
-	if _, ok := text(v["error"]); ok {
+	if _, ok := fields.Text(v["error"]); ok {
 		errorText = v["error"]
 	}
 	var abort json.RawMessage
-	if textIs(failure["name"], "AbortError") || textIs(v["name"], "AbortError") {
+	if fields.TextIs(failure["name"], "AbortError") || fields.TextIs(v["name"], "AbortError") {
 		abort = []byte(`"AbortError"`)
 	}
 	var codes []string
 	for _, raw := range []json.RawMessage{v["reason"], failure["code"], v["code"], errorText, evidence["code"], data["code"],
-		child(data, "error")["code"], child(data, "failure")["code"], child(v, "failure")["code"], setup["code"], abort} {
-		if !present(raw) || textIs(raw, "") {
+		fields.Child(data, "error")["code"], fields.Child(data, "failure")["code"], fields.Child(v, "failure")["code"], setup["code"], abort} {
+		if !fields.Present(raw) || fields.TextIs(raw, "") {
 			continue
 		}
 		code := said(raw)
@@ -171,7 +165,7 @@ func result(v object) verdict {
 	for _, raw := range []json.RawMessage{v["status"], v["state"], v["phase"], v["outcome"], v["kind"],
 		failure["kind"], failure["state"], failure["outcome"], evidence["state"], evidence["outcome"], evidence["phase"],
 		data["status"], dataState, data["phase"], data["outcome"], attempt["outcome"], setup["state"]} {
-		if !present(raw) || raw[0] == '{' || raw[0] == '[' {
+		if !fields.Present(raw) || raw[0] == '{' || raw[0] == '[' {
 			continue
 		}
 		// HTTP is a transport assertion, not a state.
@@ -183,7 +177,7 @@ func result(v object) verdict {
 	known := func(value string) bool { return outcomes[value] != "" }
 	unlisted := func(value string) bool { return !known(value) }
 	if slices.ContainsFunc(codes, unlisted) || slices.ContainsFunc(states, unlisted) {
-		return verdict{unknown, unmapped}
+		return Verdict{Unknown, Unmapped}
 	}
 	first := ""
 	if len(codes) > 0 {
@@ -199,17 +193,17 @@ func result(v object) verdict {
 	stated := func(outcome string) bool {
 		return slices.ContainsFunc(states, func(state string) bool { return outcomes[state] == outcome })
 	}
-	for _, uncertain := range []string{unknown, pending} {
+	for _, uncertain := range []string{Unknown, Pending} {
 		if code, ok := coded(uncertain); ok {
-			return verdict{uncertain, code}
+			return Verdict{uncertain, code}
 		} else if stated(uncertain) {
-			return verdict{uncertain, first}
+			return Verdict{uncertain, first}
 		}
 	}
 	// An explicit refusal or failure is kept rather than guessed from "ok".
 	for _, state := range states {
-		if outcome := outcomes[state]; outcome == refused || outcome == failed {
-			return verdict{outcome, first}
+		if outcome := outcomes[state]; outcome == Refused || outcome == Failed {
+			return Verdict{outcome, first}
 		}
 	}
 	or := func(code string) string {
@@ -219,75 +213,65 @@ func result(v object) verdict {
 		return code
 	}
 	if hasStatus && status >= 500 {
-		return verdict{failed, or("HTTP_OPERATION_FAILED")}
+		return Verdict{Failed, or("HTTP_OPERATION_FAILED")}
 	}
 	if hasStatus && status >= 400 {
-		return verdict{refused, or("HTTP_OPERATION_REJECTED")}
+		return Verdict{Refused, or("HTTP_OPERATION_REJECTED")}
 	}
 	for _, code := range codes {
-		if outcomes[code] != done {
-			return verdict{outcomes[code], first}
+		if outcomes[code] != Done {
+			return Verdict{outcomes[code], first}
 		}
 	}
-	if string(v["ok"]) == "false" || present(v["error"]) {
-		return verdict{unknown, or(resultUnconfirmed)}
+	if string(v["ok"]) == "false" || fields.Present(v["error"]) {
+		return Verdict{Unknown, or(resultUnconfirmed)}
 	}
-	return verdict{done, first}
-}
-
-// with is in with one member replaced.
-func with(in object, key, value string) object {
-	out := object{}
-	for name, raw := range in {
-		out[name] = raw
-	}
-	out[key] = []byte(value)
-	return out
+	return Verdict{Done, first}
 }
 
 // coded is the verdict of an answer that holds a code alone.
-func coded(code string) verdict {
-	return result(object{"code": Marshal(code)})
+func coded(code string) Verdict {
+	return result(fields.Object{"code": fields.Marshal(code)})
 }
 
 // observed classifies a completed tool request without promoting the process it
 // observes.
-func observed(kind string, v object) verdict {
-	data, evidence := child(v, "data"), child(v, "evidence")
-	operation, named := text(evidence["operationId"])
+func observed(kind string, v fields.Object) Verdict {
+	data, evidence := fields.Child(v, "data"), fields.Child(v, "evidence")
+	operation, named := fields.Text(evidence["operationId"])
 	if (kind == "chatgpt.run-deep-test" || kind == "chatgpt.run-connection-test") && string(v["ok"]) == "true" &&
-		textIs(evidence["kind"], "chatgpt.deep-test-result") && named && uuid.V4(operation) {
+		fields.TextIs(evidence["kind"], "chatgpt.deep-test-result") && named && uuid.V4(operation) {
 		return deepTest(evidence)
 	}
-	if textIs(v["status"], "ok") && kind == "computer_shell_read" && textIs(data["state"], "running") {
-		return result(with(v, "data", string(encoded(with(data, "state", `"completed"`)))))
+	if fields.TextIs(v["status"], "ok") && kind == "computer_shell_read" && fields.TextIs(data["state"], "running") {
+		return result(fields.With(v, "data", string(fields.Encoded(fields.With(data, "state", `"completed"`)))))
 	}
-	if textIs(v["status"], "ok") && kind == "computer_shell_cancel" && textIs(data["status"], "requested") {
-		return result(with(v, "data", string(encoded(with(data, "status", `"completed"`)))))
+	if fields.TextIs(v["status"], "ok") && kind == "computer_shell_cancel" && fields.TextIs(data["status"], "requested") {
+		return result(fields.With(v, "data", string(fields.Encoded(fields.With(data, "status", `"completed"`)))))
 	}
 	return result(v)
 }
 
 // deepTest is what the evidence of a finished deep test says of it.
-func deepTest(evidence object) verdict {
+func deepTest(evidence fields.Object) Verdict {
 	raw, code := evidence["code"], ""
-	if present(raw) {
+	if fields.Present(raw) {
 		if code = said(raw); outcomes[code] == "" {
-			return verdict{unknown, unmapped}
+			return Verdict{Unknown, Unmapped}
 		}
 	}
-	state, _ := text(evidence["state"])
+	state, _ := fields.Text(evidence["state"])
 	switch {
 	case state == "failed_before_submit" || state == "not_authenticated":
-		return verdict{refused, code}
+		return Verdict{Refused, code}
 	case state == "outcome_unknown":
-		return verdict{unknown, code}
-	case state == "send_requested" && null(raw):
-		return verdict{done, "CHATGPT_SEND_REQUESTED"}
-	case state == "completed" && null(raw):
-		return verdict{done, ""}
+		return Verdict{Unknown, code}
+	case state == "send_requested" && fields.Null(raw):
+		return Verdict{Done, "CHATGPT_SEND_REQUESTED"}
+	case state == "completed" && fields.Null(raw):
+		return Verdict{Done, ""}
 	}
-	return verdict{unknown, resultUnconfirmed}
+	return Verdict{Unknown, resultUnconfirmed}
 }
 
 // classifying are the members by which a rejection says how it ended.
@@ -295,37 +279,37 @@ var classifying = []string{"state", "status", "outcome", "kind", "code", "error"
 
 // answered is how an action of kind ended by what it answered, value being the
 // closed view of its result or, where rejected, of what it threw.
-func answered(kind string, value json.RawMessage, rejected bool) verdict {
-	v, _ := members(value)
+func answered(kind string, value json.RawMessage, rejected bool) Verdict {
+	v, _ := fields.Members(value)
 	if rejected {
 		if !slices.ContainsFunc(classifying, func(key string) bool { _, ok := v[key]; return ok }) {
 			return coded(outcomeUnknown)
 		}
-		return result(with(v, "ok", "false"))
+		return result(fields.With(v, "ok", "false"))
 	}
 	switch {
-	case kind == "connection.health" && null(value):
+	case kind == "connection.health" && fields.Null(value):
 		return coded(outcomeUnknown)
 	case kind == "connection.health" && string(value) == "false":
 		return coded("CONNECTION_HEALTH_FAILED")
-	case kind == "chatgpt.consult.send" && textIs(v["status"], "submitted"):
-		return result(with(v, "status", `"completed"`))
+	case kind == "chatgpt.consult.send" && fields.TextIs(v["status"], "submitted"):
+		return result(fields.With(v, "status", `"completed"`))
 	}
 	return observed(kind, v)
 }
 
-// recordable is v as a row holds it: an unlisted code is a provider's error, and
+// Recordable is v as a row holds it: an unlisted code is a provider's error, and
 // a code that says unknown or pending overrides what was stated beside it. It
 // reports a code that had no place in the vocabulary.
-func recordable(v verdict, coded bool) (verdict, bool) {
+func Recordable(v Verdict, coded bool) (Verdict, bool) {
 	if !coded {
 		return v, false
 	}
-	if outcomes[v.code] == "" {
-		v.code = providerError
+	if outcomes[v.Code] == "" {
+		v.Code = providerError
 	}
-	if mapped := outcomes[v.code]; mapped == unknown || mapped == pending {
-		v.outcome = mapped
+	if mapped := outcomes[v.Code]; mapped == Unknown || mapped == Pending {
+		v.Outcome = mapped
 	}
-	return v, v.code == providerError || v.code == unmapped
+	return v, v.Code == providerError || v.Code == Unmapped
 }

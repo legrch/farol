@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -65,7 +67,7 @@ func (c *Capability) mark(writer string, labels []audit.Label) string {
 	if files == nil {
 		return ""
 	}
-	sum := sha256.Sum256(append([]byte(*files), audit.Marshal(struct {
+	sum := sha256.Sum256(append([]byte(*files), fields.Marshal(struct {
 		Writer string
 		Labels []audit.Label
 		Own    audit.Counters
@@ -112,7 +114,7 @@ func (c *Capability) take(writer string) audit.Held {
 	out := audit.Held{
 		Rows:       read.Entries,
 		Entries:    audit.Written(read.Entries, last),
-		Counters:   audit.Marshal(read.Counters),
+		Counters:   fields.Marshal(read.Counters),
 		Corrupt:    read.Corrupt,
 		Incomplete: read.Incomplete,
 		Names:      audit.Names(labels),

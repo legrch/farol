@@ -212,7 +212,7 @@ const words = new Set(
   metadata preserved system closed interrupted fresh shell terminated capability capture
   config predecessor record revoke sweep approve describe marker renewal resume
   settled withdraw authorization capacity continuity discover freeze guest
-  ingress inventory outcome prepared ready repository run status acknowledge
+  ingress inventory outcome prepared ready repository run status acknowledge verdict
   acknowledged acquire advertisement archived assess attribute begin bind bound
   canonical cold confirm consume consumer decoder delta digester directory event
   file filter follow grant graph helper infer latest launcher log original pack

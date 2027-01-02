@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -65,9 +67,9 @@ func encodeLabels(labels []audit.Label) []byte {
 		if n > 0 {
 			out.WriteByte(',')
 		}
-		out.Write(audit.Marshal(key))
+		out.Write(fields.Marshal(key))
 		out.WriteByte(':')
-		out.Write(audit.Marshal(values[key]))
+		out.Write(fields.Marshal(values[key]))
 	}
 	out.WriteByte('}')
 	return out.Bytes()

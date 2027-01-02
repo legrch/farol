@@ -13,6 +13,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"golang.org/x/sys/unix"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -185,7 +187,7 @@ func (r *Repo) ReadEntries(p repoport.ReadEntriesParams) audit.Read {
 	}
 	now := r.now().UnixMilli()
 	cutoff := r.limits.Cutoff(now)
-	fingerprint := string(audit.Marshal(p.Labels))
+	fingerprint := string(fields.Marshal(p.Labels))
 	until, whole := int64(math.MaxInt64), true
 	// Segment names are in the order of writing, so what follows the last
 	// damage was written after it.

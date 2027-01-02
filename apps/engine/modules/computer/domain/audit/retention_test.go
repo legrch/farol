@@ -5,6 +5,8 @@ import (
 	"os"
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 )
 
 func TestRetentionMatchesTheFrozenRows(t *testing.T) {
@@ -37,7 +39,7 @@ func TestRetentionMatchesTheFrozenRows(t *testing.T) {
 			}
 			segments = append(segments, Retained{
 				Name:  s.Name,
-				Bytes: s.Size + int64(len(Marshal(s.Index))),
+				Bytes: s.Size + int64(len(fields.Marshal(s.Index))),
 				Index: index,
 			})
 		}

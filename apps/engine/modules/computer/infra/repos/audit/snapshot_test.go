@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
@@ -49,7 +51,7 @@ func TestDamageInsideASegmentCutsItThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := append(audit.Marshal(entryAt(2, start+2)), '\n')
+	line := append(fields.Marshal(entryAt(2, start+2)), '\n')
 	_, err = file.Write(append([]byte("{\"id\":\n"), line...))
 	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)

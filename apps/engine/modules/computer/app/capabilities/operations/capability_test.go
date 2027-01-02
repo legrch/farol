@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -99,7 +101,7 @@ func composed(t *testing.T) (*auditcap.Capability, *memory, *clock) {
 
 // event is one event of a sender whose operation is done.
 func event() []byte {
-	return audit.Marshal(audit.Own{
+	return fields.Marshal(audit.Own{
 		Source:  "You",
 		Kind:    "general.update",
 		Outcome: "done",

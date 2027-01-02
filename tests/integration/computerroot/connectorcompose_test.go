@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
@@ -342,7 +344,7 @@ func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
 	if fact := shared.Commands().ProcessEnd(t.Context(), reference); fact == nil || publisher.publishes != 1 {
 		t.Fatal("the backend lost the original command")
 	}
-	event := audit.Marshal(audit.Own{
+	event := fields.Marshal(audit.Own{
 		Source:  "You",
 		Kind:    "general.update",
 		Outcome: "done",

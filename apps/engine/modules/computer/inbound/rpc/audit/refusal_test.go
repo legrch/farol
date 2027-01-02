@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -250,8 +252,8 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 		store.memory.mu.Lock()
 		got := store.counted
 		store.memory.mu.Unlock()
-		if string(audit.Marshal(got)) != string(audit.Marshal(want)) {
-			t.Errorf("%v: %s", delivered, audit.Marshal(got))
+		if string(fields.Marshal(got)) != string(fields.Marshal(want)) {
+			t.Errorf("%v: %s", delivered, fields.Marshal(got))
 		}
 	}
 }

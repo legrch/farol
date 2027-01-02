@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
@@ -46,7 +48,7 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got []any
-		if err := json.Unmarshal(audit.Marshal(audit.Settle(read.Entries, audit.Kept.Entries)), &got); err != nil {
+		if err := json.Unmarshal(fields.Marshal(audit.Settle(read.Entries, audit.Kept.Entries)), &got); err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(got, want.Entries) {
