@@ -252,8 +252,8 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 		store.memory.mu.Lock()
 		got := store.counted
 		store.memory.mu.Unlock()
-		if string(fields.Marshal(got)) != string(fields.Marshal(want)) {
-			t.Errorf("%v: %s", delivered, fields.Marshal(got))
+		if string(fields.Marshal(audit.Saved(got))) != string(fields.Marshal(audit.Saved(want))) {
+			t.Errorf("%v: %s", delivered, fields.Marshal(audit.Saved(got)))
 		}
 	}
 }

@@ -110,8 +110,8 @@ func TestEventBytes(t *testing.T) {
 }
 
 func TestCountersBytes(t *testing.T) {
-	checkAuditBytes[Counters](t, `{"unmappedCodes":7,"rejectedMetadata":7,"recentRejections":[{"kind":"x","issues":[{"path":"x","code":"x"}]}],"writeFailures":7,"droppedEntries":7,"unrecordedUncertainEntries":7}`)
-	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":null,"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
-	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
-	checkAuditBytes[Counters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[{"kind":"x","issues":[]},{"kind":"y","issues":null}],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+	checkAuditBytes[SavedCounters](t, `{"unmappedCodes":7,"rejectedMetadata":7,"recentRejections":[{"kind":"x","issues":[{"path":"x","code":"x"}]}],"writeFailures":7,"droppedEntries":7,"unrecordedUncertainEntries":7}`)
+	checkAuditBytes[SavedCounters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":null,"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+	checkAuditBytes[SavedCounters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
+	checkAuditBytes[SavedCounters](t, `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[{"kind":"x","issues":[]},{"kind":"y","issues":null}],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`)
 }

@@ -35,8 +35,8 @@ func TestADiagnosticsFileIsClosed(t *testing.T) {
 	}
 	written := `{"unmappedCodes":1,"rejectedMetadata":2,"recentRejections":[{"kind":"unparsed","issues":[{"path":"(root)","code":"custom"}]}],"writeFailures":3,"droppedEntries":4,"unrecordedUncertainEntries":5}`
 	value, ok = ParseCounters([]byte(written))
-	if !ok || string(fields.Marshal(value)) != written {
-		t.Fatalf("%s", fields.Marshal(value))
+	if !ok || string(fields.Marshal(Saved(value))) != written {
+		t.Fatalf("%s", fields.Marshal(Saved(value)))
 	}
 	for _, bad := range []string{`{}`, `{"writeFailures":1,"more":1}`, `{"writeFailures":-1}`, `[]`, `{"writeFailures":0,"recentRejections":[{},{}]}`} {
 		if _, ok := ParseCounters([]byte(bad)); ok {

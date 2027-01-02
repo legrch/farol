@@ -28,14 +28,30 @@ type Rejection struct {
 	Issues []Issue `json:"issues"`
 }
 
-// Counters is what one writer could not record, in the order its file holds.
+// Counters is what one writer could not record.
 type Counters struct {
+	UnmappedCodes              int64
+	RejectedMetadata           int64
+	RecentRejections           []Rejection
+	WriteFailures              int64
+	DroppedEntries             int64
+	UnrecordedUncertainEntries int64
+}
+
+// SavedCounters is Counters under the names, and in the order, that a
+// diagnostics file and a page of a snapshot spell them.
+type SavedCounters struct {
 	UnmappedCodes              int64       `json:"unmappedCodes"`
 	RejectedMetadata           int64       `json:"rejectedMetadata"`
 	RecentRejections           []Rejection `json:"recentRejections"`
 	WriteFailures              int64       `json:"writeFailures"`
 	DroppedEntries             int64       `json:"droppedEntries"`
 	UnrecordedUncertainEntries int64       `json:"unrecordedUncertainEntries"`
+}
+
+// Saved is counted as it is written.
+func Saved(counted Counters) SavedCounters {
+	return SavedCounters(counted)
 }
 
 // Add folds other into the totals, keeping the newest rejections.
