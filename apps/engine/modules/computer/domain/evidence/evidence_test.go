@@ -29,8 +29,8 @@ type recorded struct {
 	Error    string
 	Log      *struct {
 		Lines      []json.RawMessage
-		Read       audit.Counters
-		Writer     audit.Counters
+		Read       json.RawMessage
+		Writer     json.RawMessage
 		Corrupt    int64
 		Incomplete bool
 		Active     []string
@@ -63,8 +63,12 @@ func TestReportIsTheRecordedFile(t *testing.T) {
 			}
 			var operations *Operations
 			if in.Log != nil {
-				counters := in.Log.Read
-				counters.Add(in.Log.Writer)
+				counters, readOK := audit.ParseCounters(in.Log.Read)
+				written, writerOK := audit.ParseCounters(in.Log.Writer)
+				if !readOK || !writerOK {
+					t.Fatal("counts not read", string(in.Log.Read), string(in.Log.Writer))
+				}
+				counters.Add(written)
 				operations = &Operations{
 					Counters:   counters,
 					Corrupt:    in.Log.Corrupt,

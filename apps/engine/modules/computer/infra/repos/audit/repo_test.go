@@ -187,3 +187,45 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 		t.Fatalf("%+v", read)
 	}
 }
+
+func TestTheDiagnosticsFileKeepsItsBytes(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	for want, counters := range map[string]audit.Counters{
+		`{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}`: {},
+		`{"unmappedCodes":1,"rejectedMetadata":2,"recentRejections":[{"kind":"<a>&\u2028","issues":[{"path":"(root)","code":"custom"}]},{"kind":"","issues":[]},{"kind":"b","issues":null}],"writeFailures":3,"droppedEntries":4,"unrecordedUncertainEntries":-5}`: {
+			UnmappedCodes:    1,
+			RejectedMetadata: 2,
+			RecentRejections: []audit.Rejection{
+				{
+					Kind: "<a>&\u2028",
+					Issues: []audit.Issue{{
+						Path: "(root)",
+						Code: "custom",
+					}},
+				},
+				{
+					Kind:   "",
+					Issues: []audit.Issue{},
+				},
+				{
+					Kind:   "b",
+					Issues: nil,
+				},
+			},
+			WriteFailures:              3,
+			DroppedEntries:             4,
+			UnrecordedUncertainEntries: -5,
+		},
+	} {
+		if err := r.SaveCounters(repoport.SaveCountersParams{
+			Writer:   r.WriterName(),
+			Counters: counters,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(named(t, directory, ".diagnostics.json")); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+}
