@@ -107,6 +107,31 @@ func localClient(t *testing.T, folder string, writable bool) <-chan int {
 	return done
 }
 
+// recordedLocal waits for the finished row of one call of local Claude.
+func recordedLocal(s *session, kind, file string) {
+	s.t.Helper()
+	end := time.Now().Add(4 * time.Second)
+	for {
+		shown := answered[wire.OperationLogSnapshotResponse](s, "", "operation.log.snapshot", wire.OperationLogSnapshotRequest{Writer: "desktop"})
+		var rows []struct {
+			Source, Kind, Outcome string
+			Target                struct{ RelativePath string }
+		}
+		if err := json.Unmarshal(shown.Entries, &rows); err != nil {
+			s.t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.Source == "Claude" && row.Kind == kind && row.Target.RelativePath == file && row.Outcome != "pending" {
+				return
+			}
+		}
+		if time.Now().After(end) {
+			s.t.Fatal("no finished row of Claude", kind, rows)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // An engine with no live launch still answers the MCP handshake.
 func refusedLocal(t *testing.T) {
 	t.Helper()
@@ -162,7 +187,14 @@ func TestClaudeOwnerLifecycle(t *testing.T) {
 	}
 	grantLocal(s, before, "write", true)
 	observeLocal(s, "ready")
+	answered[wire.OperationLogLabelsResponse](s, "", "operation.log.labels", wire.OperationLogLabelsRequest{
+		Workspaces: &[]wire.OperationLogWorkspace{{
+			Id:    before,
+			Label: "Project",
+		}},
+	})
 	first := localClient(t, before, true)
+	recordedLocal(s, "computer_workspace_read", "notes.md")
 	grantLocal(s, before, "read", true)
 	select {
 	case <-first:

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,6 +20,9 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -114,15 +118,19 @@ func TestTheSocketGreetsItsOwnBindingOnly(t *testing.T) {
 // startNative starts one real private listener and settles it at test end. The
 // listener leaves its socket and launch file as evidence, so cleanup removes
 // exactly those two paths and their root, and nothing else.
-func startNative(t *testing.T) Listener {
+func startNative(t *testing.T, names ...string) Listener {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("the real connector listener exists only on darwin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	listener, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "ok"}, nil
-	}}})
+	methods := map[string]envelope.Method{}
+	for _, name := range names {
+		methods[name] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			return &envelope.Outcome{Status: "ok"}, nil
+		}}
+	}
+	listener, err := Listen(Published(), nil)(ctx, nativeBinding(), methods)
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)
@@ -150,8 +158,25 @@ func startNative(t *testing.T) Listener {
 	return listener
 }
 
+// Local Claude has commands in a folder but none of Full access, and its
+// endpoint opens with exactly those.
+func TestTheEndpointOfLocalClaudeOpensWithItsCommands(t *testing.T) {
+	methods := map[string]bool{}
+	for name := range Published() {
+		methods[name] = true
+	}
+	catalogue.Restrict(identity.ClaudeLocal, authority.Policy{
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write, authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+	}, methods)
+	if !methods["computer.process.start"] || methods["computer.process.list"] || methods["computer.process.input"] {
+		t.Fatal(methods)
+	}
+	startNative(t, slices.Sorted(maps.Keys(methods))...)
+}
+
 func TestListenerWrapsARealConnectorListener(t *testing.T) {
-	listener := startNative(t)
+	listener := startNative(t, "computer.workspace.list")
 	path, token := listener.Address()
 	if inner, secret := listener.listener.Address(); path != inner || token != secret || path == "" || token == "" {
 		t.Fatal("address changed by the wrapper")

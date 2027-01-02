@@ -1,12 +1,18 @@
 package connector
 
-import "github.com/legrch/farol/pkg/socket"
+import (
+	"slices"
+
+	"github.com/legrch/farol/pkg/socket"
+)
 
 // Published are the methods of the Computer that a connector's socket may serve,
 // beside those of its log.
-// The trusted boot owner selects the complete process slice or none of it.
+// A command is started, read and cancelled, or none of it is served.
 func Published() socket.Published {
-	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	// Only Full access has these two, and never without the three above.
+	full := append(slices.Clone(process), "computer.process.list", "computer.process.input")
 	return socket.Published{
 		"computer.workspace.search":        nil,
 		"computer.workspace.read":          nil,
@@ -20,8 +26,8 @@ func Published() socket.Published {
 		"computer.workspace.mutation.read": nil,
 		"computer.process.start":           process,
 		"computer.process.read":            process,
-		"computer.process.list":            process,
-		"computer.process.input":           process,
+		"computer.process.list":            full,
+		"computer.process.input":           full,
 		"computer.process.cancel":          process,
 	}
 }

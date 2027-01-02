@@ -70,13 +70,18 @@ func TestLocalEndpointHasNoDesktopOrElevatedCalls(t *testing.T) {
 	for _, tool := range All() {
 		methods[tool.Method] = true
 	}
-	methods["computer.claude.observe"] = true
+	for _, name := range []string{"computer.claude.observe", "operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.lookup"} {
+		methods[name] = true
+	}
 	Restrict(identity.ClaudeLocal, authority.Policy{
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Shell},
 		Commands:     authority.WorkspaceCommands,
 	}, methods)
 	if !methods["computer.workspace.read"] || !methods["computer.process.start"] || methods["computer.workspace.write"] || methods["computer.connector.verification"] || methods["computer.claude.observe"] || methods["computer.process.input"] {
 		t.Fatal(methods)
+	}
+	if !methods["operation.log.append"] || !methods["operation.log.flush"] || !methods["operation.log.lookup"] || methods["operation.log.labels"] {
+		t.Fatal("the calls of local Claude are not recorded, or it is told every folder", methods)
 	}
 	for _, tool := range All() {
 		if tool.Family == Tasks && methods[tool.Method] {

@@ -137,6 +137,10 @@ func permitted(policy authority.Policy, name string) bool {
 		return slices.Contains(policy.Capabilities, authority.Read)
 	case "computer.workspace.search":
 		return slices.Contains(policy.Capabilities, authority.Search)
+	// The process records its own calls whatever they may do. The names of the
+	// owner's other folders are not for it.
+	case "operation.log.append", "operation.log.flush":
+		return true
 	}
 	if slices.Contains(mutations, name) {
 		return slices.Contains(policy.Capabilities, authority.Write)
