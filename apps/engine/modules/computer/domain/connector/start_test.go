@@ -191,3 +191,29 @@ func TestOnlyAFenceThatHoldsCallsBackAdmits(t *testing.T) {
 		}
 	}
 }
+
+// The digest is over the intent's spelled bytes, HTML characters escaped.
+func TestTheDigestOfAnIntentStays(t *testing.T) {
+	for _, row := range []struct {
+		intent Intent
+		want   string
+	}{
+		{
+			Intent{
+				BuildID:             "build <1>&",
+				RuntimeID:           "runtime \u2028",
+				ComputerGeneration:  7,
+				ConnectorGeneration: 9,
+			},
+			"2ca89b34c239f1f5f2b3b1141d223bb65b50b18d0f3fd402e1f8faa52d00c305",
+		},
+		{
+			Intent{},
+			"34e8faecb69f58032cd105a5ee43969c9db611effb66c070c2a3ef24193003fe",
+		},
+	} {
+		if got, err := row.intent.Digest(); err != nil || got != row.want {
+			t.Errorf("%+v digests to %s, want %s (%v)", row.intent, got, row.want, err)
+		}
+	}
+}
