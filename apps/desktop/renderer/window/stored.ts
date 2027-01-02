@@ -1,0 +1,72 @@
+// Where the window's own preferences stay between its documents. Storage is
+// asked for inside each call: reading it can throw.
+import {
+  parseNavigationShortcuts,
+  type NavigationShortcuts,
+} from "../../ipc/shell/shortcuts";
+import type { Appearance } from "../contract/snapshot";
+
+const APPEARANCE_KEY = "farol.appearance.v1";
+const SHORTCUTS_KEY = "farol.navigation-shortcuts.v1";
+
+type Kept = () => Storage;
+
+export function keepAppearance(storage: Kept, value: Appearance): void {
+  try {
+    storage().setItem(APPEARANCE_KEY, JSON.stringify(value));
+  } catch {
+    /* Preference persistence does not grant authority. */
+  }
+}
+
+export function keepShortcuts(storage: Kept, value: NavigationShortcuts): void {
+  try {
+    storage().setItem(SHORTCUTS_KEY, JSON.stringify(value));
+  } catch {
+    /* Retain active preference. */
+  }
+}
+
+/** Applies a stored appearance only where every part of it is known. */
+export function restoreAppearance(
+  storage: Kept,
+  apply: (value: Appearance) => void,
+): void {
+  try {
+    const stored: unknown = JSON.parse(
+      storage().getItem(APPEARANCE_KEY) ?? "null",
+    );
+    if (
+      stored &&
+      typeof stored === "object" &&
+      "theme" in stored &&
+      "accent" in stored &&
+      "font" in stored &&
+      ["light", "graphite", "system"].includes(String(stored.theme)) &&
+      ["iris", "cobalt", "amber"].includes(String(stored.accent)) &&
+      ["geist", "system"].includes(String(stored.font))
+    )
+      apply({
+        theme: stored.theme as Appearance["theme"],
+        accent: stored.accent as Appearance["accent"],
+        font: stored.font as Appearance["font"],
+      });
+  } catch {
+    /* Retain valid defaults. */
+  }
+}
+
+/** Activates stored shortcuts; what cannot be read or applied is left off. */
+export async function restoreShortcuts(
+  storage: Kept,
+  apply: (value: NavigationShortcuts) => Promise<unknown>,
+): Promise<void> {
+  try {
+    const stored = parseNavigationShortcuts(
+      JSON.parse(storage().getItem(SHORTCUTS_KEY) ?? "null"),
+    );
+    if (stored) await apply(stored);
+  } catch {
+    /* Invalid preferences do not activate shortcuts. */
+  }
+}

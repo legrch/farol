@@ -1,7 +1,7 @@
 import { workspaceEditRefusalMessage } from "./delivery";
+import { acknowledgeable, observable, stateLabel } from "./offered";
 import { SETTINGS_UNUSABLE } from "../settings/refusals";
 import { engineDown } from "../../../ipc/shell/runtime";
-import type { Intent } from "../../contract/intent";
 import { Group } from "../../kit/Group";
 import { type PageProps } from "../../command/dispatch/actions";
 
@@ -15,18 +15,6 @@ export function WorkspaceEditResults({
     operations.add(settings.computer.pendingEdit.operationId);
   if (snapshot.workspaceEditDelivery)
     operations.add(snapshot.workspaceEditDelivery);
-  const unsettled = (intent: Intent | undefined) =>
-    intent?.state === "pending" || intent?.state === "unknown";
-  const stateLabel = (intent: Intent | undefined) =>
-    !intent
-      ? "Not observed in this window"
-      : intent.state === "unknown"
-        ? "Outcome unknown"
-        : intent.state === "pending"
-          ? "Checking…"
-          : intent.state === "refused"
-            ? "Refused"
-            : "Confirmed";
   // Reading a result and recording it both need the engine.
   const down = engineDown(snapshot.engine);
   return [...operations].map((operationId) => {
@@ -80,20 +68,14 @@ export function WorkspaceEditResults({
               <button
                 type="button"
                 className="subtle"
-                disabled={
-                  snapshot.status !== "current" ||
-                  unsettled(observation) ||
-                  acknowledgement?.state === "pending"
-                }
+                disabled={!observable(snapshot, operationId)}
                 onClick={() => {
                   const current = facade.getSnapshot();
                   if (
-                    current.status === "current" &&
+                    observable(current, operationId) &&
                     current.configuration?.status === "ready" &&
                     current.configuration.settings.computer.pendingEdit
-                      ?.operationId === operationId &&
-                    !unsettled(current.intents[`observe:${operationId}`]) &&
-                    current.intents[`ack:${operationId}`]?.state !== "pending"
+                      ?.operationId === operationId
                   )
                     void facade.observeWorkspaceEdit(operationId);
                 }}
@@ -110,19 +92,12 @@ export function WorkspaceEditResults({
             <button
               type="button"
               className="subtle"
-              disabled={
-                snapshot.status !== "current" ||
-                observation?.state === "pending" ||
-                unsettled(acknowledgement)
-              }
+              disabled={!acknowledgeable(snapshot, operationId)}
               onClick={() => {
                 const current = facade.getSnapshot();
                 if (
-                  current.status === "current" &&
-                  current.workspaceEditDelivery === operationId &&
-                  current.intents[`observe:${operationId}`]?.state !==
-                    "pending" &&
-                  !unsettled(current.intents[`ack:${operationId}`])
+                  acknowledgeable(current, operationId) &&
+                  current.workspaceEditDelivery === operationId
                 )
                   void facade.acknowledgeWorkspaceEdit(operationId);
               }}
