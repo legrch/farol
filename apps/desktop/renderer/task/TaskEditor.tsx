@@ -1,21 +1,8 @@
 import { useState } from "react";
-import type { Intent } from "../contract/intent";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import type { ProductTaskCommand } from "../../ipc/task/task";
-export function taskActionFeedback(label: string, result: Intent) {
-  if (result.state === "pending") return `${label}: In progress…`;
-  if (result.state === "unknown")
-    return `${label}: Outcome unknown. The action may have taken effect. Review the retained result in Unresolved actions before continuing.`;
-  if (result.state === "refused") {
-    if (result.code === "TASK_OPERATION_IN_PROGRESS")
-      return `${label}: Another action is still in progress. Wait for its result.`;
-    if (result.code === "TASK_CANCEL_PAGE_CHANGED")
-      return `${label}: Not cancelled. The ChatGPT window no longer shows this task's turn. Use Stop in the ChatGPT window if something is still running there.`;
-    return `${label}: Could not be completed.`;
-  }
-  return `${label}: Confirmed.`;
-}
+import { taskActionFeedback } from "./feedback";
+import { useTaskActions } from "./actions";
 
 export function TaskEditor({
   snapshot,
@@ -28,9 +15,6 @@ export function TaskEditor({
     (item) => item.taskId === snapshot.destination.taskId,
   );
   const [label, setLabel] = useState(task?.label ?? "");
-  const [returned, setReturned] = useState<
-    Record<string, { result: Intent; retained: Intent | undefined }>
-  >({});
   const taskId = snapshot.destination.taskId;
   const actionLabels = [
     ["rename", "Rename"],
@@ -38,40 +22,7 @@ export function TaskEditor({
     ["cancel", "Cancel work"],
     ["close", "Close chat"],
   ] as const;
-  const resultFor = (id: string) => {
-    const current = snapshot.intents[id];
-    const local = returned[id];
-    return local && local.retained === current ? local.result : current;
-  };
-  const disabled = (action: string) => {
-    const result = resultFor(`${action}:${taskId}`);
-    return (
-      snapshot.status !== "current" ||
-      result?.state === "pending" ||
-      result?.state === "unknown"
-    );
-  };
-  const run = (command: ProductTaskCommand, action: string) => {
-    const id = `${action}:${taskId}`;
-    const latest = facade.getSnapshot();
-    const retained = latest.intents[id];
-    if (
-      latest.status !== "current" ||
-      retained?.state === "pending" ||
-      retained?.state === "unknown"
-    )
-      return;
-    void facade.task(command, id).then((result) => {
-      const retained = facade.getSnapshot().intents[id];
-      // Immediate validation refusals need not enter the controller map. A
-      // late reply must never replace another dispatch's retained result.
-      if (retained === result || retained === latest.intents[id])
-        setReturned((previous) => ({
-          ...previous,
-          [id]: { result, retained },
-        }));
-    });
-  };
+  const { resultFor, disabled, run } = useTaskActions(facade, snapshot, taskId);
   const results = actionLabels.flatMap(([action, label]) => {
     const id = `${action}:${taskId}`;
     const result = resultFor(id);
