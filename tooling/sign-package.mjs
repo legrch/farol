@@ -247,13 +247,18 @@ async function writeInnerManifests(app, source, signed) {
   await verifyGoCoreArtifact(path.join(app, RESOURCES), core, identity);
   await write(
     HOST,
-    rewriteHostDeclarations(
-      host.toString("utf8"),
-      [...PROGRAMS.map(resource), CORE].map((name) => ({
+    rewriteHostDeclarations(host.toString("utf8"), [
+      ...[...PROGRAMS.map(resource), CORE].map((name) => ({
         raw: rawOf(name),
         signed: signed.get(name),
       })),
-    ),
+      {
+        raw: { sha256: source.raw.runtime.extractedTree.sha256 },
+        signed: {
+          sha256: (await measureTree(path.join(app, RUNTIME))).sha256,
+        },
+      },
+    ]),
   );
   const entrySha256 = { ...manifest.entrySha256 };
   for (const name of [...PROGRAMS, "core-artifact.json", "main.cjs"]) {

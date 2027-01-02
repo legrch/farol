@@ -90,11 +90,23 @@ export function assertManifestTrue(manifest, entries) {
 }
 
 /**
- * main.cjs has the size and digest of every program compiled in. Exactly these
- * change to the signed ones; undoing it has to give the bytes of the build.
+ * main.cjs has the size and digest of every program compiled in, and the digest
+ * of the Electron runtime's tree, which has no size. Exactly these change to the
+ * signed ones; undoing it has to give the bytes of the build.
  */
 export function rewriteHostDeclarations(text, changes) {
+  const substituteTree = (input, from, to) => {
+    const named = new RegExp(`(\\btreeSHA256:\\s*")${from.sha256}(")`, "gu");
+    const result = input.replace(named, `$1${to.sha256}$2`);
+    requireValue(result !== input, "SIGNING_HOST_DECLARATION_MISSING");
+    requireValue(
+      !result.includes(from.sha256),
+      "SIGNING_HOST_DECLARATION_UNKNOWN",
+    );
+    return result;
+  };
   const substitute = (input, from, to) => {
+    if (from.size === undefined) return substituteTree(input, from, to);
     const paired = new RegExp(
       `(\\bsize:\\s*)${from.size}(,\\s*sha256:\\s*")${from.sha256}(")`,
       "gu",
@@ -118,7 +130,8 @@ export function rewriteHostDeclarations(text, changes) {
   for (const { raw } of changes)
     // The size of a program that stands alone is one this rule does not know.
     requireValue(
-      raw.size < 1_000_000 ||
+      raw.size === undefined ||
+        raw.size < 1_000_000 ||
         !new RegExp(`\\b${raw.size}\\b`, "u").test(rewritten),
       "SIGNING_HOST_DECLARATION_UNKNOWN",
     );
@@ -277,10 +290,12 @@ export async function bind(
 }
 
 // Recover the original build manifest from the sealed one. The host reversal
-// also checks every compiled size/digest pair against the signed files.
+// also checks every compiled size/digest pair against the signed files, and the
+// compiled digest of the runtime against the signed tree: the host refuses to
+// start on any other.
 function rawExpectations(
   raw,
-  { manifest, identity, entries, bytes, sparkle },
+  { signed, manifest, identity, entries, bytes, sparkle },
   rawSource,
 ) {
   const rawComponents = rawSource?.components;
@@ -331,6 +346,11 @@ function rawExpectations(
       return { raw: { size, sha256: content }, signed: original };
     },
   );
+  const runtime = signed.components.find((part) => part.path === RUNTIME);
+  changes.push({
+    raw: { sha256: runtime.signed.sha256 },
+    signed: { sha256: ELECTRON_RUNTIME.extractedTreeDigest },
+  });
   const host = rewriteHostDeclarations(
     bytes.get(HOST).toString("utf8"),
     changes,

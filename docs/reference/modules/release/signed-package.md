@@ -78,16 +78,16 @@ signature in extended attributes, and a ZIP loses them.
 
 ## Hashes, and when each is written
 
-| Holder                                                             | Holds                                         | Written      |
-| ------------------------------------------------------------------ | --------------------------------------------- | ------------ |
-| `core-artifact.json`                                               | backend                                       | step 6       |
-| `main.cjs`, the host's compiled declarations                       | every other built entry, both signed programs | step 6       |
-| `build-manifest.json` `core`, `entrySha256`                        | the same, and `main.cjs`                      | step 6, last |
-| `build-manifest.json` `rawLauncher`                                | the launcher **before** signing               | step 6, last |
-| `_CodeSignature/CodeResources`, sealed by the launcher's signature | every file of the bundle                      | step 7       |
-| `signed-derivative.json` (beside the app)                          | raw and signed bytes, before the ticket       | step 9       |
-| `artifact.json` (beside the app)                                   | the final tree                                | step 13      |
-| `farol-release.json`, `SHA256SUMS`                                 | the final tree and the archive                | step 14      |
+| Holder                                                             | Holds                                                                         | Written      |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------ |
+| `core-artifact.json`                                               | backend                                                                       | step 6       |
+| `main.cjs`, the host's compiled declarations                       | every other built entry, both signed programs, the tree of the signed runtime | step 6       |
+| `build-manifest.json` `core`, `entrySha256`                        | the same, and `main.cjs`                                                      | step 6, last |
+| `build-manifest.json` `rawLauncher`                                | the launcher **before** signing                                               | step 6, last |
+| `_CodeSignature/CodeResources`, sealed by the launcher's signature | every file of the bundle                                                      | step 7       |
+| `signed-derivative.json` (beside the app)                          | raw and signed bytes, before the ticket                                       | step 9       |
+| `artifact.json` (beside the app)                                   | the final tree                                                                | step 13      |
+| `farol-release.json`, `SHA256SUMS`                                 | the final tree and the archive                                                | step 14      |
 
 Two holders decide the order:
 
@@ -98,7 +98,10 @@ Two holders decide the order:
 - `main.cjs` holds compiled digests **[today]** (`tooling/build.mjs`,
   `__FAROL_GO_CORE__`, `__FAROL_GO_RESOURCES__`, and the pin of the tunnel client).
   Signing changes those programs, so step 6 replaces exactly the raw digest and size
-  of the signed programs and of `core-artifact.json`. Putting the raw values back must
+  of the signed programs and of `core-artifact.json`. It also holds the tree digest of
+  the Electron runtime, in the declaration of the shell support: the host measures the
+  runtime before it starts the engine and refuses any other tree, so step 6 replaces
+  this digest too, and the reader of a signed package refuses one that kept it. Putting the raw values back must
   give the raw `main.cjs` byte for byte, otherwise signing stops.
 
 ## Order

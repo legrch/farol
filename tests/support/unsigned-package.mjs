@@ -128,6 +128,7 @@ var TUNNEL = {
   sha256: "${tunnel.sha256}"
 };
 var REVIEWED = ["${tunnel.sha256}"];
+var support = { runtime: { treeSHA256: "${await treeDigest(path.join(app, RUNTIME))}" } };
 `,
   );
   const entries = [

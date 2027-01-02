@@ -49,6 +49,7 @@ import {
 import { verifySignedPackage } from "../../tooling/signed-package.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
 import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/command/client.ts";
+import { attestShellRuntime } from "../../apps/desktop/resources/runtime.ts";
 
 const feed = {
   feedUrl: "https://example.test/updates.xml",
@@ -426,6 +427,22 @@ describe("the signing stage", () => {
       );
       expect(host).not.toContain(sha256(raw));
     }
+    // The host measures the runtime before it starts the engine, and refuses
+    // one that is not the tree compiled into it.
+    const [, compiled] = /treeSHA256: "([a-f0-9]{64})"/u.exec(host);
+    expect(compiled).not.toBe(vendor.runtimeTree);
+    expect(compiled).toBe(await treeDigest(path.join(signed, RUNTIME)));
+    const { declaration: support } = await readJSON(
+      new URL("../fixtures/shell-launch.json", import.meta.url),
+    );
+    support.runtime.treeSHA256 = compiled;
+    await expect(
+      attestShellRuntime(
+        await fs.realpath(signed),
+        support,
+        performance.now() + 10_000,
+      ),
+    ).resolves.toMatchObject({ path: await fs.realpath(signed) });
     // The launcher's signature covers this manifest, so it keeps the raw digest.
     expect(manifest.launcher).toBeUndefined();
     expect(manifest.rawLauncher.sha256).toBe(sha256(program(LAUNCHER)));
@@ -1085,6 +1102,24 @@ describe("the digests compiled into the host", () => {
     expect(rewriteHostDeclarations(text(raw), [{ raw, signed }])).toBe(
       text(signed),
     );
+  });
+  it("change for a tree, which has no size", () => {
+    const tree = { sha256: raw.sha256 };
+    const changed = { sha256: signed.sha256 };
+    const text = (value) => `runtime: { treeSHA256: "${value.sha256}" }`;
+    expect(
+      rewriteHostDeclarations(text(tree), [{ raw: tree, signed: changed }]),
+    ).toBe(text(changed));
+  });
+  it.each([
+    ["MISSING", `y = "${raw.sha256}"`],
+    ["UNKNOWN", `treeSHA256: "${raw.sha256}", y = "${raw.sha256}"`],
+  ])("are refused for a tree when one is %s", (code, text) => {
+    expect(() =>
+      rewriteHostDeclarations(text, [
+        { raw: { sha256: raw.sha256 }, signed: { sha256: signed.sha256 } },
+      ]),
+    ).toThrow(`SIGNING_HOST_DECLARATION_${code}`);
   });
   it.each([
     ["MISSING", `y = "${raw.sha256}"`],
