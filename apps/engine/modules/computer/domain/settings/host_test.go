@@ -64,37 +64,6 @@ func TestAFailedCheckLeavesNothingUnknown(t *testing.T) {
 	}
 }
 
-func TestARouteIsOfThisExactApproval(t *testing.T) {
-	d := rich(t)
-	route := d.At("nativeHosts.taskRoute").With("expiresAt", uint64(1791104400000+60_000))
-	now := "2026-10-04T09:00:00.000Z"
-	// expiresAt is an hour after 2026-10-04T08:00Z, so this now is inside it.
-	now = "2026-10-04T08:30:00.000Z"
-	next := made(t, RecordRoute(route, 10, now), d)
-	if next.Count("revision") != 11 {
-		t.Fatal("revision")
-	}
-	for name, row := range map[string]struct {
-		route    *document.Object
-		revision uint64
-		now      string
-	}{
-		"another revision": {route, 9, now},
-		"expired":          {route, 10, "2026-10-05T09:00:00.000Z"},
-		"too long":         {route, 10, "2026-10-03T09:00:00.000Z"},
-		"another host":     {route.With("hostGeneration", uint64(1)), 10, now},
-		"write a read":     {route.With("workspaceId", "x"), 10, now},
-		"no time":          {route, 10, "today"},
-	} {
-		if _, err := RecordRoute(row.route, row.revision, row.now)(d); !errors.Is(err, domain.ErrSettingsInput) {
-			t.Error(name, err)
-		}
-	}
-	if cleared := made(t, ClearRoute, d); cleared.Get("nativeHosts.taskRoute") != nil {
-		t.Fatal("clear")
-	}
-}
-
 // unproven is the check of another binary at path whose handoff schema was
 // refused.
 func unproven(t *testing.T, d *document.Object, path string) Host {
@@ -290,15 +259,5 @@ func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
 	at := time.Date(2026, 10, 4, 12, 0, 0, 5_000_000, time.FixedZone("x", 3*3600))
 	if Moment(at) != "2026-10-04T09:00:00.005Z" {
 		t.Fatal(Moment(at))
-	}
-}
-
-func TestARoutedDocumentHoldsTheRouteItself(t *testing.T) {
-	route := document.New().With("workspaceId", "a")
-	for name, d := range map[string]*document.Object{"without one": rich(t).With("nativeHosts.taskRoute", nil), "with one": rich(t)} {
-		got, err := Routed(route)(d)
-		if err != nil || !document.Same(got.At("nativeHosts.taskRoute"), route) || got.Count("revision") != d.Count("revision") {
-			t.Error(name, err)
-		}
 	}
 }

@@ -41,7 +41,7 @@ var failures = []struct {
 var preflight = []string{
 	codex.AccountChanged, codex.ConnectionUnavailable, codex.ModelsUnreadable, codex.ProjectsUnreadable, codex.SelectionChanged,
 	codex.DaemonUnavailable, codex.DaemonIdentityMismatch, codex.DaemonStartUnknown, codex.AgentPreparing,
-	codex.HostNotConfigured, codex.HostRecheck, codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale,
+	codex.HostNotConfigured, codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale,
 	codex.ProbeFailed, codex.Incompatible, codex.VersionInvalid, codex.DynamicToolsLacking, codex.CorrelationLacking,
 	codex.DescendantsLacking, codex.AgentsLacking, codex.CompactionLacking, codex.SchemaUnsafe, codex.SchemaInvalid,
 	codex.HandoffLacking, codex.FollowupLacking, codex.MessageLacking, codex.InterruptLacking,

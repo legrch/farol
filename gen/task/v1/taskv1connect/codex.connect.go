@@ -16,8 +16,6 @@ const (
 	CodexServiceName = "farol.task.v1.CodexService"
 	// ModelServiceName is the fully-qualified name of the ModelService service.
 	ModelServiceName = "farol.task.v1.ModelService"
-	// RouteServiceName is the fully-qualified name of the RouteService service.
-	RouteServiceName = "farol.task.v1.RouteService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -32,10 +30,6 @@ const (
 	CodexServiceDiscoverProcedure = "/farol.task.v1.CodexService/Discover"
 	// ModelServiceRollbackProcedure is the procedure name of the ModelService's Rollback RPC.
 	ModelServiceRollbackProcedure = "/farol.task.v1.ModelService/Rollback"
-	// RouteServiceApproveProcedure is the procedure name of the RouteService's Approve RPC.
-	RouteServiceApproveProcedure = "/farol.task.v1.RouteService/Approve"
-	// RouteServiceRevokeProcedure is the procedure name of the RouteService's Revoke RPC.
-	RouteServiceRevokeProcedure = "/farol.task.v1.RouteService/Revoke"
 )
 
 var (
@@ -172,112 +166,6 @@ func (h modelServiceHandler) rollback(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.Rollback(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-var (
-	routeServiceApproveSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_task_v1_codex_proto.Services().ByName("RouteService").Methods().ByName("Approve"),
-			Procedure:  RouteServiceApproveProcedure,
-		}
-	})
-	routeServiceRevokeSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_task_v1_codex_proto.Services().ByName("RouteService").Methods().ByName("Revoke"),
-			Procedure:  RouteServiceRevokeProcedure,
-		}
-	})
-)
-
-// RouteServiceClient is a client for the farol.task.v1.RouteService service.
-type RouteServiceClient interface {
-	// Asks Codex for up to half a minute and saves the route that it proved.
-	Approve(context.Context, *v1.CodexRouteApprove) (*v1.CodexRouteAnswer, error)
-	// Forgets the route.
-	Revoke(context.Context, *v1.CodexRouteRevoke) (*v1.CodexRouteAnswer, error)
-}
-
-// NewRouteServiceClient constructs a client for the farol.task.v1.RouteService service. Multiple
-// service clients may share a single connect.Client.
-func NewRouteServiceClient(client *connect.Client) RouteServiceClient {
-	return &routeServiceClient{client: client}
-}
-
-// RouteServiceHandler is an implementation of the farol.task.v1.RouteService service.
-type RouteServiceHandler interface {
-	// Asks Codex for up to half a minute and saves the route that it proved.
-	Approve(context.Context, *v1.CodexRouteApprove) (*v1.CodexRouteAnswer, error)
-	// Forgets the route.
-	Revoke(context.Context, *v1.CodexRouteRevoke) (*v1.CodexRouteAnswer, error)
-}
-
-// RegisterRouteServiceHandler registers svc as the farol.task.v1.RouteService implementation on
-// server.
-func RegisterRouteServiceHandler(server *connect.Server, svc RouteServiceHandler) {
-	adapter := routeServiceHandler{svc: svc}
-	server.Register(
-		connect.Method{Spec: routeServiceApproveSpec(), Handler: adapter.approve},
-		connect.Method{Spec: routeServiceRevokeSpec(), Handler: adapter.revoke},
-	)
-}
-
-// UnimplementedRouteServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedRouteServiceHandler struct{}
-
-func (UnimplementedRouteServiceHandler) Approve(context.Context, *v1.CodexRouteApprove) (*v1.CodexRouteAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.task.v1.RouteService.Approve is not implemented")
-}
-
-func (UnimplementedRouteServiceHandler) Revoke(context.Context, *v1.CodexRouteRevoke) (*v1.CodexRouteAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.task.v1.RouteService.Revoke is not implemented")
-}
-
-type routeServiceClient struct {
-	client *connect.Client
-}
-
-func (c *routeServiceClient) Approve(ctx context.Context, req *v1.CodexRouteApprove) (*v1.CodexRouteAnswer, error) {
-	var res v1.CodexRouteAnswer
-	if err := c.client.CallUnary(ctx, routeServiceApproveSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *routeServiceClient) Revoke(ctx context.Context, req *v1.CodexRouteRevoke) (*v1.CodexRouteAnswer, error) {
-	var res v1.CodexRouteAnswer
-	if err := c.client.CallUnary(ctx, routeServiceRevokeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-type routeServiceHandler struct{ svc RouteServiceHandler }
-
-func (h routeServiceHandler) approve(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CodexRouteApprove
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Approve(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h routeServiceHandler) revoke(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.CodexRouteRevoke
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Revoke(ctx, &req)
 	if err != nil {
 		return err
 	}

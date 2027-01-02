@@ -23,8 +23,6 @@
     "chat.conversation.events": "read",
     "task.codex.discover": "read",
     "task.model.rollback": "effect",
-    "task.codex.route.approve": "effect",
-    "task.codex.route.revoke": "effect",
     "core.retirement.prepare": "effect",
     "core.fresh.status": "read",
     "core.fresh.close": "effect",
@@ -1419,38 +1417,6 @@
         },
         "providerBlockRestored": { "type": "boolean", "optional": true },
         "providerSelectionRestored": { "type": "boolean", "optional": true }
-      }
-    },
-    "TaskCodexRouteApprove": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "projectId": { "type": "id", "optional": true },
-        "threadId": { "type": "id", "optional": true },
-        "turnId": { "type": "id", "optional": true },
-        "sandbox": {
-          "type": "text",
-          "values": ["read-only", "workspace-write"]
-        }
-      }
-    },
-    "TaskCodexRouteAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "detail": { "type": "text", "optional": true },
-        "projectId": { "type": "id", "optional": true },
-        "projectRoot": {
-          "type": "string",
-          "maxBytes": 4096,
-          "optional": true
-        },
-        "expiresAtMillis": {
-          "type": "text",
-          "description": "When the approval ends, as Unix milliseconds in decimal.",
-          "optional": true
-        }
       }
     },
     "ComputerAuthorityPublication": {

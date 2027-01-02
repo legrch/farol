@@ -18,9 +18,8 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// approvable saves settings over which a route could be recorded as they stand:
-// a chosen model, a verified folder and a checked Codex. It answers that route.
-func approvable(t *testing.T, launch nativeLaunch) (route map[string]any) {
+// legacyRoute prepares a profile and the saved route that belongs to it.
+func legacyRoute(t *testing.T, launch nativeLaunch) (route map[string]any) {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -63,12 +62,11 @@ func approvable(t *testing.T, launch nativeLaunch) (route map[string]any) {
 		"approvedAt": "2026-12-27T10:00:00.000Z", "expiresAt": int64(1798372800000)}
 }
 
-// One writer saves a route, the approval that proves it. A route that the wire
-// states itself is refused both ways, well formed as it is, and nothing is saved.
+// The wire refuses an attempt to write a route through either settings entry.
 func TestNoWireCommandSavesARoute(t *testing.T) {
 	launch := stateful(t, launchFixture(t, false))
 	launch.OwnerID = "owner-desktop"
-	route := approvable(t, launch)
+	route := legacyRoute(t, launch)
 	s := beginOn(t, launch)
 	s.push("1", false)
 	saved := func() []byte {
@@ -101,5 +99,91 @@ func TestNoWireCommandSavesARoute(t *testing.T) {
 	}
 	if after := saved(); !bytes.Equal(after, before) {
 		t.Errorf("the settings were changed: %s", after)
+	}
+}
+
+// A saved profile can still supply a route until its owner clears it in Settings.
+func TestTheDesktopClearsASavedRoute(t *testing.T) {
+	launch := stateful(t, launchFixture(t, false))
+	launch.OwnerID = "owner-desktop"
+	route := legacyRoute(t, launch)
+	path := filepath.Join(launch.StateDirectory, "config.json")
+	read := func() *document.Object {
+		t.Helper()
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := document.Read(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	route["observeThreadId"] = "0e4b2463-5506-47d5-a1a0-b4b84e941301"
+	route["observeTurnId"] = "turn-exact_1"
+	raw, err := json.Marshal(route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := document.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := document.Parse(read().With("nativeHosts.taskRoute", value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, document.File(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := beginOn(t, launch)
+	s.push("1", false)
+	if !document.Same(read().At("nativeHosts.taskRoute"), saved.At("nativeHosts.taskRoute")) {
+		t.Fatal("startup changed the saved route")
+	}
+	for range 2 {
+		revision := read().Count("revision")
+		answer := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", wire.ComputerAuthorityChange{
+			Command: `{"kind":"host.clear-codex-tasks"}`,
+			Change:  &wire.SettingsDocumentChange{Kind: "clearCodexRoute", Now: "2026-12-27T10:00:00.000Z", Input: "{}"},
+		})
+		if answer.Status != "done" || read().At("nativeHosts.taskRoute") != nil || read().Count("revision") != revision+1 {
+			t.Fatal("clear failed", answer.Status, code(answer.Code))
+		}
+	}
+}
+
+func TestSavedRoutesRejectInvalidObservationIDs(t *testing.T) {
+	launch := stateful(t, launchFixture(t, false))
+	input := legacyRoute(t, launch)
+	value, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := document.Decode(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route := decoded.(*document.Object)
+	raw, err := os.ReadFile(filepath.Join(launch.StateDirectory, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := document.Read(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const thread = "0e4b2463-5506-47d5-a1a0-b4b84e941301"
+	for name, invalid := range map[string]*document.Object{
+		"turn without a thread": route.With("observeTurnId", "turn-exact"),
+		"another thread shape":  route.With("observeThreadId", "not-a-thread"),
+		"empty turn":            route.With("observeThreadId", thread).With("observeTurnId", ""),
+		"foreign turn":          route.With("observeThreadId", thread).With("observeTurnId", "elsewhere/path"),
+		"null turn":             route.With("observeThreadId", thread).With("observeTurnId", nil),
+	} {
+		if _, err := document.Read(document.File(held.With("nativeHosts.taskRoute", invalid))); err == nil {
+			t.Error(name)
+		}
 	}
 }

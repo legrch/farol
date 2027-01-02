@@ -181,7 +181,7 @@ Message, continue and stop go over the binding stored with the task. A task
 that is not in the journal, is not the owner's, or whose folder refuses the
 caller answers as an ID that never was, and no Codex is looked for. The live saved
 route goes first while it has control and exactly that binding: project, folder,
-model and policy. A newly approved route can cover earlier records at the same
+model and policy. A saved route can cover earlier records at the same
 paths after a reboot renumbers a volume. It is the only way to a task in a linked
 worktree apart from its project, which no agent grant reaches. Otherwise the
 [agent capability](agent.md) finds the Codex before the call takes its turn, and

@@ -139,11 +139,14 @@ it("carries an explicitly approved primary checkout from folder verification to 
     approvedAt: verifiedAt,
     expiresAt: now + 60_000,
   };
-  const recorded = await service.recordCodexTaskRoute(selection);
-  expect(recorded.ok).toBe(true);
-  if (recorded.snapshot.status !== "ready")
-    throw new Error("fixture route unavailable");
-  const route = recorded.snapshot.settings.nativeHosts.taskRoute;
+  const saved = verified.snapshot.settings;
+  await service.seed({
+    ...saved,
+    nativeHosts: { ...saved.nativeHosts, taskRoute: selection },
+  });
+  const loaded = service.snapshot();
+  if (loaded.status !== "ready") throw new Error("fixture route unavailable");
+  const route = loaded.settings.nativeHosts.taskRoute;
   expect(route?.gitCommonDirectory).toBe(path.join(root, ".git"));
   const invalidated = await service.recordComputerVerification(
     workspaceId,

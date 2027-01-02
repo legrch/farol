@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -24,10 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
-// Connections attaches to a running Codex to ask what a route may name, before
-// there is a route. Unlike Client, which only works over an approved one and
-// answers one outcome for everything that is wrong, it says which of the closed
-// causes it was, for the owner to act on.
+// Connections reads projects and models from the running Codex through a private proxy.
 type Connections struct {
 	scratch string
 	bounds  connectionBounds
@@ -43,12 +39,6 @@ var _ client.CodexConnections = (*Connections)(nil)
 func NewConnections(scratchRoot string) *Connections {
 	return &Connections{scratch: scratchRoot, sockets: socketsOf(uint32(os.Getuid())),
 		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
-}
-
-// NewRouteConnections are the connections of the approval of a route, which
-// have their private folders below the state directory.
-func NewRouteConnections(stateDirectory string) *Connections {
-	return NewConnections(filepath.Join(stateDirectory, "codex-route"))
 }
 
 func failure(code string) error {
@@ -80,7 +70,7 @@ func unreachable(err error) string {
 }
 
 // executable reads the file in full and answers its stamp: it has the proven
-// bytes, and is one that an approved route may start.
+// bytes, and is a file the agent may start.
 func executable(ctx context.Context, host client.CodexHost) (filesystem.Stamp, error) {
 	info, native, err := filesystem.Metadata(host.Executable)
 	if err != nil || !digest.Valid(host.SHA256) || !info.Mode().IsRegular() || native.Nlink != 1 || info.Mode().Perm()&0o111 == 0 ||

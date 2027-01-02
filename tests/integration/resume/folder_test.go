@@ -77,9 +77,6 @@ func (a *around) Record(ctx context.Context, change request.Change) connector.Re
 func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
 	return a.owner.Announce(ctx, change)
 }
-func (a *around) SaveRoute(context.Context, *document.Object, uint64, string) connector.Recorded {
-	panic("a check saves no route")
-}
 func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }

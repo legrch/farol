@@ -204,11 +204,6 @@ func (w *world) Changed(context.Context, *document.Object, *document.Object) (bo
 	return w.moved, w.tasks
 }
 
-func (w *world) Ready(_ context.Context, revision uint64, _ any) bool {
-	w.judged = revision
-	return w.ready
-}
-
 func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
 	if w.held {
 		return nil, nil

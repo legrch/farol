@@ -39,7 +39,7 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 			t.Error(code, got, err)
 		}
 	}
-	for _, unknown := range []error{errors.New("private"), &domain.CodexFailure{Code: codex.HostRecheck}} {
+	for _, unknown := range []error{errors.New("private"), &domain.CodexFailure{Code: "UNRECOGNIZED_PROBE_FAILURE"}} {
 		if got, err := New(Deps{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
 			t.Error(got, err)
 		}

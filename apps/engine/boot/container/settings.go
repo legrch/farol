@@ -118,8 +118,8 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		return err
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
-	tasks, models := taskReaders()
-	area.writer = settingscap.New(settingscap.Deps{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
+	tasks := taskReaders()
+	area.writer = settingscap.New(settingscap.Deps{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
@@ -252,7 +252,7 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // reads. The delivery owner reads retained outcomes.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	area.writer.BindShell(r.computer().connector.shellRefusal)
-	owners := newAuthority(r, directory, area.launch.Home, area.writer)
+	owners := newAuthority(r, directory, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Deps{
 		Records: records, Roots: folderrepo.Roots{}, Browser: browser, Connector: r.computer().tunnel, Facts: owners.launchFacts,

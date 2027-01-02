@@ -323,205 +323,6 @@ func (x *CodexCandidate) GetRefusalReason() string {
 	return ""
 }
 
-type CodexRouteApprove struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3,oneof" json:"project_id,omitempty"`
-	ThreadId      *string                `protobuf:"bytes,3,opt,name=thread_id,json=threadId,proto3,oneof" json:"thread_id,omitempty"`
-	TurnId        *string                `protobuf:"bytes,4,opt,name=turn_id,json=turnId,proto3,oneof" json:"turn_id,omitempty"`
-	Sandbox       string                 `protobuf:"bytes,5,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CodexRouteApprove) Reset() {
-	*x = CodexRouteApprove{}
-	mi := &file_task_v1_codex_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodexRouteApprove) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodexRouteApprove) ProtoMessage() {}
-
-func (x *CodexRouteApprove) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodexRouteApprove.ProtoReflect.Descriptor instead.
-func (*CodexRouteApprove) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *CodexRouteApprove) GetWorkspaceId() string {
-	if x != nil {
-		return x.WorkspaceId
-	}
-	return ""
-}
-
-func (x *CodexRouteApprove) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
-	}
-	return ""
-}
-
-func (x *CodexRouteApprove) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
-	}
-	return ""
-}
-
-func (x *CodexRouteApprove) GetTurnId() string {
-	if x != nil && x.TurnId != nil {
-		return *x.TurnId
-	}
-	return ""
-}
-
-func (x *CodexRouteApprove) GetSandbox() string {
-	if x != nil {
-		return x.Sandbox
-	}
-	return ""
-}
-
-type CodexRouteRevoke struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CodexRouteRevoke) Reset() {
-	*x = CodexRouteRevoke{}
-	mi := &file_task_v1_codex_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodexRouteRevoke) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodexRouteRevoke) ProtoMessage() {}
-
-func (x *CodexRouteRevoke) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodexRouteRevoke.ProtoReflect.Descriptor instead.
-func (*CodexRouteRevoke) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{6}
-}
-
-type CodexRouteAnswer struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// done, refused or unknown.
-	Status string  `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code   *string `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	Detail *string `protobuf:"bytes,3,opt,name=detail,proto3,oneof" json:"detail,omitempty"`
-	// These three only for an approval that was saved.
-	ProjectId   *string `protobuf:"bytes,4,opt,name=project_id,json=projectId,proto3,oneof" json:"project_id,omitempty"`
-	ProjectRoot *string `protobuf:"bytes,5,opt,name=project_root,json=projectRoot,proto3,oneof" json:"project_root,omitempty"`
-	// When the approval ends, as Unix milliseconds.
-	ExpiresAtMillis *int64 `protobuf:"varint,6,opt,name=expires_at_millis,json=expiresAtMillis,proto3,oneof" json:"expires_at_millis,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *CodexRouteAnswer) Reset() {
-	*x = CodexRouteAnswer{}
-	mi := &file_task_v1_codex_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodexRouteAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodexRouteAnswer) ProtoMessage() {}
-
-func (x *CodexRouteAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodexRouteAnswer.ProtoReflect.Descriptor instead.
-func (*CodexRouteAnswer) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *CodexRouteAnswer) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *CodexRouteAnswer) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
-	}
-	return ""
-}
-
-func (x *CodexRouteAnswer) GetDetail() string {
-	if x != nil && x.Detail != nil {
-		return *x.Detail
-	}
-	return ""
-}
-
-func (x *CodexRouteAnswer) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
-	}
-	return ""
-}
-
-func (x *CodexRouteAnswer) GetProjectRoot() string {
-	if x != nil && x.ProjectRoot != nil {
-		return *x.ProjectRoot
-	}
-	return ""
-}
-
-func (x *CodexRouteAnswer) GetExpiresAtMillis() int64 {
-	if x != nil && x.ExpiresAtMillis != nil {
-		return *x.ExpiresAtMillis
-	}
-	return 0
-}
-
 var File_task_v1_codex_proto protoreflect.FileDescriptor
 
 const file_task_v1_codex_proto_rawDesc = "" +
@@ -557,40 +358,11 @@ const file_task_v1_codex_proto_rawDesc = "" +
 	"\x0erefusal_reason\x18\b \x01(\tH\x02R\rrefusalReason\x88\x01\x01B\b\n" +
 	"\x06_bytesB\t\n" +
 	"\a_sha256B\x11\n" +
-	"\x0f_refusal_reason\"\xdd\x01\n" +
-	"\x11CodexRouteApprove\x12!\n" +
-	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\"\n" +
-	"\n" +
-	"project_id\x18\x02 \x01(\tH\x00R\tprojectId\x88\x01\x01\x12 \n" +
-	"\tthread_id\x18\x03 \x01(\tH\x01R\bthreadId\x88\x01\x01\x12\x1c\n" +
-	"\aturn_id\x18\x04 \x01(\tH\x02R\x06turnId\x88\x01\x01\x12\x18\n" +
-	"\asandbox\x18\x05 \x01(\tR\asandboxB\r\n" +
-	"\v_project_idB\f\n" +
-	"\n" +
-	"_thread_idB\n" +
-	"\n" +
-	"\b_turn_id\"\x12\n" +
-	"\x10CodexRouteRevoke\"\xa7\x02\n" +
-	"\x10CodexRouteAnswer\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
-	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x1b\n" +
-	"\x06detail\x18\x03 \x01(\tH\x01R\x06detail\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"project_id\x18\x04 \x01(\tH\x02R\tprojectId\x88\x01\x01\x12&\n" +
-	"\fproject_root\x18\x05 \x01(\tH\x03R\vprojectRoot\x88\x01\x01\x12/\n" +
-	"\x11expires_at_millis\x18\x06 \x01(\x03H\x04R\x0fexpiresAtMillis\x88\x01\x01B\a\n" +
-	"\x05_codeB\t\n" +
-	"\a_detailB\r\n" +
-	"\v_project_idB\x0f\n" +
-	"\r_project_rootB\x14\n" +
-	"\x12_expires_at_millis2q\n" +
+	"\x0f_refusal_reason2q\n" +
 	"\fCodexService\x12a\n" +
 	"\bDiscover\x12\x1c.farol.task.v1.CodexDiscover\x1a\x1e.farol.task.v1.CodexDiscovered\"\x17\xca\xf3\x18\x13task.codex.discover2q\n" +
 	"\fModelService\x12a\n" +
-	"\bRollback\x12\x1c.farol.task.v1.ModelRollback\x1a\x1e.farol.task.v1.ModelRolledBack\"\x17\xca\xf3\x18\x13task.model.rollback2\xe3\x01\n" +
-	"\fRouteService\x12j\n" +
-	"\aApprove\x12 .farol.task.v1.CodexRouteApprove\x1a\x1f.farol.task.v1.CodexRouteAnswer\"\x1c\xca\xf3\x18\x18task.codex.route.approve\x12g\n" +
-	"\x06Revoke\x12\x1f.farol.task.v1.CodexRouteRevoke\x1a\x1f.farol.task.v1.CodexRouteAnswer\"\x1b\xca\xf3\x18\x17task.codex.route.revokeB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
+	"\bRollback\x12\x1c.farol.task.v1.ModelRollback\x1a\x1e.farol.task.v1.ModelRolledBack\"\x17\xca\xf3\x18\x13task.model.rollbackB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
 
 var (
 	file_task_v1_codex_proto_rawDescOnce sync.Once
@@ -604,29 +376,22 @@ func file_task_v1_codex_proto_rawDescGZIP() []byte {
 	return file_task_v1_codex_proto_rawDescData
 }
 
-var file_task_v1_codex_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_task_v1_codex_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_task_v1_codex_proto_goTypes = []any{
-	(*ModelRollback)(nil),     // 0: farol.task.v1.ModelRollback
-	(*ModelRolledBack)(nil),   // 1: farol.task.v1.ModelRolledBack
-	(*CodexDiscover)(nil),     // 2: farol.task.v1.CodexDiscover
-	(*CodexDiscovered)(nil),   // 3: farol.task.v1.CodexDiscovered
-	(*CodexCandidate)(nil),    // 4: farol.task.v1.CodexCandidate
-	(*CodexRouteApprove)(nil), // 5: farol.task.v1.CodexRouteApprove
-	(*CodexRouteRevoke)(nil),  // 6: farol.task.v1.CodexRouteRevoke
-	(*CodexRouteAnswer)(nil),  // 7: farol.task.v1.CodexRouteAnswer
+	(*ModelRollback)(nil),   // 0: farol.task.v1.ModelRollback
+	(*ModelRolledBack)(nil), // 1: farol.task.v1.ModelRolledBack
+	(*CodexDiscover)(nil),   // 2: farol.task.v1.CodexDiscover
+	(*CodexDiscovered)(nil), // 3: farol.task.v1.CodexDiscovered
+	(*CodexCandidate)(nil),  // 4: farol.task.v1.CodexCandidate
 }
 var file_task_v1_codex_proto_depIdxs = []int32{
 	4, // 0: farol.task.v1.CodexDiscovered.candidates:type_name -> farol.task.v1.CodexCandidate
 	2, // 1: farol.task.v1.CodexService.Discover:input_type -> farol.task.v1.CodexDiscover
 	0, // 2: farol.task.v1.ModelService.Rollback:input_type -> farol.task.v1.ModelRollback
-	5, // 3: farol.task.v1.RouteService.Approve:input_type -> farol.task.v1.CodexRouteApprove
-	6, // 4: farol.task.v1.RouteService.Revoke:input_type -> farol.task.v1.CodexRouteRevoke
-	3, // 5: farol.task.v1.CodexService.Discover:output_type -> farol.task.v1.CodexDiscovered
-	1, // 6: farol.task.v1.ModelService.Rollback:output_type -> farol.task.v1.ModelRolledBack
-	7, // 7: farol.task.v1.RouteService.Approve:output_type -> farol.task.v1.CodexRouteAnswer
-	7, // 8: farol.task.v1.RouteService.Revoke:output_type -> farol.task.v1.CodexRouteAnswer
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
+	3, // 3: farol.task.v1.CodexService.Discover:output_type -> farol.task.v1.CodexDiscovered
+	1, // 4: farol.task.v1.ModelService.Rollback:output_type -> farol.task.v1.ModelRolledBack
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -640,17 +405,15 @@ func file_task_v1_codex_proto_init() {
 	file_task_v1_codex_proto_msgTypes[1].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[3].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[4].OneofWrappers = []any{}
-	file_task_v1_codex_proto_msgTypes[5].OneofWrappers = []any{}
-	file_task_v1_codex_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_task_v1_codex_proto_rawDesc), len(file_task_v1_codex_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   5,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   2,
 		},
 		GoTypes:           file_task_v1_codex_proto_goTypes,
 		DependencyIndexes: file_task_v1_codex_proto_depIdxs,

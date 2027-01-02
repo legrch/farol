@@ -29,9 +29,9 @@
 // The desktop also judged whether setup was complete. Go judges it now, over the
 // document and the sign-in; the replay keeps the judgement that was recorded.
 //
-// A clear of the route moves the revision in Go also where there is none, so
-// that no approval under way is saved after it. The desktop saved the same
-// revision; the replay asks its clear (the settings service tests the other).
+// Clearing a route moves the revision even when the profile has none. The
+// recorded desktop kept the same revision, so the replay follows its clear.
+// The startup suite exercises the current command through the desktop wire.
 //
 // It also recorded a check of a native Agent, a change the product no longer
 // makes (agent_test.go).
@@ -266,8 +266,6 @@ func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (
 	return d.step.Tasks, nil
 }
 
-func (d *desktop) Ready(context.Context, uint64, any) bool { return true }
-
 // Approved is a profile's first run here.
 func (d *desktop) Approved(context.Context) (bool, error) { return false, nil }
 
@@ -278,7 +276,7 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 	}
 	d.file = file
 	d.service = settingscap.New(settingscap.Deps{BuildID: "build",
-		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
+		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	loaded := d.service.Initialize(ctx, false).Status
@@ -408,10 +406,7 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 	case "clearCodexTaskRoute":
 		return "clearCodexRoute", []byte("{}"), nil
 	case "recordCodexTaskRoute":
-		if len(d.step.A) > 1 {
-			d.arg(1, &revision)
-		}
-		return routeRow, raw(0), revision
+		return routeRow, raw(0), nil
 	case "recordComputerVerification":
 		var observed struct{ ExpectedRevision *uint64 }
 		d.arg(2, &observed)
@@ -468,7 +463,7 @@ func (d *desktop) command() run {
 		return run
 	}
 	if kind == routeRow {
-		return d.routed(input, revision, now)
+		return d.routed(input)
 	}
 	if kind == "codexHost" || kind == "codexHostFailure" {
 		return d.checkedCodex(kind, input, now)
@@ -844,7 +839,7 @@ func TestDocumentRows(t *testing.T) {
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
 				}
-				// The owner's own choice of a route is one the desktop saved too.
+				// A historical route replaces any route set aside by an earlier host check.
 				if step.M == "recordCodexTaskRoute" && got == "ok" {
 					clear(d.dropped)
 				}

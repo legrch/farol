@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -242,19 +241,6 @@ func (w Writer) byOwner() Writer {
 		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
 	}
 	return w
-}
-
-// route changes the saved Task route. The Task brackets its own command, so it is
-// not told as one of the owner's here; what it announces and saves is his. A nil
-// route is the removal of the saved one.
-func (s *Capability) route(ctx context.Context, asked, route *document.Object, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
-	announced := request.RouteForgotten()
-	if route != nil {
-		announced = request.Change{Edit: settings.Routed(route)}
-	}
-	announce := func(ctx context.Context) func(bool) string { return s.deps.Records.Announce(ctx, announced) }
-	writer := Writer{Authority: s, Apply: apply, Announce: announce}
-	return writer.byOwner().Change(ctx, ChangeCommand{Command: asked})
 }
 
 // facts is who holds the authority now. A connector that is starting holds it

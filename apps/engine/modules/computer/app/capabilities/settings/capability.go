@@ -101,7 +101,6 @@ type Deps struct {
 	// now, so that none is tried. It may be absent.
 	Stops  repo.StopRestriction
 	Tasks  peer.DocumentTasks
-	Models peer.DocumentModels
 	Leases peer.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string

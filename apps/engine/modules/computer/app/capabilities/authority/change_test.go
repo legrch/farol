@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -159,7 +158,7 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 	// A desktop that has told nothing answers closed, and that alone refuses
 	// each command that changes the authority, whatever else is asked of it.
 	for _, kind := range []string{
-		"host.configure-codex-tasks", "host.clear-codex-tasks", "computer.rename", "computer.add-workspace",
+		"host.clear-codex-tasks", "computer.rename", "computer.add-workspace",
 		"computer.remove-workspace", "computer.update-exclusions", "computer.update-access",
 		"computer.update-git-history", "computer.update-commands", "computer.update-file-policy",
 		"computer.verify-workspace",
@@ -168,9 +167,6 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		w.closed = true
 		if got := change(t, s, w, `{"kind":"`+kind+`"}`); got.Status != Refused || got.Code != codeTransition || got.Applied || w.asked != nil {
 			t.Error(kind, got.Status, got.Code, w.asked)
-		}
-		if got, err := s.Admit(ctx, AdmitQuery{Kind: admission.Command(kind)}); err != nil || got.Code != codeTransition {
-			t.Error(kind, got, err)
 		}
 	}
 	s, w := open(t)
@@ -657,5 +653,91 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	o.halted.Closure = capability.Closure{}
 	if _, err := s.halt(context.Background(), halt); err != nil || ended != 1 {
 		t.Fatal(err, ended)
+	}
+}
+
+func TestAdmissionAnswers(t *testing.T) {
+	for name, row := range map[string]struct {
+		command string
+		given   func(*world)
+		status  Status
+		code    string
+		asked   []string
+	}{
+		"unknown command": {`{"kind":"computer.unheard-of"}`, func(*world) {}, Refused, codeInput, nil},
+		"running":         {rename, func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"starting":        {rename, func(w *world) { w.starting = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"free": {`{"kind":"general.update"}`, func(w *world) { w.running = true },
+			Done, "", []string{"apply"}},
+		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeStopUnfinished, []string{"status"}},
+		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
+			Unknown, codeUnconfirmed, []string{"status"}},
+		"a journal left unwritable over its stop": {rename, func(w *world) { w.pending, w.failures["status"] = true, true },
+			Refused, codeStopUnfinished, []string{"status"}},
+		"the same after an unconfirmed stop": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed, w.pending, w.failures["status"] = true, true, true },
+			Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
+		// Forgetting the chosen Codex takes a route away: what cannot be read
+		// or finished does not hold it, and a running connector still does.
+		"a Codex removed over an unread journal": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed over an unfinished stop": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.pending = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed beside a connector": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"another Codex over an unread journal": {`{"kind":"host.select-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Unknown, codeUnconfirmed, []string{"status"}},
+		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
+			Refused, codeTransition, []string{"status"}},
+		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },
+			Unknown, codeUnconfirmed, []string{"status", "begin"}},
+		"stop not confirmed": {rename, func(w *world) { w.failures["confirm"] = true },
+			Unknown, codeUnconfirmed, []string{"status", "begin", "confirm"}},
+		"unknown change": {rename, func(w *world) { w.failures["apply"] = true },
+			Unknown, codeWrite, []string{"status", "begin", "confirm", "apply"}},
+		"unconfirmed stop of a folder change": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
+		"unconfirmed stop that an original stop left": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed, w.pending = true, true }, Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
+		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
+		// Its owner asks Reserve; the command here only applies.
+		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.running = true },
+			Done, "", []string{"apply"}},
+	} {
+		s, w := open(t)
+		row.given(w)
+		got := change(t, s, w, row.command)
+		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
+			t.Error(name, got.Status, got.Code, w.asked)
+		}
+		if free, _ := reservationOf(s).Take(capability.HolderStart, ""); free == nil || w.claimed {
+			t.Error(name, "keeps the authority")
+		}
+	}
+}
+
+func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
+	w := &world{}
+	s := &Capability{deps: Deps{Starts: w, Slot: worldSlot{w, slot.New(&sync.Mutex{})}}}
+	if s.facts().ConnectorRunning || !s.facts().Drainable {
+		t.Fatal("an idle connector")
+	}
+	w.running = true
+	if facts := s.facts(); !facts.ConnectorRunning || !facts.Drainable {
+		t.Fatal(facts)
+	}
+	w.running, w.starting = false, true
+	if facts := s.facts(); !facts.ConnectorRunning || facts.Drainable {
+		t.Fatal(facts)
+	}
+	w.starting = false
+	release, ok := s.deps.Slot.Claim()
+	if facts := s.facts(); !ok || !facts.ConnectorRunning || facts.Drainable {
+		t.Fatal("the slot was not claimed", facts)
+	}
+	release()
+	if s.deps.Slot.Busy() {
+		t.Fatal("the slot was not given back")
 	}
 }

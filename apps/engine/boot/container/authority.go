@@ -30,7 +30,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/host"
@@ -40,12 +39,7 @@ import (
 	continuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
-	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
-	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -62,8 +56,6 @@ type authorityArea struct {
 	runtime *container
 	// directory is the state directory, whose document writer settings is.
 	directory string
-	// home is the account's, where its Codex keeps a profile.
-	home     string
 	settings *settings.Capability
 	// folders holds what is picked and added, commands the retained edit results.
 	folders  *foldercap.Capability
@@ -90,8 +82,8 @@ type lateStarts struct{ *start.Capability }
 // Until it is there, a nil one refuses everything.
 type lateReservation struct{ *reservation.Capability }
 
-func newAuthority(r *container, directory, home string, area *settings.Capability) *authorityArea {
-	return &authorityArea{runtime: r, directory: directory, home: home, settings: area}
+func newAuthority(r *container, directory string, area *settings.Capability) *authorityArea {
+	return &authorityArea{runtime: r, directory: directory, settings: area}
 }
 
 // compose wires both. Nothing is read, written or started.
@@ -158,17 +150,6 @@ func codexCheck(directory string) *probe.Service {
 	return probe.New(probe.Deps{Probe: probeclient.NewCheck(directory)})
 }
 
-// codexRoutes approves the one route to the Codex of this account over the
-// owners of the settings. It runs nothing until it is asked.
-func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *route.Service {
-	rule := modelPolicy()
-	return route.New(route.Deps{
-		Settings: routepeer.Client{Contract: routeapi.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsclient.JSONDecoder{}, Models: rule,
-		Folders: git.Client{}, Probe: probeclient.NewRoute(a.directory), Connections: codex.NewRouteConnections(a.directory),
-		Home: codex.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
-	})
-}
-
 // newAdmissions is what the desktop alone knows and the connector's one slot.
 // Until the facts were pushed, admission is closed.
 func newAdmissions() (*host.Capability, *slot.Capability) {
@@ -210,7 +191,6 @@ func (r *container) startConnection(area *authorityArea) error {
 	})
 	// connect: the tunnel's owner asks the connection's.
 	r.computer().tunnel.Judge(r.computer().connection)
-	r.task().codexRoute = area.codexRoutes(r.computer().connection.Commanded)
 	return nil
 }
 

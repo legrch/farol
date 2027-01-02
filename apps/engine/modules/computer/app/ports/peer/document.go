@@ -57,12 +57,6 @@ type DocumentTasks interface {
 	Changed(ctx context.Context, before, after *document.Object) (bool, error)
 }
 
-// DocumentModels says whether the saved Task model policy resolves a model for
-// a Codex Task.
-type DocumentModels interface {
-	Ready(ctx context.Context, revision uint64, tasks any) bool
-}
-
 // DocumentLeases excludes other processes from a guarded edit's durable phase. A nil lease with no error says the other side holds it.
 type DocumentLeases interface {
 	Acquire(context.Context) (DocumentLease, error)
