@@ -1,4 +1,4 @@
-package settings
+package delivery
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -28,11 +29,6 @@ func (d *disk) ReplaceDocument(p repoport.ReplaceDocumentParams) repoport.Docume
 	}
 	return d.Documents.ReplaceDocument(p)
 }
-
-const (
-	folderA = "00000000-0000-4000-8000-000000000001"
-	edited  = "00000000-0000-4000-8000-0000000000ee"
-)
 
 // recordedDocument is one document of the recorded rows.
 func recordedDocument(t *testing.T, name string) *document.Object {
@@ -65,7 +61,7 @@ func recordedDocument(t *testing.T, name string) *document.Object {
 }
 
 // slots is the delivery store over a real settings owner of one document.
-func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
+func slots(t *testing.T, name string) (deliveries, *disk, *settingscap.Capability) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -82,18 +78,16 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 		t.Fatal(err)
 	}
 	documents := &disk{Documents: file}
-	owner := New(settingsfixture.Complete(Deps{
+	owner := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		Documents: documents,
-		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000999" }),
+		IDs:       folderIDs(func() string { return "00000000-0000-4000-8000-000000000999" }),
 	}))
 	owner.Initialize(context.Background(), false)
-	return deliveries{
-		Settings: owner,
-		Scope: settings.Scope{
-			ProfileID: "00000000-0000-4000-8000-0000000000dd",
-			OwnerID:   "owner-desktop",
-		},
-	}, documents, owner
+	store := Record(owner, settings.Scope{
+		ProfileID: "00000000-0000-4000-8000-0000000000dd",
+		OwnerID:   "owner-desktop",
+	})
+	return store.(deliveries), documents, owner
 }
 
 func begun(before delivery.Snapshot) delivery.Change {
@@ -179,7 +173,7 @@ type lostReply struct {
 	deliveryRecord
 }
 
-func (lostReply) Replace(context.Context, Replacing) *Replaced { return nil }
+func (lostReply) Replace(context.Context, settingscap.Replacing) *settingscap.Replaced { return nil }
 
 func TestALostReplyIsUnknown(t *testing.T) {
 	ctx := context.Background()
@@ -218,7 +212,7 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 
 // The store of an absent owner holds nothing that could be read or written.
 func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
-	view := (*Capability)(nil).Deliveries(settings.Scope{})
+	view := Record(nil, settings.Scope{})
 	if _, err := view.LoadDelivery(t.Context()); !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}

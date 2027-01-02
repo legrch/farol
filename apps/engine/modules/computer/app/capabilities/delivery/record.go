@@ -1,9 +1,10 @@
-package settings
+package delivery
 
 import (
 	"context"
 	"errors"
 
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -12,21 +13,21 @@ import (
 
 // deliveryRecord is the settings owner as it keeps the one pending edit of its file.
 type deliveryRecord interface {
-	Read(context.Context, settings.Scope) *Reading
-	Replace(context.Context, Replacing) *Replaced
+	Read(context.Context, settings.Scope) *settingscap.Reading
+	Replace(context.Context, settingscap.Replacing) *settingscap.Replaced
 }
 
-// Deliveries is that record of one composition as the store of a delivery. That
-// of an absent owner reads nothing and writes nothing.
-func (s *Capability) Deliveries(scope settings.Scope) repoport.Deliveries {
+// Record is that record of one composition as the store of a delivery. That of an
+// absent owner reads nothing and writes nothing.
+func Record(owner *settingscap.Capability, scope settings.Scope) repoport.Deliveries {
 	out := deliveries{Scope: scope}
-	if s != nil {
-		out.Settings = s
+	if owner != nil {
+		out.Settings = owner
 	}
 	return out
 }
 
-// deliveries is the store Deliveries answers.
+// deliveries is the store Record answers.
 type deliveries struct {
 	Settings deliveryRecord
 	Scope    settings.Scope
@@ -64,7 +65,7 @@ func (s deliveries) SaveDelivery(ctx context.Context, change delivery.Change) (d
 	if s.Settings == nil || anothers(change.Next) || anothers(change.Expected.Pending) {
 		return refused, nil
 	}
-	result := s.Settings.Replace(ctx, Replacing{
+	result := s.Settings.Replace(ctx, settingscap.Replacing{
 		Scope:      s.Scope,
 		Expected:   change.Expected,
 		Next:       change.Next,

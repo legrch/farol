@@ -13,6 +13,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
@@ -266,7 +267,7 @@ func (r *container) startSettings(ctx context.Context, area *settingsArea) (err 
 // folder commands and for retirement to freeze. A launch without that owner or
 // without a state directory keeps the nil delivery, which cannot observe a result.
 func (r *container) startDelivery(area *settingsArea) (err error) {
-	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(area.writer.Deliveries(
+	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(deliverycap.Record(area.writer,
 		settings.Scope{
 			ProfileID: area.launch.Profile.ProfileID,
 			OwnerID:   area.launch.OwnerID,
