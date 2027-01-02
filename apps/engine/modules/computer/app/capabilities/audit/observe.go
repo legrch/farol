@@ -29,22 +29,22 @@ func (c *Capability) Observe(ctx context.Context) (recorded string, err error) {
 	settled := fact
 	settled.Damaged = false
 	if ctx.Err() != nil || !audit.Admissible(reference, settled) {
-		c.observed(reference, "")
+		c.observed(reference, "", "")
 		return "", nil
 	}
 	result := c.record(reference, fact)
-	c.observed(reference, result)
+	c.observed(reference, audit.SourceOf(fact.Client), result)
 	return result, nil
 }
 
-func (c *Capability) observed(reference audit.Reference, result string) {
+func (c *Capability) observed(reference audit.Reference, source audit.Source, result string) {
 	c.Gate.Lock()
 	defer c.Gate.Unlock()
 	if result == "" {
 		c.observer.Lost(reference)
 		return
 	}
-	c.observer.Observed(reference, result)
+	c.observer.Observed(reference, source, result)
 }
 
 // next publishes what is owed, does the daily retention and admits one process
@@ -97,9 +97,6 @@ func (c *Capability) record(reference audit.Reference, fact audit.Fact) string {
 		return audit.Unavailable
 	}
 	read := c.read(c.current())
-	of := func(kind string) func(audit.Entry) bool {
-		return func(entry audit.Entry) bool { return entry.Kind == kind && audit.About(entry, fact) }
-	}
 	// A damaged line can hold the end only of a process started before it.
 	// The other client may have tried the same operation ID.
 	source := audit.SourceOf(fact.Client)
@@ -108,7 +105,9 @@ func (c *Capability) record(reference audit.Reference, fact audit.Fact) string {
 	}) {
 		return audit.Unavailable
 	}
-	if n := slices.IndexFunc(read.Entries, of("computer.process.terminal")); n >= 0 {
+	if n := slices.IndexFunc(read.Entries, func(entry audit.Entry) bool {
+		return entry.Kind == "computer.process.terminal" && entry.Source == string(source) && audit.About(entry, fact)
+	}); n >= 0 {
 		return audit.Repeat(read.Entries[n], fact)
 	}
 	entry, ok := audit.Terminal(c.Repository.NewID(), c.Clock.Now().UnixMilli(), source, reference, fact)

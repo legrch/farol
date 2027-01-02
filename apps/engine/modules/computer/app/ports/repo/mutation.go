@@ -20,6 +20,8 @@ type MutationAdmissionStatus string
 const (
 	MutationAdmitted MutationAdmissionStatus = "admitted"
 	MutationExisting MutationAdmissionStatus = "existing"
+	// MutationHeld means a command already holds this edit's exact connector key.
+	MutationHeld MutationAdmissionStatus = "held"
 )
 
 type MutationAdmission struct {

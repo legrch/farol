@@ -67,7 +67,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 	scope := lease.ConnectorScope()
 	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
 		OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
-	result, err := found.Journal.LoadProcessTerminal(ctx, identity)
+	result, err := found.Journal.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: identity, Client: scope.Host.Client})
 	if currentErr := current.Check(ctx); currentErr != nil {
 		return nil, currentErr
 	}

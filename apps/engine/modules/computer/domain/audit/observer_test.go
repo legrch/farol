@@ -43,7 +43,7 @@ func TestALostReadAndAnUncertainWriteAreNeverRepeated(t *testing.T) {
 		if result == "lost" {
 			observer.Lost(ref)
 		} else {
-			observer.Observed(ref, result)
+			observer.Observed(ref, "", result)
 		}
 		if _, ok := observer.Next(entries, 1<<40); ok {
 			t.Errorf("%s was read again", result)
@@ -55,7 +55,7 @@ func TestAnUnstartedWriteAndAnUnobservedEndBackOff(t *testing.T) {
 	observer := NewObserver(generation)
 	entries := []Entry{started("op", generation)}
 	ref, _ := observer.Next(entries, 0)
-	observer.Observed(ref, "unavailable")
+	observer.Observed(ref, "", "unavailable")
 	if _, ok := observer.Next(entries, 4999); ok {
 		t.Fatal("too early")
 	}
@@ -98,13 +98,21 @@ func TestMoreProcessesThanSlotsRotateAndKeepTheirFences(t *testing.T) {
 func TestASlotIsFreedOnlyOnceTheLogProvesTheEnd(t *testing.T) {
 	observer := NewObserver(generation)
 	entries := []Entry{started("op", generation)}
+	entries[0].Source = string(ChatGPT)
 	ref, _ := observer.Next(entries, 0)
-	observer.Observed(ref, "recorded")
+	observer.Observed(ref, ChatGPT, "recorded")
 	observer.Next(entries, 0)
 	if len(observer.attempts) != 1 {
 		t.Fatal("freed without proof")
 	}
-	observer.Next(append(entries, ending("op")), 0)
+	end := ending("op")
+	end.Source = string(Claude)
+	observer.Next(append(entries, end), 0)
+	if len(observer.attempts) != 1 {
+		t.Fatal("another client's end freed the slot")
+	}
+	end.Source = string(ChatGPT)
+	observer.Next(append(entries, end), 0)
 	if len(observer.attempts) != 0 || len(observer.admitted) != 0 {
 		t.Fatal("not freed")
 	}

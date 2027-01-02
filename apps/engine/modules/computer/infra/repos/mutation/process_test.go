@@ -184,9 +184,8 @@ func TestConnectorProcessCrossKindStableKey(t *testing.T) {
 				if processFirst {
 					processReceipt(t, a, i, repo.Reserved)
 					out, err := r.Admit(context.Background(), state)
-					code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-					if out.Record != nil || out.Status != "" {
-						t.Fatal("legacy admitted v4")
+					if err != nil || out.Status != repo.MutationHeld || out.Record != nil {
+						t.Fatal("the edit did not recognize the command", out, err)
 					}
 				} else {
 					admitted(t, r, state)
@@ -551,35 +550,30 @@ func TestConnectorProcessConcurrentCrossKindHasOnePublication(t *testing.T) {
 	_, _, state := connectorV3Fixture(t)
 	a := processAdapter(t, r, s)
 	var wg sync.WaitGroup
-	fresh := make(chan bool, 2)
-	errs := make(chan error, 2)
+	var receipt *repo.ProcessReceipt
+	var admission repo.MutationAdmission
+	var reserveErr, admitErr error
 	wg.Go(func() {
-		out, err := a.Reserve(context.Background(), i)
-		fresh <- out != nil && out.Status == repo.Reserved
-		errs <- err
+		receipt, reserveErr = a.Reserve(t.Context(), i)
 	})
 	wg.Go(func() {
-		out, err := r.Admit(context.Background(), state)
-		fresh <- out.Status == repo.MutationAdmitted
-		errs <- err
+		admission, admitErr = r.Admit(t.Context(), state)
 	})
 	wg.Wait()
-	close(fresh)
-	close(errs)
-	permits, refused := 0, 0
-	for permitted := range fresh {
-		if permitted {
-			permits++
-		}
+	if admitErr != nil || m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
+		t.Fatal("cross-kind race changed the journal twice", admitErr, m.creates, m.replaces)
 	}
-	for err := range errs {
-		if err != nil {
-			code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-			refused++
+	switch admission.Status {
+	case repo.MutationHeld:
+		if reserveErr != nil || receipt == nil || receipt.Status != repo.Reserved {
+			t.Fatal("command won without a reservation", receipt, reserveErr)
 		}
-	}
-	if permits != 1 || refused != 1 || m.creates != 1 || m.replaces != 0 || len(m.files) != 1 {
-		t.Fatal("cross-kind race minted two permits", permits, refused)
+	case repo.MutationAdmitted:
+		if receipt != nil || !errors.Is(reserveErr, repo.ErrOperationRecorded) {
+			t.Fatal("the edit did not hold the key", receipt, reserveErr)
+		}
+	default:
+		t.Fatal("neither writer held the key", admission.Status, reserveErr)
 	}
 }
 
@@ -843,5 +837,23 @@ func TestProcessClientEncoding(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestEditLosesToACommandPublishedDuringCreate(t *testing.T) {
+	r, m, scope, intent := processFixture()
+	_, _, edit := connectorV3Fixture(t)
+	key, _ := recordKey(edit.Binding().Identity)
+	raw, err := encodeProcess(scope, intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.afterRead = func() {
+		m.afterRead = nil
+		m.files[key] = raw
+	}
+	out, err := r.Admit(t.Context(), edit)
+	if err != nil || out.Status != repo.MutationHeld || out.Record != nil || r.fenced || m.creates != 1 {
+		t.Fatal("racing command did not retain the operation", out, err, r.fenced)
 	}
 }

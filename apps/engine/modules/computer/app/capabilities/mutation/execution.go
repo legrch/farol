@@ -86,18 +86,20 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 		return finish(nil, "", invalid())
 	}
 	admitted, err := s.repository.Admit(ctx, prepared)
-	if err != nil || admitted.Record == nil {
+	if err != nil {
 		return finish(nil, "", unknown("operation-store"))
 	}
-	if admitted.Record.Binding() != binding {
-		if admitted.Status == repo.MutationExisting && admitted.Record.Binding().Identity == binding.Identity {
-			// The journal held this operation before this attempt, which
-			// therefore admitted nothing and runs nothing.
-			s.gate.Lock()
-			s.refusedAsHeld = true
-			s.gate.Unlock()
-			return finish(nil, "", authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store"))
-		}
+	conflict := admitted.Status == repo.MutationExisting && admitted.Record != nil &&
+		admitted.Record.Binding().Identity == binding.Identity && admitted.Record.Binding() != binding
+	if admitted.Status == repo.MutationHeld || conflict {
+		// The journal held this operation before this attempt, which therefore
+		// admitted nothing and runs nothing.
+		s.gate.Lock()
+		s.refusedAsHeld = true
+		s.gate.Unlock()
+		return finish(nil, "", authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store"))
+	}
+	if admitted.Record == nil || admitted.Record.Binding() != binding {
 		return finish(nil, "", unknown("operation-store"))
 	}
 	record := admitted.Record.Clone()

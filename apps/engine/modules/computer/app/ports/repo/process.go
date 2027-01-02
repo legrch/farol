@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -44,13 +45,19 @@ type ProcessJournal interface {
 	// returns its lowercase hex digest.
 	PublishProcessTerminal(context.Context, process.Completion) (string, error)
 	// LoadProcessTerminal loads the original terminal result a process
-	// published, for a cold read. Nil means that none is stored.
-	LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error)
+	// published, for a cold read by the trusted client. A foreign result
+	// answers as missing before the journal reads its output.
+	LoadProcessTerminal(context.Context, LoadProcessTerminalParams) (*process.Completion, error)
 	// LoadProcessOutput reads back chosen chunks of the result published with
 	// the given digest, one slice each, for a process whose facts and chunk
 	// digests are still held. Those prove the bytes, so a journal whose writer
 	// is fenced still answers.
 	LoadProcessOutput(context.Context, LoadProcessOutputParams) ([][]byte, error)
+}
+
+type LoadProcessTerminalParams struct {
+	Identity mutation.Identity
+	Client   identity.Client
 }
 
 type LoadProcessOutputParams struct {

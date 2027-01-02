@@ -149,7 +149,7 @@ func (emptyProcessJournal) PublishProcessTerminal(context.Context, process.Compl
 	return "", errors.New("no publication")
 }
 
-func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
+func (emptyProcessJournal) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
 	return nil, nil
 }
 

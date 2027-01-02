@@ -55,7 +55,7 @@ func nativeTerminalHash(raw []byte) string {
 
 func requireNativeTerminal(t *testing.T, r *mutationrepo.Repo, want process.Completion) {
 	t.Helper()
-	got, err := r.LoadProcessTerminal(context.Background(), nativeTerminalIdentity(want))
+	got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: nativeTerminalIdentity(want), Client: want.Scope.Host.Client})
 	if err != nil || got == nil {
 		t.Fatalf("load complete terminal: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 	}
 	before := nativeTerminalSnapshot(t, root)
 	next := openProcessRepository(t, root)
-	got, err := next.LoadProcessTerminal(context.Background(), nativeTerminalIdentity(want))
+	got, err := next.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: nativeTerminalIdentity(want), Client: want.Scope.Host.Client})
 	requireNativeTerminalFailure(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if got != nil {
 		t.Fatal("missing chunk exposed an absent, partial or complete result")
@@ -478,8 +478,8 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 			}
 			original, name := processRecord(t, root)
 			if first == "process" {
-				if got, err := r.Admit(context.Background(), state); err == nil || got.Status == repo.MutationAdmitted {
-					t.Fatal("process operation ID admitted a write")
+				if got, err := r.Admit(context.Background(), state); err != nil || got.Status != repo.MutationHeld || got.Record != nil {
+					t.Fatal("process operation ID admitted a write", got, err)
 				}
 			} else {
 				selected, err := r.ConnectorProcessReservation(scope)

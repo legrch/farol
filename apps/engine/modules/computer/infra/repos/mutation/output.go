@@ -3,15 +3,18 @@ package mutation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // LoadProcessTerminal is read-only. Nil means qualified missing or a valid v4
-// reservation. Root must apply current READ owner/profile/computer/workspace
-// authority before disclosure. A saved result is never authority to restart.
-func (r *Repo) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*process.Completion, error) {
-	if id.Scope != mutation.ScopeConnector {
+// reservation or a result held by another client. Root must apply current
+// READ owner/profile/computer/workspace authority before disclosure.
+// A saved result is never authority to restart.
+func (r *Repo) LoadProcessTerminal(ctx context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+	id := params.Identity
+	if id.Scope != mutation.ScopeConnector || !params.Client.Valid() {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	key, err := recordKey(id)
@@ -44,12 +47,15 @@ func (r *Repo) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*
 			return nil, &Failure{Code: "WORKSPACE_MUTATION_STATE_CORRUPT", owner: record.Binding().Connector.Client}
 		}
 	}
-	result, err := r.readProcessTerminal(ctx, key, id, raw)
+	result, err := r.readProcessTerminal(ctx, key, params, raw)
 	if err != nil {
 		return nil, err
 	}
 	if err = r.ready(ctx); err != nil {
 		return nil, err
+	}
+	if result == nil {
+		return nil, nil
 	}
 	copy := result.Clone()
 	return &copy, nil

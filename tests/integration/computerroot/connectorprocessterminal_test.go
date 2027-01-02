@@ -16,8 +16,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -89,7 +96,8 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 
 // LoadProcessTerminal reads back what was published, the lost acknowledgement
 // of it included, for the identity it was published under alone.
-func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*process.Completion, error) {
+func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+	id := params.Identity
 	if p.result == nil || id != publishedIdentity(p.result) {
 		return nil, nil
 	}
@@ -103,7 +111,7 @@ func publishedIdentity(result *process.Completion) mutation.Identity {
 }
 
 func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, params repo.LoadProcessOutputParams) ([][]byte, error) {
-	result, err := p.LoadProcessTerminal(ctx, params.Identity)
+	result, err := p.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: params.Identity, Client: identity.ChatGPT})
 	return p.output(result, err, params.Digest, params.Chunks)
 }
 
@@ -227,12 +235,12 @@ type connectorProcessStoreDouble struct {
 	loads  int
 }
 
-func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*process.Completion, error) {
+func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
 	d.loads++
 	if d.fault != nil || d.gone {
 		return nil, d.fault
 	}
-	result, err := d.connectorProcessPublisherDouble.LoadProcessTerminal(ctx, id)
+	result, err := d.connectorProcessPublisherDouble.LoadProcessTerminal(ctx, params)
 	if result != nil && d.change != nil {
 		d.change(result)
 	}
@@ -240,7 +248,7 @@ func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, i
 }
 
 func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, p repo.LoadProcessOutputParams) ([][]byte, error) {
-	result, err := d.LoadProcessTerminal(ctx, p.Identity)
+	result, err := d.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: p.Identity, Client: identity.ChatGPT})
 	return d.output(result, err, p.Digest, p.Chunks)
 }
 
@@ -428,6 +436,12 @@ func disposableMutations(t *testing.T) (string, *mutationrepo.Repo) {
 	if err := errors.Join(os.Chmod(root, 0700), os.Mkdir(records, 0700)); err != nil {
 		t.Fatal(err)
 	}
+	return records, openMutationJournal(t, records)
+}
+
+func openMutationJournal(t *testing.T, records string) *mutationrepo.Repo {
+	t.Helper()
+	root := filepath.Dir(records)
 	info, err := os.Lstat(root)
 	if err != nil {
 		t.Fatal(err)
@@ -438,7 +452,7 @@ func disposableMutations(t *testing.T) (string, *mutationrepo.Repo) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = real.Close() })
-	return records, real
+	return real
 }
 
 // numbered is output in which every window differs from every other.
@@ -559,8 +573,8 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	if _, err := real.Admit(&cancelledAfter{Context: ctx, limit: 2}, unrelated); err == nil {
 		t.Fatal("the write was confirmed")
 	}
-	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "journaled", OwnerID: journal.scope.OwnerID, ProfileID: journal.scope.Host.ProfileID, ComputerID: journal.scope.ComputerID}
-	if result, err := real.LoadProcessTerminal(ctx, identity); err == nil || result != nil {
+	id := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "journaled", OwnerID: journal.scope.OwnerID, ProfileID: journal.scope.Host.ProfileID, ComputerID: journal.scope.ComputerID}
+	if result, err := real.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: id, Client: journal.scope.Host.Client}); err == nil || result != nil {
 		t.Fatal("a cold read passed the fence", err)
 	}
 	compare("after an unrelated uncertain write")
@@ -607,4 +621,129 @@ func damageChunk(t *testing.T, records, stream string, offset uint64) {
 		}
 	}
 	t.Fatal("no such chunk")
+}
+
+// The fixture selects the client at the trusted slot, before a request is made.
+type otherConnectorSlot struct{ capability.Slot }
+
+func (s otherConnectorSlot) Host() connector.Host {
+	host := s.Slot.Host()
+	host.Client = identity.ClaudeLocal
+	return host
+}
+
+func (s otherConnectorSlot) ConnectionID() string {
+	return s.Host().ConnectionID()
+}
+
+func TestStoredCommandSurvivesARepeatedEdit(t *testing.T) {
+	ctx := t.Context()
+	records, real := disposableMutations(t)
+	original, _, journal, child, _ := connectorProcessFixture(t)
+	original.mutations().dependencies.Repository = connectorProcessRealStore{real, journal}
+	start := startConnectorProcessFixture(t, original, child)
+	child.terminal = true
+	if snapshot := completeProcess(t, original, child, start.OperationID); snapshot.Publication == "" {
+		t.Fatal("missing publication", snapshot.CollectionErr)
+	}
+	awaitProcessReleased(t, original, start.OperationID)
+	if err := real.Close(); err != nil {
+		t.Fatal(err)
+	}
+	real = openMutationJournal(t, records)
+	for _, foreign := range []bool{true, false} {
+		s, access, log, physical, input := connectorProcessFixture(t)
+		access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}
+		access.approval.Workspaces[0].Access = authority.WriteAccess
+		access.PutApproval(access.approval)
+		input.Publication = s.root.approve(access.approval)
+		selectConnectorProcessSlot(t, s, access, input, "writer")
+		s.mutations().dependencies.Repository = connectorProcessRealStore{real, log}
+		slot := connectorSlotHandle(t, s)
+		var writer capability.Slot = s.SlotPort(slot)
+		if foreign {
+			writer = otherConnectorSlot{writer}
+		}
+		out, err := mutationsvc.For(s.Writes(), writer).Mutate(ctx, mutationsvc.MutateCommand{OperationID: start.OperationID, CallID: "repeat", Request: connectorWriteFixture()})
+		var refused *domain.AuthorityFailure
+		if out != nil || !errors.As(err, &refused) || refused.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" {
+			t.Fatal("the edit reused the command", out, err)
+		}
+		if foreign {
+			if again, repeatErr := s.mutate(ctx, slot, start.OperationID, "owner-repeat", connectorWriteFixture()); again != nil || repeatErr == nil {
+				t.Fatal("the owner's edit reused the command", again, repeatErr)
+			}
+		}
+		current, err := s.processObservation(ctx, slot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := readStoredFixture(s, current, physical, processWindow{Handle: start.Handle})
+		if err != nil || got == nil || string(got.Observation.Stdout) != "saved" {
+			t.Error("the edit hid the command", foreign, got, err)
+		}
+		if !reserveRecovery(s) {
+			t.Error("the edit blocked recovery", foreign)
+		}
+	}
+	damageChunk(t, records, "stdout", 0)
+	cold, _, log, _, _ := connectorProcessFixture(t)
+	cold.mutations().dependencies.Repository = connectorProcessRealStore{real, log}
+	reader := cold.SlotPort(connectorSlotHandle(t, cold))
+	for _, check := range []struct {
+		slot            capability.Slot
+		operation, code string
+	}{
+		{otherConnectorSlot{reader}, "absent", "PROCESS_RESULT_UNAVAILABLE"},
+		{otherConnectorSlot{reader}, start.OperationID, "PROCESS_RESULT_UNAVAILABLE"},
+		{reader, start.OperationID, "PROCESS_OUTCOME_UNKNOWN"},
+	} {
+		result, err := processsvc.For(cold.Runs(), check.slot, nil).Read(ctx, processWindow{Handle: start.Handle}.query(check.operation))
+		var failure *domain.ProcessFailure
+		if result != nil || !errors.As(err, &failure) || failure.Code != check.code {
+			t.Error("wrong cold read", check.operation, check.code, result, err)
+		}
+	}
+}
+
+func TestStoredEditSurvivesARepeatedCommand(t *testing.T) {
+	ctx := t.Context()
+	records, real := disposableMutations(t)
+	original, _, _, _, _ := connectorMutationFixture(t)
+	original.mutations().dependencies.Repository = real
+	first, err := original.mutate(ctx, connectorSlotHandle(t, original), "process-operation", "write", connectorWriteFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := real.Close(); err != nil {
+		t.Fatal(err)
+	}
+	real = openMutationJournal(t, records)
+	for _, foreign := range []bool{true, false} {
+		s, _, journal, child, _ := connectorProcessFixture(t)
+		s.mutations().dependencies.Repository = connectorProcessRealStore{real, journal}
+		slot := connectorSlotHandle(t, s)
+		var caller capability.Slot = s.SlotPort(slot)
+		if foreign {
+			caller = otherConnectorSlot{caller}
+		}
+		start := processsvc.For(s.Runs(), caller, func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			return child.selectLaunch(ctx, lease)
+		}).ForStart(func(context.Context) error { return nil })
+		if got, err := start.Start(ctx, processsvc.StartCommand{OperationID: "process-operation", CallID: "repeat", Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: "."}}); err == nil || got != nil || child.spawns != 0 || journal.reserves != 1 {
+			t.Fatal("repeated command ran", got, err)
+		}
+		if foreign {
+			if again, repeatErr := s.startProcess(ctx, slot, "process-operation", "owner-repeat", child.selectLaunch); again != nil || repeatErr == nil || child.spawns != 0 {
+				t.Fatal("the owner's command reused the edit", again, repeatErr)
+			}
+		}
+		got, err := s.observeMutation(ctx, slot, "process-operation", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		if err != nil || got == nil || got.Origin != first.Origin || got.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 {
+			t.Fatal("the command hid the edit", got, err)
+		}
+		if !reserveRecovery(s) {
+			t.Fatal("the command blocked recovery")
+		}
+	}
 }

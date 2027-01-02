@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -288,7 +289,7 @@ func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testin
 			m.createErr, m.replaceErr, m.readErr, m.checkErr = nil, nil, nil, nil
 			_, err = r.PublishProcessTerminal(context.Background(), v)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			_, err = r.LoadProcessTerminal(context.Background(), id)
+			_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 			_, err = processAdapter(t, r, v.Scope).Reserve(context.Background(), v.Intent)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
@@ -342,7 +343,7 @@ func TestProcessTerminalOrphanAndDuplicateConfirmationLossNeverRepair(t *testing
 			if published != "" || !r.fenced || m.replaces != replaces || m.creates != creates+map[bool]int{true: 1, false: 0}[strings.HasPrefix(name, "orphan")] {
 				t.Fatal("repair or duplicate write")
 			}
-			_, err = r.LoadProcessTerminal(context.Background(), id)
+			_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT})
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 		})
 	}
@@ -397,10 +398,10 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	var r *Repo
 	_, err := r.PublishProcessTerminal(context.Background(), terminalValue(nil, nil))
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
-	_, err = r.LoadProcessTerminal(context.Background(), processIdentity(terminalValue(nil, nil).Scope, "op"))
+	_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: processIdentity(terminalValue(nil, nil).Scope, "op"), Client: identity.ChatGPT})
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	r, m, _ := fixture()
-	_, err = r.LoadProcessTerminal(context.Background(), mutation.Identity{})
+	_, err = r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: mutation.Identity{}, Client: identity.ChatGPT})
 	code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.reads+m.creates+m.replaces+m.checks != 0 {
 		t.Fatal("invalid read identity IO")

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -498,7 +500,7 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 				if unknown, err := r.InspectFreshProcesses(context.Background(), s.selection); err != nil || unknown != writes {
 					t.Fatalf("the earlier command reads %t %v", unknown, err)
 				}
-				if result, err := r.LoadProcessTerminal(context.Background(), id); err != nil || result != nil {
+				if result, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: id, Client: identity.ChatGPT}); err != nil || result != nil {
 					t.Fatalf("an unsaved result was read: %v %v", result, err)
 				}
 			})

@@ -291,3 +291,43 @@ func TestPastTheUncertainBoundNothingMoreIsRecorded(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOnlyTheObserverCanAppendAnEnd(t *testing.T) {
+	s, store, _ := composed(t)
+	s.Ends = &ends{fact: ended(), found: true}
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT), startedEntry(t, 2, audit.Claude))
+	owner, other := identity.ChatGPT, identity.ClaudeLocal
+	for _, sender := range []*identity.Client{nil, &owner, &other} {
+		source := audit.ChatGPT
+		if sender != nil {
+			source = audit.SourceOf(*sender)
+		}
+		forged := entry(t, 3, map[string]any{"source": source, "kind": "computer.process.terminal",
+			"operationRef": process, "subjectRef": nil})
+		answers, _, err := s.Append(t.Context(), writer, []audit.Item{{Client: sender, Event: forged}}, nil, nil)
+		if err != nil || len(answers) != 1 || answers[0] != audit.AppendRefused {
+			t.Error("a sender supplied a process end", answers, err)
+		}
+	}
+	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "ChatGPT" {
+		t.Fatal("lost the engine's end", got, len(store.entries))
+	}
+}
+
+func TestAnotherSourcesEndDoesNotSettleAStart(t *testing.T) {
+	s, store, _ := composed(t)
+	s.Ends = &ends{fact: ended(), found: true}
+	appended(t, s, startedEntry(t, 1, audit.ChatGPT))
+	foreign := ended()
+	foreign.Client = identity.ClaudeLocal
+	prior, ok := audit.Terminal(store.NewID(), start.Add(2*time.Millisecond).UnixMilli(), audit.Claude, process, foreign)
+	if !ok {
+		t.Fatal("invalid earlier end")
+	}
+	if err := store.Append([]audit.Entry{prior}); err != nil {
+		t.Fatal(err)
+	}
+	if got := observe(t, s, t.Context()); got != "recorded" || len(store.entries) != 3 || store.entries[2].Source != "ChatGPT" {
+		t.Fatal("another client's end hid the real end", got, store.entries)
+	}
+}

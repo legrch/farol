@@ -61,6 +61,9 @@ type Item struct {
 
 // Admits checks a parsed row against the trusted side of the pipe.
 func (i Item) Admits(entry Entry) bool {
+	if entry.Kind == "computer.process.terminal" {
+		return false
+	}
 	if i.Client == nil {
 		return true
 	}

@@ -85,7 +85,7 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = r.LoadProcessTerminal(ctx, id)
+		_, err = r.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: id, Client: owner})
 		requireOwner(err)
 		m.files[key], err = encodeProcess(scope, intent)
 		if err != nil {
@@ -101,5 +101,9 @@ func TestColdLookupsRecognizeTheClientAcrossKinds(t *testing.T) {
 		}
 		_, err = r.Load(ctx, id)
 		requireOwner(err)
+		out, err := r.Admit(ctx, edit)
+		if err != nil || out.Status != repo.MutationHeld || out.Record != nil {
+			t.Fatal("lost the command manifest", owner, out, err)
+		}
 	}
 }

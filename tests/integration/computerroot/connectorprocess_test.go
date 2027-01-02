@@ -20,13 +20,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -183,7 +182,7 @@ type storedProcessJournalDouble struct {
 	lookups int
 }
 
-func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
+func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
 	j.lookups++
 	return nil, nil
 }
@@ -521,7 +520,7 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	} else if out == nil || out.State != process.Unknown {
 		t.Fatal("unknown was cleared", out, err)
 	}
-	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
+	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutation.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
 		t.Fatal("file observer adopted process reservation")
 	}
 	if s.mutations().freezeForRetirement() == nil || native.spawns != 1 {
@@ -597,7 +596,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 			t.Fatal("a recorded operation was started again", out, err)
 		}
 		loads := journal.loads
-		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutation.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 		var classified *domain.AuthorityFailure
 		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
 			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
