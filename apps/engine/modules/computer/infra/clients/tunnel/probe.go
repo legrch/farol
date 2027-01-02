@@ -94,7 +94,15 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 	if version == "" {
 		return nil, errIncompatible
 	}
+	picked := tunnel.Executable{
+		Path:   canonical,
+		SHA256: digest,
+	}
 	for _, surface := range surfaces {
+		// The answers must all be those of the measured bytes.
+		if err := executable.Verify(picked); err != nil {
+			return nil, err
+		}
 		stdout, stderr, err := ask(surface.arguments)
 		if err != nil {
 			return nil, err
@@ -107,11 +115,8 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 		}
 	}
 	return &tunnel.Probed{
-		Executable: tunnel.Executable{
-			Path:   canonical,
-			SHA256: digest,
-		},
-		Version: version,
+		Executable: picked,
+		Version:    version,
 	}, nil
 }
 

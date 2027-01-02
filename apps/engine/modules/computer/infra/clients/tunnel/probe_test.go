@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
@@ -98,6 +99,19 @@ func TestProbeAsksTheReviewedSurfacesOnce(t *testing.T) {
 		if !slices.EqualFunc(p.asked, asked, slices.Equal) {
 			t.Fatal(name, p.asked)
 		}
+	}
+}
+
+// A file that is replaced while it is asked is not asked again.
+func TestProbeAsksNoReplacedFile(t *testing.T) {
+	var p *probed
+	p = newProbed(t, func(arguments []string) (string, string, error) {
+		must(t, os.WriteFile(p.target, []byte("#!/bin/sh\nexit 1\n"), 0o755))
+		return reviewed(reviewedVersion)(arguments)
+	})
+	got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected})
+	if got != nil || !errors.Is(err, executable.ErrSelectionStale) || len(p.asked) != 1 {
+		t.Fatal(got, err, p.asked)
 	}
 }
 

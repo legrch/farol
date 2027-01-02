@@ -622,7 +622,7 @@ func TestStartRunsOnlyTheSelectedExecutable(t *testing.T) {
 	}
 	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	must(t, os.Chmod(h.start.Executable.Path, 0o722))
-	if _, err := h.run(); err == nil || err.Error() != unsafeExecutable || h.spawned() != 0 {
+	if _, err := h.run(); err == nil || err.Error() != unsafeExecutable || failure.Of(err) != failure.Refused || h.spawned() != 0 {
 		t.Fatalf("writable file: %v", err)
 	}
 }
