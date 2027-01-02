@@ -20,6 +20,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
+	"github.com/legrch/farol/tests/support/settingsfixture"
 )
 
 func prepareRequest(t *testing.T) envelope.Request {
@@ -94,11 +95,11 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved := settingscap.New(settingscap.Deps{
+	saved := settingscap.New(settingsfixture.Complete(settingscap.Deps{
 		BuildID:   "build",
 		Documents: file,
 		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-0000000000aa" }),
-	})
+	}))
 	_ = saved.Initialize(context.Background(), false)
 	held := saved.Deliveries(settings.Scope{
 		ProfileID: launch.Profile.ProfileID,

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -199,7 +200,11 @@ describe("support report without a core", () => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), "farol-alone-"));
     folders.push(folder);
     const file = path.join(folder, "farol");
-    await fs.writeFile(file, `#!/bin/sh\n${script}\n`, { mode: 0o700 });
+    // A shell writes it: Linux refuses to run a file that a process forked
+    // meanwhile still holds open for writing.
+    execFileSync("/bin/sh", ["-c", 'cat >"$0" && chmod 700 "$0"', file], {
+      input: `#!/bin/sh\n${script}\n`,
+    });
     return { folder, file };
   }
   const line = (value: object, status: number) =>
