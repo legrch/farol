@@ -12,8 +12,8 @@ import (
 type Run interface {
 	Close(release func() error) error
 	// CancelLifetime cancels the shared context of the run. A close does it
-	// after the history reads are revoked and local Claude was asked to stop, and
-	// before any other owner is released.
+	// after the history reads are revoked and the commands of local Claude were
+	// asked to stop, and before any owner is released.
 	CancelLifetime(context.Context) error
 	// CloseProfile lets go of the qualified profile, the last to be released.
 	CloseProfile(context.Context) error
@@ -64,6 +64,10 @@ type ComputerOwners interface {
 	// more, and closed after.
 	SealGuide(context.Context) error
 	CloseGuide(context.Context) error
+	// WithdrawLocalCommands takes no further command of local Claude and stops
+	// those under way. It ends with its context. Their ends are collected only
+	// while the lifetime is live.
+	WithdrawLocalCommands(context.Context) error
 	// StopLocalConnector ends the connector before withdrawal. The process
 	// ledger owns any late proof.
 	StopLocalConnector(context.Context) error
