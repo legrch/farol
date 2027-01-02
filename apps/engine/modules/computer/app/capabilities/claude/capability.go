@@ -4,8 +4,8 @@
 // before a document is saved or adopted, Refresh once one is adopted. Retire
 // needs no turn and wins against every exchange.
 //
-// Locks. The one gate of the Capability is over the change channel alone: it is
-// never held together with another lock and never over a call.
+// Locks. The one gate of the Capability is over the change channel alone. It may
+// be taken inside the writer's turn; under it no lock is taken and no call is made.
 package claude
 
 import (
